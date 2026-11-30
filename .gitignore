@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# 그룹웨어 실행 데이터 (onworks reset 으로 다시 만들 수 있음)
+groupware/backend/data/
+
+# Node
+node_modules/
+groupware/frontend/dist/
+
+# 환경 변수
+.env
+*.local
