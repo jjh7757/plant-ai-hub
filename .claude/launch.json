@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "onworks",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "--directory", "groupware/backend", "onworks", "serve"],
+      "port": 8000
+    },
+    {
+      "name": "echo-bot",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "agents/examples/echo_bot.py"],
+      "port": 9000
+    }
+  ]
+}
