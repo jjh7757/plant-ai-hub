@@ -34,6 +34,19 @@
         "approval_review.server"
       ],
       "port": 9100
+    },
+    {
+      "name": "policy-impact",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "agents/policy-impact",
+        "python",
+        "-m",
+        "policy_impact.server"
+      ],
+      "port": 9200
     }
   ]
 }
