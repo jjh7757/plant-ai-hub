@@ -60,6 +60,19 @@
         "month_close.server"
       ],
       "port": 9300
+    },
+    {
+      "name": "approval-watch",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "agents/approval-watch",
+        "python",
+        "-m",
+        "approval_watch.server"
+      ],
+      "port": 9400
     }
   ]
 }
