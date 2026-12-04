@@ -47,6 +47,19 @@
         "policy_impact.server"
       ],
       "port": 9200
+    },
+    {
+      "name": "month-close",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "agents/month-close",
+        "python",
+        "-m",
+        "month_close.server"
+      ],
+      "port": 9300
     }
   ]
 }
