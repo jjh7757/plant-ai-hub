@@ -83,3 +83,44 @@
 | 4 | 평가법 잠금(5.2절)은 `master_services.eval_locked(s)`다(원가 재시작월 이후에 `co_close_run`이 있으면 참). 결산 처리(다음 묶음)가 실행을 만들 때 이 값이 맞게 돌도록 `co_close_run`을 쓴다 |
 | 5 | 결산 화면(다음 묶음)이 재료비·노무비·경비 범위를 읽을 때는 `master_services.cost_scope_accounts(s)`(계정 → 원가요소)를 쓸 수 있다. 노무비·경비는 재무제표 양식 아래 매단 계정, 재료비는 `co_acct_scope`의 계정 행이다 |
 | 6 | 배부기준값은 `co_alloc_basis_value.is_manual = 1`인 행이 이 화면이 넣은 것이다. 결산의 자동 집계가 같은 (회계단위, 원가연월, 기준) 행을 다시 만들 때 수기 행을 지우지 않아야 한다 |
+
+## 6. 결산 결과 조회 화면 6개를 만들며 (2026-12-09, `cost_report_services.py`)
+
+화면이 읽기만 하는 결과 테이블의 칸에 대한 약속이다. 결산 처리는 아래대로 채워야 화면이 맞게 나온다.
+
+| # | 화면 | 읽는 칸 | 결산 처리가 채울 때의 약속 |
+|---|---|---|---|
+| 1 | 프로젝트별원가조회 | `co_unit_cost`(원가요소마다 한 행) | 당월투입 = `direct_amt + alloc_amt`, 검증 `begin_wip + direct + alloc − cogs_amt = end_wip`. `unit_seq` 0 = 공통 잔여. 그 달 이전 행(전월 결과)이 남아 있어야 누계가 맞다 |
+| 1 | 〃 아래 시트 | `co_pjt_cost` | 일일 잠정 집계는 `is_provisional = 1`(화면이 뺀다). 호기배부는 공통(`unit_seq` NULL) 음수 행 + 호기 양수 행. 외주가공비는 원가계정 이름에 `외주가공비`가 든 원가계정(`(제)외주가공비(제조)`)의 행 |
+| 2 | 프로젝트재공현황 | `co_unit_cost.end_wip` | 기준연월 행만 본다. 재공품 계정 잔액(원가전표대체계정 `프로젝트 재공품계정`, 05 승인 전표 누계)과 합계가 같아야 빨간색이 안 난다 |
+| 3 | 프로젝트매출원가조회 | `co_unit_cost.cogs_amt`, `deliv_date` / `co_cogs_slip` | 매출원가가 0이 아닌 호기만 나온다. 전표번호는 `co_cogs_slip.slip_kind = '프로젝트매출원가'`인 행의 `slip_seq`(호기마다 한 행, `unit_seq` 0 또는 NULL = 공통). 매출액은 05 승인 전표의 수익 계정 행 가운데 (`pjt_seq`, `unit_seq`)가 같은 것(호기 없는 매출은 `unit_seq` 빔) |
+| 4 | 재무/원가계정별금액비교조회 | `co_cc_cost` | 7.3절 1·2·3번 행선지를 모두 `amt_kind = 자체발생` 행으로 둔다(원가항목이 호기·프로젝트인 행은 `pjt_seq`·`unit_seq`와 `is_pjt = 1`). 같은 (회계단위, 원가연월)의 `co_close_run`에 매달려 있어야 한다. 배부받음·배부함 행은 화면이 세지 않는다 |
+| 5 | 재무제표조회 | 05 승인 전표(시산표 계산), `co_profit_struct(_row)` | 양식의 `formula`·`formula_vars`(`A=row_seq;B=row_seq`)는 `+ − ×`와 괄호만. `기초재공품`·`기말재공품` 항목은 이름으로 찾아 재공품 계정 기초·기말 잔액을 쓴다 |
+| 6 | 프로젝트예산대비실적현황 | `co_pjt_budget_actual`(기준연월 행), `co_pjt_cost` | 실적금액 = `cost_cum`, 결산 확정이면 `is_final = 1`(아니면 `잠정`). 예산은 02 확정 최종 차수를 화면이 직접 읽으므로 `budget_amt`는 쓰지 않는다. `budget_acct_seq` 0 = 구조에 없는 원가계정. 호기별 열은 `co_pjt_cost`(잠정 제외, 끝 달까지)에서 나눈다 |
+
+- 원가 화면을 읽는 `원가` 그룹이 02의 프로젝트권한(`pj_auth`·`pj_super_auth`)이 없으면 프로젝트가 나오는 화면(1·2·3·6)이 비어 보인다(02 8.3절). 시연 seed에서 원가 담당에게 슈퍼 권한을 줄지는 뒤 단계에서 정한다.
+
+## 배부 설정 2개·결산 결과 조회 3개 화면이 기대하는 값 (2026-12-09, 결산 처리를 만드는 쪽에 넘기는 표)
+
+### 설정 화면 둘(결산 처리가 읽는 입력)
+
+| 화면 | 테이블 | 결산 처리가 읽는 법 |
+|---|---|---|
+| `FrmWCOPjtAllocMethod` | `co_alloc_method`(scope `PJT`, `step_no` 1·2, `sort_no` 순서), `co_alloc_method_row` | 단계별로 `sort_no` 순서. **자원동인법·직접원가법** 행은 `to_scope`(분류전체·지정목록)가 있고 `rate`는 없다. 분류전체의 `to_cc_seq`는 NULL이라 1단계는 간접·직접 분류 전체, 2단계는 당월 기준값이 있는 프로젝트 활동센터 전부로 결산이 풀어 쓴다. 지정목록 행은 `to_cc_seq`가 받는 코스트센터. **지정법** 행은 `to_scope`·`basis_seq`가 NULL이고 (`from_cc_seq`, `cost_acct_seq`, `to_cc_seq`, `rate`)가 한 행이며, (보내는, 원가계정)마다 `rate` 합이 정확히 100이다(저장이 보장). `cost_acct_seq` NULL = 모든 계정과목에 일괄적용. 같은 (보내는, 원가계정)은 한 단계의 한 방법에만 나온다 |
+| `FrmWCOUnitAllocBasis` | `co_unit_alloc_basis` | 직접 읽지 말고 `co.alloc_services.effective_unit_basis(s, company_seq, pjt_seq, yyyymm, "재료비"·"노무비"·"경비")`를 부른다: 그 원가요소 이름으로 등록한 것 가운데 적용시작연월 ≤ 원가연월로 가장 늦은 것(개별), 없으면 "전체", 없으면 환경설정 `UNIT_ALLOC_DEFAULT`. 반환 `{basis_kind(이름), apply_from, source, rates{unit_seq: Decimal}}`. 지정비율이면 호기마다 한 행(합 100), 그 밖은 `unit_seq = 0` 한 행 |
+
+두 화면 모두 `is_cost_closed`가 참인 달(`co_close`, 호기배부기준은 마감된 달 이하의 적용시작연월)은 입력·수정·삭제를 막는다. 결산이 이미 실행된 달(진행중·완료)은 막지 않고 저장 응답 메시지로만 알린다. 결산의 원가계산시작처리가 그 달 입력이 바뀌었는지 알아야 하면 `co_alloc_method`·`co_unit_alloc_basis`의 `updated_at`을 `co_close_run.started_at`과 비교한다.
+
+### 조회 화면 셋(읽기만 한다. 아래 가정대로 결산 처리가 채워야 화면이 맞게 나온다)
+
+모든 조회는 (회계단위, 원가연월, 결산구분 `PJT`)의 `co_close_run` 행(`run_seq`)을 먼저 찾는다. **실행 행이 없으면 빈 결과**다(상태는 보지 않는다).
+
+| 화면 | 읽는 테이블 | 결산 처리가 이 칸을 이렇게 채워야 한다 |
+|---|---|---|
+| `FrmWCOAcctSumList` 위 시트 | `co_cc_cost`(`amt_kind` 자체발생), `co_cost_acct.cost_type`, `co_cost_center` | 회계실적집계가 코스트센터 × 원가계정(× 프로젝트·호기)마다 `amt_kind = 자체발생` 행을 만든다. **7.3절 1·2번(원가항목이 호기·프로젝트이거나 활동센터인 행)도 이 표에 넣는다**: `is_pjt = 1`, 원가항목이 프로젝트·호기면 `pjt_seq`(호기면 `unit_seq`)를 채운다. 제조비용·판관비용은 원가계정의 `cost_type`(3001 제조·판관)으로 가르므로 원가계정에 비용구분이 있어야 한다. 총금액 = 제조 + 판관, 원가항목비용 = `pjt_seq`가 있는 금액 |
+| `FrmWCOAcctSumList` 회계발생금액·아래 왼쪽 | `ac_slip`·`ac_slip_row`(조회 때 집계, 결산 값이 아님) | 승인 전표(`is_approved`), 회계일이 원가연월 안, `ac_slip.close_run_seq`가 **NULL**인 것, `ac_slip_row.cc_seq`가 있고 계정이 `cost_scope_accounts`(원가계정범위)에 든 행만 센다. **결산이 만드는 전표(재료비대체·원가·매출원가)는 `close_run_seq`를 채워야** 회계발생금액에 섞이지 않는다 |
+| `FrmWCOAllocList` N1·N2·N4 | `co_cc_cost`(자체발생·배부받음·배부함), `co_alloc_method` | 배부 행에는 **`method_seq`를 채운다**(단계 = `co_alloc_method.step_no`). 보내는 쪽 행 = `amt_kind` 배부함, `cc_seq` = 보내는, `counter_cc_seq` = 받는, `pjt_seq`·`unit_seq` = 받는 쪽이 프로젝트·호기일 때, `basis_value`·`rate`·`amt`(모두 양수). 받는 쪽 행 = 배부받음, `cc_seq` = 받는, `counter_cc_seq` = 보내는, `amt`(양수). 아래 오른쪽 표는 **배부함 행**에서 읽으므로 기준값·비율은 배부함 행에 꼭 채운다. 환경설정 9번 기준의 미등록 코스트센터 배부는 `method_seq` NULL로 두면 `코스트센터배부리스트확인`(N4)에만 나온다. 2단계 보내는 쪽의 "배부받은금액"은 앞 단계의 배부받음 행 합이다(그래서 1단계 배부받음 행이 있어야 한다) |
+| `FrmWCOAllocList` N3(프로젝트 → 호기) | `co_pjt_cost`(`run_seq` 있는 행, 잠정 제외), `co_unit_cost` | 호기 없는(`unit_seq` NULL) 공통 행의 `src_kind`: 자재출고·직접전표 = 자체발생액, 코스트센터배부 = 배부받은금액. 호기 배부는 6.15절대로 **공통에서 빠지는 음수 행(`호기배부`, unit NULL)과 호기에 들어가는 양수 행(`호기배부`, unit 있음)** 한 쌍이며 배부한금액 = 양수 행 합이다. 호기별 배부기준·기준값·비율은 `co_unit_cost`(`alloc_basis_kind`, `alloc_basis_value`, `alloc_rate`)를 (프로젝트, 호기, 원가요소)로 찾는다 — 그래서 양수 행의 `cost_elem`과 `co_unit_cost.cost_elem`이 같아야 한다. 호기 배부가 일어난 프로젝트(양수 행이나 `co_unit_cost`가 있는 프로젝트)만 이 노드에 나온다. 보내는 코스트센터는 `co_cost_center.src_pjt_seq`가 그 프로젝트인 활동센터다 |
+| `FrmWCOPjtStockList` | `co_pjt_stock_price`, 조회 때 `lg_stock_ledger` | 기간 안에서 `co_close_run`이 있는 달의 단가 행을 모은다: 기초 = 기간 첫 달의 `begin_*`, 구매 = `in_*`, 흐름 = 달별 합, 결산 후 = 마지막 달의 `end_*`. **단가계산 전에는 `out_amt`·`other_out_amt`·`trans_out_amt`가 0**이다(수량만 채워 둔 행이면 된다). 사내제작 품목은 `is_qty_only = 1`로 두면 금액 칸이 빈칸으로 나온다. 재고수량(A)·재고금액(C)는 수불 원장(`is_stocked` 행의 수량 누계, `is_valued` 행의 금액 누계 — 출고 금액은 `write_back_prices`가 원장에 되써야 줄어든다)이라 **결산이 원장에 단가를 되쓰지 않으면 C−D 차이가 남는다** |
+
+`co/sum_report_services.py`의 함수 docstring이 열의 뜻을 한 줄씩 적었다. 결산 결과 테이블의 칸을 바꾸면 이 표와 그 파일을 같이 본다.

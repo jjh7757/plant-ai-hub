@@ -90,7 +90,7 @@ class FakeGw:
 
     def approval_status(self, params: dict) -> IfResponse:
         self.calls.append(("status", params))
-        return IfResponse(404, {"code": "not_found", "message": "그룹웨어 없음(가짜)"}, "", 1, str(uuid.uuid4()))
+        return IfResponse(404, {"code": "없음", "message": "그룹웨어 없음(가짜)"}, "", 1, str(uuid.uuid4()))
 
 
 class HttpGw:
@@ -555,11 +555,17 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
         head["appr_doc_no"] = h.get("appr_doc_no") or head["appr_doc_no"]
         steps = []
         for ln in resp.body.get("lines") or []:
+            # 그룹웨어 04 7.8절의 이름(dept_name, acted_at, acting{emp_no, name})을 읽는다.
+            # 예전 이름(dept, handled_at, acting_name)으로 오는 응답도 받는다.
             handler = ln.get("name")
-            if ln.get("acting_name"):
-                handler = f"{handler} (대결 {ln.get('acting_name')})"
-            steps.append({"step": ln.get("step"), "kind": ln.get("kind"), "handler": handler, "dept": ln.get("dept"),
-                          "status": ln.get("status"), "handled_at": ln.get("handled_at"), "comment": ln.get("comment")})
+            acting = ln.get("acting")
+            acting_name = (acting.get("name") if isinstance(acting, dict) else None) or ln.get("acting_name")
+            if acting_name:
+                handler = f"{handler} (대결 {acting_name})"
+            steps.append({"step": ln.get("step"), "kind": ln.get("kind"), "handler": handler,
+                          "dept": ln.get("dept_name") or ln.get("dept"),
+                          "status": ln.get("status"), "handled_at": ln.get("acted_at") or ln.get("handled_at"),
+                          "comment": ln.get("comment")})
         return {"head": head, "steps": steps, "doc_url": resp.body.get("view_url"), "rounds": rounds, "source": "gw"}
     steps = []
     if link:

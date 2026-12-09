@@ -163,6 +163,31 @@ def test_full_flow_submit_to_confirm(app, client, setup, login_as, db):
     assert r.json()["result"]["appr_round"] == 2
 
 
+def test_status_reads_gw_design_keys(client, setup, login_as, monkeypatch):
+    """IF-GW-05 응답은 그룹웨어 04 7.8절의 이름(dept_name, acted_at, acting{emp_no, name})으로 온다."""
+    from plant_common.integration.client import IfResponse
+
+    c = login_as("drafter")
+    seq = setup["doc_seq"]
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").status_code == 200
+    body = {"header": {"appr_doc_no": "SLP-2026-0009"}, "view_url": "http://localhost:8400/approval/doc/1",
+            "lines": [
+                {"step": 0, "kind": "기안", "emp_no": "Edrafter", "name": "기안자", "dept_name": "구매팀",
+                 "status": "상신", "acted_at": "2026-12-09T09:20:11+09:00", "comment": "상신합니다", "acting": None},
+                {"step": 1, "kind": "결재", "emp_no": "E1", "name": "팀장", "dept_name": "PM팀", "status": "승인",
+                 "acted_at": "2026-12-09T11:05:40+09:00", "comment": "", "acting": {"emp_no": "E2", "name": "대결자"}},
+                {"step": 2, "kind": "결재", "name": "옛이름", "dept": "옛부서", "status": "대기", "handled_at": "x",
+                 "acting_name": "옛대결"}]}
+    monkeypatch.setattr(appr.gw(), "approval_status",
+                        lambda params: IfResponse(200, body, json.dumps(body, ensure_ascii=False), 1, "rid"))
+    st = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()
+    assert st["source"] == "gw" and st["head"]["appr_doc_no"] == "SLP-2026-0009"
+    s0, s1, s2 = st["steps"]
+    assert (s0["dept"], s0["handled_at"], s0["handler"]) == ("구매팀", "2026-12-09T09:20:11+09:00", "기안자")
+    assert (s1["dept"], s1["handler"]) == ("PM팀", "팀장 (대결 대결자)")
+    assert (s2["dept"], s2["handled_at"], s2["handler"]) == ("옛부서", "x", "옛이름 (대결 옛대결)")
+
+
 def test_confirm_failure_then_reconfirm(client, setup, login_as, db):
     c = login_as("drafter")
     seq = setup["doc_seq"]
