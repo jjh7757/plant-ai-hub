@@ -170,6 +170,17 @@ def blockers(s: Session, *, task_keys: list[str], include_children: bool = False
                                        "disp_kind_cd": n.disp_kind_cd, "disp_kind": code_name(n.disp_kind_cd, session=s) if n.disp_kind_cd else None,
                                        "age_days": age_of(n), "task_key": tk})
         out[k]["block_100"] = bool(out[k]["ncrs"])
+    # 조달 경고 자재(7.5절): 연결된 조달·소요 작업에 걸린 열린 경고. 100%는 막지 않는다(`block_100`은 NCR만의 값, 7.3절)
+    from .mat import mats_by_task
+
+    mats = mats_by_task(s, all_keys)
+    for k, ks in scope.items():
+        seen_mat: set[int] = set()
+        for tk in ks:
+            for it in mats.get(tk, []):
+                if it["mat_seq"] not in seen_mat:
+                    seen_mat.add(it["mat_seq"])
+                    out[k]["mats"].append(dict(it))
     return out
 
 

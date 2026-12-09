@@ -1,4 +1,4 @@
-"""05 9.1절 제공 처리: 본문을 쓴 처리와 `@pending` 처리의 기본값 모양. `pjt_seq`는 02가 없어도 되는 임의 정수다."""
+"""05 9.1절 제공 처리: 호기·납품품목 저장 등 바탕 처리와 조달·납기 처리의 빈 자료 모양. `pjt_seq`는 02가 없어도 되는 임의 정수다."""
 
 from datetime import date, datetime
 
@@ -263,40 +263,23 @@ def test_mat_summary(db):
         assert mf.mat_summary(s, pjt_seq=999) == {"linked_cnt": 0, "in_done_cnt": 0, "max_erp_delay_days": 0, "max_impact_days": 0, "alert_cnt": 0}
 
 
-# ---------------------------------------------------------------- @pending 처리: 기본값이 독스트링의 모양인지
+# ---------------------------------------------------------------- 조달·납기 처리: 빈 자료에서의 모양(본문은 test_mat_alert·test_due_otd·test_delivery가 본다)
 
 
-PENDING_DEFAULTS = {
-    "list_mat": ({"pjt_seq": 1}, []),
-    "unit_due_status": ({"pjt_seqs": [1]}, {"units": [], "projects": []}),
-    "otd_rate": ({"date_from": date(2026, 2, 1), "date_to": date(2027, 1, 18)},
-                 {"target_cnt": 0, "ok_cnt": 0, "late_cnt": 0, "unshipped_late_cnt": 0, "rate": None, "target_rate": 85, "months": []}),
-    "mf_receive_delivery": ({"body": {}}, {"result": "ok", "processed": 0, "errors": []}),
-    "mf_extract_mat_alert": ({"base_date": date(2027, 1, 18)}, []),
-    "mf_extract_due_soon": ({"base_date": date(2027, 1, 18)}, []),
-}
-
-
-@pytest.mark.parametrize("name", sorted(PENDING_DEFAULTS))
-def test_pending_defaults(db, name):
-    kwargs, expect = PENDING_DEFAULTS[name]
-    fn = getattr(mf, name)
-    assert getattr(fn, "__pending__", False)
+def test_9_1_empty_inputs_keep_documented_shapes(db):
+    """# 05 9.1: 자료가 없을 때도 독스트링의 출력 모양을 지킨다(부르는 쪽 03·06이 `.get`으로 읽는다)."""
     with db() as s:
-        assert fn(s, **kwargs) == expect
-    assert pending_mod.CALLS[f"pms.modules.mf.services.{name}"] >= 1
+        assert mf.list_mat(s, pjt_seq=1) == [] and mf.list_mat(s, pjt_seqs=[]) == []
+        assert mf.unit_due_status(s, pjt_seqs=[1]) == {"units": [], "projects": []} and mf.unit_due_status(s, pjt_seqs=[]) == {"units": [], "projects": []}
+        r = mf.otd_rate(s, date_from=date(2026, 2, 1), date_to=date(2027, 1, 18), pjt_seqs=[], monthly=True)
+        assert r == {"target_cnt": 0, "ok_cnt": 0, "late_cnt": 0, "unshipped_late_cnt": 0, "rate": None, "target_rate": 85, "months": r["months"]}
+        assert [m["ym"] for m in r["months"]][0] == "202602" and [m["ym"] for m in r["months"]][-1] == "202701" and all(m["rate"] is None for m in r["months"])
+        assert mf.mf_extract_mat_alert(s, base_date=date(2027, 1, 18)) == [] and mf.mf_extract_due_soon(s, base_date=date(2027, 1, 18)) == []
 
 
-def test_pending_defaults_are_fresh_objects(db):
-    with db() as s:
-        a = mf.list_mat(s, pjt_seq=1)
-        a.append(1)
-        assert mf.list_mat(s, pjt_seq=1) == []   # 부를 때마다 새 값
-
-
-def test_pending_set_is_exactly_the_unfinished(db):
-    """본문을 쓴 처리는 @pending이 아니다."""
-    done = {"save_units", "list_units", "count_refs", "open_ncr_count", "mat_summary", "register_module", "release_module", "on_tasks_deleted", "module_counts",
-            "search_modules", "task_blockers", "list_ncr", "mf_receive_pq"}
-    mine = {k.rsplit(".", 1)[1] for k in pending_mod.PENDING if k.startswith("pms.modules.mf.services.")}
-    assert mine == set(PENDING_DEFAULTS) and not (mine & done)
+def test_no_pending_left_in_mf_services(db):
+    """05 1차가 끝났다: `mf/services.py`에 `@pending`이 하나도 남지 않았다(구현 안내 7절)."""
+    mine = {k for k in pending_mod.PENDING if k.startswith("pms.modules.mf.")}
+    assert mine == set()
+    for name in ("list_mat", "unit_due_status", "otd_rate", "mf_receive_delivery", "mf_extract_mat_alert", "mf_extract_due_soon"):
+        assert not getattr(getattr(mf, name), "__pending__", False)

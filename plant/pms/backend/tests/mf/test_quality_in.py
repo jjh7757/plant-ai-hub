@@ -224,10 +224,12 @@ def test_6_signature_required(client, mfw):
     assert r.status_code in (401, 403)
 
 
-def test_6_materials_kind_is_accepted_as_empty_frame(client, key, mfw):
-    """# 05 9.1: 자재 갈래는 다음 묶음이 채운다. 지금은 받아서 `processed 0`(경고 없이)."""
-    r = post(client, key, "MFW-1", [{"bom_serl": 1}], kind="materials", batch_id="B1", batch_end={"batch_id": "B1", "row_count": 1})
-    assert r.status_code == 200 and r.json()["processed"] == 0 and r.json()["warnings"] == [] and r.json()["errors"] == []
+def test_6_materials_kind_goes_to_material_receiver(client, key, mfw):
+    """# 05 9.1: `kind`가 `materials`면 자재 갈래(`mat_in`)가 받는다(자세한 규칙은 test_mat_in.py). 행 키가 모자라면 그 줄만 errors."""
+    r = post(client, key, "MFW-1", [{"bom_serl": 1, "unit_no": ""}], kind="materials", batch_id="B1", batch_end={"batch_id": "B1", "row_count": 1})
+    assert r.status_code == 200 and r.json()["processed"] == 1 and r.json()["errors"] == []
+    bad = post(client, key, "MFW-1", [{"item_no": "X"}], kind="materials", batch_id="B2")
+    assert bad.status_code == 200 and bad.json()["processed"] == 0 and len(bad.json()["errors"]) == 1
 
 
 def test_7_3_insp_judge_without_ncr_has_no_ncr_row(client, key, db, mfw):

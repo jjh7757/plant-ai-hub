@@ -5,11 +5,12 @@
 출력 키 이름은 05 12절 표에도 모아 두었다.
 
 본문을 쓴 처리: `save_units`, `list_units`, `count_refs`, `open_ncr_count`, `mat_summary`(바탕 묶음), `register_module`, `release_module`, `on_tasks_deleted`, `module_counts`,
-`search_modules`, `task_blockers`, `list_ncr`, `mf_receive_pq`(2026-12-09 제조확장 앞 절반. 본문은 `module.py`·`ncr.py`·`quality_in.py`·`pq.py`에 있고 여기서는 그것을 부른다).
-`@pending`인 처리(서명과 독스트링만. 다음 묶음(조달·납기)이 본문을 채우면 `@pending`을 뗀다): `list_mat`, `unit_due_status`, `otd_rate`, `mf_receive_delivery`,
-`mf_extract_mat_alert`, `mf_extract_due_soon`. 부르는 쪽은 독스트링의 출력 모양만 믿고, `@pending` 기본값은 "아무 일도 없었다"에 해당하는 값이다.
+`search_modules`, `task_blockers`, `list_ncr`, `mf_receive_pq`(2026-12-09 제조확장 앞 절반. 본문은 `module.py`·`ncr.py`·`quality_in.py`·`pq.py`에 있고 여기서는 그것을 부른다),
+`list_mat`, `unit_due_status`, `otd_rate`, `mf_receive_delivery`, `mf_extract_mat_alert`, `mf_extract_due_soon`(2026-12-09 제조확장 뒤 절반. 본문은 `mat.py`·`due.py`·`delivery_in.py`·`mat_alert.py`).
+`@pending`인 처리는 이제 없다(05 1차 끝).
 
-화면 부품 05-06은 `list_ncr`, 05-14는 `screens/s0514.py`와 `codehelps/`에 있다. `@job`(`MF.DAILY`)·`@nt_extractor` 등록은 다음 묶음이 만든다(`@if_endpoint`는 `interfaces/procurement_quality.py`, `@search_provider`는 `module.py`).
+화면 부품 05-06은 `list_ncr`, 05-14는 `screens/s0514.py`와 `codehelps/`에 있다. `@job`(`MF.DAILY`)은 `jobs/daily.py`, `@nt_extractor`는 `jobs/extractors.py`,
+`@if_endpoint`는 `interfaces/procurement_quality.py`(IF-PMS-08)와 `interfaces/deliveries.py`(IF-PMS-09), `@search_provider`는 `module.py`다.
 """
 
 from __future__ import annotations
@@ -24,7 +25,6 @@ from sqlalchemy.orm import Session
 from plant_common import clock
 from plant_common.codes import code, code_name
 
-from ...pending import pending
 from ..sy.notify import nt_put
 from .models import MfDelivItem, MfMat, MfMatAlert, MfMatLink, MfNcr, MfUnit, MfUnitHist, MfInsp, MfModule
 
@@ -262,7 +262,6 @@ def register_module(s: Session, *, pjt_seq: int, task_seq: int, task_key: str, u
     출력: `{"ok": bool, "module_seq": int | None, "module_no": 모듈 번호(`MOD-01`) | None, "reason": 거부 사유 코드 | None,
     "message": 거부 문구 | None}`. 호기가 비면 `ok` False, `reason` `unit_required`, `message` "모듈 작업에는 호기를 지정해야 합니다"(02가 저장을 막고 그대로 보인다).
     이미 있는 모듈이면 호기만 맞추고(바뀌면 새 호기 안에서 번호를 새로 붙인다) 같은 모양으로 돌려준다.
-    `@pending` 기본값: `ok` True, 나머지 None.
     """
     from . import module
 
@@ -369,7 +368,7 @@ def task_blockers(s: Session, *, task_keys: list[str], include_children: bool = 
     출력: `{task_key: {"ncrs": [{"ncr_seq", "ncr_no", "status_cd", "status", "disp_kind_cd", "disp_kind", "age_days"(발행일부터 오늘까지)}] (미결만),
     "mats": [{"mat_seq", "item_name", "alert_kind_cd", "alert_kind", "days"}] (열린 경고만, 연결된 조달·소요 작업),
     "block_100": 미결 NCR이 하나라도 있으면 True}}`. 넘긴 모든 키가 들어 있고 막힘이 없으면 빈 목록과 False.
-    조달 쪽 `mats`는 다음 묶음(조달·납기)이 채운다. 지금은 늘 빈 목록이다(키는 이미 있다). 부르는 쪽은 `result.get(task_key)`가 None이어도 막힘 없음으로 읽는다.
+    `mats`는 `mat.mats_by_task`가 채운다(열린 경고가 있는 연결 자재, 한 자재는 가장 심한 경고 하나). 조달 경고는 100%를 막지 않는다. 부르는 쪽은 `result.get(task_key)`가 None이어도 막힘 없음으로 읽는다.
     """
     from . import ncr
 
@@ -393,7 +392,6 @@ def list_ncr(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | No
     return ncr.list_ncr(s, pjt_seq=pjt_seq, pjt_seqs=pjt_seqs, status=status, stage_seq=stage_seq, task_key=task_key, unit_seq=unit_seq)
 
 
-@pending(default=list)
 def list_mat(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | None = None, alert: str = "alert", unit_seq: int | None = None,
              task_key: str | None = None) -> list[dict]:
     """조달 목록 조회 (05 9.1절 `list_mat`). 03(지연 관리 원인 탭, 05-14), 06(조달 지연 조회)이 부른다. `ERP에서 없어짐` 행은 넣지 않는다.
@@ -402,7 +400,12 @@ def list_mat(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | No
     출력: 한 줄 = `{"mat_seq", "pjt_seq", "item_no", "item_name", "unit_seq", "erp_unit_no", "stage_cd", "stage"(진행 단계 이름), "orig_due_date", "cur_due_date",
     "erp_delay_days", "last_po_no", "alert_level"(0·1·2·9), "alert_kind_cd", "alert_kind"(가장 심한 열린 경고), "alert_days", "proc_task_key", "use_task_key",
     "action_dept_seq"(조달 작업의 담당 부서, 없으면 소요 작업의 담당 부서)}`.
+    키를 더했다(05 12절): 05-07 열 전부(`pjt_no`·`pjt_name`·`unit_text`·`supply_kind`·`need_qty`·단계별 수량·`vendor_name`·`due_shift_days`·`proc_text`·`use_text`·
+    `plan_over_days`·`overrun_text` 등)와 06 경보 6001003이 쓰는 `impact_days`(열린 `제작 영향` 일수, 없으면 0)·`use_plan_from`(소요 작업 계획시작)·`alerts`(열린 경고 목록).
     """
+    from . import mat
+
+    return mat.list_mat(s, pjt_seq=pjt_seq, pjt_seqs=pjt_seqs, alert=alert, unit_seq=unit_seq, task_key=task_key)
 
 
 def open_ncr_count(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | None = None, group_by: str = "project") -> dict:
@@ -456,7 +459,6 @@ def mat_summary(s: Session, *, pjt_seq: int, unit_seq: int | None = None) -> dic
 # ---------------------------------------------------------------- 납기 (7.6·7.7절)
 
 
-@pending(default=lambda: {"units": [], "projects": []})
 def unit_due_status(s: Session, *, pjt_seqs: list[int], base_date: date | None = None) -> dict:
     """호기별 납기 예측 조회 (05 9.1절 `unit_due_status`, 7.6절). 06(프로젝트 대시보드 구역 G, 조기 경보 `호기 납기 위험`, 전체 프로젝트 현황 `납기일`, 스냅샷)이 부른다.
 
@@ -466,10 +468,14 @@ def unit_due_status(s: Session, *, pjt_seqs: list[int], base_date: date | None =
       `unit_forecast`의 지금 값), "float_days"(출하 여유), "judge_cd", "judge"(5008 이름), "judged_at", "deliv_date"(납품일), "causes": [지연 원인]}`.
       지연 원인 = `{"kind": "NCR"·"조달"·"Over-run"·"작업 지연", "ref_key": 근거 번호(ncr_seq·mat_seq·overrun_seq·task_key), "task_key", "action_dept_seq"}`.
     - 프로젝트 줄: `{"pjt_seq", "latest_due_date": 가장 늦은 납품예정일, "caution_cnt": 주의 호기 수, "risk_cnt": 위험, "delay_cnt": 지연}`.
+    키를 더했다(05 12절): 호기 줄 `ship_status`·`orig_due_date`·`unit_order`·`forecast_at`, 프로젝트 줄 `unit_cnt`·`shipped_cnt`. 모든 호기(납품한 것 포함)가 들어간다(06이 미납품만 고른다).
+    지연 원인은 미납품 호기에만 채운다. 판정은 매일 배치(`MF.DAILY`)가 정한 값이고 예상 출하일·출하 여유는 02 `unit_forecast`의 지금 값이다.
     """
+    from . import due
+
+    return due.unit_due_status(s, pjt_seqs=pjt_seqs, base_date=base_date)
 
 
-@pending(default=lambda: {"target_cnt": 0, "ok_cnt": 0, "late_cnt": 0, "unshipped_late_cnt": 0, "rate": None, "target_rate": 85, "months": []})
 def otd_rate(s: Session, *, date_from: date, date_to: date, base_date: date | None = None, pjt_seqs: list[int] | None = None,
              biz_unit_cd: str | None = None, cust_cd: str | None = None, due_base: str | None = None, monthly: bool = False) -> dict:
     """납기 준수율 계산 (05 9.1절 `otd_rate`, 7.7절). 05-10, 05-13, 06(대시보드 카드·월별 선, 스냅샷)이 부른다. 05와 06은 이 처리만 쓰고 식을 따로 두지 않는다.
@@ -478,8 +484,13 @@ def otd_rate(s: Session, *, date_from: date, date_to: date, base_date: date | No
     `due_base`(`현재`·`최초`, 비우면 설정 `MF_OTD_BASE`), `monthly`(달마다 나눠 같은 식으로 계산).
     출력: `{"target_cnt": 대상 수, "ok_cnt": 준수 수, "late_cnt": 지연납품 수, "unshipped_late_cnt": 기준일에 미납품인 지연 수, "rate": 준수율(소수 첫째 자리 반올림 float,
     대상이 0이면 None), "target_rate": 설정 `MF_OTD_TARGET`, "months": [{"ym": "YYYYMM", "target_cnt", "ok_cnt", "late_cnt", "unshipped_late_cnt", "rate"}]}`.
-    `months`는 `monthly`가 True일 때만 채운다(아니면 빈 목록).
+    `months`는 `monthly`가 True일 때만 채운다(아니면 빈 목록). 월 값은 그 달(첫날~끝날, 기간과 겹치는 부분)과 기준일 min(그 달 말일, `base_date`)로 같은 식을 쓴 값이다.
+    범위: `pjt_seqs`가 None이면 전사, **빈 목록이면 아무것도 보지 않는다**(보이는 프로젝트가 없는 사람에게 전사 값을 주지 않으려고). 홀드 프로젝트의 미납품 호기는 대상에서 뺀다.
     """
+    from . import due
+
+    return due.otd_rate(s, date_from=date_from, date_to=date_to, base_date=base_date, pjt_seqs=pjt_seqs, biz_unit_cd=biz_unit_cd, cust_cd=cust_cd,
+                        due_base=due_base, monthly=monthly)
 
 
 # ---------------------------------------------------------------- 수신 (7.3·7.4·7.6절)
@@ -499,29 +510,36 @@ def mf_receive_pq(s: Session, *, body: dict, if_request_id: str | None = None) -
     return pq.dispatch(s, body=body, if_request_id=if_request_id)
 
 
-@pending(default=lambda: {"result": "ok", "processed": 0, "errors": []})
 def mf_receive_delivery(s: Session, *, body: dict, if_request_id: str | None = None) -> dict:
     """IF-PMS-09 수신 (05 9.1절 `mf_receive_delivery`, 7.6절). 01 `@if_endpoint`(`POST /if/v1/pms/deliveries`)가 서명·순서·기록을 처리한 뒤 부른다.
 
-    입력·출력은 `mf_receive_pq`와 같다(`body` 키는 `plant/pms/연동-요청.md`). 같은 연동 키(거래명세서번호 + 행 + 구분 순번)가 다시 오면 무시하고 `processed`에 세지 않는다.
+    입력·출력은 `mf_receive_pq`와 같다(`body` 키는 `delivery_in.py` 머리 주석과 `plant/pms/연동-요청.md`: `{erp_pjt_no, sec_grade, data_origin, rows}`). 같은 연동 키
+    (거래명세서번호 + 행 + 구분 순번)가 다시 오면 무시하고 `processed`에 세지 않고 `skipped`에 센다. 프로젝트가 없으면 `hold_inbound`가 돌려주는 값을 그대로 돌려준다.
     """
+    from . import delivery_in
+
+    return delivery_in.dispatch(s, body=body, if_request_id=if_request_id)
 
 
 # ---------------------------------------------------------------- 알림 대상 추출 (7.8절, 09:00 NT.DAILY가 부른다)
 
 
-@pending(default=list)
 def mf_extract_mat_alert(s: Session, *, base_date: date) -> list[tuple]:
-    """MF-02 조달 경고의 대상 추출 (05 9.1절 `mf_extract_mat_alert`). 다음 묶음에서 01 `@nt_extractor("MF-02")`로 등록한다.
+    """MF-02 조달 경고의 대상 추출 (05 9.1절 `mf_extract_mat_alert`). `jobs/extractors.py`가 01 `@nt_extractor("mf_extract_mat_alert")`로 등록한다.
 
     입력: 기준일. 출력: `[(recipients, target, params, dedup_key, importance, merge_key)]`(01 `@nt_extractor` 모양). 새로 열린 경고, 또는 알린 값보다 7일 넘게 나빠진 경고(7.8절).
-    수신자 = PM, 연결된 조달·소요 작업의 담당자. `params`는 `s520_rules.py`의 MF-02 `param_desc`.
+    수신자 = PM, 연결된 조달 작업·소요 작업의 담당자. `params`는 `s520_rules.py`의 MF-02 `param_desc`. 알린 값(`notified_at`·`notified_days`)을 이 처리가 남긴다.
     """
+    from . import mat_alert
+
+    return mat_alert.extract_mat_alert(s, base_date=base_date)
 
 
-@pending(default=list)
 def mf_extract_due_soon(s: Session, *, base_date: date) -> list[tuple]:
-    """MF-04 납품 예정의 대상 추출 (05 9.1절 `mf_extract_due_soon`). 다음 묶음에서 01 `@nt_extractor("MF-04")`로 등록한다.
+    """MF-04 납품 예정의 대상 추출 (05 9.1절 `mf_extract_due_soon`). `jobs/extractors.py`가 01 `@nt_extractor("mf_extract_due_soon")`로 등록한다.
 
     입력: 기준일. 출력: 위와 같은 모양. 미납품 호기의 현재 납품예정일이 기준일의 D-n(`MF_DUE_SOON_DAYS`)인 호기마다 PM에게. `params`는 MF-04 `param_desc`.
     """
+    from . import due
+
+    return due.extract_due_soon(s, base_date=base_date)

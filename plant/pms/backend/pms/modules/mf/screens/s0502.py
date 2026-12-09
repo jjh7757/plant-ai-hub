@@ -52,7 +52,7 @@ HIST = [F("unit_hist_seq", "이력", "int", hidden=True), F("pjt_rev", "차수",
 @screen("05-02")
 class UnitDetailScreen(PmsScreen):
     module = "mf"
-    menu_cd = ("MFG02", "PIN12", "MFG06")  # 05-01·05-10에서 열린다
+    menu_cd = ("MFG02", "PIN12", "MFG06", "PIN13", "MFG05")  # 05-01·05-10·05-11·05-09에서 열린다
     in_menu = False
     name = "호기 상세"
     kind = "입력"

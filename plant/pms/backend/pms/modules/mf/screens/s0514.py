@@ -4,7 +4,8 @@
   `open_only`(미결만·경고만, 기본 켬), `q`(번호·품명).
 - 출력: 시트 `rows`의 한 줄 = `{ref_type, ref_seq(ncr_seq·mat_seq), ref_label(표시 문구), …열}`. [선택] 버튼(`pick`)은 고른 줄마다 `{ref_type, ref_seq, ref_label}`를 `result.refs`로 돌려준다
   (03이 `wk_overrun_ref`에 저장). 같은 목록을 코드도움 `ncr`·`mat`으로도 쓸 수 있다(모양은 각 파일 머리).
-- 보이는 행은 8.2절과 같다(`visible_projects`, 그 프로젝트의 `IS_VIEW`). 조달 쪽은 다음 묶음(조달·납기)이 채우기 전에는 비어 있다.
+- 보이는 행은 8.2절과 같다(`visible_projects`, NCR은 그 프로젝트의 `IS_VIEW`, 조달은 `MF_VIEW`). 조달(`ref_type` `조달`)의 표시 문구는 `{품명} 납품예정 {MM-DD}`이고
+  열은 품명(품번)·호기·진행 단계·최초/현재 납품예정일·지연 일수(ERP)·제작 영향 일수·경고·최근 발주번호다. `미결만·경고만`은 조달에서 경고·주의 자재만을 뜻한다.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from plant_common.errors import Invalid
 from plant_common.screen import Action, F, Option, ScreenContext, Sheet, screen
 
 from ....screenbase import PmsScreen
+from ..codehelps.mat import scoped_rows as mat_scoped_rows
 from ..codehelps.ncr import scoped_rows
 
 COLS = [
@@ -20,6 +22,12 @@ COLS = [
     F("ncr_no", "부적합번호", readonly=True, width=130), F("task_label", "작업", readonly=True, width=180), F("erp_unit_no", "호기", readonly=True, width=100),
     F("proc_name", "공정", readonly=True, width=100), F("insp_judge", "판정", readonly=True, width=60), F("disp_kind", "처리유형", readonly=True, width=70),
     F("status", "상태", readonly=True, width=80), F("age_days", "경과일수", "int", readonly=True, width=70),
+    # 열(조달): 품명(품번) · 호기 · 진행 단계 · 최초/현재 납품예정일 · 지연 일수(ERP) · 제작 영향 일수 · 경고 · 최근 발주번호
+    F("item_name", "품명", readonly=True, width=160), F("item_no", "품번", readonly=True, width=100), F("unit_text", "호기(설비)", readonly=True, width=70),
+    F("stage", "진행 단계", readonly=True, width=70), F("orig_due_date", "최초 납품예정일", "date", readonly=True, width=100),
+    F("cur_due_date", "현재 납품예정일", "date", readonly=True, width=100), F("erp_delay_days", "지연 일수(ERP)", "int", readonly=True, width=80),
+    F("impact_days", "제작 영향 일수", "int", readonly=True, width=80), F("alert_text", "경고", readonly=True, width=110),
+    F("last_po_no", "최근 발주번호", readonly=True, width=110),
 ]
 
 
@@ -43,10 +51,15 @@ class RefPickScreen(PmsScreen):
         s = ctx.session
         if not cond.get("pjt_seq"):
             raise Invalid("프로젝트를 정해야 합니다.")
-        self.require_project(ctx, int(cond["pjt_seq"]), "IS_VIEW")
         kind = cond.get("ref_type") or "NCR"
         if kind == "조달":
-            return {"head": None, "sheets": {"rows": {"rows": []}}}  # 다음 묶음이 `list_mat`으로 채운다
+            self.require_project(ctx, int(cond["pjt_seq"]), "MF_VIEW")
+            rows = mat_scoped_rows(s, ctx.user.user_seq, {"pjt_seq": cond["pjt_seq"], "task_key": cond.get("task_key"), "scope": cond.get("scope"),
+                                                          "alert_only": cond.get("open_only", True)}, cond.get("q") or "")
+            for r in rows:
+                r["ref_type"], r["ref_seq"] = "조달", r["mat_seq"]
+            return {"head": None, "sheets": {"rows": {"rows": rows}}}
+        self.require_project(ctx, int(cond["pjt_seq"]), "IS_VIEW")
         rows = scoped_rows(s, ctx.user.user_seq, {"pjt_seq": cond["pjt_seq"], "task_key": cond.get("task_key"), "scope": cond.get("scope"),
                                                   "open_only": cond.get("open_only", True)}, cond.get("q") or "")
         for r in rows:
