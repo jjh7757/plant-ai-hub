@@ -1,0 +1,24 @@
+{
+  "name": "plant",
+  "private": true,
+  "version": "0.1.0",
+  "description": "사내 시스템 네 개(ERP·PMS·MES·그룹웨어 결재)의 화면 앱 모음",
+  "workspaces": ["ui", "*/frontend"],
+  "scripts": {
+    "dev:erp": "npm run dev -w erp-frontend",
+    "dev:erp:mock": "npm run dev:mock -w erp-frontend",
+    "build:erp": "npm run build -w erp-frontend",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test -w @plant/ui"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.0.0",
+    "vitest": "^3.2.0"
+  }
+}

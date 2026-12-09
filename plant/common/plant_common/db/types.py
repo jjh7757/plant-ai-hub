@@ -1,0 +1,72 @@
+"""공용 컬럼 타입. SQL Server와 SQLite 양쪽에서 `create_all`이 되도록 방언 전용 타입을 쓰지 않는다.
+
+| 설계서 형식 | 여기 이름 | SQL Server | 비고 |
+|---|---|---|---|
+| 수량 소수 5자리 | `Qty` | decimal(19,5) | ERP 개요 4.7절 |
+| 단가·외화·환율 소수 4자리 | `Price` | decimal(19,4) | |
+| %·진척률 소수 2자리 | `Rate` | decimal(9,2) | |
+| 원화 금액 | `Amount` | bigint | 정수 |
+| 코드값 `char(7)` | `Code` | char(7) | 사용자정의코드 소분류 |
+| 연월 `YYYYMM` | `YearMonth` | char(6) | |
+| `int identity`(기록 테이블 `bigint`) | `BigId` | bigint | SQLite에서는 rowid 자동 증가가 되도록 integer |
+| nvarchar(n) / nvarchar(max) | `NStr(n)` / `NText` | | |
+| varchar(n) | `Str(n)` | | |
+| bit | `Bit` | bit | |
+| datetime2(0) | `DT` | datetime2 | 한국 표준시, 시간대 없음 |
+| varbinary(n) | `Bin(n)` | varbinary(n) | |
+"""
+
+from sqlalchemy.dialects import mssql
+from sqlalchemy import (
+    CHAR,
+    BigInteger,
+    Boolean,
+    Date,
+    DateTime,
+    Integer,
+    LargeBinary,
+    Numeric,
+    SmallInteger,
+    String,
+    Time,
+    Unicode,
+    UnicodeText,
+)
+
+Qty = Numeric(19, 5)
+Price = Numeric(19, 4)
+Rate = Numeric(9, 2)
+Amount = BigInteger()
+Code = CHAR(7)
+YearMonth = CHAR(6)
+BigId = BigInteger().with_variant(Integer(), "sqlite")
+Bit = Boolean()
+# SQL Server에서는 datetime2(0)(초 단위), nvarchar(max). 모델은 이 이름만 쓰고 방언 타입을 직접 쓰지 않는다.
+DT = DateTime().with_variant(mssql.DATETIME2(0), "mssql")
+D = Date().with_variant(mssql.DATE(), "mssql")
+TimeOfDay = Time().with_variant(mssql.TIME(0), "mssql")
+Int = Integer()
+SmallInt = SmallInteger()
+NText = UnicodeText().with_variant(mssql.NVARCHAR("max"), "mssql")
+
+
+def NStr(n: int) -> Unicode:
+    return Unicode(n)
+
+
+def Str(n: int) -> String:
+    return String(n)
+
+
+def Char(n: int) -> CHAR:
+    return CHAR(n)
+
+
+def Bin(n: int) -> LargeBinary:
+    return LargeBinary(n)
+
+
+__all__ = [
+    "Qty", "Price", "Rate", "Amount", "Code", "YearMonth", "BigId", "Bit", "DT", "D",
+    "TimeOfDay", "Int", "SmallInt", "NText", "NStr", "Str", "Char", "Bin",
+]

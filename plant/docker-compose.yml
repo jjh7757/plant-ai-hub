@@ -1,0 +1,55 @@
+# SQL Server 2022 컨테이너 하나. 시스템마다 DB 하나와 전용 로그인 하나(전체 계획서 7절).
+# 다른 시스템의 DB에는 권한이 없다. 비밀번호는 plant/.env (예시는 .env.example).
+#
+#   cd plant
+#   copy .env.example .env   # 값을 채운다
+#   docker compose up -d
+#
+# 그 뒤 ERP: plant/erp/backend/.env 에
+#   ERP_DATABASE_URL=mssql+pymssql://erp_app:<ERP_DB_PASSWORD>@localhost:1433/erp
+# 를 넣고 `uv sync --extra mssql` → `uv run erp reset`.
+services:
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: plant-mssql
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?plant/.env에 MSSQL_SA_PASSWORD를 넣으십시오}
+      MSSQL_PID: Developer
+      TZ: Asia/Seoul
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  # DB 네 개와 로그인 네 개를 만든다(이미 있으면 건너뛴다). 한 번 돌고 끝난다.
+  mssql-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      mssql:
+        condition: service_healthy
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      ERP_DB_PASSWORD: ${ERP_DB_PASSWORD:?}
+      PMS_DB_PASSWORD: ${PMS_DB_PASSWORD:?}
+      MES_DB_PASSWORD: ${MES_DB_PASSWORD:?}
+      GW_DB_PASSWORD: ${GW_DB_PASSWORD:?}
+    volumes:
+      - ./db/init.sql:/init/init.sql:ro
+    entrypoint:
+      - /bin/bash
+      - -c
+      - >-
+        /opt/mssql-tools18/bin/sqlcmd -C -b -S mssql -U sa -P "$$MSSQL_SA_PASSWORD"
+        -v ERP_DB_PASSWORD="$$ERP_DB_PASSWORD" PMS_DB_PASSWORD="$$PMS_DB_PASSWORD"
+        MES_DB_PASSWORD="$$MES_DB_PASSWORD" GW_DB_PASSWORD="$$GW_DB_PASSWORD"
+        -i /init/init.sql
+    restart: "no"
+
+volumes:
+  mssql-data:

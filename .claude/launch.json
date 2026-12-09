@@ -14,6 +14,29 @@
       "port": 8000
     },
     {
+      "name": "erp",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/erp/backend",
+        "erp",
+        "serve"
+      ],
+      "port": 8100
+    },
+    {
+      "name": "erp-frontend-mock",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "plant",
+        "run",
+        "dev:erp:mock"
+      ],
+      "port": 5100
+    },
+    {
       "name": "echo-bot",
       "runtimeExecutable": "uv",
       "runtimeArgs": [
