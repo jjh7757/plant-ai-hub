@@ -8,7 +8,7 @@
 | `issue_create`, `issue_update`, `issue_close`, `issue_reopen` | 03, 05, 04 안 | 있음(`issue.py`) |
 | `issue_summary` | 06, 02 | 있음 |
 | `deliv_required_check`, `deliv_evaluate` | 03, 02 | 서명만 |
-| `gate_sync`, `gate_summary` | 02, 06 | 서명만 |
+| `gate_sync`, `gate_summary` | 02, 06 | 있음(`gate.py`, `gate_view.py`) |
 | `gate_of_task`, `gate_open_list`, `ref_count_by_task` | 02, 03, 05 | 있음 |
 | `risk_summary` | 06 | 있음 |
 | `file_put`, `file_list`, `file_get`, `file_remove` | 02, 03, 05, 04 안 | 있음(7.13절) |
@@ -285,7 +285,6 @@ def deliv_evaluate(s: Session, *, doc_seq: int, eval_cd: str, evaluator_user_seq
 # ---------------------------------------------------------------- 게이트 (7.1·7.11절)
 
 
-@pending(default=lambda: {"created": 0, "updated": 0, "voided": 0, "status_changed": [], "warnings": []})
 def gate_sync(s: Session, *, pjt_seq: int) -> dict:
     """게이트 맞추기 처리 (04 9.2절·7.1절). 부르는 쪽: 02(WBS 저장, 초기·변경계획 저장, 템플릿 적용).
 
@@ -295,8 +294,11 @@ def gate_sync(s: Session, *, pjt_seq: int) -> dict:
 
     출력: `{"created": int, "updated": int, "voided": int,
     "status_changed": [{"gate_seq", "gate_code", "from_status_cd", "to_status_cd"}, …], "warnings": [str, …]}`
-    (경고: `STAGE (이름)에 게이트 작업(Key)이 없습니다`. 저장은 막지 않는다).
+    (경고: `STAGE (이름)에 게이트 작업(Key)이 없습니다`. 저장은 막지 않는다). 본문은 `gate.py`.
     """
+    from . import gate as _gate
+
+    return _gate.sync(s, pjt_seq=pjt_seq)
 
 
 def _gate_dict(g: GrGate, status_names: dict[str, str], plan_to: date | None, blocker_count: int) -> dict:
@@ -389,9 +391,6 @@ def gate_open_list(s: Session, *, pjt_seq: int) -> dict:
     return {"pjt_seq": pjt_seq, "count": len(out), "gates": out, "reason": reason}
 
 
-@pending(default=lambda: {
-    "status_counts": [], "delay_count": 0, "due_soon_or_delayed": [], "current_gates": [], "passed_count": 0, "rejected_count": 0,
-    "check_counts": {"pass": 0, "partial": 0, "fail": 0, "none": 0}})
 def gate_summary(s: Session, *, as_of: date | None = None, pjt_seqs: list[int] | None = None,
                  period_from: date | None = None, period_to: date | None = None) -> dict:
     """게이트 현황 집계 (04 9.2절). 부르는 쪽: 06(종합 대시보드 `게이트 리뷰 현황`, 제조용 `GR 단계별 현황`·`GR Pass / Fail`, 프로젝트 목록의 GR 단계, 일별 집계).
@@ -403,7 +402,11 @@ def gate_summary(s: Session, *, as_of: date | None = None, pjt_seqs: list[int] |
     "due_soon_or_delayed": [{"gate_seq", "gate_label"(게이트 명), "pjt_seq", "pjt_name", "status_name", "plan_to", "delay_days"}, …](`심사 임박 · 지연`),
     "current_gates": [{"pjt_seq", "gate_code", "gate_name", "status_cd"}, …](프로젝트별 현재 게이트),
     "passed_count": int, "rejected_count": int(기간 안), "check_counts": {"pass", "partial", "fail", "none"}(점검 결과 건수)}`.
+    `심사중`은 진행의 일부라 `status_counts`의 `진행`에도 들어 있다(`code_cd`는 None). `passed_count`는 통과 + 조건부통과 판정 차수 수. 본문은 `gate_view.py`.
     """
+    from . import gate_view
+
+    return gate_view.summary(s, as_of=as_of, pjt_seqs=pjt_seqs, period_from=period_from, period_to=period_to)
 
 
 def ref_count_by_task(s: Session, *, task_seqs: list[int]) -> dict[int, dict]:

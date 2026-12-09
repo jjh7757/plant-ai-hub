@@ -436,22 +436,13 @@ def test_file_put_errors(db, store):
 
 def test_pending_defaults_match_docstring_shapes(db):
     """서명만 남은 처리의 기본값 모양(이슈·리스크·댓글 처리는 본문이 생겨 `tests/gr/test_issue.py`·`test_comment.py`가 본다)."""
-    from pms.pending import CALLS
 
     with db() as s:
         assert gr.deliv_required_check(s, task_seqs=[1, 2]) == {}
         assert gr.deliv_evaluate(s, doc_seq=1, eval_cd="적합", evaluator_user_seq=1) == {"doc_seq": None, "eval_cd": None, "saved": False}
-        assert gr.gate_sync(s, pjt_seq=PJT) == {"created": 0, "updated": 0, "voided": 0, "status_changed": [], "warnings": []}
-        gs = gr.gate_summary(s)
-        assert gs["status_counts"] == [] and gs["check_counts"] == {"pass": 0, "partial": 0, "fail": 0, "none": 0}
-        # 부를 때마다 새 값을 돌려준다(공유하지 않는다)
-        sync = gr.gate_sync(s, pjt_seq=PJT)
-        sync["warnings"].append("x")
-        assert gr.gate_sync(s, pjt_seq=PJT)["warnings"] == []
-    assert CALLS["pms.modules.gr.services.gate_sync"] >= 2
 
 
 def test_issue_and_comment_processes_are_no_longer_pending():
     """이슈 생성·고치기·종료·다시 열기와 댓글 쓰기는 본문이 있다(`@pending`을 뗐다)."""
-    for name in ("issue_create", "issue_update", "issue_close", "issue_reopen", "comment_add"):
+    for name in ("issue_create", "issue_update", "issue_close", "issue_reopen", "comment_add", "gate_sync", "gate_summary", "gate_of_task", "gate_open_list"):
         assert not getattr(getattr(gr, name), "__pending__", False), name
