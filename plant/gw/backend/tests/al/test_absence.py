@@ -454,3 +454,13 @@ def test_76_edit_rules(db):  # 진행 중인 부재: 시작일은 못 바꾸고 
                 absence_save({"to_date": D(2027, 1, 20)}, user=uid(s, KIM), absence_seq=done.absence_seq, session=s)
             with pytest.raises(NotFound):
                 absence_save({}, user=uid(s, LIM), absence_seq=999, session=s)
+
+
+def test_76_bad_date_strings_are_422_with_field(db):  # 7.6 부재 저장: `YYYY-MM-DD`가 아닌 날짜 문자열은 500이 아니라 칸 이름이 든 422
+    with db() as s:
+        for field, bad in (("from_date", "2027/01/15"), ("from_date", "내일"), ("from_date", "2027-13-40"), ("to_date", "20270119"),
+                           ("to_date", "2027-W03-1"), ("to_date", 20270119)):
+            with pytest.raises(Invalid) as e:
+                save(s, LIM, **{"from_date": "2027-02-01", "to_date": "2027-02-03", field: bad})
+            assert [x.field for x in e.value.errors] == [field], (field, bad)
+        assert save(s, LIM, from_date="2027-02-01", to_date="2027-02-03")["absence_seq"]  # 올바른 꼴은 그대로 받는다

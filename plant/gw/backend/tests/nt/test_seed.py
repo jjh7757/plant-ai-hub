@@ -63,7 +63,8 @@ def test_seed_extractor_name_and_allowed_roles(db):  # 6.8: 일일 규칙의 추
         assert r.extractor == "hold_aged_targets" and r.extractor in nt.EXTRACTORS
         f = s.scalars(select(NtRule).where(NtRule.rule_cd == "IF-FAILED")).one()
         assert {code_name(c) for c in f.allowed_roles.split(",")} == {"시스템관리자", "결재관리자"}
-        assert s.scalar(select(func.count()).select_from(NtRule).where(NtRule.remind_yn.is_(True))) == 0  # 리마인더 규칙은 03이 더한다
+        # 리마인더 규칙은 01 seed에 없고 03(결재)이 더한다(03 7.10절): 결재 요청·협조 요청
+        assert set(s.scalars(select(NtRule.rule_cd).where(NtRule.remind_yn.is_(True)))) == {"AP-REQUEST", "AP-COOP-REQUEST"}
 
 
 def test_seed_sends_no_mail_and_no_items(db, mails):  # seed는 알림·메일을 만들지 않는다

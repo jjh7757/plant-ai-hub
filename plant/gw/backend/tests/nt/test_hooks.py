@@ -176,6 +176,8 @@ def test_hold_aged_extractor_registered_7_13(app, db, make_user, items):  # 7.13
 
     assert "IF-HOLD-AGED" in nt.EXTRACTORS
     make_user("sa1", ["SYSADMIN"])
+    for key in [k for k in nt.EXTRACTORS if k not in ("IF-HOLD-AGED", "hold_aged_targets")]:  # 다른 문서의 추출 처리는 이 시험과 상관없다
+        del nt.EXTRACTORS[key]
     with db() as s:
         assert nt.run_extractors(s)["errors"] == []  # 보류 건이 없으면 알림도 없다
 
@@ -196,6 +198,10 @@ def test_hold_aged_extractor_puts_alert_for_old_hold_7_13(app, db, make_user, it
     with db() as s:  # 두 번째 보류는 2시간 전에 생긴 것처럼
         s.scalars(select(IfOutbox).where(IfOutbox.if_key == "D311")).one().created_at = clock.now()
     clock.set_frozen(t0)
+    # 이 시험은 IF-HOLD-AGED의 추출 처리만 본다. 03·02가 등록한 다른 일일 추출 처리(AP-HOLD-AGED 등)는 다른 시험이 남긴 훅·문서에 따라 오류를 낼 수 있어
+    # 이 시험에서는 빼 둔다(`_clean_registries`가 시험이 끝나면 되돌린다)
+    for key in [k for k in nt.EXTRACTORS if k not in ("IF-HOLD-AGED", "hold_aged_targets")]:
+        del nt.EXTRACTORS[key]
     with db() as s:
         r = nt.run_extractors(s)
     assert r["errors"] == [] and r["put"] >= 1

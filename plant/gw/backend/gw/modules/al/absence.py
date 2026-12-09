@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from typing import Any
 
@@ -239,8 +240,20 @@ def _reason_cd(s: Session, data: dict) -> str:
     return cd
 
 
-def _as_date(v: Any) -> date:
-    return date.fromisoformat(v) if isinstance(v, str) else day_of(v)
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _as_date(v: Any, field: str = "from_date") -> date:
+    """날짜 입력을 날짜로. 문자열은 `YYYY-MM-DD` 꼴만 받는다. 아니면 칸 이름을 단 `Invalid`(422)다(날짜가 아닌 값이 500이 되지 않게)."""
+    if isinstance(v, (date, datetime)):
+        return day_of(v)
+    if isinstance(v, str) and _ISO_DATE.fullmatch(v):
+        try:
+            return date.fromisoformat(v)
+        except ValueError:
+            pass
+    label = "시작일" if field == "from_date" else "종료일"
+    raise Invalid(f"{label}은(는) YYYY-MM-DD 꼴의 날짜여야 합니다.", [FieldError("head", None, field, f"{label}은(는) YYYY-MM-DD 꼴의 날짜여야 합니다.")])
 
 
 def _validate(s: Session, *, target: str, f: date, t: date, delegate: str | None, by_self: bool, is_new_start: bool, today: date,
@@ -307,8 +320,8 @@ def absence_save(data: dict, *, user: Any, absence_seq: int | None = None, sessi
     if old is not None and data.get("emp_no") and data["emp_no"] != old.emp_no:
         raise Invalid("원 결재자는 바꿀 수 없습니다.")
     uid, me_emp, by_admin = _actor(s, user, target)
-    f = _as_date(data["from_date"]) if data.get("from_date") else (old.from_date if old else None)
-    t = _as_date(data["to_date"]) if data.get("to_date") else (old.to_date if old else None)
+    f = _as_date(data["from_date"], "from_date") if data.get("from_date") else (old.from_date if old else None)
+    t = _as_date(data["to_date"], "to_date") if data.get("to_date") else (old.to_date if old else None)
     if f is None or t is None:
         raise Invalid("시작일과 종료일을 넣으십시오.")
     in_progress = old is not None and N(old.status, s) == "진행"

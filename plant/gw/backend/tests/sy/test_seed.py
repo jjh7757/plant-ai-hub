@@ -233,8 +233,8 @@ def test_jobs_4_7(db):  # 01 4.7: 예약 작업 표(01 12개 + 02~04 4개)와 �
 
 
 def test_unregistered_job_does_not_crash_runner(app, db):  # 01 4.7: 처리가 등록되지 않은 작업을 만나도 실행기는 죽지 않는다
-    assert "SY.USER.EXPIRE" not in jobs.JOBS  # 이 단계에는 작업 함수가 없다
-    run_seq = jobs.run_task_now("SY.USER.EXPIRE")
+    assert "SY.ATTACH.PURGE" not in jobs.JOBS  # 이 단계에는 작업 함수가 없다(`SY.USER.EXPIRE`는 01 계정 작업이 등록했다)
+    run_seq = jobs.run_task_now("SY.ATTACH.PURGE")
     with db() as s:
         run = s.get(SyJobRun, run_seq)
         assert code_name(run.gw_result) == "실패" and "등록되지 않은 처리" in run.gw_detail and run.error_count == 1

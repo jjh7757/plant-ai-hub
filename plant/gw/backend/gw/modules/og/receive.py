@@ -4,7 +4,10 @@
   거절된 요청(401 등)과 같은 요청 ID를 다시 받아 돌려준 것은 세지 않는다.
 - "마지막 매일 송신 수신" = 본문의 `batch_kind`가 `매일`·`전체`인 요청을 받은 시각. 사원 묶음은 본문을 요약만 남겨
   기록에서 읽을 수 없으므로 수신 때 `if_key_state`(연동 키 상태)에 `IF-GW-01 / {묶음}:매일` 행으로 남긴다(`note_batch`).
-- 상태: `지연`(마지막 수신이 `og.missing_hours`를 넘었거나 받은 적 없음) > `보류 있음` > `정상`.
+- 상태: `지연`(**세 묶음 가운데 가장 늦은 수신 시각**이 `og.missing_hours`를 넘었거나 한 번도 받은 적 없음) > `보류 있음` > `정상`.
+  ERP의 매일 송신은 바뀐 묶음만 보내는 차분이라 묶음마다 판정하면 바뀐 것이 없는 묶음이 늘 지연으로 보인다. 바뀐 것이 하나도 없는 날에는 ERP가
+  사업단위 묶음 주소로 빈 묶음 한 건(`rows: []`)을 보내므로(`plant/gw/연동-요청.md` 9번), 세 묶음 가운데 하나라도 받았으면 ERP 송신은 살아 있다.
+  묶음 표의 `마지막 수신`은 묶음마다 그대로 보인다.
 """
 
 from __future__ import annotations
@@ -47,6 +50,12 @@ def _ok_logs(s: Session, bundle: str):
 def last_received(s: Session, bundle: str) -> datetime | None:
     sub = _ok_logs(s, bundle).subquery()
     return s.scalar(select(func.max(sub.c.started_at)))
+
+
+def latest_received(s: Session) -> datetime | None:
+    """세 묶음 가운데 가장 늦은 수신 시각(받은 적 없으면 None). 미수신 판정과 01-12의 `지연` 상태가 쓰는 기준이다."""
+    times = [t for t in (last_received(s, b) for b in BUNDLES) if t is not None]
+    return max(times) if times else None
 
 
 def note_batch(s: Session, bundle: str, batch_kind: str | None) -> None:
@@ -115,6 +124,7 @@ def _counts(s: Session, bundle: str) -> tuple[int, int]:
 def bundle_stats(s: Session) -> list[BundleStat]:
     now = clock.now()
     day0 = datetime.combine(now.date(), time(0))
+    late = is_late(s, latest_received(s), now)  # 지연은 묶음마다가 아니라 세 묶음 가운데 가장 늦은 수신으로 본다
     out = []
     for b in BUNDLES:
         use, total = _counts(s, b)
@@ -124,7 +134,7 @@ def bundle_stats(s: Session) -> list[BundleStat]:
         warn = s.scalar(select(func.count()).select_from(logs).where(
             logs.c.started_at >= now - timedelta(days=7), logs.c.warn_detail.is_not(None), logs.c.warn_detail != "")) or 0
         last, held = last_received(s, b), held_count(s, b)
-        status = "지연" if is_late(s, last, now) else "보류 있음" if held else "정상"
+        status = "지연" if late else "보류 있음" if held else "정상"
         out.append(BundleStat(b, bundle_name(b), use, total, last, last_daily(s, b), int(today[0]), int(today[1]), held,
                               int(warn), status))
     return out

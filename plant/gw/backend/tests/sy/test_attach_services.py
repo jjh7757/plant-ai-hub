@@ -91,9 +91,10 @@ def test_put_rejects_extension_and_size(db):  # 7.11 attach_put: 확장자(att.a
 
 def test_put_all_or_nothing(db, app):  # 7.11: 한 파일이라도 어기면 아무것도 저장하지 않는다
     with db() as s:
+        before = s.scalars(select(SyAttachGroup.attach_group_seq)).all()  # 02의 직인 seed가 묶음 하나를 만든다: 시험 전후로 견준다
         with pytest.raises(Invalid):
             put([f("a.pdf"), f("b.exe", b"MZ")])
-        assert s.scalars(select(SyAttachGroup)).all() == []
+        assert s.scalars(select(SyAttachGroup.attach_group_seq)).all() == before
         d = Path(app.state.settings.attach_dir)
         assert not d.exists() or not [p for p in d.rglob("*") if p.is_file()]
 
@@ -110,14 +111,14 @@ def test_group_grade_is_the_higher_one(db):  # 7.11 attach_put: 묶음 등급 = 
         g = s.get(SyAttachGroup, gseq)
         assert g.sec_grade == code("1508", "대외비")
         # 파일 등급은 묶음 등급 아래로 둘 수 없다(6.6절): 사내로 올린 b도 대외비
-        assert {x.sec_grade for x in s.scalars(select(SyAttachFile))} == {code("1508", "대외비")}
+        assert {x.sec_grade for x in s.scalars(select(SyAttachFile).where(SyAttachFile.attach_group_seq == gseq))} == {code("1508", "대외비")}
         # 더 낮은 등급으로 더해도 묶음은 낮아지지 않는다
         put([f("c.pdf", b"3")], grade="공개", gseq=gseq)
         assert s.get(SyAttachFile, (gseq, 3)).sec_grade == code("1508", "대외비")
         # 더 높은 등급을 더하면 묶음과 기존 파일이 함께 오른다
         put([f("d.pdf", b"4", sec_grade=4)], grade="공개", gseq=gseq)
         assert s.get(SyAttachGroup, gseq).sec_grade == code("1508", "통제기술")
-        assert {x.sec_grade for x in s.scalars(select(SyAttachFile))} == {code("1508", "통제기술")}
+        assert {x.sec_grade for x in s.scalars(select(SyAttachFile).where(SyAttachFile.attach_group_seq == gseq))} == {code("1508", "통제기술")}
 
 
 def test_put_origin_is_the_higher_one(db):  # 6.6 data_origin: 낮출 수 없다
@@ -253,7 +254,7 @@ def test_get_confidential_pdf_is_view_only_with_watermark(db, viewer):  # 7.11 a
         assert r["url"] is None
         wm = r["watermark"]
         assert wm.endswith(clock.now().strftime("%Y-%m-%d %H:%M")) and "E100 김열람" in wm
-        assert s.scalars(select(SyAttachFile)).one().file_hash  # 원본은 그대로
+        assert s.scalars(select(SyAttachFile).where(SyAttachFile.attach_group_seq == gseq)).one().file_hash  # 원본은 그대로
         img = Image.open(io.BytesIO(r.read()))  # 쪽 이미지(PNG)이지 원본 PDF가 아니다
         assert img.format == "PNG" and img.size[0] >= 300
         blank = Image.new("RGB", img.size, "white")

@@ -24,6 +24,9 @@
 `form_quick_set(user_seq, form_seqs)` 개인 자주 쓰는 양식, `form_usage(form_seq)` 문서 수·연동 여부,
 `tpl_new_rev(tpl_cd, parts, *, user_seq, tpl_name=None, tpl_kind=None, remark=None)` 본문 틀 새 판, `tpl_get(tpl_seq \\| tpl_cd, rev=None)`, `tpl_list(kind=None)`.
 
+직인(7.10절): `seal_can_use(form_seq, user_seq)`, `seal_stamp(doc_id, doc_no, form_seq, user_seq, pdf, reason, client_ip)` (03 `인쇄`이 부른다)와
+02-02 화면이 쓰는 저장 처리 — 구현은 `fm/seal.py`이고 이 파일 맨 아래에서 다시 내보낸다.
+
 다른 문서의 처리(03 `ap_form_doc_counts`, 04 `ex_form_open_drafts`·`ex_is_erp_form`)는 직접 import하지 않고 **등록한다**:
 `register_form_usage_check("doc_counts" | "open_drafts" | "is_erp", fn)` — `fn(form_seq)`를 03·04가 자기 모듈을 불러올 때 등록한다.
 등록되지 않은 동안은 문서 0건·작성 건 0건·ERP 아님으로 본다(03·04가 아직 없는 단계의 자리).
@@ -757,3 +760,11 @@ def form_quick_set(user_seq: int, form_seqs: list[int], *, session: Session | No
         s.add(FmUserQuickForm(user_seq=user_seq, form_seq=q, sort_order=i))
     s.flush()
     return form_quick_list(user_seq, session=s)
+
+
+# ================================================================ 직인 (7.10절, 구현은 `seal.py`)
+
+from .seal import (  # noqa: E402,F401
+    seal_can_use, seal_grant_add, seal_grant_revoke, seal_grant_update, seal_replace_image, seal_save, seal_set_forms, seal_set_use,
+    seal_stage_image, seal_stamp,
+)

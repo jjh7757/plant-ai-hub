@@ -468,14 +468,14 @@ def test_menu_for_super_lists_eight_bundles_in_order_2_1(app, admin):  # 2.1: �
     menu = admin.get("/api/v1/gw/sy/menu").json()
     assert menu["proc_menus"] == []
     ids = [g["id"] for g in menu["menu"]]
-    assert ids == ["SY-USER", "SY-ORGFORM", "SY-NOTICE", "SY-AUDIT", "SY-IF", "SY-SYS"]  # ERPMAP·SLIPFLD는 04 화면이 생겨야 보인다
+    assert ids == ["SY-USER", "SY-ORGFORM", "SY-ERPMAP", "SY-SLIPFLD", "SY-NOTICE", "SY-AUDIT", "SY-IF", "SY-SYS"]  # 04 화면(ex seed)이 들어와 ERPMAP·SLIPFLD도 보인다
     by = {g["id"]: g for g in menu["menu"]}
     assert [n["program_id"] for n in by["SY-USER"]["children"]] == ["01-07", "01-08", "01-09", "01-10", "01-11"]
     assert [n["program_id"] for n in by["SY-AUDIT"]["children"]] == ["01-24", "01-25", "01-18"]  # 2.1절의 순서
     assert [n["program_id"] for n in by["SY-SYS"]["children"]] == ["01-13", "01-14", "01-15", "01-16", "01-23"]
     node = by["SY-USER"]["children"][0]
     assert node == {"id": "01-07", "name": "사용자관리", "program_id": "01-07", "api_prefix": "sy/01-07", "module": "sy",
-                    "can_read": True, "implemented": False}
+                    "can_read": True, "implemented": True}  # 01-07 화면 구현(2026-12-09)
     assert by["SY-ORGFORM"]["name"] == "조직도 / 결재양식 설정"
     all_ids = {n["program_id"] for g in menu["menu"] for n in g["children"]}
     assert not all_ids & {"01-01", "01-02", "01-03", "01-04", "01-05", "01-06"}  # 사원 화면은 `설정` 메뉴가 아니다
@@ -490,10 +490,11 @@ def test_menu_is_filtered_by_screen_rights_81(app, make_user, login_as):  # 8.1�
     menu = lambda uid: {g["id"]: [n["program_id"] for n in g["children"]]  # noqa: E731
                         for g in login_as(uid).get("/api/v1/gw/sy/menu").json()["menu"]}
     audit = menu("a1")
-    assert set(audit) == {"SY-USER", "SY-ORGFORM", "SY-NOTICE", "SY-AUDIT", "SY-IF", "SY-SYS"}  # 감사는 R/r이라 모두 읽는다
+    assert set(audit) == {"SY-USER", "SY-ORGFORM", "SY-ERPMAP", "SY-SLIPFLD", "SY-NOTICE", "SY-AUDIT", "SY-IF", "SY-SYS"}  # 감사는 R/r이라 모두 읽는다
     appr = menu("p1")
     # 결재관리자: 01의 화면은 알림설정(r)만(01-12는 예외로 끔). 02의 양식·결재선 화면은 `SY-ORGFORM`의 RW로 읽는다
-    assert set(appr) == {"SY-NOTICE", "SY-ORGFORM"} and appr["SY-NOTICE"] == ["01-17"]
+    assert set(appr) == {"SY-NOTICE", "SY-ORGFORM", "SY-ERPMAP", "SY-SLIPFLD"} and appr["SY-NOTICE"] == ["01-17"]
+    assert appr["SY-ERPMAP"] == ["04-01", "04-04", "04-05"] and appr["SY-SLIPFLD"] == ["04-02"]  # 04 8.1: 결재관리자 RW
     assert "01-12" not in appr["SY-ORGFORM"] and {"02-01", "02-02", "02-03", "02-04", "02-05", "02-08"} <= set(appr["SY-ORGFORM"])
     sysop = menu("s1")
     # 시스템관리자: 01-12(RW 예외)와 02의 결재선 화면(r). 직인관리(02-02)·부재관리(02-05)는 예외로 끈다(02 8.1)

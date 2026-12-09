@@ -34,9 +34,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     autodiscover("gw.modules")
     from .modules.og.api import build_og_router
     from .modules.ifm.inbound import build_gw_if_router
+    from .modules.fm.api import build_fm_router
+    from .modules.ex.api import build_ex_router
+    from .modules.ap.api import build_ap_router
+    from .modules.al.api import build_al_router
     from .modules.nt.api import build_nt_router
     from .modules.nt.hooks import install as install_nt_hooks
     from .modules.sy.api import build_sy_router
+    from .modules.sy.dashboard_api import build_dashboard_router
+    from .modules.sy.me_api import build_me_router
     from .modules.sy.login import GwSessionAuth, build_auth_router, load_principal
     from .modules.sy.services import GwAuthProvider, install_secret_redaction
 
@@ -61,7 +67,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_sy_router(cfg.database, sa))
+    app.include_router(build_dashboard_router(cfg.database, sa))  # 대시보드 `/api/v1/gw/dashboard` (01-03)
+    app.include_router(build_me_router(cfg.database, sa))  # 내 정보 `/api/v1/gw/me/…` (01-06)
     app.include_router(build_og_router(cfg.database, sa))
+    app.include_router(build_fm_router(cfg.database, sa))  # 직인 이미지 올리기 `/api/v1/gw/fm/seals/…` (02-02. 내려받기 주소는 없다)
+    app.include_router(build_ex_router(cfg.database, sa))  # 연동 작성 화면 열기 `/api/v1/gw/ex/compose/…/open`, 화면 껍데기 `/approval/compose/erp/…` (04-03)
+    app.include_router(build_ap_router(cfg.database, sa))  # 결재 화면용 API `/api/v1/gw/ap/…` (03 9.3절. 03-01~03-12)
+    app.include_router(build_al_router(cfg.database, sa))  # 부재설정·결재선 지정 창 `/api/v1/gw/al/…` (02-06·02-07, 02 9.3절)
     app.include_router(build_nt_router(cfg.database, sa))  # 알림함 `/api/v1/gw/nt/inbox` (01-05)
     app.include_router(api.common_router("/api/v1/gw/sy"))
     app.include_router(api.router())

@@ -48,7 +48,7 @@ def test_def_5_12(make_user, login_as):  # 5.12: 위 시트 + 탭 3개 + 아래 
     assert [c["name"] for c in dept["columns"] if not c.get("readonly")] == ["gw_hide_yn"]  # 그룹웨어 칸은 이것 하나
 
 
-def test_status_never_received_is_late_5_12(make_user, login_as):  # 받은 적 없으면 지연
+def test_status_never_received_is_late_5_12(make_user, login_as):  # 받은 적 없으면 지연(세 묶음 모두)
     st = _status(_query(_admin(make_user, login_as)))
     assert [st[b]["status"] for b in ("biz-units", "depts", "employees")] == ["지연", "지연", "지연"]
     assert st["depts"]["last_at"] is None and st["depts"]["name"] == "부서"
@@ -67,7 +67,14 @@ def test_counts_status_and_daily_time_5_12(client, make_user, login_as, row_bu, 
     assert st["depts"]["total_count"] >= 1 and st["employees"]["use_count"] >= 1
 
 
-def test_status_late_after_missing_hours_5_12(client, db, make_user, login_as, row_bu):  # 마지막 수신이 26시간을 넘으면 지연
+def test_status_is_judged_by_latest_bundle_5_12(client, make_user, login_as, row_bu):  # ERP가 차분으로 보낸다(`plant/gw/연동-요청.md` 9번): 세 묶음 가운데 가장 늦은 수신으로 판정, 묶음의 마지막 수신은 따로 보인다
+    _post(client, "biz-units", [row_bu("TB9")])
+    st = _status(_query(_admin(make_user, login_as)))
+    assert st["biz-units"]["last_at"] is not None and st["depts"]["last_at"] is None and st["employees"]["last_at"] is None
+    assert [st[b]["status"] for b in ("biz-units", "depts", "employees")] == ["정상", "정상", "정상"]  # 받은 적 없는 묶음도 지연이 아니다
+
+
+def test_status_late_after_missing_hours_5_12(client, db, make_user, login_as, row_bu):  # 가장 늦은 수신이 26시간을 넘으면 세 묶음 모두 지연
     from gw.modules.ifm.models import IfLog
     _post(client, "biz-units", [row_bu("TB9")])
     c = _admin(make_user, login_as)
@@ -75,7 +82,8 @@ def test_status_late_after_missing_hours_5_12(client, db, make_user, login_as, r
     with db() as s:  # 받은 기록을 27시간 전으로 돌린다(로그인 세션을 건드리지 않으려고 시계 대신 기록을 옮긴다)
         for lg in s.scalars(select(IfLog).where(IfLog.if_no == "IF-GW-01")):
             lg.started_at = lg.started_at - timedelta(hours=27)
-    assert _status(_query(c))["biz-units"]["status"] == "지연"
+    st = _status(_query(c))
+    assert [st[b]["status"] for b in ("biz-units", "depts", "employees")] == ["지연", "지연", "지연"]
 
 
 def test_held_rows_and_status_5_12(client, make_user, login_as, row_dept):  # 보류 중 행: 상태 `보류 있음`, 아래 시트에 연동키·사유·기다리는 부모

@@ -183,7 +183,9 @@ def test_forms_33(db, row):  # 02 3.3: 양식 일곱(일반 둘·연동 다섯, 
         assert (f["amount_src"], f["allow_copy"], f["phase"], f["doc_type"]) == (amount, copy, phase, "BASIC")
         assert (f["quick_yn"], f["quick_order"]) == (quick is not None, quick)
         assert f["default_grade"] == code("1508", "사내", session=s) and f["retain_years"] == 10
-        assert f["draft_all"] is True and f["seal"] is None  # 직인 seed는 다음 단계
+        # 사용 범위는 모두 전사. 직인(3.8절 seed, s630)은 기안서만 `SEAL01`(시행문 출력용)
+        assert f["draft_all"] is True
+        assert (f["seal"] and f["seal"]["seal_name"]) == ("대표이사 직인(사용인감)" if cd == "GEN_DRAFT" else None)
         if kind == "연동":
             assert f["title_tpl"] == "{erp_title}" and f["title_editable"] is False
         else:

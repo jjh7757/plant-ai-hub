@@ -22,7 +22,9 @@
 | 첨부 | `attach_put`, `attach_get`, `attach_bytes`, `attach_list`, `attach_delete`, `attach_raise_grade`, `attach_retain`, `attach_copy`, `attach_import_erp`, `attach_import_status`, `attach_view_list` | `sy.attach_services` | 됨 (+ `attach_response(result)`: 결과로 HTTP 응답 만들기, `attach_refetch`) |
 | 알림 | `nt_put`, `nt_close`, `@nt_extractor`, `@nt_remind_check` | `nt.services` | 됨 |
 | 연동 | `@if_endpoint`, `if_enqueue`, `if_next_seq`, `if_seq_ok`, `@if_result_listener`, `if_cancel_rest`, `if_dispatch_soon`, `hold_inbound`, `release_hold` | `ifm.services` | 됨 |
-| 예약·기록 | `@job`, `@audited`, `@purge` | `sy.job_services` | 뒤 단계 |
+| 예약·기록 | `@job` | `plant_common.jobs.job` | 됨(공용) |
+| 예약·기록 | `purge(table, date_column, target_cd)` (9.1절 `@purge`. 데코레이터가 아니라 함수로 부른다) | `sy.purge_services` | 됨 |
+| 예약·기록 | `@audited` | — | 뒤 단계 |
 
 뒤 에이전트는 자기 처리를 위 위치에 만들고 아래 `from … import`를 한 줄 더한다. 순환 import를 막기 위해 `services.py`들은
 `gw.core`를 import하지 않는다(서로 필요하면 그 모듈을 직접 import한다).
@@ -50,6 +52,7 @@ from .modules.sy.attach_services import (
     attach_bytes, attach_copy, attach_delete, attach_get, attach_import_erp, attach_import_status, attach_list, attach_put,
     attach_raise_grade, attach_refetch, attach_response, attach_retain, attach_view_list,
 )
+from .modules.sy.purge_services import purge
 from .modules.nt.services import nt_close, nt_extractor, nt_put, nt_remind_check
 from .modules.ifm.services import (
     InboundRequest, InboundResult, SyncResult, hold_inbound, if_cancel_rest, if_dispatch_soon, if_enqueue, if_endpoint, if_next_seq,
@@ -72,6 +75,8 @@ __all__ = [
     # 연동
     "if_endpoint", "if_enqueue", "if_next_seq", "if_seq_ok", "if_result_listener", "if_cancel_rest", "if_dispatch_soon",
     "hold_inbound", "release_hold", "InboundRequest", "InboundResult", "SyncResult",
+    # 예약·기록
+    "purge",
     # 알림
     "nt_put", "nt_close", "nt_extractor", "nt_remind_check",
 ]

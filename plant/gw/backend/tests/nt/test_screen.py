@@ -125,11 +125,14 @@ def test_save_template_and_placeholder_check_5_17(admin, db):  # 5.17: 틀에는
 def test_remind_sheet_lists_only_remind_rules_and_saves_5_17(admin, db, rule):  # 5.17 [리마인더]: 리마인더를 쓰는 규칙마다 첫 기준·간격·최대 횟수·알릴 역할. 비우면 환경설정 값
     rule(remind=True, remind_checker="chk")
     sheets = _query(admin)
-    assert [r["rule_cd"] for r in sheets["remind"]["rows"]] == ["AP-TST"]
-    row = dict(sheets["remind"]["rows"][0], _state="U", remind_first_days=3, remind_interval_days=2, remind_max=5,
+    with db() as s:  # 03이 더한 리마인더 규칙(AP-REQUEST·AP-COOP-REQUEST)도 이 시트에 있다. 시트는 리마인더를 쓰는 규칙만, 그 전부를 낸다
+        want = sorted(s.scalars(select(NtRule.rule_cd).where(NtRule.remind_yn.is_(True))))
+    assert "AP-TST" in want and sorted(r["rule_cd"] for r in sheets["remind"]["rows"]) == want
+    assert "IF-FAILED" not in want
+    row = dict(_row(sheets["remind"], "AP-TST"), _state="U", remind_first_days=3, remind_interval_days=2, remind_max=5,
                remind_escalate_role=code("1525", "시스템관리자"))
     assert _save(admin, {"remind": [row]}).status_code == 200
-    got = _query(admin)["remind"]["rows"][0]
+    got = _row(_query(admin)["remind"], "AP-TST")
     assert (got["remind_first_days"], got["remind_interval_days"], got["remind_max"]) == (3, 2, 5)
     assert got["remind_escalate_role_nm"] == "시스템관리자" and got["env_hint"] == "2 / 1 / 3"
     assert _save(admin, {"remind": [dict(row, remind_max=99)]}).status_code == 422

@@ -15,6 +15,7 @@ from gw.modules.sy.models import SyAttachFile, SyAttachGroup
 
 URL = "/api/v1/gw/sy/01-18"
 HASH = "ab" * 32
+MINE: set[int] = set()  # 이 시험이 만든 묶음. 02의 직인 seed(`fm/seed/s630_seals.py`)도 묶음 하나를 만들어 두므로 자기 묶음만 센다
 
 
 @pytest.fixture()
@@ -36,13 +37,15 @@ def data(db, make_user):
         s.get(SyAttachFile, (g3, 1)).fetch_status = "실패"
         s.get(SyAttachFile, (g3, 1)).fetch_error = "재시도 6회를 다 썼습니다: 503"
         v = core.attach_get(g1, 1, uploader.user_seq, {"ref": "GW1", "client_ip": "10.0.0.9"})
+    MINE.clear()
+    MINE.update({g1, g2, g3})
     return {"g1": g1, "g2": g2, "g3": g3, "uploader": uploader}
 
 
 def rows(c, cond=None):
     r = c.post(URL + "/query", json={"cond": cond or {}})
     assert r.status_code == 200, r.text
-    return r.json()["sheets"]["sheet1"]["rows"]
+    return [x for x in r.json()["sheets"]["sheet1"]["rows"] if not MINE or x["attach_group_seq"] in MINE]
 
 
 @pytest.fixture()
