@@ -118,11 +118,11 @@ def test_trv_get(db):  # 05 9.4 trv_get: ITP가 없으면 None, 있으면 이동
 
 
 def test_signature_only_functions_raise_not_implemented(db):  # 서명만 둔 처리 (뒤 에이전트가 구현하며 이 시험을 바꾼다)
+    # hold_check·insp_points는 2026-12-09 구현(test_hold_check.py·test_points.py). 없는 작업지시: hold_check는 QiReject, insp_points는 빈 목록
     with db() as s:
-        with pytest.raises(NotImplementedError, match="hold_check"):
-            qi.hold_check(1, session=s)
-        with pytest.raises(NotImplementedError, match="insp_points"):
-            qi.insp_points(1, session=s)
+        with pytest.raises(qi.QiReject):
+            qi.hold_check(987654, session=s)
+        assert qi.insp_points(987654, session=s) == []
         with pytest.raises(NotImplementedError, match="insp_book_items"):
             qi.insp_book_items({"unit_no": "X"}, session=s)
 

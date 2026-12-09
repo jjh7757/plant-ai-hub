@@ -61,7 +61,9 @@ def load_settings() -> Settings:
         secret_key=secret,
         enc_key=enc,
         admin_password=os.environ.get("MES_ADMIN_PASSWORD") or DEFAULT_ADMIN_PASSWORD,
-        secure_cookie=(os.environ.get("MES_SECURE_COOKIE") or "0") in ("1", "true", "True"),
+        # 7.3·7.4절: 세션 쿠키·`pop_term`·`pop_sess`는 `Secure`다. 기본 켜짐(브라우저는 http://127.0.0.1·localhost도 안전한
+        # 출처로 본다). `MES_SECURE_COOKIE=0`으로 끌 수 있지만 앱이 뜰 때 경고한다.
+        secure_cookie=(os.environ.get("MES_SECURE_COOKIE") or "1").strip().lower() not in ("0", "false", "no", "off"),
         attach_dir=os.environ.get("MES_ATTACH_DIR") or str(DATA_DIR / "attach"),
         mail_log=os.environ.get("MES_MAIL_LOG") or str(DATA_DIR / "mail.log"),
     )

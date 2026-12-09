@@ -20,6 +20,7 @@ from plant_common.screen import Action, F, Layout, Screen, ScreenContext, Sheet,
 
 from ...md.models import MdWorker
 from ..admin_services import SECRET_MASK, env_cell, normalize_env_value, secret_is_set, send_smtp_test, set_env_secret
+from .. import env_choices  # noqa: F401  선택형 키의 선택지 등록(import만으로 등록된다)
 from ..models import SyEnv
 from ._common import fill_audit
 

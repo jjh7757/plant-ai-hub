@@ -350,7 +350,7 @@ def test_last_pop_login_shown(make_user, login_as, db, make_plant, make_worker):
             s.add(SyPopLoginLog(attempt_at=at, input_emp_no="TW0522", worker_seq=w, result=code("1503", res, session=s),
                                 client_ip="127.0.0.1"))
     r = _row(c, tp1, "TW0522")
-    assert r["last_pop_login"] == (clock.now() - timedelta(days=1)).isoformat()  # 성공한 것 중 마지막
+    assert r["last_pop_login"] == (now - timedelta(days=1)).isoformat()  # 성공한 것 중 마지막(위에서 넣은 시각 그대로 비교 — 초가 넘어가도 흔들리지 않게)
 
 
 def test_71_permissions(make_user, login_as, db, make_plant):

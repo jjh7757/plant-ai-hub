@@ -49,6 +49,19 @@ def test_put_fills_group_and_file_columns(db, make_user):  # 01 7.11 attach_put:
         assert "/" in f.storage_key and "a.pdf" not in f.storage_key  # 파일 이름은 경로에 쓰지 않는다(무작위 키)
 
 
+def test_new_group_requires_grade_and_owner(db):  # 01 6.5·7.11: 등급·소유 문서 없는 묶음은 만들 수 없다(닫는 쪽)
+    with db() as s:
+        for grade in (None, ""):
+            with pytest.raises(Invalid):
+                att.attach_new_group("01", "t", None, grade, "자사", session=s)
+        with pytest.raises(Invalid):
+            att.attach_new_group(None, "t", None, "사내", "자사", session=s)
+        with pytest.raises(Invalid):
+            att.attach_put(None, [("a.txt", b"1")], None, "자사", "01", "t", None, session=s)
+        g = s.get(SyAttachGroup, att.attach_new_group("01", "t", None, "사내", None, session=s))
+        assert g.sec_grade and core.code_name(g.data_origin) == "자사" and g.retain_until and g.owner_doc == "01"
+
+
 def test_put_rejects_extension_and_size(db):  # 01 7.11 attach_put: 확장자·크기 검사
     with db() as s:
         with pytest.raises(Invalid, match="올릴 수 없는 형식"):

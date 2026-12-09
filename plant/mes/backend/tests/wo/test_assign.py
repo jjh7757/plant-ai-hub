@@ -83,6 +83,7 @@ def test_d1_is_today_when_plan_start_passed(db, monkeypatch):  # 02 7.8 d1 = max
 @pytest.mark.parametrize("r1,r2,env,result", [
     ("유효", "만료", "1", "경고"), ("유효", "만료", "0", "허용"), ("만료임박", "만료임박", "1", "허용"),
     ("취소", "유효", "1", "차단"), ("자격없음", "자격없음", "1", "차단"), ("유효", "유효", "1", "허용"),
+    ("만료임박", "만료", "1", "경고"), ("유효", "취소", "1", "허용"), ("유효", "자격없음", "1", "허용"),  # 경고는 d2 `만료`만
 ])
 def test_judgement_table(db, monkeypatch, r1, r2, env, result):  # 02 7.8 결과 표, wo.qual_warn_in_period
     from mes.modules.sy.models import SyEnv
@@ -101,7 +102,7 @@ def test_judgement_table(db, monkeypatch, r1, r2, env, result):  # 02 7.8 결과
         assert chk["subject"] and chk["result"] == result
         if result == "경고":
             assert "예정 기간 안 만료 2027-01-22" in chk["message"]
-        if r1 == "만료임박":
+        if r1 == "만료임박" and result == "허용":
             assert "만료임박 2027-01-22" in chk["message"]
 
 
@@ -124,7 +125,13 @@ def test_worst_of_processes_and_no_joints(db, monkeypatch):  # 02 7.8 한 사람
 
 
 def test_welder_check_not_implemented_is_warning(db, monkeypatch):  # 04 welder_check 미구현 → 조용히 허용하지 않고 경고
-    joints_fake(monkeypatch)  # welder_check는 서명만(NotImplementedError)인 그대로 둔다
+    joints_fake(monkeypatch)
+    from mes.modules.wd import services as wd_s
+
+    def not_impl(*a, **k):
+        raise NotImplementedError
+
+    monkeypatch.setattr(wd_s, "welder_check", not_impl)  # 04 welder_check가 NotImplementedError를 내는 경우
     with db() as s:
         w = _rework_wo(s)
         r = ds.wo_assign_add(w.wo_seq, worker_of(s, "190027"), "용접사", principal(s), session=s)

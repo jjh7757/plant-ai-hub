@@ -413,18 +413,18 @@ class SyJobRun(Base, AuditMixin):
 class SyAttachGroup(Base, AuditMixin):
     """첨부 묶음. 업무 행은 `attach_group_seq` 한 칸만 가진다.
 
-    `owner_doc`·`sec_grade`·`data_origin`·`retain_until`은 설계서상 필수지만, 공용 `attach.add_file`이 묶음을 만들 때
-    채우지 않아 NULL을 허용한다. MES 쪽 감싸는 처리가 채운다(보고서 참고).
+    `owner_doc`·`sec_grade`·`data_origin`·`retain_until`은 필수다(6.5절). 묶음은 `attach_new_group`·`attach_put`이
+    네 칸을 채워 먼저 만들고, 공용 `attach.add_file`을 묶음 없이 부르지 않는다.
     """
 
     __tablename__ = "sy_attach_group"
     attach_group_seq = pk(Int, auto=True)
-    owner_doc = opt(Char(2))
+    owner_doc = req(Char(2))
     src_table = opt(Str(50))  # 처음 묶음을 만든 테이블
     src_seq = opt(BigId)
-    sec_grade = opt(Code)  # 파일 등급 중 가장 높은 것 이상. 낮출 수 없다
-    data_origin = opt(Code)
-    retain_until = opt(D)  # 만든 날 + att.retain_years. 늘리기만 한다
+    sec_grade = req(Code)  # 파일 등급 중 가장 높은 것 이상. 낮출 수 없다
+    data_origin = req(Code)
+    retain_until = req(D)  # 만든 날 + att.retain_years. 늘리기만 한다
     retain_reason = opt(NStr(200))
 
 

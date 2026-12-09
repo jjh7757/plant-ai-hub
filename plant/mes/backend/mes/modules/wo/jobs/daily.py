@@ -20,12 +20,17 @@ from plant_common.db import current_session
 from ...md.models import MdWorker
 from ...nt.services import nt_extractor
 from ...sy import services as _sy
-from ...sy.job_services import JobContext, JobResult, job
+from ...sy.job_services import JobContext, JobResult, job, purge
 from ..dispatch_services import recheck_one
 from ..models import WoAssign, WoAssignCheck, WoWorkorder
 from ..services import is_weld_wo, status_cd, wo_late_of, wo_params, wo_recipients
 
 log = logging.getLogger("mes.wo")
+
+# 6.0절: 수신·배분·자격 확인 기록은 `wo.log_years`(년, 기본 10)가 지나면 `SY.LOG.PURGE`가 지운다(상태 이력 `wo_status_hist`는 작업지시와 함께 둔다)
+purge("wo_recv_log", "received_at", "wo.log_years", default=10)
+purge("wo_dispatch_log", "acted_at", "wo.log_years", default=10)
+purge("wo_assign_check", "checked_at", "wo.log_years", default=10)
 
 
 @job("WO.DAILY", prereq=["WD.QUAL.DAILY"])

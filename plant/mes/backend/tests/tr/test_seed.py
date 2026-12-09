@@ -237,13 +237,26 @@ def test_numbering_rules_from_01(db):  # 06 3.4: 01 seed에 이미 있다
         assert got == {"DB_BOOK": "DB-(P)", "TR_CASE": "TC-(A)-(B)"}
 
 
-def test_menu_api_lists_06_screens_not_implemented(admin):  # 06 2절. 화면이 만들어지면 implemented가 true로 바뀐다(그때 이 시험을 고친다)
+def test_menu_api_lists_06_screens(admin):  # 06 2절. 화면이 만들어지면 implemented가 true로 바뀐다(그때 이 시험을 고친다)
     menu = admin.get("/api/v1/mes/sy/menu").json()
     folder = next(fo for main in menu["menu"] for fo in main["children"] if fo["name"] == FOLDER)
     tr = {sc["program_id"]: sc for sc in folder["children"] if sc["program_id"].startswith("06-")}
     assert sorted(tr) == [f"06-{i:02d}" for i in range(1, 16) if i != 11]  # 2차 06-11은 메뉴에 없다
     assert tr["06-01"]["api_prefix"] == "tr/06-01" and tr["06-01"]["module"] == "tr"
     assert tr["06-08"]["api_prefix"] == "db/06-08" and tr["06-12"]["api_prefix"] == "rp/06-12"
-    assert all(sc["implemented"] is False for sc in tr.values())
+    assert tr["06-07"]["implemented"] is True  # 06-07은 book/screens/s06_07.py가 만들었다. 나머지 화면은 만들 때마다 여기에 더한다
     figure = next(p for p in menu["proc_menus"] if p["id"] == "MES-TRACE")
     assert any(it["program_id"] == "06-01" for it in figure["items"]) and figure["links"]
+
+
+def test_book_template_approver_is_user_key(db):  # 06 3.3: 템플릿 승인자는 작업자 키가 아니라 강태민(090014)의 사용자 키(06-07, tmpl_services)
+    from mes.modules.md.models import MdWorker
+    from mes.modules.sy.models import SyUser
+
+    with db() as s:
+        w = s.scalars(select(MdWorker).where(MdWorker.emp_no == "090014")).one()
+        u = s.scalars(select(SyUser).where(SyUser.worker_seq == w.worker_seq)).one()
+        tpls = list(s.scalars(select(DbTmpl).where(DbTmpl.tmpl_cd.in_(["DBT-HRSG-UNIT", "DBT-PV-UNIT"]))))
+        assert len(tpls) == 2
+        assert all(t.approved_by == u.user_seq and t.approved_at is not None for t in tpls)
+

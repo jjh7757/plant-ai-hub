@@ -10,7 +10,7 @@
 | [데이터 변경] | `sy_data_change_log` | 테이블, 작업 |
 
 - 기간(★)은 탭마다 따로 두지 않고 한 칸(`log_from`~`log_to`)을 모든 탭이 같이 쓴다. 화면 틀은 조회 요청에 열린 탭을
-  싣지 않으므로 한 번 조회에 여섯 시트를 모두 준다(탭마다 최대 2000줄, 01 12절).
+  싣지 않으므로 한 번 조회에 여섯 시트를 모두 준다(탭마다 최대 2000줄, 01 12절). 한도에서 잘리면 머리의 `limit_notice`가 어느 탭이 잘렸는지 알린다.
 - 규칙: 기록은 쓰기만 한다. 고치거나 지우는 버튼·API가 없다(저장·삭제는 공용 화면 틀이 403). 보관 기간이 지난 기록은
   `SY.LOG.PURGE`만 지운다. 읽는 사람은 `AUDIT`(읽기·엑셀)와 `SYSADMIN`(읽기만), 엑셀은 `AUDIT`만(8.1절 화면 예외 seed).
   이 화면을 열고 조회·엑셀한 것도 프로그램 사용 기록에 남는다(공용 라우터 → `MesAuthProvider.on_screen_event`).
@@ -26,7 +26,7 @@ from sqlalchemy import or_, select
 
 from plant_common.codes import code_name
 from plant_common.errors import Invalid
-from plant_common.screen import F, Option, Screen, ScreenContext, Sheet, Tab, screen
+from plant_common.screen import F, Head, Option, Screen, ScreenContext, Sheet, Tab, screen
 
 from ...md.models import MdCrew, MdCust, MdDept, MdWorker
 from ..models import (
@@ -144,6 +144,14 @@ class _Names:
         self.s = s
         self._users: dict[int, tuple[str, int | None]] = {}
         self._workers: dict[int, MdWorker] = {}
+        self.cut_tabs: list[str] = []  # 한도(LIMIT)에서 잘린 탭
+
+    def cut(self, logs: list, label: str) -> list:
+        """한도보다 한 줄 더 읽었으면 앞의 LIMIT줄만 남기고 그 탭을 기억한다(조회 머리의 안내 문구용)."""
+        if len(logs) > LIMIT:
+            self.cut_tabs.append(label)
+            return logs[:LIMIT]
+        return logs
 
     def users(self, seqs) -> None:
         seqs = {x for x in seqs if x} - set(self._users)
@@ -232,6 +240,7 @@ class AuditLogScreen(Screen):
         Tab(id="auth", label="권한 변경", blocks=["auth"]),
         Tab(id="data", label="데이터 변경", blocks=["data"]),
     ]
+    head = Head(key=["limit_notice"], fields=[F("limit_notice", "조회 안내", readonly=True)])
     sheets = [
         _sheet("login", "로그인", LOGIN_COLS), _sheet("pop", "POP 로그인", POP_COLS),
         _sheet("use", "프로그램 사용", USE_COLS), _sheet("acct", "계정 변경", ACCT_COLS),
@@ -245,14 +254,17 @@ class AuditLogScreen(Screen):
             raise Invalid("일자의 끝이 시작보다 빠릅니다.")
         s = ctx.session
         nm = _Names(s)
-        return {"head": None, "sheets": {
+        sheets = {
             "login": {"rows": self._login(s, nm, cond, lo, hi)},
             "pop": {"rows": self._pop(s, nm, cond, lo, hi)},
             "use": {"rows": self._use(s, nm, cond, lo, hi)},
             "acct": {"rows": self._acct(s, nm, cond, lo, hi)},
             "auth": {"rows": self._auth(s, nm, cond, lo, hi)},
             "data": {"rows": self._data(s, nm, cond, lo, hi)},
-        }}
+        }
+        notice = (f"[{']·['.join(nm.cut_tabs)}] 탭의 조회 결과가 {LIMIT}건을 넘어 앞의 {LIMIT}건만 보입니다. 기간을 좁히십시오."
+                  if nm.cut_tabs else "")
+        return {"head": {"limit_notice": notice}, "sheets": sheets}
 
     # ------------------------------------------------------------ [로그인]
     def _login(self, s, nm: _Names, c: dict, lo, hi) -> list[dict]:
@@ -263,7 +275,8 @@ class AuditLogScreen(Screen):
             q = q.where(SyLoginLog.result == c["login_result"])
         if c.get("login_fail_only"):
             q = q.where(SyLoginLog.result != _cd(s, "1502", "성공"))
-        logs = list(s.scalars(q.order_by(SyLoginLog.login_at.desc(), SyLoginLog.log_seq.desc()).limit(LIMIT)))
+        logs = list(s.scalars(q.order_by(SyLoginLog.login_at.desc(), SyLoginLog.log_seq.desc()).limit(LIMIT + 1)))
+        logs = nm.cut(logs, "로그인")
         nm.users(lg.user_seq for lg in logs)
         depts = _depts(s, [(nm.user_worker(lg.user_seq) or _NoW).dept_cd for lg in logs])
         return [{"log_seq": lg.log_seq, "login_at": lg.login_at, "input_user_id": lg.input_user_id,
@@ -293,7 +306,8 @@ class AuditLogScreen(Screen):
             q = q.where(SyPopLoginLog.result == c["pop_result"])
         if c.get("pop_fail_only"):
             q = q.where(SyPopLoginLog.result != _cd(s, "1503", "성공"))
-        logs = list(s.scalars(q.order_by(SyPopLoginLog.attempt_at.desc(), SyPopLoginLog.log_seq.desc()).limit(LIMIT)))
+        logs = list(s.scalars(q.order_by(SyPopLoginLog.attempt_at.desc(), SyPopLoginLog.log_seq.desc()).limit(LIMIT + 1)))
+        logs = nm.cut(logs, "POP 로그인")
         nm.workers(lg.worker_seq for lg in logs)
         terms = {t.term_seq: t for t in s.scalars(select(SyPopTerminal).where(
             SyPopTerminal.term_seq.in_({lg.term_seq for lg in logs if lg.term_seq} or [-1])))}
@@ -333,7 +347,8 @@ class AuditLogScreen(Screen):
             q = q.where(or_(SyProgUseLog.user_seq.in_(useqs or [-1]), SyProgUseLog.worker_seq.in_(wseqs or [-1])))
         if c.get("use_action"):
             q = q.where(SyProgUseLog.action == c["use_action"])
-        logs = list(s.scalars(q.order_by(SyProgUseLog.used_at.desc(), SyProgUseLog.log_seq.desc()).limit(LIMIT)))
+        logs = list(s.scalars(q.order_by(SyProgUseLog.used_at.desc(), SyProgUseLog.log_seq.desc()).limit(LIMIT + 1)))
+        logs = nm.cut(logs, "프로그램 사용")
         nm.users(lg.user_seq for lg in logs)
         nm.workers(lg.worker_seq for lg in logs)
         progs = _programs(s, [lg.program_seq for lg in logs])
@@ -360,7 +375,8 @@ class AuditLogScreen(Screen):
         if c.get("acct_target"):
             q = q.where(SyAccountChangeLog.target_kind == c["acct_target"])
         logs = list(s.scalars(q.order_by(SyAccountChangeLog.work_at.desc(), SyAccountChangeLog.log_seq.desc())
-                              .limit(LIMIT)))
+                              .limit(LIMIT + 1)))
+        logs = nm.cut(logs, "계정 변경")
         nm.users([lg.actor_user_seq for lg in logs] + [lg.target_seq for lg in logs if lg.target_kind == "사용자"])
         nm.workers([lg.actor_worker_seq for lg in logs] + [lg.target_seq for lg in logs if lg.target_kind == "작업자"])
         progs = _programs(s, [lg.program_seq for lg in logs])
@@ -400,7 +416,8 @@ class AuditLogScreen(Screen):
             q = q.where(SyAuthChangeLog.group_seq.in_(gseqs or [-1]))
         if c.get("auth_kind"):
             q = q.where(SyAuthChangeLog.auth_set_kind == c["auth_kind"])
-        logs = list(s.scalars(q.order_by(SyAuthChangeLog.work_at.desc(), SyAuthChangeLog.log_seq.desc()).limit(LIMIT)))
+        logs = list(s.scalars(q.order_by(SyAuthChangeLog.work_at.desc(), SyAuthChangeLog.log_seq.desc()).limit(LIMIT + 1)))
+        logs = nm.cut(logs, "권한 변경")
         nm.users(lg.actor_user_seq for lg in logs)
         nm.workers(lg.target_worker_seq for lg in logs)
         groups = {g.group_seq: f"{g.group_cd} {g.group_name}" for g in s.scalars(select(SyUserGroup))}
@@ -430,7 +447,8 @@ class AuditLogScreen(Screen):
         if c.get("data_kind"):
             q = q.where(SyDataChangeLog.work_kind.contains(c["data_kind"].strip()))
         logs = list(s.scalars(q.order_by(SyDataChangeLog.created_at.desc(), SyDataChangeLog.log_seq.desc())
-                              .limit(LIMIT)))
+                              .limit(LIMIT + 1)))
+        logs = nm.cut(logs, "데이터 변경")
         nm.users(lg.actor_user_seq for lg in logs)
         out = []
         for lg in logs:

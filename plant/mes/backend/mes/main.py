@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import importlib
+import logging
 import pkgutil
 from pathlib import Path
 
@@ -25,6 +26,8 @@ from plant_common.screen.base import DISCOVER_SUBPACKAGES
 
 from .config import BACKEND_DIR, Settings, load_settings
 from .system import build_system
+
+log = logging.getLogger(__name__)
 
 FRONTEND_DIST = BACKEND_DIR.parent / "frontend" / "dist"
 # 공용 autodiscover의 하위 폴더에 POP 라우터 폴더를 더한다(`modules/{약칭}/pop/`)
@@ -55,6 +58,8 @@ def pop_routers() -> list[APIRouter]:
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or load_settings()
     cfg = build_system(settings, database)
+    if not settings.secure_cookie:
+        log.warning("MES_SECURE_COOKIE가 꺼져 있어 세션·POP 쿠키에 Secure가 붙지 않습니다(7.3·7.4절). 운영에서는 켜십시오.")
     # `screens`·`codehelps`·`jobs`·`interfaces`·`approvals`·`pop` 폴더의 파일을 불러와 등록한다. 폴더가 없는 모듈은 건너뛴다.
     autodiscover("mes.modules", MES_SUBPACKAGES)
     from . import lookups  # noqa: F401  기본 코드도움 종류 등록
@@ -81,6 +86,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(importlib.import_module("mes.modules.sy.attach_api").build_attach_router(cfg.database, sa))  # 첨부 부품(01 7.11절)
     app.include_router(importlib.import_module("mes.modules.mt.print_api").build_print_router(cfg.database, sa))  # 03-11 식별표라벨 PDF(03 5.23절)
     app.include_router(importlib.import_module("mes.modules.wo.print_api").router)  # 02-08 작업지시목록 PDF(02 5.8절)
+    app.include_router(importlib.import_module("mes.modules.qi.print_api").router)  # 05-03 공정이동표 PDF(05 5.11절)
+    app.include_router(importlib.import_module("mes.modules.wd.print_api").router)  # 04-18 이음 일람표·꼬리표 PDF(04 5.26절)
     app.include_router(api.common_router("/api/v1/mes/sy"))
     app.include_router(api.router())
     for r in pop_routers():
@@ -89,6 +96,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_mes_if_router())  # 연동 수신: `/if/v1/mes/…` (MES `@if_endpoint`, 01 7.13절)
     app.include_router(build_if_router())  # 공용 `@if_endpoint`로 등록된 것(MES는 쓰지 않는다)
+    importlib.import_module("mes.modules.pp.services").check_panel_registry(cfg.database)  # 03 7.19절: 등록 안 된 패널코드를 로그에 남긴다
     if Path(FRONTEND_DIST).is_dir():
         if (Path(FRONTEND_DIST) / "pop").is_dir():
             app.mount("/pop", StaticFiles(directory=Path(FRONTEND_DIST) / "pop", html=True), name="pop")

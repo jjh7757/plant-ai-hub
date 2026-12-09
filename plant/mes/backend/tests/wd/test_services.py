@@ -1,5 +1,5 @@
 """04 용접관리가 다른 문서에 주는 처리 검사(9.3절). 단순 조회(`joint_count`·`joint_list`·`joint_get`)는 구현했고, 판정·상태 전이·저장이 들어가는
-처리는 서명만 있다(뒤 에이전트가 구현하며 이 시험을 바꾼다)."""
+처리는 2026-12-09에 구현했다(본문 시험은 각 시험 파일)."""
 
 from __future__ import annotations
 
@@ -176,26 +176,18 @@ def test_joint_get_ignores_canceled_repair(db):  # 04 7.11: 취소된 보수는 
         assert [w["repair_rev"] for w in g["works"]] == [0] and g["open_repair"] is None
 
 
-# 서명만 둔 처리: (이름, 호출). 구현되면 이 표에서 빼고 따로 시험한다.
-STUBS = [
-    ("welder_check", lambda: wd.welder_check(1, "GTAW", None, date(2027, 1, 18))),
-    ("joint_nde_targets", lambda: wd.joint_nde_targets(1, None, None)),
-    ("joint_set_inspected", lambda: wd.joint_set_inspected(1, {"insp_seq": 1}, "합격")),
-    ("joint_start_repair", lambda: wd.joint_start_repair(1, 1, "NCR-1", 1)),
-    ("joint_cancel_repair", lambda: wd.joint_cancel_repair(1, "사유")),
-    ("wo_weld_done", lambda: wd.wo_weld_done(1)),
-    ("welder_log", lambda: wd.welder_log(1, None, None, None)),
-    ("joint_lineage", lambda: wd.joint_lineage(1)),
-    ("weld_book_items", lambda: wd.weld_book_items(1)),
-    ("cons_available", lambda: wd.cons_available(1)),
-]
-
-
-@pytest.mark.parametrize("name,call", STUBS, ids=[n for n, _ in STUBS])
-def test_signature_only_raises_not_implemented(name, call):  # 서명만 있는 처리는 뒤 에이전트가 구현한다
-    with pytest.raises(NotImplementedError) as e:
-        call()
-    assert name in str(e.value)
+def test_all_implemented_and_reject_as_result(db):  # 9.3: 일곱 처리는 구현됐다(본문 시험은 test_joint_inspected·test_repair·test_weld_done·test_lineage_book).
+    # 없는 대상은 예외가 아니라 결과다(7.10·7.11절 "거절은 결과로")
+    with db() as s:
+        assert wd.joint_nde_targets(999999, None, None, session=s) == []
+        assert wd.joint_set_inspected(999999, {"insp_seq": 1}, "합격", session=s)["code"] == "no_such_joint"
+        assert wd.joint_start_repair(999999, 1, "NCR-1", 1, session=s)["code"] == "no_such_joint"
+        assert wd.joint_cancel_repair(999999, "사유", session=s) == {"ok": True, "canceled": 0}
+        assert wd.wo_weld_done(999999, session=s)["message"] == "작업지시 없음"
+        assert wd.joint_lineage(999999, session=s) is None
+        assert wd.weld_book_items(999999, session=s) == {"weld_maps": [], "wps": [], "pqr": [], "wpq": [], "repairs": [], "pwht": []}
+        with pytest.raises(ValueError):
+            wd.joint_nde_targets(None, session=s)
 
 
 def test_signatures_match_design(db):  # 04 9.3: 이름·인자 이름·순서, 끝에 키워드 전용 session
@@ -218,3 +210,8 @@ def test_signatures_match_design(db):  # 04 9.3: 이름·인자 이름·순서, 
     assert set(wd.__all__) == {"welder_check", "joint_list", "joint_count", "joint_get", "joint_nde_targets", "joint_set_inspected",
                                "joint_start_repair", "joint_cancel_repair", "wo_weld_done", "welder_log", "joint_lineage",
                                "weld_book_items", "cons_available"}
+
+
+def test_cons_available_is_implemented(db):  # 9.3: `cons_available`은 구현됐다(본문 시험은 test_cons_services.py). 식별표가 없으면 사유 하나
+    with db() as s:
+        assert wd.cons_available(999999, session=s) == {"qty": 0, "ok": False, "reasons": ["식별표 없음"]}

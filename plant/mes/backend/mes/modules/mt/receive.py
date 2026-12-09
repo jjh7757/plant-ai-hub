@@ -31,7 +31,7 @@ from plant_common import clock
 from plant_common.errors import Invalid
 
 from ..ifm.services import InboundRequest, InboundResult, hold_inbound, if_seq_ok
-from ..md.models import MdItem, MdWh
+from ..md.models import MdItem
 from ..md.services import md_item, md_plant_of, md_wh
 from ..nt.services import nt_put
 from ..sy import services as _sy

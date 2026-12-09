@@ -49,18 +49,20 @@ class WeldPanel:
   없고 경고만 남긴다. 막지 않으면 None 또는 `{"block": False}`.
 - `linked_count(result_seq)`: 그 실적에 묶인 패널 기록 수(용접 기록, 검사 기록, 절단 등). 실적 취소·시작취소 전에 틀이 부른다. 0보다 크면 취소를 막는다(`linked_records`).
 - 패널 기록은 저장할 때 `pp_open_result(wo_seq, worker_seq, term_seq)`로 열린 실적을 받아 기록에 `result_seq`를 함께 저장한다(개요 7.2절).
-- 서버가 뜰 때 `pp_panel_map`의 패널코드가 `@pop_panel`로 등록됐는지 본다(7.19절). 없으면 그 행을 쓰지 않고 시스템 기록에 남긴다.
+- 서버가 뜰 때 `pp_panel_map`의 패널코드가 `@pop_panel`로 등록됐는지 본다(7.19절, `check_panel_registry`, `create_app` 끝에서 부른다). 없으면 그 행을 쓰지 않고 시스템 기록(로그 경고)에 남긴다.
 
 ## 상태
 
 | 처리 | 상태 |
 |---|---|
 | `result_exists`, `pp_result_get`, `pp_results_of_wo`, `@pop_panel`(+ `PANELS`, `PanelSpec`, `get_panel`) | 구현함 |
-| `pp_force_close`, `pp_save_result`, `pp_open_result`, `pp_day_summary` | 서명만(`NotImplementedError`). 뒤 에이전트가 구현하며 이 파일의 테스트를 바꾼다 |
+| `pp_force_close`, `pp_save_result`, `pp_open_result`, `pp_day_summary` | 구현함(2026-12-09, 본문은 `pp/result_services.py`) |
+| `pp_require_open`(04·05 편의, 정함) | 구현함 |
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -75,22 +77,15 @@ from ..md.models import MdWorker
 from ..sy import services as _sy
 from ..wo.models import WoWorkorder
 from .models import PpResult, PpResultWorker, PpStop
+from .result_services import PpReject  # 거절 예외는 본문(result_services)과 같은 클래스다
 
 __all__ = [
-    "PpReject", "PanelSpec", "PANELS", "PANEL_SLOTS", "pop_panel", "get_panel", "result_exists", "pp_force_close",
-    "pp_save_result", "pp_open_result", "pp_result_get", "pp_results_of_wo", "pp_day_summary",
+    "PpReject", "PanelSpec", "PANELS", "PANEL_SLOTS", "pop_panel", "get_panel", "check_panel_registry", "result_exists", "pp_force_close",
+    "pp_save_result", "pp_open_result", "pp_require_open", "pp_result_get", "pp_results_of_wo", "pp_day_summary",
 ]
 
 
-class PpReject(Exception):
-    """실적 저장의 거절(`pp_save_result`, 7.7절). `code` = `not_open`·`cannot_start`·`stopped`·`proc_done_blocked`·`linked_records`·
-    `worker_busy`·`time_invalid`, `message` = 사람이 읽을 문장, `detail` = 덧붙는 값(예: `cannot_start`의 `wo_can_start` 결과). (정함)"""
-
-    def __init__(self, code: str, message: str = "", detail: dict | None = None):
-        super().__init__(f"{code}: {message}" if message else code)
-        self.code = code
-        self.message = message
-        self.detail = detail or {}
+log = logging.getLogger("mes.pp")
 
 
 def _s(session: Session | None) -> Session:
@@ -157,6 +152,37 @@ def pop_panel(panel_cd: str, slot: str, owner_doc: str):
 def get_panel(panel_cd: str) -> PanelSpec | None:
     """등록된 패널. 없으면 None(POP에서는 빈 카드, 7.19절)."""
     return PANELS.get(panel_cd)
+
+
+def check_panel_registry(database: Any = None, *, session: Session | None = None) -> list[dict]:
+    """서버가 뜰 때의 점검(7.19절 "등록 확인"): 사용 중인 `pp_panel_map` 행의 패널코드가 `@pop_panel`로 등록됐는지 본다.
+    등록되지 않은 행마다 시스템 기록(로그 경고, 로거 `mes.pp`)을 남기고 돌려준다. 그 행은 쓰지 않는다(POP에서는 빈 카드 "패널 준비 중").
+    서버는 막지 않는다: 아직 만들지 않은 패널코드가 있어도 뜨고, DB가 아직 없거나 읽을 수 없어도(첫 기동 전) 조용히 넘어간다.
+
+    `database`(`session()` 문맥을 가진 DB)나 `session` 중 하나를 준다. 출력 `[{map_seq, plant_seq, proc_seq, panel_cd, owner_doc}]`.
+    """
+    from .models import PpPanelMap
+
+    def _scan(s: Session) -> list[dict]:
+        rows = s.scalars(select(PpPanelMap).where(PpPanelMap.use_yn == True).order_by(PpPanelMap.map_seq))  # noqa: E712
+        return [{"map_seq": m.map_seq, "plant_seq": m.plant_seq, "proc_seq": m.proc_seq, "panel_cd": m.panel_cd, "owner_doc": m.owner_doc}
+                for m in rows if m.panel_cd not in PANELS]
+
+    try:
+        if session is not None:
+            missing = _scan(session)
+        elif database is not None:
+            with database.session() as s:
+                missing = _scan(s)
+        else:
+            missing = _scan(current_session())
+    except Exception:  # noqa: BLE001  테이블이 아직 없는 첫 기동 등. 점검이 서버를 멈추지 않는다
+        log.debug("패널 등록 점검을 하지 못했습니다(DB가 아직 준비되지 않음)", exc_info=True)
+        return []
+    for m in missing:
+        log.warning("패널 미등록: pp_panel_map #%s 공정 %s의 패널코드 %s(담당 %s)가 @pop_panel로 등록되지 않았습니다. 이 행은 쓰지 않습니다(POP는 빈 카드).",
+                    m["map_seq"], m["proc_seq"], m["panel_cd"], m["owner_doc"])
+    return missing
 
 
 # ================================================================ 조회 (구현함)
@@ -232,57 +258,81 @@ def pp_results_of_wo(wo_seq: int, *, session: Session | None = None) -> list[dic
             for r in s.scalars(select(PpResult).where(PpResult.wo_seq == wo_seq).order_by(PpResult.start_at, PpResult.result_seq))]
 
 
-# ================================================================ 서명만 (뒤 에이전트가 구현)
+# ================================================================ 실적 처리 (본문은 result_services)
 
 
 def pp_force_close(wo_seq: int, at: datetime, reason: str, *, session: Session | None = None) -> int:
     """작업지시의 열린 실적을 강제로 닫는다(9.9절 `pp_force_close(wo_seq, at, reason)`, 7.9절).
 
-    - `at` = 종료 시각, `reason` = 사유(`강제종료` 이력에 남는다).
-    - 상태 `작업중`인 실적을 종료구분 `강제종료`로 닫는다(수량 0, 7.9절). 부른 쪽 트랜잭션 안에서 돈다(커밋하지 않는다).
+    - `at` = 종료 시각(시작보다 이르면 시작), `reason` = 사유(실적 비고·`강제종료` 이력에 남는다).
+    - 상태 `작업중`인 실적을 종료구분 `강제종료`, 수량 0, 공정완료 없음, 작업시간·공수만으로 닫는다. 패널 `on_close`는 경고만.
+      IF-MES-03(종료구분 `강제종료`)·04·06을 쌓고 `PP-FORCE-CLOSED`(반장, 작업반 POP 띠, merge_key `WO:{작업지시번호}`)를 넣는다.
+      작업지시 상태는 바꾸지 않는다(4.4절). 부른 쪽 트랜잭션 안에서 돈다(커밋하지 않는다).
     - 출력: 닫은 실적 수(int). 열린 실적이 없으면 0.
 
     부르는 문서: 02 IF-MES-02 중단 수신(02 7.3절). 근거: 03 7.9절, 9.9절.
     """
-    raise NotImplementedError("03 pp_force_close: 아직 구현 전")
+    from . import result_services as rs
+
+    return rs.force_close_wo(_s(session), wo_seq, at, reason)
 
 
 def pp_save_result(op: str, ctx: dict, data: dict, *, session: Session | None = None) -> dict:
     """실적을 만들고 바꾸는 유일한 길(9.9절 `pp_save_result(op, ctx, data)`, 7.2·7.7·7.8·7.9절).
 
     - `op`: `시작`·`종료`·`정정`·`취소`·`시작취소`·`추가`·`자동종료`·`강제종료`.
-    - `ctx` = 설계서의 {경로, 작업자, 사용자, 단말}. 키는 이력 컬럼 이름으로 정한다(정함): `src_kind`(`POP`·`관리화면`·`배치`·`수신`),
-      `worker_seq`, `user_seq`, `term_seq`.
-    - `data` = 값. 키는 `pp_result` 컬럼 이름을 따른다(정함. 예: `wo_seq`, `result_seq`, `end_at`, `good_qty`, `bad_qty`, `is_proc_done`,
-      `defect_type_seq`, `workers[]`). 동작별 필요한 값은 7.2·7.7·7.8절.
-    - 출력: `{result_seq, result_no, seq_no}`.
-    - 거절: `PpReject(code)` 예외 — `not_open`, `cannot_start`, `stopped`, `proc_done_blocked`, `linked_records`, `worker_busy`, `time_invalid`.
-      모두 한 트랜잭션이라 거절하면 아무것도 남지 않는다.
+    - `ctx` = 설계서의 {경로, 작업자, 사용자, 단말}. 키(정함): `src_kind`(`POP`·`관리화면`·`배치`·`수신`), `worker_seq`, `user_seq`, `term_seq`,
+      `crew_seq`(단말의 작업반), `principal`(관리 화면의 `Principal`), `confirm_worker_seq`(반장 확인 토큰으로 확인한 반장).
+    - `data` = 값. 키는 `pp_result` 컬럼 이름(정함). 동작별: 시작 `{wo_seq, workers[{worker_seq|emp_no, role?}], rep_worker_seq?, prod_lot_seq?,
+      confirm_overtime?, confirm_move?}`, 종료 `{result_seq, end_at?, good_qty?, bad_qty?, defect_type_seq|defect_type_cd?, is_proc_done?,
+      worked_break?, remark?}`, 정정 `{result_seq, reason★, start_at?, end_at?, worked_break?, workers[{worker_seq|emp_no, role, from_at, to_at,
+      is_rep}]?, stops[{stop_reason, from_at, to_at, memo}]?, good_qty?, bad_qty?, defect_type_*?, is_proc_done?, remark?, confirm_done?}`,
+      취소 `{result_seq, reason★, confirm_done?}`, 시작취소 `{result_seq, reason?}`, 추가 `{wo_seq, start_at, end_at, workers[], stops[]?,
+      good_qty?, bad_qty?, defect_type_*?, is_proc_done?, worked_break?, reason★}`, 자동종료·강제종료 `{result_seq, end_at, reason?}`.
+    - 출력: `{result_seq, result_no, seq_no, warnings[]}`(시작은 `existing`, `lot_no`도).
+    - 거절: `PpReject(code)` 예외 — 9.9절의 `not_open`, `cannot_start`, `stopped`, `proc_done_blocked`, `linked_records`, `worker_busy`,
+      `time_invalid`와 `result_services` 머리말의 코드. 모두 한 트랜잭션이라 거절하면(부른 쪽이 되돌리면) 아무것도 남지 않는다.
 
     부르는 문서: 03의 POP·관리 화면·배치, 02 중단 수신(`pp_force_close`를 거쳐). 04는 쓰지 않는다(PWHT 차지는 실적을 만들지 않는다).
     """
-    raise NotImplementedError("03 pp_save_result: 아직 구현 전")
+    from . import result_services as rs
+
+    return rs.save_result(op, ctx, data, session=session)
 
 
 def pp_open_result(wo_seq: int, worker_seq: int, term_seq: int | None, *, session: Session | None = None) -> dict | None:
     """패널 기록이 묶을 열린 실적(9.9절 `pp_open_result(wo_seq, worker_seq, term_seq)`, 7.19절).
 
     ① 그 작업지시의 `작업중` 실적 중 그 작업자가 든(빠진 시각 `to_at` 없음) 것 ② 없으면 그 단말에서 시작한 `작업중` 실적 ③ 없으면 None.
-    ①·②가 여럿이면 먼저 시작한 것. 출력: `{result_seq, result_no, start_at, paused}` 또는 None. 정지 중이면 `paused = True`
-    (패널은 정지 중에는 저장하지 않는다).
+    ①·②가 여럿이면 먼저 시작한 것. 출력: `{result_seq, result_no, start_at, paused, stop_seq}` 또는 None. 정지 중이면 `paused = True`
+    (패널은 정지 중에는 저장하지 않는다). 거절 코드로 받고 싶으면 `pp_require_open`.
 
     부르는 문서: 04 용접 기록·PWHT 장입·출로, 05 검사 기록. 근거: 03 5.2절, 7.19절.
     """
-    raise NotImplementedError("03 pp_open_result: 아직 구현 전")
+    from . import result_services as rs
+
+    return rs.open_result(wo_seq, worker_seq, term_seq, session=session)
+
+
+def pp_require_open(wo_seq: int, worker_seq: int, term_seq: int | None, *, session: Session | None = None) -> dict:
+    """`pp_open_result`와 같되 없으면 `PpReject("no_open_result", "작업 시작 먼저")`, 정지 중이면 `PpReject("paused", "정지 중")`. (정함, 04·05 편의)"""
+    r = pp_open_result(wo_seq, worker_seq, term_seq, session=session)
+    if r is None:
+        raise PpReject("no_open_result", "작업 시작 먼저 하십시오(열린 실적이 없습니다).")
+    if r["paused"]:
+        raise PpReject("paused", "작업정지 중입니다. 정지를 해제한 뒤 저장하십시오.", r)
+    return r
 
 
 def pp_day_summary(crew_seq: int, d: date | datetime, *, session: Session | None = None) -> dict:
     """작업반의 하루 요약(9.9절 `pp_day_summary(crew_seq, d)`).
 
-    출력(정함. 설계서는 항목만 적었다): `{result_cnt: 실적 수, labor_hr: 작업공수, stop_min: 정지(분), open_cnt: 열린 작업 수,
-    call_open_cnt: 관리자호출 열림(호출·접수), call_done_cnt: 관리자호출 완료, proc_done_cnt: 공정완료 수}`. 날짜 `d`는 근무일(`work_date`) 기준.
-    취소된 실적은 세지 않는다.
+    출력(정함. 설계서는 항목만 적었다): `{result_cnt: 실적 수, labor_hr: 작업공수(열린 작업은 지금까지), stop_min: 정지(분), open_cnt: 열린 작업 수,
+    call_open_cnt: 관리자호출 열림(호출·접수), call_done_cnt: 관리자호출 완료, proc_done_cnt: 공정완료 수}`. 날짜 `d`는 근무일(`work_date`) 기준
+    (관리자호출은 호출 시각의 날짜). 취소된 실적은 세지 않는다.
 
     부르는 문서: 06 작업반 공정진행 현황.
     """
-    raise NotImplementedError("03 pp_day_summary: 아직 구현 전")
+    from . import result_services as rs
+
+    return rs.day_summary(crew_seq, d, session=session)

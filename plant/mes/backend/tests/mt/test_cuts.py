@@ -259,9 +259,6 @@ def test_cut_cancel_before_verify(db):  # 03 7.15 절단 취소(정함): 이기 
         assert out2["pieces"][0]["piece_no"] == f"{tag_no}-04"
         cs.mt_piece_transfer_verify(out2["pieces"][0]["piece_seq"], 12, session=s)
         assert _rej(cs.mt_cut_cancel, out2["cut_seq"], "x", worker_seq=11, session=s) == "transfer_done"
-        cs.mt_cut_cancel  # 반장 확인을 받은 사람은 남의 절단도 취소한다
-        out3 = cs.mt_cut_save(res, {"tag_seq": receive_tag(db, "TO20260219", qty="12")[1]}, _two(), CTX, stock_length_mm=12000, session=s) if False else None
-        assert out3 is None
 
 
 def test_cut_cancel_restores_source_piece(db):  # 절단 취소: 피스에서 잘랐다면 원 피스가 분할에서 사용가능으로

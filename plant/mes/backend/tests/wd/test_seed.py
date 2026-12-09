@@ -215,6 +215,10 @@ def test_menu_api_lists_04_screens_not_implemented(admin):  # 04 2절. 화면이
     assert sorted(found) == [f"04-{i:02d}" for i in range(1, 19)]  # 2차 04-19·04-20은 메뉴에 없다
     assert found["04-01"]["api_prefix"] == "wd/04-01" and found["04-01"]["module"] == "wd"
     assert found["04-14"]["api_prefix"] == "ht/04-14" and found["04-14"]["module"] == "ht"
-    assert all(sc["implemented"] is False for sc in found.values())
+    from plant_common.screen.base import REGISTRY
+
+    assert all(sc["implemented"] is (pid in REGISTRY) for pid, sc in found.items())  # 만들어진 화면만 true(누가 화면을 더해도 이 시험은 그대로다)
+    assert all(found[pid]["implemented"] is True for pid in ("04-07", "04-08", "04-09"))  # 용접재료 화면
+    assert all(found[pid]["implemented"] is True for pid in ("04-01", "04-02", "04-03", "04-16", "04-17"))  # WPS·PQR·P번호·이음유형 화면
     figure = next(p for p in menu["proc_menus"] if p["name"] == FOLDER)
     assert any(it["program_id"] == "04-10" for it in figure["items"]) and figure["links"]

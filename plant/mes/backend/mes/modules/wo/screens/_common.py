@@ -18,7 +18,7 @@ from ..query_services import Scope, scope_of
 
 __all__ = [
     "F", "need_read_plant", "need_write_plant", "plant_cond", "plant_names", "read_plants", "write_plants", "truth", "flag",
-    "scope", "to_date", "WO_PLANT_HELP",
+    "scope", "to_date", "WO_PLANT_HELP", "need_grade",
 ]
 
 WO_PLANT_HELP = "공장"
@@ -34,6 +34,12 @@ def flag(cond: dict, name: str, default: bool = False) -> bool:
 
 def scope(ctx: ScreenContext) -> Scope:
     return scope_of(ctx.session, ctx.user)
+
+
+def need_grade(ctx: ScreenContext, w) -> None:
+    """8.3절: 등급이 열람 상한보다 높은 작업지시는 조회뿐 아니라 쓰기도 막는다(조회의 `key` 경로와 같은 판정·같은 문구)."""
+    if w is None or w.sec_grade not in scope(ctx).grades:
+        raise Invalid("없는 작업지시이거나 볼 수 없는 등급입니다. 다시 조회하십시오.")
 
 
 def to_date(v: Any) -> date | None:

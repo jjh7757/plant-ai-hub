@@ -1,19 +1,17 @@
-"""05 계측기(`cl`)가 다른 문서에 주는 처리 검사(9.4절). `gauge_valid`는 서명만 있다(뒤 에이전트가 구현하며 이 시험을 바꾼다)."""
+"""05 계측기(`cl`)가 다른 문서에 주는 처리 검사(9.4절). 판정 갈래는 `test_gauge_valid.py`."""
 
 from __future__ import annotations
 
 import inspect
 from datetime import date
 
-import pytest
-
 from mes.modules.cl import services as cl
 
 
-def test_gauge_valid_not_implemented(db):  # 서명만 둔 처리
+def test_gauge_valid_implemented_returns_design_keys(db):  # 9.4절 출력의 키. 등록되지 않은 번호도 예외 없이 거짓
     with db() as s:
-        with pytest.raises(NotImplementedError, match="gauge_valid"):
-            cl.gauge_valid("PG-018", date(2027, 1, 18), session=s)
+        r = cl.gauge_valid("TG-NONE", date(2027, 1, 18), session=s)
+    assert set(r) == {"valid", "gauge_name", "calib_date", "due_date", "cert_no", "message", "block"} and r["valid"] is False
 
 
 def test_signature_matches_design():  # 05 9.4: `gauge_valid(gauge_no, d)`, 끝에 `*, session=None`

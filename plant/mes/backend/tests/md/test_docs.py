@@ -188,6 +188,7 @@ def test_on_rev_effective_hook(db, make_user):  # 01 7.10 새 개정 알림 자�
     boss = make_user("dc_boss10", groups=["WELDENG"])
     seen = []
     ds.ON_REV_EFFECTIVE.append(lambda s, kind, doc, rev: seen.append((kind, doc.doc_no, rev.rev_no)))
+    hook = ds.ON_REV_EFFECTIVE[-1]
     try:
         with db() as s:
             doc, rev = make_std_doc(s, WI, author=author)
@@ -195,7 +196,74 @@ def test_on_rev_effective_hook(db, make_user):  # 01 7.10 새 개정 알림 자�
             ds.rev_approve(WI, rev.doc_rev_seq, principal(boss), session=s)
             assert seen == [(WI, doc.doc_no, "0")]
     finally:
-        ds.ON_REV_EFFECTIVE.clear()
+        ds.ON_REV_EFFECTIVE.remove(hook)
+
+
+# ---------------------------------------------------------------- 7.10 새 개정 알림 SY-DOC-REV
+
+
+def _doc_rev_items(s):
+    from mes.modules.nt.models import NtItem, NtRule
+
+    seq = s.scalars(select(NtRule.rule_seq).where(NtRule.rule_cd == "SY-DOC-REV")).one()
+    return list(s.scalars(select(NtItem).where(NtItem.rule_seq == seq).order_by(NtItem.item_seq)))
+
+
+def _crew_and_wc(s):
+    from mes.modules.md.models import MdCrew
+
+    c = s.scalars(select(MdCrew).where(MdCrew.crew_cd == "WC150-A")).one()
+    return c.crew_seq, c.wc_seq
+
+
+def test_new_rev_notifies_scope_crews_immediate(db, make_user):  # 7.10·7.12: 유효가 되면 적용 범위 워크센터의 작업반 POP 띠에 알림
+    author = make_user("dc_author20", groups=["PRODCTL"])
+    boss = make_user("dc_boss20", groups=["WELDENG"])
+    with db() as s:
+        crew, wc = _crew_and_wc(s)
+        doc, rev = make_std_doc(s, WI, author=author, scope=({"wc_seq": wc},))
+        ds.rev_submit(WI, rev.doc_rev_seq, session=s)
+        assert _doc_rev_items(s) == []  # 유효가 되기 전에는 없다
+        ds.rev_approve(WI, rev.doc_rev_seq, principal(boss), session=s)
+        got = _doc_rev_items(s)
+        assert len(got) == 1 and got[0].recipient_crew_seq == crew
+        assert doc.doc_no in got[0].message and "Rev 0" in got[0].message
+
+
+def test_new_rev_notifies_when_effective_by_job(db, make_user):  # 7.10: 시행일에 MD.DOC.EFFECTIVE가 유효로 바꿀 때도 알림
+    author = make_user("dc_author21", groups=["PRODCTL"])
+    boss = make_user("dc_boss21", groups=["WELDENG"])
+    today = date(2027, 1, 18)
+    with db() as s:
+        crew, wc = _crew_and_wc(s)
+        doc, rev = make_std_doc(s, WI, author=author, scope=({"wc_seq": wc},))
+        rev.effective_from = today + timedelta(days=3)
+        ds.rev_submit(WI, rev.doc_rev_seq, session=s)
+        ds.rev_approve(WI, rev.doc_rev_seq, principal(boss), today=today, session=s)
+        assert _doc_rev_items(s) == []  # 승인만 된 때는 없다
+        ds.doc_effective_due(today + timedelta(days=3), session=s)
+        assert [i.recipient_crew_seq for i in _doc_rev_items(s)] == [crew]
+
+
+def test_new_rev_without_wc_uses_process_workcenters(db, make_user):  # 7.10: 범위에 워크센터가 없으면 그 공정의 워크센터 작업반 모두
+    from mes.modules.md.models import MdItemProcWc, MdRoutingStep
+    from tests.md.docs_util import SEED
+
+    author = make_user("dc_author22", groups=["PRODCTL"])
+    boss = make_user("dc_boss22", groups=["WELDENG"])
+    with db() as s:
+        crew, wc = _crew_and_wc(s)
+        proc = mk_proc(s, "TD58")
+        routing = mk_routing(s, "TDR58")
+        item = mk_item(s, "TDI-580")
+        s.add(MdRoutingStep(routing_seq=routing, step_no=10, proc_seq=proc, is_last=False, **SEED))
+        s.add(MdItemProcWc(item_seq=item, routing_seq=routing, step_no=10, wc_seq=wc, is_default=True,
+                           proc_item_name="시험", proc_item_no="TD58-1", std_time_min=1, **SEED))
+        s.flush()
+        doc, rev = make_std_doc(s, WI, author=author, proc_cd="TD58", scope=({},))
+        ds.rev_submit(WI, rev.doc_rev_seq, session=s)
+        ds.rev_approve(WI, rev.doc_rev_seq, principal(boss), session=s)
+        assert crew in [i.recipient_crew_seq for i in _doc_rev_items(s)]
 
 
 # ---------------------------------------------------------------- 등급·출처
@@ -520,6 +588,7 @@ def test_page_image_extract_needs_foreman_token(db, viewer_world):  # 01 7.10 �
         with pytest.raises(Forbidden):
             ds.doc_page_image(WI, w["rev"], 1, w["ext"].worker_seq, session=s)
         foreman = w["insider"].worker_seq
+        orig_verifier = ds.EXTRACT_TOKEN_VERIFIER
         ds.EXTRACT_TOKEN_VERIFIER = lambda token, rev_seq, worker: (
             foreman if (token == "good" and worker == w["ext"].worker_seq) else None)
         try:
@@ -528,7 +597,7 @@ def test_page_image_extract_needs_foreman_token(db, viewer_world):  # 01 7.10 �
             page = ds.doc_page_image(WI, w["rev"], 1, w["ext"].worker_seq, confirm_token="good", ctx="검사 QI-1",
                                      session=s)
         finally:
-            ds.EXTRACT_TOKEN_VERIFIER = None
+            ds.EXTRACT_TOKEN_VERIFIER = orig_verifier
         assert page.result == "발췌본" and page.png[:4] == b"\x89PNG" and "확인 " in page.watermark
         log = [x for x in s.scalars(select(SyDocViewLog)) if core.code_name(x.result) == "발췌본보기"][-1]
         assert log.foreman_worker_seq == foreman and log.worker_seq == w["ext"].worker_seq and "확인" in log.watermark_text

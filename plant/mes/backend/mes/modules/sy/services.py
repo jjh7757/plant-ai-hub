@@ -285,6 +285,10 @@ def _bits(row) -> tuple[bool, bool, bool, bool, bool]:
     return (bool(row.can_rw), bool(row.can_read), bool(row.can_excel), bool(row.can_print), False)
 
 
+# 프로세스 메뉴가 없어도 로그인한 누구나 쓰는 관리 화면(화면 ID). 새로 더하려면 설계서 7.1절과 12절을 먼저 고친다
+OPEN_NO_MENU_SCREENS = frozenset({"01-23"})
+
+
 def screen_auth(s: Session, user: Principal, program_id: str) -> ScreenAuth:
     """7.1절 화면 권한 판정. 계산은 공용 `merge_screen_auth`에 값을 모아 넘긴다.
 
@@ -304,8 +308,9 @@ def screen_auth(s: Session, user: Principal, program_id: str) -> ScreenAuth:
     if wseq is not None:  # 3
         ue = s.scalars(select(SyProgExcept).where(SyProgExcept.program_seq == prog.program_seq,
                                                   SyProgExcept.worker_seq == wseq)).first()
-    if ue is None and prog.proc_menu_seq is None and code_name(prog.screen_kind) != "POP":
-        # 메뉴 밖 관리 화면(01-23 알림함): 로그인한 사람 누구나 자기 것을 본다(01 12절)
+    if ue is None and prog.proc_menu_seq is None and prog.program_id in OPEN_NO_MENU_SCREENS:
+        # 메뉴 밖 관리 화면 중 허용 목록(01-23 알림함)만: 로그인한 사람 누구나 자기 것을 본다(01 12절).
+        # 그 밖의 메뉴 없는 화면은 아래 그룹 판정에서 메뉴 권한이 없어 잠긴다
         return ScreenAuth(True, True, False, False, True, "메뉴 밖 화면")
     groups = []
     for g in effective_groups(wseq, session=s):  # 4
@@ -449,12 +454,18 @@ def can_view_doc(worker_seq: Who, sec_grade: Any, channel: str, doc_kind: str | 
     """7.2절 문서 열람 판정. 표를 위에서부터 보고 처음 맞는 줄이 결과다.
 
     `channel`: 1514 `관리화면`·`POP`(코드나 이름). `doc_kind`: 1509 이름이나 코드. 등급은 코드·이름·수준 어느 것이든.
+    등급이 비었거나 알 수 없는 코드면 가장 높은 등급(`통제기술`)으로 판정한다.
     """
     s = _s(session)
     ch = _name_of(channel, "1514", s)
     pop = ch == "POP"
     kind = _name_of(doc_kind, "1509", s)
-    lv = grade_level(sec_grade, session=s)
+    try:
+        lv = grade_level(sec_grade, session=s)
+    except (Invalid, LookupError):
+        lv = 0
+    if lv == 0:  # 등급이 비었거나 알 수 없으면 가장 높은 등급으로 본다(닫는 쪽, 7.2절)
+        lv = max((int(c["attr1"]) for c in code_list(GRADE_MAJOR, session=s) if c["attr1"]), default=4)
     if lv == 1:  # 공개
         return DocView("허용", watermark=False, download=not pop, print=not pop)
     ceiling = grade_level(grade_ceiling(worker_seq, session=s), session=s)

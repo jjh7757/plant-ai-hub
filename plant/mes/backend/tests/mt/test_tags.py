@@ -124,7 +124,7 @@ def test_verify_match_enqueues_idcheck(erp_call, db, erp_mock):  # 03 7.14 일�
     ob = _outbox(db, tag["tag_no"])
     assert len(ob) == 1 and ob[0].path.endswith("/erp/mes/material-ids") and ob[0].seq_no == 1
     p = json.loads(ob[0].payload)
-    assert p == {"tag_no": tag["tag_no"], "item_no": TUBE, "qty": "24.00000", "unit_cd": "M", "lot_no": "TL-LOT-0001", "heat_no": "6a-2107 k",
+    assert p == {"tag_no": tag["tag_no"], "item_no": TUBE, "qty": "24", "unit_cd": "M", "lot_no": "TL-LOT-0001", "heat_no": "6a-2107 k",
                  "verify_result": "일치", "cert_heat_no": "6A2107K", "verified_emp_no": "190027", "verified_at": p["verified_at"],
                  "out_no": "TO20260106", "out_serl": 1, "seq_no": 1}
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", p["verified_at"])
@@ -144,10 +144,9 @@ def test_verify_again_raises_seq_same_key(erp_call, db):  # 03 7.14 다시 대�
         assert r["seq_no"] == 2 and s.get(MtIdtag, tag["tag_seq"]).verified_by == 2
     ob = _outbox(db, tag["tag_no"])
     assert [o.seq_no for o in ob] == [1, 2] and json.loads(ob[1].payload)["seq_no"] == 2
-    with db() as s:
-        from mes.modules.ifm.services import state_cd
+    from mes.modules.ifm.services import state_cd
 
-        assert ob[0].state == state_cd("취소") or True  # 옛 건은 새 건으로 대체(공용 장치)
+    assert ob[0].state == state_cd("취소") and ob[1].state == state_cd("대기")  # 옛 대기 건은 새 건으로 대체(공용 장치)
 
 
 def test_verify_mismatch_blocks_and_notifies(erp_call, db, make_user):  # 03 7.14 불일치: 상태 불일치, 피스 보류, MT-HEAT-MISMATCH, IF-MES-05(불일치)
@@ -263,16 +262,16 @@ def test_void_rules(erp_call, db):  # 03 7.13 무효: 사유★, 피스·투입�
 
 
 def test_void_blocked_by_cons_issue(erp_call, db):  # 03 5.19 ③: 04 불출이 있는 용접재료 식별표는 무효로 할 수 없다
+    from mes.modules.sy.models import SyCode
     from mes.modules.wd.models import WdConsIssue
 
     iss = _new_issue(erp_call, db, "TO20260114", item=WELD, unit="KG", qty="5", heat="S2-70522", lot="TL-LOT-W2")
     with db() as s:
         ts.mt_issue_receive(iss, worker_seq=1, session=s)
         tag = ts.mt_tag_issue(iss, ["5"], worker_seq=1, session=s)[0]
+        status = s.scalar(select(SyCode.code_cd).where(SyCode.major_cd == "4512").order_by(SyCode.code_cd).limit(1))
         s.add(WdConsIssue(plant_seq=s.get(MtIssue, iss).plant_seq, tag_seq=tag["tag_seq"], cons_seq=1, welder_seq=1, wo_seq=1, crew_seq=1,
-                          qty_issued=Decimal("1"), unit_cd="KG", issued_at=NOW, issued_by=1, status=code("4512", s.scalar(
-                              select(__import__("mes.modules.sy.models", fromlist=["SyCode"]).SyCode.code_name).where(
-                                  __import__("mes.modules.sy.models", fromlist=["SyCode"]).SyCode.major_cd == "4512").limit(1)), session=s)))
+                          qty_issued=Decimal("1"), unit_cd="KG", issued_at=NOW, issued_by=1, status=status))
         s.flush()
         with pytest.raises(ts.MtReject) as e:
             ts.mt_tag_void(tag["tag_seq"], "x", worker_seq=1, session=s)
@@ -281,15 +280,14 @@ def test_void_blocked_by_cons_issue(erp_call, db):  # 03 5.19 ③: 04 불출이 
 
 def test_consumable_tag_is_detected(erp_call, db):  # 03 7.13 용접재료: 04 용접재료 기준에 있는 품목은 식별표 갈래가 다르다(제조 Lot 이름, 절단 불가)
     from mes.modules.md.models import MdItem
+    from mes.modules.sy.models import SyCode
     from mes.modules.wd.models import WdConsumable
 
     with db() as s:
         it = s.scalars(select(MdItem).where(MdItem.item_no == WELD)).one()
         if s.scalar(select(WdConsumable.cons_seq).where(WdConsumable.item_seq == it.item_seq)) is None:
-            s.add(WdConsumable(item_seq=it.item_seq, sfa_spec="5.18", aws_class="ER70S-2", f_no="6", form=code("4511", "필러봉") if False else
-                               s.scalar(select(__import__("mes.modules.sy.models", fromlist=["SyCode"]).SyCode.code_cd).where(
-                                   __import__("mes.modules.sy.models", fromlist=["SyCode"]).SyCode.major_cd == "4511").limit(1)),
-                               dia_mm=Decimal("2.4"), processes="GTAW"))
+            form = s.scalar(select(SyCode.code_cd).where(SyCode.major_cd == "4511").order_by(SyCode.code_cd).limit(1))
+            s.add(WdConsumable(item_seq=it.item_seq, sfa_spec="5.18", aws_class="ER70S-2", f_no="6", form=form, dia_mm=Decimal("2.4"), processes="GTAW"))
         s.flush()
         assert ts.is_consumable(s, it.item_seq)
     iss = _new_issue(erp_call, db, "TO20260115", item=WELD, unit="KG", qty="5", heat="S2-70522", lot="TL-LOT-W3")
@@ -318,6 +316,12 @@ def test_set_location_and_ncr_no(erp_call, db):  # 03 7.13 위치, 7.14 ③ 부�
             ts.mt_set_location("식별표", tag_seq, "x" * 51, session=s)
         with pytest.raises(ts.MtReject):
             ts.mt_set_location("식별표", 999999, "x", session=s)
+
+
+def test_verify_needs_a_worker(erp_call, db, admin):  # 대조자 사번이 IF-MES-05에 실린다: 작업자가 없는 설치 관리자는 대조할 수 없다
+    iss, tag_seq, tag_no = receive_tag(db, "TO20260117", verified=False)
+    r = admin.post("/api/v1/mes/mt/03-07/actions/verify", json={"key": {"tag_seq": tag_seq}, "params": {"stamp_heat_no": "T-HEAT-A1", "cert_heat_no": "T-HEAT-A1"}})
+    assert r.status_code == 403 and r.json()["code"] == "no_worker"
 
 
 def test_to_http_mapping():  # 거절 코드를 422·403·404·409로

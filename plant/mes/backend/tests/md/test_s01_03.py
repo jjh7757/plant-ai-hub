@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from sqlalchemy import select
 
+from plant_common import clock
 from plant_common.codes import code, code_name
 
 from mes.modules.md.models import MdCrew, MdCrewMember
-from mes.modules.sy.models import SyAccountChangeLog, SyPopTerminal
+from mes.modules.sy.models import SyAccountChangeLog, SyPopLoginLog, SyPopTerminal
 
 from .helpers import (
     err_fields, grant_plants, make_crew, make_term, make_wc, only, open_session, prodctl, session_row,
@@ -246,6 +247,9 @@ def test_use_off_stops_terminals_and_sessions(make_user, login_as, db, make_plan
     t_on, t_wait = make_term(db, tp1, k, "POP-TP1-931"), make_term(db, tp1, k, "POP-TP1-932", "등록대기")
     w = make_worker("TW0307", plant="TP1")
     tok = open_session(db, t_on, w)
+    with db() as s:  # 로그인 기록(로그아웃 칸은 비어 있다)
+        s.add(SyPopLoginLog(attempt_at=clock.now(), term_seq=t_on, worker_seq=w, input_emp_no="TW0307",
+                            result=code("1503", "성공", session=s), other_crew=False, client_ip="127.0.0.1", pop_session_hash=tok))
     row = _crew(c, tp1, "TC-S1")
     resp = _save(c, [{**row, "_state": "U", "use_yn": False}])
     assert resp.status_code == 200 and "단말 1대" in resp.json()["message"], resp.text
@@ -256,6 +260,9 @@ def test_use_off_stops_terminals_and_sessions(make_user, login_as, db, make_plan
                 if code_name(l.work_kind) == "단말정지"]
         assert logs and logs[0].actor_user_seq == u.user_seq
     assert code_name(session_row(db, tok).end_kind) == "단말정지"
+    with db() as s:  # 세션 종료가 POP 로그인 기록의 로그아웃 칸에도 남는다(pop_end_sessions)
+        lg = s.scalars(select(SyPopLoginLog).where(SyPopLoginLog.pop_session_hash == tok)).one()
+        assert lg.logout_at is not None and code_name(lg.logout_kind) == "단말정지"
     assert _crew(c, tp1, "TC-S1")["use_yn"] is False
     assert "TC-S1" not in [r["crew_cd"] for r in _list(c, tp1)]  # ☐사용 안 함 포함이 꺼져 있으면 안 보인다
 

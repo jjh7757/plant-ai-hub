@@ -27,14 +27,20 @@ async function toError(res: Response): Promise<PopApiError> {
   return new PopApiError(res.status, code ?? "error", message ?? fallback, extra);
 }
 
-export async function popApi<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+/** 호출 선택 사항. `poll`: 타이머가 부르는 주기적 읽기(GET만). 서버가 "화면 입력"으로 세지 않는다(헤더 `X-Pop-Poll: 1`, 01 7.5절). */
+export interface PopCallOpts { poll?: boolean }
+
+export async function popApi<T = unknown>(method: string, path: string, body?: unknown, opts?: PopCallOpts): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (opts?.poll && method === "GET") headers["X-Pop-Poll"] = "1";
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {
       method,
       credentials: "include",
       cache: "no-store",
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -42,7 +48,10 @@ export async function popApi<T = unknown>(method: string, path: string, body?: u
   }
   if (!res.ok) {
     const err = await toError(res);
-    if ((res.status === 401 || err.code === "term_stopped") && !path.startsWith("/auth/login")) unauthorizedHandler?.(err);
+    // 단말 상태 조회(`/terminal`)의 401·403은 PopApp이 직접 받아 화면을 정한다. 여기서 다시 알리면
+    // 알림 → 다시 읽기 → 401 → 알림이 끝없이 돈다(미등록 단말에서 초당 수십 번 호출).
+    const selfHandled = path.startsWith("/auth/login") || path === "/terminal" || path.startsWith("/terminal?") || path.startsWith("/terminal/enroll");
+    if ((res.status === 401 || err.code === "term_stopped") && !selfHandled) unauthorizedHandler?.(err);
     throw err;
   }
   if (res.status === 204) return undefined as T;
@@ -50,7 +59,7 @@ export async function popApi<T = unknown>(method: string, path: string, body?: u
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-export const popGet = <T>(path: string) => popApi<T>("GET", path);
+export const popGet = <T>(path: string, opts?: PopCallOpts) => popApi<T>("GET", path, undefined, opts);
 export const popPost = <T>(path: string, body?: unknown) => popApi<T>("POST", path, body ?? {});
 
 export function popQs(params: Record<string, unknown>): string {

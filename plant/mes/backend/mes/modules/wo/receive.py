@@ -43,6 +43,9 @@ from .services import add_hist, status_cd, status_nm, wo_notify, wo_params, wo_r
 
 IF02, IF08 = "IF-MES-02", "IF-MES-08"
 SRC = "수신"
+# `WO-STOPPED` 줄 틀 `{wo_no} ERP {action}`의 동작 문구(02 7.12절)
+STOP_ON = "중단 — 시작·실적 불가"
+STOP_OFF = "중단취소 — 다시 시작할 수 있음"
 ERP_STATUS = ("작성", "완료", "취소")
 
 
@@ -513,7 +516,7 @@ def _create(s: Session, req: InboundRequest, b: Body, m: Master, lg: Log, orig: 
     if b.is_stopped:
         lg.kinds.append("중단")
         wo_notify("WO-STOPPED", w, wo_recipients(w.plant_seq, groups=("PRODCTL",), session=s),
-                  wo_params(w, session=s, act="중단"), f"WO-STOPPED:{w.wo_seq}:{b.seq_no}", session=s)
+                  wo_params(w, session=s, action=STOP_ON), f"WO-STOPPED:{w.wo_seq}:{b.seq_no}", session=s)
     if rework08:
         _rework_link(s, b, w, orig, lg)
     else:
@@ -657,7 +660,7 @@ def _update(s: Session, req: InboundRequest, b: Body, m: Master, lg: Log, w: WoW
         lg.changed = changed
         add_hist(w, "수신변경", w.status, w.status, src_kind=SRC, if_request_id=rid, at=now,
                  reason=", ".join(changed)[:500], session=s)
-        if value_changed and st in ("배분", "진행", "공정완료"):
+        if value_changed and st in ("배분", "진행", "공정완료", "완료"):  # 7.2절: 상태가 `배분` 이상(완료 포함)
             wo_notify("WO-CHANGED", w, wo_recipients(w.plant_seq, groups=("PRODCTL",), leaders=(w.crew_seq,), session=s),
                       wo_params(w, session=s, changed_cols=", ".join(value_changed)[:300]),
                       f"WO-CHANGED:{w.wo_seq}:{b.seq_no}", session=s)
@@ -699,7 +702,7 @@ def _stop(s: Session, w: WoWorkorder, b: Body, lg: Log, st: str | None, rid: str
              if_request_id=rid, at=now, reason=reason, session=s)
     wo_notify("WO-STOPPED", w,
               wo_recipients(w.plant_seq, groups=("PRODCTL",), crews=(w.crew_seq,), leaders=(w.crew_seq,), session=s),
-              wo_params(w, session=s, act="중단" if on else "중단취소"), f"WO-STOPPED:{w.wo_seq}:{b.seq_no}", session=s)
+              wo_params(w, session=s, action=STOP_ON if on else STOP_OFF), f"WO-STOPPED:{w.wo_seq}:{b.seq_no}", session=s)
 
 
 def _uncomplete(s: Session, w: WoWorkorder, b: Body, rid: str, now: datetime) -> None:

@@ -190,6 +190,8 @@ class UserScreen(Screen):
             raw = issue_temp_password(s, u)  # `비밀번호변경` 기록(유형만)을 남긴다
             account_log(s, "초기화", "사용자", u.user_seq,
                         {"user_id": u.user_id, "user_status": [before, code_name(u.user_status)], "fail_count": 0})
+            w = s.get(MdWorker, u.worker_seq) if u.worker_seq else None
+            deliver_temp_password(s, u, raw, w.email if w else None, "SY-PW-RESET")  # 7.12: 초기화는 SY-PW-RESET
             shown.append({"label": f"{u.user_id} 임시 비밀번호", "value": raw, "copy": True})
         s.flush()
         return {"message": f"로그인정보를 초기화했습니다({len(users)}명). 임시 비밀번호를 전하십시오.", "show": shown}

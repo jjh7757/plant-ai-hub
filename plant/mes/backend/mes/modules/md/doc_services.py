@@ -40,7 +40,8 @@ NUMBER_RULE = {KIND_WI: "MD_STD_WI", KIND_IS: "MD_STD_IS"}
 REV_TABLE = {KIND_WI: "md_std_doc_rev", KIND_IS: "md_std_doc_rev", KIND_DWG: "md_drawing_rev"}
 IN_PROGRESS = ("작성", "검토", "승인")  # 한 문서에 동시에 하나만 있는 "진행 중" 개정
 
-# 새 개정이 유효가 되었을 때 부르는 곳(7.10절 "새 개정 알림" `SY-DOC-REV`). 알림 모듈이 자기 처리를 더한다:
+# 새 개정이 유효가 되었을 때 부르는 곳. `SY-DOC-REV` 알림은 `_make_effective`가 `nt.doc_rev`를 직접 불러 보낸다(7.10절).
+# 이 목록은 다른 모듈이 더 얹을 일이 생겼을 때의 자리다:
 # `ON_REV_EFFECTIVE.append(lambda s, kind, doc, rev: ...)`. 같은 트랜잭션 안에서 불린다.
 ON_REV_EFFECTIVE: list[Callable[[Session, str, Any, Any], None]] = []
 
@@ -307,6 +308,9 @@ def _make_effective(s: Session, kind: str, doc, rev, now: datetime) -> None:
     doc.current_rev_seq = seq
     doc.use_yn = True
     s.flush()
+    from ..nt.doc_rev import notify_doc_rev  # 지연 import(순환 방지). 새 개정 알림 `SY-DOC-REV`(7.10절)
+
+    notify_doc_rev(s, kind, doc, rev)
     for hook in ON_REV_EFFECTIVE:
         hook(s, kind, doc, rev)
 

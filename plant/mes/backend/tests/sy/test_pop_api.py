@@ -148,6 +148,72 @@ def test_pop_api_updates_last_input(tapp, pop_worker, pop_login, db):  # 01 9.5 
         assert s.get(SyPopTerminal, c.term_seq).last_seen_at == t0 + timedelta(minutes=2)
 
 
+def _last_input(db, c):
+    with db() as s:
+        return s.scalars(select(SyPopSession).where(SyPopSession.term_seq == c.term_seq,
+                                                    SyPopSession.ended_at.is_(None))).one().last_input_at
+
+
+def test_pop_poll_get_keeps_last_input(tapp, pop_worker, pop_login, db):  # 01 7.5 주기적 읽기(X-Pop-Poll)는 "화면 입력"이 아니다
+    pop_worker("TA0003")
+    t0 = clock.now()
+    with clock.freeze(t0):
+        c = pop_login("TA0003")
+    with clock.freeze(t0 + timedelta(minutes=2)):
+        assert c.get(f"{P}/ztest/whoami", headers={"X-Pop-Poll": "1"}).status_code == 200
+    assert _last_input(db, c) == t0  # 무입력 시각은 그대로
+    with db() as s:
+        assert s.get(SyPopTerminal, c.term_seq).last_seen_at == t0 + timedelta(minutes=2)  # 접속 기록은 갱신
+        assert not list(s.scalars(select(SyProgUseLog).where(SyProgUseLog.term_seq == c.term_seq)))  # 사용 기록은 없다
+    with clock.freeze(t0 + timedelta(minutes=3)):
+        c.get(f"{P}/ztest/whoami")  # 헤더 없는 GET은 입력
+    assert _last_input(db, c) == t0 + timedelta(minutes=3)
+
+
+@pytest.mark.parametrize("path", ["/qi/point?wo=999999", "/ht/panel?wo=999999", "/pp/main"])
+def test_pop_poll_header_applies_to_all_pop_gets(tapp, pop_login, db, path):  # 01 7.5 헤더 처리는 pp/main만이 아니라 모든 POP GET(패널 주소 포함)
+    c = pop_login("190027", crew="WC150-A")
+    t0 = clock.now()
+    with clock.freeze(t0 + timedelta(minutes=1)):
+        r = c.get(f"/api/v1/pop{path}", headers={"X-Pop-Poll": "1"})
+    assert r.status_code < 500, r.text  # 없는 작업지시여도 오류 본문만 다르고, 무입력 시각은 갱신되지 않아야 한다
+    assert _last_input(db, c) <= t0
+    with clock.freeze(t0 + timedelta(minutes=2)):
+        c.get(f"/api/v1/pop{path}")  # 헤더가 없으면 입력
+    assert _last_input(db, c) == t0 + timedelta(minutes=2)
+
+
+def test_pop_poll_header_ignored_on_write(tapp, pop_login, db):  # 쓰기 요청은 헤더가 있어도 입력이다
+    c = pop_login("190027", crew="WC150-A")
+    t0 = clock.now()
+    with clock.freeze(t0 + timedelta(minutes=2)):
+        r = c.post(f"{P}/ztest/write", json={"mark": "poll-post"}, headers={"X-Pop-Poll": "1"})
+        assert r.status_code == 200, r.text
+    assert _last_input(db, c) == t0 + timedelta(minutes=2)
+    with db() as s:
+        assert len(list(s.scalars(select(SyProgUseLog).where(SyProgUseLog.term_seq == c.term_seq)))) >= 1
+
+
+def test_pop_poll_only_session_goes_idle(tapp, pop_worker, pop_login, db):  # 주기적 읽기만 계속해도 SY.POP.IDLE이 끝낸다
+    from mes.modules.sy.pop_services import pop_idle_sweep
+
+    w = pop_worker("TA0004")
+    t0 = clock.now()
+    with clock.freeze(t0):
+        c = pop_login("TA0004")
+    for m in (1, 2, 3, 4):
+        with clock.freeze(t0 + timedelta(minutes=m)):
+            assert c.get(f"{P}/ztest/whoami", headers={"X-Pop-Poll": "1"}).status_code == 200
+    with clock.freeze(t0 + timedelta(minutes=5)):
+        with db() as s:
+            assert pop_idle_sweep(session=s) == 1
+        r = c.get(f"{P}/ztest/whoami", headers={"X-Pop-Poll": "1"})
+        assert r.status_code == 401 and r.json()["code"] == "session_ended"
+    with db() as s:
+        sess = s.scalars(select(SyPopSession).where(SyPopSession.worker_seq == w)).one()
+        assert code_name(sess.end_kind) == "자동(무입력)"
+
+
 def test_pop_api_rejects_foreign_origin(tapp, pop_login):  # 01 7.4 CSRF: SameSite=Strict + 출처 확인
     c = pop_login("190027", crew="WC150-A")
     r = c.post(f"{P}/ztest/write", json={"mark": "m5"}, headers={"Origin": "http://evil.example"})

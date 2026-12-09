@@ -19,8 +19,11 @@ from plant_common.db import current_session
 
 from ...md.models import MdItem
 from ...nt.services import nt_extractor
+from ...sy.job_services import purge
 from ...sy.services import code, env_int, group_members
 from ..models import MtIssue
+
+purge("mt_issue_log", "received_at", "pp.log_years", default=10)  # 6.0절: 출고 통지 수신 기록 보관(`pp.log_years`)
 
 
 @nt_extractor("MT-RECV-WAIT")

@@ -133,18 +133,19 @@ def test_prod_lot_of_without_create(db):  # 03 7.17 prod_lot_of(create=False)
             mt.prod_lot_of(999999, session=s)
 
 
-# ---------------------------------------------------------------- 서명만(뒤 에이전트가 구현하며 이 시험을 바꾼다)
+# ---------------------------------------------------------------- 구현한 처리(본문 시험은 test_inputs.py·test_prod_lot.py)
 
 
-def test_signature_only_raise_not_implemented(db):  # 03 9.9
+def test_implemented_basic(db):  # 03 9.9, 7.17: create=True는 생산계획번호-01을 채번, 없는 작업지시의 계보는 빈 목록
     with db() as s:
         plan = make_plan(s, "T-PLAN-2005")
-        with pytest.raises(NotImplementedError, match="prod_lot_of"):
-            mt.prod_lot_of(plan.plan_seq, create=True, session=s)
-        with pytest.raises(NotImplementedError, match="mt_lineage_input"):
-            mt.mt_lineage_input(1, session=s)
-        with pytest.raises(NotImplementedError, match="mt_input_add"):
-            mt.mt_input_add(1, {"piece_seq": 1}, Decimal("1"), {"worker_seq": 1, "term_seq": 1}, session=s)
+        lot = mt.prod_lot_of(plan.plan_seq, create=True, session=s)
+        assert lot["lot_no"] == "T-PLAN-2005-01" and lot["pending"] is False and lot["prod_lot_seq"]
+        assert mt.prod_lot_of(plan.plan_seq, create=True, session=s) == lot  # 있으면 그대로
+        assert mt.mt_lineage_input(999999, session=s) == []
+        with pytest.raises(mt.MtReject) as e:
+            mt.mt_input_add(999999, {"piece_seq": 1}, Decimal("1"), {"worker_seq": 1, "term_seq": 1}, session=s)
+        assert e.value.code == "not_found"
         assert mt.mt_scan_resolve("MIT202701100001", session=s) is None  # 구현함: 없는 번호는 None(test_scan.py)
 
 
@@ -158,4 +159,6 @@ def test_signature_names_and_args():  # 03 9.9 표의 이름·인자 이름·순
         return [p for p in inspect.signature(fn).parameters if p != "session"]
 
     assert params(mt.mt_piece_get) == ["piece_seq"] and params(mt.mt_tag_get) == ["tag_seq"]
-    assert params(mt.mt_lineage_input) == ["wo_seq"] and params(mt.mt_input_add) == ["result_seq"
+    assert params(mt.mt_lineage_input) == ["wo_seq"] and params(mt.mt_input_add) == ["result_seq", "src", "qty", "ctx"]
+    assert params(mt.prod_lot_of) == ["plan_seq", "create"] and params(mt.mt_scan_resolve) == ["code"]
+    assert inspect.signature(mt.prod_lot_of).parameters["create"].default is False

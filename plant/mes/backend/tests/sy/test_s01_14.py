@@ -299,3 +299,15 @@ def test_permissions_403(make_user, login_as):  # 01-14는 SYSADMIN만 RW(8.1)
     assert c.post(f"{P}/actions/smtp_test", json={}).status_code == 403
     make_user("tevp", ["PRODCTL"])
     assert login_as("tevp").get(f"{P}/def").status_code == 403
+
+
+def test_registered_choice_keys_are_selects(make_user, login_as):  # 03 `mt.other_wo_input`·06 `rp.pass_basis`는 선택 칸
+    c = _sysadmin(make_user, login_as, "tevchoice")
+    r = c.post(f"{P}/query", json={"cond": {}, "key": {"node_path": "POP실적·자재"}, "from": "node"})
+    row = {x["env_name"]: x for x in r.json()["sheets"]["env"]["rows"]}["다른 작업지시로 출고된 자재의 투입"]
+    assert row["env_value"] == "경고"
+    assert admin_services.ENV_CHOICES["mt.other_wo_input"] == ("막기", "경고")
+    assert admin_services.ENV_CHOICES["rp.pass_basis"] == ("첫판정", "최종")
+    r = _save(c, _u(row, env_value="아무거나"))
+    assert r.status_code == 422, r.text
+    assert _save(c, _u(row, env_value="막기")).status_code == 200

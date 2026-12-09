@@ -18,9 +18,22 @@
 
 | 처리 | 상태 |
 |---|---|
-| `insp_get`, `trv_get` | 구현함(읽기만) |
-| `hold_check`, `insp_points`, `insp_book_items` | 서명만(`NotImplementedError`). 뒤 에이전트가 구현하며 이 파일의 테스트를 바꾼다 |
-| `@pop_panel('QI_POINT'·'QI_NDE'·'QI_HYDRO')` | 패널을 만드는 에이전트가 등록한다(여기서 하지 않는다) |
+| `insp_get`, `trv_get` | 구현함(읽기만). `trv_get`의 `missing`에 이동표 서명 칸을 더함(2026-12-09, `trv_services`) |
+| `hold_check`, `insp_points` | 구현함(2026-12-09, 본문은 `point_services.hold_check_impl`·`insp_points_impl`) |
+| `insp_book_items` | 서명만(`NotImplementedError`). 검사 기록 에이전트가 구현한다 |
+| `@pop_panel('QI_POINT')` | `qi/pop/point.py`가 등록(2026-12-09). `QI_NDE`·`QI_HYDRO`는 검사 기록 에이전트 |
+
+## 검사 기록·부적합 에이전트가 부르는 자리 (2026-12-09, 계획·흐름 구현)
+
+| 처리 | 위치 | 하는 일 |
+|---|---|---|
+| `point_complete(*, run_seq | act_seq·insp_party·wo_seq, insp_seq, done_at, basis)` | `point_services` | 검사 기록 확정 → 포인트 실행 `완료`, 요청 갱신 |
+| `point_uncomplete(insp_seq)` | `point_services` | 검사 기록 취소 → 그 기록이 완료시킨 행 되돌림 |
+| `point_add_rework(plan_seq, wo_seq, consent_at=, consent_basis=)` | `point_services` | `ncr_rework_linked` 7.13절 7 |
+| `req_mark_inspecting(req_seq)` | `request_services` | 첫 기록 작성 → 요청 `검사중` |
+| `register_witness_confirm(fn)` | `request_services` | 입회확인 검사 기록(05-05·P05-08)을 만드는 훅 |
+| `register_daily_step(order, name, fn)` | `jobs/daily.py` | `QI.DAILY`의 단계 더하기(부적합 결정 기한 등) |
+| `trv_reopen_for_insp(insp_seq)` | `trv_services` | 정정 확정 → 확인한 이동표 풀기(`QI-TRV-REOPEN`) |
 
 ## 05가 부르는 다른 문서의 처리(9.5절, 구현할 때 이 모듈에서 부른다)
 
@@ -90,10 +103,16 @@ def hold_check(wo_seq: int, *, session: Session | None = None) -> dict:
     4. 작업지시가 재작업지시면 `보수(발생 시)` 활동의 실행 행(7.13절)을 같은 방법으로 본다. 공인검사원 동의가 기록되면 그 행은 `완료`다.
     5. 막는 것이 없으면 `waiting` = 거짓, `points` = [], `message` = "".
 
+    구현(2026-12-09): "확정 전"은 **확정된 Rev가 한 번도 없음**이다 — 확정 뒤 개정 중(개정중·검토 …)이면 앞 Rev가 유효하므로 막지 않는다(7.1절).
+    실행 행이 아직 없는 작업지시(확정 뒤에 받은 다음 공정·재작업지시)는 있어야 할 행을 `미도래`로 보고 판정한다(`point_services` 머리말).
+    더 주는 키: `itp_no`, 각 점의 `point_kind_name`·`insp_party_name`·`status_name`·`wo_seq`(행이 아직 없으면 `run_seq` = None).
+
     작업지시가 없으면 `QiReject("not_found")`를 낸다(정함 — 02 `wo_can_start`가 작업지시를 먼저 찾아 부르므로 일어나지 않는다).
     부르는 문서: 02 `wo_can_start`(순서 7)·02-02·02-03(02 7.9절), 03 POP ⑤ 비고, 06 품질검사 현황(06-13). 근거: 05 7.2절, 8.4절.
     """
-    raise NotImplementedError("05 hold_check: 아직 구현 전")
+    from .point_services import hold_check_impl
+
+    return hold_check_impl(wo_seq, _s(session))
 
 
 def insp_points(wo_seq: int, *, session: Session | None = None) -> list[dict]:
@@ -107,11 +126,16 @@ def insp_points(wo_seq: int, *, session: Session | None = None) -> list[dict]:
     "그 작업지시의 활동과, 앞·뒤 작업지시의 막는 H(표시용)": 그 작업지시의 공정에 매인 활동과 공정에 매지 않은 활동 외에, 같은 생산계획의
     앞·뒤 작업지시가 이 작업지시를 막는 H 포인트(`block_wo_seq` = 이 작업지시, 다른 작업지시의 활동)를 표시용으로 더한다. 더한 활동에는
     `shown_for`(`"before"`·`"after"`, 정함) 키를 달아 구분한다.
-    ITP가 없으면 빈 목록.
+    ITP가 없거나 유효하지 않으면(확정된 Rev가 없음) 빈 목록(5.1절 규칙 ②).
+    더 주는 키(2026-12-09): 활동 `act_kind_name`·`block_target_name`·`insp_item_seq`·`insp_item_name`·`std_ref`·`accept_text`·`hydro_factor`·`hold_min`,
+    점 `insp_party_name`·`point_kind_name`·`status_name`·`run_seq`·`wo_seq`·`block_wo_seq`·`req_no`·`done_at`·`waive_reason`, 표시용 활동의 `wo_no`.
+    원작업지시에서는 `보수(발생 시)` 활동을 `rework_only` = 참(점의 `status` None)으로 더 보인다(재작업지시에서 실행, 5.1절 그림).
 
     부르는 문서: 03 ⑦ 품질검사 패널(`QI_POINT`, 이 문서), 02-03, 06 현황. 근거: 05 5.1절, 7.2절, 9.4절.
     """
-    raise NotImplementedError("05 insp_points: 아직 구현 전")
+    from .point_services import insp_points_impl
+
+    return insp_points_impl(wo_seq, _s(session))
 
 
 def insp_book_items(scope: dict, *, session: Session | None = None) -> dict:
@@ -234,7 +258,8 @@ def trv_get(plan_seq: int, *, session: Session | None = None) -> dict | None:
 
     `missing` = "아직 서명·완료되지 않은 칸": 그 ITP의 무효가 아닌 활동에 걸린 포인트 실행 행 가운데 진행이 `완료`·`포기`·`면제`가 아닌 것.
     원소 `{run_seq, act_no, act_name, insp_party, insp_party_name, point_kind, point_kind_name, status, status_name, wo_no}`(정함, `act_no` = `sort_no`).
-    손으로 쓰는 서명 칸(`qi_trv_sign`, 공정에 매지 않은 활동의 검사원 서명)은 05-03 화면을 만드는 에이전트가 같은 키로 `missing`에 더한다.
+    손으로 쓰는 서명 칸(`qi_trv_sign`)은 2026-12-09 `trv_services.trv_missing`이 같은 키 + `sign_col`(서명칸 이름: 작업자·검사원·공인검사원·발주처)로
+    더한다: 공정완료 실적이 없는 작업지시의 `작업자` 칸, 포인트가 있는데 기록·서명이 없는 칸(실행 행 원소와 겹치면 하나만). 모든 원소에 `sign_col`이 있다.
 
     부르는 문서: 06 데이터북 점검·수록(06-13). 근거: 05 9.4절, 7.17절, 6.3절.
     """
@@ -244,7 +269,9 @@ def trv_get(plan_seq: int, *, session: Session | None = None) -> dict | None:
         return None
     trv = s.get(QiTrv, itp.itp_seq)
     done = {_sy.code("5505", n, session=s) for n in ("완료", "포기", "면제")}
-    acts = {a.act_seq: a for a in s.scalars(select(QiItpAct).where(QiItpAct.itp_seq == itp.itp_seq, QiItpAct.is_void == False))}  # noqa: E712
+    from .itp_services import effective_acts
+
+    acts = {a.act_seq: a for a in effective_acts(itp, s)}  # 개정 중에는 앞 Rev의 활동(7.1절)
     missing = []
     if acts:
         wos = {w.wo_seq: w.erp_wo_no for w in s.scalars(select(WoWorkorder).where(WoWorkorder.plan_seq == plan_seq))}
@@ -257,6 +284,15 @@ def trv_get(plan_seq: int, *, session: Session | None = None) -> dict | None:
                             "point_kind_name": _name(r.point_kind, s), "status": r.status, "status_name": _name(r.status, s),
                             "wo_no": wos.get(r.wo_seq)})
         missing.sort(key=lambda m: (m["act_no"], m["run_seq"]))
+    if acts:  # 손으로 쓰는 서명 칸(작업자 칸·기록 없는 서명 칸, 7.17절). 원소에 `sign_col`이 있다(2026-12-09)
+        from .trv_services import trv_missing
+
+        have = {m["run_seq"] for m in missing if m["run_seq"]}
+        for m in trv_missing(itp, s):
+            if m["run_seq"] is None or m["run_seq"] not in have:
+                missing.append(m)
+        for m in missing:
+            m.setdefault("sign_col", "검사원" if m.get("insp_party_name") == "자체" else m.get("insp_party_name"))
     return {"itp_no": itp.itp_no, "rev": itp.rev_no, "trv_status": trv.trv_status if trv else "진행",
             "confirmed_at": trv.confirmed_at if trv else None, "confirmed_by": trv.confirmed_by if trv else None,
             "print_attach_group_seq": trv.print_attach_group_seq if trv else None, "print_rev": trv.print_rev if trv else None,

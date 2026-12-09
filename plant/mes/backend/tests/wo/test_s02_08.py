@@ -92,7 +92,7 @@ def test_def(admin):  # 02 5.8: 조회조건(출력 조건 창)·머리·시트�
     assert [f["label"] for f in d["head"]["fields"] if not f.get("hidden")] == ["제목", "공장", "작업반(반장)", "기간", "출력자", "출력일시", "등급"]
     cols = [f["label"] for f in d["sheets"][0]["columns"] if not f.get("hidden")]
     assert cols == ["작업반", "작업 순서", "작업지시번호", "상태", "표시", "공정·순서", "품번", "품명", "호기품명", "도면번호",
-                    "예정 시작 ~ 예정 종료", "조업", "배정 인원", "원부적합번호"]
+                    "예정 시작 ~ 예정 종료", "조업", "배정 인원", "원부적합번호", "확인"]
     assert [a["label"] for a in d["actions"]] == ["출력"] and d["actions"][0]["scope"] == "doc"
     assert admin.post(f"{P}/save", json={"head": None, "sheets": {}}).status_code == 403
 
@@ -165,13 +165,22 @@ def test_assign_text(admin, db, make_plant):  # 02 5.8 본문: 배정 인원(역
     assert rows["T080000001"]["assign_text"] == ""
 
 
-def test_marks_7_10(admin, db, make_plant):  # 02 5.8 본문 표시: 중단·H 대기·재작업·늦음(7.10)
+def test_marks_7_10(admin, db, make_plant, no_hold):  # 02 5.8 본문 표시: 중단·재작업·늦음(7.10). H 대기는 아래 시험이 따로 본다
     ids = _setup(db, make_plant)
     rows = {r["erp_wo_no"]: r for r in _q(admin, ids["tp1"])["sheets"]["rows"]["rows"]}
     assert rows["T080000002"]["marks"] == "중단■"
     assert rows["T080000001"]["marks"] == "시작+2"  # 배분, 예정 시작이 이틀 지남
     assert rows["T080000003"]["marks"] == "종료+1"  # 진행, 예정 종료가 하루 지남
     assert rows["T080000008"]["marks"] == "재작업R"
+    assert rows["T080000006"]["marks"] == ""
+
+
+def test_marks_hold_wait(admin, db, make_plant, hold_fake):  # 02 5.8 ④·7.10: H 대기 ◆는 05 hold_check가 대기일 때만, 중단·늦음과 이어 붙는다
+    ids = _setup(db, make_plant)
+    hold_fake["waiting"].update({ids["w"][1], ids["w"][2]})
+    rows = {r["erp_wo_no"]: r for r in _q(admin, ids["tp1"])["sheets"]["rows"]["rows"]}
+    assert rows["T080000002"]["marks"] == "중단■ H대기◆"
+    assert rows["T080000001"]["marks"] == "H대기◆ 시작+2"
     assert rows["T080000006"]["marks"] == ""
 
 

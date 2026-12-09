@@ -81,7 +81,7 @@ def test_seq_filter_skips_old_and_duplicate(erp_call, db):  # 03 7.12 ② 통지
     assert get_issue(db, "TO20260006").qty == Decimal("10")
     r = send(erp_call, db, "TO20260006", [row(1, 3, qty="11")])
     assert r.json()["processed"] == 1 and get_issue(db, "TO20260006").qty == Decimal("11") and get_issue(db, "TO20260006").seq_no == 3
-    assert [g.result for g in logs(db, "TO20260006")] == ["반영", "무시", "무시", "경고" if False else "반영"]
+    assert [g.result for g in logs(db, "TO20260006")] == ["반영", "무시", "무시", "반영"]
 
 
 def test_seq_is_per_row(erp_call, db):  # 03 9.2 통지 순번은 출고번호 + 행마다
@@ -121,7 +121,9 @@ def test_unknown_biz_unit_holds_and_blank_uses_warehouse_plant(erp_call, db):  #
     r = send(erp_call, db, "TO20260011", [row(1, 1)], biz=None)
     j = r.json()
     assert j["processed"] == 1 and any("사업단위가 비어" in w for w in j["warnings"])
-    assert get_issue(db, "TO20260011").plant_seq == get_issue(db, "TO20260001", 1).plant_seq if get_issue(db, "TO20260001", 1) else True
+    from .util import p1_seq
+
+    assert get_issue(db, "TO20260011").plant_seq == p1_seq(db)  # 출고창고 P1-…의 공장
 
 
 def test_work_order_missing_holds_then_released(erp_call, db):  # 03 7.12 ④ 작업지시 없음 → 보류, 02가 저장 뒤 release_hold

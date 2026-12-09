@@ -43,6 +43,7 @@ COLS = [
     F("plan_shift", "조업", "code", major="2505", readonly=True, width=60),
     F("assign_text", "배정 인원", readonly=True, width=200),
     F("ncr_no", "원부적합번호", readonly=True, width=110),
+    F("check", "확인", readonly=True, width=50),  # 5.8절 본문의 확인 칸(빈 칸). PDF에도 같은 빈 칸이 있다
 ]
 
 

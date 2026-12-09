@@ -2,7 +2,10 @@
 // 각 문서의 패널 파일이 import 되면서 한 번 등록한다. 틀(PopMain)은 코드를 모른 채 이름으로 찾아 그린다.
 import type { ComponentType } from "react";
 
-/** 틀이 패널에 주는 것의 일부. 나머지(wo·result·work_date·now …)는 03이 채울 때 늘린다. */
+/**
+ * 틀이 패널에 주는 것(03 5.2절). 기본 키 넷 말고 틀이 채우는 키: `wo`(02 wo_get 결과의 화면용 모양: wo_seq·erp_wo_no·proc_cd·status_name·
+ * wo_qty·start_ok …), `result`(열린 실적 카드 또는 null: result_seq·result_no·start_at·workers[]·paused), `work_date`, `shift_kind`, `now`.
+ */
 export interface PopPanelCtx {
   plant_seq: number;
   crew_seq: number;
@@ -15,6 +18,14 @@ export interface PopPanelProps {
   ctx: PopPanelCtx;
   /** 패널이 화면 이벤트 `panel:changed`를 내는 길 (틀이 state를 다시 부른다) */
   onChanged?: () => void;
+  /** 고른 작업지시 (`ctx.wo`와 같은 값). 고르지 않았으면 틀이 패널을 그리지 않는다 */
+  wo?: Record<string, unknown> & { wo_seq: number; erp_wo_no: string };
+  /** 내가 든 열린 실적 카드 또는 null (`ctx.result`와 같은 값) */
+  result?: (Record<string, unknown> & { result_seq: number; result_no: string; start_at: string; paused: boolean }) | null;
+  /** 이 패널의 `state(ctx)` — can_save·can_proc_done·block_codes·messages·progress·pending_input·selection(+ 틀이 막았으면 frame_block) */
+  state?: Record<string, unknown> | null;
+  /** 틀의 `GET main`을 다시 읽는다(`onChanged`와 같다) */
+  reload?: () => void;
 }
 
 export interface PopTabDef { label: string; component: ComponentType<PopPanelProps>; order?: number }

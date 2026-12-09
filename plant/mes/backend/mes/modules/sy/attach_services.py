@@ -50,7 +50,39 @@ PEER_ERP = "ERP"
 MAX_FETCH_TRY = 6  # 7.11절 `attach_import_erp`: 연결 오류·5xx는 연동 재시도와 같은 간격으로 6회까지
 FETCH_PENDING, FETCH_DONE, FETCH_FAILED = "대기", "완료", "실패"
 
-REV_TABLES = ("md_std_doc_rev", "md_drawing_rev")
+class _RevTables:
+    """개정 문서 테이블 등록부(등록 순서 유지). `in`·순회·`len`이 되어 예전 튜플처럼 읽힌다. 등록은 `register_rev_table`로만 한다."""
+
+    def __init__(self) -> None:
+        self._d: dict[str, None] = {}
+
+    def add(self, name: str) -> None:
+        self._d[name] = None
+
+    def __contains__(self, name: object) -> bool:
+        return name in self._d
+
+    def __iter__(self):
+        return iter(self._d)
+
+    def __len__(self) -> int:
+        return len(self._d)
+
+    def __repr__(self) -> str:
+        return f"REV_TABLES{tuple(self._d)}"
+
+
+REV_TABLES = _RevTables()
+
+
+def register_rev_table(table_name: str) -> None:
+    """"작성 중인 개정만 첨부를 바꾼다" 보호를 받는 테이블로 등록한다(상태 칸 `status`가 `작성`일 때만). 같은 값을 다시 등록해도 된다.
+    다른 모듈은 `REV_TABLES`를 다시 대입하지 말고 이 함수를 부른다."""
+    REV_TABLES.add(table_name)
+
+
+for _t in ("md_std_doc_rev", "md_drawing_rev"):  # 01의 표준류·도면 개정
+    register_rev_table(_t)
 
 
 # ================================================================ 공통 도우미
@@ -167,10 +199,18 @@ class PutResult(tuple):
 
 def attach_new_group(owner_doc: str | None, src_table: str | None, src_seq: int | None, sec_grade: Any = None,
                      data_origin: Any = None, *, session: Session | None = None) -> int:
-    """파일 없는 빈 묶음. 개정 행처럼 묶음 키가 먼저 있어야 하는 문서가 쓴다."""
+    """파일 없는 빈 묶음. 개정 행처럼 묶음 키가 먼저 있어야 하는 문서가 쓴다.
+
+    묶음의 소유 문서·등급·출처·보존 기한은 필수다(6.5절). 등급이 없으면 거절한다(7.11절, 닫는 쪽). 출처가 없으면 `자사`.
+    """
     s = _s(session)
+    grade = _grade_code(sec_grade, s)
+    if grade is None:
+        raise Invalid("첨부 묶음에는 등급이 필요합니다.")
+    if not (owner_doc or "").strip():
+        raise Invalid("첨부 묶음에는 소유 문서가 필요합니다.")
     g = SyAttachGroup(owner_doc=owner_doc, src_table=src_table, src_seq=src_seq,
-                      sec_grade=_grade_code(sec_grade, s), data_origin=_origin_code(data_origin, s),
+                      sec_grade=grade, data_origin=_origin_code(data_origin, s) or code("1512", "자사", session=s),
                       retain_until=_retain_until(s))
     s.add(g)
     s.flush()
@@ -203,10 +243,12 @@ def attach_put(attach_group_seq: int | None, files: Any, sec_grade: Any, data_or
     if eff is None:
         raise Invalid("첨부 등급이 필요합니다.")
     origin = _origin_code(data_origin, s) or (g.data_origin if g else None) or code("1512", "자사", session=s)
+    if g is None:  # 묶음의 필수 칸(소유 문서·등급·출처·보존 기한)을 채워 먼저 만든다. 공용 add_file은 빈 묶음을 만든다
+        g = s.get(SyAttachGroup, attach_new_group(owner_doc, src_table, src_seq, eff, origin, session=s))
     kind_cd = code("1515", src_kind, session=s)
     warnings: list[str] = []
     existing = {f.file_hash for f in attachmod.list_files(g.attach_group_seq, session=s)} if g else set()
-    group_seq = g.attach_group_seq if g else None
+    group_seq = g.attach_group_seq
     serls: list[int] = []
     for name, data, ct in items:
         digest = hashlib.sha256(data).hexdigest()

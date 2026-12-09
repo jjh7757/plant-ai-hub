@@ -1,7 +1,7 @@
 """04 용접관리가 다른 문서에 주는 처리 — MES 04 9.3절 "다른 문서에 주는 처리". 이 표가 원본이고 개요 7.1절의 04 행은 옮긴 것이다.
 
 01·02·03·05·06은 `from mes.modules.wd.services import …`로 가져온다(`mes.core`가 아니다). 이 파일은 `mes.core`를 import하지 않는다(순환을 막는다).
-`@pop_panel('WD_WELD'·'HT_PWHT', '작업조건', '04')`는 03의 `mes.modules.pp.services.pop_panel`이 생긴 뒤 패널을 만드는 에이전트가 등록한다.
+`@pop_panel('WD_WELD', '작업조건', '04')`는 `wd/pop/weld.py`, `@pop_panel('HT_PWHT', …)`는 `ht/pop/pwht.py`가 등록한다.
 PWHT(`ht`) 쪽에 따로 주는 처리는 9.3절에 없어 `ht/services.py`는 없다.
 
 ## 규약
@@ -25,7 +25,11 @@ PWHT(`ht`) 쪽에 따로 주는 처리는 9.3절에 없어 `ht/services.py`는 �
 | 처리 | 상태 |
 |---|---|
 | `joint_count`, `joint_list`, `joint_get` | 구현함(읽기만) |
-| `welder_check`, `joint_nde_targets`, `joint_set_inspected`, `joint_start_repair`, `joint_cancel_repair`, `wo_weld_done`, `welder_log`, `joint_lineage`, `weld_book_items`, `cons_available` | 서명만(`NotImplementedError`). 뒤 에이전트가 구현하며 `tests/wd/test_services.py`의 해당 시험을 바꾼다 |
+| `joint_nde_targets`, `joint_set_inspected`, `joint_lineage`, `weld_book_items` | 구현함(2026-12-09, 본문은 `insp_services`) |
+| `joint_start_repair`, `joint_cancel_repair` | 구현함(2026-12-09, 본문은 `repair_services`) |
+| `wo_weld_done` | 구현함(2026-12-09, 본문은 `weld_services`) |
+| `welder_check`, `welder_log` | 구현함(본문은 `qual_services`) |
+| `cons_available` | 구현함(본문은 `cons_services.cons_available`) |
 """
 
 from __future__ import annotations
@@ -69,7 +73,7 @@ def _name(code_cd: str | None, s: Session) -> str | None:
 OPEN_REPAIR = ("대기", "보수중", "용접완료")
 
 
-# ================================================================ 서명만 (뒤 에이전트가 구현)
+# ================================================================ 판정·상태 전이 (본문은 weld_services·repair_services·insp_services)
 
 
 def welder_check(worker_seq: int, weld_process: str, wps_no: str | None = None, d: date | datetime | None = None, *,
@@ -87,7 +91,9 @@ def welder_check(worker_seq: int, weld_process: str, wps_no: str | None = None, 
 
     부르는 문서: 02 배정 검사·`WO.DAILY`(02 7.8·7.11절), 03 실적 작업자 탭의 자격 표시.
     """
-    raise NotImplementedError("04 welder_check: 아직 구현 전")
+    from .qual_services import welder_check_impl
+
+    return welder_check_impl(worker_seq, weld_process, wps_no, d, session=session)
 
 
 def joint_nde_targets(wo_seq: int | None, insp_item_seq: int | None = None, stage: str | None = None, *,
@@ -101,12 +107,14 @@ def joint_nde_targets(wo_seq: int | None, insp_item_seq: int | None = None, stag
     출력: 목록의 dict. 그 차수의 요구 행(`wd_joint_nde`) 중 `req_status`가 `대기`·`보류`이고 **그 차수 용접이 완료된 것**만.
     키(설계서 `[joint_seq, joint_no, repair_rev, 방법, 범위(%), 시점, req_status, welded_at, pwht_done]`의 이름을 정함):
     `joint_seq`, `joint_no`, `repair_rev`, `insp_item_seq`·`insp_item_cd`(방법), `extent_pct`(범위 %), `stage`·`stage_name`(시점),
-    `req_status`·`req_status_name`, `welded_at`, `pwht_done`(bool: `pwht_done_at`이 있음).
+    `req_status`·`req_status_name`, `welded_at`, `pwht_done`(bool: `pwht_done_at`이 있음). 더한 키(2026-12-09): `nde_seq`, `wo_seq`(이음의 R0 작업지시).
     무효 이음은 뺀다. 오류 때의 동작: 없는 작업지시·품목이면 빈 목록, `wo_seq`·`item_seq`가 둘 다 None이면 `ValueError`.
 
     부르는 문서: 05 검사 대상 목록, P70 `QI_NDE`의 `can_proc_done`, 05 ITP.
     """
-    raise NotImplementedError("04 joint_nde_targets: 아직 구현 전")
+    from .insp_services import joint_nde_targets_impl
+
+    return joint_nde_targets_impl(wo_seq, insp_item_seq, stage, item_seq=item_seq, session=session)
 
 
 def joint_set_inspected(joint_seq: int, insp: dict, verdict: str, *, session: Session | None = None) -> dict:
@@ -117,12 +125,15 @@ def joint_set_inspected(joint_seq: int, insp: dict, verdict: str, *, session: Se
 
     출력(정함: `ok`를 더했다): 성공 `{"ok": True, "joint_no", "from_status", "to_status", "repair_rev"}`(상태는 코드값 4504),
     거절 `{"ok": False, "code": "not_welded" | "void_joint" | "no_such_joint", "message"}`. 거절은 예외가 아니다(05가 확정을 되돌릴지 정한다).
+    성공 출력에 더한 키(2026-12-09): `from_status_name`, `to_status_name`, `nde_seq`. `verdict`가 4개 밖이면 `ValueError`(부른 쪽의 잘못).
     같은 `insp_seq`로 이미 반영된 요구 행이 있으면 그 행을 고친다(정정). 요구에 없던 방법이면 `is_extra` 행을 만든다.
     부른 쪽(05)의 트랜잭션 안에서 돌고 커밋하지 않는다. 이음 이력(`검사반영`)과 `last_insp_no`를 남긴다.
 
     부르는 문서: 05 검사 확정·정정 확정.
     """
-    raise NotImplementedError("04 joint_set_inspected: 아직 구현 전")
+    from .insp_services import joint_set_inspected_impl
+
+    return joint_set_inspected_impl(joint_seq, insp, verdict, session=session)
 
 
 def joint_start_repair(joint_seq: int, ncr_seq: int, ncr_no: str, rework_wo_seq: int, *, session: Session | None = None) -> dict:
@@ -131,13 +142,15 @@ def joint_start_repair(joint_seq: int, ncr_seq: int, ncr_no: str, rework_wo_seq:
     입력: 이음, 부적합(05 `ncr_seq`·`ncr_no`), 재작업지시(02 `wo_seq`. 02 `wo_get`으로 작업구분 `재작업`·원작업지시·생산계획을 대조한다).
 
     출력(정함: `ok`를 더했다): 성공 `{"ok": True, "repair_seq", "repair_rev", "over_limit"}`(차수 > `wd.repair_max`면 `over_limit` True),
-    거절 `{"ok": False, "code": "void_joint" | "repair_open" | "wo_mismatch", "message"}`. 거절이면 05가 자기 처리를 거절로 돌려
+    거절 `{"ok": False, "code": "void_joint" | "repair_open" | "wo_mismatch" | "no_such_joint"(더함), "message"}`. 거절이면 05가 자기 처리를 거절로 돌려
     02가 422 `ncr_state`로 답한다(02 7.4절). 부른 쪽(05 `ncr_rework_linked`)의 트랜잭션 안에서 돌고 커밋하지 않는다.
     한도 초과면 `WD-REPAIR-LIMIT`, 아니어도 `WD-REPAIR-OPEN`을 `nt_put`으로 넣는다(merge_key `NCR:{ncr_no}`).
 
     부르는 문서: 05 `ncr_rework_linked`(02 IF-MES-08 수신 안).
     """
-    raise NotImplementedError("04 joint_start_repair: 아직 구현 전")
+    from .repair_services import joint_start_repair_impl
+
+    return joint_start_repair_impl(joint_seq, ncr_seq, ncr_no, rework_wo_seq, session=session)
 
 
 def joint_cancel_repair(repair_seq: int | None, reason: str, *, rework_wo_seq: int | None = None,
@@ -147,12 +160,15 @@ def joint_cancel_repair(repair_seq: int | None, reason: str, *, rework_wo_seq: i
     입력: `repair_seq` **또는** 키워드 `rework_wo_seq`(그 재작업지시의 보수. `repair_seq=None, rework_wo_seq=…`로 부른다. 정함), `reason` = 사유.
     보수 기록(제거 확인·패스)이 없을 때만 보수를 `취소`하고 이음의 `repair_rev`를 앞 차수로 되돌리며 요구 행은 지우지 않고 무효로 표시한다.
 
-    출력(정함): 성공 `{"ok": True, "canceled": 취소한 보수 수}`, 거절 `{"ok": False, "code": "repair_started", "message"}`.
+    출력(정함): 성공 `{"ok": True, "canceled": 취소한 보수 수}`(취소할 보수가 없으면 0), 거절 `{"ok": False, "code": "repair_started", "message"}`
+    (여러 보수 중 하나라도 기록이 있으면 아무것도 바꾸지 않는다).
     부른 쪽의 트랜잭션 안에서 돌고 커밋하지 않는다.
 
     부르는 문서: 05 처리유형 변경(특채·폐기, 05 7.12절), 02 재작업지시 취소 수신(02 7.3절).
     """
-    raise NotImplementedError("04 joint_cancel_repair: 아직 구현 전")
+    from .repair_services import joint_cancel_repair_impl
+
+    return joint_cancel_repair_impl(repair_seq, reason, rework_wo_seq=rework_wo_seq, session=session)
 
 
 def wo_weld_done(wo_seq: int, *, session: Session | None = None) -> dict:
@@ -166,7 +182,9 @@ def wo_weld_done(wo_seq: int, *, session: Session | None = None) -> dict:
 
     부르는 문서: 03 공정완료 판정(03 7.6절), 05 공정 이동표, 06 현황.
     """
-    raise NotImplementedError("04 wo_weld_done: 아직 구현 전")
+    from .weld_services import wo_weld_done_impl
+
+    return wo_weld_done_impl(wo_seq, session=session)
 
 
 def welder_log(worker_seq: int, process: str | None = None, from_: date | None = None, to: date | None = None, *,
@@ -181,7 +199,9 @@ def welder_log(worker_seq: int, process: str | None = None, from_: date | None =
 
     부르는 문서: 03 실적 작업자 탭의 스탬프·자격 표시, 05 부적합 원인, 06 데이터북(용접사별 WPQ).
     """
-    raise NotImplementedError("04 welder_log: 아직 구현 전")
+    from .qual_services import welder_log_impl
+
+    return welder_log_impl(worker_seq, process, from_, to, session=session)
 
 
 def joint_lineage(joint_seq: int, *, session: Session | None = None) -> dict | None:
@@ -194,7 +214,9 @@ def joint_lineage(joint_seq: int, *, session: Session | None = None) -> dict | N
 
     부르는 문서: 06 계보 색인·정·역추적.
     """
-    raise NotImplementedError("04 joint_lineage: 아직 구현 전")
+    from .insp_services import joint_lineage_impl
+
+    return joint_lineage_impl(joint_seq, session=session)
 
 
 def weld_book_items(item_seq: int | str, *, session: Session | None = None) -> dict:
@@ -208,7 +230,9 @@ def weld_book_items(item_seq: int | str, *, session: Session | None = None) -> d
 
     부르는 문서: 06 데이터북 조립(B-4-4의 5·6·8·11).
     """
-    raise NotImplementedError("04 weld_book_items: 아직 구현 전")
+    from .insp_services import weld_book_items_impl
+
+    return weld_book_items_impl(item_seq, session=session)
 
 
 def cons_available(tag_seq: int, *, session: Session | None = None) -> dict:
@@ -220,7 +244,9 @@ def cons_available(tag_seq: int, *, session: Session | None = None) -> dict:
 
     부르는 문서: 03-07 [04 불출 현황] 탭(03 5.19절), 04의 불출(04-08·P04-06).
     """
-    raise NotImplementedError("04 cons_available: 아직 구현 전")
+    from .cons_services import cons_available as _cons_available  # 본문은 cons_services(2026-12-09 구현). 순환을 피해 안에서 가져온다
+
+    return _cons_available(tag_seq, session=session)
 
 
 # ================================================================ 조회 (구현함)

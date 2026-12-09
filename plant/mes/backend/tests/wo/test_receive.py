@@ -274,7 +274,49 @@ def test_stop_on_progress_force_closes(erp_call, db, monkeypatch):  # 02 7.3 중
         assert len(calls) == 1
 
 
-def test_stop_when_03_missing_warns(erp_call, db):  # 02 7.3: 03 pp_force_close 미구현이면 경고(자리만)
+@pytest.mark.parametrize("st", ["접수", "배분"])
+def test_stop_before_progress_does_not_force_close(erp_call, db, monkeypatch, st):  # 02 7.3: 접수·배분의 중단은 열린 작업이 없어 pp_force_close를 부르지 않는다
+    calls = []
+    monkeypatch.setattr(pp_s, "pp_force_close", lambda wo_seq, at, reason, session=None: calls.append(wo_seq) or 1)
+    recv(erp_call, "T00000001")
+    if st == "배분":
+        with db() as s:
+            set_dispatched(s, wo_by_no(s, "T00000001"))
+    r = recv(erp_call, "T00000001", 2, is_stopped=True)
+    assert calls == [] and not r.json()["warnings"]
+    with db() as s:
+        w = wo_by_no(s, "T00000001")
+        assert w.is_stopped is True and w.stopped_at is not None and code_name(w.status) == st  # 상태는 그대로
+        assert _logs(s, "T00000001")[-1].recv_kinds == "중단" and len(nt_items(s, "WO-STOPPED")) >= 1
+
+
+def test_stop_cleared_keeps_status_and_skips_force_close(erp_call, db, monkeypatch):  # 02 7.3 중단 꺼짐: is_stopped=0, stopped_at 비움, 상태 그대로, 강제 종료 없음
+    calls = []
+    monkeypatch.setattr(pp_s, "pp_force_close", lambda wo_seq, at, reason, session=None: calls.append(wo_seq) or 1)
+    recv(erp_call, "T00000001")
+    with db() as s:
+        set_dispatched(s, wo_by_no(s, "T00000001"))
+    recv(erp_call, "T00000001", 2, is_stopped=True)
+    with db() as s:
+        n_stopped = len(nt_items(s, "WO-STOPPED"))
+    r = recv(erp_call, "T00000001", 3, is_stopped=False)
+    assert calls == [] and not r.json()["warnings"]
+    with db() as s:
+        w = wo_by_no(s, "T00000001")
+        assert w.is_stopped is False and w.stopped_at is None and code_name(w.status) == "배분"
+        h = s.scalars(select(WoStatusHist).where(WoStatusHist.wo_seq == w.wo_seq).order_by(WoStatusHist.hist_seq.desc())).first()
+        assert code_name(h.event_kind) == "수신중단취소" and h.stop_before is True and h.stop_after is False
+        assert _logs(s, "T00000001")[-1].recv_kinds == "중단취소"
+        assert len(nt_items(s, "WO-STOPPED")) > n_stopped  # 중단취소도 WO-STOPPED로 알린다
+        msgs = [i.message for i in nt_items(s, "WO-STOPPED") if i.ref_seq == w.wo_seq]  # 02 7.12 줄 틀 {action}
+        assert msgs[0].endswith("ERP 중단 — 시작·실적 불가") and msgs[-1].endswith("ERP 중단취소 — 다시 시작할 수 있음")
+
+
+def test_stop_when_03_missing_warns(erp_call, db, monkeypatch):  # 02 7.3: 03 pp_force_close가 NotImplementedError면 죽지 않고 경고
+    def not_impl(*a, **k):
+        raise NotImplementedError
+
+    monkeypatch.setattr(pp_s, "pp_force_close", not_impl)
     recv(erp_call, "T00000001")
     with db() as s:
         set_dispatched(s, wo_by_no(s, "T00000001"), status="진행")
@@ -335,6 +377,33 @@ def test_canceled_workorder_rejects_any_notice(erp_call, db):  # 02 4.7 취소�
     recv(erp_call, "T00000001")
     recv(erp_call, "T00000001", 2, status="취소")
     r = send_wo(erp_call, erp_body("T00000001", 3))
+    assert r.status_code == 422 and r.json()["code"] == "canceled_wo"
+
+
+@pytest.mark.parametrize("st", ["배분", "진행", "공정완료", "완료"])
+def test_changed_notice_from_dispatched_up(erp_call, db, st):  # 02 7.2·7.12 WO-CHANGED: 상태가 배분 이상(완료 포함)이면 값 변경을 알린다
+    recv(erp_call, "T00000001")
+    with db() as s:
+        set_dispatched(s, wo_by_no(s, "T00000001"), status=st)
+    recv(erp_call, "T00000001", 2, wo_qty="3")
+    with db() as s:
+        items = nt_items(s, "WO-CHANGED")
+        assert items and all(i.message.startswith("T00000001 ERP 변경") for i in items)
+
+
+def test_no_changed_notice_before_dispatch(erp_call, db):  # 접수 상태의 변경은 알리지 않는다
+    recv(erp_call, "T00000001")
+    recv(erp_call, "T00000001", 2, wo_qty="3")
+    with db() as s:
+        assert nt_items(s, "WO-CHANGED") == []
+
+
+def test_canceled_workorder_old_seq_is_skipped_first(erp_call, db):  # 02 7.1 ⑤(순번 거르기)가 7.2 취소 거절보다 먼저(12절)
+    recv(erp_call, "T00000001")
+    recv(erp_call, "T00000001", 2, status="취소")
+    r = send_wo(erp_call, erp_body("T00000001", 1))  # 이미 처리한 순번보다 작음 → 무시
+    assert r.status_code == 200 and r.json()["skipped"] == 1
+    r = send_wo(erp_call, erp_body("T00000001", 5))
     assert r.status_code == 422 and r.json()["code"] == "canceled_wo"
 
 

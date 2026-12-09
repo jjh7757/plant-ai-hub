@@ -32,11 +32,11 @@ RULES = [
     ("WO-RECEIVED", "작업지시 접수", "즉시", "보통", _S, 0, 1, 0, 0, "생산관리", None,
      "", "{wo_no} {item_name} {proc_name} 접수 (생산계획 {plan_no})", "#/s/02-02?wo_no={wo_no}"),
     ("WO-DISPATCHED", "작업지시 배분·변경", "즉시", "보통", _S, 0, 1, 1, 0, "작업반(POP 띠), 반장", None,
-     "", "{wo_no} {proc_name} 배분 {plan_start}~{plan_end} {shift}", "#/s/02-03?wo_no={wo_no}"),
+     "", "{wo_no} {proc_name} {action} {plan_start}~{plan_end} {shift}", "#/s/02-03?wo_no={wo_no}"),
     ("WO-CHANGED", "ERP 작업지시 변경·완료 되돌림(배분 뒤)", "즉시", "보통", _S, 0, 1, 0, 0, "생산관리, 반장", None,
      "", "{wo_no} ERP 변경: {changed_cols}", "#/s/02-03?wo_no={wo_no}"),
     ("WO-STOPPED", "작업지시 중단·중단취소", "즉시", "높음", _S, 1, 1, 1, 1, "작업반(POP 띠), 반장, 생산관리", None,
-     "[MES] 작업지시 {wo_no} ERP 중단", "{wo_no} ERP 중단 — 시작·실적 불가", "#/s/02-03?wo_no={wo_no}"),
+     "[MES] 작업지시 {wo_no} ERP 중단", "{wo_no} ERP {action}", "#/s/02-03?wo_no={wo_no}"),
     ("WO-CANCELED", "작업지시 취소", "즉시", "보통", _S, 0, 1, 1, 0, "생산관리, (배분이었으면) 작업반(POP 띠)·반장", None,
      "", "{wo_no} ERP 취소", "#/s/02-04?erp_wo_no={wo_no}"),
     ("WO-CANCEL-REJECTED", "작업지시 취소 거부(실적 있음)", "즉시", "높음", _S, 1, 1, 0, 1, "생산관리", None,
@@ -60,6 +60,7 @@ PARAMS = {
     "orig_wo_no": "원작업지시번호", "worker_name": "성명", "process": "용접 프로세스", "welder_result": "04 판정",
     "expire_date": "만료일", "work_date": "ERP 작업예정일", "late_kind": "늦음구분", "days": "늦음 일수", "result": "자격확인결과",
     "message": "자격 확인 내용",
+    "action": "동작(배분·배분변경·배분취소·다른 반으로 옮김 / 중단 — 시작·실적 불가·중단취소 — 다시 시작할 수 있음)",
 }
 
 _PH = re.compile(r"\{(\w+)\}")

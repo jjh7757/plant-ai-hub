@@ -7,7 +7,7 @@ from datetime import date, datetime
 from sqlalchemy import select
 
 from plant_common import clock
-from plant_common.codes import code, code_name
+from plant_common.codes import code_name
 from plant_common.db.engine import bind_session
 
 from mes.modules.sy.job_services import JOBS, run_task_now
@@ -90,17 +90,14 @@ def test_ext_late_and_importance(db):  # 02 7.10·7.12 WO-LATE: 시작늦음·�
         assert rows["T0000000522:종료늦음"][4] == "높음" and rows["T0000000522:종료늦음"][2]["days"] == 8
 
 
-def test_nt_daily_puts_items(db):  # 02 7.12: NT.DAILY가 추출 처리를 불러 알림을 넣는다
+def test_nt_daily_puts_items(db):  # 02 7.12: NT.DAILY가 추출 처리를 불러 알림을 넣는다(생산관리 = PRODCTL, 공장 P1)
+    from mes.modules.md.models import MdPlant
     from mes.modules.nt.services import nt_daily
 
     with db() as s:
-        plan = make_plan(s, "T-PLAN-NT", plant_seq=s.scalars(select(type(plan_cls())).limit(1)).first().plant_seq
-                         if False else make_plan.__defaults__ and None) if False else make_plan(s, "T-PLAN-NT")
+        p1 = s.scalars(select(MdPlant).where(MdPlant.biz_unit_cd == "P1")).one()
+        plan = make_plan(s, "T-PLAN-NT", plant_seq=p1.plant_seq)
         make_wo(s, plan, "T0000000531", "P50", erp_work_date=date(2027, 1, 19))
     with db() as s:
         nt_daily(D, session=s)
-        assert any("T0000000531" in (i.dedup_key or "") for i in nt_items(s, "WO-NOT-DISPATCHED"))
-
-
-def plan_cls():  # 위 시험의 자리 맞춤(쓰지 않음)
-    return None
+        assert any(i.dedup_key == "T0000000531" for i in nt_items(s, "WO-NOT-DISPATCHED"))

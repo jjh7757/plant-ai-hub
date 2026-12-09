@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from plant_common import clock
 from plant_common.errors import Invalid
-from plant_common.screen import Action, F, Screen, ScreenContext, Sheet, screen
+from plant_common.screen import Action, F, Head, Screen, ScreenContext, Sheet, screen
 
 from .. import attach_services as att
 from ..models import SyAttachFile, SyAttachGroup, SyUser
@@ -64,6 +64,7 @@ class AttachListScreen(Screen):
         F("incl_deleted", "삭제 표시 포함", "check"),
         F("retention_over", "보존 기한 지남", "check"),
     ]
+    head = Head(key=["limit_notice"], fields=[F("limit_notice", "조회 안내", readonly=True)])
     sheets = [Sheet(id="files", label="첨부 파일", key=["attach_group_seq", "serl"], columns=COLS, editable=False,
                     row_add=False, row_delete=False)]
 
@@ -90,7 +91,11 @@ class AttachListScreen(Screen):
         if cond.get("retention_over"):
             q = q.where(SyAttachGroup.retain_until < clock.today())
         pairs = list(s.execute(q.order_by(SyAttachFile.created_at.desc(), SyAttachFile.attach_group_seq.desc(),
-                                          SyAttachFile.serl).limit(LIMIT)))
+                                          SyAttachFile.serl).limit(LIMIT + 1)))
+        notice = ""
+        if len(pairs) > LIMIT:  # 조용히 잘리지 않게 머리에 알린다
+            pairs = pairs[:LIMIT]
+            notice = f"조회 결과가 {LIMIT}건을 넘어 앞의 {LIMIT}건만 보입니다. 기간을 좁히십시오."
         users = {u.user_seq: u.user_id for u in s.scalars(select(SyUser).where(SyUser.user_seq.in_(
             {f.created_by for f, _ in pairs if f.created_by})))}
         rows = [{"attach_group_seq": f.attach_group_seq, "serl": f.serl, "file_name": f.file_name,
@@ -99,7 +104,7 @@ class AttachListScreen(Screen):
                  "retain_until": g.retain_until, "fetch_status": f.fetch_status, "fetch_error": f.fetch_error,
                  "hash12": (f.file_hash or "")[:12], "is_deleted": f.is_deleted, "delete_reason": f.delete_reason,
                  "uploader": users.get(f.created_by), "created_at": f.created_at} for f, g in pairs]
-        return {"sheets": {"files": {"rows": rows}}}
+        return {"head": {"limit_notice": notice}, "sheets": {"files": {"rows": rows}}}
 
     def action_view(self, ctx: ScreenContext, key, rows: list[dict], params: dict) -> dict:
         if not rows:

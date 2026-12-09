@@ -120,3 +120,18 @@ def test_query_is_recorded_in_program_use_log(login_as, world, db):  # 01 5.21 �
     with db() as s:
         use = s.scalars(select(SyProgUseLog).where(SyProgUseLog.action == core.code("1529", "조회"))).all()
         assert use and use[-1].row_count == 4
+
+
+def test_limit_notice_when_truncated(login_as, world, monkeypatch):  # 01 5.21: 한도에서 잘리면 머리에 안내한다(조용히 잘리지 않는다)
+    from mes.modules.sy.screens import s01_21
+
+    c = login_as("s21_audit")
+    cond = {"viewed_from": "2027-01-01", "viewed_to": "2027-02-28"}
+    r = c.post(f"{BASE}/query", json={"cond": cond}).json()
+    assert (r["head"] or {}).get("limit_notice") == "" and len(r["sheets"]["logs"]["rows"]) == 4
+    monkeypatch.setattr(s01_21, "LIMIT", 3)
+    r = c.post(f"{BASE}/query", json={"cond": cond}).json()
+    assert len(r["sheets"]["logs"]["rows"]) == 3 and "3건을 넘어 앞의 3건만" in r["head"]["limit_notice"]
+    monkeypatch.setattr(s01_21, "LIMIT", 4)  # 딱 한도만큼이면 잘린 것이 아니다
+    r = c.post(f"{BASE}/query", json={"cond": cond}).json()
+    assert len(r["sheets"]["logs"]["rows"]) == 4 and r["head"]["limit_notice"] == ""

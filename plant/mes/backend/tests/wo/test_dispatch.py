@@ -166,6 +166,25 @@ def test_progress_wc_change_blocked_crew_change_warns(erp_call, db):  # 02 7.6 �
         assert any("열린 작업은 POP에서 먼저 종료" in x for x in r["warnings"]) and code_name(w.status) == "진행"
 
 
+def test_dispatch_notifies_old_crew_on_crew_change(erp_call, db):  # 02 7.12 WO-DISPATCHED: 새 작업반 + 옛 작업반('다른 반으로 옮김')에 각각
+    recv(erp_call, "T00000001")
+    with db() as s:
+        w, u = wo_by_no(s, "T00000001"), principal(s)
+        c = crew_of(s, "WC150-A")
+        b = MdCrew(plant_seq=c.plant_seq, wc_seq=c.wc_seq, crew_cd="TWC150-C", crew_name="시험 C반",
+                   input_kind=c.input_kind, output_kind=c.output_kind, sort_order=98, use_yn=True)
+        s.add(b)
+        s.flush()
+        ds.wo_dispatch([w.wo_seq], _vals(s), None, u, session=s)
+        ds.wo_dispatch([w.wo_seq], _vals(s, "TWC150-C"), "반 이동", u, session=s)
+        items = [i for i in nt_items(s, "WO-DISPATCHED") if i.ref_seq == w.wo_seq and i.recipient_crew_seq]
+        old = [i.message for i in items if i.recipient_crew_seq == c.crew_seq]
+        new = [i.message for i in items if i.recipient_crew_seq == b.crew_seq]
+        assert len(old) == 2 and "다른 반으로 옮김" in old[-1] and "다른 반으로 옮김" not in old[0]  # 처음 배분 + 옮김
+        assert len(new) == 1 and "다른 반으로 옮김" not in new[0]
+        assert old[-1].startswith(f"{w.erp_wo_no} ") and " 다른 반으로 옮김 " in old[-1] and " 배분변경 " in new[0]  # {action} 자리
+
+
 def test_dispatch_recheck_welders_on_date_change(erp_call, db, monkeypatch):  # 02 7.6 재검사: 일정변경 → 차단이면 자격만료
     joints_fake(monkeypatch)
     recv(erp_call, "T00000001")
@@ -196,6 +215,8 @@ def test_dispatch_cancel(erp_call, db, make_worker):  # 02 7.6 배분취소: 배
         assert code_name(w.status) == "접수" and w.crew_seq is None and w.sort_no is None and w.plan_start is None
         lg = _logs(s, w)[-1]
         assert code_name(lg.act) == "배분취소" and lg.crew_before is not None and lg.crew_after is None
+        msgs = [i.message for i in nt_items(s, "WO-DISPATCHED") if i.ref_seq == w.wo_seq]  # 02 7.12 줄 틀 {action}
+        assert " 배분 " in msgs[0] and " 배분취소 " in msgs[-1] and " 배분 " not in msgs[-1]
         set_dispatched(s, w, status="진행")
         with pytest.raises(Conflict):
             ds.wo_dispatch_cancel(w.wo_seq, "계획 변경", u, session=s)

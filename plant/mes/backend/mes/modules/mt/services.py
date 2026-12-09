@@ -17,7 +17,7 @@
 |---|---|
 | `mt_piece_get`, `mt_tag_get`, `prod_lot_of`(`create=False`) | 구현함 |
 | `mt_scan_resolve` | 구현함(`mt/` 03 자재 앞부분 묶음) |
-| `prod_lot_of(create=True)`, `mt_lineage_input`, `mt_input_add` | 서명만(`NotImplementedError`). 뒤 에이전트가 구현하며 이 파일의 테스트를 바꾼다 |
+| `prod_lot_of(create=True)`, `mt_lineage_input`, `mt_input_add` | 구현함(2026-12-09, 03 실적 묶음. 투입 본문은 `mt/input_services.py`) |
 """
 
 from __future__ import annotations
@@ -157,10 +157,11 @@ def prod_lot_of(plan_seq: int, create: bool = False, *, session: Session | None 
 
     - 기본 Lot이 있으면 `{prod_lot_seq, lot_no, pending: False}`.
     - 없고 `create`가 거짓이면 **채번하지 않고** 예정 번호 `{생산계획번호}-01`과 `pending = True`(`prod_lot_seq`는 None).
-    - 없고 `create`가 참이면 01 `next_no('MT_PROD_LOT', 부모 = 생산계획번호)`로 만든다(**서명만 — 아직 구현 전**, `NotImplementedError`).
+    - 없고 `create`가 참이면 01 `next_no('MT_PROD_LOT', 부모 = 생산계획번호)`로 만든다: 공장·품목·수량(계획수량)은 생산계획에서, 기본 Lot,
+      상태 `생산중`, 마지막 공정 작업지시는 그 계획의 최종공정 작업지시(있으면).
     - 생산계획(`wo_plan`)이 없으면 `LookupError`.
 
-    지금 구현한 것은 `create=False`뿐이다. 부르는 문서: 02 POP 목록·⑤ LOT NO, 04 이음의 모재(생산 Lot), 05 공정 이동표 머리·부적합 대상 확인,
+    부르는 문서: 02 POP 목록·⑤ LOT NO, 04 이음의 모재(생산 Lot), 05 공정 이동표 머리·부적합 대상 확인,
     06 데이터북. 03의 실적 시작(7.2절 6번)이 `create=True`로 부른다.
     """
     s = _s(session)
@@ -172,11 +173,18 @@ def prod_lot_of(plan_seq: int, create: bool = False, *, session: Session | None 
     if lot is not None:
         return {"prod_lot_seq": lot.prod_lot_seq, "lot_no": lot.lot_no, "pending": False}
     if create:
-        raise NotImplementedError("03 prod_lot_of(create=True): 아직 구현 전")
+        lot_no = _sy.next_no("MT_PROD_LOT", None, parent=plan.erp_plan_no, session=s)
+        last = s.scalars(select(WoWorkorder.wo_seq).where(WoWorkorder.plan_seq == plan_seq, WoWorkorder.is_last_proc == True,  # noqa: E712
+                                                          WoWorkorder.orig_wo_seq.is_(None)).order_by(WoWorkorder.wo_seq)).first()
+        lot = MtProdLot(lot_no=lot_no, plant_seq=plan.plant_seq, plan_seq=plan.plan_seq, item_seq=plan.item_seq, qty=plan.plan_qty,
+                        is_default=True, status=_sy.code("3517", "생산중", session=s), last_wo_seq=last)
+        s.add(lot)
+        s.flush()
+        return {"prod_lot_seq": lot.prod_lot_seq, "lot_no": lot.lot_no, "pending": False}
     return {"prod_lot_seq": None, "lot_no": f"{plan.erp_plan_no}-01", "pending": True}
 
 
-# ================================================================ 서명만 (뒤 에이전트가 구현)
+# ================================================================ 투입 (본문은 input_services)
 
 
 def mt_lineage_input(wo_seq: int, *, session: Session | None = None) -> list[dict]:
@@ -188,21 +196,28 @@ def mt_lineage_input(wo_seq: int, *, session: Session | None = None) -> list[dic
 
     부르는 문서: 06 계보 색인, 03-10. 근거: 03 9.9절, 6.7절.
     """
-    raise NotImplementedError("03 mt_lineage_input: 아직 구현 전")
+    from . import input_services as mi
+
+    return mi.lineage(wo_seq, session=session)
 
 
 def mt_input_add(result_seq: int, src: dict, qty: Any, ctx: dict, *, session: Session | None = None) -> int:
     """자재투입(9.9절 `mt_input_add(result_seq, src, qty, ctx)`, 7.16절).
 
-    - `src` = {`piece_seq` | `tag_seq` | `prod_lot_seq`}(셋 중 하나). `qty` = 투입 수량(기준단위). `ctx` = 작업자·단말: `worker_seq`, `term_seq`(정함).
-    - 출력: `input_seq`(int).
-    - 거절: `MtReject(code)` 예외. 7.16절의 규칙(출고되지 않은 자재, 대조 전·불일치·보류·출고취소, 다른 프로젝트·호기, 이기 확인 전 피스, 정지 중 …).
-      **용접재료 식별표(04 `wd_consumable`의 품목)는 `consumable`로 거절**한다(불출은 04).
-    - 열린 실적(`result_seq`)이 없거나 정지 중이면 거절한다. 커밋하지 않는다.
+    - `src` = {`piece_seq` | `tag_seq` | `prod_lot_seq`}(셋 중 하나). `qty` = 투입 수량(기준단위). 피스는 그 피스 전부, 생산 Lot은 Lot 수량 전부라
+      `qty`를 보지 않는다(None 가능). 식별표는 0 < `qty` ≤ 남은 수량.
+    - `ctx` = 작업자·단말(정함): `worker_seq`, `term_seq`, 선택 `confirm_other_wo`(다른 작업지시로 출고된 같은 프로젝트·호기 자재의 경고를 확인함).
+    - 출력: `input_seq`(int). 피스 → `투입`, 식별표 사용 수량 +(0이면 `사용완료`), 생산 Lot → `상위투입`. 작업이력 `투입`. 실적이 이미 종료됐으면
+      IF-MES-06을 바로 쌓는다(작업중이면 종료 때).
+    - 거절: `MtReject(code)` 예외(코드 목록은 `mt/input_services.py` 머리말). **용접재료 식별표(04 `wd_consumable`의 품목)는 `consumable`**,
+      열린 실적이 아니면 `no_open_result`, 정지 중이면 `paused`, 다른 프로젝트·호기는 `other_project`, 다른 작업지시 출고는 `other_wo`
+      (`detail.confirmable`이 참이면 `ctx.confirm_other_wo`로 다시 부른다). 커밋하지 않는다.
 
     부르는 문서: 04 용접 패널(모재 피스·식별표·생산 Lot을 그 자리에서 투입), 03 P03-07.
     """
-    raise NotImplementedError("03 mt_input_add: 아직 구현 전")
+    from . import input_services as mi
+
+    return mi.input_add(result_seq, src, qty, ctx, session=session)
 
 
 _PIECE_RE = re.compile(r"^MI\d{12}-\d{2}$")

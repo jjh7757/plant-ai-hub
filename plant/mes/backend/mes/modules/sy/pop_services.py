@@ -60,6 +60,9 @@ def board(ctx: PopCtx):
     ② (`need_session`) POP 세션 — 없으면 401 `login_required`, 끝났거나 무입력 시간이 지났으면 401 `session_ended`
     ③ 임시 PIN이면 403 `pin_change_required`(`allow_pin_change=True`인 주소만 연다) ④ `func_cd`가 있으면 기능 권한 — 403 `forbidden`.
     통과하면 단말의 `last_seen_at`·`last_ip`와 세션의 무입력 시각을 갱신한다(이 둘은 업무가 실패해도 남는다).
+    **주기적 읽기**: GET에 요청 헤더 `X-Pop-Poll: 1`이 있으면 무입력 시각(`last_input_at`)을 갱신하지 않고 프로그램 사용 기록도
+    남기지 않는다(단말의 `last_seen_at`·`last_ip`는 갱신). 화면 타이머만 도는 단말이 자동 로그아웃(`SY.POP.IDLE`)을 막지 못하게 한다.
+    쓰기 요청(POST 등)은 이 헤더가 있어도 입력이다. 장식자 인자는 바뀌지 않는다.
   - 업무 함수는 새 DB 세션 하나에서 돈다: 정상이면 커밋, 예외면 되돌림. `current_session()`·`mes.core`의 처리가 그대로 돈다.
     오류를 내면서도 남겨야 하는 쓰기(PIN 실패 횟수, 거부 열람 기록)가 있으면 오류를 내기 전에 `ctx.keep_writes()`를 부른다.
   - 실행 문맥(`plant_common.context`): `user_seq` = 작업자의 관리 화면 계정, 없으면 `SYSTEM`(작성자·수정자 칸), 화면 = `program`.
@@ -270,6 +273,14 @@ def _sql_now_update_term(s: Session, term_seq: int, now: datetime, ip: str) -> N
     # Core UPDATE: 매 요청의 접속 갱신이 행의 updated_by/at(01-06 최종작업자·낙관적 잠금)을 건드리지 않게 한다
     s.execute(update(SyPopTerminal).where(SyPopTerminal.term_seq == term_seq).values(last_seen_at=now, last_ip=ip[:45])
               .execution_options(synchronize_session=False))
+
+
+POLL_HEADER = "x-pop-poll"
+
+
+def is_poll(request: Request) -> bool:
+    """화면이 타이머로 자동으로 다시 읽는 GET인가(`X-Pop-Poll: 1`). 쓰기 요청은 헤더가 있어도 늘 입력이다."""
+    return request.method == "GET" and (request.headers.get(POLL_HEADER) or "").strip() == "1"
 
 
 def _check_origin(request: Request) -> None:
@@ -485,8 +496,9 @@ def _session_of(s: Session, request: Request, term: SyPopTerminal, now: datetime
     if _worker_ok(w, now.date()) is not None:
         _end_rows(s, [row], "강제", None)
         return None, None, _session_ended("강제")
-    s.execute(update(SyPopSession).where(SyPopSession.pop_session_hash == row.pop_session_hash)
-              .values(last_input_at=now).execution_options(synchronize_session=False))
+    if not is_poll(request):  # 주기적 읽기는 "화면 입력"이 아니다(무입력 시각을 그대로 둔다)
+        s.execute(update(SyPopSession).where(SyPopSession.pop_session_hash == row.pop_session_hash)
+                  .values(last_input_at=now).execution_options(synchronize_session=False))
     return row, w, None
 
 
@@ -627,7 +639,7 @@ def run_pop(request: Request, response: Response, fn: Callable[[PopCtx], Any], *
                     if ctx._keep:
                         s.commit()
                     raise
-                if pseq is not None:
+                if pseq is not None and not is_poll(request):  # 주기적 읽기는 사용 기록을 남기지 않는다(30초마다 쌓이지 않게)
                     prog_use_log(s, program_seq=pseq, action=action or ("조회" if request.method == "GET" else "처리"),
                                  user_seq=user_of_worker(a.worker_seq, session=s) if a.worker_seq else None,
                                  worker_seq=a.worker_seq, term_seq=a.term_seq, channel="POP",

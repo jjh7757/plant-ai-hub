@@ -1,5 +1,5 @@
-"""03 POP 실적(pp)이 다른 문서에 주는 처리 검사(9.9절): `result_exists`·`pp_result_get`·`pp_results_of_wo`·`@pop_panel`은 구현했고,
-`pp_force_close`·`pp_save_result`·`pp_open_result`·`pp_day_summary`는 서명만 있다(뒤 에이전트가 구현하며 이 시험을 바꾼다)."""
+"""03 POP 실적(pp)이 다른 문서에 주는 처리 검사(9.9절): `result_exists`·`pp_result_get`·`pp_results_of_wo`·`@pop_panel`과 서명.
+`pp_force_close`·`pp_save_result`·`pp_open_result`·`pp_day_summary`의 본문 시험은 `test_start.py` 등(2026-12-09 구현)."""
 
 from __future__ import annotations
 
@@ -162,19 +162,21 @@ def test_pop_panel_works_on_module_like_object(clean_panels):  # 모듈·인스�
     assert pp.PANELS["TX_NS"].linked_count(1) == 0
 
 
-# ---------------------------------------------------------------- 서명만(뒤 에이전트가 구현하며 이 시험을 바꾼다)
+# ---------------------------------------------------------------- 구현한 처리의 빈 경우 (본문 시험은 test_start.py 등)
 
 
-def test_signature_only_raise_not_implemented(db):  # 03 9.9
+def test_implemented_empty_cases(db):  # 03 9.9: 열린 실적이 없으면 0·None, 없는 동작은 거절
     with db() as s:
-        with pytest.raises(NotImplementedError, match="pp_force_close"):
-            pp.pp_force_close(1, NOW, "ERP 중단", session=s)
-        with pytest.raises(NotImplementedError, match="pp_save_result"):
-            pp.pp_save_result("시작", {"src_kind": "POP"}, {}, session=s)
-        with pytest.raises(NotImplementedError, match="pp_open_result"):
-            pp.pp_open_result(1, 1, 1, session=s)
-        with pytest.raises(NotImplementedError, match="pp_day_summary"):
-            pp.pp_day_summary(1, date(2027, 1, 18), session=s)
+        plan = make_plan(s, "T-PLAN-1009")
+        wo = make_wo(s, plan, "T0000001009", "P50", "진행")
+        assert pp.pp_force_close(wo.wo_seq, NOW, "ERP 중단", session=s) == 0
+        assert pp.pp_open_result(wo.wo_seq, 1, 1, session=s) is None
+        with pytest.raises(pp.PpReject) as e:
+            pp.pp_save_result("없는동작", {"src_kind": "POP"}, {}, session=s)
+        assert e.value.code == "bad_value"
+        crew = s.scalars(select(MdCrew).where(MdCrew.crew_cd == "WC150-A")).one()
+        sm = pp.pp_day_summary(crew.crew_seq, date(2027, 1, 18), session=s)
+        assert sm["result_cnt"] == 0 and sm["open_cnt"] == 0 and sm["labor_hr"] == Decimal("0")
 
 
 def test_pp_reject_carries_code():  # 03 7.7: 거절은 예외(code)로 낸다

@@ -4,7 +4,7 @@
 |---|---|---|---|
 | `GET issues` | — (조회) | — | `{rows: [{issue_seq, out_date, erp_out_no, erp_out_serl, erp_wo_no, item_no, item_name, spec, lot_no, heat_no, qty, unit_cd, untagged_qty, cert_state(없음·대기·완료·실패), file_count, recv_kind_name, recv_status_name, mine}]}` 단말 공장의 수령대기·수령 출고 통지. 이 작업반에 배분된 작업지시의 것이 먼저(`mine`) |
 | `POST issues/{출고 통지}/receive` | `MT.RECEIVE` | — | `{issue_seq, recv_status_name, warnings[]}` |
-| `GET tags` | — | — | `{rows: [{tag_seq, tag_no, item_name, lot_no, heat_no, qty, remain_qty, unit_cd, status_name, location, print_count, cert_ready}]}` 단말 공장의 열린 식별표(발행·대조완료·불일치) |
+| `GET tags` | — | — | `{rows: [{tag_seq, tag_no, issue_seq, item_name, lot_no, heat_no, qty, remain_qty, unit_cd, status_name, location, print_count, cert_ready}]}` 단말 공장의 열린 식별표(발행·대조완료·불일치) |
 | `POST tags` | `MT.RECEIVE` | `{issue_seq, qtys: ["…"](나누어 발행이면 여럿) 또는 qty, location?}` | `{tags: [{tag_seq, tag_no, qty, unit_cd}]}` |
 | `POST tags/{식별표}/verify` | `MT.HEAT.VERIFY` | `{stamp_heat_no, cert_heat_no, note?, photo?: {name, data_b64}}` | `{tag_no, matched, status_name, verify_result_name, seq_no}` |
 | `POST tags/{식별표}/print` | `MT.RECEIVE` | — | PDF(라벨 한 장. 출력 횟수가 오르고 응답 머리 `X-Print-Count`) |
@@ -13,8 +13,9 @@
 | `GET scan?code=` | — | QR·바코드 글 | `{kind: 식별표·피스·생산Lot, seq, no, detail: {…}}` 못 읽으면 404 `not_found`. 안에서 `mt_scan_resolve` |
 
 - 단말의 공장(`ctx.plant_seq`)과 다른 공장의 자료는 403이다(03 8.3절 POP는 단말의 공장).
-- 대조 창의 입력은 ERP 값을 미리 채우지 않는다(5.10절 규칙 ①). 서버는 ERP 값을 응답으로 주지 않는다(`heat_no`는 수령 대기 목록의 `용해번호(ERP)` 칸일 뿐
-  대조 창이 쓰지 않는다. 화면이 이 칸을 대조 창에 옮기지 않는다).
+- 대조 창의 입력은 ERP 값을 미리 채우지 않는다(5.10절 규칙 ①). 응답의 `heat_no`(ERP 용해번호)는 대조 창에 회색 참고 글로 보일 뿐이고 화면이 입력 칸에
+  옮기지 않는다. 서버는 어떤 입력이든 세 값을 견주므로(7.14절) 화면이 ERP 값을 그대로 넣어도 실물·성적서를 본 값이 아니라는 것을 서버가 알 수는 없다.
+  막는 장치는 화면(칸을 비워 둠)과 반장·검사원만 대조할 수 있게 한 기능 권한(`MT.HEAT.VERIFY`)이다.
 - 오류 본문은 `{code, message}`다. 거절 코드는 `tag_services.MtReject`의 코드(`not_received`, `over_qty`, `cert_missing` …)이다.
 """
 
@@ -38,7 +39,7 @@ from .. import label
 from .. import tag_services as ts
 from ..models import MtIdtag, MtIssue, MtProdLot
 from ..services import mt_piece_get, mt_scan_resolve, mt_tag_get
-from ..view import cert_state, issue_rows
+from ..view import issue_rows
 
 router = APIRouter(prefix="/api/v1/pop/mt", tags=["pop-mt"])
 
@@ -121,8 +122,8 @@ def list_tags(ctx: PopCtx):
                           .order_by(MtIdtag.tag_no.desc()).limit(500)))
     items = {i.item_seq: i for i in s.scalars(select(MdItem).where(MdItem.item_seq.in_({t.item_seq for t in tags} or {-1})))}
     issues = {i.issue_seq: i for i in s.scalars(select(MtIssue).where(MtIssue.issue_seq.in_({t.issue_seq for t in tags} or {-1})))}
-    rows = [{"tag_seq": t.tag_seq, "tag_no": t.tag_no, "item_name": items[t.item_seq].item_name if t.item_seq in items else None,
-             "lot_no": t.lot_no, "qty": t.qty, "remain_qty": t.remain_qty, "unit_cd": t.unit_cd, "status_name": _sy.code_name(t.status, session=s),
+    rows = [{"tag_seq": t.tag_seq, "tag_no": t.tag_no, "issue_seq": t.issue_seq, "item_name": items[t.item_seq].item_name if t.item_seq in items else None,
+             "lot_no": t.lot_no, "heat_no": t.heat_no, "qty": t.qty, "remain_qty": t.remain_qty, "unit_cd": t.unit_cd, "status_name": _sy.code_name(t.status, session=s),
              "location": t.location, "print_count": t.print_count,
              "cert_ready": ts.cert_ready(s, issues[t.issue_seq]) if t.issue_seq in issues else False} for t in tags]
     return to_json_value({"rows": rows})

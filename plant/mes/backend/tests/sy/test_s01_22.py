@@ -130,3 +130,15 @@ def test_refetch_action(login_as, world, db):  # 01 5.22 [가져오기 다시]: 
     r = sysadmin.post(f"{BASE}/actions/refetch", json={"rows": [{"attach_group_seq": world["e"], "serl": 1}]})
     assert r.status_code == 200 and "성공 1건" in r.json()["message"]
     assert _q(sysadmin, fetch_status="완료")[(world["e"], 1)]["hash12"] == hashlib.sha256(data).hexdigest()[:12]
+
+
+def test_limit_notice_when_truncated(login_as, world, monkeypatch):  # 01 5.22: 한도에서 잘리면 머리에 안내한다
+    from mes.modules.sy.screens import s01_22
+
+    c = login_as("s22_audit")
+    full = c.post(f"{BASE}/query", json={"cond": {}}).json()
+    n = len(full["sheets"]["files"]["rows"])
+    assert full["head"]["limit_notice"] == "" and n >= 3
+    monkeypatch.setattr(s01_22, "LIMIT", n - 1)
+    r = c.post(f"{BASE}/query", json={"cond": {}}).json()
+    assert len(r["sheets"]["files"]["rows"]) == n - 1 and f"{n - 1}건을 넘어" in r["head"]["limit_notice"]

@@ -12,9 +12,11 @@ from plant_common.codes import code
 
 from mes.modules.sy.models import SyAccountChangeLog, SyLoginLog, SyPwHistory, SySession, SyUser
 
+from .. import conftest as cf
 from ..conftest import ADMIN_PASSWORD, PASSWORD, do_login
 
 A = "/api/v1/mes/auth"
+GENERIC_FAIL = "사용자ID 또는 비밀번호가 맞지 않습니다."
 
 
 def _last_result(db) -> str:
@@ -185,3 +187,61 @@ def test_locked_session_ends_when_status_changes(client, make_user, db):  # 계�
     with db() as s:
         s.get(SyUser, u.user_seq).user_status = code("1501", "영구중지")
     assert client.get(f"{A}/me").status_code == 401
+
+
+def test_integration_account_cannot_login_to_admin_screen(client, db):  # 01 5.1·5.30·8.6: 연동 계정 ID로 관리 화면 로그인은 거절된다
+    r = _login(client, "erp-to-mes", "아무비밀번호1!")
+    assert r.status_code == 401 and r.json()["message"] == GENERIC_FAIL
+    assert "mes_session" not in client.cookies
+    with db() as s:
+        lg = s.scalars(select(SyLoginLog).order_by(SyLoginLog.log_seq.desc())).first()
+        assert lg.input_user_id == "erp-to-mes" and lg.result == code("1502", "없는사용자", session=s)
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "erp-to-mes")).first() is None  # 사용자 표에 없는 별도 계정
+
+
+def test_secure_cookie_default_on_and_all_three_cookies_secure(tmp_path, monkeypatch):  # 01 7.3·7.4: 세션·pop_term·pop_sess는 Secure
+    from types import SimpleNamespace
+
+    from fastapi import Response
+
+    from plant_common.db import Database
+
+    from mes.config import load_settings
+    from mes.db import Base
+    from mes.main import create_app
+    from mes.modules.sy import pop_services
+    from mes.seed import run_all
+
+    monkeypatch.delenv("MES_SECURE_COOKIE", raising=False)
+    assert load_settings().secure_cookie is True  # 기본 켜짐
+    monkeypatch.setenv("MES_SECURE_COOKIE", "0")
+    assert load_settings().secure_cookie is False  # 끌 수 있다
+    st = cf._settings()
+    st.secure_cookie = True
+    st.attach_dir = str(tmp_path / "attach")
+    database = Database("sqlite://")
+    app = create_app(st, database)
+    Base.metadata.create_all(database.engine)
+    with database.session() as s:
+        run_all(s)
+    try:
+        c = TestClient(app, base_url="https://testserver")
+        r = _login(c, "mesadmin", ADMIN_PASSWORD)
+        assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()  # 세션 쿠키
+        req = SimpleNamespace(app=app)
+        for name in ("pop_term", "pop_sess"):  # POP 쿠키도 같은 설정을 따른다
+            resp = Response()
+            pop_services._set_cookie(req, resp, name, "x")
+            assert "secure" in resp.headers["set-cookie"].lower(), name
+    finally:
+        database.dispose()
+
+
+def test_login_head_info_is_public_and_only_company_name(client, db):  # 01 5.1 머리: 회사 표시 이름(로그인 전에 읽는다)
+    r = client.get(f"{A}/info")  # 로그인하지 않은 채로
+    assert r.status_code == 200
+    body = r.json()
+    assert set(body) == {"company_name", "system_name"} and body["system_name"] == "MES"
+    from mes.modules.sy.seed.s140_env import COMPANY_NAME
+
+    assert body["company_name"] == COMPANY_NAME

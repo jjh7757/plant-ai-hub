@@ -51,6 +51,9 @@ export function PopApp() {
     return () => onPopUnauthorized(null);
   }, [load]);
 
+  // 창이 닫힐 때 POP 메인(03)이 `GET main`을 다시 읽도록 알린다
+  useEffect(() => { if (dialog === null) window.dispatchEvent(new Event("pop:dialog-closed")); }, [dialog]);
+
   const terminal = phase.kind === "ready" ? phase.terminal : null;
   const worker = terminal?.worker ?? null;
 

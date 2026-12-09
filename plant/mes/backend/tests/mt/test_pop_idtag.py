@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+from datetime import date, datetime
 from decimal import Decimal
 
 import pymupdf
@@ -78,10 +79,10 @@ def test_other_plant_forbidden(db, pop_login):  # 03 8.3 POP는 단말의 공장
         s.flush()
         it = s.scalars(select(MdItem)).first()
         i = MtIssue(plant_seq=other.plant_seq, erp_out_no="TO20260904", erp_out_serl=1, out_kind=code("3510", "출고", session=s), seq_no=1,
-                    out_date=Decimal and __import__("datetime").date(2027, 1, 18), item_seq=it.item_seq, lot_no="TL-X", qty=Decimal("1"), unit_cd="M", out_wh_cd="X",
+                    out_date=date(2027, 1, 18), item_seq=it.item_seq, lot_no="TL-X", qty=Decimal("1"), unit_cd="M", out_wh_cd="X",
                     sec_grade=code("1511", "사내", session=s), data_origin=code("1512", "자사", session=s), file_count=0,
                     recv_kind=code("3518", "원자재", session=s), recv_status=code("3509", "수령대기", session=s),
-                    first_recv_at=__import__("datetime").datetime(2027, 1, 18), last_recv_at=__import__("datetime").datetime(2027, 1, 18), if_request_id="T")
+                    first_recv_at=datetime(2027, 1, 18), last_recv_at=datetime(2027, 1, 18), if_request_id="T")
         s.add(i)
         s.flush()
         seq = i.issue_seq
@@ -106,7 +107,7 @@ def test_issue_tags_and_list(erp_call, db, pop_login):  # 03 5.10 [식별표 발
     assert one.status_code == 200
     t = c.get(f"{B}/tags").json()["rows"]
     mine = [x for x in t if x["tag_no"] in {y["tag_no"] for y in r.json()["tags"]}]
-    assert len(mine) == 2 and mine[0]["status_name"] == "발행" and mine[0]["location"] == "랙 R-1" and mine[0]["cert_ready"] is False
+    assert len(mine) == 2 and mine[0]["heat_no"] == "T-HEAT-A1" and mine[0]["issue_seq"] == iss and mine[0]["status_name"] == "발행" and mine[0]["location"] == "랙 R-1" and mine[0]["cert_ready"] is False
     assert Decimal(mine[0]["remain_qty"]) == Decimal(mine[0]["qty"])
     lst = c.get(f"{B}/issues").json()["rows"]
     assert Decimal(next(x for x in lst if x["erp_out_no"] == "TO20260905")["untagged_qty"]) == 0

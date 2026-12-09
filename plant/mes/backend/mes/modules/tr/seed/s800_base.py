@@ -21,6 +21,7 @@ from sqlalchemy import select
 from mes.modules.book.models import DbTmpl, DbTmplSec
 from mes.modules.md.models import MdWorker
 from mes.modules.nt.seed.s170_rules import add_nt_rule
+from mes.modules.sy.models import SyUser
 from mes.modules.sy.seed.s100_codes import add_majors
 from mes.modules.sy.seed.s110_menus import add_menu_item, add_program
 from mes.modules.sy.seed.s120_groups import add_func, grant_except, grant_func
@@ -277,7 +278,7 @@ TEMPLATES = [
     ("DBT-HRSG-UNIT", "HRSG 압력부 호기 데이터북", 1, "HRS-", date(2026, 3, 2), _HRSG_SECS),
     ("DBT-PV-UNIT", "압력용기 데이터북", 0, None, date(2026, 3, 2), _PV_SECS),
 ]
-APPROVER = "강태민"
+APPROVER_EMP_NO = "090014"  # 강태민(품질책임자). 승인자 칸은 작업자 키가 아니라 그 사람의 관리 화면 계정(사용자 키)이다(06-07, tmpl_services)
 
 
 def _param_desc(*tpls: str) -> str:
@@ -328,13 +329,15 @@ def _seed_rules(s) -> None:
 
 
 def _seed_templates(s) -> None:
-    approver = s.scalars(select(MdWorker).where(MdWorker.worker_name == APPROVER)).first()
+    # 사용자 계정 seed(md s310_accounts, ORDER 310)가 먼저 돈다. 계정이 없으면 승인자를 비운다
+    approver = s.scalar(select(SyUser.user_seq).join(MdWorker, MdWorker.worker_seq == SyUser.worker_seq)
+                        .where(MdWorker.emp_no == APPROVER_EMP_NO, SyUser.is_deleted == False).order_by(SyUser.user_seq))  # noqa: E712
     for tmpl_cd, name, rev, prefix, eff, secs in TEMPLATES:
         tpl = s.scalars(select(DbTmpl).where(DbTmpl.tmpl_cd == tmpl_cd, DbTmpl.rev_no == rev)).first()
         if tpl is not None:
             continue  # 화면(06-07)에서 고친 템플릿을 seed가 덮지 않는다
         tpl = DbTmpl(tmpl_cd=tmpl_cd, tmpl_name=name, rev_no=rev, rev_status=code("1510", "유효", session=s), apply_pjt_prefix=prefix,
-                     effective_date=eff, approved_by=approver.worker_seq if approver else None,
+                     effective_date=eff, approved_by=approver,
                      approved_at=datetime(eff.year, eff.month, eff.day) if approver else None,
                      remark="견본(3.3절). 목차의 순서와 이름은 노트의 보존 기록과 [설계 제안] 목차를 합쳐 정했다")
         s.add(tpl)

@@ -12,7 +12,6 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from plant_common import clock
 from plant_common.codes import code, code_name
 
 from ...db import Base
@@ -22,26 +21,22 @@ from ..sy.services import account_log
 
 def end_pop_sessions(s: Session, *, term_seqs=None, worker_seq: int | None = None, end_kind: str = "강제",
                      by: int | None = None) -> int:
-    """열린 POP 세션을 끝낸다(1504 `end_kind` 이름). 끝낸 수를 돌려준다."""
-    q = select(SyPopSession).where(SyPopSession.ended_at.is_(None))
+    """열린 POP 세션을 끝낸다(1504 `end_kind` 이름). 끝낸 수를 돌려준다.
+    끝내는 일은 POP 쪽 정식 처리 `sy.pop_services.pop_end_sessions`가 한다(세션과 `sy_pop_login_log`의 로그아웃 칸을 함께 채운다).
+    단말 목록과 작업자를 둘 다 주면 `pop_end_sessions`처럼 둘 중 하나에 걸리는 세션을 끝낸다(지금 화면은 하나만 준다)."""
+    from ..sy.pop_services import pop_end_sessions  # 순환 import를 피하려고 안에서 부른다
+
     if term_seqs is not None:
         term_seqs = list(term_seqs)
         if not term_seqs:
             return 0
-        q = q.where(SyPopSession.term_seq.in_(term_seqs))
-    if worker_seq is not None:
-        q = q.where(SyPopSession.worker_seq == worker_seq)
-    n = 0
-    kind = code("1504", end_kind, session=s)
-    now = clock.now()
-    for sess in s.scalars(q):
-        sess.ended_at = now
-        sess.end_kind = kind
-        sess.ended_by = by
-        n += 1
-    if n:
-        s.flush()
-    return n
+    if term_seqs is None and worker_seq is None:
+        return 0
+    if worker_seq is None:
+        return sum(pop_end_sessions(term_seq=t, kind=end_kind, by=by, session=s) for t in term_seqs)
+    if term_seqs is None:
+        return pop_end_sessions(worker_seq=worker_seq, kind=end_kind, by=by, session=s)
+    return sum(pop_end_sessions(worker_seq=worker_seq, term_seq=t, kind=end_kind, by=by, session=s) for t in term_seqs)  # 둘 다: 둘 중 하나에 걸리는 세션(교대)
 
 
 def stop_terminals(s: Session, terms: list[SyPopTerminal], *, by: int | None, reason: str) -> int:

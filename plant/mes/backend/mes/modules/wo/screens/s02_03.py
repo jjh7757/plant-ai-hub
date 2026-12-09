@@ -10,7 +10,8 @@
   화면 틀에 행별 회색 부품이 없어 서버가 막는다.
 - 표시: 중단 ■ = ERP 중단 여부, H 대기 ◆ = 05 `hold_check`(조회 때 부름), 재작업 R, 늦음 `시작+n`·`종료+n`(7.10절). 배정 인원은 대표 + "외 n명",
   `자격만료`가 있으면 `자격만료` 열에 표시한다.
-- 조회조건 기간(예정 기간이 겹치는 것)의 기본은 오늘 ~ 오늘 + `wo.board_days`: 비어 있으면 서버가 채운다.
+- 조회조건 기간(예정 기간이 겹치는 것)의 기본은 오늘 ~ 오늘 + `wo.board_days`: 비어 있으면 서버가 채운다. 예정 종료가 기간 앞에 지난
+  `배분`·`진행` 행(종료늦음)도 넣는다 — 겹침만 보면 늦은 열린 작업이 보드에서 사라지기 때문이다(12절).
 - 데이터 권한(8.3절): 읽기 공장, 등급이 열람 상한보다 높은 작업지시는 보이지 않는다.
 """
 
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
 from plant_common import clock
 from plant_common.errors import Forbidden, Invalid
@@ -28,10 +29,10 @@ from ....lookups import fill_help
 from ...md.models import MdCrew, MdItem, MdWorker, MdWorkcenter
 from ...sy import services as _sy
 from ..dispatch_services import crew_day_kinds, crew_pattern, need_crew, wo_resequence
-from ..models import WoAssign, WoPlan, WoStatusHist, WoWorkorder
+from ..models import WoPlan, WoStatusHist, WoWorkorder
 from ..query_services import mark_text
 from ..services import _hold_check, status_cd, status_nm, wo_assignees, wo_late_of, wo_siblings
-from ._common import flag, need_read_plant, plant_cond, scope, to_date, truth
+from ._common import flag, need_grade, need_read_plant, plant_cond, scope, to_date
 
 PID = "02-03"
 STATES = ("접수", "배분", "진행", "공정완료", "완료", "취소")
@@ -52,6 +53,7 @@ LIST_COLS = [
     F("wo_seq", "작업지시", "int", hidden=True),
     F("crew_seq", "작업반", "int", hidden=True),
     F("plant_seq", "공장", "int", hidden=True),
+    F("crew_text", "작업반", readonly=True, width=110),  # 엑셀은 모든 작업반의 작업 목록을 내보내므로 작업반을 적는다
     F("sort_no", "작업 순서", "int", width=65),
     F("erp_wo_no", "작업지시번호", readonly=True, width=110),
     F("status", "상태", "code", major="2501", readonly=True, width=65),
@@ -141,8 +143,10 @@ class WoBoardScreen(Screen):
         F("pjt_no", "프로젝트"),
         F("unit_no", "호기"),
     ]
+    # 머리는 숨은 칸뿐: 고른 작업반·작업지시와, [출력]이 쓸 지금 기간(조회조건의 되울림)
     head = Head(key=["crew_seq"], fields=[F("crew_seq", "작업반", "int", hidden=True), F("wo_seq", "작업지시", "int", hidden=True),
-                                          F("plant_seq", "공장", "int", hidden=True)])
+                                          F("plant_seq", "공장", "int", hidden=True), F("plan_from", "기간(부터)", "date", hidden=True),
+                                          F("plan_to", "기간(까지)", "date", hidden=True)])
     # `list`는 어느 탭에도 넣지 않는다(오른쪽에 늘 보이는 시트). 아래 탭 셋은 고른 행의 것이다.
     tabs = [Tab(id="sib", label="같은 생산계획", blocks=["sib"]), Tab(id="hold", label="H 포인트", blocks=["hold"]),
             Tab(id="hist", label="상태 이력", blocks=["hist"])]
@@ -170,9 +174,12 @@ class WoBoardScreen(Screen):
         sc = scope(ctx)
         a, b = _period(s, cond)
         codes = [status_cd(n, session=s) for n in _states(cond)]
+        opens = [status_cd(n, session=s) for n in ("배분", "진행")]
         q = select(WoWorkorder).where(WoWorkorder.plant_seq == plant, WoWorkorder.sec_grade.in_(sc.grades or ["-"]),
                                       WoWorkorder.status.in_(codes), WoWorkorder.crew_seq.is_not(None),
-                                      WoWorkorder.plan_start <= b, WoWorkorder.plan_end >= a)
+                                      WoWorkorder.plan_start <= b,
+                                      # 예정 기간이 겹치는 것 + 예정 종료가 지난 열린(배분·진행) 작업지시(종료늦음, 12절)
+                                      or_(WoWorkorder.plan_end >= a, WoWorkorder.status.in_(opens)))
         if crew_seq is not None:
             q = q.where(WoWorkorder.crew_seq == crew_seq)
         elif cond.get("crew_seq"):
@@ -212,7 +219,9 @@ class WoBoardScreen(Screen):
             if crew is None or crew.plant_seq != plant:
                 raise Invalid("없는 작업반입니다. 다시 조회하십시오.")
             wos = self._wos(ctx, cond, crew_seq=crew.crew_seq)
-            return {"head": {"crew_seq": crew.crew_seq, "wo_seq": None, "plant_seq": crew.plant_seq}, "sheets": {
+            a, b = _period(s, cond)
+            return {"head": {"crew_seq": crew.crew_seq, "wo_seq": None, "plant_seq": crew.plant_seq, "plan_from": a,
+                             "plan_to": b}, "sheets": {
                 "list": {"rows": self._list_rows(s, wos)}, "sib": {"rows": []}, "hold": {"rows": []}, "hist": {"rows": []}}}
         return {"head": None, "sheets": {"tree": {"rows": self._tree_rows(ctx, cond, plant)}}}
 
@@ -253,7 +262,11 @@ class WoBoardScreen(Screen):
         wos = sorted(wos, key=lambda w: (status_nm(w.status, session=s) == "공정완료", w.sort_no is None, w.sort_no or 0,
                                          w.plan_start or date.max, w.erp_wo_no))
         rows = []
+        crew_names: dict[int, str] = {}
         for w in wos:
+            if w.crew_seq not in crew_names:
+                c = s.get(MdCrew, w.crew_seq) if w.crew_seq else None
+                crew_names[w.crew_seq] = f"{c.crew_cd} {c.crew_name}" if c else ""
             it, p = s.get(MdItem, w.item_seq), s.get(WoPlan, w.plan_seq)
             late = wo_late_of(w.wo_seq, today, session=s) or {}
             hold = _hold_check(w.wo_seq, s)
@@ -266,7 +279,8 @@ class WoBoardScreen(Screen):
             lead = people[0]["worker_name"] if people else None
             text = (f"{lead} 외 {len(people) - 1}명" if len(people) > 1 else lead) if people else None
             step = str(w.step_no) if w.step_no is not None else f"재작업 {w.rework_step or ''}".strip()
-            rows.append({"wo_seq": w.wo_seq, "crew_seq": w.crew_seq, "plant_seq": w.plant_seq, "sort_no": w.sort_no,
+            rows.append({"wo_seq": w.wo_seq, "crew_seq": w.crew_seq, "plant_seq": w.plant_seq, "crew_text": crew_names[w.crew_seq],
+                         "sort_no": w.sort_no,
                          "erp_wo_no": w.erp_wo_no, "status": w.status, "mark": mark or None, "proc_seq": w.proc_seq,
                          "step_text": step, "item_no": it.item_no if it else None, "item_name": it.item_name if it else None,
                          "unit_name": p.unit_name if p else None, "plan_start": w.plan_start, "plan_end": w.plan_end,
@@ -315,6 +329,15 @@ class WoBoardScreen(Screen):
                 for h in s.scalars(select(WoStatusHist).where(WoStatusHist.wo_seq == w.wo_seq)
                                    .order_by(WoStatusHist.occurred_at, WoStatusHist.hist_seq))]
 
+    def excel_rows(self, ctx: ScreenContext, cond: dict) -> dict:
+        """[엑셀]: 조회조건에 든 모든 작업반의 작업 목록(5.3절 시트 `list`)을 작업반 순서대로 내보낸다(기본 구현은 왼쪽 트리만 낸다)."""
+        s = ctx.session
+        need_read_plant(ctx, cond.get("plant_seq"))
+        rows: list[dict] = []
+        for t in self._tree_rows(ctx, cond, cond.get("plant_seq")):
+            rows += self._list_rows(s, self._wos(ctx, cond, crew_seq=t["crew_seq"]))
+        return {"head": None, "sheets": {"list": {"rows": rows}}}
+
     # ---------- 저장(순서) ----------
     def _crew_order(self, s, crew_seq: int, edited: dict[int, int | None]) -> list[int]:
         opens = [status_cd(n, session=s) for n in ("배분", "진행")]
@@ -341,6 +364,7 @@ class WoBoardScreen(Screen):
             w = s.get(WoWorkorder, int(r["wo_seq"]))
             if w is None:
                 raise Invalid("없는 작업지시입니다. 다시 조회하십시오.")
+            need_grade(ctx, w)  # 8.3절
             if status_nm(w.status, session=s) not in ("배분", "진행"):
                 raise Invalid(f"{w.erp_wo_no}: {status_nm(w.status, session=s)} 행은 순서 매기기에서 빠집니다.")
             crews.add(w.crew_seq)
@@ -370,10 +394,16 @@ class WoBoardScreen(Screen):
 
     # ---------- Jump ----------
     def jump_to_print(self, ctx: ScreenContext, rows: list[dict]) -> dict:
-        """[출력]: 지금 작업반으로 02-08 작업지시목록을 연다(조회조건 이름은 02-03과 같게 넘긴다)."""
+        """[출력]: 고른 작업반과 지금 기간으로 02-08 작업지시목록을 연다(02-08의 조회조건 `crew_cds`·`plan_from`·`plan_to`,
+        공정완료도 보이는 02-03 기본 상태에 맞춰 `with_done`)."""
         r = rows[0] if rows else {}
-        cond = {k: r.get(k) for k in ("plant_seq", "crew_seq") if r.get(k)}
-        return {"program_id": "02-08", "cond": cond}
+        if not r.get("crew_seq"):
+            raise Invalid("왼쪽에서 작업반을 고르십시오.")
+        crew = ctx.session.get(MdCrew, int(r["crew_seq"]))
+        cond = {"plant_seq": r.get("plant_seq") or (crew.plant_seq if crew else None), "crew_cds": crew.crew_cd if crew else None,
+                "plan_from": r.get("plan_from"), "plan_to": r.get("plan_to"), "with_done": True}
+        return {"program_id": "02-08", "cond": {k: (v.isoformat() if isinstance(v, date) else v) for k, v in cond.items()
+                                                if v not in (None, "")}}
 
     def jump_to_dispatch(self, ctx: ScreenContext, rows: list[dict]) -> dict:
         if not rows:

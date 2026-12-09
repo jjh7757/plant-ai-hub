@@ -3,7 +3,7 @@
 `sy/services.py`·`sy/login.py`는 고치지 않고, 이 묶음에만 필요한 처리를 여기 둔다. 커밋하지 않는다(화면 API가 한다).
 
 - 권한: `require_sysadmin`(8.6절 권한을 주는 화면은 `SYSADMIN`만), `ensure_sysadmin_remains`(5.8절 마지막 사람).
-- 계정: `issue_temp_password`(임시 비밀번호), `deliver_temp_password`(`SY-ACCOUNT-NEW` 메일 — 알림 엔진이 생기면).
+- 계정: `issue_temp_password`(임시 비밀번호), `deliver_temp_password`(새 계정 `SY-ACCOUNT-NEW`, 초기화 `SY-PW-RESET` 메일).
 - 알림: `notify_auth_admin`(`SY-AUTH-ADMIN`). 알림이 실패하거나 받을 사람이 없으면 보내지 않고 거짓을 돌려준다(저장은 그대로).
 - 환경설정: 값의 형식 검사 `normalize_env_value`, 비밀 값 암호화·저장 `set_env_secret`·`env_secret`, 선택지 등록 `register_env_choices`.
 - 코드: 새 대분류 번호 검사, 다른 표가 쓰는 소분류 찾기.
@@ -137,13 +137,13 @@ def issue_temp_password(s: Session, u: SyUser) -> str:
     raise Conflict("임시 비밀번호를 만들지 못했습니다. 비밀번호 정책(01-11)을 확인하십시오.")
 
 
-def deliver_temp_password(s: Session, u: SyUser, raw: str, email: str | None) -> bool:
-    """이메일이 있으면 `SY-ACCOUNT-NEW` 메일로 보낸다(5.7절). 이메일이 없거나 알림이 실패하면 False
-    (그때는 [로그인정보 초기화]가 화면에 한 번 보여 주는 임시 비밀번호를 쓴다)."""
+def deliver_temp_password(s: Session, u: SyUser, raw: str, email: str | None, rule_cd: str = "SY-ACCOUNT-NEW") -> bool:
+    """이메일이 있으면 `rule_cd` 메일로 보낸다. 새 계정은 `SY-ACCOUNT-NEW`(5.7절), 로그인정보 초기화는 `SY-PW-RESET`(7.12절).
+    이메일이 없거나 알림이 실패하면 False(그때는 화면이 한 번 보여 주는 임시 비밀번호를 쓴다)."""
     if not email:
         return False
-    return _safe_put(s, "SY-ACCOUNT-NEW", [("U", u.user_seq)], {"user_id": u.user_id, "temp_password": raw},
-                     f"SY-ACCOUNT-NEW:{u.user_seq}:{clock.now().isoformat()}")
+    return _safe_put(s, rule_cd, [("U", u.user_seq)], {"user_id": u.user_id, "temp_password": raw},
+                     f"{rule_cd}:{u.user_seq}:{clock.now().isoformat()}")
 
 
 def is_retired(w: MdWorker | None) -> bool:

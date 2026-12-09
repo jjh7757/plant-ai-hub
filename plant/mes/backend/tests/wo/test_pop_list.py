@@ -58,7 +58,11 @@ def test_can_start_hold_wait_and_ok_warnings(db, hold):  # 02 7.9 순서 7 hold_
             assert wo.wo_can_start(w.wo_seq, crew, session=s) == {"ok": True, "code": None, "message": "", "warn": None}
 
 
-def test_can_start_hold_not_implemented_warns(db):  # 05 hold_check 미구현 → 막지 않고 경고
+def test_can_start_hold_not_implemented_warns(db, monkeypatch):  # 05 hold_check가 NotImplementedError → 막지 않고 경고(02는 05 구현 여부에 흔들리지 않는다)
+    def not_impl(wo_seq, *, session=None):
+        raise NotImplementedError("05 hold_check")
+
+    monkeypatch.setattr(qi_s, "hold_check", not_impl)
     with db() as s:
         w = make_wo(s, make_plan(s, "T-PLAN-POP"), "T0000000302", "P50")
         set_dispatched(s, w, status="진행")

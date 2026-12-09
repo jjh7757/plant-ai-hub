@@ -72,7 +72,9 @@ RECV_COLS = [
     F("kinds_text", "수신구분", readonly=True, width=110),
     F("result", "처리결과", "code", major="2504", readonly=True, width=70),
     F("http_status", "응답", "int", readonly=True, width=55),
+    F("err_code", "오류 코드", readonly=True, width=100),
     F("message", "내용", readonly=True, width=300),
+    F("changed_cols", "바뀐 칸", readonly=True, width=240),
     F("request_id", "요청ID", readonly=True, width=250),
 ]
 CHECK_COLS = [
@@ -283,10 +285,10 @@ class WoHistoryScreen(Screen):
         for r in objs:
             kinds = [(_sy.code_name(k, session=s) or k) if len(k) == 7 and k.isdigit() else k
                      for k in (x.strip() for x in (r.recv_kinds or "").split(",")) if k]
-            msg = " / ".join(x for x in (r.message, r.changed_cols) if x)
             rows.append({"recv_seq": r.recv_seq, "wo_seq": r.wo_seq, "received_at": r.received_at, "if_no": r.if_no,
                          "erp_wo_no": r.erp_wo_no, "seq_no": r.seq_no, "kinds_text": ",".join(kinds), "result": r.result,
-                         "http_status": r.http_status, "message": msg or None, "request_id": r.request_id})
+                         "http_status": r.http_status, "err_code": r.err_code, "message": r.message,
+                         "changed_cols": r.changed_cols, "request_id": r.request_id})
         return rows
 
     def _check_rows(self, s, objs: list[WoAssignCheck]) -> list[dict]:

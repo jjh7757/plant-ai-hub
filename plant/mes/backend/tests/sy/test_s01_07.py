@@ -306,6 +306,27 @@ def test_reset_login_info(make_user, login_as, client, db):  # 01 5.7 [로그인
     assert login.status_code == 200 and login.json()["next"] == "password"
 
 
+def test_reset_sends_pw_reset_notice(make_user, login_as, make_worker, db):  # 01 7.12 초기화는 SY-PW-RESET으로 보낸다(NEW 아님)
+    from mes.modules.nt.models import NtItem, NtRule
+
+    c = _sysadmin(make_user, login_as)
+    w = make_worker("TRST9", email="trst9@example.test")
+    assert _save(c, [{"_state": "A", "user_id": "trst9", "worker_seq": w}]).status_code == 200
+    r = c.post(f"{P}/actions/reset", json={"rows": [_row(c, "trst9")]})
+    assert r.status_code == 200, r.text
+    pw = r.json()["show"][0]["value"]  # 화면에는 한 번 보인다
+    with db() as s:
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "trst9")).one()
+
+        def got(cd):
+            seq = s.scalars(select(NtRule.rule_seq).where(NtRule.rule_cd == cd)).one()
+            return list(s.scalars(select(NtItem).where(NtItem.rule_seq == seq, NtItem.recipient_user_seq == u.user_seq)))
+
+        assert len(got("SY-ACCOUNT-NEW")) == 1  # 새 계정 때 한 건
+        rst = got("SY-PW-RESET")
+        assert len(rst) == 1 and "초기화" in rst[0].message and pw not in rst[0].message  # 저장 본문에 원문이 없다
+
+
 def test_reset_with_use_to_makes_period_account(make_user, login_as, db):  # 01 5.7: 사용종료일이 있으면 기간사용
     c = _sysadmin(make_user, login_as)
     u = make_user("trst2", ["VIEWER"], status="휴면", use_to=clock.today() + timedelta(days=20))

@@ -293,10 +293,12 @@ def _worker(s: Session, worker_seq: int | None) -> MdWorker | None:
 
 
 def idcheck_payload(s: Session, tag: MtIdtag, iss: MtIssue) -> dict:
-    """IF-MES-05 자재 식별 확인 본문(`seq_no`는 대기열이 더한다)."""
+    """IF-MES-05 자재 식별 확인 본문(`seq_no`는 대기열이 더한다). 수량은 문자열(뒤 0 뗌) — 다른 송신 본문(`pp/outbound.py`)과 같은 모양."""
+    from ..pp.outbound import num
+
     item = s.get(MdItem, tag.item_seq)
     w = _worker(s, tag.verified_by)
-    return {"tag_no": tag.tag_no, "item_no": item.item_no if item else None, "qty": tag.qty, "unit_cd": tag.unit_cd, "lot_no": tag.lot_no,
+    return {"tag_no": tag.tag_no, "item_no": item.item_no if item else None, "qty": num(tag.qty), "unit_cd": tag.unit_cd, "lot_no": tag.lot_no,
             "heat_no": tag.stamp_heat_no, "verify_result": _n(tag.verify_result, s), "cert_heat_no": tag.cert_heat_no,
             "verified_emp_no": w.emp_no if w else None, "verified_at": tag.verified_at.replace(microsecond=0).isoformat() if tag.verified_at else None,
             "out_no": iss.erp_out_no, "out_serl": iss.erp_out_serl}
@@ -324,6 +326,8 @@ def mt_tag_verify(tag_seq: int, stamp_heat_no: str, cert_heat_no: str, *, worker
     if tag is None:
         raise MtNotFound("not_found", "없는 식별표입니다.")
     iss = s.get(MtIssue, tag.issue_seq)
+    if worker_seq is None:
+        raise MtForbidden("no_worker", "대조하는 사람(작업자)을 알 수 없습니다. 작업자가 없는 설치 관리자는 대조할 수 없습니다.")
     stamp, cert = (stamp_heat_no or "").strip(), (cert_heat_no or "").strip()
     if not stamp or not cert:
         raise MtBad("need_values", "실물 각인·표시 값과 성적서의 용해번호를 모두 넣으십시오.")

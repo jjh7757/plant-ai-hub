@@ -98,7 +98,7 @@ def test_def(admin):  # 02 5.6: 조회조건과 네 탭의 열(항목명 글자 
     assert sh["hist"] == ["일시", "작업지시번호", "사건", "이전 상태", "이후 상태", "중단(이전 → 이후)", "출처", "사람", "단말", "실적번호", "요청ID", "사유"]
     assert sh["disp"] == ["일시", "작업지시번호", "동작", "배분 워크센터(이전 → 이후)", "작업반(이전 → 이후)", "예정 시작(이전 → 이후)",
                           "예정 종료(이전 → 이후)", "조업(이전 → 이후)", "작업 순서(이전 → 이후)", "바뀐 칸", "사유", "한 사람"]
-    assert sh["recv"] == ["수신일시", "인터페이스", "작업지시번호", "통지 순번", "수신구분", "처리결과", "응답", "내용", "요청ID"]
+    assert sh["recv"] == ["수신일시", "인터페이스", "작업지시번호", "통지 순번", "수신구분", "처리결과", "응답", "오류 코드", "내용", "바뀐 칸", "요청ID"]
     assert sh["check"] == ["확인일시", "작업지시번호", "작업자", "역할", "계기", "이음 수", "용접 프로세스", "WPS·Rev", "기준일", "04 판정", "만료일",
                            "결과", "내용", "확인한 사람"]
     assert all(f.get("readonly") for s in d_["sheets"] for f in s["columns"] if not f.get("hidden"))
@@ -138,9 +138,10 @@ def test_recv_tab(admin, db, make_plant, make_user):  # 02 5.6 탭 [수신 기�
     rows = {(r["erp_wo_no"], r["seq_no"]): r for r in _q(admin, ids["tp1"])["recv"]["rows"]}
     x = rows[("T060000001", 2)]
     assert x["kinds_text"] == "변경,중단" and x["result_nm"] == "반영" and x["http_status"] == 200
-    assert "due_date" in x["message"] and x["if_no"] == "IF-MES-02" and x["request_id"] == "T-REQ-T060000001"
+    assert "due_date" in x["changed_cols"] and x["err_code"] is None and x["if_no"] == "IF-MES-02" and x["request_id"] == "T-REQ-T060000001"
     rej = rows[("T060000009", 3)]  # 작업지시를 못 찾은 거부도 공장 값으로 보인다
     assert rej["result_nm"] == "거부" and rej["http_status"] == 409 and "실적이 있어" in rej["message"] and rej["kinds_text"] == "취소"
+    assert rej["err_code"] == "result_exists"
     assert ("T060000010", 1) not in rows  # 공장을 모르는 보류는 어느 공장의 조회에도 안 나온다(공장 권한으로 거른다)
     kinds = {r["kinds_text"] for r in rows.values()}
     assert "작성" in kinds

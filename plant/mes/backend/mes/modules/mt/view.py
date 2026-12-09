@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from ..md.models import MdItem, MdWorker
 from ..sy import services as _sy
 from ..sy.attach_services import attach_list
-from .models import MtIdtag, MtIssue, MtPiece
+from .models import MtIdtag, MtIssue
 
 
 def cert_state(s: Session, iss: MtIssue) -> str:

@@ -14,9 +14,9 @@ from mes.modules.wo.seed import s410_nt_rules
 # 7.12절 표: 규칙코드 → (이름, 시점, 중요도, 메일 묶음 또는 None, 메일, 화면, POP, 필수, 줄 틀)
 TABLE = {
     "WO-RECEIVED": ("작업지시 접수", "즉시", "보통", None, 0, 1, 0, 0, "{wo_no} {item_name} {proc_name} 접수 (생산계획 {plan_no})"),
-    "WO-DISPATCHED": ("작업지시 배분·변경", "즉시", "보통", None, 0, 1, 1, 0, "{wo_no} {proc_name} 배분 {plan_start}~{plan_end} {shift}"),
+    "WO-DISPATCHED": ("작업지시 배분·변경", "즉시", "보통", None, 0, 1, 1, 0, "{wo_no} {proc_name} {action} {plan_start}~{plan_end} {shift}"),
     "WO-CHANGED": ("ERP 작업지시 변경·완료 되돌림(배분 뒤)", "즉시", "보통", None, 0, 1, 0, 0, "{wo_no} ERP 변경: {changed_cols}"),
-    "WO-STOPPED": ("작업지시 중단·중단취소", "즉시", "높음", "단독", 1, 1, 1, 1, "{wo_no} ERP 중단 — 시작·실적 불가"),
+    "WO-STOPPED": ("작업지시 중단·중단취소", "즉시", "높음", "단독", 1, 1, 1, 1, "{wo_no} ERP {action}"),
     "WO-CANCELED": ("작업지시 취소", "즉시", "보통", None, 0, 1, 1, 0, "{wo_no} ERP 취소"),
     "WO-CANCEL-REJECTED": ("작업지시 취소 거부(실적 있음)", "즉시", "높음", "단독", 1, 1, 0, 1, "{wo_no} 취소 거부: 실적 있음 {result_no}"),
     "WO-REWORK": ("재작업지시 접수", "즉시", "높음", "단독", 1, 1, 0, 0,

@@ -9,7 +9,7 @@
 
 ERP 견본(`erp/modules/sy/api.py`)과 모양은 같고 규칙이 MES다: 등급은 코드(1511)이고 목록의 `grade`·`origin`은 이름으로 준다
 (화면 틀은 올리기 때 정수 1~4·1~3을 보내고 서버가 코드로 바꾼다). 묶음이 그 화면의 문서 것인지는 화면의 `attach_source`
-(표, 키 칸)와 그 표에서 `attach_group_seq`(또는 `extract_attach_group_seq`)가 이 묶음인 행으로 대조한다.
+(표, 키 칸)와 그 표에서 이름이 `attach_group_seq`로 끝나는 칸이 이 묶음인 행으로 대조한다.
 `ANY_GROUP_SCREENS`의 조회 화면(01-22)은 묶음 대조 없이 읽기만 한다.
 """
 
@@ -38,7 +38,8 @@ HARD_MAX_UPLOAD = 1024 * 1024 * 1024  # 읽기 전 안전 한도. 실제 한도�
 
 
 def _file_key_cols(table) -> list:
-    return [table.c[n] for n in ("attach_group_seq", "extract_attach_group_seq") if n in table.c]
+    """첨부 묶음 칸: 이름이 `attach_group_seq`로 끝나는 모든 칸(`attach_group_seq`·`extract_attach_group_seq`·`chart_attach_group_seq` …)."""
+    return [c for c in table.c if c.name.endswith("attach_group_seq")]
 
 
 def build_attach_router(database, sa: SessionAuth) -> APIRouter:

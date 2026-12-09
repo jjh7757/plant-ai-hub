@@ -240,13 +240,14 @@ def test_panels_from_03(db):  # 05 3.5: 03 seed가 넣은 공정별 패널 맵
         assert {("P70", "QI_NDE"), ("P80", "QI_HYDRO"), ("P10", "QI_POINT"), ("P90", "QI_POINT")} <= got
 
 
-def test_menu_api_lists_05_screens_not_implemented(admin):  # 05 2절. 화면이 만들어지면 implemented가 true로 바뀐다(그때 이 시험을 고친다)
+def test_menu_api_lists_05_screens(admin):  # 05 2절. 화면이 만들어지면 implemented가 true로 바뀐다(그때 이 시험을 고친다)
     menu = admin.get("/api/v1/mes/sy/menu").json()
     folder = next(fo for main in menu["menu"] for fo in main["children"] if fo["name"] == FOLDER)
     qi = {sc["program_id"]: sc for sc in folder["children"] if sc["program_id"].startswith("05-")}
     assert sorted(qi) == [f"05-{i:02d}" for i in range(1, 19)]  # 2차 05-19는 메뉴에 없다
     assert qi["05-10"]["api_prefix"] == "nc/05-10" and qi["05-10"]["module"] == "nc"
     assert qi["05-14"]["api_prefix"] == "cl/05-14" and qi["05-02"]["module"] == "qi"
-    assert all(sc["implemented"] is False for sc in qi.values())
+    mine = {"05-01", "05-13", "05-14", "05-15", "05-16", "05-18"}  # 기준 쪽 화면(만들어진 것). 나머지는 뒤 에이전트가 만든다
+    assert all(qi[pid]["implemented"] is True for pid in mine)
     figure = next(p for p in menu["proc_menus"] if p["id"] == "MES-QI")
     assert any(it["program_id"] == "05-02" for it in figure["items"]) and figure["links"]

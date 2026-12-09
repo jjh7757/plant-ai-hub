@@ -2,6 +2,7 @@
 
 | 주소 (`/api/v1/mes/auth`) | 요청 | 응답 |
 |---|---|---|
+| `GET info` | — (로그인 전에도 읽는다) | `{company_name, system_name}` 로그인 화면 머리(5.1절) |
 | `POST login` | `{user_id, password}` | `{next: "done"·"password", csrf_token, user}`. 실패는 401 `{code, message}` |
 | `GET me` | — | `{user, csrf_token, screen_lock_minutes, must_change_password}` |
 | `POST password` | `{current_password, new_password}` | `{next: "done", csrf_token, user}` |
@@ -32,7 +33,7 @@ from plant_common.web import Principal, SessionAuth
 from ..md.models import MdDept, MdPlant, MdWorker
 from .models import SyLoginLog, SyPwHistory, SySession, SyUser, SyUserGroupMember
 from .services import (
-    account_log, code, code_name, is_ext_worker, login_policy, program_by_id, status_blocks_login,
+    account_log, code, code_name, env, is_ext_worker, login_policy, program_by_id, status_blocks_login,
 )
 
 GENERIC_FAIL = "사용자ID 또는 비밀번호가 맞지 않습니다."
@@ -222,6 +223,12 @@ def build_auth_router(database, sa: SessionAuth) -> APIRouter:
         p = program_by_id(s, LOGIN_PROGRAM)
         return ctxmod.use(ctxmod.RunContext(user_seq=user_seq, actor_kind="user", client_ip=_ip(request),
                                             program_id=LOGIN_PROGRAM, program_seq=p.program_seq if p else None))
+
+    @r.get("/info", summary="로그인 화면 머리 (01-01, 5.1절) — 로그인 전에도 읽는다")
+    def info():
+        """회사 표시 이름(`sy.company_name`)만 준다. 민감한 값은 담지 않는다."""
+        with database.session() as s:
+            return {"company_name": env("sy.company_name", "", session=s) or "", "system_name": "MES"}
 
     @r.post("/login", summary="로그인 (01-01, 7.3절)")
     def login(request: Request, response: Response, body: dict = Body(...)):

@@ -124,6 +124,16 @@ def test_71_menuless_screen_open_to_all(db, make_user):  # 01 12: 메뉴 밖 화
     assert _auth(db, "tnt", "01-23")[:2] == (True, True)
 
 
+def test_71_menuless_other_screen_locked(db, make_user):  # 01 7.1·12: 메뉴 없는 시험 화면은 허용 목록(01-23)에 없으면 잠긴다
+    make_user("tnt2", ["WORKER"])
+    make_user("tnt3", ["VIEWER"])
+    with db() as s:
+        add_program(s, "T9-77", "메뉴밖시험화면", None, "조회", 1, module="sy", owner_doc="01")
+    assert _auth(db, "tnt2", "T9-77") == (False, False, False, False)
+    assert _auth(db, "tnt3", "T9-77") == (False, False, False, False)
+    assert _auth(db, "mesadmin", "T9-77") == (True, True, True, True)
+
+
 def test_71_func_rules(db, make_user):  # 01 7.1 기능 권한: 사용여부 꺼짐 → 화면 권한만, 없는 기능 → 거짓
     u = make_user("tfn", ["VIEWER"])
     with db() as s:
@@ -258,6 +268,18 @@ def test_72_view_row5_extract(db, make_worker):  # 줄 5: 등급 > 상한, 작�
         r2 = core.can_view_doc(ext, core.code("1511", "대외비"), core.code("1514", "POP"), core.code("1509", "작업표준서"),
                                core.code("1511", "공개"))
         assert r2.result == "발췌본"  # 코드로 넘겨도 같다
+
+
+def test_72_view_empty_grade_is_highest(db, make_worker):  # 7.2: 등급이 비었거나 모르는 코드면 통제기술로 본다(닫는 쪽)
+    w = make_worker("TD007", groups=["VIEWER"])  # 열람 상한 사내
+    for g in (None, "", "알수없는등급", "9999999"):
+        r = _v(db, w, g, "관리화면")
+        assert r["result"] == "거부", g
+    ext = make_worker("TD008", ext=True, groups=["WORKER"])
+    assert _v(db, ext, None, "POP")["result"] == "거부"
+    q = make_worker("TD009", groups=["QAMGR"])  # 상한 통제기술: 허용이지만 워터마크 있고 내려받기·인쇄 없음
+    r = _v(db, q, None, "관리화면")
+    assert (r["result"], r["watermark"], r["download"], r["print"]) == ("허용", True, False, False)
 
 
 def test_72_view_row6_denied(db, make_worker):  # 줄 6: 그 밖 → 거부("열람 등급 초과")

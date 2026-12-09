@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta
 
 from sqlalchemy import and_, or_, select
 
-from plant_common.screen import F, Screen, ScreenContext, Sheet, screen
+from plant_common.screen import F, Head, Screen, ScreenContext, Sheet, screen
 
 from ...md.models import MdCust, MdDrawing, MdDrawingRev, MdStdDoc, MdStdDocRev, MdWorker
 from ..models import SyDocViewLog, SyPopTerminal
@@ -58,6 +58,7 @@ class DocViewLogScreen(Screen):
         F("denied_only", "거부만", "check"),
         F("sec_grade", "등급", "code", major="1511"),
     ]
+    head = Head(key=["limit_notice"], fields=[F("limit_notice", "조회 안내", readonly=True)])
     sheets = [Sheet(id="logs", label="열람 기록", key=["view_seq"], columns=COLS, editable=False, row_add=False,
                     row_delete=False)]
 
@@ -91,8 +92,12 @@ class DocViewLogScreen(Screen):
                 .where(MdDrawing.drawing_no.contains(x))
             q = q.where(or_(and_(SyDocViewLog.doc_table == "md_std_doc_rev", SyDocViewLog.doc_rev_seq.in_(std)),
                             and_(SyDocViewLog.doc_table == "md_drawing_rev", SyDocViewLog.doc_rev_seq.in_(dwg))))
-        logs = list(s.scalars(q.order_by(SyDocViewLog.viewed_at.desc(), SyDocViewLog.view_seq.desc()).limit(LIMIT)))
-        return {"sheets": {"logs": {"rows": self._rows(s, logs)}}}
+        logs = list(s.scalars(q.order_by(SyDocViewLog.viewed_at.desc(), SyDocViewLog.view_seq.desc()).limit(LIMIT + 1)))
+        notice = ""
+        if len(logs) > LIMIT:  # 조용히 잘리지 않게 머리에 알린다
+            logs = logs[:LIMIT]
+            notice = f"조회 결과가 {LIMIT}건을 넘어 앞의 {LIMIT}건만 보입니다. 기간을 좁히십시오."
+        return {"head": {"limit_notice": notice}, "sheets": {"logs": {"rows": self._rows(s, logs)}}}
 
     @staticmethod
     def _rows(s, logs: list[SyDocViewLog]) -> list[dict]:

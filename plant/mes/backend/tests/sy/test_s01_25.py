@@ -104,3 +104,19 @@ def test_audit_cannot_open_changing_screens(make_user, login_as):  # 8.6 AUDIT�
     for pid, mod in (("01-26", "sy"), ("01-30", "if")):
         assert c.get(f"/api/v1/mes/{mod}/{pid}/def").status_code == 403
     assert c.post("/api/v1/mes/if/01-32/actions/resend", json={"rows": [{"outbox_seq": 1}]}).status_code == 403
+
+
+def test_limit_notice_names_cut_tabs(admin, make_user, login_as, monkeypatch):  # 5.25: 한도에서 잘린 탭을 머리에 알린다
+    from mes.modules.sy.screens import s01_25
+
+    for i in range(3):
+        make_user(f"t25c{i}", ["VIEWER"])
+        login_as(f"t25c{i}")  # 로그인 기록이 여러 줄
+    body = {"cond": _cond()}
+    r = admin.post(f"{P}/query", json=body).json()
+    assert r["head"]["limit_notice"] == ""
+    monkeypatch.setattr(s01_25, "LIMIT", 2)
+    r = admin.post(f"{P}/query", json=body).json()
+    assert len(r["sheets"]["login"]["rows"]) == 2
+    note = r["head"]["limit_notice"]
+    assert "[로그인" in note and "2건을 넘어 앞의 2건만 보입니다" in note and "기간을 좁히십시오" in note

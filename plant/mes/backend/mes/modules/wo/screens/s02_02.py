@@ -27,7 +27,7 @@ from plant_common.screen import (
 )
 
 from ....lookups import fill_help
-from ...md.models import MdCrew, MdCrewMember, MdCust, MdItem, MdPlantCalendar, MdRouting, MdWorker, MdWorkcenter
+from ...md.models import MdCrew, MdCrewMember, MdCust, MdItem, MdPlantCalendar, MdRouting, MdWorker
 from ...md.services import crew_members, crews_of_wc
 from ...sy import services as _sy
 from ...sy.admin_services import user_names
@@ -37,7 +37,7 @@ from ..dispatch_services import (
 )
 from ..models import WoAssign, WoAssignCheck, WoPlan, WoWorkorder
 from ..services import status_cd, status_nm, wo_siblings
-from ._common import flag, need_read_plant, need_write_plant, plant_cond, scope, to_date, truth
+from ._common import need_grade, need_read_plant, need_write_plant, plant_cond, scope, to_date, truth
 
 PID = "02-02"
 LIMIT = 1000
@@ -438,8 +438,11 @@ class WoDispatchScreen(Screen):
         hw = s.get(WoWorkorder, int(head["wo_seq"]))
         if hw is None:
             raise Invalid("없는 작업지시입니다. 다시 조회하십시오.")
+        need_grade(ctx, hw)  # 8.3절
         picked = [int(r["wo_seq"]) for r in sheets.get("wo", []) if truth(r.get("sel")) and r.get("wo_seq")]
         targets = picked or [hw.wo_seq]
+        for seq in targets:
+            need_grade(ctx, s.get(WoWorkorder, seq))
         msgs: list[str] = []
         warnings: list[str] = []
         # 배정 인원(한 행을 골랐을 때만)
@@ -516,6 +519,7 @@ class WoDispatchScreen(Screen):
         w = ctx.session.get(WoWorkorder, int(seq)) if seq else None
         if w is None:
             raise Invalid("작업지시를 고르십시오.")
+        need_grade(ctx, w)  # 8.3절: 조회·쓰기 모두
         if write:
             need_write_plant(ctx, w.plant_seq)
         return w

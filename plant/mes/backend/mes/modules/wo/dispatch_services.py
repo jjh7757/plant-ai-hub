@@ -335,12 +335,17 @@ def wo_dispatch(wo_seqs: list[int], values: dict, reason: str | None, user: Any,
                 out["warnings"].append(f"{w.erp_wo_no}: 용접사 {r['blocked']}명 자격 차단 → 자격만료")
         act = "배분" if first else "배분변경"
         wo_notify("WO-DISPATCHED", w, wo_recipients(w.plant_seq, crews=(crew.crew_seq,), leaders=(crew.crew_seq,), session=s),
-                  wo_params(w, session=s, act=act), f"WO-DISPATCHED:{w.wo_seq}:{lg.log_seq}", session=s)
+                  wo_params(w, session=s, action=act), f"WO-DISPATCHED:{w.wo_seq}:{lg.log_seq}", session=s)
         if crew_changed and before["crew_seq"]:
             wo_notify("WO-DISPATCHED", w, wo_recipients(w.plant_seq, crews=(before["crew_seq"],),
                                                         leaders=(before["crew_seq"],), session=s),
-                      wo_params(w, session=s, act="다른 반으로 옮김"), f"WO-DISPATCHED:{w.wo_seq}:{lg.log_seq}:old", session=s)
+                      _moved_params(w, s), f"WO-DISPATCHED:{w.wo_seq}:{lg.log_seq}:old", session=s)
     return out
+
+
+def _moved_params(w: WoWorkorder, s: Session) -> dict:
+    """옛 작업반에 가는 줄(7.6절 "다른 반으로 옮김"). 줄 틀(7.12절)의 `{action}` 자리에 들어간다."""
+    return wo_params(w, session=s, action="다른 반으로 옮김")
 
 
 def wo_dispatch_cancel(wo_seq: int, reason: str | None, user: Any, *, session: Session | None = None) -> dict:
@@ -368,7 +373,7 @@ def wo_dispatch_cancel(wo_seq: int, reason: str | None, user: Any, *, session: S
     lg = _log(s, w, "배분취소", before, {}, reason, uid, now)
     add_hist(w, "배분취소", old, w.status, src_kind=SRC, user_seq=uid, reason=reason, at=now, session=s)
     wo_notify("WO-DISPATCHED", w, wo_recipients(w.plant_seq, crews=(old_crew,), leaders=(old_crew,), session=s),
-              wo_params(w, session=s, act="배분취소"), f"WO-DISPATCHED:{w.wo_seq}:{lg.log_seq}", session=s)
+              wo_params(w, session=s, action="배분취소"), f"WO-DISPATCHED:{w.wo_seq}:{lg.log_seq}", session=s)
     return {"released": n}
 
 
@@ -438,14 +443,14 @@ def _joints(wo_seq: int, s: Session) -> list[dict]:
 
 
 def _judge(r1: dict | None, r2: dict | None, warn_in_period: bool) -> tuple[str, str]:
-    """(결과, 내용). d1 판정이 만료·취소·자격없음 → 차단, d1 유효·만료임박인데 d2 만료 → 경고(설정이 켜져 있으면), 그 밖 → 허용."""
+    """(결과, 내용). d1 판정이 만료·취소·자격없음 → 차단, d1 유효·만료임박인데 d2가 `만료` → 경고(설정이 켜져 있으면), 그 밖 → 허용."""
     if r1 is None or r2 is None:
         return "경고", "자격 검사 미구현(04)"
     res1, res2 = r1.get("result"), r2.get("result")
     exp = r1.get("expire_date") or r2.get("expire_date")
     if res1 in BAD:
         return "차단", f"{r1.get('message') or res1} — 배정할 수 없습니다"
-    if res2 in BAD:
+    if res2 == "만료":  # 7.8절: 경고는 예정 기간 안에 `만료`될 때만(d2가 취소·자격없음이어도 d1이 괜찮으면 표의 "그 밖" → 허용)
         if warn_in_period:
             return "경고", f"예정 기간 안 만료 {r2.get('expire_date') or exp or ''}".strip()
         return "허용", r2.get("message") or ""
