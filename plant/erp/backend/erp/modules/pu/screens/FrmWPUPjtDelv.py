@@ -10,7 +10,8 @@
   * 검사구분의 기본값은 품목의 수입검사여부다(무검사·미검사만).
   * Lot 관리 품목은 LotNo가 필수이고 04의 Lot 등록 처리를 불러 `lot_seq`를 남긴다. 미검사 행은 04의 검사의뢰 생성 처리를 부른다.
   * 무검사 행이고 `PU_AUTO_IN_NOINSP`가 켜져 있으면 같은 문서 안에서 구매입고(납품자동)를 만든다(입고일 = 납품일, 수불 포함).
-  * 입고나 검사의뢰가 만들어진 행은 수정·삭제할 수 없다(5.11절).
+  * 입고나 검사의뢰가 만들어진 행은 수정할 수 없다(5.11절 문구). 입고가 만들어진 행은 지울 수도 없다. 검사의뢰만 있는 행(문서)은 지울 수 있다:
+    04의 검사의뢰 취소 처리로 의뢰를 지우고, 검사가 시작된 의뢰면 그 사유로 막는다.
   * 저장·삭제 때 같은 트랜잭션에서 발주 행의 납품수량·진행상태를 다시 합산한다(7.1절).
 - 처리: [Lot분할](한 행을 분할 수만큼 같은 발주 원천의 행으로 나눈다). Jump [프로젝트구매입고입력].
 - 만들지 않은 것: [구매납품전표](출력).
@@ -203,8 +204,9 @@ class PjtDelvScreen(Screen):
         def before_delete(obj: PuDelvRow, i: int) -> None:
             if obj.pjt_seq and not pj.has_project_access(s, obj.pjt_seq, ctx.user):
                 raise Forbidden("권한이 없는 프로젝트의 행입니다.")
-            if why := dsv.row_lock_reason(s, obj):
+            if why := dsv.row_lock_reason(s, obj, for_delete=True):
                 raise Conflict(f"행 {obj.serl}: {why}")
+            dsv.cancel_row_insp(s, obj)  # 검사가 시작되지 않은 수입검사 의뢰는 지우고, 시작됐으면 Conflict
             if obj.from_kind == FROM_PO:
                 po_keys.add((obj.from_seq, obj.from_serl))
 
@@ -336,10 +338,11 @@ class PjtDelvScreen(Screen):
         for x in rows:
             if x.pjt_seq and not pj.has_project_access(s, x.pjt_seq, ctx.user):
                 raise Forbidden("권한이 없는 프로젝트의 행이 있어 지울 수 없습니다.")
-            if why := dsv.row_lock_reason(s, x):
+            if why := dsv.row_lock_reason(s, x, for_delete=True):
                 raise Conflict(f"행 {x.serl}: {why}")
         keys = {(x.from_seq, x.from_serl) for x in rows if x.from_kind == FROM_PO}
         for x in rows:
+            dsv.cancel_row_insp(s, x)  # 검사가 시작된 의뢰가 있으면 Conflict로 문서 삭제 전체가 롤백된다
             s.delete(x)
         s.flush()
         s.delete(dv)

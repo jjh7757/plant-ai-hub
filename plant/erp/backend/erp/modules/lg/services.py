@@ -757,6 +757,31 @@ def register_lot(
     return lot.lot_seq
 
 
+# ============================================================================ Lot 보류 (7.11절)
+
+def set_lot_hold(s: Session, lot_seq: int, hold: bool, reason: str | None = None) -> bool:
+    """Lot 보류를 켜고 끈다 (ERP 04 7.11절 "보류 Lot은 출고·이동·대체할 수 없다"). 04 품질이 미결 부적합이 자재 Lot을 대상으로 들어오면 켜고 종결되면 끈다.
+
+    인자: `lot_seq`, `hold`(켜면 참), `reason`(변경내역에 남기는 사유, 예 `NCR-2027-0001 발행`).
+    반환: 값이 바뀌었으면 `True`(이미 같은 값이면 `False`).
+    던지는 오류: NotFound(404) — Lot이 없음.
+    같은 트랜잭션에서 하는 일: `lg_lot.is_hold`만 바꾸고 변경내역(`lg_lot`, 작업 `보류`·`보류해제`)을 남긴다. 한 Lot에 미결 부적합이 둘 이상이면
+    끄기 전에 다른 미결 부적합이 없는지 보는 것은 부르는 쪽의 몫이다.
+    """
+    from plant_common.audit import log_change
+
+    lot = s.get(LgLot, lot_seq)
+    if lot is None:
+        raise NotFound(f"Lot을 찾을 수 없습니다: {lot_seq}")
+    hold = bool(hold)
+    if bool(lot.is_hold) == hold:
+        return False
+    lot.is_hold = hold
+    s.flush()
+    log_change("lg_lot", lot_seq, "보류" if hold else "보류해제", {"is_hold": [not hold, hold], "reason": [None, reason]}, session=s)
+    return True
+
+
 # ============================================================================ 가용재고 (7.9절, 2차 화면과 주간생산계획입력의 품목별가용재고조회)
 
 @dataclass

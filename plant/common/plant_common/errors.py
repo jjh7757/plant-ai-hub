@@ -25,9 +25,12 @@ class AppError(Exception):
     status: int = 400
     code: str = "error"
 
-    def __init__(self, message: str, *, code: str | None = None, **extra: Any):
+    def __init__(self, message: str, *, code: str | None = None, details: list[dict] | None = None, **extra: Any):
         super().__init__(message)
         self.message = message
+        # 연동 수신이 응답 `errors`에 그대로 싣는 사유 목록(예 `[{"code": "...", "count": 2, "message": "..."}]`).
+        # 없으면 `[message]`. 화면 API의 `body()`에는 들어가지 않는다.
+        self.details = details
         if code:
             self.code = code
         self.extra = extra

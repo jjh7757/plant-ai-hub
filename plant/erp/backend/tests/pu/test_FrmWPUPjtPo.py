@@ -348,3 +348,19 @@ def test_jump_to_delv_init(admin, env, db):  # 5.7 Jump [프로젝트구매납�
     it = init["sheets"]["items"][0]
     assert it["delv_qty"] == "60" and it["from_kind"] == "PUPO" and it["from_seq"] == k["po_seq"] and it["price"] == "1000"
     assert admin.post(f"{P}/jump/to_delv", json={"rows": [dict(row, serl=None)]}).status_code == 409
+
+
+def _hist(c, key_val):
+    return c.get("/api/v1/sy/change-log", params={"program_id": "FrmWPUPjtPo", "table": "pu_po,pu_po_row", "key": str(key_val)}).json()["rows"]
+
+
+def test_change_log_records_save_update_delete(admin, env, db):  # 5.7 변경내역 버튼(7.8): 발주 머리·명세의 저장·수정·삭제가 남는다
+    k = save(admin, env, [row_from(env, env["a1"], "60")]).json()["key"]
+    h = _hist(admin, k["po_seq"])
+    assert {(r["table"], r["action"]) for r in h} >= {("pu_po", "추가"), ("pu_po_row", "추가")}
+    d = open_doc(admin, k["po_seq"])
+    row = dict(d["sheets"]["items"]["rows"][0], _state="U", maker="변경제조사")
+    assert admin.post(f"{P}/save", json={"head": d["head"], "sheets": {"items": [row]}}).status_code == 200
+    assert any(r["table"] == "pu_po_row" and r["action"] == "수정" and r["field"] == "maker" and r["changed_by"] for r in _hist(admin, k["po_seq"]))
+    assert admin.post(f"{P}/delete", json={"key": k}).status_code == 200
+    assert any(r["table"] == "pu_po" and r["action"] == "삭제" for r in _hist(admin, k["po_seq"]))

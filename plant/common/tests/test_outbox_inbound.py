@@ -238,3 +238,92 @@ def test_inbound_hold_and_release(system):
             assert s.scalars(select(toy.Outbox)).one().state_cd == ST("성공")
     finally:
         CLOSED["202612"] = True
+
+
+# ---------------- 보류 재처리: 받았던 주소로 돌려보낸다 / 거절 사유 목록 ----------------
+
+SEEN: list[tuple[str, dict, bool]] = []
+HOLD_ON = {"on": True}
+
+
+@if_endpoint("IF-T-03", "/toy/a/{pid}/events", key_of=lambda p: p.get("key") if p else None)
+def _recv_a(req):
+    if HOLD_ON["on"] and req.account_id != "(재처리)":
+        return hold_inbound("보류A")
+    SEEN.append(("A", dict(req.path_params), True))
+    return InboundResult(processed=1)
+
+
+@if_endpoint("IF-T-03", "/toy/b", key_of=lambda p: p.get("key") if p else None)
+def _recv_b(req):
+    if HOLD_ON["on"] and req.account_id != "(재처리)":
+        return hold_inbound("보류B")
+    SEEN.append(("B", dict(req.path_params), True))
+    return InboundResult(processed=1)
+
+
+@if_endpoint("IF-T-04", "/toy/reject")
+def _recv_reject(req):
+    from plant_common.errors import AppError
+
+    if req.payload.get("plain"):
+        raise AppError("그냥 거절", code="rejected")
+    raise AppError("거절", code="rejected", details=[{"code": "NO_QTY", "count": 2, "message": "수량 없음"}])
+
+
+def _post_to(c, sk, path, payload):
+    body = json.dumps(payload).encode()
+    return c.post(f"/if/v1{path}", content=body, headers=sign_headers("mes-to-toy", sk, body))
+
+
+def test_held_inbound_reprocessed_by_own_route_with_path_params(system):
+    SEEN.clear()
+    HOLD_ON["on"] = True
+    with system.database.session() as s:
+        sk = _recv_account(s, allowed="IF-T-03")
+    c = _app()
+    assert _post_to(c, sk, "/toy/a/P-77/events", {"key": "KA"}).json()["held"] == 1
+    assert _post_to(c, sk, "/toy/b", {"key": "KB"}).json()["held"] == 1
+    with system.database.session() as s:
+        routes = sorted(json.loads(r.hold_route)["p"] for r in s.scalars(select(toy.Outbox)))
+        assert routes == ["/toy/a/{pid}/events", "/toy/b"]
+    HOLD_ON["on"] = False
+    try:
+        with system.database.session() as s:
+            assert release_hold("보류A") == 1 and release_hold("보류B") == 1
+        assert dispatch_due().success == 2
+    finally:
+        HOLD_ON["on"] = True
+    # 같은 번호(IF-T-03)여도 각자의 처리가 불렸고, 경로 변수가 전달됐다
+    assert sorted((k, tuple(pp.items())) for k, pp, _ in SEEN) == [("A", (("pid", "P-77"),)), ("B", ())]
+
+
+def test_held_inbound_without_hold_route_column_uses_by_if(system):
+    SEEN.clear()
+    HOLD_ON["on"] = True
+    system.bindings["outbox"].names["hold_route"] = None  # 이 시스템에는 칸이 없다
+    with system.database.session() as s:
+        sk = _recv_account(s, allowed="IF-T-03")
+    c = _app()
+    assert _post_to(c, sk, "/toy/b", {"key": "KB"}).json()["held"] == 1
+    with system.database.session() as s:
+        assert s.scalars(select(toy.Outbox)).one().hold_route is None
+    HOLD_ON["on"] = False
+    try:
+        with system.database.session() as s:
+            assert release_hold("보류B") == 1
+        assert dispatch_due().success == 1
+    finally:
+        HOLD_ON["on"] = True
+    # 예전처럼 인터페이스 번호의 처음 등록된 처리(A)가 불린다
+    assert [(k, pp) for k, pp, _ in SEEN] == [("A", {})]
+
+
+def test_inbound_app_error_details_in_errors(system):
+    with system.database.session() as s:
+        sk = _recv_account(s, allowed="IF-T-04")
+    c = _app()
+    r = _post_to(c, sk, "/toy/reject", {})
+    assert r.status_code == 400 and r.json()["errors"] == [{"code": "NO_QTY", "count": 2, "message": "수량 없음"}]
+    r2 = _post_to(c, sk, "/toy/reject", {"plain": True})
+    assert r2.status_code == 400 and r2.json()["errors"] == ["그냥 거절"]

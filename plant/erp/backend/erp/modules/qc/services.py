@@ -8,6 +8,7 @@
 | `create_insp_req` | 03 구매납품 저장(미검사 행, `PUDELV`), 04 작업실적 저장(최종검사 대상 최종 공정 실적, `PDRES`) |
 | `open_ncr_of_unit` | 02 프로젝트거래명세서(S47) 저장 |
 | `proc_insp_final_judge`, `open_ncr_blockers` | 04 안: 최종검사관리·생산입고입력(7.7절 차단 조건), 프로젝트공정검사결과조회 |
+| `cancel_insp_req` | 04 작업실적 삭제·취소(`PDRES`), 03 납품 행 삭제(`PUDELV`) — 검사가 시작되지 않은 의뢰만 지운다 |
 
 03의 구매입고 생성 처리를 부르는 쪽은 이 모듈의 수입검사입력(5.5.2절)이다. 그 호출은 `NEEDS.md`에 있다.
 """
@@ -18,18 +19,18 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from plant_common import clock
 from plant_common.codes import code, code_name
-from plant_common.errors import Conflict, Invalid
+from plant_common.errors import Conflict, Invalid, NotFound
 from plant_common.numbering import next_no
 
 from ..da.models import DaItem
-from .models import QcInspReq, QcNcr
+from .models import QcInspReq, QcNcr, QcProcInsp, QcProcInspItem
 
-PENDING = ["proc_insp_final_judge", "open_ncr_blockers"]
+PENDING: list[str] = []
 
 _INSP_SRC = {"수입검사": "PUDELV", "최종검사": "PDRES"}  # 검사종류 → 원천 종류 (6.5절)
 
@@ -163,6 +164,95 @@ def open_ncr_of_unit(s: Session, *, unit_seq: int) -> OpenNcrResult:
 
 # ============================================================================ 공정검사 최종 판정 (7.6절)·합격 차단 조건 (7.7절)
 
+@dataclass
+class _ProcCtx:
+    """한 생산계획의 작업지시·공정검사 결과를 한 번만 읽어 공정마다 판정할 때 쓴다."""
+
+    wo_seqs: list[int] = field(default_factory=list)
+    wo_of_proc: dict[int, list[int]] = field(default_factory=dict)
+    step_of_proc: dict[int, int] = field(default_factory=dict)
+    results: list = field(default_factory=list)  # 그 계획의 QcProcInsp 줄
+    insp_nos_of_proc: dict[int, set] = field(default_factory=dict)
+    insp_nos_all: set = field(default_factory=set)
+    counts: dict[int, tuple[int, int]] = field(default_factory=dict)  # proc_seq → (필수 (검사항목, 검사주체) 수, 합격 수). `_judge_proc`가 채운다
+
+
+def _proc_ctx(s: Session, plan_seq: int) -> _ProcCtx:
+    from ..pd.models import PdWorkorder
+
+    pc = _ProcCtx()
+    for wo in s.scalars(select(PdWorkorder).where(PdWorkorder.plan_seq == plan_seq).order_by(PdWorkorder.step_no, PdWorkorder.wo_seq)):
+        pc.wo_seqs.append(wo.wo_seq)
+        if wo.proc_seq is not None:
+            pc.wo_of_proc.setdefault(wo.proc_seq, []).append(wo.wo_seq)
+            pc.step_of_proc.setdefault(wo.proc_seq, wo.step_no or 0)
+    pc.results = list(s.scalars(select(QcProcInsp).where(QcProcInsp.plan_seq == plan_seq)))
+    for r in pc.results:
+        pc.insp_nos_all.add(r.mes_insp_no)
+        if r.proc_seq is not None:
+            pc.insp_nos_of_proc.setdefault(r.proc_seq, set()).add(r.mes_insp_no)
+    return pc
+
+
+def _rev_no(rev: str | None) -> int:
+    """보수차수 `R0`, `R1` … → 정수(없으면 −1)."""
+    try:
+        return int(str(rev)[1:]) if rev else -1
+    except ValueError:
+        return -1
+
+
+def _is_open_ncr(s: Session):
+    return (QcNcr.status.is_(None)) | (QcNcr.status != code("6036", "종결", session=s))
+
+
+def _open_ncrs(s: Session, wo_seqs: set[int], insp_nos: set[str]) -> list[QcNcr]:
+    """작업지시에 걸렸거나 발견 검사번호가 그 검사인 미결(상태가 `종결`이 아닌, 비어 있어도 미결) 부적합."""
+    conds = []
+    if wo_seqs:
+        conds.append(QcNcr.wo_seq.in_(wo_seqs))
+    if insp_nos:
+        conds.append(QcNcr.found_insp_no.in_(insp_nos))
+    if not conds:
+        return []
+    return list(s.scalars(select(QcNcr).where(_is_open_ncr(s), or_(*conds)).order_by(QcNcr.issue_date, QcNcr.ncr_no)))
+
+
+def _judge_proc(s: Session, plan_seq: int, proc_seq: int, pc: _ProcCtx) -> tuple[str, str]:
+    """(판정, 사유). `_judge_proc_counts`의 앞 둘. 7.6절: 필수 (검사항목, 검사주체)마다 그 주체의 가장 최근 결과(보수차수 큰 것, 같으면 검사일 늦은 것)를 본다."""
+    ok, fail = code("6034", "합격", session=s), code("6034", "불합격", session=s)
+    required = list(s.scalars(select(QcProcInspItem).where(QcProcInspItem.proc_seq == proc_seq, QcProcInspItem.is_required == True)))  # noqa: E712
+    n_fail = n_missing = n_ok = 0
+    for e in required:
+        mine = [r for r in pc.results if r.proc_seq == proc_seq and r.insp_item_seq == e.insp_item_seq
+                and (r.insp_party in (None, e.insp_party))]
+        if not mine:
+            n_missing += 1
+            continue
+        last = max(mine, key=lambda r: (_rev_no(r.repair_rev), r.insp_date or date.min, r.mes_seq_no or 0, r.proc_insp_seq))
+        if last.item_judge == fail:
+            n_fail += 1
+        elif last.item_judge != ok:  # 보류·판정 없음은 끝나지 않은 것
+            n_missing += 1
+        else:
+            n_ok += 1
+    wos = set(pc.wo_of_proc.get(proc_seq, []))
+    ncrs = _open_ncrs(s, wos, pc.insp_nos_of_proc.get(proc_seq, set()))
+    why = []
+    if n_fail:
+        why.append(f"불합격 검사항목 {n_fail}건")
+    if n_missing:
+        why.append(f"결과가 없거나 끝나지 않은 필수 검사항목 {n_missing}건")
+    if ncrs:
+        why.append("미결 부적합 " + ", ".join(n.ncr_no for n in ncrs))
+    pc.counts[proc_seq] = (len(required), n_ok)
+    if n_fail or ncrs:
+        return JUDGE_FAIL, ", ".join(why)
+    if n_missing:
+        return JUDGE_INCOMPLETE, ", ".join(why)
+    return JUDGE_PASS, ""
+
+
 def proc_insp_final_judge(s: Session, *, plan_seq: int, proc_seq: int) -> str:
     """공정검사 최종 판정 (ERP 04 7.6절). 공정 단위(생산계획 × 공정)로 계산한다. 최종검사관리·생산입고입력·프로젝트공정검사결과조회가 쓴다.
 
@@ -175,7 +265,13 @@ def proc_insp_final_judge(s: Session, *, plan_seq: int, proc_seq: int) -> str:
           미결 부적합은 부적합의 작업지시가 그 공정의 것이거나 발견 검사번호(`found_insp_no`)가 그 공정의 검사인 것을 센다.
     던지는 오류: NotFound(404) — 계획이나 공정이 없음.
     """
-    raise NotImplementedError("proc_insp_final_judge — 다음 단계에서 구현")
+    from ..pd.models import PdPlan, PdProc
+
+    if s.get(PdPlan, plan_seq) is None:
+        raise NotFound(f"생산계획을 찾을 수 없습니다: {plan_seq}")
+    if s.get(PdProc, proc_seq) is None:
+        raise NotFound(f"공정을 찾을 수 없습니다: {proc_seq}")
+    return _judge_proc(s, plan_seq, proc_seq, _proc_ctx(s, plan_seq))[0]
 
 
 @dataclass
@@ -197,4 +293,65 @@ def open_ncr_blockers(s: Session, *, wo_seq: int) -> ProdInBlockers:
         2. 그 작업지시들에 걸린 부적합 중 상태가 `종결`이 아닌 것이 있음.
     던지는 오류: NotFound(404) — 작업지시가 없음.
     """
-    raise NotImplementedError("open_ncr_blockers — 다음 단계에서 구현")
+    from ..pd.models import PdPlan, PdProc, PdWorkorder
+
+    wo = s.get(PdWorkorder, wo_seq)
+    if wo is None:
+        raise NotFound(f"작업지시를 찾을 수 없습니다: {wo_seq}")
+    plan = s.get(PdPlan, wo.plan_seq) if wo.plan_seq else None
+    is_project = bool(wo.pjt_seq or (plan is not None and plan.pjt_seq))
+    if not is_project or plan is None:
+        return ProdInBlockers(blocked=False)  # 표준품은 1, 2를 보지 않는다
+    pc = _proc_ctx(s, plan.plan_seq)
+    reasons: list[str] = []
+    judges: dict[int, str] = {}
+    for proc_seq in sorted(pc.wo_of_proc, key=lambda p: (pc.step_of_proc.get(p, 0), p)):
+        proc = s.get(PdProc, proc_seq)
+        if proc is None or not proc.is_proc_insp:
+            continue
+        j, why = _judge_proc(s, plan.plan_seq, proc_seq, pc)
+        judges[proc_seq] = j
+        if j != JUDGE_PASS:
+            reasons.append(f"공정 {proc.proc_name}({proc.proc_cd})의 공정검사 최종판정이 {j}입니다." + (f" {why}" if why else ""))
+    ncrs = _open_ncrs(s, set(pc.wo_seqs), pc.insp_nos_all)
+    if ncrs:
+        reasons.append("미결 부적합이 있습니다: " + ", ".join(n.ncr_no for n in ncrs))
+    return ProdInBlockers(blocked=bool(reasons), reasons=reasons, proc_judges=judges, open_ncr_cnt=len(ncrs))
+
+
+# ============================================================================ 검사의뢰 취소 (6.5절)
+
+def cancel_insp_req(s: Session, *, src_kind: str, src_seq: int, src_serl: int | None = None) -> bool:
+    """검사의뢰 취소 처리 (ERP 04 6.5절 보충). 원천 문서(04 작업실적 `PDRES`, 03 납품 행 `PUDELV`)를 지우거나 취소할 때 부른다.
+
+    인자: `src_kind`(`PUDELV`·`PDRES`), `src_seq`, `src_serl`(`PDRES`는 비운다).
+    반환: 검사가 시작되지 않은 의뢰를 지웠으면 `True`, 그 원천의 의뢰가 없으면 `False`.
+    던지는 오류: `Conflict`(409) — 검사가 시작됐다(`insp_status`가 미검사가 아니거나 `insp_qty > 0`, 검사 기록이 걸려 있음). 사유를 돌려준다.
+    같은 트랜잭션에서 하는 일: 의뢰 행만 지운다. 원천 문서 쪽 칸(`pu_delv_row.insp_req_seq`, `pd_work_result.final_insp_yn`)은 부르는 쪽이 정리한다.
+    """
+    if src_kind == "PDRES":
+        src_serl = None
+    q = select(QcInspReq).where(QcInspReq.src_kind == src_kind, QcInspReq.src_seq == src_seq)
+    q = q.where(QcInspReq.src_serl.is_(None) if src_serl is None else QcInspReq.src_serl == src_serl)
+    req = s.scalars(q).first()
+    if req is None:
+        return False
+    from .models import QcFinalInsp, QcIncomingInsp
+
+    started = (req.insp_status not in (None, code("6030", "미검사", session=s))) or _dec(req.insp_qty or 0) > 0
+    used = s.scalars(select(QcIncomingInsp.insp_seq).where(QcIncomingInsp.insp_req_seq == req.insp_req_seq).limit(1)).first()         or s.scalars(select(QcFinalInsp.insp_seq).where(QcFinalInsp.insp_req_seq == req.insp_req_seq).limit(1)).first()
+    if started or used is not None:
+        raise Conflict(f"이미 검사가 시작된 검사의뢰({req.insp_req_no})라 취소할 수 없습니다.")
+    s.delete(req)
+    s.flush()
+    return True
+
+
+def proc_insp_summary(s: Session, *, plan_seq: int, proc_seq: int) -> dict:
+    """프로젝트공정검사결과조회의 공정 한 줄: `{judge, required, passed, last_date}`. `judge`는 `proc_insp_final_judge`와 같다(7.6절).
+    `required`는 필수 (검사항목, 검사주체) 수, `passed`는 그중 가장 최근 결과가 합격인 수, `last_date`는 그 공정의 가장 늦은 검사일."""
+    pc = _proc_ctx(s, plan_seq)
+    judge = _judge_proc(s, plan_seq, proc_seq, pc)[0]
+    req, ok = pc.counts.get(proc_seq, (0, 0))
+    dates = [r.insp_date for r in pc.results if r.proc_seq == proc_seq and r.insp_date]
+    return {"judge": judge, "required": req, "passed": ok, "last_date": max(dates) if dates else None}

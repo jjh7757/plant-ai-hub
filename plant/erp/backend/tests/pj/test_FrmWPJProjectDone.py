@@ -77,7 +77,7 @@ def test_done_calls_pms_now_and_records(admin, db):
     assert p.done_by == _emp()
     (path, body), = [(x, b) for x, b in calls if x.endswith("/events")]
     assert path == f"/if/v1/pms/projects/{info.pjt_no}/events"  # PMS 02 9.1절의 받는 주소
-    assert body["pjt_no"] == info.pjt_no and body["rev"] == "00" and body["state"] == {"code": code("7003", "완료"), "name": "완료"}
+    assert body["pjt_no"] == info.pjt_no and body["rev"] == "00" and body["state"] == {"code": code("7003", "완료"), "name": "완료"} and body["action"] == "완료"
     assert body["state_seq"] == 1 and body["sec_grade"] == 2
     ((state, key, _),) = _rows(db, info.pjt_seq)
     assert (state, key) == ("성공", f"{info.pjt_no}:00:1")  # 연동 키 = 프로젝트번호 + 차수 + 상태 변경 순번
@@ -184,6 +184,7 @@ def test_stop_and_cancel_go_through_queue(admin, db):
     dispatch_due()
     sent = [b for x, b in calls if x.endswith("/events")]
     assert [(b["state"]["name"], b["state_seq"]) for b in sent] == [("중단", 1), ("확정", 2)]
+    assert [b["action"] for b in sent] == ["중단", "중단취소"]  # 같은 state(확정)여도 받는 쪽이 구별한다
     _act(admin, "undo_stop", info.pjt_seq, status=409)  # 확정은 취소할 수 없다
 
 

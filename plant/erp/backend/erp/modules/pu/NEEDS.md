@@ -76,3 +76,9 @@
 | 4 | 04 수불 | 입고 저장·수정은 `lg.record_ledger(src_kind="PUIN", io_kind="구매입고")`, 삭제는 `cancel_ledger`. 입고 원화단가 = `krw_amt ÷ 입고수량`(소수 4자리, 수불 금액이 정산 금액과 같아지도록). 입고 문서의 모든 행을 저장마다 같은 원천 키로 다시 쓴다 |
 | 5 | 05 자동전표 | `register_slip_origin("PUSETTLE", build_request, on_posted, on_deleted)`를 `pu/codehelps/links.py` **한 곳**에서 등록한다(05의 등록은 원천 종류마다 통째로 바꿔 쓰므로 나눠 등록하면 앞의 것이 지워진다). 다른 곳에서 `PUSETTLE`을 다시 등록하지 않는다 |
 | 6 | 05 설계서 | 정산취소를 한 뒤에는 `pu_settle`이 `is_canceled`로 남고 그 `slip_seq`는 이미 비어 있다. 전표를 한 번도 저장하지 않은 처리 중 정산은 정산취소·재처리 때 지운다 |
+
+## 검사의뢰 취소 잇기·변경 이력 켜기 (2026-12-09)
+
+1. 납품 행·문서 삭제(`delv_services.cancel_row_insp`)가 `qc.services.cancel_insp_req(PUDELV, delv_seq, serl)`를 부르고 `insp_req_seq`를 비운다. 검사가 시작됐으면 04의 사유로 막는다(`Conflict`). 입고가 만들어진 행은 그대로 삭제 불가.
+2. **수정은 그대로 막았다.** 설계서 03 5.11절이 "입고나 검사의뢰가 만들어진 행은 수정·삭제할 수 없다"로 수정까지 무조건 막으라고 적어 `row_lock_reason`의 수정 잠금을 두고, 삭제만 풀었다. 설계서가 "검사 전 의뢰가 있는 행은 수정할 수 있고 `create_insp_req`로 의뢰를 고친다"로 바뀌면 `row_lock_reason`의 검사의뢰 조건을 빼고 저장 때 `request_inspection`을 다시 부르면 된다. 설계서 5.11절 문구도 삭제 부분이 어긋나 있다(구현은 지시에 따라 삭제를 풂).
+3. 요청·품의·발주의 머리·명세 모델 6개에 `__change_log__ = True`를 켰다(변경내역 버튼이 채워짐).

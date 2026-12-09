@@ -106,3 +106,13 @@
 - 증빙등록은 `3007` 소분류와 `ac_evidence`를 한 행으로 저장한다(새 증빙 = `3007NNN` 소분류 + 속성). 증빙 이름을 바꾸면 `code("3007", 이름)`으로 찾는 코드가 있으면 깨진다(지금은 seed·테스트뿐).
 - 자동전표계정설정에 `설정구분(cfg_kind)` 열을 두었다(6.12절의 칸, 5.13절 표에는 없음). 계정결정방식이 환경설정 계정이면 `CFG_RULE_KINDS`, 품목자산분류 처리계정이면 `ITEM_ASSET_ACCTS`의 키.
 - 전표유형: 시스템 유형(`is_system`)은 이름만 바꿀 수 있다. 사용 중지로 둔 2차 시스템 유형을 켜는 일은 이 화면이 아니라 그 유형의 원천 모듈 seed가 한다.
+
+## 7. 마감·조회 화면 5개에서 정한 것 (2026-12-09, `close_services.py`·`report_services.py`, `screens/FrmWACBizClose` 등)
+
+- **업무마감 점검 분류**(4절 4번의 선택): 05 5.19절 표를 따른다. 생산실적마감 = 실적·공수·입고대상·자재투입(IF-MES-03~06) 수신 오류 + 생산입고 대기 실적, 물류(수불)마감 = 04 `ledger_close_check`가 돌려주는 여섯 항목을 이름·차단/경고·건수·내역 그대로(자재·제상품 두 구분의 결과를 이름별로 합쳐 큰 쪽). 그래서 IF-MES-03~06의 수신 오류는 두 행에 함께 보일 수 있다. 점검결과(`check_cnt`)는 차단 항목 건수의 합이고 경고는 마감을 막지 않는다.
+- 구매/외주마감 점검의 읽는 테이블: `pu_in`·`pu_in_row.settle_status`(미정산), `pu_settle.slip_seq`(취소된 정산 제외), `os_settle.slip_seq`. 영업매출마감: `sl_pjt_invoice`(`is_shipped`=참, `slip_seq` 없음), `sl_pjt_tax_bill`, `sl_pjt_receipt`, `sl_pjt_progress_sales`(`is_processed`, `slip_seq` 없음). 날짜는 문서일(입고일·정산 회계일·거래명세서일·세금계산서일·입금일·매출계상월)이 마감연월에 드는 것.
+- 05 5.19절 ④의 "원가 결산이 시작됨"은 06 `cost_close_status`의 실행 상태가 `미실행`이 아니거나 제조원가마감이 끝난 것으로 읽는다. 06이 "원가계산시작처리"의 상태를 따로 내주면 그것으로 바꾼다.
+- 점검내역 Jump의 정의상 target은 `FrmWACSlipList`(권한 판정용)이고 실제로 여는 화면은 응답의 `program_id`다. 열린 화면이 자기 권한을 다시 본다.
+- **회계월마감 [마감처리]·[마감취소]**는 Action 파라미터 `마감단계`(전표입력·전표승인·회계SuperUser)를 받는다. 회계SuperUser 단계는 `AC.SUPERCLOSE`를 서버가 따로 본다(버튼의 `action_cd`는 `AC.MONTHCLOSE`). 회계연도는 1~12월이다.
+- 거래처별채권채무잔액조회의 조회조건은 `as_of`(기준일)·`cust_seq`·`acc_unit_seq`(필수 아님: 02 [여신조회]가 `cust_seq`만 보낸다)·`bal_kind`(채권 `AR`·채무 `AP`·전체)·`acct_seq`·`only_open`·`pjt_seq`. **02가 기준일(거래명세서일)을 `as_of`로 같이 보내려면** 02 `FrmWPJInvoice`의 [여신조회] Jump 응답 cond에 `as_of`를 더하면 된다(지금은 `cust_seq`만 보내고 기준일은 오늘).
+- 시산표조회·계정별원장조회의 승인구분 값은 `Y`(승인만, 기본)·`ALL`(전체). 시산표 Jump의 조회조건은 `ym_from`·`ym_to`(연월)이고 원장은 `acct_date_from`·`acct_date_to`다.

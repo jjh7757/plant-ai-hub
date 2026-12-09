@@ -166,9 +166,5 @@ def test_open_ncr_of_unit(db):  # 04 6.5 호기 미결 부적합 조회: 종결�
         s.rollback()
 
 
-def test_qc_pending_list_matches_stubs():  # 계약: PENDING의 함수는 NotImplementedError
-    assert services.PENDING == ["proc_insp_final_judge", "open_ncr_blockers"]  # create_insp_req는 구현됨(test_qc_insp_req.py)
-    with pytest.raises(NotImplementedError):
-        services.proc_insp_final_judge(None, plan_seq=1, proc_seq=1)
-    with pytest.raises(NotImplementedError):
-        services.open_ncr_blockers(None, wo_seq=1)
+def test_qc_pending_list_is_empty():  # 계약: 본문이 없는 함수만 PENDING에 있다. 이제 모두 구현됐다(test_qc_judge.py, test_qc_insp_req.py)
+    assert services.PENDING == []

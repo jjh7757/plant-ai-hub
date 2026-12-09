@@ -204,10 +204,10 @@ def push_emp(s: Session, e: HrEmp, *, targets=ALL_TARGETS, batch: str = "즉시"
             continue
         if if_no == MES and not _mes_target_emp(s, e, key):
             continue
+        if if_no == MES and e.cust_seq:  # 받는 쪽은 거래처가 먼저 있어야 사원의 소속업체를 채운다
+            n += _push_mes_cust(s, e.cust_seq, batch)
         _enqueue(s, if_no, "employees", e.emp_no, emp_row(s, e, if_no), src, batch)
         n += 1
-        if if_no == MES and e.cust_seq:
-            n += _push_mes_cust(s, e.cust_seq, batch)
     return n
 
 

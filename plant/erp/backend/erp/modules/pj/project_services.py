@@ -35,7 +35,7 @@ from plant_common.system import cfg
 from plant_common.web.principal import Principal
 
 from ...db import Base
-from ..da.models import DaCust, DaDept, DaItem
+from ..da.models import DaBizUnit, DaCust, DaDept, DaItem, DaUnit
 from ..da.services import asset_by_name, create_item, set_item_status
 from ..hr.models import HrEmp
 from ..ifm.models import IfOutbox
@@ -594,7 +594,7 @@ def process_done(s: Session, p: PjProject, action: str, *, done_date: date, done
             raise Conflict(f"PMS로 아직 보내지 않은 변경이 {pending}건 있습니다. 연동대기열조회에서 처리한 뒤 완료하십시오.")
         warn = pms_event_sync(s, p, to, state_seq)
     else:
-        pms_event(s, p, to, state_seq)
+        pms_event(s, p, to, state_seq, action=EVENT_ACTION[action])
     p.status_cd = code("7003", to, session=s)
     p.is_confirmed = True
     if action.endswith("처리"):
@@ -633,9 +633,15 @@ def deliv_payload(s: Session, p: PjProject) -> list[dict]:
     for d in rev_rows(s, PjDelivItem, p):
         it = s.get(DaItem, d.item_seq) if d.item_seq else None
         u = s.get(PjUnit, d.unit_seq) if d.unit_seq else None
-        out.append({"serl": d.serl, "deliv_plan_date": d.deliv_plan_date, "item_no": it.item_no if it else None,
-                    "item_name": it.item_name if it else None, "spec": d.spec, "unit_no": u.unit_no if u else None,
-                    "qty": _n(d.qty), "non_sales_yn": bool(d.non_sales_yn)})
+        row = {"serl": d.serl, "deliv_plan_date": d.deliv_plan_date, "item_no": it.item_no if it else None,
+               "item_name": it.item_name if it else None, "spec": d.spec, "unit_no": u.unit_no if u else None,
+               "qty": _n(d.qty), "non_sales_yn": bool(d.non_sales_yn)}
+        if d.deliv_kind_cd:
+            row["deliv_kind_name"] = code_name(d.deliv_kind_cd)
+        qu = s.get(DaUnit, d.qty_unit_seq) if d.qty_unit_seq else None
+        if qu is not None:
+            row["qty_unit"] = qu.unit_name
+        out.append(row)
     return out
 
 
@@ -648,8 +654,10 @@ def build_create_payload(s: Session, p: PjProject) -> dict:
     """IF-PMS-02 본문 (연동 계약 4.2절, ERP 02 9절). 계약 금액은 보내지 않는다."""
     t = s.get(PjType, p.type_seq)
     c = s.get(DaCust, p.cust_seq) if p.cust_seq else None
+    bu = s.get(DaBizUnit, p.biz_unit_seq) if p.biz_unit_seq else None
     return {
         "pjt_no": p.pjt_no, "rev": p.rev, "pjt_name": p.pjt_name,
+        "biz_unit_cd": bu.biz_unit_cd if bu else None,
         "type": {"type_seq": p.type_seq, "type_name": t.type_name if t else None},
         "sales_basis": _cv(p.sales_basis_cd),
         "cust": {"cust_cd": c.cust_cd, "cust_name": c.cust_name} if c else None,
@@ -683,17 +691,26 @@ def pending_pms_events(s: Session, pjt_seq: int) -> int:
         IfOutbox.state.notin_(done))) or 0)
 
 
-def build_event_payload(s: Session, p: PjProject, state: str, state_seq: int, *, changed: dict | None = None) -> dict:
-    """IF-PMS-03 본문: 프로젝트번호, 차수, 상태(확정·완료·중단), 상태 변경 순번, 바뀐 항목(기간·납품예정일·PM·호기 추가)."""
+EVENT_ACTION = {"완료처리": "완료", "중단처리": "중단", "완료취소": "완료취소", "중단취소": "중단취소"}
+
+
+def build_event_payload(s: Session, p: PjProject, state: str, state_seq: int, *, changed: dict | None = None,
+                        action: str = "차수변경") -> dict:
+    """IF-PMS-03 본문: 프로젝트번호, 차수, 상태(확정·완료·중단), 상태 변경 순번, 바뀐 항목(기간·납품예정일·PM·호기 추가).
+
+    `action`은 받는 쪽이 같은 `state`(확정)인 건을 구별하는 동작 이름이다: 차수변경·완료·완료취소·중단·중단취소.
+    """
     body = {"pjt_no": p.pjt_no, "rev": p.rev, "state": {"code": code("7003", state, session=s), "name": state},
+            "action": action,
             "state_seq": state_seq, "rev_reason": p.rev_reason, "changed_items": sorted((changed or {}).keys()),
             "sec_grade": p.sec_grade, "data_origin": p.data_origin, "changed_at": clock.now().isoformat()}
     body.update(changed or {})
     return body
 
 
-def pms_event(s: Session, p: PjProject, state: str, state_seq: int, *, changed: dict | None = None) -> None:
-    payload = build_event_payload(s, p, state, state_seq, changed=changed)
+def pms_event(s: Session, p: PjProject, state: str, state_seq: int, *, changed: dict | None = None,
+              action: str = "차수변경") -> None:
+    payload = build_event_payload(s, p, state, state_seq, changed=changed, action=action)
     enqueue(PMS_EVENT, f"{p.pjt_no}:{p.rev}:{state_seq}", payload, src=("pj_project", p.pjt_seq), sec_grade=p.sec_grade, session=s)
 
 
@@ -713,9 +730,9 @@ def changed_between(s: Session, old: PjProject, new: PjProject, old_units: int, 
     return ch
 
 
-def pms_event_sync(s: Session, p: PjProject, state: str, state_seq: int) -> str | None:
+def pms_event_sync(s: Session, p: PjProject, state: str, state_seq: int, *, action: str = "완료") -> str | None:
     """IF-PMS-03을 바로 보내고 응답을 기다린다(완료처리). PMS가 거부하면 `PmsRejected`. 성공하면 PMS가 돌려준 경고 문구를 돌려준다."""
-    payload = build_event_payload(s, p, state, state_seq)
+    payload = build_event_payload(s, p, state, state_seq, action=action)
     key = f"{p.pjt_no}:{p.rev}:{state_seq}"
     c = cfg()
     acct = accounts.send_account_for(s, "PMS")

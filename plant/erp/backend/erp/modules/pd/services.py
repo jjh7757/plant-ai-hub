@@ -26,7 +26,7 @@ from plant_common.errors import Invalid, NotFound
 
 from .models import PdItemRouting, PdReqRow, PdRoutingType
 
-PENDING = ["create_prod_in"]
+PENDING: list[str] = []
 
 
 # ============================================================================ 품목별공정흐름유형 붙이기 (5.1.3절)
@@ -134,8 +134,13 @@ def create_prod_in(
     (`pd_work_result.lot_no`)을 등록하고, `record_ledger`로 원장 `생산입고`(원천 `PDIN`)를 쓴다. 프로젝트 행은 프로젝트·호기 축의
     프로젝트 재고로 들어가고 사내제작 품목이므로 금액 없는 수량 수불이다(평가대상은 품목에서 읽는다). 실적의 `in_qty`·`in_status`와
     작업지시의 완료 조건(7.8절)을 갱신한다.
+
+    본문은 `prodin_services.create`다(생산입고입력 화면의 저장과 같은 `add_row`를 쓴다). 실패하면 이 호출이 쓴 것은 savepoint로 되돌아간다.
     """
-    raise NotImplementedError("create_prod_in — 다음 단계에서 구현")
+    from . import prodin_services
+
+    return prodin_services.create(s, result_seq=result_seq, in_qty=in_qty, in_date=in_date, wh_seq=wh_seq, is_auto=is_auto,
+                                  final_insp_seq=final_insp_seq)
 
 
 # ============================================================================ 등록형 확장점이 쓰는 검사 (ERP 01 da.services에 등록, 6절 표)

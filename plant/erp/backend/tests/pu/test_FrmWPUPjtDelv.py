@@ -131,11 +131,58 @@ def test_insp_default_from_item_and_inspection_request(admin, env, db):  # 5.11 
             "PUDELV", delv_seq, 1, env["insp_it"], 50, code("6031", "수입검사"))
         assert req.cust_seq == env["c1"] and req.pjt_seq == env["pjt"] and req.unit_seq == env["u1"]
         assert s.scalars(select(PuInRow).where(PuInRow.delv_seq == delv_seq)).first() is None  # 검사 전이라 입고 없음
-    # 입고나 검사의뢰가 만들어진 행은 수정·삭제할 수 없다
+    # 검사의뢰가 만들어진 행은 수정할 수 없다(5.11 문구). 삭제는 아래 테스트처럼 의뢰를 취소하고 풀린다
     row.update(_state="U", delv_qty="40")
     up = admin.post(f"{P}/save", json={"head": open_doc(admin, delv_seq)["head"], "sheets": {"items": [row]}})
     assert up.status_code == 409 and "수입검사 의뢰" in up.json()["message"]
-    assert admin.post(f"{P}/delete", json={"key": {"delv_seq": delv_seq}}).status_code == 409
+
+
+def _start_insp(db, delv_seq, serl=1):
+    with ctx(), db() as s:
+        for q in s.scalars(select(QcInspReq).where(QcInspReq.src_kind == "PUDELV", QcInspReq.src_seq == delv_seq, QcInspReq.src_serl == serl)):
+            q.insp_qty = Decimal(1)
+
+
+def _reqs(db, delv_seq):
+    with ctx(), db() as s:
+        return list(s.scalars(select(QcInspReq.insp_req_seq).where(QcInspReq.src_kind == "PUDELV", QcInspReq.src_seq == delv_seq)))
+
+
+def test_delete_document_cancels_insp_request(admin, env, db):  # 5.11 삭제 + 04 6.5 검사의뢰 취소
+    r = save(admin, env, [delv_row(env, env["po_insp_it"], "50")])
+    delv_seq = r.json()["key"]["delv_seq"]
+    assert len(_reqs(db, delv_seq)) == 1
+    assert admin.post(f"{P}/delete", json={"key": {"delv_seq": delv_seq}}).status_code == 200
+    assert _reqs(db, delv_seq) == []
+    with ctx(), db() as s:
+        assert s.get(PuDelv, delv_seq) is None
+    assert po_row(db, env["po_insp_it"])["delv_qty"] == 0
+
+
+def test_delete_row_cancels_insp_request_and_clears_link(admin, env, db):  # 5.11 행 삭제 + 04 6.5
+    r = save(admin, env, [delv_row(env, env["po_insp_it"], "50"), delv_row(env, env["po_plain"], "10", insp_kind=code("6030", "미검사"))])
+    assert r.status_code == 200, r.text
+    delv_seq = r.json()["key"]["delv_seq"]
+    doc = open_doc(admin, delv_seq)
+    first = doc["sheets"]["items"]["rows"][0]
+    assert len(_reqs(db, delv_seq)) == 2
+    up = admin.post(f"{P}/save", json={"head": doc["head"], "sheets": {"items": [{**first, "_state": "D"}]}})
+    assert up.status_code == 200, up.text
+    assert len(_reqs(db, delv_seq)) == 1
+    rows = open_doc(admin, delv_seq)["sheets"]["items"]["rows"]
+    assert [x["serl"] for x in rows] == [2] and rows[0]["insp_req_seq"]
+
+
+def test_delete_blocked_when_insp_started(admin, env, db):  # 5.11 + 04 6.5 검사가 시작된 의뢰는 취소할 수 없다
+    r = save(admin, env, [delv_row(env, env["po_insp_it"], "50")])
+    delv_seq = r.json()["key"]["delv_seq"]
+    _start_insp(db, delv_seq)
+    d = admin.post(f"{P}/delete", json={"key": {"delv_seq": delv_seq}})
+    assert d.status_code == 409 and "검사가 시작된" in d.json()["message"]
+    doc = open_doc(admin, delv_seq)
+    up = admin.post(f"{P}/save", json={"head": doc["head"], "sheets": {"items": [{**doc["sheets"]["items"]["rows"][0], "_state": "D"}]}})
+    assert up.status_code == 409 and "검사가 시작된" in up.json()["message"]
+    assert len(_reqs(db, delv_seq)) == 1 and open_doc(admin, delv_seq)["sheets"]["items"]["rows"][0]["insp_req_seq"]
 
 
 def test_no_insp_item_can_be_forced_to_insp(admin, env, db):  # 5.11 검사구분은 행에서 바꿀 수 있다(품목 기본은 무검사)

@@ -119,6 +119,7 @@ class PuPrice(Base, CompanyMixin, BizUnitMixin, AuditMixin):
 
 class PuReq(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols):
     __tablename__ = "pu_req"
+    __change_log__ = True
     __table_args__ = (UniqueConstraint("company_seq", "req_no"),)
     req_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     req_no: Mapped[str] = mapped_column(Str(30))  # PUPOReq…
@@ -136,6 +137,7 @@ class PuReq(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols):
 
 class PuReqRow(Base, CompanyMixin, AuditMixin, _ProjectCols, _StopCols, _FromCols):
     __tablename__ = "pu_req_row"
+    __change_log__ = True
     __table_args__ = (Index("ix_pu_req_row_from", "from_kind", "from_seq", "from_serl"),)
     req_seq: Mapped[int] = mapped_column(Int, ForeignKey("pu_req.req_seq"), primary_key=True)
     serl: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=False)
@@ -158,6 +160,7 @@ class PuReqRow(Base, CompanyMixin, AuditMixin, _ProjectCols, _StopCols, _FromCol
 
 class PuAppro(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols, _HeadAmounts):
     __tablename__ = "pu_appro"
+    __change_log__ = True
     __table_args__ = (UniqueConstraint("company_seq", "appro_no"),)
     appro_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     appro_no: Mapped[str] = mapped_column(Str(30))  # PUApproReq…
@@ -174,6 +177,7 @@ class PuAppro(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols, _HeadAmou
 
 class PuApproRow(Base, CompanyMixin, AuditMixin, _ProjectCols, _RowAmounts, _StopCols, _FromCols):
     __tablename__ = "pu_appro_row"
+    __change_log__ = True
     __table_args__ = (Index("ix_pu_appro_row_from", "from_kind", "from_seq", "from_serl"),)
     appro_seq: Mapped[int] = mapped_column(Int, ForeignKey("pu_appro.appro_seq"), primary_key=True)
     serl: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=False)
@@ -197,6 +201,7 @@ class PuApproRow(Base, CompanyMixin, AuditMixin, _ProjectCols, _RowAmounts, _Sto
 
 class PuPo(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols, _HeadAmounts):
     __tablename__ = "pu_po"
+    __change_log__ = True
     __table_args__ = (UniqueConstraint("company_seq", "po_no"),)
     po_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     po_no: Mapped[str] = mapped_column(Str(30))  # PUPO…
@@ -216,6 +221,7 @@ class PuPo(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols, _HeadAmounts
 
 class PuPoRow(Base, CompanyMixin, AuditMixin, _ProjectCols, _RowAmounts, _StopCols, _FromCols):
     __tablename__ = "pu_po_row"
+    __change_log__ = True
     __table_args__ = (Index("ix_pu_po_row_from", "from_kind", "from_seq", "from_serl"),)
     po_seq: Mapped[int] = mapped_column(Int, ForeignKey("pu_po.po_seq"), primary_key=True)
     serl: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=False)

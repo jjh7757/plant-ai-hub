@@ -369,3 +369,45 @@ def set_site(db, item_seq: int, **kw) -> None:
         for site in s.scalars(select(PdSiteItem).where(PdSiteItem.item_seq == item_seq)):
             for k, v in kw.items():
                 setattr(site, k, v)
+
+
+# ---------------------------------------------------------------- 생산입고·재작업지시 (5.4.8~5.4.10절 묶음이 만들고 뒤 묶음이 같이 쓴다)
+#
+# ```python
+# from .plankit import PROD_IN, PROD_IN_WAIT, REWORK, default_wh, recv_result, prod_in_docs
+# set_site(db, item, in_wh_seq=default_wh(db))            # 생산입고기본창고
+# recv_result(mes_in, wo, "WR202701050001", good="10")    # 최종 공정 실적(IF-MES-03)을 받는다 → 입고대기
+# ```
+
+PROD_IN = "/api/v1/pd/FrmWPDProdIn"
+PROD_IN_WAIT = "/api/v1/pd/FrmWPDProdInWait"
+REWORK = "/api/v1/pd/FrmWPDRework"
+
+
+def default_wh(db) -> int:
+    """사업단위 P1의 창고 하나(생산입고기본창고·입고 창고로 쓴다)."""
+    from erp.modules.da.models import DaWh
+
+    with db() as s:
+        return s.scalars(select(DaWh).where(DaWh.biz_unit_seq == biz_unit(s).biz_unit_seq, DaWh.use_yn == True)  # noqa: E712
+                         .order_by(DaWh.wh_cd)).first().wh_seq
+
+
+def recv_result(mes_in, wo: dict, no: str = "WR202701050001", seq: int = 1, *, good: str = "10", **kw) -> dict:
+    """IF-MES-03으로 실적 한 건을 받는다(응답 본문). 최종 공정 작업지시의 실적이면 입고대기가 된다."""
+    r = mes_in(RESULT_PATH, result_body(wo["wo_no"], no, seq, good=good, **kw))
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def prod_in_docs(db, result_seq: int) -> list[dict]:
+    """그 실적의 생산입고 명세(머리 값 포함), 줄 순서대로."""
+    from erp.modules.pd.models import PdProdIn, PdProdInRow
+
+    with db() as s:
+        out = []
+        for r in s.scalars(select(PdProdInRow).where(PdProdInRow.result_seq == result_seq).order_by(PdProdInRow.prod_in_seq, PdProdInRow.serl)):
+            h = s.get(PdProdIn, r.prod_in_seq)
+            out.append({**{c.name: getattr(r, c.name) for c in PdProdInRow.__table__.columns},
+                        "head": {c.name: getattr(h, c.name) for c in PdProdIn.__table__.columns}})
+        return out

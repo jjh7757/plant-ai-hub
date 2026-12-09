@@ -264,7 +264,7 @@ def test_rev_register_on_confirmed_project(admin, db):
         assert [(r.rev, r.is_current, r.rev_reason) for r in revs] == [("00", False, None), ("01", True, "납기 연장")]
     dispatch_due()
     ev = [b for p, b in calls if p.endswith("/events")]
-    assert len(ev) == 1 and ev[0]["rev"] == "01" and ev[0]["state"]["name"] == "확정"
+    assert len(ev) == 1 and ev[0]["rev"] == "01" and ev[0]["state"]["name"] == "확정" and ev[0]["action"] == "차수변경"
     assert set(ev[0]["changed_items"]) == {"plan_from", "plan_to", "contract_from", "contract_to", "deliv_items"}
     assert ev[0]["plan_to"] == new_end and ev[0]["deliv_items"][0]["deliv_plan_date"] == "2027-09-30"
 

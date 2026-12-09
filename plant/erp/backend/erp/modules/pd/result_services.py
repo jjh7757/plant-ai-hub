@@ -6,7 +6,7 @@ MES 수신(`interfaces/mes_*.py`)과 작업실적입력 화면(`screens/FrmWPDWo
 |---|---|
 | `refresh_workorder(s, wo)` | 양품 누계(`good_qty_sum`)·공정 완료 표시(`is_proc_done`) 다시 세기 → `plan_services.refresh_completion`(7.8절) → IF-PMS-06(7.12절). **다음 묶음(생산입고)도 입고를 저장·삭제한 뒤 이것을 부른다** |
 | `apply_result_effects(s, res, wo, warnings)` | 실적 하나를 저장·수신한 뒤: 공수 합 → 입고상태 → 최종검사 의뢰(6.5절) → 자동입고(7.5절) → `refresh_workorder` |
-| `revert_result(s, res, warnings)` | 실적 취소·삭제: 공수·투입(수불 포함)·자동입고를 되돌린다(7.5절 "수신 키") |
+| `revert_result(s, res, warnings, strict_insp=)` | 실적 취소·삭제: 최종검사 의뢰(04 `cancel_insp_req`)·공수·투입(수불 포함)·자동입고를 되돌린다(7.5절 "수신 키"). 검사가 시작된 의뢰는 `strict_insp`면 Conflict, 아니면 경고 |
 | `standard_requirements`·`post_input`·`cancel_input` | 표준품 작업지시의 소요자재조회·투입처리(원장 `생산투입`, 원천 `PDMAT`)·투입취소(4.2절, 6.6절) |
 | `out_rows_for_workorder`·`find_out_row` | 프로젝트 작업지시의 출고자재가져오기, IF-MES-06 수신 때 출고 행 잇기(7.5절) |
 | `fill_result_rows`·`fill_mat_rows`·`fill_labor_rows` | 화면 표시 칸(코드도움 코드·이름, 제품·공정·프로젝트 칸) |
@@ -224,17 +224,33 @@ def revert_prod_in(s: Session, res: PdWorkResult) -> int:
     return n
 
 
-def revert_result(s: Session, res: PdWorkResult, warnings: list[str] | None = None) -> None:
-    """공수·투입(원장 포함)·생산입고를 되돌린다. 검사의뢰는 되돌리지 않는다(`qc`에 취소 처리가 없다): 만든 의뢰가 있으면 경고만 남긴다."""
+def cancel_final_insp(s: Session, res: PdWorkResult) -> bool:
+    """실적의 최종검사 의뢰를 04의 취소 처리로 지우고 `final_insp_yn`을 끈다(6.5절). 의뢰가 없으면 `False`.
+    검사가 시작된 의뢰면 `Conflict`(사유는 04가 돌려준다)."""
+    from ..qc.services import cancel_insp_req
+
+    done = cancel_insp_req(s, src_kind=SRC_RESULT, src_seq=res.result_seq)
+    if done or res.final_insp_yn:
+        res.final_insp_yn = False
+    return done
+
+
+def revert_result(s: Session, res: PdWorkResult, warnings: list[str] | None = None, *, strict_insp: bool = True) -> None:
+    """공수·투입(원장 포함)·생산입고·최종검사 의뢰를 되돌린다(5.4.1절·7.5절·6.5절).
+    검사가 시작된 의뢰가 있으면 `strict_insp`일 때(화면의 삭제) `Conflict`로 막고, 아니면(MES가 보낸 취소) 그대로 반영하고 경고만 남긴다."""
     warnings = warnings if warnings is not None else []
+    try:
+        cancel_final_insp(s, res)
+    except Conflict as e:
+        if strict_insp:
+            raise Conflict(f"실적 {res.result_no}: {e}") from e
+        warnings.append(f"실적 {res.result_no}: 검사가 시작된 검사의뢰가 남아 있습니다. 검사 쪽에서 정리하십시오. ({e})")
     revert_prod_in(s, res)
     for m in list(s.scalars(select(PdMatInput).where(PdMatInput.result_seq == res.result_seq))):
         delete_input(s, res, m)
     for lb in list(s.scalars(select(PdWorkLabor).where(PdWorkLabor.result_seq == res.result_seq))):
         s.delete(lb)
     s.flush()
-    if res.final_insp_yn:
-        warnings.append(f"실적 {res.result_no}에 만든 최종검사 의뢰는 그대로 남아 있습니다. 검사 쪽에서 정리하십시오.")
 
 
 # ---------------------------------------------------------------- 자재투입 (4.2절, 6.6절, 7.5절 "투입 수신")

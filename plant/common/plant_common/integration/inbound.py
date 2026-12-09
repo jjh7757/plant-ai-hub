@@ -234,8 +234,12 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
                 held_reason = out.reason
                 from .outbox import enqueue
 
-                enqueue(if_no, key or request_id, payload, session=s, direction="받음", state="보류",
-                        hold_reason=out.reason[:200])
+                held_row = enqueue(if_no, key or request_id, payload, session=s, direction="받음", state="보류",
+                                   hold_reason=out.reason[:200])
+                ob = c.b("outbox")
+                if ob.has("hold_route"):  # 다시 처리할 때 받았던 주소로 돌려보내려고 적어 둔다
+                    ob.set(held_row, "hold_route", json.dumps(
+                        {"m": ep.method, "p": ep.path, "pp": dict(request.path_params)}, ensure_ascii=False))
                 result = InboundResult(held=1, if_key=key)
             elif isinstance(out, Response):
                 response = out
@@ -257,7 +261,8 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
         http_status = e.status
         erp_result, erp_detail = "실패", e.message
         response = JSONResponse(status_code=e.status, content={"result": "error", **e.body(), "processed": 0,
-                                                              "skipped": 0, "held": 0, "errors": [e.message],
+                                                              "skipped": 0, "held": 0,
+                                                              "errors": list(e.details) if e.details else [e.message],
                                                               "warnings": []})
     except Exception as e:  # 받는 처리의 버그: 500으로 답하면 상대가 재시도한다
         http_status = 500
@@ -281,6 +286,15 @@ def process_held(s: Session, row: Any) -> str:
     b = cfg().b("outbox")
     if_no = b.get(row, "if_no")
     ep = BY_IF.get(if_no)
+    path_params: dict[str, str] = {}
+    if b.has("hold_route") and b.get(row, "hold_route"):
+        try:
+            route = json.loads(b.get(row, "hold_route"))
+            found = ENDPOINTS.get((route["m"], route["p"]))
+        except (ValueError, KeyError, TypeError):
+            found = None
+        if found is not None:
+            ep, path_params = found, {k: str(v) for k, v in (route.get("pp") or {}).items()}
     payload = json.loads(b.get(row, "payload") or "null")
     if ep is None:
         b.set(row, "state", state_code("실패"))
@@ -289,7 +303,8 @@ def process_held(s: Session, row: Any) -> str:
     started = clock.now_ms()
     try:
         with s.begin_nested(), bind_session(s), ctxmod.use(actor_kind="system", actor_label="보류 재처리"):
-            out = ep.fn(InboundRequest(session=s, if_no=if_no, account_id="(재처리)", request_id="", payload=payload))
+            out = ep.fn(InboundRequest(session=s, if_no=if_no, account_id="(재처리)", request_id="", payload=payload,
+                                 path_params=path_params))
             if isinstance(out, HoldInbound):
                 raise out
     except HoldInbound as h:

@@ -250,6 +250,59 @@ def test_final_inspection_request_created(admin, db, env, mes_in):  # 7.5 최종
         assert s.scalars(select(QcInspReq).where(QcInspReq.src_seq == r["result_seq"])).one().req_qty == Decimal(9)
 
 
+def insp_reqs(db, result_seq):
+    with db() as s:
+        return [q.insp_req_seq for q in s.scalars(select(QcInspReq).where(QcInspReq.src_kind == "PDRES", QcInspReq.src_seq == result_seq))]
+
+
+def start_insp(db, result_seq):
+    with sys_ctx(), db() as s:
+        for q in s.scalars(select(QcInspReq).where(QcInspReq.src_kind == "PDRES", QcInspReq.src_seq == result_seq)):
+            q.insp_qty = Decimal(1)
+
+
+def test_manual_delete_cancels_final_insp_request(admin, db, env):  # 6.5 검사의뢰 취소, 5.4.1 삭제
+    set_site(db, env["item"], is_final_insp=True)
+    save(admin, db, [new_row(env["w2"], "10")])
+    row = query(admin, db)["sheets"]["sheet1"]["rows"][0]
+    assert result_of(db, row["result_no"])["final_insp_yn"] is True and len(insp_reqs(db, row["result_seq"])) == 1
+    r = save(admin, db, [{**row, "_state": "D"}])
+    assert insp_reqs(db, row["result_seq"]) == [] and result_of(db, row["result_no"]) is None
+    assert "남아 있습니다" not in r.json()["message"]
+
+
+def test_manual_delete_blocked_when_final_insp_started(admin, db, env):  # 6.5 검사가 시작된 의뢰는 취소할 수 없다
+    set_site(db, env["item"], is_final_insp=True)
+    save(admin, db, [new_row(env["w2"], "10")])
+    row = query(admin, db)["sheets"]["sheet1"]["rows"][0]
+    start_insp(db, row["result_seq"])
+    r = save(admin, db, [{**row, "_state": "D"}], status=409)
+    assert "검사가 시작된" in r.json()["message"]
+    assert len(insp_reqs(db, row["result_seq"])) == 1 and result_of(db, row["result_no"]) is not None
+
+
+def test_mes_cancel_cancels_final_insp_request(admin, db, env, mes_in):  # 6.5·7.5 수신 키(취소): 검사 전 의뢰는 지운다
+    set_site(db, env["item"], is_final_insp=True)
+    recv(mes_in, env["w2"], "WR202701050031", 1, good="10")
+    res = result_of(db, "WR202701050031")
+    assert res["final_insp_yn"] is True and len(insp_reqs(db, res["result_seq"])) == 1
+    body = recv(mes_in, env["w2"], "WR202701050031", 2, good="10", is_canceled=True)
+    assert body["processed"] == 1 and not body["warnings"]
+    r = result_of(db, "WR202701050031")
+    assert r["is_canceled"] is True and r["final_insp_yn"] is False and insp_reqs(db, r["result_seq"]) == []
+
+
+def test_mes_cancel_with_started_insp_applies_and_warns(admin, db, env, mes_in):  # 6.5·7.5: 검사가 시작된 의뢰는 남기고 경고
+    set_site(db, env["item"], is_final_insp=True)
+    recv(mes_in, env["w2"], "WR202701050032", 1, good="10")
+    res = result_of(db, "WR202701050032")
+    start_insp(db, res["result_seq"])
+    body = recv(mes_in, env["w2"], "WR202701050032", 2, good="10", is_canceled=True)
+    assert body["processed"] == 1 and any("검사가 시작된 검사의뢰가 남아 있습니다" in w for w in body["warnings"])
+    r = result_of(db, "WR202701050032")
+    assert r["is_canceled"] is True and r["final_insp_yn"] is True and len(insp_reqs(db, r["result_seq"])) == 1
+
+
 @pytest.fixture()
 def auto_in(monkeypatch):
     calls = []

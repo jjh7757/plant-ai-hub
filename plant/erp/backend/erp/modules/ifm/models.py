@@ -54,6 +54,8 @@ class IfOutbox(Base, CompanyMixin):
     sec_grade: Mapped[int | None] = mapped_column(Int)
     state: Mapped[str] = mapped_column(Code)  # 1010
     hold_reason: Mapped[str | None] = mapped_column(NStr(200))
+    # 받은 건을 보류할 때 받았던 주소(JSON `{"m","p","pp"}`). 다시 처리할 때 같은 처리로 돌려보낸다.
+    hold_route: Mapped[str | None] = mapped_column(NStr(400))
     try_count: Mapped[int] = mapped_column(SmallInt, default=0)
     next_try_at: Mapped[datetime | None] = mapped_column(DT)
     last_try_at: Mapped[datetime | None] = mapped_column(DT)

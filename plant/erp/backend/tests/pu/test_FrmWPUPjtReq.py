@@ -359,3 +359,19 @@ def test_init_from_bom_is_the_receiving_side_of_02_jump(admin, db, env):  # 5.3 
     r = save(admin, env, rows)
     assert r.status_code == 200, r.text
     assert bom_progress(db, env) == (Decimal(100), "완료")
+
+
+def _hist(c, key_val):
+    return c.get("/api/v1/sy/change-log", params={"program_id": "FrmWPUPjtReq", "table": "pu_req,pu_req_row", "key": str(key_val)}).json()["rows"]
+
+
+def test_change_log_records_save_update_delete(admin, db, env):  # 5.3 변경내역 버튼(7.8): 요청 머리·명세의 저장·수정·삭제가 남는다
+    key = save(admin, env, [bom_row(env, "40", unit_seq=env["u1"], wh_seq=env["wh"])]).json()["key"]
+    h = _hist(admin, key["req_seq"])
+    assert {(r["table"], r["action"]) for r in h} >= {("pu_req", "추가"), ("pu_req_row", "추가")}
+    q = query(admin, key)
+    row = {**q["sheets"]["items"]["rows"][0], "_state": "U", "req_qty": "60"}
+    assert save(admin, env, [row], h={**q["head"], "_state": "U"}).status_code == 200
+    assert any(r["table"] == "pu_req_row" and r["action"] == "수정" and r["field"] == "req_qty" and r["changed_by"] for r in _hist(admin, key["req_seq"]))
+    assert admin.post(f"{P}/delete", json={"key": key}).status_code == 200
+    assert any(r["table"] == "pu_req" and r["action"] == "삭제" for r in _hist(admin, key["req_seq"]))

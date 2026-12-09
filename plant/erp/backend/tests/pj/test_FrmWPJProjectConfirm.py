@@ -67,6 +67,7 @@ def test_confirm_sets_state_grants_auth_and_queues_if_pms_02(admin, db):
     assert body["resp_emp_no"] and body["pm_emp_no"] and body["cust"]["cust_cd"]
     assert len(body["units"]) == 2 and body["units"][0]["unit_no"] == f"{info.pjt_no}-01"
     assert [d["serl"] for d in body["deliv_items"]] == info.deliv_serls and body["deliv_items"][0]["unit_no"] == f"{info.pjt_no}-01"
+    assert body["biz_unit_cd"]  # PMS 요청: 사업단위 코드
     assert "price" not in body["deliv_items"][0] and "amt" not in body["deliv_items"][0] and "pjt_amt" not in body
     dispatch_due()
     (path, sent), = [(p_, b) for p_, b in calls if p_.endswith("/projects")]
@@ -254,3 +255,21 @@ def test_reconfirm_after_unconfirm_requeues_if_pms_02(admin, db):  # 확정취�
     confirm(admin, info.pjt_seq)
     states = [s for s, *_ in _outbox(db, "IF-PMS-02", info.pjt_seq)]
     assert states == ["취소", "대기"]
+
+
+def test_create_payload_deliv_kind_and_qty_unit_only_when_present(admin, db):  # PMS 요청: deliv_kind_name·qty_unit 추가
+    from erp.modules.da.models import DaUnit
+
+    info = make_confirmed_project(admin, db, units=1)
+    with db() as s:
+        p = s.scalars(select(PjProject).where(PjProject.pjt_seq == info.pjt_seq, PjProject.is_current == True)).one()  # noqa: E712
+        rows = s.scalars(select(PjDelivItem).where(PjDelivItem.pjt_seq == info.pjt_seq, PjDelivItem.rev == p.rev)).all()
+        for d in rows:
+            d.deliv_kind_cd, d.qty_unit_seq = None, None
+        s.flush()
+        assert all("deliv_kind_name" not in d and "qty_unit" not in d for d in ps.build_create_payload(s, p)["deliv_items"])
+        u = s.scalars(select(DaUnit)).first()
+        rows[0].deliv_kind_cd, rows[0].qty_unit_seq = code("7005", "예정일"), u.unit_seq
+        s.flush()
+        got = [d for d in ps.build_create_payload(s, p)["deliv_items"] if d["serl"] == rows[0].serl][0]
+        assert got["deliv_kind_name"] == "예정일" and got["qty_unit"] == u.unit_name

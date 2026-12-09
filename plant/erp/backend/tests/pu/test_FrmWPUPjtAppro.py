@@ -619,3 +619,19 @@ def test_query_without_key(admin, env):
     key = save(admin, env, init_rows(admin, env, "10")).json()["key"]
     assert admin.post(f"{P}/query", json={"cond": {}}).json()["head"]["appro_seq"] == key["appro_seq"]
     assert admin.post(f"{P}/query", json={"cond": {"appro_seq": 99999999}}).json()["head"] is None
+
+
+def _hist(c, key_val):
+    return c.get("/api/v1/sy/change-log", params={"program_id": "FrmWPUPjtAppro", "table": "pu_appro,pu_appro_row", "key": str(key_val)}).json()["rows"]
+
+
+def test_change_log_records_save_update_delete(admin, db, env):  # 5.5 변경내역 버튼(7.8): 품의 머리·명세의 저장·수정·삭제가 남는다
+    key = save(admin, env, init_rows(admin, env, "60")).json()["key"]
+    h = _hist(admin, key["appro_seq"])
+    assert {(r["table"], r["action"]) for r in h} >= {("pu_appro", "추가"), ("pu_appro_row", "추가")}
+    q = query(admin, key)
+    row = {**q["sheets"]["items"]["rows"][0], "_state": "U", "appro_qty": "50"}
+    assert save(admin, env, [row], h={**q["head"], "_state": "U"}).status_code == 200
+    assert any(r["table"] == "pu_appro_row" and r["action"] == "수정" and r["field"] == "appro_qty" and r["changed_by"] for r in _hist(admin, key["appro_seq"]))
+    assert admin.post(f"{P}/delete", json={"key": key}).status_code == 200
+    assert any(r["table"] == "pu_appro" and r["action"] == "삭제" for r in _hist(admin, key["appro_seq"]))

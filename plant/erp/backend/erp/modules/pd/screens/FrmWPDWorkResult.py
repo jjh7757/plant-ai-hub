@@ -286,8 +286,7 @@ class WorkResultScreen(Screen):
             else:
                 if Decimal(str(res.in_qty or 0)) > 0 or rs.prod_in_rows_of(s, res.result_seq):
                     raise Conflict(f"생산입고가 있는 실적은 지울 수 없습니다({res.result_no}). 생산입고를 먼저 지우십시오.")
-                if res.final_insp_yn:
-                    raise Conflict(f"최종검사 의뢰가 있는 실적은 지울 수 없습니다({res.result_no}).")
+                # 최종검사 의뢰는 04 취소 처리로 지운다. 검사가 시작된 의뢰면 Conflict로 삭제가 막힌다(6.5절)
                 rs.revert_result(s, res, warnings)
                 s.delete(res)
                 s.flush()

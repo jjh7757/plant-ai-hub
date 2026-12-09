@@ -123,3 +123,37 @@
 4. **수신 보류 사유**: 마감월은 `생산실적마감 YYYYMM`(05 업무마감이 `release_hold`), 실적보다 먼저 온 공수·투입·입고대상은 `실적 없음 {실적번호}`(IF-MES-03 처리가 `release_hold`로 푼다).
 5. **자재투입 수불**: 표준품(프로젝트 없음) 작업지시의 [투입처리]만 `lg.record_ledger(PDMAT, 생산투입)`을 부른다(6.6절 6020007). 프로젝트 작업지시의 투입은 02 출고 때 이미 수불해 기록만 한다(4.2절).
 6. **작업지시번호 코드도움** `pd_wo`(`pd/codehelps/work.py`): 작업실적입력이 쓴다. 작업지시조회 [작업실적] Jump의 `init` 시트 행에 `wo_cd`와 제품·공정 표시 칸이 더해졌다.
+
+## 6. 재작업지시·생산입고대기조회·생산입고입력 묶음(2026-12-09)에서 정한 것
+
+1. **`create_prod_in` 본문**은 `pd/prodin_services.py`다(`services.create_prod_in`이 부른다, `PENDING`은 비었다). 생산입고입력 화면의 저장도 같은 `add_row`·`update_row`·`remove_row`를 쓴다.
+   단계: 실적·작업지시 읽기 → (savepoint) 05 `생산실적마감` 검사 → 머리 `pd_prod_in`(채번 `PD_PROD_IN`, 입고부서 = 실적부서) → 검사(`check_row`: 입고 대상 실적 = 최종 공정·재작업 아님·양품 있음,
+   프로젝트 `validate_project_ref`·프로젝트마감, **7.7절 `qc.services.open_ncr_blockers`(프로젝트 작업지시만 부른다)**, 검사구분 `무검사`/`미검사`/`합격`, 입고수량 한도) → 명세 `pd_prod_in_row`(창고 = 인자, 없으면 생산입고기본창고) →
+   Lot 등록 `lg.register_lot`(Lot 관리 품목만, 원천 `PDIN`, LotNo = 실적 LotNo, 없으면 `작업지시번호-01`) → 원장 `record_ledger`(`생산입고`, 프로젝트·호기 축, 단가 없음) →
+   `recount`: 실적 `in_qty`(명세 합)·`in_status`(`sync_in_status`)와 `refresh_workorder`(7.8절 완료·IF-PMS-06). 실패하면 savepoint로 이 호출의 쓰기를 되돌리고 예외를 올린다(`try_auto_in`의 입고대기 경고 길).
+2. **입고 한도의 검사품 정의**: 생산사업장별생산품목의 최종검사여부가 켜진 품목은 그 실적의 `qc_final_insp.pass_qty` 합(`result_seq`가 같거나 검사의뢰 원천 `PDRES`로 이어진 줄)이 한도다. 합격수량이 없으면 `미검사`라 입고하지 못한다
+   (Conflict). 최종검사 쪽이 `create_prod_in(…, final_insp_seq=)`를 부르려면 그 검사 줄을 먼저 flush해 둔다.
+3. **재작업지시가 받는 `init.head`** 두 모양. ① 작업실적불량수량조회: `{orig_wo_seq, orig_wo_no, src_result_seq, item_seq, pjt_seq, unit_seq, wbs_key, bad_qty, rest_qty}`. ② 부적합조회(`qc/screens/FrmWQCNcrList.py`가 이미 이 모양으로 건다):
+   `{orig_wo_seq, orig_wo_no, ncr_seq, ncr_no, item_seq, pjt_seq, unit_seq, wbs_key, proc_seq, disp_kind, ncr_qty, target_desc}`. 서버는 `orig_wo_seq`·`ncr_seq`·`src_result_seq` 셋만 믿고 나머지는 DB에서 다시 읽어 검사한다(`rework_services.check_origin`).
+4. **IF-MES-08**: `interfaces/rework.py` `enqueue_rework`. 본문 = IF-MES-02 키 전부(`build_payload`) + `orig_wo_no` + `ncr_no`(불량 실적에서 만든 것은 `null`), `work_kind`는 `재작업` 코드값, `status` `작성`, `step_no`는 재작업 화면의 순서.
+   `pd_workorder.mes_notice_seq`를 같은 열로 올린다. 재작업 작업지시의 뒤 변경은 `enqueue_workorder`(IF-MES-02)다.
+5. **재작업 지시수량 상한**: 불량 실적에서 열면 행마다 잔량 이하. 부적합에서 열면 상한 없음(설계서가 정하지 않았다). 불량수량조회의 재작업지시수량 계산은 `(원작업지시, 계획, 작업지시일)`별 최대 지시수량 합이라 **같은 날 같은 원작업지시에 재작업지시를 두 번** 만들면
+   (예: 잔량 4를 2씩 두 번) 한 번의 재작업으로 보아 잔량이 줄지 않는다. 한 번에 만들거나 날짜를 달리해야 한다(불량수량조회의 식을 바꿀 일이면 그쪽 몫).
+6. 재작업 작업지시의 `is_last_proc`는 끈다(생산입고 대상 아님). 부적합에서 만들면 `qc_ncr.rework_wo_seq`("ERP가 채움")를 첫 작업지시로 적고, 이미 있으면 다시 열지 못한다.
+7. `pd_workorder`에 비고 칸이 없어(설계서 6.3절) 재작업지시 시트의 비고는 변경내역(`log_change`, 작업종류 `재작업지시`)에만 남긴다.
+8. 코드도움 `pd_result_in`(생산입고 대상 실적, `codehelps/prodin.py`)은 생산입고입력의 실적번호가 쓴다. 02 출고대상조회는 `pd_prod_in_row`의 `pjt_seq`·`unit_seq`·`item_seq`·`wh_seq`·`lot_seq`·`in_qty`·`biz_unit_seq`와 머리의
+   `in_date`·`in_emp_seq`·`in_dept_seq`를 읽는데 모두 채워진다(자동입고의 `in_emp_seq`는 비어 있다).
+
+## 6. 품질(qc) 검사·부적합 묶음에서 정한 것과 바라는 것 (2026-12-09)
+
+1. **`qc.services.cancel_insp_req(s, *, src_kind, src_seq, src_serl=None) -> bool`가 생겼다.** 검사가 시작되지 않은 의뢰만 지우고 참, 의뢰가 없으면 거짓, 시작됐으면 `Conflict`. 04 실적 삭제·취소(`result_services.revert_result`·화면의 삭제 막기)와 03 납품 행 삭제가 부르는 자리는 아직 안 이었다(실적은 `src_kind="PDRES"`, 납품은 `"PUDELV"` + `src_serl`). 지운 뒤 `pd_work_result.final_insp_yn`·`pu_delv_row.insp_req_seq`를 비우는 것은 부르는 쪽 몫.
+2. **`qc.services.proc_insp_final_judge`·`open_ncr_blockers`가 구현됐다**(서명 그대로). `ProdInBlockers.proc_judges`는 공정검사여부가 켜진 공정만 담는다. 부적합은 작업지시가 그 계획의 것이거나 발견 검사번호가 그 계획의 검사인 것을 센다. 표준품(프로젝트 없음)은 `blocked=False`.
+3. **최종검사 합격의 자동입고**: `qc` 최종검사관리가 합격수량이 있고 `PD_AUTO_IN`·생산품목 자동입고여부·사내생산 워크센터이면 `pd.services.create_prod_in(result_seq=, in_qty=합격수량, in_date=검사일, is_auto=True, final_insp_seq=insp_seq)`를 부른다(`Conflict`·`Invalid`는 입고대기 경고). 이 처리는 아직 `NotImplementedError`다. 구현하면 반환 `(prod_in_seq, serl)`을 `qc_final_insp`에 남긴다.
+4. **재작업지시 `init.head`**(부적합조회 Jump): `{orig_wo_seq, orig_wo_no, ncr_seq, ncr_no, item_seq, pjt_seq, unit_seq, wbs_key, proc_seq, disp_kind(이름), ncr_qty, target_desc}`, 시트는 비어 있다. 재작업지시 저장이 `qc_ncr.rework_wo_seq`를 채우고 작업지시 `ncr_seq`를 잇는 일은 `pd` 몫.
+5. **폐기 기타출고 `init`**: 5절 2번 모양 그대로 + 머리 `etc_kind_nm`·`io_date`·`biz_unit_cd/nm`·`use_dept_cd/nm`, 행 `item_no/nm`·`lot_no`·`ncr_no`.
+
+## 7. 검사의뢰 취소 잇기 (2026-12-09)
+
+`qc.services.cancel_insp_req`를 `pd/result_services.py`의 `revert_result`에 이었다(`cancel_final_insp`). 실적을 지우거나 MES 취소가 오면 최종검사 의뢰(`PDRES`)를 지우고 `pd_work_result.final_insp_yn`을 끈다(이 실적에는 `insp_req_seq` 칸이 없다).
+- 화면의 삭제: 검사가 시작된 의뢰면 `Conflict`(04의 사유)로 막는다. 이전의 "최종검사 의뢰가 있는 ERP 실적은 삭제를 막는다"는 없어졌다.
+- MES 취소(IF-MES-03): 검사가 시작된 의뢰가 있어도 취소는 반영하고(`final_insp_yn`·의뢰는 그대로) 수신 경고 "검사가 시작된 검사의뢰가 남아 있습니다"를 돌려준다.

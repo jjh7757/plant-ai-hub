@@ -80,7 +80,7 @@ def handle(s, payload):
     now = clock.now().replace(microsecond=0)
     warnings: list[str] = []
     if canceled:
-        rs.revert_result(s, res, warnings)
+        rs.revert_result(s, res, warnings, strict_insp=False)  # 검사가 시작된 의뢰는 남기고 경고(6.5절)
         res.is_canceled, res.mes_seq_no, res.mes_recv_at = True, seq_no, now
         res.in_status = None
         rs.refresh_workorder(s, wo)

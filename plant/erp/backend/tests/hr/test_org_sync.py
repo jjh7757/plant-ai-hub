@@ -201,3 +201,39 @@ def test_employee_before_joining_is_not_sent(db):
         assert org_sync.push_emp(s, e) == 0
     assert seq_of_dept(db, "D630")
     _ = datetime
+
+
+def test_mes_customer_is_queued_before_external_employee_row(db):
+    """받는 쪽은 거래처가 먼저 있어야 사원의 소속업체를 채운다(9.4절)."""
+    with db() as s:
+        e = s.get(HrEmp, seq_of_emp(db, "X250031"))
+        assert org_sync.push_emp(s, e, targets=(org_sync.MES,)) == 2
+    rows = outbox_rows(db, "IF-MES-01")
+    keys = [o["key"] for o in rows]
+    assert keys == ["customers:" + rows[0]["key"].split(":", 1)[1], "employees:X250031"]
+    assert rows[0]["seq"] < rows[1]["seq"]
+
+
+def test_gw_daily_heartbeat_when_nothing_changed(admin, db):
+    """바뀐 것이 없는 날도 빈 묶음 한 건을 보낸다(그룹웨어의 '조직 미수신' 경고 방지). 건수에는 세지 않는다."""
+    now = clock.now()
+    with clock.freeze(now + timedelta(minutes=5)):
+        run_task_now("IF-GW-01.DAILY")  # 처음에는 모두
+    before = max(o["seq"] for o in outbox_rows(db, "IF-GW-01"))
+    with clock.freeze(now + timedelta(minutes=15)):
+        run = run_task_now("IF-GW-01.DAILY")  # 바뀐 것 없음
+    with db() as s:
+        assert s.get(SyJobRun, run).processed_count == 0
+    new = [o for o in outbox_rows(db, "IF-GW-01") if o["seq"] > before]
+    assert len(new) == 1
+    assert new[0]["key"] == f"heartbeat:{(now + timedelta(minutes=15)):%Y%m%d}"
+    assert new[0]["payload"] == {"bundle": "biz-units", "batch_kind": "매일", "rows": []}
+    # 바뀐 것이 있는 날은 하트비트를 따로 쌓지 않는다
+    with clock.freeze(now + timedelta(minutes=20)):
+        d = next(x for x in admin.post("/api/v1/sy/FrmWSYDept/query", json={"cond": {"include_ended": True}}).json()["sheets"]["dept"]["rows"]
+                 if x["dept_cd"] == "D630")
+        assert admin.post("/api/v1/sy/FrmWSYDept/save", json={"head": None, "sheets": {"dept": [{**d, "_state": "U", "dept_name": "용접2팀"}]}}).status_code == 200
+    mid = max(o["seq"] for o in outbox_rows(db, "IF-GW-01"))
+    with clock.freeze(now + timedelta(minutes=25)):
+        run_task_now("IF-GW-01.DAILY")
+    assert [o["key"] for o in outbox_rows(db, "IF-GW-01") if o["seq"] > mid] == ["depts:D630"]

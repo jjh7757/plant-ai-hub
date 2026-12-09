@@ -288,7 +288,16 @@ def test_pd_extension_points_block_when_used(db, wh_checks):
 
 
 def test_pd_pending_list_matches_stubs():  # 처리 계약: PENDING에 있는 함수는 NotImplementedError, 없는 함수는 본문이 있다
-    assert services.PENDING == ["create_prod_in"]
-    with pytest.raises(NotImplementedError):
-        services.create_prod_in(None, result_seq=1, in_qty=Decimal(1))
+    assert services.PENDING == []  # create_prod_in 본문은 `prodin_services`(생산입고입력 묶음)
+    from plant_common.errors import NotFound
+
+    with pytest.raises(NotFound):  # 본문이 있다: 없는 실적은 NotFound
+        services.create_prod_in(_Sess(), result_seq=1, in_qty=Decimal(1))
+
+
+class _Sess:
+    """없는 실적을 돌려주는 세션 흉내(`create_prod_in`이 실적부터 읽는다)."""
+
+    def get(self, *a, **k):
+        return None
 

@@ -4,7 +4,9 @@
 
 납품 쪽 불변식:
 - 납품 행의 원천은 늘 발주 행(`from_kind = 'PUPO'`)이다. 프로젝트·호기·WBS·품목·단위는 발주 행에서 승계하고 바꿀 수 없다(7.2절).
-- 입고나 검사의뢰가 만들어진 납품 행(`row_lock_reason`)은 수정·삭제할 수 없다(5.11절). 자동입고된 건은 입고를 먼저 지우는 처리(2차)가 필요하다.
+- 입고나 검사의뢰가 만들어진 납품 행(`row_lock_reason`)은 수정할 수 없다(5.11절 문구 그대로). 입고가 만들어진 행은 지울 수도 없다(자동입고된 건은
+  입고를 먼저 지우는 처리(2차)가 필요하다). 검사의뢰만 있는 행은 지울 수 있다: 04의 `cancel_insp_req`로 의뢰를 먼저 지우고(`cancel_row_insp`),
+  검사가 시작된 의뢰면 04의 사유로 막는다.
 - 납품을 저장·삭제하면 같은 트랜잭션에서 발주 행의 납품수량·진행상태를 다시 합산한다(`po_services.sync_po_progress`).
 - 납품수량은 발주 행 미납수량 × (1 + `PU_OVER_DELV_RATE`)를 넘을 수 없다(5.11절).
 """
@@ -33,9 +35,10 @@ FROM_PO = "PUPO"
 # ---------------------------------------------------------------- 잠금 (5.11절, 7.4절)
 
 
-def row_lock_reason(s: Session, d: PuDelvRow) -> str | None:
-    """입고나 검사의뢰가 만들어진 납품 행은 수정·삭제할 수 없다(5.11절)."""
-    if d.insp_req_seq is not None:
+def row_lock_reason(s: Session, d: PuDelvRow, *, for_delete: bool = False) -> str | None:
+    """입고나 검사의뢰가 만들어진 납품 행은 수정할 수 없다(5.11절). 삭제(`for_delete`)는 입고가 만들어진 행만 막고,
+    검사의뢰는 `cancel_row_insp`가 지운다."""
+    if d.insp_req_seq is not None and not for_delete:
         return "수입검사 의뢰가 만들어진 납품 행은 고치거나 지울 수 없습니다."
     if Decimal(d.in_qty or 0) > 0 or Decimal(d.pass_qty or 0) > 0 or Decimal(d.fail_qty or 0) > 0 or s.scalars(
             select(PuInRow.in_seq).where(PuInRow.delv_seq == d.delv_seq, PuInRow.delv_serl == d.serl).limit(1)).first() is not None:
@@ -120,6 +123,19 @@ def request_inspection(s: Session, dv: PuDelv, obj: PuDelvRow) -> None:
                                           item_seq=obj.item_seq, req_qty=Decimal(obj.delv_qty), req_date=dv.delv_date,
                                           biz_unit_seq=dv.biz_unit_seq, lot_seq=obj.lot_seq, pjt_seq=obj.pjt_seq,
                                           unit_seq=obj.unit_seq, cust_seq=dv.cust_seq)
+
+
+def cancel_row_insp(s: Session, d: PuDelvRow) -> bool:
+    """납품 행을 지우기 전에 04의 검사의뢰 취소 처리를 불러 의뢰를 지우고 `insp_req_seq`를 비운다(5.11절, 04 6.5절).
+    의뢰가 없으면 `False`. 검사가 시작된 의뢰면 `Conflict`(행 번호를 앞에 붙인 04의 사유)."""
+    from ..qc import services as qc
+
+    try:
+        done = qc.cancel_insp_req(s, src_kind="PUDELV", src_seq=d.delv_seq, src_serl=d.serl)
+    except Conflict as e:
+        raise Conflict(f"행 {d.serl}: {e}") from e
+    d.insp_req_seq = None
+    return done
 
 
 def auto_in(s: Session, dv: PuDelv, objs: list[PuDelvRow], user: Principal | None) -> int:

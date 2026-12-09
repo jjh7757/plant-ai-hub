@@ -14,7 +14,9 @@ from datetime import datetime
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from plant_common import clock
 from plant_common.codes import code
+from plant_common.integration.outbox import enqueue
 from plant_common.jobs import JobContext, JobResult, job
 
 from ...da.models import DaBizUnit, DaDept
@@ -72,6 +74,11 @@ def gw_daily(ctx: JobContext) -> JobResult:
     full = bool(ctx.params.get("full"))
     since = None if full else last_success_start(s, ctx)
     n = _push(s, osync.GW, since, "전체" if since is None else "매일")
+    if n == 0:
+        # 바뀐 것이 없는 날도 빈 묶음 한 건을 보낸다: 그룹웨어는 마지막 조직 수신이 26시간을 넘으면 "조직 미수신" 경고를 낸다.
+        # 건수(processed)에는 세지 않는다.
+        enqueue(osync.GW, f"heartbeat:{clock.today():%Y%m%d}", {"bundle": "biz-units", "batch_kind": "매일", "rows": []},
+                session=s)
     return JobResult(processed=n)
 
 
