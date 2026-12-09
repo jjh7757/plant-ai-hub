@@ -27,6 +27,7 @@ from ..common import (
     assignees, blockers, children_map, cd, rate1, is_gate_task, is_leaf_alone, load_tasks, nm, project_of, task_by_key, task_by_seq, title_of, user_names,
 )
 from ..models import WkActualLog, WkActualReq, WkOverrun, WkTaskState
+from ..overrun_ui import OverrunMixin, overrun_actions
 from ..progress import aggregate, current_plan_nodes
 from ..views import d_, overrun_text
 
@@ -68,7 +69,7 @@ CMT_COLS = [F("user_name", "작성자", readonly=True), F("created_at", "일시"
 
 
 @screen("03-07")
-class ActualTabScreen(PmsScreen):
+class ActualTabScreen(OverrunMixin, PmsScreen):
     module = "wk"
     menu_cd = ("PIN04", "MYW01")
     name = "실적"
@@ -83,6 +84,7 @@ class ActualTabScreen(PmsScreen):
     actions = [
         Action(id="start", label="작업시작", need="rw", scope="doc", ask="실적 시작일을 오늘로 넣습니다. 승인 없이 바로 반영됩니다."),
         Action(id="request", label="승인요청", need="rw", scope="doc", params=[F("before_text", "변경 전", "textarea"), F("after_text", "변경 후", "textarea")]),
+        *overrun_actions("doc"),
         Action(id="comment", label="댓글 저장", need="rw", scope="doc", params=[F("body", "댓글", "textarea", required=True)]),
     ]
 

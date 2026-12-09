@@ -238,7 +238,7 @@ def save_baseline(s: Session, *, pjt_seq: int, kind: str, reason_cd: str | None,
     h = History(s, pjt_seq, user_seq, path)
     line = f"{bl.bl_no} {'다시 저장' if overwritten else '저장'}"
     if kind == "변경":
-        line += f", 사유 {reason_name}" + (f" (CU-{catchup:03d})" if catchup else "")
+        line += f", 사유 {reason_name}" + (f" ({_catchup_label(s, catchup)})" if catchup else "")
     h.add("기준선", "기준선", after=line, src_kind="기준선", src_key=bl.bl_no)
     h.attach_snapshot(snap_seq)
     if kind == "변경":
@@ -330,3 +330,17 @@ def build_wbs_payload(s: Session, pjt_seq: int, bl_no: str | None = None) -> dic
                        "task_type": name_of(s, r.task_type_cd), "task_flag": name_of(s, r.task_flag_cd), "plan_from": iso(r.plan_from),
                        "plan_to": iso(r.plan_to), "plan_days": r.plan_days, "weight": r.weight_days, "plan_mh": None,
                        "erp_unit_no": r.erp_unit_no, "dept_cd": dept_cd.get(r.dept_seq) if r.dept_seq is not None else None} for r in rows]}
+
+
+def _catchup_label(s, catchup_seq) -> str:
+    """Catch-Up Plan의 화면 번호(03 `wk_catchup.catchup_no`, 프로젝트 안 순번 `CU-001`). 03 표를 읽기만 한다."""
+    try:
+        from ..wk.models import WkCatchup
+
+        row = s.get(WkCatchup, catchup_seq)
+        no = getattr(row, "catchup_no", None) if row is not None else None
+    except Exception:  # 03 모듈이 없거나 행이 없으면 내부 키로 적는다
+        no = None
+    if no is None:
+        return f"CU-{int(catchup_seq):03d}"
+    return str(no) if str(no).upper().startswith("CU") else f"CU-{int(no):03d}"

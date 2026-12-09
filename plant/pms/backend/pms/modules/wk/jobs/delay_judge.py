@@ -18,7 +18,7 @@ from plant_common.screen import F
 from ...pj.models import PjProject
 from ...sy.runner import declare_job_params
 from ...sy.services import system_user
-from .. import judge
+from .. import catchup, extractors, judge  # noqa: F401  extractors는 알림 대상 추출 처리(`@nt_extractor`) 등록만 한다(autodiscover가 jobs/ 를 불러온다)
 from ..common import cd, cfg_int, main_assignee, nm, title_of
 
 declare_job_params("WK.DELAY.JUDGE", [F("pjt_seq", "프로젝트", "int")])
@@ -71,6 +71,7 @@ def run(ctx: JobContext) -> JobResult:
             with s.begin_nested():
                 res = judge.rejudge_project(s, p.pjt_seq, ctx.now.date())
                 issues += create_delay_issues(s, p, res)
+                catchup.auto_complete(s, p.pjt_seq)  # 7.9절 6: Catch-Up 자동 완료 점검
         except Exception:  # noqa: BLE001  한 프로젝트의 실패가 나머지를 막지 않는다
             errors += 1
     return JobResult(processed=len(projects), errors=errors, detail=f"프로젝트 {len(projects)}건 판정, 지연 이슈 {issues}건")

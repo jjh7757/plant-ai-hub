@@ -556,7 +556,10 @@ def on_project_status(s: Session, *, pjt_seq: int, mgmt_status: str) -> dict[str
             s.delete(r)
             out["drafts_deleted"] += 1
         s.flush()
-        # [다음 묶음] 열린 Over-run 종료(사유 `프로젝트 종료`)와 작성중·승인요청·진행 Catch-Up 취소(사유 `프로젝트 종료`)를 여기에 더한다(7.16절).
+        from . import catchup, overrun  # 7.16절: 열린 Over-run 종료와 작성중·승인요청·진행 Catch-Up 취소(사유 `프로젝트 종료`)
+
+        out["overruns_closed"] = overrun.close_open(s, pjt_seq, "프로젝트 종료")
+        out["catchups_canceled"] = catchup.cancel_for_project(s, pjt_seq, "프로젝트 종료")
         from .models import WkProgressReport
 
         for rep in s.scalars(select(WkProgressReport).where(WkProgressReport.pjt_seq == pjt_seq, WkProgressReport.status == "열림")):

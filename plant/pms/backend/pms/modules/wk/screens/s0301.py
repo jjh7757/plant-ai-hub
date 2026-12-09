@@ -5,7 +5,7 @@
   (`is_draft`가 참인 줄은 작성 값이라 화면이 기울임으로 보인다). 오류는 `{block: sheet1, row, field}`로 돌려준다.
 - `승인함 리스트 보기` 체크: 탭 `승인함`(시트 `sheet2`)이 채워지고 `내 작업` 탭은 비어 있다. 건수 배지는 두 묶음(`전체·시작전·진행중·지연·완료` / `req_…`)이다.
 - 버튼: `작업시작`, `승인요청`(입력 창: `변경 전`·`변경 후`), `회수`(승인함 줄), `작업 상세`(02-07을 여는 응답 `open`. 02-07 화면은 02가 만든다), `엑셀 다운로드`(틀).
-  `Over-run 등록`(03-03)은 Over-run 묶음이 단다. 게이트 작업 줄은 `Edit`·`작업시작`·`승인요청`이 막힌다(`게이트 심사로 완료됩니다.`, 서버가 거절).
+  `Over-run 등록`(03-03의 입력 창)·`Over-run 등록 취소`는 `overrun_ui.py`가 처리한다. 게이트 작업 줄은 `Edit`·`작업시작`·`승인요청`이 막힌다(`게이트 심사로 완료됩니다.`, 서버가 거절).
 - 작업 이름을 두 번 누르면 03-07(실적 탭)로 Jump한다. 5.1절의 "02-07 내 작업 모드"는 02-07이 03-07을 탭으로 끼우므로 `작업 상세` 버튼의 `open`으로 연다.
 """
 
@@ -17,6 +17,7 @@ from plant_common.screen import Action, F, Jump, ScreenContext, Sheet, Tab, scre
 from ....screenbase import Badge, PmsScreen
 from .. import actual, views
 from ..common import task_by_seq
+from ..overrun_ui import OverrunMixin, overrun_actions
 
 COLS = [
     F("task_seq", "작업", "int", hidden=True),
@@ -71,7 +72,7 @@ REQUEST_PARAMS = [F("before_text", "변경 전", "textarea"), F("after_text", "�
 
 
 @screen("03-01")
-class MyTaskScreen(PmsScreen):
+class MyTaskScreen(OverrunMixin, PmsScreen):
     module = "wk"
     menu_cd = "MYW01"
     in_menu = True
@@ -107,6 +108,7 @@ class MyTaskScreen(PmsScreen):
         Action(id="start", label="작업시작", need="rw", scope="rows", ask="고른 줄의 실적 시작일을 오늘로 넣습니다. 승인 없이 바로 반영됩니다."),
         Action(id="request", label="승인요청", need="rw", scope="rows", params=REQUEST_PARAMS),
         Action(id="withdraw", label="회수", need="rw", scope="rows", ask="고른 요청을 회수하시겠습니까?"),
+        *overrun_actions("rows"),
         Action(id="open_task", label="작업 상세", need="read", scope="rows"),
     ]
     buttons = ["query", "save"]

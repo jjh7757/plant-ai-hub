@@ -103,7 +103,8 @@ def _created_src(src: str | None) -> str:
 
 def nt_put(rule_cd: str, recipients: list[int] | tuple[int, ...], target: dict | None, params: dict | None,
            dedup_key: str | None, importance: str | None = None, merge_key: str | None = None, *,
-           base_date: date | None = None, src: str | None = None, session: Session | None = None) -> list[int]:
+           base_date: date | None = None, src: str | None = None, screen_only: bool = False,
+           session: Session | None = None) -> list[int]:
     """알림을 넣는다(7.8절 "넣기" 1~6). 만든 `item_seq` 목록을 돌려준다.
 
     1. 규칙이 `use_yn` 0이면 아무것도 하지 않는다.
@@ -117,6 +118,8 @@ def nt_put(rule_cd: str, recipients: list[int] | tuple[int, ...], target: dict |
 
     `target` = `{pjt_seq, ref_table, ref_seq, task_key}`(모두 선택), `params` = 줄·링크 틀에 채울 값.
     `importance`는 코드값 또는 이름(`"긴급"`), `merge_key`는 합치기 키(`NCR:NCR-2027-0031`, 7.8절).
+    `screen_only=True`면 이 호출의 수신자에게는 화면 알림만 넣고 메일은 만들지 않는다(메일 상태 `메일없음`).
+    같은 규칙에서 수신자마다 채널이 다를 때 쓴다(03 7.15절: Over-run 2주 이상은 PM에게 메일·화면, PMO에게는 화면만).
     """
     s = session or current_session()
     rule = s.scalars(select(NtRule).where(NtRule.rule_cd == rule_cd)).first()
@@ -160,8 +163,8 @@ def nt_put(rule_cd: str, recipients: list[int] | tuple[int, ...], target: dict |
                 mail_yn = mail_yn and bool(pref.mail_yn)
         if inactive:
             screen_yn, status = False, mail_skip  # 2: 기록만 남긴다
-        elif not rule.mail_yn:
-            status = mail_none  # 규칙이 화면 알림만 쓴다
+        elif not rule.mail_yn or screen_only:
+            status = mail_none  # 규칙이 화면 알림만 쓴다(또는 이 호출이 화면만)
         elif muted:
             status = mail_skip  # 수신자가 메일을 껐다
         elif not (user.email or "").strip():

@@ -110,15 +110,16 @@ def test_project_delay_get_without_rows_is_unknown(db):
         assert got["base_plan_rate"] is None and got["gap"] is None and got["delay_task_cnt"] == 0
 
 
-# ---------------------------------------------------------------- @pending: 남은 것은 Over-run·Catch-Up 묶음의 처리
+# ---------------------------------------------------------------- @pending은 더 남지 않았다(Over-run·Catch-Up 묶음이 `wk_catchup_applied` 본문을 썼다)
 
-def test_pending_defaults_match_docstrings(db):
+def test_catchup_applied_unknown_plan_is_refused_not_pending(db):
     pending_mod.CALLS.clear()
     with db() as s:
-        assert wk.wk_catchup_applied(s, catchup_seq=1, bl_no="BL01") == {"ok": True, "reason": None, "target_cnt": 0, "overrun_applied_cnt": 0}
-    assert sum(pending_mod.CALLS.values()) == 1  # 불린 횟수가 남는다
+        got = wk.wk_catchup_applied(s, catchup_seq=987654, bl_no="BL01")
+        assert got == {"ok": False, "reason": "Catch-Up Plan을 찾을 수 없습니다.", "target_cnt": 0, "overrun_applied_cnt": 0}
+    assert sum(pending_mod.CALLS.values()) == 0
 
 
-def test_pending_names_registered():
+def test_no_pending_names_left_in_wk():
     names = {n.rsplit(".", 1)[1] for n in pending_mod.PENDING if n.startswith("pms.modules.wk.")}
-    assert names == {"wk_catchup_applied"}
+    assert names == set()

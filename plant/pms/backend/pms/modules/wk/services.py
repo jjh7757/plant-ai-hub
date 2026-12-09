@@ -5,11 +5,11 @@
 코드값은 `…_cd`(코드)와 `…`(이름) 한 쌍으로 준다.
 
 본문을 쓴 처리(자기 테이블만 읽는 조회): `wk_count_refs`, `wk_open_counts`, `wk_open_overruns`, `wk_project_delay_get`.
-본문을 쓴 처리 두 번째 묶음(2026-12-09): `wk_apply_actual`·`wk_rejudge`·`wk_on_project_status`·`wk_receive_actuals`·`wk_plan_rates`·`wk_rate_series`·`wk_task_counts`·`wk_delay_tasks`(구현은 `actual`·`judge`·`progress`·`erp_actual`). `@pending`이 남은 것: `wk_catchup_applied`(Over-run·Catch-Up 묶음).
+본문을 쓴 처리 두 번째 묶음(2026-12-09): `wk_apply_actual`·`wk_rejudge`·`wk_on_project_status`·`wk_receive_actuals`·`wk_plan_rates`·`wk_rate_series`·`wk_task_counts`·`wk_delay_tasks`(구현은 `actual`·`judge`·`progress`·`erp_actual`). `wk_catchup_applied`는 세 번째 묶음에서 본문을 썼다(`catchup.py`). `@pending`은 더 남지 않았다.
 
-알림 대상 추출(`@nt_extractor`: `wk_delay_targets`, `wk_plan_targets`, `wk_weekly_targets`, `wk_milestone_targets`, `wk_pjt_delay_targets`,
-`wk_overrun_unconf_targets`, `wk_catchup_action_targets`)은 Over-run·Catch-Up·알림 묶음에서 등록한다. 예약 작업 `WK.DELAY.JUDGE`·`WK.PERIOD.CLOSE`는 `jobs/`,
-화면 03-01·03-04·03-06·03-07은 `screens/`에 있다.
+알림 대상 추출(`@nt_extractor`)은 `extractors.py`에 1차 다섯(`wk_delay_targets`, `wk_plan_targets`, `wk_pjt_delay_targets`, `wk_overrun_unconf_targets`,
+`wk_catchup_action_targets`)을 등록했다(2차 `wk_weekly_targets`·`wk_milestone_targets`는 만들지 않는다). Over-run·Catch-Up 처리는 `overrun.py`·`catchup.py`,
+예약 작업 `WK.DELAY.JUDGE`·`WK.PERIOD.CLOSE`는 `jobs/`, 화면 03-01·03-04·03-06·03-07·03-08·03-09는 `screens/`에 있다.
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 from plant_common import clock
 from plant_common.codes import code, code_name
 
-from ...pending import pending
 from .models import WkActualReq, WkCatchup, WkCatchupTask, WkOverrun, WkProjectDelay
 
 # Over-run 상태(3070): 유효 = 등록·확인·만회계획(예상 일정과 작업상태에 쓰임), 열림 = 유효 + 계획반영(작업마다 한 줄까지)
@@ -166,7 +165,6 @@ def wk_rejudge(s: Session, *, pjt_seq: int) -> dict[str, Any]:
     return {k: r[k] for k in ("task_rows", "state_changed", "applied_rows", "judge")}
 
 
-@pending(default=lambda: {"ok": True, "reason": None, "target_cnt": 0, "overrun_applied_cnt": 0})
 def wk_catchup_applied(s: Session, *, catchup_seq: int, bl_no: str) -> dict[str, Any]:
     """Catch-Up 반영 표시 (03 9.2절, 7.11절). 02-09 변경계획 저장이 `pending_catchup_seq`가 있을 때 같은 트랜잭션에서 부른다.
 
@@ -174,8 +172,10 @@ def wk_catchup_applied(s: Session, *, catchup_seq: int, bl_no: str) -> dict[str,
     하는 일: 반영 일시·`applied_bl_no`, 대상 작업별 반영된 계획(`applied_from`·`applied_to`), 대상 Over-run을 `계획반영`으로 바꾸고 02 `recalc_forecast`를 부른다. 반영은 한 번만.
     출력: 성공 `{"ok": True, "reason": None, "target_cnt": 반영한 대상 작업 수, "overrun_applied_cnt": 계획반영으로 바꾼 Over-run 수}`.
     이미 반영됐거나 상태가 `진행`이 아니면 거부 `{"ok": False, "reason": 사유 문장, "target_cnt": 0, "overrun_applied_cnt": 0}`(02는 저장을 막지 않고 경고로 남긴다).
-    (본문 전: 아무 일도 하지 않고 `ok` True, 건수 0 — Over-run·Catch-Up 묶음에서 채운다)
     """
+    from . import catchup
+
+    return catchup.applied(s, catchup_seq=catchup_seq, bl_no=bl_no)
 
 
 def wk_on_project_status(s: Session, *, pjt_seq: int, mgmt_status: str) -> dict[str, Any]:
@@ -183,8 +183,7 @@ def wk_on_project_status(s: Session, *, pjt_seq: int, mgmt_status: str) -> dict[
 
     입력: `pjt_seq`, `mgmt_status`(새 관리 상태 이름: `진행`·`홀드`·`종료`).
     하는 일: 홀드는 판정·지연 이슈 갱신·알림 대상에서 뺀다(진행중 요청은 두되 승인은 막음). 종료는 진행중 요청 시스템 회수, 작성 행 삭제, 열린 보고차수 마감·IF-PMS-05 통지.
-    다시 진행(홀드 해제·완료취소)은 `wk_rejudge`를 한 번 돈다. **열린 Over-run 종료와 Catch-Up 취소(7.16절)는 Over-run·Catch-Up 묶음이 이 함수에 더한다**
-    (`actual.on_project_status`의 주석 자리. 지금은 `overruns_closed`·`catchups_canceled`가 늘 0).
+    다시 진행(홀드 해제·완료취소)은 `wk_rejudge`를 한 번 돈다. 종료는 열린 Over-run도 종료(사유 `프로젝트 종료`)하고 작성중·승인요청·진행 Catch-Up Plan을 취소한다(사유 `프로젝트 종료`).
     출력: `{"requests_withdrawn": 시스템 회수한 진행중 요청 수, "drafts_deleted": 지운 작성 행 수, "overruns_closed": 종료한 Over-run 수,
     "catchups_canceled": 취소한 Catch-Up 수, "report_closed": 보고차수를 마감했는가, "rejudged": `wk_rejudge`를 돌았는가}`.
     """

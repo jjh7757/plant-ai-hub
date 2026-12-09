@@ -81,7 +81,8 @@ def test_5_1_definition_matches_design(world):
     assert editable == {"act_from", "act_to", "rate"}  # Edit는 이 세 칸만
     acts = {a["id"]: a for a in df["actions"]}
     assert {"start", "request", "withdraw", "open_task"} <= set(acts) and [p["label"] for p in acts["request"]["params"]] == ["변경 전", "변경 후"]
-    assert "over" not in " ".join(acts)  # Over-run 등록은 다음 묶음
+    assert {"overrun", "overrun_cancel"} <= set(acts) and [p["label"] for p in acts["overrun"]["params"]][:4] == [
+        "추가 필요 기간(일)", "예상 완료일", "원인 구분", "원인 내용"]  # 03-03 입력 창
 
 
 def test_5_1_query_shows_my_leaf_tasks_sorted_with_values(db, world):

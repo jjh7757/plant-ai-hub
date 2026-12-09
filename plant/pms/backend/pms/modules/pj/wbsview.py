@@ -24,6 +24,7 @@ from ..sy.models import SyDept, SyUser
 from .common import (
     children_map, load_deps, load_tasks, mf_units, name_of, ordered, root_of, today, unit_due_dates,
 )
+from .baseline import _catchup_label
 from .models import PjPlScope, PjTeam, WbBaseline, WbStage
 from .team import member_of, roles_of
 
@@ -302,7 +303,7 @@ def project_head(s: Session, p, *, user_seq: int, access: dict, tasks: list, row
     catchup = None
     if p.pending_catchup_seq:
         catchup = {"catchup_seq": p.pending_catchup_seq,
-                   "text": f"Catch-Up Plan CU-{p.pending_catchup_seq:03d} 반영 중 — 저장한 뒤 [변경계획]으로 기준선을 남기세요"}
+                   "text": f"Catch-Up Plan {_catchup_label(s, p.pending_catchup_seq)} 반영 중 — 저장한 뒤 [변경계획]으로 기준선을 남기세요"}
     sel = s.get(WbBaseline, p.current_bl_seq) if p.current_bl_seq else None
     return {
         "pjt_seq": p.pjt_seq, "pjt_no": p.erp_pjt_no, "pjt_name": p.pjt_name, "status_cd": p.status_cd, "status": name_of(s, p.status_cd),
