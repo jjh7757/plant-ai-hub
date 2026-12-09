@@ -11,6 +11,10 @@ from plant_common.jobs import run_due, run_task_now
 from plant_common.numbering import next_no
 
 from erp.db import Base
+from erp.modules.sy.seed.s100_codes import MAJORS as ERP01_MAJORS
+from erp.modules.sy.seed.s120_menus import PROGRAMS as ERP01_PROGRAMS
+from erp.modules.sy.seed.s130_groups import GROUPS as ERP01_GROUPS
+from erp.modules.sy.seed.s180_jobs import JOBS as ERP01_JOBS
 from erp.modules.sy.models import (
     SyCodeInitial, SyJob, SyJobRun, SyMajorCode, SyMinorCode, SyProgram, SyUser, SyUserGroup,
 )
@@ -26,7 +30,12 @@ def test_seed_rules(db):
         first = next_no("DA_CUST", session=s)
         assert re.fullmatch(r"C\d{5}", first) and next_no("DA_CUST", session=s) == f"C{int(first[1:]) + 1:05d}"
         # 프로젝트번호: (D) 프로젝트유형 이니셜(7.5절 예)
-        s.add(SyCodeInitial(initial_kind=code("1016", "프로젝트유형"), ref_seq=1, initial="HRS"))
+        # (02 seed가 이미 프로젝트유형 이니셜을 넣어 두었을 수 있으니 있으면 HRS로 맞춘다)
+        cur = s.get(SyCodeInitial, (code("1016", "프로젝트유형"), 1))
+        if cur is None:
+            s.add(SyCodeInitial(initial_kind=code("1016", "프로젝트유형"), ref_seq=1, initial="HRS"))
+        else:
+            cur.initial = "HRS"
         s.flush()
         assert next_no("PJT_NO", date(2026, 12, 4), d=1, session=s) == "HRS-261204-001"
         # 전표: 회계단위·전표관리단위를 정의했으므로 단위마다 따로(3.5절)
@@ -37,15 +46,20 @@ def test_seed_rules(db):
 
 def test_seed_counts(db):
     with db() as s:
-        assert len(Base.metadata.tables) - 1 == 69  # 시험용 tt_appr_doc 하나를 뺀다
-        majors = s.scalar(select(func.count()).select_from(SyMajorCode))
-        assert majors == 51
+        # 다른 모듈(02~06)이 seed를 더해도 깨지지 않도록 ERP 01이 소유한 범위만 센다
+        own = [t for t in Base.metadata.tables if t.startswith(("sy_", "da_", "hr_", "if_"))]
+        assert len(own) == 69
+        majors = {m.major_cd for m in s.scalars(select(SyMajorCode))}
+        assert len(ERP01_MAJORS) == 51 and {m[0] for m in ERP01_MAJORS} <= majors
         assert s.get(SyMinorCode, "1010001").minor_name == "대기"
-        progs = s.scalars(select(SyProgram)).all()
-        assert len(progs) == 64 and sum(1 for p in progs if p.phase == 1) == 47
-        assert {g.group_name for g in s.scalars(select(SyUserGroup))} >= {"Administrator", "협력사"}
+        progs = {p.program_id: p for p in s.scalars(select(SyProgram))}
+        assert len(ERP01_PROGRAMS) == 64 and {p[2] for p in ERP01_PROGRAMS} <= set(progs)
+        assert sum(1 for p in ERP01_PROGRAMS if progs[p[2]].phase == 1) == 47
+        groups = [g.group_name for g in s.scalars(select(SyUserGroup).order_by(SyUserGroup.group_seq))]
+        assert groups[:len(ERP01_GROUPS)] == [g[0] for g in ERP01_GROUPS] and len(ERP01_GROUPS) == 10
         assert s.scalars(select(SyUser).where(SyUser.user_id == "admin")).one().emp_seq is None
-        assert len(s.scalars(select(SyJob)).all()) == 9
+        jobs = {j.task_name for j in s.scalars(select(SyJob))}
+        assert len(ERP01_JOBS) == 9 and {j[1] for j in ERP01_JOBS} <= jobs
 
 
 def test_jobs_run_due(app, db):

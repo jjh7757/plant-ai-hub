@@ -11,6 +11,7 @@ from plant_common.web import Principal
 from erp.modules.da.models import DaAccUnit, DaBizReg, DaBizUnit, DaDept, DaSlipUnit
 from erp.modules.hr.models import HrEmp
 from erp.modules.sy.models import SyCompany, SyUser, SyUserGroup, SyUserGroupMember
+from erp.modules.sy.seed.s130_groups import GROUPS as ERP01_GROUPS
 from erp.modules.sy.services import action_allowed
 
 from tests.hr.orghelp import DEMO_PASSWORD
@@ -80,8 +81,9 @@ def test_users_groups_and_login(db, client, make_user, login_as):
         ext = users["X250031"]
         assert code_name(ext.login_status) == "기간사용" and ext.use_to == s.scalars(select(HrEmp).where(HrEmp.emp_no == "X250031")).one().contract_to
         assert code_name(users["090011"].login_status) == "영구사용" and code_name(users["090011"].pw_type) == "인증암호"
-        n_groups = s.scalar(select(func.count()).select_from(SyUserGroup))
-        assert n_groups == 10
+        # 그룹은 ERP 01 seed의 10개가 먼저 있고, 뒤 모듈(02·06)이 더한 그룹은 그 뒤에 온다
+        names = [g.group_name for g in s.scalars(select(SyUserGroup).order_by(SyUserGroup.group_seq))]
+        assert names[:len(ERP01_GROUPS)] == [g[0] for g in ERP01_GROUPS] and len(ERP01_GROUPS) == 10
     # 시연 계정으로 로그인: 내부 직원은 바로, 외부직원은 2단계 인증(8.3절)
     r = client.post("/api/v1/auth/login", json={"user_id": "090011", "password": DEMO_PASSWORD})
     assert r.status_code == 200 and r.json()["next"] == "done"

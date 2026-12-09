@@ -5,6 +5,7 @@ import json
 from plant_common import context as ctxmod
 from plant_common.codes import code
 
+from tests.registry_swap import only_list
 from erp.modules.da import services
 
 from .itemhelp import item_kw
@@ -64,11 +65,8 @@ def test_project_items_hidden_unless_included(admin, db):  # 5.50 ☐프로젝�
     hg = next(r for r in rows if r["item_no"] == "HG-01")
     assert hg["pjt_item_kind_nm"] == "호기품목" and hg["is_valued"] is False and hg["pjt_no"] is None
     assert [r["item_no"] for r in _q(admin, pjt_seq=5)] == ["HG-01"]  # 프로젝트를 고르면 포함된다
-    services.register_pjt_no_resolver(lambda s, p: "HRS-260302-001")
-    try:
+    with only_list(services.PJT_NO_RESOLVERS, lambda s, p: "HRS-260302-001"):
         assert next(r for r in _q(admin, pjt_seq=5))["pjt_no"] == "HRS-260302-001"
-    finally:
-        services.PJT_NO_RESOLVERS.clear()
 
 
 def test_jump_open(admin, db):  # 5.50 Jump [품목등록]/[자재등록], 행 두 번 누름

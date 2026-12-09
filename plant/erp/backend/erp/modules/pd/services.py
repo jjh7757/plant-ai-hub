@@ -1,0 +1,173 @@
+"""생산(pd)이 다른 모듈에 주는 처리 — ERP 04 5.1.3절(품목별공정흐름유형 붙이기), 7.2절(재료자원 진행수량 조회).
+
+계약은 `lg/services.py`와 같은 규칙이다(세션 `s`를 받고 `commit()`하지 않으며, 업무 오류는 `Invalid`·`Conflict`로 던진다).
+본문이 없는 함수는 `NotImplementedError`이고 `PENDING`에 이름이 있다.
+
+| 처리 | 부르는 곳 |
+|---|---|
+| `attach_item_routing` | 02 S33 프로젝트재료자원등록 저장(조달구분 사내제작인 비표준품을 만들 때) |
+| `req_progress_qty` | 02 재료자원 진행수량 갱신 처리(03·04의 조회 처리로 다시 센다) |
+| `create_prod_in` | 04 안: 작업실적 저장의 자동입고(7.5절), 최종검사 합격의 자동입고(7.7절), 생산입고입력 |
+
+생산 마스터(공정·워크센터 등)의 변경을 MES로 내리는 일(IF-MES-01)과 06의 코스트센터 처리를 부르는 일은 화면 저장에서 한다(NEEDS.md).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from plant_common.codes import code
+from plant_common.errors import Invalid, NotFound
+
+from .models import PdItemRouting, PdReqRow, PdRoutingType
+
+PENDING = ["create_prod_in"]
+
+
+# ============================================================================ 품목별공정흐름유형 붙이기 (5.1.3절)
+
+def attach_item_routing(s: Session, *, item_seq: int, routing_seq: int) -> int | None:
+    """품목별공정흐름유형 붙이기 처리 (ERP 04 5.1.3절). 02가 사내제작 품목을 자동 생성할 때 같은 트랜잭션에서 부른다.
+
+    인자:
+        item_seq: 01 `da_item`.
+        routing_seq: `pd_routing_type`(유형 + 차수 한 줄). 02의 품목생성기본값 `pj_item_default.routing_seq`를 그대로 넘긴다.
+            기본 공정흐름유형이 비어 있으면 02는 이 처리를 부르지 않는다.
+
+    반환: 새로 만든 `pd_item_routing.item_routing_seq`. 그 품목에 같은 유형·차수가 이미 있으면 아무것도 하지 않고 `None`.
+
+    던지는 오류: NotFound(404) — `routing_seq`가 없음. Invalid(422) — 사용여부가 꺼진 유형·차수.
+
+    같은 트랜잭션에서 하는 일: 같은 (품목, 유형·차수)가 없으면 `pd_item_routing` 행을 만들고, 그 품목에 기본 유형이 아직 없으면
+    이 행을 기본(`is_default`)으로 둔다. 만든 행은 품목별공정흐름유형등록에서 보이고 IF-MES-01로 내려간다(내리는 일은 호출한 쪽이
+    아니라 IF-MES-01 일 동기화가 한다).
+    """
+    routing = s.get(PdRoutingType, routing_seq)
+    if routing is None:
+        raise NotFound("공정흐름유형·차수가 없습니다.")
+    if not routing.use_yn:
+        raise Invalid("사용하지 않는 공정흐름유형·차수입니다.")
+    exists = s.scalars(select(PdItemRouting.item_routing_seq).where(
+        PdItemRouting.item_seq == item_seq, PdItemRouting.routing_seq == routing_seq)).first()
+    if exists is not None:
+        return None
+    has_default = s.scalars(select(PdItemRouting.item_routing_seq).where(
+        PdItemRouting.item_seq == item_seq, PdItemRouting.is_default == True)).first() is not None  # noqa: E712
+    row = PdItemRouting(item_seq=item_seq, routing_seq=routing_seq, is_default=not has_default)
+    s.add(row)
+    s.flush()
+    return row.item_routing_seq
+
+
+# ============================================================================ 재료자원 진행수량 조회 (7.2절)
+
+@dataclass
+class ReqProgress:
+    """재료자원 행 하나의 생산의뢰 단계 수량. `by_unit`의 키는 호기(`unit_seq`), 호기 공통은 0."""
+
+    pjt_seq: int
+    bom_serl: int
+    total: Decimal = Decimal(0)
+    by_unit: dict[int, Decimal] = field(default_factory=dict)
+
+
+def req_progress_qty(s: Session, *, pjt_seq: int, bom_serl: int) -> ReqProgress:
+    """재료자원 진행수량 조회 처리 (ERP 04 7.2절). 02가 재료자원 행의 진행수량을 셀 때 부른다.
+
+    인자: `pjt_seq`, `bom_serl`(02 `pj_bom.serl`). 원천은 `from_kind = 'PJBOM'`, `from_seq = pjt_seq`, `from_serl = bom_serl`인
+    생산의뢰 행이다.
+    반환: `ReqProgress` — 의뢰수량의 합에서 중단된 행(진행상태 `중단`)의 잔량(의뢰수량 − 계획수량)을 뺀 값, 호기별(`unit_seq`,
+    호기 공통은 0)로도 같다. 삭제된 의뢰 행은 이미 없으므로 세지 않는다. 의뢰가 없으면 합 0, `by_unit` 빈 사전.
+    던지는 오류: 없음.
+    """
+    stopped = code("6016", "중단", session=s)
+    out = ReqProgress(pjt_seq=pjt_seq, bom_serl=bom_serl)
+    rows = s.execute(select(PdReqRow.unit_seq, PdReqRow.req_qty, PdReqRow.plan_qty, PdReqRow.progress).where(
+        PdReqRow.from_kind == "PJBOM", PdReqRow.from_seq == pjt_seq, PdReqRow.from_serl == bom_serl))
+    for unit_seq, req_qty, plan_qty, progress in rows:
+        qty = Decimal(req_qty or 0)
+        if progress == stopped:
+            qty -= max(Decimal(req_qty or 0) - Decimal(plan_qty or 0), Decimal(0))
+        key = unit_seq or 0
+        out.by_unit[key] = out.by_unit.get(key, Decimal(0)) + qty
+        out.total += qty
+    return out
+
+
+def req_progress_total(s: Session, pjt_seq: int, serl: int) -> Decimal:
+    """`req_progress_qty`의 합계 하나. 02의 등록 자리 `register_bom_progress_source(fn(s, pjt_seq, serl) -> Decimal)`에 그대로 등록하는 모양이다
+    (`codehelps/extension_points.py`가 가져올 때 한 번 등록한다)."""
+    return req_progress_qty(s, pjt_seq=pjt_seq, bom_serl=serl).total
+
+
+# ============================================================================ 생산입고 생성 (5.4.10절, 7.5·7.7절 — 04 안)
+
+def create_prod_in(
+    s: Session, *, result_seq: int, in_qty: Decimal, in_date: date | None = None, wh_seq: int | None = None,
+    is_auto: bool = True, final_insp_seq: int | None = None,
+) -> tuple[int, int]:
+    """생산입고 생성 처리 (ERP 04 5.4.10절, 7.5·7.7절). 작업실적 저장의 자동입고, 최종검사 합격의 자동입고, 생산입고입력이 같이 쓴다.
+
+    인자:
+        result_seq: 최종 공정 작업실적(`pd_work_result`). 재작업 작업지시의 실적은 입고 대상이 아니다.
+        in_qty: 입고수량(기준단위). 실적별 입고 누계는 양품수량(검사품은 합격수량)을 넘을 수 없다.
+        in_date: 입고일(없으면 오늘). wh_seq: 없으면 생산사업장별생산품목의 생산입고기본창고.
+        is_auto: 자동입고 여부(머리의 `is_auto`).
+        final_insp_seq: 최종검사로 합격해 입고하면 그 `qc_final_insp.insp_seq`.
+
+    반환: (`prod_in_seq`, `serl`).
+
+    던지는 오류:
+        Invalid(422): 수량 초과·창고 없음·재작업 실적.
+        Conflict(409): 7.7절 차단 조건(공정검사 최종 판정이 합격이 아님, 미결 부적합), 수불마감된 달.
+        (수불 기록의 오류 — 마감·마이너스 아님 — 는 `lg.services.record_ledger`의 것이 그대로 올라온다.)
+
+    같은 트랜잭션에서 하는 일: 채번 규칙 `PD_PROD_IN`으로 생산입고 머리·명세를 만들고, `lg.services.register_lot`로 생산 Lot
+    (`pd_work_result.lot_no`)을 등록하고, `record_ledger`로 원장 `생산입고`(원천 `PDIN`)를 쓴다. 프로젝트 행은 프로젝트·호기 축의
+    프로젝트 재고로 들어가고 사내제작 품목이므로 금액 없는 수량 수불이다(평가대상은 품목에서 읽는다). 실적의 `in_qty`·`in_status`와
+    작업지시의 완료 조건(7.8절)을 갱신한다.
+    """
+    raise NotImplementedError("create_prod_in — 다음 단계에서 구현")
+
+
+# ============================================================================ 등록형 확장점이 쓰는 검사 (ERP 01 da.services에 등록, 6절 표)
+
+def wh_in_use_reason(s: Session, wh_seq: int) -> str | None:
+    """`register_in_use_check("da_wh", …)`: 생산 문서가 쓰는 창고면 사유, 아니면 `None`. 생산입고 명세·워크센터 현장창고·생산사업장별생산품목의
+    입고창고·자재투입의 현장창고·제품별공정별소요자재의 출고창고를 본다."""
+    from .models import PdItemProcMat, PdMatInput, PdProdInRow, PdSiteItem, PdWorkcenter
+
+    checks = [
+        (PdProdInRow.wh_seq, "생산입고 문서가 쓰는 창고"), (PdWorkcenter.field_wh_seq, "워크센터의 현장창고로 쓰는 창고"),
+        (PdSiteItem.in_wh_seq, "생산입고기본창고로 쓰는 창고"), (PdMatInput.field_wh_seq, "자재투입 문서가 쓰는 창고"),
+        (PdItemProcMat.out_wh_seq, "소요자재 출고창고로 쓰는 창고"),
+    ]
+    for col, reason in checks:
+        if s.scalars(select(col).where(col == wh_seq).limit(1)).first() is not None:
+            return reason
+    return None
+
+
+def item_unit_use_reason(s: Session, item_seq: int, unit_seq: int) -> str | None:
+    """`register_item_unit_use_check`: 생산 문서가 그 품목의 그 단위를 쓰면 사유(환산값 변경을 막는다), 아니면 `None`.
+
+    생산 문서의 단위 칸 `unit_cd`는 칸 이름만 그대로이고 값은 01 `da_unit.unit_seq`(int)다. 키로 바로 비교한다.
+    """
+    from .models import PdBom, PdItemProcMat, PdMatInput
+
+    checks = [
+        (PdReqRow.item_seq, PdReqRow.unit_cd, "생산의뢰가 쓴 단위"),
+        (PdItemProcMat.mat_item_seq, PdItemProcMat.unit_cd, "제품별공정별소요자재가 쓴 단위"),
+        (PdBom.child_item_seq, PdBom.unit_cd, "BOM이 쓴 단위"),
+        (PdMatInput.mat_item_seq, PdMatInput.unit_cd, "자재투입이 쓴 단위"),
+    ]
+    for item_col, unit_col, reason in checks:
+        if s.scalars(select(item_col).where(item_col == item_seq, unit_col == unit_seq).limit(1)).first() is not None:
+            return reason
+    return None
+

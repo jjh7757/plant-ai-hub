@@ -2,8 +2,9 @@
 
 from sqlalchemy import select
 
+from tests.registry_swap import only_check
 from erp.modules.da.models import DaAccUnit, DaBizUnit, DaWh
-from erp.modules.da.services import IN_USE, register_in_use_check
+from erp.modules.da.services import IN_USE
 from erp.modules.sy.models import SyEnv
 
 from plant_common.codes import code
@@ -103,13 +104,10 @@ def test_acc_unit_locked_after_documents(admin, db):
     assert r.status_code == 200, r.text
     # 다른 모듈이 등록하는 문서 검사도 같다
     admin.post(f"{P}/save", json={"head": None, "sheets": {"sheet1": [_new(db, "P5", "다섯째")]}})
-    register_in_use_check("da_biz_unit", lambda s, seq: "구매요청")
-    try:
+    with only_check(IN_USE, "da_biz_unit", lambda s, seq: "구매요청"):
         p5 = next(r for r in _rows(admin) if r["biz_unit_cd"] == "P5")
         r = admin.post(f"{P}/save", json={"head": None, "sheets": {"sheet1": [{**p5, "_state": "U", "acc_unit_seq": a2}]}})
         assert r.status_code == 422 and "구매요청" in r.json()["errors"][0]["message"]
-    finally:
-        IN_USE.pop("da_biz_unit", None)
 
 
 def test_used_biz_unit_cannot_be_deleted(admin, db):

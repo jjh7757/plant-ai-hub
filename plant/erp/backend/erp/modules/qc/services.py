@@ -1,0 +1,136 @@
+"""품질(qc)이 다른 모듈에 주는 처리 — ERP 04 6.5절(검사의뢰 생성, 호기 미결 부적합 조회)과 7.6·7.7절(공정검사 최종 판정, 합격 차단 조건).
+
+계약은 `lg/services.py`와 같은 규칙이다(세션 `s`를 받고 `commit()`하지 않으며, 업무 오류는 `Invalid`·`Conflict`로 던진다).
+본문이 없는 함수는 `NotImplementedError`이고 `PENDING`에 이름이 있다.
+
+| 처리 | 부르는 곳 |
+|---|---|
+| `create_insp_req` | 03 구매납품 저장(미검사 행, `PUDELV`), 04 작업실적 저장(최종검사 대상 최종 공정 실적, `PDRES`) |
+| `open_ncr_of_unit` | 02 프로젝트거래명세서(S47) 저장 |
+| `proc_insp_final_judge`, `open_ncr_blockers` | 04 안: 최종검사관리·생산입고입력(7.7절 차단 조건), 프로젝트공정검사결과조회 |
+
+03의 구매입고 생성 처리를 부르는 쪽은 이 모듈의 수입검사입력(5.5.2절)이다. 그 호출은 `NEEDS.md`에 있다.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from plant_common.codes import code, code_name
+
+from .models import QcNcr
+
+PENDING = ["create_insp_req", "proc_insp_final_judge", "open_ncr_blockers"]
+
+# 공정검사 최종 판정 값(7.6절). 사용자정의코드(6034)에는 `미완료`가 없으므로 문자 그대로 쓴다. `합격`·`불합격`은 6034의 이름이다.
+JUDGE_PASS, JUDGE_FAIL, JUDGE_INCOMPLETE = "합격", "불합격", "미완료"
+
+
+# ============================================================================ 검사의뢰 생성 (6.5절)
+
+def create_insp_req(
+    s: Session, *, insp_kind: str, src_kind: str, src_seq: int, src_serl: int | None = None,
+    item_seq: int, req_qty: Decimal, req_date: date | None = None, biz_unit_seq: int | None = None,
+    lot_seq: int | None = None, pjt_seq: int | None = None, unit_seq: int | None = None, cust_seq: int | None = None,
+) -> int:
+    """검사의뢰 생성 처리 (ERP 04 6.5절). 검사의뢰는 이 처리로만 만든다.
+
+    인자:
+        insp_kind: 검사종류(6031). `"수입검사"` 또는 `"최종검사"`(이름) — 코드값도 받는다.
+        src_kind: `"PUDELV"`(03 `pu_delv_row`) 또는 `"PDRES"`(04 `pd_work_result`).
+        src_seq, src_serl: 원천 키. `PUDELV`면 (`delv_seq`, `serl`), `PDRES`면 (`result_seq`, `None`).
+        item_seq, req_qty: 품목과 의뢰수량(기준단위, `Decimal`).
+        req_date: 의뢰일(없으면 오늘). biz_unit_seq: 비우면 원천 행의 사업단위.
+        lot_seq, pjt_seq, unit_seq: Lot과 프로젝트·호기.
+        cust_seq: 수입검사의 거래처. 비우면 원천 납품 행(03 `pu_delv`)에서 읽는다(03 테이블은 읽기만 한다).
+
+    반환: `insp_req_seq`.
+
+    던지는 오류:
+        Invalid(422): `insp_kind`·`src_kind` 조합이 틀림(수입검사는 `PUDELV`, 최종검사는 `PDRES`), 수량이 0 이하.
+        Conflict(409): 같은 원천 키의 의뢰가 이미 있고 검사가 시작됐음(`insp_status`가 미검사가 아니거나 `insp_qty > 0`). 사유를 돌려준다.
+
+    같은 트랜잭션에서 하는 일: 채번 규칙 `QC_INSP_REQ`로 의뢰번호를 만들고 검사구분 `미검사`로 만든다. 같은 원천 키의 의뢰가 이미 있으면
+    새로 만들지 않고 수량·Lot·프로젝트·호기를 고쳐 그 키를 돌려준다.
+    """
+    raise NotImplementedError("create_insp_req — 다음 단계에서 구현")
+
+
+# ============================================================================ 호기 미결 부적합 조회 (6.5절)
+
+@dataclass
+class OpenNcr:
+    ncr_seq: int
+    ncr_no: str
+    issue_date: date | None
+    target_desc: str | None
+    disp_kind: str | None  # 처리유형 이름(재작업·보수·특채·폐기)
+    status: str | None  # 상태 이름(발행·처리중·재검사대기)
+
+
+@dataclass
+class OpenNcrResult:
+    unit_seq: int
+    count: int
+    items: list[OpenNcr] = field(default_factory=list)
+
+
+def open_ncr_of_unit(s: Session, *, unit_seq: int) -> OpenNcrResult:
+    """호기 미결 부적합 조회 처리 (ERP 04 6.5절). 02가 프로젝트거래명세서(S47)를 저장할 때 호기마다 부른다. 02는 `qc_ncr`을 직접 읽지 않는다.
+
+    인자: `unit_seq` — 02 `pj_unit`(호기).
+    반환: `OpenNcrResult` — 그 호기(`qc_ncr.unit_seq`)의 부적합 중 상태(6036)가 `종결`이 아닌 것의 건수와 목록
+        (부적합번호, 발행일, 대상, 처리유형, 상태). 발행일·부적합번호 순.
+    던지는 오류: 없음. 02는 이 결과를 확인 창의 경고에만 쓰고 저장을 막지 않는다.
+    """
+    closed = code("6036", "종결", session=s)
+    rows = list(s.scalars(
+        select(QcNcr).where(QcNcr.unit_seq == unit_seq, (QcNcr.status.is_(None)) | (QcNcr.status != closed))
+        .order_by(QcNcr.issue_date, QcNcr.ncr_no)))
+    items = [OpenNcr(r.ncr_seq, r.ncr_no, r.issue_date, r.target_desc, code_name(r.disp_kind, session=s),
+                     code_name(r.status, session=s)) for r in rows]
+    return OpenNcrResult(unit_seq=unit_seq, count=len(items), items=items)
+
+
+# ============================================================================ 공정검사 최종 판정 (7.6절)·합격 차단 조건 (7.7절)
+
+def proc_insp_final_judge(s: Session, *, plan_seq: int, proc_seq: int) -> str:
+    """공정검사 최종 판정 (ERP 04 7.6절). 공정 단위(생산계획 × 공정)로 계산한다. 최종검사관리·생산입고입력·프로젝트공정검사결과조회가 쓴다.
+
+    인자: `plan_seq`(`pd_plan`), `proc_seq`(`pd_proc`).
+    반환: `"합격"` / `"불합격"` / `"미완료"`.
+        - 그 공정의 필수 검사항목(`qc_proc_insp_item.is_required`)마다 가장 최근 결과(보수차수가 가장 큰 것, 같으면 검사일이 늦은 것)의
+          항목판정을 본다. 모두 합격이면 `합격`, 하나라도 불합격이면 `불합격`, 결과가 없는 항목이 있으면 `미완료`.
+        - 공정별검사항목에 정한 검사주체가 둘 이상이면 주체별 최근 결과가 모두 합격이어야 그 항목이 합격이다.
+        - 그 공정(생산계획 × 공정)의 작업지시에 미결 부적합(상태가 `종결`이 아닌 `qc_ncr`)이 있으면 `합격`이 아니고 `불합격`이다.
+          미결 부적합은 부적합의 작업지시가 그 공정의 것이거나 발견 검사번호(`found_insp_no`)가 그 공정의 검사인 것을 센다.
+    던지는 오류: NotFound(404) — 계획이나 공정이 없음.
+    """
+    raise NotImplementedError("proc_insp_final_judge — 다음 단계에서 구현")
+
+
+@dataclass
+class ProdInBlockers:
+    """7.7절 차단 조건 점검 결과. `blocked`가 참이면 최종검사 `합격` 저장과 생산입고 저장을 막는다."""
+
+    blocked: bool
+    reasons: list[str] = field(default_factory=list)  # 한국어 사유(공정별 판정, 미결 부적합 번호)
+    proc_judges: dict[int, str] = field(default_factory=dict)  # proc_seq → 최종 판정
+    open_ncr_cnt: int = 0
+
+
+def open_ncr_blockers(s: Session, *, wo_seq: int) -> ProdInBlockers:
+    """생산입고·최종검사 합격의 차단 조건 (ERP 04 7.7절). 프로젝트 품목만 본다(표준품은 `blocked = False`).
+
+    인자: `wo_seq` — 입고·검사 대상 작업지시(최종 공정). 그 작업지시가 속한 생산계획 전체를 본다.
+    반환: `ProdInBlockers`.
+        1. 그 생산계획의 공정 중 공정검사여부가 켜진 공정의 `proc_insp_final_judge`가 `합격`이 아님.
+        2. 그 작업지시들에 걸린 부적합 중 상태가 `종결`이 아닌 것이 있음.
+    던지는 오류: NotFound(404) — 작업지시가 없음.
+    """
+    raise NotImplementedError("open_ncr_blockers — 다음 단계에서 구현")

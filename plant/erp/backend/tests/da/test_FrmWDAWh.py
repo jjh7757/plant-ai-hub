@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from plant_common.codes import code
 
+from tests.registry_swap import only_check
 from erp.modules.da.models import DaBizUnit, DaCust, DaCustKind, DaWh
 from erp.modules.da.services import IN_USE, register_in_use_check
 from erp.modules.ifm.models import IfOutbox
@@ -85,10 +86,7 @@ def test_in_use_check_blocks_delete(admin, base):
     # 04가 수불 검사를 다는 자리(register_in_use_check)
     admin.post(f"{P}/save", json={"head": None, "sheets": {"sheet1": [_row(base["p1"], "TW10", "가")]}})
     rows = [x for x in admin.post(f"{P}/query", json={"cond": {}}).json()["sheets"]["sheet1"]["rows"] if x["wh_cd"] == "TW10"]
-    register_in_use_check("da_wh", lambda s, seq: "수불이 있는 창고")
-    try:
+    with only_check(IN_USE, "da_wh", lambda s, seq: "수불이 있는 창고"):
         r = admin.post(f"{P}/save", json={"head": None, "sheets": {"sheet1": [{**rows[0], "_state": "D"}]}})
         assert r.status_code == 409 and "수불" in r.json()["message"]
-    finally:
-        IN_USE.pop("da_wh", None)
     _ = json

@@ -6,6 +6,7 @@ from plant_common.codes import code, code_name
 
 from erp.modules.da.models import DaCust, DaCustKind
 from erp.modules.sy.models import SyMajorCode, SyMinorCode
+from erp.modules.sy.seed.s100_codes import MAJORS as ERP01_MAJORS
 
 P = "/api/v1/sy/FrmWSYMinorCode"
 
@@ -29,7 +30,9 @@ def test_def_layout(admin):
 def test_left_list_then_detail(admin):
     q = admin.post(f"{P}/query", json={"cond": {"major_name": "%조달%"}}).json()
     assert q["head"] is None and list(q["sheets"]) == ["major"]
-    assert [r["major_cd"] for r in q["sheets"]["major"]["rows"]] == ["1107"]
+    # 다른 모듈의 대분류(02의 7010 프로젝트자재조달구분 등)가 같이 걸릴 수 있어 ERP 01 대분류만 본다
+    own = {m[0] for m in ERP01_MAJORS}
+    assert [r["major_cd"] for r in q["sheets"]["major"]["rows"] if r["major_cd"] in own] == ["1107"]
     d = _open(admin, "1101")
     assert d["head"]["major_name"] == "거래처종류" and list(d["sheets"]) == ["minor"]
     assert [r["minor_name"] for r in d["sheets"]["minor"]["rows"]] == ["매출처", "구매처", "외주처", "기타"]

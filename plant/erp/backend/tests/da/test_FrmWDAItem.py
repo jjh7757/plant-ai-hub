@@ -7,6 +7,7 @@ from sqlalchemy import select
 from plant_common import context as ctxmod
 from plant_common.codes import code
 
+from tests.registry_swap import only_check
 from erp.modules.da import services
 from erp.modules.da.models import DaItem, DaItemUnit
 from erp.modules.ifm.models import IfOutbox
@@ -194,12 +195,9 @@ def test_ledger_lock_and_status_via_screen(admin, db):  # 5.48 수불 뒤 기준
 
 def test_delete(admin, db):  # 5.48 다른 문서가 쓴 품목은 지울 수 없고 품목상태를 중지로
     seq = _save(admin, _head(db)).json()["key"]["item_seq"]
-    services.register_in_use_check("da_item", lambda s, i: "발주가 쓴 품목")
-    try:
+    with only_check(services.IN_USE, "da_item", lambda s, i: "발주가 쓴 품목"):
         r = admin.post(f"{P}/delete", json={"key": {"item_seq": seq}})
         assert r.status_code == 409 and "중지" in r.json()["message"]
-    finally:
-        services.IN_USE["da_item"].clear()
     assert admin.post(f"{P}/delete", json={"key": {"item_seq": seq}}).status_code == 200
     with db() as s:
         assert s.get(DaItem, seq) is None and not s.scalars(select(DaItemUnit).where(DaItemUnit.item_seq == seq)).all()

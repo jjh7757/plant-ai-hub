@@ -13,17 +13,17 @@ from erp.modules.hr.models import HrEmp
 from erp.modules.ifm.models import IfOutbox
 from erp.modules.sy.models import SyAction, SyActionAuth, SyApprDocProg, SyApprLink
 
-from ..sy import test_appr as base  # 시험용 원천 문서와 전표 결재 처리(Slip.body·전표승인)를 등록한다
+from ..sy import test_appr as base  # 시험용 원천 문서와 시험 결재 문서 종류(TestDoc)의 처리를 등록한다
 from ..sy.test_appr import setup  # noqa: F401  (fixture)
 
 P = "/api/v1/if/FrmWIFApprLinkList"
-BASE = {"appr_doc_id": "GW20261209-000001", "doc_kind_cd": "Slip", "erp_doc_no": "20261209-0001", "appr_round": 1}
+BASE = {"appr_doc_id": "GW20261209-000001", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
 
 
 def _flow(client, setup, login_as, *, fail: bool):
     """상신 → 결재 이벤트 몇 건 → 완료. fail이면 확정 처리가 실패한다(확정실패)."""
     c = login_as("drafter")
-    assert c.post(f"/api/v1/sy/appr/Slip/{setup['doc_seq']}/submit").status_code == 200
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{setup['doc_seq']}/submit").status_code == 200
     sk = setup["sign_key"]
     ev = base._event
     assert ev(client, sk, BASE, 1, "상신", actor_emp_no="Edrafter", drafter_emp_no="Edrafter", line_no=0,
@@ -74,7 +74,7 @@ def test_list_detail_and_conditions(admin, client, setup, login_as, db):  # noqa
     rows = _rows(admin)
     assert len(rows) == 1
     r = rows[0]
-    assert (r["doc_kind_name"], r["erp_doc_no"], r["appr_round"], r["link_status_nm"]) == ("회계전표", "20261209-0001", 1, "확정실패")
+    assert (r["doc_kind_name"], r["erp_doc_no"], r["appr_round"], r["link_status_nm"]) == ("시험결재문서", "20261209-0001", 1, "확정실패")
     assert r["appr_doc_no"] == "SLP-2026-0001" and r["drafter_nm"] == "drafter님(Edrafter)"
     assert r["confirm_result"] == "실패" and "마감된 달" in r["confirm_error"]
     assert r["submitted_at"] and r["finished_at"] and r["final_approver_nm"] == "E100"
@@ -84,7 +84,7 @@ def test_list_detail_and_conditions(admin, client, setup, login_as, db):  # noqa
     assert len(_rows(admin, submitted_from=today, submitted_to=today)) == 1
     tomorrow = (clock.today() + timedelta(days=1)).isoformat()
     assert _rows(admin, submitted_from=tomorrow) == []
-    assert len(_rows(admin, doc_kind="Slip")) == 1 and len(_rows(admin, doc_kind="전표")) == 1 and _rows(admin, doc_kind="PjtBudget") == []
+    assert len(_rows(admin, doc_kind="TestDoc")) == 1 and len(_rows(admin, doc_kind="시험")) == 1 and _rows(admin, doc_kind="PjtBudget") == []
     assert len(_rows(admin, link_status=code("1009", "확정실패"))) == 1 and _rows(admin, link_status=code("1009", "결재완료")) == []
     assert len(_rows(admin, erp_doc_no="0001")) == 1 and _rows(admin, erp_doc_no="9999") == []
     with db() as s:

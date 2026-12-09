@@ -7,6 +7,7 @@ from plant_common.codes import code
 from plant_common.errors import Conflict, Forbidden
 from plant_common.web import Principal
 
+from erp.modules.sy.seed.s120_menus import PROC_MENUS as ERP01_PROC_MENUS
 from erp.modules.sy.models import (
     SyAction, SyActionAuth, SyConfirmAuth, SyConfirmUse, SyProgram, SyUser, SyUserGroup, SyUserProgExcept,
 )
@@ -98,7 +99,8 @@ def test_menu_tree(admin, make_user, login_as):
     make_user("buyer", ["구매/수입"])
     m2 = login_as("buyer").get("/api/v1/sy/menu").json()
     ids = [pm["id"] for n in m2["menu"] for pm in n["children"]]
-    assert sorted(ids) == ["BAS-001", "BAS-002", "LGS-001"]  # 권한을 받은 프로세스 메뉴만
+    own = {pm[0] for pm in ERP01_PROC_MENUS}  # 다른 모듈이 자기 프로세스 메뉴를 이 그룹에 더해도 ERP 01 메뉴는 권한 받은 것만 보인다
+    assert sorted(i for i in ids if i in own) == ["BAS-001", "BAS-002", "LGS-001"]  # 권한을 받은 프로세스 메뉴만
 
 
 # ---------------------------------------------------------------- 7.3 확정권한

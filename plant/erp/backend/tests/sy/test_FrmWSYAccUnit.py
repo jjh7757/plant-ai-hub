@@ -2,6 +2,7 @@
 
 from sqlalchemy import select
 
+from tests.registry_swap import only_check
 from erp.modules.da.models import DaAccUnit, DaSlipUnit
 from erp.modules.da.services import IN_USE, register_in_use_check
 
@@ -70,15 +71,12 @@ def test_used_acc_and_slip_cannot_be_deleted(admin, db):
     head = {"acc_unit_seq": key["acc_unit_seq"]}
     admin.post(f"{P}/save", json={"head": head, "sheets": {"slip": [{"_state": "A", "slip_unit_name": "전표단위"}]}})
     slip = admin.post(f"{P}/query", json={"cond": {}, "key": key}).json()["sheets"]["slip"]["rows"][0]
-    register_in_use_check("da_slip_unit", lambda s, seq: "전표가 있는 전표관리단위")
-    try:
+    with only_check(IN_USE, "da_slip_unit", lambda s, seq: "전표가 있는 전표관리단위"):
         r = admin.post(f"{P}/save", json={"head": head, "sheets": {"slip": [{**slip, "_state": "D"}]}})
         assert r.status_code == 409 and "전표" in r.json()["message"]
         acc = next(x for x in _acc_rows(admin) if x["acc_unit_cd"] == "A02")
         r = admin.post(f"{P}/save", json={"head": None, "sheets": {"acc": [{**acc, "_state": "D"}]}})
         assert r.status_code == 409
-    finally:
-        IN_USE.pop("da_slip_unit", None)
     # 사용하지 않으면 회계단위와 그 전표관리단위가 함께 지워진다
     acc = next(x for x in _acc_rows(admin) if x["acc_unit_cd"] == "A02")
     r = admin.post(f"{P}/save", json={"head": None, "sheets": {"acc": [{**acc, "_state": "D"}]}})

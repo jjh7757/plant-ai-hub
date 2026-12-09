@@ -12,13 +12,13 @@ import re
 
 from sqlalchemy import select
 
-from plant_common.audit import log_change
 from plant_common.codes import code_name, codes_of
 from plant_common.errors import Errors, NotFound
 from plant_common.screen import ChangeLog, F, Head, Layout, Screen, ScreenContext, Sheet, screen
 
 from ..config_services import initial_refs
 from ..models import SyCodeInitial
+from ..services import set_code_initial
 
 _INITIAL = re.compile(r"^[A-Z0-9]{1,5}$")
 
@@ -70,26 +70,12 @@ class CodeInitialScreen(Screen):
             if ref not in valid:
                 errs.add("initial", i, "ref_seq", f"{code_name(kind)}에 없는 코드값입니다. 다시 조회하십시오.")
                 continue
-            cur = s.get(SyCodeInitial, (kind, ref))
-            key = f"{kind},{ref}"
-            if st == "D":
-                if cur is not None:
-                    log_change("sy_code_initial", key, "삭제", {"initial": [cur.initial, None]}, session=s)
-                    s.delete(cur)
-                    n += 1
-                continue
             v = str(r.get("initial") or "").strip()
-            if not _INITIAL.match(v):
+            if st != "D" and not _INITIAL.match(v):
                 errs.add("initial", i, "initial", "이니셜은 영문 대문자·숫자 1~5자입니다.")
                 continue
-            if cur is None:
-                s.add(SyCodeInitial(initial_kind=kind, ref_seq=ref, initial=v))
-                s.flush()
-                log_change("sy_code_initial", key, "추가", {"initial": [None, v]}, session=s)
-                n += 1
-            elif cur.initial != v:
-                log_change("sy_code_initial", key, "수정", {"initial": [cur.initial, v]}, session=s)
-                cur.initial = v
+            # 같은 이니셜 중복은 아래에서 모아 검사한다(행끼리 이니셜을 맞바꾸는 저장을 허용하려고 check_dup=False)
+            if set_code_initial(s, kind, ref, None if st == "D" else v, check_dup=False):
                 n += 1
         errs.raise_if_any()
         s.flush()

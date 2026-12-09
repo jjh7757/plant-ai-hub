@@ -1,0 +1,85 @@
+# ERP 04(생산·품질·물류)가 다른 모듈에 바라는 처리
+
+04의 세 폴더(`pd/`·`qc/`·`lg/`)가 **부르는** 다른 모듈의 처리 목록이다. 부르는 곳은 04 설계서(`docs/설계/10-ERP/04-생산품질물류.md`)의 절 번호,
+제공 모듈은 폴더 이름이다. 제공하는 쪽 설계서의 이름을 그대로 썼다. "처리 이름"은 설계서의 이름이고 코드의 함수 이름은 제공 모듈이 정했다.
+
+**2026-12-09 연결 단계**: 02·03·05·06의 `services.py`와 대조했고 서명은 맞다. 04가 **부르는** 코드는 화면 단계에서 건다(아래 표 아래 "연결 상태"). 등록형 연결 중
+04 몫은 이었다: 02의 재료자원 진행수량(`pd/codehelps/extension_points.py`), 워크센터 코스트센터(`pd/seed/s700_pd_workcenter_cc.py`가 06의 생성 처리를 불러
+`pd_workcenter.cc_seq`에 둔다), 외주용역비전표처리의 전표유형 원천 화면(`pd/seed/s655_…`), `6023` 기타출고구분의 `처리계정` 값(`lg/seed/s675_…`).
+단위 칸 `unit_cd`는 칸 이름만 그대로이고 값은 01 `da_unit.unit_seq`(int)다(아래 3절 1번).
+
+## 1. 04가 부르는 처리
+
+| # | 부르는 곳 (설계서 절, 04 폴더) | 제공 모듈 | 처리 이름 | 넘기는 것 | 받는 것 |
+|---|---|---|---|---|---|
+| 1 | 5.5.2 수입검사입력 저장 (`qc`) | 03 `pu/` | 구매입고 생성 처리 (03 7.6) | 납품 행 키(`delv_seq`, `serl`), 원천 `QCINSP` + 수입검사 키(`insp_seq`, `serl`), 합격수량, 불합격수량, `lot_seq` | 만든 입고 행 키(입고를 안 만들었으면 빈 값). `qc_incoming_insp.pu_in_ref`(varchar(40))에 남긴다 |
+| 2 | 7.9·5.6.5 가용재고(`lg.available_stock`, 2차) | 03 `pu/` | 미입고 발주 잔량·미검사 납품 조회 처리 (03 9.2, 2차) | 품목, 창고, 프로젝트, 기준일 | 수량 합계(미입고 발주 잔량, 미검사 납품 수량) |
+| 3 | 5.3.1·7.2 생산의뢰 저장·삭제·중단 (`pd`) | 02 `pj/` | 재료자원 진행수량 갱신 처리 (02 S33 규칙 5) | `pjt_seq`, `pj_bom.serl` (같은 트랜잭션) | 없음(02가 04의 `pd.services.req_progress_qty`로 다시 센다) |
+| 4 | 7.1·7.3 4번·7.4 생산의뢰·계획 확정·작업지시생성 (`pd`) | 02 `pj/` | 프로젝트·호기 유효성 검사 (02 9절 표) | `pjt_seq`, `unit_seq` | 프로젝트 상태(확정·완료·중단), 호기가 그 프로젝트의 것인지, 프로젝트권한(슈퍼 권한자 포함) |
+| 5 | 5.3.4 작업지시조회 [자재출고요청] (`pd`) | 02 `pj/` | 프로젝트자재출고 요청입력(S37) Jump 대상 | 프로젝트·호기·WBS·작업지시번호(Jump `init`) | 02 프로그램ID 필요 |
+| 6 | 5.4.1 작업실적입력 [출고자재가져오기] (`pd`) | 02 `pj/` | 읽기: `pj_mat_out_row`(출고 행)와 그 머리 | 작업지시번호, 없으면 프로젝트·호기 | 출고 행(자재, `lot_seq`, 수량, `out_seq`, `serl`) |
+| 7 | 9.1 IF-MES-02·08 본문 (`pd`) | 02 `pj/` | 읽기: `pj_project`(프로젝트명·매출처명), `pj_unit`(호기 번호·품명·납품예정일), `pj_wbs`(순번·이름) | `pjt_seq`, `unit_seq`, `wbs_key` | 문자열 값 |
+| 8 | 5.3.1 생산의뢰입력 Jump 받기 (`pd`) | 02 `pj/` | 재료자원조회(멀티) → 생산의뢰입력 Jump의 `init`(재료자원 행 키, 잔량) | 02가 `FrmWPDReq`로 건다 | 04 프로그램ID(`FrmWPDReq`)를 02가 알아야 함 |
+| 9 | 7.12 IF-PMS-06 (`pd`) | 02 `pj/` | 읽기: `pj_wbs`(WBS 키로 작업을 찾음). IF-PMS-06은 04가 쌓는다 | 프로젝트번호, 작업 키 | WBS 존재 여부 |
+| 10 | 7.5 마감월 실적 (`pd`) | 05 `ac/` | 업무마감 상태 조회 (`생산실적마감`, 05 5.19절·7.5절) | 회계단위 또는 사업단위, 연월 | 마감 여부 |
+| 11 | 5.4.13 외주용역비전표처리 (`pd`, 2차) | 05 `ac/` | 자동전표 만들기·자동전표 지우기 (05 4.4절 14번) | 전표유형, 원천 키(실적 묶음), 금액원천 값 | 전표 키(`ac_slip.slip_seq`). 지울 때는 성공 여부 |
+| 12 | 5.6.7 기타출고입력 Jump (`lg`) | 05 `sl/` | 서비스처리 [기타출고입력] Jump 보내기·번호 돌려받기 (05 서비스처리 화면 규칙 ①) | 05가 구분(`A/S무상출고`·`A/S유상출고`)·원천(서비스 처리내역 행)을 `init`으로 | 저장한 `lg_etc_inout.etc_seq`·`etc_no`를 05에 돌려준다(방식은 05와 정함) |
+| 13 | 3.7 `6023` 처리계정 열 (`lg` seed) | 05 `ac/` | 읽기: `ac_account`(계정과목) | 계정과목 키·이름 | 05 seed 뒤에 `6023` 소분류의 처리계정 값을 채울 때 필요(지금은 열 정의만 있음) |
+| 14 | 5.1.5 워크센터 첫 저장 (`pd`) | 06 `co/` | 코스트센터 처리, 동작 `생성` (06 4.5절) | 원천 종류 `WorkCenter`, 원천 키 `wc_seq`, 이름, 사업단위, 책임부서(`prod_dept_seq`) | `cc_seq` (`pd_workcenter.cc_seq`에 둔다) |
+| 15 | 5.1.5 워크센터 이름·생산부서 변경 (`pd`) | 06 `co/` | 코스트센터 처리, 동작 `변경` | 같음 + 바뀐 값 | 성공·실패 |
+| 16 | 5.1.5 워크센터 사용여부 끔·켬 (`pd`) | 06 `co/` | 코스트센터 처리, 동작 `사용중지` / 켜면 `변경`(사용 켬) | 원천 종류·키 | 성공·실패 |
+| 17 | 5.1.5 워크센터 삭제(실적이 없을 때만) (`pd`) | 06 `co/` | 코스트센터 처리, 동작 `삭제` | 원천 종류·키 | 삭제 또는 사용중지로 바뀜 |
+| 18 | 7.10 수불마감 취소 (`lg.reopen_ledger`) | 06 `co/` | 원가 마감 상태 조회 (06 4.5절) | 회계단위 또는 사업단위, 연월 | 결산 실행 상태, 제조원가마감 여부(마감됐으면 취소를 막는다) |
+
+### 연결 상태 (2026-12-09, 제공 모듈의 `services.py`를 읽은 결과)
+
+| # | 제공 처리 | 상태 |
+|---|---|---|
+| 1 | 03 `pu.services.create_purchase_in` | 있음. 서명 일치, 본문은 03의 `PENDING`. 반환 `InRowKey.ref`를 `qc_incoming_insp.pu_in_ref`에 쓴다 |
+| 2 | 03 `pu.services.open_po_and_uninspected_qty` | 있음(2차), `PENDING` |
+| 3 | 02 `pj.services.refresh_bom_progress` | 있음(구현). 04가 `req_progress_total`을 등록해 02가 04를 다시 센다(등록됨) |
+| 4 | 02 `pj.services.validate_project_ref` | 있음(구현) |
+| 5·8 | 02·04의 Jump 프로그램ID | 02 `FrmWPJMatOutReq`(S37)·04 `FrmWPDReq`는 각자 메뉴 seed에 있다. Jump 연결은 화면 단계 |
+| 6·7·9 | 02 `pj_*` 읽기 | 테이블 읽기만(있음) |
+| 10 | 05 `ac.services.get_close_status`·`assert_open` | 있음(구현). 물류 마감은 05가 04 `lg_close`를 읽는다(2026-12-09 연결) |
+| 11 | 05 `ac.services.create_auto_slip`·`delete_auto_slip` | 있음, `PENDING`(2차 사용) |
+| 12 | 05 서비스처리 [기타출고입력] Jump·번호 회신 | 05 NEEDS 4절 3번(미정, 2차) |
+| 13 | 05 `ac_account` 읽기 | **끝** — `lg/seed/s675_lg_etc_accounts.py`가 `6023` 처리계정을 채웠다. 설계서가 값을 준 불량폐기(잡손실)·A/S무상출고((판)하자보수비)만 넣었고 연구개발·A/S유상출고는 비워 뒀다(설계서에 값 없음) |
+| 14~17 | 06 `co.services.create_cost_center`·`update_cost_center`·`stop_cost_center`·`delete_cost_center` | 있음(구현). **seed는 연결됨**(워크센터 10개). 워크센터 저장·삭제 화면이 부르는 자리는 화면 단계 |
+| 18 | 06 `co.services.cost_close_status`·`is_cost_closed` | 있음(구현). `lg.reopen_ledger`가 부르는 자리는 `PENDING` 본문 단계 |
+
+01(`da`·`sy`·`ifm`·`hr`)의 처리는 이미 있으므로 표에 넣지 않았다. 04가 쓰는 것: `da.services.convert_to_base`(단위 환산), `create_item`·`set_item_status`(호출 안 함,
+04는 검사만 등록), `ifm`의 `enqueue`·`enqueue_master`·`hold_inbound`·`release_hold`, `plant_common.numbering.next_no`, `plant_common.settings`.
+
+## 2. 04가 제공하는 처리 (다른 모듈이 부르는 이름)
+
+대조용이다. 서명은 각 `services.py`에 있다.
+
+| 처리 (설계서 이름) | 함수 | 부르는 곳 | 지금 |
+|---|---|---|---|
+| 수불 기록 (6.6) | `lg.services.record_ledger` | 02 S39·S42·S47, 03 입고, 04 안 | 서명만 |
+| 수불 취소 (6.6) | `lg.services.cancel_ledger` | 02 S39·S42·S47, 03 입고 삭제, 04 안 | 서명만 |
+| 수불마감 여부 (6.6) | `lg.services.is_ledger_closed` | 03·02 저장 전, 05 `get_close_status`(물류 마감, 회계단위의 사용 중인 사업단위 × 자재·제상품 모두 마감) | 구현 |
+| 수불마감 처리·점검 (7.10) | `lg.services.close_ledger`·`ledger_close_check` | 05 업무마감, 06 결산 1단계 | 서명만 |
+| 수불마감 취소 (7.10) | `lg.services.reopen_ledger` | 05 업무마감 | 서명만 |
+| 수불 단가 되쓰기 (6.6) | `lg.services.write_back_prices` | 06 결산 | 서명만 |
+| 기타입출고 전표번호 되쓰기 (6.6) | `lg.services.set_etc_slip` | 06 결산 | 서명만 |
+| Lot 등록 (6.6) | `lg.services.register_lot` | 03 납품 저장, 04 생산입고·기타입고 | 서명만 |
+| 검사의뢰 생성 (6.5) | `qc.services.create_insp_req` | 03 납품 저장, 04 실적 저장 | 서명만 |
+| 호기 미결 부적합 조회 (6.5) | `qc.services.open_ncr_of_unit` | 02 S47 저장 | 구현 |
+| 품목별공정흐름유형 붙이기 (5.1.3) | `pd.services.attach_item_routing` | 02 S33 저장 | 구현 |
+| 재료자원 진행수량 조회 (7.2) | `pd.services.req_progress_qty` (합계 `req_progress_total`) | 02 진행수량 갱신 | 구현·**등록됨** |
+
+04의 프로그램ID(02·05가 Jump를 걸 때): `FrmWPDReq`(생산의뢰입력), `FrmWPDPlan`(주간생산계획입력), `FrmWPDWorkOrderList`(작업지시조회), `FrmWLGEtcOut`·`FrmWLGEtcIn`(기타출고·기타입고입력),
+`FrmWQCInspItem`·`FrmWQCProcInspItem`(검사항목·공정별검사항목등록). 주소 `/api/v1/{pd|qc|lg}/{프로그램ID}`.
+
+## 3. 설계서끼리 어긋난 곳
+
+1. **단위 칸 형식 — 해결(2026-12-09).** 04 6.1·6.3·6.4의 `unit_cd`는 설계서 초안에서 `char(7)`이었으나 02 6절 첫머리("단위 칸은 사용자정의코드가 아니라 `da_unit.unit_seq`")와 01 반영 기록에 맞춰 설계서 6절 첫머리·표가 `int`(01 `da_unit.unit_seq`)로 고쳐졌다. 04는 칸 이름 `unit_cd`는 그대로 두고 값은 `da_unit.unit_seq`(int)로 만든다(`pd_item_proc_mat`·`pd_bom`·`pd_req_row`·`pd_mat_input`). `item_unit_use_reason`은 키로 비교한다. `qc`·`lg`에는 단위를 코드로 둔 칸이 없다(`qc_insp_item.unit_name`은 이름 글자, 수불은 기준단위 수량).
+2. **공정별검사항목의 키와 검사주체.** 6.2는 키가 (`proc_seq`, `insp_item_seq`)인데 5.2.2·7.6은 같은 공정·항목에 검사주체가 둘 이상(자체 + 공인검사원)일 수 있다고 한다. 키를 설계서 그대로 두었다(주체 하나). 둘 이상이 필요하면 키에 `insp_party`를 더해야 한다.
+3. **검사항목등록·공정별검사항목등록의 메뉴.** 2.1절은 02의 `[PJT] 기본정보` 폴더에 두고, 8.1절 권한은 `[PJT품질] 공정검사 (검사 기준정보 포함)`다. 04 seed는 이 두 화면을 `QCP-001`에 넣었다. 02의 `[PJT] 기본정보` 프로세스 메뉴(02가 만든다)에도 같은 프로그램을 잇는 일은 02 seed가 한다.
+4. **수불 기록 처리의 "사유를 돌려준다".** 6.6절·7.10절은 "막고 사유를 돌려준다"고 적었으나 반환 형식이 없다. 04는 예외(`Conflict` 계열 `LedgerClosedError`·`LotHoldError`·`NegativeStockError`·`ProjectStockError`, 입력 오류는 `Invalid`)로 던지게 정했다. 부르는 문서의 저장이 롤백된다.
+5. **수불마감 여부의 마감구분.** 03 5.x는 "04의 수불마감 여부로 확인"이라고만 적고 마감구분(자재·제상품)을 넘기지 않는다. 04 `is_ledger_closed`는 `close_kind`를 비우면 어느 하나라도 마감됐는지 본다. `record_ledger` 안의 판단은 품목 자산분류의 제상품자재구분으로 정한다(`item_close_kind`).
+6. **`sec_grade`·`data_origin` 형식.** 설계서는 `코드`, 구현 공통 지시는 정수. 정수로 했다.
+7. **부적합 상태가 없는 건.** 6.5의 `qc_ncr.status`는 MES가 보내지만 수신 전에는 비어 있을 수 있어 `open_ncr_of_unit`은 상태가 비어 있어도 미결로 센다.
+8. **호기 공통 출고의 재고 축.** 7.11절은 "호기가 지정된 재고는 그 호기 또는 호기 공통 출고에만 쓴다"고 적었다. 호기 공통 출고(`unit_seq` 없음)가 호기별 재고 행에서 어떻게 빠지는지(정해진 순서가 필요함)는 설계서가 정하지 않아 `record_ledger` 본문 단계에서 정해야 한다. 지금 계약은 같은 (프로젝트, 호기) 축의 재고에서만 줄이는 것이다.

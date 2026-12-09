@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 
 from sqlalchemy import select
@@ -22,12 +23,12 @@ from plant_common import clock
 from plant_common import context as ctxmod
 from plant_common.codes import code, code_name
 from plant_common.db import current_session
-from plant_common.errors import Conflict, Forbidden
+from plant_common.errors import Conflict, FieldError, Forbidden, Invalid, NotFound
 from plant_common.screen.auth import GroupAuthInput, ScreenAuth, merge_screen_auth
 from plant_common.web import Principal
 
 from .models import (
-    SyAccountChangeLog, SyAction, SyActionAuth, SyApprDocCfg, SyAuthChangeLog, SyConfirmAuth, SyConfirmUse,
+    SyAccountChangeLog, SyAction, SyActionAuth, SyApprDocCfg, SyAuthChangeLog, SyCodeInitial, SyConfirmAuth, SyConfirmUse,
     SyGroupDetailAuth, SyGroupMenuAuth, SyGroupProgExcept, SyLoginPolicy, SyProcMenuItem, SyProgram,
     SyProgUseLog, SySpecialAuth, SyUserGroup, SyUserGroupMember, SyUserProgExcept,
 )
@@ -192,3 +193,61 @@ class ErpAuthProvider:
 
 
 _ = timedelta
+
+
+# ---------------------------------------------------------------- 5.30 코드별이니셜 (다른 모듈이 부르는 처리)
+
+INITIAL_FORMAT = re.compile(r"^[A-Z0-9]{1,5}$")
+
+
+def set_code_initial(s: Session, initial_kind: str, ref_seq: int, initial: str | None, *, check_dup: bool = True) -> str | None:
+    """코드별이니셜(`sy_code_initial`) 한 건을 고치는 처리. 코드별이니셜등록 화면(5.30절)의 저장도 이 처리를 쓴다.
+
+    - `initial_kind`: 이니셜관리단위. 1016 소분류 코드(7자리) 또는 그 이름(`"프로젝트유형"`).
+    - 있으면 고치고 없으면 만든다. `initial`이 비면(None·공백) 지운다.
+    - 검사(이 모듈 설계서 5.30절): 이니셜은 영문 대문자·숫자 1~5자, `ref_seq`는 그 단위의 코드값 원천(`INITIAL_SOURCES`)에 있어야 하고,
+      같은 단위 안의 다른 코드값이 같은 이니셜을 쓰면 안 된다. 어기면 `Invalid`(422).
+      `check_dup=False`는 여러 행을 한꺼번에 바꾸는 화면이 마지막에 한 번 모아 검사할 때만 쓴다.
+    - 반환: 바꾼 내용 `"추가"`·`"수정"`·`"삭제"`, 바뀐 것이 없으면 None. 변경내역 기록(`log_change`)을 같이 남긴다.
+    - 커밋하지 않는다(`flush`만).
+    """
+    from plant_common.audit import log_change
+
+    from .config_services import initial_refs
+
+    kind = initial_kind if initial_kind.startswith("1016") and len(initial_kind) == 7 else code("1016", initial_kind, session=s)
+    name = code_name(kind)
+    if name is None:
+        raise NotFound("없는 이니셜관리단위입니다.")
+    if ref_seq not in {seq for seq, _, _ in initial_refs(s, kind)}:
+        raise Invalid(f"{name}에 없는 코드값입니다.", [FieldError("initial", None, "ref_seq", f"{name}에 없는 코드값입니다.")])
+    cur = s.get(SyCodeInitial, (kind, ref_seq))
+    key = f"{kind},{ref_seq}"
+    v = (initial or "").strip()
+    if not v:
+        if cur is None:
+            return None
+        log_change("sy_code_initial", key, "삭제", {"initial": [cur.initial, None]}, session=s)
+        s.delete(cur)
+        s.flush()
+        return "삭제"
+    if not INITIAL_FORMAT.match(v):
+        msg = "이니셜은 영문 대문자·숫자 1~5자입니다."
+        raise Invalid(msg, [FieldError("initial", None, "initial", msg)])
+    if check_dup:
+        other = s.scalars(select(SyCodeInitial).where(SyCodeInitial.initial_kind == kind, SyCodeInitial.initial == v,
+                                                      SyCodeInitial.ref_seq != ref_seq)).first()
+        if other is not None:
+            msg = f"이니셜 {v}을(를) 이 단위의 다른 값이 이미 씁니다."
+            raise Invalid(msg, [FieldError("initial", None, "initial", msg)])
+    if cur is None:
+        s.add(SyCodeInitial(initial_kind=kind, ref_seq=ref_seq, initial=v))
+        s.flush()
+        log_change("sy_code_initial", key, "추가", {"initial": [None, v]}, session=s)
+        return "추가"
+    if cur.initial == v:
+        return None
+    log_change("sy_code_initial", key, "수정", {"initial": [cur.initial, v]}, session=s)
+    cur.initial = v
+    s.flush()
+    return "수정"

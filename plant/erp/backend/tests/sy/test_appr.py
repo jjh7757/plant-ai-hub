@@ -1,6 +1,7 @@
 """ERP 01 4.6·7.9절 결재 연동 공통 처리와 7.10절 수신 서명·순번 (IF-GW-02·03·04·05).
 
-문서 모듈(02·03·05)이 아직 없으므로 시험용 원천 문서 `tt_appr_doc`와 본문·확정 처리를 여기서 등록한다.
+시험용 원천 문서 `tt_appr_doc`와 시험 전용 결재 문서 종류 `TestDoc`(본문·확정 처리 포함)를 여기서 만든다.
+실제 문서 종류(Slip 등)는 02·03·05 모듈이 화면과 처리를 붙이므로 빌려 쓰지 않는다.
 """
 
 import json
@@ -30,14 +31,14 @@ from ..testmodels import TtApprDoc
 FAIL = {"on": False}
 
 
-@reg.appr_body("Slip.body")
+@reg.appr_body("TestDoc.body")
 def _body(s, doc_seq):
     d = s.get(TtApprDoc, doc_seq)
     return reg.ApprBody(head=[{"key": "amount", "label": "결재금액", "value": d.amount}],
                         spec={"cols": [], "rows": [], "total": {}}, amount=d.amount)
 
 
-@reg.appr_confirm("전표승인")
+@reg.appr_confirm("결재연동시험확정")
 def _confirm(s, doc_seq, confirmer):
     if FAIL["on"]:
         from plant_common.errors import Conflict as C
@@ -50,7 +51,7 @@ def _confirm(s, doc_seq, confirmer):
 
 @pytest.fixture()
 def setup(app, db, make_user):
-    """시험 문서 화면을 전표 결재(Slip)에 연결하고, 기안자 사용자와 그룹웨어 받음 키를 만든다."""
+    """시험 결재 문서 종류(TestDoc)를 만들어 시험 문서 화면에 연결하고, 기안자 사용자와 그룹웨어 받음 키를 만든다."""
     with db() as s:
         add_program(s, "FrmWTTDoc", "시험문서", "입력", 1, "회계")
         from erp.modules.sy.models import SyProcMenuItem, SyProcMenu, SyProgram
@@ -59,7 +60,12 @@ def setup(app, db, make_user):
         p = s.scalars(select(SyProgram).where(SyProgram.program_id == "FrmWTTDoc")).one()
         s.add(SyProcMenuItem(proc_menu_seq=m.proc_menu_seq, serl=99, disp_name="시험", elem_kind=code("1013", "직접 입력"),
                              program_seq=p.program_seq))
-        add_appr_program(s, "Slip", "FrmWTTDoc", "doc_seq", "doc_no", "tt_appr_doc")
+        s.add(SyApprDocCfg(use_yn=True, sort_order=99, doc_kind_cd="TestDoc", doc_kind_name="시험결재문서", confirm_yn=True,
+                           confirm_name="결재연동시험확정", cancel_check_level=1, progress_yn=False, print_service="TestDoc.body",
+                           gw_form_cd="ERP_TEST", gw_form_name="시험 결재문서(연동)",
+                           title_format="{문서명}_{부서}_{문서번호}"))
+        s.flush()
+        add_appr_program(s, "TestDoc", "FrmWTTDoc", "doc_seq", "doc_no", "tt_appr_doc")
         doc = TtApprDoc(doc_no="20261209-0001", amount=1_100_000, appr_status=code("1008", "상신전"))
         s.add(doc)
         acct = s.scalars(select(IfAccount).where(IfAccount.account_id == "gw-to-erp")).one()
@@ -86,21 +92,21 @@ def _doc(db, seq):
 def test_full_flow_submit_to_confirm(app, client, setup, login_as, db):
     c = login_as("drafter")
     seq = setup["doc_seq"]
-    r = c.post(f"/api/v1/sy/appr/Slip/{seq}/submit")
+    r = c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
     assert r.status_code == 200, r.text
     assert "#" in r.json()["open_url"] and r.json()["result"]["appr_round"] == 1
     gwfake: appr.FakeGw = appr.gw()
     sent = gwfake.calls[-1][1]
-    assert sent["doc_kind_cd"] == "Slip" and sent["erp_doc_no"] == "20261209-0001" and sent["appr_round"] == 1
-    assert sent["gw_form_cd"] == "ERP_SLIP" and sent["amount"] == 1_100_000 and sent["drafter_emp_no"] == "Edrafter"
+    assert sent["doc_kind_cd"] == "TestDoc" and sent["erp_doc_no"] == "20261209-0001" and sent["appr_round"] == 1
+    assert sent["gw_form_cd"] == "ERP_TEST" and sent["amount"] == 1_100_000 and sent["drafter_emp_no"] == "Edrafter"
     # 작성중에는 원천 문서를 고칠 수 없다(4.6절)
     with db() as s:
         with pytest.raises(Conflict):
-            appr.assert_editable("Slip", seq, code("1008", "상신전"), session=s)
+            appr.assert_editable("TestDoc", seq, code("1008", "상신전"), session=s)
         # compose_url은 기록에 남기지 않는다
         log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-GW-02")).one()
         assert "#" not in (log.body or "") and log.body_is_summary
-    base = {"appr_doc_id": "GW20261209-000001", "doc_kind_cd": "Slip", "erp_doc_no": "20261209-0001", "appr_round": 1}
+    base = {"appr_doc_id": "GW20261209-000001", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
     assert _event(client, setup["sign_key"], base, 1, "상신", actor_emp_no="Edrafter", drafter_emp_no="Edrafter").status_code == 200
     assert _doc(db, seq).appr_status == code("1008", "결재중")
     assert _event(client, setup["sign_key"], base, 2, "보류").status_code == 200
@@ -126,25 +132,25 @@ def test_full_flow_submit_to_confirm(app, client, setup, login_as, db):
         p = json.loads(reply.payload)
         assert p["reply_kind"] == "확정성공" and p["reply_serl"] == 1 and p["slip_no"] == "20261209-0001"
     # 결재상태 팝업: 그룹웨어가 404면 받은 이벤트로 그린다
-    st = c.get(f"/api/v1/sy/appr/Slip/{seq}/status").json()
+    st = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()
     assert st["head"]["appr_doc_no"] == "SLP-2026-0001" and len(st["steps"]) == 5 and st["head"]["status"] == "결재완료"
     # 확정취소 → 상신전, IF-GW-04 확정취소(회신 순번 2), 다시 상신하면 회차 2
     with db() as s:
         u = s.scalars(select(SyUser).where(SyUser.user_id == "drafter")).one()
         from plant_common.web import Principal
 
-        appr.cancel_confirmed("Slip", seq, Principal(user_seq=u.user_seq, user_id="drafter", user_name="drafter님"),
+        appr.cancel_confirmed("TestDoc", seq, Principal(user_seq=u.user_seq, user_id="drafter", user_name="drafter님"),
                               "금액 정정", session=s)
     assert _doc(db, seq).appr_status == code("1008", "상신전")
-    r = c.post(f"/api/v1/sy/appr/Slip/{seq}/submit")
+    r = c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
     assert r.json()["result"]["appr_round"] == 2
 
 
 def test_confirm_failure_then_reconfirm(client, setup, login_as, db):
     c = login_as("drafter")
     seq = setup["doc_seq"]
-    c.post(f"/api/v1/sy/appr/Slip/{seq}/submit")
-    base = {"appr_doc_id": "GW1", "doc_kind_cd": "Slip", "erp_doc_no": "20261209-0001", "appr_round": 1}
+    c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
+    base = {"appr_doc_id": "GW1", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
     _event(client, setup["sign_key"], base, 1, "상신")
     FAIL["on"] = True
     assert _event(client, setup["sign_key"], base, 2, "완료").status_code == 200  # 업무 실패여도 수신은 200
@@ -168,18 +174,18 @@ def test_confirm_failure_then_reconfirm(client, setup, login_as, db):
 def test_reject_resubmit_and_expired(client, setup, login_as, make_user, db):
     c = login_as("drafter")
     seq = setup["doc_seq"]
-    c.post(f"/api/v1/sy/appr/Slip/{seq}/submit")
+    c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
     # 같은 기안자가 작성중에 다시 누르면 같은 회차(재발급)
-    assert c.post(f"/api/v1/sy/appr/Slip/{seq}/submit").json()["result"]["appr_round"] == 1
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").json()["result"]["appr_round"] == 1
     # 다른 사용자는 막힌다
     make_user("other", ["관리자"])
-    r = login_as("other").post(f"/api/v1/sy/appr/Slip/{seq}/submit")
+    r = login_as("other").post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
     assert r.status_code == 409 and "작성 중" in r.json()["message"]
-    base = {"appr_doc_id": "GW2", "doc_kind_cd": "Slip", "erp_doc_no": "20261209-0001", "appr_round": 1}
+    base = {"appr_doc_id": "GW2", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
     _event(client, setup["sign_key"], base, 1, "상신")
     _event(client, setup["sign_key"], base, 2, "반려")
     assert _doc(db, seq).appr_status == code("1008", "반려")
-    assert c.post(f"/api/v1/sy/appr/Slip/{seq}/submit").json()["result"]["appr_round"] == 2
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").json()["result"]["appr_round"] == 2
     # 유효 시각이 지난 작성중 건의 상신 이벤트는 409로 거절(그룹웨어가 회수로 닫는다)
     with db() as s:
         link = s.scalars(select(SyApprLink).where(SyApprLink.appr_round == 2)).one()
@@ -196,20 +202,20 @@ def test_submit_rejections(client, setup, login_as, db):
     seq = setup["doc_seq"]
     gwfake: appr.FakeGw = appr.gw()
     gwfake.next_status, gwfake.next_body = 422, {"result": "error", "code": "금액불일치", "message": "금액이 다릅니다"}
-    r = c.post(f"/api/v1/sy/appr/Slip/{seq}/submit")
+    r = c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
     assert r.status_code == 409 and "금액" in r.json()["message"]
     with db() as s:
         assert s.scalars(select(SyApprLink)).all() == []  # 422면 link를 지운다
     gwfake.next_status, gwfake.next_body = 409, {"code": "회차만료", "message": "회차가 끝났습니다"}
-    c.post(f"/api/v1/sy/appr/Slip/{seq}/submit")
+    c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
     with db() as s:
         assert s.scalars(select(SyApprLink)).one().link_status == code("1009", "만료")  # 만료로 남긴다
-    assert c.post(f"/api/v1/sy/appr/Slip/{seq}/submit").json()["result"]["appr_round"] == 2
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").json()["result"]["appr_round"] == 2
 
 
 def test_inbound_signature_rules(client, setup):
     # 7.10: 서명 키가 다르면 401, 같은 요청 ID는 409, 허용되지 않은 계정은 401
-    base = {"appr_doc_id": "X", "doc_kind_cd": "Slip", "erp_doc_no": "none", "appr_round": 1, "event_serl": 1,
+    base = {"appr_doc_id": "X", "doc_kind_cd": "TestDoc", "erp_doc_no": "none", "appr_round": 1, "event_serl": 1,
             "event_kind": "상신"}
     body = json.dumps(base).encode()
     bad = sign_headers("gw-to-erp", derive_sign_key("wrong-key-0000000000000"), body)
@@ -227,6 +233,6 @@ def test_inbound_signature_rules(client, setup):
 def test_doc_kind_seed(db):
     with db() as s:
         rows = {c.doc_kind_cd: c for c in s.scalars(select(SyApprDocCfg))}
-    assert set(rows) == {"ApprovalReqPMS", "PjtBudget", "Slip", "ApprovalReq", "PjtOSContract"}
+    assert {"ApprovalReqPMS", "PjtBudget", "Slip", "ApprovalReq", "PjtOSContract"} <= set(rows)  # ERP 01 seed가 넣은 5개(다른 모듈이 더해도 된다)
     assert rows["ApprovalReq"].use_yn is False and rows["PjtBudget"].confirm_target == code("1020", "프로젝트실행예산")
     _ = HrEmp

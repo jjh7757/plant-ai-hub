@@ -6,7 +6,8 @@ from sqlalchemy import select
 
 from plant_common.codes import code
 
-from erp.modules.da.services import IN_USE, register_in_use_check
+from tests.registry_swap import only_check
+from erp.modules.da.services import IN_USE
 from erp.modules.hr.models import HrEmp
 from erp.modules.sy.models import SyDataChangeLog
 
@@ -137,11 +138,8 @@ def test_delete_rules(admin, db):
     # 부서장은 지울 수 없다(사용자를 지운 경우를 흉내)
     r = admin.post(f"{P}/save", json={"head": _head(), "sheets": {}})
     seq = r.json()["key"]["emp_seq"]
-    register_in_use_check("hr_emp", lambda s, e: "다른 모듈의 문서가 쓰는 사원")
-    try:
+    with only_check(IN_USE, "hr_emp", lambda s, e: "다른 모듈의 문서가 쓰는 사원"):
         assert admin.post(f"{P}/delete", json={"key": {"emp_seq": seq}}).status_code == 409
-    finally:
-        IN_USE.pop("hr_emp", None)
     assert admin.post(f"{P}/delete", json={"key": {"emp_seq": seq}}).status_code == 200
     with db() as s:
         assert s.get(HrEmp, seq) is None

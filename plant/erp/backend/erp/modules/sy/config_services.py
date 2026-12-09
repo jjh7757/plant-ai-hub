@@ -63,6 +63,17 @@ ENV_CHILD_SCREENS = [
     ("그룹웨어/전자결재문서설정", "FrmWSYApprDocCfg", True),
 ]
 ENV_CHOICES = {"DA_ITEM_DUP_CHECK": ("품번만", "품번+품명+규격")}  # 3.6절 선택지
+
+
+def register_env_choices(env_key: str, choices) -> None:
+    """text 환경설정 항목의 선택지를 등록한다(그 항목이 선택 칸으로 그려지고, 저장 때 선택지 밖의 값을 거절한다).
+
+    다른 모듈이 자기 환경설정 항목(예: 02의 활동센터명 생성 기준)에 쓴다. 같은 키를 같은 값으로 다시 등록해도 오류가 없고,
+    다른 값으로 다시 등록하면 뒤의 값으로 바뀐다.
+    """
+    if isinstance(choices, str) or not choices:
+        raise ValueError("선택지는 비어 있지 않은 목록이어야 합니다.")
+    ENV_CHOICES[env_key] = tuple(str(c) for c in choices)
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
 

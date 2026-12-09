@@ -10,7 +10,7 @@ from plant_common.numbering import next_no
 
 from erp.modules.da.models import DaBizUnit
 from erp.modules.sy.models import SyCodeInitial, SyDataChangeLog, SyExtKeyRule
-from erp.modules.sy.config_services import register_initial_source
+from erp.modules.sy.config_services import INITIAL_SOURCES, initial_refs, register_initial_source
 
 P = "/api/v1/sy/FrmWSYCodeInitial"
 
@@ -42,7 +42,7 @@ def test_left_list_is_1016_units(admin):
         "회계단위", "사업단위", "사업자번호", "전표관리단위", "품목자산분류", "단위", "창고", "프로젝트유형"]
 
 
-def test_right_sheet_lists_every_code_value(admin, units):
+def test_right_sheet_lists_every_code_value(admin, units, db):
     # 5.30 규칙: 오른쪽 시트에는 그 단위의 코드가 모두 나온다(이니셜이 없어도)
     d = _open(admin, "사업단위")
     assert d["head"]["initial_kind_nm"] == "사업단위" and list(d["sheets"]) == ["initial"]
@@ -50,7 +50,10 @@ def test_right_sheet_lists_every_code_value(admin, units):
     assert {"TX1", "TX2"} <= set(rows) and rows["TX1"]["initial"] is None and rows["TX1"]["ref_seq"] == units[0]
     units_rows = _open(admin, "단위")["sheets"]["initial"]["rows"]
     assert {"EA", "KG"} <= {r["ref_cd"] for r in units_rows}  # 품목 기준 seed의 단위
-    assert _open(admin, "프로젝트유형")["sheets"]["initial"]["rows"] == []  # 02가 원천을 등록하기 전
+    # 프로젝트유형의 코드값은 02가 등록한 원천이 정한다. 화면은 그 원천의 코드값을 모두(이니셜이 없어도) 보여 준다
+    with db() as s:
+        expect = {seq for seq, _, _ in initial_refs(s, code("1016", "프로젝트유형"))}
+    assert {r["ref_seq"] for r in _open(admin, "프로젝트유형")["sheets"]["initial"]["rows"]} == expect
 
 
 def test_initial_format_5_30(admin, units):
@@ -91,16 +94,20 @@ def test_numbering_uses_initial_7_5(admin, db, units):
 
 def test_register_source_for_later_module(admin, db):
     # 프로젝트유형은 02가 원천을 등록한다. 등록하면 같은 화면에 나온다
-    register_initial_source("프로젝트유형", lambda s: [(7, "HRS", "열회수보일러")])
+    saved = INITIAL_SOURCES.get("프로젝트유형")  # 02가 이미 등록했을 수 있으므로 시험 뒤 원래대로 되돌린다
+    register_initial_source("프로젝트유형", lambda s: [(7, "HRS", "열회수보일러")])  # 시험 동안 02의 원천을 대신한다
     try:
         d = _open(admin, "프로젝트유형")
         assert [(r["ref_seq"], r["ref_cd"]) for r in d["sheets"]["initial"]["rows"]] == [(7, "HRS")]
         row = d["sheets"]["initial"]["rows"][0]
-        assert _save(admin, "프로젝트유형", [{**row, "_state": "U", "initial": "HRS"}]).status_code == 200
+        assert _save(admin, "프로젝트유형", [{**row, "_state": "U", "initial": "TQ7"}]).status_code == 200
         with db() as s:
-            assert s.get(SyCodeInitial, (code("1016", "프로젝트유형"), 7)).initial == "HRS"
+            assert s.get(SyCodeInitial, (code("1016", "프로젝트유형"), 7)).initial == "TQ7"
     finally:
-        register_initial_source("프로젝트유형", lambda s: [])
+        if saved is None:
+            INITIAL_SOURCES.pop("프로젝트유형", None)
+        else:
+            INITIAL_SOURCES["프로젝트유형"] = saved
 
 
 def test_change_recorded(admin, db, units):

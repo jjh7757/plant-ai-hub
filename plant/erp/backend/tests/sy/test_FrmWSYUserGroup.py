@@ -8,6 +8,8 @@ from erp.modules.sy.models import (
     SyAccountChangeLog, SyAuthChangeLog, SyConfirmAuth, SyUser, SyUserGroup, SyUserGroupMember,
 )
 
+from erp.modules.sy.seed.s130_groups import GROUPS as ERP01_GROUPS
+
 from .auth_bundle_helpers import action, group_seq, query, rows, save, user_seq
 
 PG = "FrmWSYUserGroup"
@@ -53,7 +55,8 @@ def test_left_lists_and_open_group(admin, make_user, db):
     q = query(admin, PG).json()
     assert q["head"] is None and set(q["sheets"]) == {"group", "user"}
     names = [r["group_name"] for r in q["sheets"]["group"]["rows"]]
-    assert names[0] == "Administrator" and "협력사" in names and len(names) == 10
+    own = [g[0] for g in ERP01_GROUPS]  # 다른 모듈(02·06)이 그룹을 더해도 ERP 01 seed의 그룹이 모두 있고 순서가 맞는지 본다
+    assert names[0] == "Administrator" and names[:len(own)] == own and len(own) == 10
     assert [r["group_name"] for r in rows(admin, PG, "group", {"group_name": "구매"})] == ["구매/수입"]
     d = _open_group(admin, "구매/수입", db)
     assert d["head"]["group_name"] == "구매/수입" and list(d["sheets"]) == ["member"]

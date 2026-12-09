@@ -8,6 +8,8 @@ from erp.modules.sy.models import (
     SyAuthChangeLog, SyGroupDetailAuth, SyGroupMenuAuth, SyProcMenu, SyProgram, SyUserProgExcept,
 )
 
+from erp.modules.sy.seed.s130_groups import GROUPS as ERP01_GROUPS
+
 from .auth_bundle_helpers import action, group_seq, query, rows, save, user_seq, P
 
 PG = "FrmWSYGroupMenuAuth"
@@ -41,7 +43,9 @@ def test_def_buttons_jump_layout(admin):
 def test_dynamic_group_columns_follow_group_order(admin, db):
     cols, grid = _grid(admin)
     names = [c["label"] for c in cols[3:]]
-    assert names == ["Administrator", "관리자", "인사", "회계", "영업/수출", "구매/수입", "생산", "품질", "프로젝트", "협력사"]
+    own = [g[0] for g in ERP01_GROUPS]  # 다른 모듈이 더한 그룹(원가·경영진)은 ERP 01 그룹 뒤에 붙는다
+    assert own == ["Administrator", "관리자", "인사", "회계", "영업/수출", "구매/수입", "생산", "품질", "프로젝트", "협력사"]
+    assert names[:len(own)] == own
     admin_col = next(c for c in cols if c["label"] == "Administrator")
     assert admin_col["readonly"] is True and admin_col["type"] == "check"
     row = grid["OPR-001"]  # 8.1 seed: 관리자 R
