@@ -125,10 +125,18 @@ def test_menu_tree_has_only_visible_menus(make_user, login_as):
     assert _names(dsh["children"]) == ["종합 대시보드", "프로젝트 대시보드", "개인 대시보드"]  # 2차 메뉴(use_yn 0)는 없다
 
 
-def test_menu_tree_unimplemented_leaf_shape(make_user, login_as):
+def test_menu_tree_unimplemented_leaf_shape(db, make_user, login_as):
+    """화면이 아직 없는 메뉴는 `implemented: False`인 잎이고 `program_id`는 `sy_menu.screen_id`다.
+    1차 메뉴의 화면은 이제 모두 있으므로 화면 없는 시험용 메뉴를 만들어 본다."""
+    from pms.modules.sy.seed.s120_menus import add_menu, grant_menu
+
     make_user("mt2", ["GENERAL"])
-    leaf = _find(login_as("mt2").get(MENU).json()["menu"], "DSH03")
-    assert leaf == {"id": "DSH03", "name": "개인 대시보드", "program_id": "06-03", "can_read": True, "implemented": False}
+    with db() as s:
+        add_menu(s, "TSTU", "시험(미구현)", "좌측 메뉴", sort_no=998)
+        add_menu(s, "TSTU1", "아직 없는 화면", "좌측 메뉴", parent="TSTU", screen_id="T9-99", owner_doc="01", sort_no=1)
+        grant_menu(s, "GENERAL", "TSTU1")
+    leaf = _find(login_as("mt2").get(MENU).json()["menu"], "TSTU1")
+    assert leaf == {"id": "TSTU1", "name": "아직 없는 화면", "program_id": "T9-99", "can_read": True, "implemented": False}
 
 
 def test_menu_tree_hides_top_level_without_visible_children(make_user, login_as):

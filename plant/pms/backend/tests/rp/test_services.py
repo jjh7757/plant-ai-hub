@@ -138,22 +138,20 @@ def _run_seq(s):
 def test_pending_defaults_match_docstrings(db):
     pending_mod.CALLS.clear()
     with db() as s:
-        assert rp.rp_daily_snapshot(s) == {"run_seq": None, "base_date": None, "status": None, "pjt_cnt": 0, "ew_new_cnt": 0,
-                                           "ew_resolved_cnt": 0, "err_msg": None}
         assert rp.rp_load_calc(s) == {"run_seq": None, "base_date": None, "status": None, "user_load_cnt": 0, "dept_month_cnt": 0,
                                       "signal_cnt": 0, "unit_snap_cnt": 0, "err_msg": None}
         assert rp.rp_weekly_remind(s) == {"target_cnt": 0, "notified_cnt": 0}
-    assert sum(pending_mod.CALLS.values()) == 3  # 불린 횟수가 남는다
+    assert sum(pending_mod.CALLS.values()) == 2  # 불린 횟수가 남는다
     # 호출할 때마다 새 값을 만든다(공유된 가변 값이 아니다)
     with db() as s:
-        a, b = rp.rp_daily_snapshot(s), rp.rp_daily_snapshot(s)
-        a["pjt_cnt"] = 9
-        assert b["pjt_cnt"] == 0 and a is not b
+        a, b = rp.rp_weekly_remind(s), rp.rp_weekly_remind(s)
+        a["target_cnt"] = 9
+        assert b["target_cnt"] == 0 and a is not b
 
 
 def test_pending_names_registered():
     names = {n.rsplit(".", 1)[1] for n in pending_mod.PENDING if n.startswith("pms.modules.rp.")}
-    assert names == {"rp_daily_snapshot", "rp_load_calc", "rp_weekly_remind"}  # 앞 절반(수신·비용 요약)은 본문을 썼다
+    assert names == {"rp_load_calc", "rp_weekly_remind"}  # 2차 둘만 남았다(`rp_daily_snapshot`은 뒤 절반에서 본문을 썼다)
 
 
 def test_front_half_services_are_real_not_pending(db):

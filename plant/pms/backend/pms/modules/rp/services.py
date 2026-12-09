@@ -6,8 +6,7 @@
 
 본문을 쓴 처리: `rs_pjt_mh`, `rs_mh_by`, `rp_load_get`(자기 테이블만 읽는 조회)와 `ct_receive_cost`(`cost.py`), `rs_receive_labor`(`labor.py`),
 `ct_pjt_summary`(`costcalc.py`) — 앞 절반 묶음(비용·실적공수·배정현황)에서 채웠다. 이 파일의 함수는 그 본문을 부르는 한두 줄이다.
-`@pending`인 처리(서명과 독스트링만): `rp_daily_snapshot`, `rp_load_calc`, `rp_weekly_remind`. 뒤 절반 묶음(집계·대시보드·리포트)에서 본문을 채우면
-`@pending`을 뗀다. 부르는 쪽은 독스트링의 출력 모양만 믿는다.
+`rp_daily_snapshot`은 뒤 절반 묶음에서 본문을 썼다(`snapshot.py`). `@pending`인 처리(2차): `rp_load_calc`, `rp_weekly_remind`. 부르는 쪽은 독스트링의 출력 모양만 믿는다.
 
 `@if_endpoint`는 `interfaces/costs.py`(IF-PMS-07 `POST /if/v1/pms/costs`)와 `interfaces/labor_hours.py`(IF-PMS-10 `POST /if/v1/pms/labor-hours`)에 있다.
 `@job`(`rp_daily_snapshot`, `rp_load_calc`, `rp_weekly_remind`) 등록은 뒤 절반 묶음에서 한다.
@@ -243,8 +242,6 @@ def ct_pjt_summary(s: Session, *, pjt_seq: int, ym: str | None = None, viewer_us
 # ---------------------------------------------------------------- 서명과 독스트링만 (@pending)
 
 
-@pending(default=lambda: {"run_seq": None, "base_date": None, "status": None, "pjt_cnt": 0, "ew_new_cnt": 0, "ew_resolved_cnt": 0,
-                          "err_msg": None})
 def rp_daily_snapshot(s: Session, *, base_date: date | None = None, run_kind: str = "정기", run_by: int | None = None) -> dict[str, Any]:
     """예약 작업 `rp_daily_snapshot` (06 9.3절, 3.5절, 7.1절). 01 예약 작업 실행기(`@job`)가 매일 `RP_BATCH_TIME`(06:30) 이후, 선행 배치
     (02 `PJ.STATUS`, 04 `gr.daily`, 05 `MF.DAILY`)가 끝난 뒤 부른다. 01 `지금 실행`이 부르면 `run_kind` `수동`.
@@ -254,8 +251,12 @@ def rp_daily_snapshot(s: Session, *, base_date: date | None = None, run_kind: st
     ④ 커밋 뒤 새로 생기거나 상으로 오른 경보에 `RP_EW_HIGH`(6001001 제외)를 넣고 ⑤ 보관 기간 지난 행을 정리한다. 같은 기준일의 완료된 실행이 있으면
     그 행들을 지우고 다시 쓴다. 실패하면 그 기준일 행을 모두 지우고 `실패`로 남긴다(4.3절).
     출력: `{"run_seq": 실행 기록 번호, "base_date", "status": "완료" 또는 "실패" 또는 "실행중", "pjt_cnt": 쓴 스냅샷 행 수, "ew_new_cnt", "ew_resolved_cnt",
-    "err_msg": 오류 또는 앞 배치 실패 안내(없으면 None)}`. (본문 전: `run_seq`·`status`가 None이고 숫자는 0)
+    "err_msg": 오류 또는 앞 배치 실패 안내(없으면 None)}`. 구현이 `warnings`(글 목록)·`ew_notified_cnt`·`unit_cnt`를 더 준다. 본문은 `snapshot.run`.
+    프로젝트 하나의 실패는 그 프로젝트만 건너뛰고 `err_msg`·`warnings`에 남긴다. 전체가 실패하면 그 기준일 행을 모두 지운다(4.3절).
     """
+    from .snapshot import run
+
+    return run(s, base_date=base_date, run_kind=run_kind, run_by=run_by)
 
 
 @pending(default=lambda: {"run_seq": None, "base_date": None, "status": None, "user_load_cnt": 0, "dept_month_cnt": 0, "signal_cnt": 0,
