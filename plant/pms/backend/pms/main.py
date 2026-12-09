@@ -32,6 +32,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     autodiscover("pms.modules")
     from .modules.sy.api import build_sy_router
     from .modules.sy.login import build_auth_router, load_principal
+    from .modules.sy.nt_api import build_nt_router
 
     sa = SessionAuth(database=cfg.database, cookie_name=settings.cookie_name, secret=settings.secret_key,
                      loader=load_principal, secure_cookie=settings.secure_cookie)
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_sy_router(cfg.database, sa))
+    app.include_router(build_nt_router(cfg.database, sa))
     app.include_router(api.common_router())
     app.include_router(api.router())
     app.include_router(build_if_router())

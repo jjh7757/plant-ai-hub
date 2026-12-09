@@ -37,6 +37,15 @@ from pms.seed import run_all
 from . import testscreens  # noqa: F401  시험용 PmsScreen(화면 등록은 앱을 만들기 전에 끝나야 한다)
 
 PASSWORD = "Test!pass1"
+_HASHES: dict[str, str] = {}
+
+
+def _hashed(password: str) -> str:
+    """같은 비밀번호의 Argon2 해시는 한 번만 만든다(테스트 시간을 줄인다. 해시마다 소금이 달라야 하는 시험은 직접 만든다)."""
+    if password not in _HASHES:
+        _HASHES[password] = hash_password(password)
+    return _HASHES[password]
+
 ADMIN_PASSWORD = "Admin!2026"
 LOGIN_URL = "/api/v1/pms/auth/login"
 MFA_URL = "/api/v1/pms/auth/mfa"
@@ -158,7 +167,7 @@ def make_user(app):
                        emp_type_cd=code("1002", "소속외근로자" if partner else "정규직", session=s),
                        user_kind_cd=code("1005", "협력업체" if partner else "내부", session=s),
                        partner_name="시험비파괴검사(주)" if partner else None,
-                       acct_status_cd=code("1006", "사용", session=s), pw_hash=hash_password(password),
+                       acct_status_cd=code("1006", "사용", session=s), pw_hash=_hashed(password),
                        pw_type_cd=code("1007", "임시" if temp else "정상", session=s), pw_changed_at=clock.now(),
                        fail_count=0, mfa_tries=0, role_review_yn=False, is_deleted=False)
             s.add(u)

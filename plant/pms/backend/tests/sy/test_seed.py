@@ -27,7 +27,9 @@ def _count(s, model):
 def test_27_tables(app):
     from pms.db import Base
 
-    assert len(Base.metadata.tables) == 27
+    # 01 기본관리의 테이블(`sy_`·`nt_`·`if_`)만 센다. 02~06 모듈의 테이블도 같은 Base에 올라온다.
+    mine = [t for t in Base.metadata.tables if t.split("_")[0] in ("sy", "nt", "if")]
+    assert len(mine) == 27
     for name in ("sy_holiday", "sy_data_change_log", "sy_ext_key_rule", "sy_attach_file"):
         assert name not in Base.metadata.tables  # 2차 달력과 공용 채번·첨부·변경 로그는 PMS에 없다
 
@@ -37,14 +39,17 @@ def test_27_tables(app):
 
 def test_3_2_major_codes(db):
     with db() as s:
-        majors = {m.major_cd: m for m in s.scalars(select(SyCodeMajor))}
+        majors = {m.major_cd: m for m in s.scalars(select(SyCodeMajor)) if m.owner_doc == "01"}  # 02~06의 대분류는 그 문서가 더한다
         assert len(majors) == 27
         assert sorted(majors) == [f"10{i:02d}" for i in range(1, 17)] + [f"110{i}" for i in range(1, 6)] + [f"120{i}" for i in range(1, 7)]
         assert all(m.owner_doc == "01" for m in majors.values())
         # 고정·시스템: 1003·1004만 ERP에서 받는 값이라 둘 다 아니다
         assert [k for k, m in majors.items() if not (m.fixed_yn and m.system_yn)] == ["1003", "1004"]
         assert majors["1003"].ext_source == "ERP 2004" and majors["1004"].ext_source == "ERP 2005"
-        assert s.scalars(select(SyCode).where(SyCode.major_cd.in_(["1003", "1004"]))).all() == []  # 소분류는 동기화가 더한다
+        # 소분류는 동기화가 더한다: 시연 seed(IF-PMS-01로 넘어온 모습)가 ERP 코드를 `ext_cd`로 둔 소분류를 만들어 두었다
+        rows = s.scalars(select(SyCode).where(SyCode.major_cd.in_(["1003", "1004"]))).all()
+        assert rows and all(c.ext_cd and c.ext_cd.startswith("200") for c in rows)
+        assert {c.code_name for c in rows if c.major_cd == "1004"} >= {"팀원", "팀장", "대표"}
 
 
 def test_3_2_minor_codes_numbering_and_values(db):
@@ -164,8 +169,8 @@ def test_8_1_top_level_menus_have_no_auth_rows_and_settings_always_for_sysadmin(
 
 def test_3_5_config_seed(db):
     with db() as s:
-        rows = {c.config_key: c for c in s.scalars(select(SyConfig))}
-    assert len(rows) == 30 and all(k.startswith("01.") and c.owner_doc == "01" for k, c in rows.items())
+        rows = {c.config_key: c for c in s.scalars(select(SyConfig)) if c.owner_doc == "01"}  # 02~06의 설정은 그 문서가 더한다
+    assert len(rows) == 30 and all(k.startswith("01.") for k in rows)
     assert {c.value_type for c in rows.values()} == {"숫자", "글", "시각", "예아니오", "비밀"}
     r = rows["01.login.pw_min_len"]
     assert (r.value_text, r.min_val, r.max_val, r.config_group) == ("9", 8, 20, "로그인·비밀번호")
@@ -182,7 +187,9 @@ def test_3_5_config_seed(db):
 def test_4_9_jobs_and_morning_batch_order(db):
     with db() as s:
         jobs = {j.task_name: j for j in s.scalars(select(SyJob))}
-    assert len(jobs) == 12
+    names12 = {"NT.DAILY", "NT.MAIL.SEND", "IF.OUTBOX.DISPATCH", "SY.SYNC.CHECK", "SY.SESSION.PURGE", "SY.LOG.PURGE", "WK.DELAY.JUDGE",
+               "PJ.FORECAST", "gr.daily", "MF.DAILY", "PJ.STATUS", "rp_daily_snapshot"}
+    assert names12 <= set(jobs)  # 02~06이 더한 다른 작업이 있을 수 있다
     daily = jobs["NT.DAILY"]
     assert daily.run_time == time(9, 0) and daily.wait_max_min == 30 and daily.timeout_action == "실행"
     assert daily.prereq_tasks == "WK.DELAY.JUDGE,PJ.FORECAST,gr.daily,MF.DAILY,PJ.STATUS,rp_daily_snapshot"
@@ -195,8 +202,8 @@ def test_4_9_jobs_and_morning_batch_order(db):
     assert (code_name(jobs["IF.OUTBOX.DISPATCH"].job_kind_cd), jobs["IF.OUTBOX.DISPATCH"].interval_min) == ("간격", 1)
     assert jobs["SY.SYNC.CHECK"].run_time == time(8, 0) and jobs["SY.SESSION.PURGE"].interval_min == 10
     assert (code_name(jobs["SY.LOG.PURGE"].job_kind_cd), jobs["SY.LOG.PURGE"].run_day, jobs["SY.LOG.PURGE"].run_time) == ("매월", 1, time(3, 0))
-    assert all(j.timeout_action == "실행" and j.use_yn for j in jobs.values())
-    assert sum(1 for j in jobs.values() if j.owner_doc == "01") == 6
+    assert all(j.timeout_action == "실행" and j.use_yn for k, j in jobs.items() if k in names12)
+    assert sum(1 for k, j in jobs.items() if k in names12 and j.owner_doc == "01") == 6
 
 
 # ---------------------------------------------------------------- 7.8 알림 규칙
@@ -204,7 +211,7 @@ def test_4_9_jobs_and_morning_batch_order(db):
 
 def test_7_8_seeded_rules(db):
     with db() as s:
-        rules = {r.rule_cd: r for r in s.scalars(select(NtRule))}
+        rules = {r.rule_cd: r for r in s.scalars(select(NtRule)) if r.owner_doc == "01"}  # 02~06의 규칙은 그 문서가 더한다
     assert sorted(rules) == sorted(["SY-ACCOUNT-NEW", "SY-PW-RESET", "SY-ACCOUNT-LOCKED", "SY-ADMIN-CHANGE", "SY-SECRET-DOWNLOAD",
                                     "SY-ROLE-REVIEW", "SY-OWNER-GONE", "SY-PM-GONE", "SY-MAIL-FAIL", "IF-FAILED", "IF-HOLD-AGED",
                                     "IF-SYNC-MISSING"])
@@ -247,7 +254,7 @@ def test_5_14_if_accounts_have_no_keys(db):
 def test_3_4_system_users(db):
     with db() as s:
         users = {u.login_id: u for u in s.scalars(select(SyUser))}
-        assert sorted(users) == ["SYSTEM", "SYSTEM-ERP", "pmsadmin"]  # 시연 조직·사용자는 이번에 넣지 않는다
+        assert {"SYSTEM", "SYSTEM-ERP", "pmsadmin"} <= set(users)  # 시연 조직·사용자(800번대 seed)도 들어 있다
         admin = users["pmsadmin"]
         assert verify_password(admin.pw_hash, "Admin!2026") and code_name(admin.pw_type_cd) == "정상"
         assert code_name(admin.user_kind_cd) == "시스템" and code_name(admin.acct_status_cd) == "사용" and admin.emp_no is None

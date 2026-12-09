@@ -2,7 +2,8 @@
 
 - reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다(구현 공통 지시 3절).
 - serve: http://127.0.0.1:8200 (`--host`, `--port`).
-- worker: 예약 작업 실행기. 연동 대기열 송신(IF.OUTBOX.DISPATCH, 1분 간격)과 그 밖의 예약 작업을 돈다.
+- worker: 예약 작업 실행기. 연동 대기열 송신(IF.OUTBOX.DISPATCH, 1분 간격)과 그 밖의 예약 작업을 돈다. 선행 작업이 오늘 끝나기를
+  기다리는 PMS 실행기(`modules/sy/runner.py`)다(공용 `run_due`는 선행을 모른다).
 """
 
 from __future__ import annotations
@@ -53,10 +54,10 @@ def _serve(host: str, port: int) -> int:
 
 
 def _worker(interval: int, once: bool) -> int:
-    from plant_common.jobs import run_due
     from plant_common.screen import autodiscover
 
     from .config import load_settings
+    from .modules.sy.runner import run_due_with_prereq
     from .system import build_system
 
     build_system(load_settings())
@@ -65,7 +66,7 @@ def _worker(interval: int, once: bool) -> int:
     log.info("예약 작업 실행기를 시작합니다(%s초 간격).", interval)
     while True:
         try:
-            runs = run_due()
+            runs = run_due_with_prereq()
             if runs:
                 log.info("실행: %s", runs)
         except Exception:  # 실행기는 멈추지 않는다

@@ -143,7 +143,8 @@ def test_menu_tree_project_in_menus_follow_project_folder(make_user, login_as):
     names = _names(tree)
     assert names.index("프로젝트 안") == names.index("프로젝트") + 1
     pin = _find(tree, "PIN")
-    assert [c["id"] for c in pin["children"]][:3] == ["PIN01", "PIN02", "PIN03"] and len(pin["children"]) == 15
+    # 화면이 만들어진 메뉴의 잎 id는 `{메뉴코드}:{화면 ID}`다(02 화면이 등록되면 PIN01:02-03)
+    assert [c["id"].split(":")[0] for c in pin["children"]][:3] == ["PIN01", "PIN02", "PIN03"] and len(pin["children"]) == 15
 
 
 def test_menu_tree_partner_project_menus(make_user, login_as):
@@ -155,7 +156,8 @@ def test_menu_tree_partner_project_menus(make_user, login_as):
 def test_menu_tree_admin_sees_settings_in_order(admin):
     tree = admin.get(MENU).json()["menu"]
     sets = _find(tree, "SET")
-    assert [c["id"] for c in sets["children"]] == [f"SET{i:02d}" for i in range(1, 14)]
+    # 만들어진 화면이 있는 메뉴의 노드 id는 `메뉴코드:화면 ID`다(예 SET01:01-04)
+    assert [c["id"].split(":")[0] for c in sets["children"]] == [f"SET{i:02d}" for i in range(1, 14)]
     assert _find(tree, "PRJ05") is None  # 시스템 관리자는 원가를 보지 않는다
 
 

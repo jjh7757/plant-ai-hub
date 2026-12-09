@@ -1,4 +1,4 @@
-"""알림 엔진의 "넣기" (설계서 01 7.8절). 묶기·메일 발송·배치(`NT.DAILY`, `NT.MAIL.SEND`)·합치기·가림은 다음 일이다.
+"""알림 엔진의 "넣기"·읽음·수신 설정 (설계서 01 7.8절). 묶기·메일 발송·배치(`NT.DAILY`, `NT.MAIL.SEND`)·합치기·가림은 `nt_mail.py`다.
 
 ```python
 from pms.modules.sy.services import nt_put, nt_extractor
@@ -21,13 +21,14 @@ from collections.abc import Callable
 from datetime import date
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from plant_common import clock
 from plant_common import context as ctxmod
 from plant_common.codes import code
 from plant_common.db.engine import current_session
+from plant_common.errors import Forbidden, Invalid
 
 from .models import NtItem, NtRule, NtUserPref, SyUser
 
@@ -179,3 +180,89 @@ def nt_put(rule_cd: str, recipients: list[int] | tuple[int, ...], target: dict |
             made.append(item.item_seq)
     return made
 
+
+
+# ---------------------------------------------------------------- 화면 알림 읽음·안 읽은 수 (5.3절, 7.8절 합치기)
+
+
+def _screen_items(user_seq: int):
+    """종·알림 목록이 보이는 줄: 본인 것이고 화면 알림이며 시험 발송이 아닌 것."""
+    return (NtItem.recipient_seq == user_seq, NtItem.screen_yn == True, NtItem.is_test == False)  # noqa: E712
+
+
+def unread_count(s: Session, user_seq: int) -> int:
+    """종의 안 읽은 수. 같은 `merge_key`(7.8절 합치기)는 가장 높은 것 하나만 센다 — 한 키에 안 읽은 줄이 있으면 1,
+    `merge_key`가 없는 줄은 하나씩 센다."""
+    rows = s.execute(select(NtItem.merge_key).where(*_screen_items(user_seq), NtItem.read_at.is_(None))).all()
+    keys = {k for (k,) in rows if k}
+    return len(keys) + sum(1 for (k,) in rows if not k)
+
+
+def mark_read(s: Session, user_seq: int, item_seqs: list[int] | None = None, *, all_: bool = False) -> int:
+    """화면 알림을 읽음으로 바꾼다(커밋하지 않는다). 본인 알림만 — 남의 알림이 섞이면 `Forbidden`.
+    같은 `merge_key`의 안 읽은 줄도 함께 읽음으로 한다(합친 알림은 한 건으로 보이므로). 읽음으로 바뀐 줄 수를 돌려준다."""
+    now = clock.now()
+    cond = [*_screen_items(user_seq), NtItem.read_at.is_(None)]
+    if all_:
+        ids = list(s.scalars(select(NtItem.item_seq).where(*cond)))
+    else:
+        want = {int(x) for x in (item_seqs or [])}
+        if not want:
+            return 0
+        mine = {r.item_seq: r for r in s.scalars(select(NtItem).where(NtItem.item_seq.in_(want)))}
+        if len(mine) != len(want) or any(r.recipient_seq != user_seq for r in mine.values()):
+            raise Forbidden("본인의 알림만 읽음으로 바꿀 수 있습니다.")
+        keys = {r.merge_key for r in mine.values() if r.merge_key}
+        q = select(NtItem.item_seq).where(*cond)
+        q = q.where(NtItem.item_seq.in_(want) | NtItem.merge_key.in_(keys)) if keys else q.where(NtItem.item_seq.in_(want))
+        ids = list(s.scalars(q))
+    if not ids:
+        return 0
+    s.execute(update(NtItem).where(NtItem.item_seq.in_(ids)).values(read_at=now))
+    s.flush()
+    s.expire_all()
+    return len(ids)
+
+
+# ---------------------------------------------------------------- 알림 수신 설정 (5.2절 알림 수신 탭)
+
+
+def list_user_prefs(s: Session, user_seq: int) -> list[dict]:
+    """알림 수신 탭의 표: `수신자가 끌 수 있음`이 켜진 사용 중인 규칙만. 값은 수신 설정 행이 있으면 그 값, 없으면 규칙 기본값이다.
+    `rule_mail_yn`·`rule_screen_yn`은 규칙 자체가 그 수단을 쓰는지(쓰지 않는 수단은 켜도 소용없다)."""
+    rules = list(s.scalars(select(NtRule).where(NtRule.optout_yn == True, NtRule.use_yn == True)  # noqa: E712
+                           .order_by(NtRule.owner_doc, NtRule.sort_no, NtRule.rule_seq)))
+    prefs = {p.rule_seq: p for p in s.scalars(select(NtUserPref).where(NtUserPref.user_seq == user_seq))}
+    out = []
+    for r in rules:
+        p = prefs.get(r.rule_seq)
+        out.append({"rule_seq": r.rule_seq, "rule_cd": r.rule_cd, "rule_name": r.rule_name, "owner_doc": r.owner_doc,
+                    "timing_cd": r.timing_cd, "rule_mail_yn": bool(r.mail_yn), "rule_screen_yn": bool(r.screen_yn),
+                    "mail_yn": bool(p.mail_yn) if p else bool(r.mail_yn),
+                    "screen_yn": bool(p.screen_yn) if p else bool(r.screen_yn)})
+    return out
+
+
+def save_user_prefs(s: Session, user_seq: int, rows: list[dict]) -> int:
+    """수신 설정을 저장한다(커밋하지 않는다). `rows` = `[{rule_seq(또는 rule_cd), mail_yn, screen_yn}]`.
+    끌 수 없는 규칙(필수이거나 `수신자가 끌 수 있음`이 꺼진 규칙)이 있으면 하나도 저장하지 않고 `Invalid`. 저장한 줄 수를 돌려준다."""
+    todo: list[tuple[NtRule, bool, bool]] = []
+    for row in rows:
+        if row.get("rule_seq") is not None:
+            rule = s.get(NtRule, int(row["rule_seq"]))
+        else:
+            rule = s.scalars(select(NtRule).where(NtRule.rule_cd == row.get("rule_cd"))).first()
+        if rule is None:
+            raise Invalid("없는 알림 규칙입니다.")
+        if not rule.optout_yn or rule.mandatory_yn:
+            raise Invalid(f"'{rule.rule_name}' 알림은 수신자가 끌 수 없습니다.")
+        todo.append((rule, bool(row.get("mail_yn")), bool(row.get("screen_yn"))))
+    now = clock.now()
+    for rule, mail_yn, screen_yn in todo:
+        p = s.get(NtUserPref, (user_seq, rule.rule_seq))
+        if p is None:
+            s.add(NtUserPref(user_seq=user_seq, rule_seq=rule.rule_seq, mail_yn=mail_yn, screen_yn=screen_yn, updated_at=now))
+        else:
+            p.mail_yn, p.screen_yn, p.updated_at = mail_yn, screen_yn, now
+    s.flush()
+    return len(todo)

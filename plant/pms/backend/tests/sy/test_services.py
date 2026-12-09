@@ -124,8 +124,10 @@ def test_group_members_only_active_accounts(make_user, db):
     with db() as s:
         s.scalars(select(SyUser).where(SyUser.login_id == "gm2")).one().acct_status_cd = code("1006", "잠김", session=s)
         s.scalars(select(SyUser).where(SyUser.login_id == "gm3")).one().is_deleted = True
-        assert sv.group_members("AUDIT", session=s) == [a]
-        assert sv.group_members("SYSADMIN", session=s) == [s.scalars(select(SyUser.user_seq).where(SyUser.login_id == "pmsadmin")).one()]
+        # 시연 seed의 사람(윤가영 AUDIT, 서동민 SYSADMIN)도 구성원이다: 이 테스트가 만든 사람만 본다
+        members = sv.group_members("AUDIT", session=s)
+        assert a in members and b not in members and c not in members
+        assert s.scalars(select(SyUser.user_seq).where(SyUser.login_id == "pmsadmin")).one() in sv.group_members("SYSADMIN", session=s)
     _ = (b, c)
 
 

@@ -333,3 +333,6 @@ class PmsAuthProvider:
 
 # 알림 엔진(notify.py)의 공개 이름을 다시 내보낸다. 순환을 피하려고 맨 아래에서 불러온다.
 from .notify import nt_extractor, nt_put  # noqa: E402
+from .org import (  # noqa: E402,F401  조직 계산(7.3·7.7절): 다른 문서는 여기서 불러 쓴다
+    dept_current, dept_name_at, dept_path_at, dept_rollup, dept_tree, users_in_dept,
+)
