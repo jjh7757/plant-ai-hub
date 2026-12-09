@@ -8,6 +8,8 @@
     "dev:erp": "npm run dev -w erp-frontend",
     "dev:erp:mock": "npm run dev:mock -w erp-frontend",
     "build:erp": "npm run build -w erp-frontend",
+    "dev:mes": "npm run dev -w mes-frontend",
+    "build:mes": "npm run build -w mes-frontend",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @plant/ui"
   },
