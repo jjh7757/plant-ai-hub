@@ -3,8 +3,9 @@
 - 키는 (`pjt_seq`, `rev`). 키에 `rev`가 없으면 현재 차수를 연다. 앞 차수는 열어 볼 수만 있다(S16에서 Jump).
 - 처음 저장: 프로젝트번호 채번(유형의 자동부여, 01 `next_no("PJT_NO", …, d=유형)`), 프로젝트 품목 생성(01 `create_item`), 활동센터 생성(06),
   프로젝트별생성이면 계약품목 탭에 프로젝트 품목 한 줄. 저장은 현재 차수 덮어쓰기다.
-- 확정된 프로젝트는 [저장]이 막힌다. 고친 내용에 `차수생성사유`(`new_rev_reason`)를 적어 [저장]하면 새 차수로 저장하고(차수등록, 4.3절)
-  IF-PMS-03을 쌓는다. 화면 틀이 처리 버튼에 머리·시트를 실어 보내지 못해 [차수등록] 버튼은 작성 상태의 현재 내용을 새 차수로 남길 때만 쓴다.
+- [차수등록](4.3절)은 화면의 머리 전체와 탭의 바뀐 행을 같이 보내는 처리 버튼(`send=["head", "sheets"]`)이다. 차수생성사유를 받아
+  화면의 내용을 새 차수로 저장하고 앞 차수를 이력으로 남긴다. 작성 상태면 현재 내용을, 확정 상태면 바꾼 내용을 새 차수로 저장하고
+  확정 상태면 상태는 그대로 두고 IF-PMS-03을 쌓는다. 확정된 프로젝트는 [저장]이 막힌다.
 - [호기생성](호기수만큼 호기 품목 + 계약·납품품목 행 바꾸기), [복사하여저장]은 처리 버튼이다.
 - 삭제: 작성 상태이고 원천으로 쓰인 곳이 없을 때만. 자동 생성 품목은 `중지`, 활동센터는 06이 삭제 또는 사용중지.
 - 금액은 서버가 다시 계산한다(7.2절). 금액 권한이 없으면 단가·청구금액 입력은 받지 않는다.
@@ -23,7 +24,8 @@ from plant_common.errors import Conflict, Errors, FieldError, Invalid, NotFound
 from plant_common.integration.outbox import enqueue  # noqa: F401  (연동 송신은 project_services가 한다)
 from plant_common.numbering import next_no
 from plant_common.screen import (
-    Action, ChangeLog, F, Head, Jump, Screen, ScreenContext, Sheet, Tab, apply, check_updated_at, save_rows, screen,
+    Action, ChangeLog, F, Head, Jump, Screen, ScreenContext, Sheet, Tab, apply, check_updated_at, required_errors, save_rows,
+    screen,
 )
 
 from erp.lookups import fill_help
@@ -45,7 +47,6 @@ HEAD = [
     F("pjt_name", "프로젝트명", required=True, width=4),
     F("pjt_no", "프로젝트번호", key_edit=True, width=2),
     F("rev", "차수", readonly=True, width=1),
-    F("new_rev_reason", "차수생성사유", width=4),
     F("plan_from", "계획시작일", "date", required=True),
     F("plan_to", "계획종료일", "date", required=True),
     F("contract_from", "계약시작일", "date"),
@@ -189,7 +190,6 @@ def _strip_money(sheets: dict) -> None:
 
 def head_of(s, p: PjProject) -> dict:
     h = {f.name: getattr(p, f.name, None) for f in HEAD}
-    h["new_rev_reason"] = None
     cc = s.get(CoCostCenter, p.cc_seq) if p.cc_seq else None
     h["cc_code"] = cc.cc_code if cc else None
     rows = [h]
@@ -274,8 +274,8 @@ class ProjectScreen(Screen):
               row_delete=False),
     ]
     actions = [
-        Action(id="new_rev", label="차수등록", need="rw", scope="doc",
-               params=[F("rev_reason", "차수생성사유", required=True)], ask="현재 내용을 새 차수로 저장하시겠습니까?"),
+        Action(id="new_rev", label="차수등록", need="rw", scope="doc", send=["head", "sheets"],
+               params=[F("rev_reason", "차수생성사유", required=True)], ask="화면의 내용을 새 차수로 저장하시겠습니까?"),
         Action(id="make_units", label="호기생성", need="rw", scope="doc",
                params=[F("unit_count", "호기수", "int", required=True, default="@head.unit_count"),
                        F("rev_reason", "차수생성사유(확정된 프로젝트만)")]),
@@ -322,6 +322,10 @@ class ProjectScreen(Screen):
 
     # ------------------------------------------------------------ 저장
     def save(self, ctx: ScreenContext, head: dict | None, sheets: dict) -> dict:
+        return self._save_doc(ctx, head, sheets, None)
+
+    def _save_doc(self, ctx: ScreenContext, head: dict | None, sheets: dict, rev_reason: str | None) -> dict:
+        """저장과 [차수등록]이 같이 쓴다. `rev_reason`이 있으면 화면의 내용을 새 차수로 저장한다(4.3절)."""
         s, user = ctx.session, ctx.user
         head = dict(head or {})
         sheets = {k: [dict(r) for r in v] for k, v in (sheets or {}).items()}
@@ -340,19 +344,22 @@ class ProjectScreen(Screen):
             p = self._open_for_save(ctx, head)
             t = ps.type_of(s, p)
             if ps.status_of(p) == "확정":
-                reason = (head.get("new_rev_reason") or "").strip()
-                if not reason:
-                    raise Conflict("확정된 프로젝트는 그대로 저장할 수 없습니다. 고친 내용에 차수생성사유를 적고 저장하면 새 차수로 저장합니다(차수등록).")
+                if rev_reason is None:
+                    raise Conflict("확정된 프로젝트는 그대로 저장할 수 없습니다. 고친 내용은 [차수등록]으로 새 차수로 저장하십시오.")
                 for f, label in FROZEN:
                     if head.get(f) not in (None, "") and head[f] != getattr(p, f):
                         errs.add("head", None, f, f"확정된 프로젝트의 {label}은(는) 차수등록으로도 바꿀 수 없습니다.")
                 errs.raise_if_any()
                 old_state = {"p": ps.clone(p), "deliv": ps.deliv_payload(s, p),
                              "units": int(s.scalar(select(func.count()).select_from(PjUnit).where(PjUnit.pjt_seq == p.pjt_seq)) or 0)}
-                p = ps.copy_rev(s, p, reason)
+                p = ps.copy_rev(s, p, rev_reason)
                 revised = True
-            elif head.get("type_seq") not in (None, "") and head["type_seq"] != p.type_seq:
-                errs.add("head", None, "type_seq", "프로젝트유형은 저장한 뒤 바꿀 수 없습니다.")
+            else:
+                if head.get("type_seq") not in (None, "") and head["type_seq"] != p.type_seq:
+                    errs.add("head", None, "type_seq", "프로젝트유형은 저장한 뒤 바꿀 수 없습니다.")
+                if rev_reason is not None:  # 작성 상태의 차수등록: 화면의 내용을 새 차수로(앞 차수는 이력)
+                    errs.raise_if_any()
+                    p = ps.copy_rev(s, p, rev_reason)
         apply(p, head, HEAD, is_new=is_new)
         self._check_head(s, p, t, head, errs, is_new)
         if is_new:
@@ -381,6 +388,8 @@ class ProjectScreen(Screen):
             changed = ps.changed_between(s, old_state["p"], p, old_state["units"], old_state["deliv"])
             ps.pms_event(s, p, "확정", ps.next_state_seq(s, p.pjt_seq), changed=changed)
             msg = f"프로젝트 {p.pjt_no}를 차수 {p.rev}로 저장했습니다. PMS에 변경을 알립니다."
+        elif rev_reason is not None:
+            msg = f"프로젝트 {p.pjt_no}를 차수 {p.rev}로 저장했습니다."
         elif ps.status_of(p) == "작성":
             from ...sy.services import is_confirm_used
 
@@ -620,17 +629,30 @@ class ProjectScreen(Screen):
 
     # ------------------------------------------------------------ 처리 버튼
     def action_new_rev(self, ctx: ScreenContext, key, rows, params) -> dict:
+        """[차수등록](4.3절): 화면이 보낸 머리 전체와 탭의 바뀐 행(`ctx.head`·`ctx.sheets`)을 새 차수로 저장한다.
+        라우터는 보낸 값의 필수 검사를 하지 않으므로 저장과 같은 필수 검사를 여기서 한다."""
         s = ctx.session
         p = ps.get_current(s, int((key or {}).get("pjt_seq") or 0), ctx.user)
         st = ps.status_of(p)
-        if st == "확정":
-            raise Conflict("확정된 프로젝트는 고친 내용에 차수생성사유를 적고 [저장]하면 새 차수로 저장됩니다. "
-                           "(처리 버튼은 화면의 고친 내용을 보내지 못합니다.)")
-        if st != "작성":
+        if st not in ("작성", "확정"):
             raise Conflict(f"{st}된 프로젝트는 차수를 올릴 수 없습니다.")
-        new = ps.copy_rev(s, p, params["rev_reason"])
-        return {"message": f"프로젝트 {new.pjt_no}를 차수 {new.rev}로 저장했습니다.", "open": {"program_id": "FrmWPJProject",
-                "key": {"pjt_seq": new.pjt_seq, "rev": new.rev}}}
+        head = dict(ctx.head or {})
+        if not head:  # 머리를 보내지 않았으면(화면 밖 호출) 저장된 내용 그대로 새 차수
+            head = {k: v for k, v in head_of(s, p).items() if k in {f.name for f in HEAD}}
+        if str(head.get("pjt_seq") or "") != str(p.pjt_seq):
+            raise Conflict("보낸 머리의 프로젝트가 처리할 문서와 다릅니다. 다시 조회하십시오.")
+        head["pjt_seq"], head["rev"] = p.pjt_seq, p.rev
+        sheets = ctx.sheets or {}
+        errs = Errors()
+        required_errors(HEAD, head, "head", None, errs)
+        for sid, rows_ in sheets.items():
+            cols = self.sheet(sid).columns
+            for i, r in enumerate(rows_):
+                if r.get("_state") in ("A", "U"):
+                    required_errors(cols, r, sid, i, errs)
+        errs.raise_if_any("입력값을 확인하십시오.")
+        res = self._save_doc(ctx, head, sheets, params["rev_reason"])
+        return {"message": res["message"], "open": {"program_id": "FrmWPJProject", "key": res["key"]}}
 
     def action_make_units(self, ctx: ScreenContext, key, rows, params) -> dict:
         s = ctx.session

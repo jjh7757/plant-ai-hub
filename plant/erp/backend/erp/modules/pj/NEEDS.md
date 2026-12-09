@@ -66,3 +66,43 @@
 | 10 | 02 설계서에는 프로그램ID와 프로세스 메뉴ID가 없다 | `FrmWPJ…`(영어 이름)와 `PJT-001`~`PJT-010`으로 정했다(`seed/s605_pj_menus.py`) |
 | 11 | 02 3.2절 품목생성기본값의 기본 공정흐름유형(`routing_seq`)이 어느 행(자산분류·소분류)에 어느 04 공정흐름유형(HARP·HEADER·DRUM·MODULE·CWELD·HWELD)인지 02·04 설계서가 정하지 않았다 | **비워 둔다**(`pj_item_default.routing_seq` = NULL이면 02 S33은 04의 붙이기 처리를 부르지 않는다). 값을 정해 주면 seed에 한 줄이다. 후보: `반제품/사내제작 모듈` → `MODULE` |
 | 12 | 02 3.1절 견본 유형 표가 코스트센터분류·코스트센터비용구분·번호 이니셜·"사용자 선택" 탭의 값을 주지 않았다 | 코스트센터분류 `프로젝트직접`·비용구분 `제조`(06 3.3절), 번호 이니셜은 견본에 나온 `HRS`를 첫 유형에만(자동부여 켬), 나머지 유형은 자동부여 끔, 첨부·비고·진행구분 탭은 켬 |
+
+## 4. 2차 묶음: WBS·진척보고·실행예산 (S25~S29, 2026-12-09)
+
+**PMS 설계서(20-PMS)에 바라는 것**: PMS가 ERP로 보내는 IF-PMS-04 통지와 IF-PMS-05의 받는 주소와 본문 키를 ERP가 정했다. PMS 01 9.3절의 "(송신) ERP `POST /if/v1/erp/pms-progress` 등"을
+아래로 고쳐 적어야 한다. 계정은 seed의 `pms-to-erp`(허용 IF-PMS-04·05).
+
+| 인터페이스 | 주소 | 본문 |
+|---|---|---|
+| IF-PMS-04 통지 | `POST /if/v1/erp/pms-wbs` | `{erp_pjt_no, baseline_no, tasks: [{task_key, parent_key, wbs_no, task_name, task_type, task_flag, plan_from, plan_to, plan_days, weight, plan_mh, erp_unit_no, dept_cd}]}` — ERP가 [WBS가져오기]로 부르는 `GET /if/v1/pms/projects/{프로젝트번호}/wbs`의 응답도 같은 모양이어야 한다 |
+| IF-PMS-05 | `POST /if/v1/erp/pms-progress` | PMS 03 7.13절 견본 그대로 `{erp_pjt_no, period_no, report_date, reporter_emp_no, close_yn, pjt_rate, current_stage, rows: [{task_key, plan_rate, rate, done_yn, act_from, act_to}]}` |
+
+- 응답: 프로젝트가 ERP에 없으면 404, 본문·작업 키가 틀리면 422, 보고차수가 `pj_report_period`에 없으면 422 `no_report_period`(업무 거절). 호기·부서·보고자를 못 찾은 것은 200 `warnings`.
+- 연동 계약 4.2절·02 설계서 9절에 위 주소·키 이름을 옮겨 적는다. 02 설계서 5.3절 S25·S26 표는 만든 그대로이고, 아래 "정한 것"은 12절 후보다.
+
+**정한 것(설계서가 비웠거나 틀로 못 그리는 것)**
+
+| 항목 | 내용 | 이유 | 위치 |
+|---|---|---|---|
+| WBS·진척의 트리 | S25는 작업순서 순서의 시트(WBS명을 레벨만큼 들여쓰기), S26은 `tree` 시트(select_query) + `rows` 시트. 노드를 고르면 그 노드와 하위만 `rows`에 나오고 머리 `WBS`에 이름이 나온다 | 화면 틀에 트리가 없다 | `screens/FrmWPJWbs.py`, `FrmWPJProgress.py` |
+| 가져오기 결과 | 받은 건수·바뀐 건수·삭제 표시 건수를 테이블에 두지 않고 변경 기록(`pj_wbs`, 작업 `WBS가져오기`)에 남겨 머리에서 읽는다 | `models.py`에 칸이 없다 | `wbs_services.receive_wbs`, `last_import` |
+| 삭제됨 판정 | `wbs_key` 칸을 가진 모든 테이블(진척보고 줄 포함)이 가리키면 삭제됨 표시, 아니면 지운다 | 설계서가 "ERP 문서가 참조 중"이라고만 적었다 | `wbs_services.wbs_referenced` |
+| 진척 값의 계산 | 7.5절 그대로. 달성률은 반올림한 계획진척률로 나눈다(견본 110.72). 요약 행은 표시할 때 계산한다. 머리의 계획·달성률은 받을 때 저장한다 | 견본 값과 맞춘다 | `wbs_services.compute_display`, `project_rates` |
+| 예산과목 | 실행예산 과목은 `acct_level = 2`이고 미사용이 아닌 것(S10이 정한 구조의 2레벨). 원가계정이 매달리지 않은 과목도 쓴다 | S11 "구조"를 2레벨 과목으로 읽었다 | `budget_services.level2_accts` |
+| 계산구분 | 서버가 저장 때 정한다: 금액이 그 과목의 예산금액계산 값과 같으면 `계산`, 다르면 `입력` | 화면 틀이 행의 수정 여부를 계산구분에 못 싣는다 | `budget_services.refresh_totals` |
+| 실행예산번호 | 차수마다 새 번호(`YYYYMMDD`+4자리, 작성일). 차수는 번호를 이어받지 않는다 | `(company, budget_no)`가 유일이고 결재 연동의 ERP 문서 번호가 차수마다 달라야 한다 | `budget_services.revise` |
+| 새 예산 머리 | 프로젝트만 정해서 열면(Jump) 아직 예산이 없을 때 유형·계약금액·작성자를 채운 새 머리를 돌려준다(키 없음) | Jump가 `{cond: {pjt_seq}}`만 보낸다 | `FrmWPJBudget.query` |
+| 확정 실패 사유 | 최종 차수 아님, 프로젝트 완료·중단, 앞 차수 미확정 | 설계서 예(완료·중단, 앞 차수 미확정)에 최종 차수 검사를 더했다 | `budget_services.confirm_budget` |
+
+## 4. 재료자원·자재출고 화면 단계(2026-12-09)에서 연결한 것
+
+| 자리 | 상태 |
+|---|---|
+| S33 비표준품 → 01 `create_item`, 사내제작 → 04 `attach_item_routing`(기본값 `routing_seq`가 있을 때만), 단가 기본값 → 03 `lookup_purchase_price` | **연결됨** (`pj/bom_services.py`, `screens/FrmWPJBom.py`) |
+| S34 Jump → 03 `pu.req_services.init_from_bom`, 04 `pd.req_services.init_from_bom` | **연결됨** (`bom_services.jump_pu`·`jump_pd`). 04에 그 함수가 없으면 `_fallback_pd_init`이 같은 모양의 `init`을 만든다 |
+| S39 수불 기록·취소 → 04 `lg.services.record_ledger`·`cancel_ledger`, 기준단위 수량 → 01 `convert_to_base` | **연결됨** (`screens/FrmWPJMatOut.py`). 입출고종류는 출고구분과 상관없이 `프로젝트출고`(원천 `PJOUT`) |
+| IF-MES-09 | **송신 연결됨** (`pj/interfaces/mes_material_issue.py`, 주소 `/if/v1/mes/material-issues`) |
+| S36 → 03 `pu_in_row`, 04 `pd_prod_in_row`·`lg_stock` 읽기 | **연결됨** (`pj/matout_services.py`) |
+| 04 `lg.services.ledger_close_check`의 "미출고 출고요청" 점검 | **02 쪽 조회 있음**: `pj.matout_services.unissued_out_requests(s, *, biz_unit_seqs, ym) -> UnissuedOutReqs(row_count, doc_count, qty, req_nos)`. 04가 `CloseCheck("미출고 출고요청", "경고", row_count, …)`로 잇는다 |
+| 04 작업지시조회 [자재출고요청] Jump | 받는 쪽 **있음**: `pj.matout_services.init_req_from_wo(s, user, wo_seq)`가 `FrmWPJMatOutReq`의 `init`(머리 + `items` 행)을 만든다. 입력 화면의 [작업지시자재가져오기]도 같은 행을 만든다 |
+| 04 `FrmWLGStock`(재고현황) | S37·S39의 [현재고] Jump가 `{"cond": {"item_seq", "pjt_seq", "wh_seq"}}`로 간다. 04 화면의 조회조건 이름이 다르면 이 이름을 맞춘다 |

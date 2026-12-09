@@ -21,8 +21,9 @@ def bu(db):
         return {"s1": biz_unit(s, "S1").biz_unit_seq, "p1": biz_unit(s, "P1").biz_unit_seq}
 
 
-def _gen(c, biz, y0, y1, **params):
-    return c.post(f"{P}/actions/generate", json={"params": {"biz_unit_seq": biz, "year_from": y0, "year_to": y1, **params}})
+def _gen(c, biz, y0, y1, **cond):
+    """[보고주기생성]은 지금 조회조건을 같이 보낸다(Action.send = cond)."""
+    return c.post(f"{P}/actions/generate", json={"cond": {"biz_unit_seq": biz, "year_from": y0, "year_to": y1, **cond}})
 
 
 def _q(c, biz, y0, y1):
@@ -36,7 +37,8 @@ def test_def(admin):
     assert [t["label"] for t in d["tabs"]] == ["월차", "주차", "순차"] and d["head"] is None
     assert d["actions"][0]["id"] == "generate" and d["buttons"] == ["query", "save", "delete_row"]
     assert {c["name"] for c in d["cond"] if c["required"]} == {"biz_unit_seq", "year_from", "year_to"}
-    assert {p["name"] for p in d["actions"][0]["params"] if p["required"]} == {"biz_unit_seq", "year_from", "year_to"}
+    assert [c["name"] for c in d["cond"]] == ["biz_unit_seq", "year_from", "year_to", "start_date", "week_basis", "seq_days"]  # S08 조회조건
+    assert d["actions"][0]["send"] == ["cond"] and "params" not in d["actions"][0]
 
 
 def test_query_requires_conditions(admin):
@@ -88,13 +90,16 @@ def test_generate_seq(admin, bu):
 
 def test_generate_rejects(admin, bu):
     r = _gen(admin, bu["s1"], 2027, 2026)
-    assert r.status_code == 422 and any(e["field"] == "year_to" and e["block"] == "params" for e in r.json()["errors"])
+    assert r.status_code == 422 and any(e["field"] == "year_to" and e["block"] == "cond" for e in r.json()["errors"])
     r = _gen(admin, bu["s1"], 2026, 2026, week_basis="월 단위")
     assert r.status_code == 422 and any(e["field"] == "week_basis" for e in r.json()["errors"])
     r = _gen(admin, bu["s1"], 2026, 2026, seq_days=0)
     assert r.status_code == 422
     assert _gen(admin, 999999, 2026, 2026).status_code == 422
-    assert admin.post(f"{P}/actions/generate", json={"params": {"year_from": 2026}}).status_code == 422
+    r = admin.post(f"{P}/actions/generate", json={"cond": {"year_from": 2026}})
+    assert r.status_code == 422 and {e["field"] for e in r.json()["errors"]} == {"biz_unit_seq", "year_to"}
+    assert admin.post(f"{P}/actions/generate", json={}).status_code == 422
+    assert admin.post(f"{P}/actions/generate", json={"cond": {"biz_unit_seq": bu["s1"], "year_from": "x"}}).status_code == 422
 
 
 def test_query_range_and_unit(admin, bu):

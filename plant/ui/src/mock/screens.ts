@@ -19,6 +19,8 @@ export const custDef: ScreenDef = {
     },
     { id: "add_contact", label: "담당자 샘플 추가", need: "rw", scope: "doc" },
     { id: "open_list", label: "거래처조회 열기", need: "read", scope: "none" },
+    // 규격 2.6절 send·patch 견본: 저장 안 된 머리·담당자 값을 보내고, 응답으로 약명과 담당자 부서를 채운다
+    { id: "fill_dept", label: "담당자 부서 채우기", need: "rw", scope: "doc", send: ["head", "sheets"] },
   ],
   jumps: [{ id: "to_list", label: "거래처조회로", target: "FrmWDACustList", from: "head" }],
   cond: [f("cust_nm", "거래처명", "text"), f("biz_no", "사업자번호", "text")],

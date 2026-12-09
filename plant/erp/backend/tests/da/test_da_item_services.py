@@ -33,7 +33,7 @@ def test_create_item_basic(db):  # 01 9.6 품목 생성, 7.12 평가대상, 7.8 
         assert it.in_insp_yn is True  # 5.48 자재 자산분류의 수입검사 기본값
         assert outbox_keys(s) == ["items:T-001"]
         row = json.loads(s.scalars(select(IfOutbox)).one().payload)["rows"][0]
-        assert row["item_no"] == "T-001" and row["class_s"]["name"] == "강판" and row["base_unit_cd"] == "KG"
+        assert row["item_no"] == "T-001" and row["class_s"]["name"] == "강판" and row["base_unit_cd"] == "KG" and row["base_unit_name"] == "KG"
         assert row["sec_grade"] == 2 and row["item_status"]["name"] == "사용"
         s.flush()
         logs = s.scalars(select(SyDataChangeLog).where(SyDataChangeLog.table_name == "da_item",

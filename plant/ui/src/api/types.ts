@@ -19,6 +19,8 @@ export interface Field {
   help?: string;
   help_map?: Record<string, string>;
   help_ctx?: string[];
+  /** 코드도움에 늘 같이 넘길 고정 인자. help_ctx의 칸 값이 같은 이름이면 그 값이 우선 */
+  help_params?: Json;
   amount?: boolean;
   default?: unknown;
   options?: SelectOption[];
@@ -42,6 +44,8 @@ export interface ActionDef {
   scope?: "doc" | "rows" | "none";
   ask?: string;
   params?: Field[];
+  /** 이 버튼을 누르면 요청 본문에 같이 싣는 화면의 값(규격 2.6절). 없으면 싣지 않는다 */
+  send?: ("cond" | "head" | "sheets")[];
 }
 
 export interface JumpDef {
@@ -109,10 +113,17 @@ export interface SaveResponse { key: Json; message?: string }
 
 export interface ShowValue { label: string; value: string; copy?: boolean }
 
+/** 처리 응답으로 화면의 값을 바꾼다(규격 2.6절). 시트 행은 키 칸으로 화면의 행을 찾는다. */
+export interface ActionPatch {
+  head?: Json;
+  sheets?: Record<string, Json[]>;
+}
+
 export interface ActionResponse {
   message?: string;
   show?: ShowValue[];
   rows?: Record<string, Json[]>;
+  patch?: ActionPatch;
   result?: Json;
   open?: { program_id: string; key?: Json };
   open_url?: string;

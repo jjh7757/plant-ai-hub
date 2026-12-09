@@ -8,6 +8,7 @@
 | 확정명 | `@appr_confirm("이름")` | 결재 완료(IF-GW-03 완료), [확정재실행] | 처리결과 필드 dict. 실패면 `AppError` |
 | 진행명 | `@appr_progress("이름")` | 상신 통지 | 없음 |
 | (확정취소) | `@appr_cancel("확정명")` | 확정취소 | 없음. 막을 때 `AppError` |
+| (확정 실패 뒤) | `@appr_confirm_failed("확정명")` | 확정 처리가 `AppError`로 실패해 그 쓰기를 되돌린 **뒤**, 같은 바깥 트랜잭션에서 | 없음. 원천 문서에 실패 사유를 남길 때 쓴다 |
 
 ```python
 @appr_body("PjtBudgetPrint")
@@ -49,6 +50,8 @@ BODY: dict[str, Callable[[Session, int], ApprBody]] = {}
 CONFIRM: dict[str, Callable[[Session, int, int | None], dict | None]] = {}
 PROGRESS: dict[str, Callable[[Session, int], None]] = {}
 CANCEL: dict[str, Callable[[Session, int, int | None], None]] = {}
+# 확정 실패 뒤 처리: (세션, 문서 키, 사유). 확정 처리의 savepoint가 되돌려진 뒤에 부르므로 여기서 쓴 값은 남는다
+CONFIRM_FAILED: dict[str, Callable[[Session, int, str], None]] = {}
 
 
 def _reg(table: dict, name: str):
@@ -75,6 +78,18 @@ def appr_progress(name: str):
 
 def appr_cancel(name: str):
     return _reg(CANCEL, name)
+
+
+def appr_confirm_failed(name: str):
+    """확정 실패 뒤 처리 등록. 이름은 `@appr_confirm`과 같은 확정명이다.
+
+    ```python
+    @appr_confirm_failed("구매품의확정")
+    def appro_confirm_failed(session, doc_seq, reason) -> None:
+        session.get(PuAppro, doc_seq).confirm_fail_msg = reason[:500]
+    ```
+    """
+    return _reg(CONFIRM_FAILED, name)
 
 
 def format_title(fmt: str, values: dict[str, Any]) -> str:

@@ -110,6 +110,46 @@ class ScreenApi:
         errs.raise_if_any("입력값을 확인하십시오.")
         return h, out_sheets
 
+    def parse_sent(self, scr: Screen, send: list[str], body: dict) -> tuple[dict | None, dict | None, dict | None]:
+        """처리 버튼이 같이 보낸 화면의 값(`Action.send`, 규격 2.6절). 저장 때와 같은 값 변환만 하고 필수 검사는 하지 않는다.
+        `send`에 없는 것과 요청에 오지 않은 것은 None. 값이 틀리면 저장 때와 같은 422."""
+        errs = Errors()
+        cond = head = sheets = None
+        if "cond" in send and isinstance(body.get("cond"), dict):
+            cond = self._parse_block(list(scr.cond) + list(scr.cond_more), body["cond"], "cond", None, errs)
+        if "head" in send and isinstance(body.get("head"), dict):
+            head = self._parse_block(scr.head.fields if scr.head else [], body["head"], "head", None, errs)
+        if "sheets" in send and isinstance(body.get("sheets"), dict):
+            sheets = {}
+            for sid, rows in body["sheets"].items():
+                try:
+                    sh = scr.sheet(sid)
+                except KeyError:
+                    raise Invalid(f"이 화면에 시트 '{sid}'가 없습니다.") from None
+                sheets[sid] = [self._parse_block(sh.columns, r, sid, i, errs) for i, r in enumerate(rows or [])]
+        errs.raise_if_any("입력값을 확인하십시오.")
+        return cond, head, sheets
+
+    def finish_patch(self, scr: Screen, auth: ScreenAuth, patch: dict) -> dict:
+        """처리 응답의 `patch`(규격 2.6절): 조회 응답과 같은 꾸밈(코드 이름). password 칸은 `_strip_password`가 뺀다.
+        금액 권한이 없으면 금액 칸은 null 대신 **뺀다**. patch는 화면의 값을 덮어쓰므로 null을 보내면 화면이 가진 값을 지우게 된다."""
+        mask = not auth.can_amount
+
+        def deco(row: dict, fields: list[Field]) -> dict:
+            out = _decorate(row, fields, False)
+            if mask:
+                for f in fields:
+                    if f.amount:
+                        out.pop(f.name, None)
+            return out
+
+        out: dict[str, Any] = {}
+        if patch.get("head") is not None:
+            out["head"] = deco(patch["head"], scr.head.fields if scr.head else [])
+        if patch.get("sheets") is not None:
+            out["sheets"] = {sid: [deco(r, _sheet_cols(scr, sid)) for r in rows or []] for sid, rows in patch["sheets"].items()}
+        return out
+
     # ---------- 응답 다듬기 ----------
     def finish_query(self, scr: Screen, auth: ScreenAuth, result: dict) -> dict:
         head = result.get("head")
@@ -223,12 +263,17 @@ class ScreenApi:
                     params = self._parse_block(act.params, params, "params", None, errs)
                     required_errors(act.params, params, "params", None, errs)
                     errs.raise_if_any()
+                if act.send:
+                    ctx.cond, ctx.head, ctx.sheets = self.parse_sent(scr, act.send, body)
                 res = handler(ctx, body.get("key"), body.get("rows") or [], params) or {}
                 res.setdefault("message", "처리했습니다.")
                 if isinstance(res.get("rows"), dict):
                     # 규격 2.6절: 시트에 새 행으로 붙일 행. 코드 이름을 채우고 password 칸은 뺀다
                     res["rows"] = {sid: [_decorate(r, _sheet_cols(scr, sid), not ctx.auth.can_amount) for r in rows]
                                    for sid, rows in res["rows"].items()}
+                if isinstance(res.get("patch"), dict):
+                    # 규격 2.6절: 화면의 머리 값과 키가 같은 시트 행의 값을 바꾼다
+                    res["patch"] = self.finish_patch(scr, ctx.auth, res["patch"])
                 return to_json_value(_strip_password(scr, res))
 
             return self._run(user, scr, fn, event="처리")

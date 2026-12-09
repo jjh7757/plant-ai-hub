@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Field } from "../api/types";
-import { buildSaveRequest, helpFill, keyOf, mapErrors, resolveDefaults, uniqueMessages } from "./save";
+import { buildSaveRequest, helpFill, keyOf, mapErrors, resolveDefaults, uniqueMessages, helpContext } from "./save";
 import { deleteRows, fromServer, newRow, patchRow } from "./rows";
 
 const def = {
@@ -106,5 +106,15 @@ describe("오류 문구", () => {
   it("message와 같은 문구는 한 번만 보인다", () => {
     expect(uniqueMessages("거래처종류가 하나 이상 있어야 합니다.", "거래처종류가 하나 이상 있어야 합니다.", "다른 오류")).toEqual(["거래처종류가 하나 이상 있어야 합니다.", "다른 오류"]);
     expect(uniqueMessages("", "a")).toEqual(["a"]);
+  });
+});
+
+describe("코드도움 ctx", () => {
+  it("help_ctx 값(행 → 머리 → 조건)과 고정 인자 help_params", () => {
+    const f = { name: "wh_seq", label: "창고", type: "help" as const, help: "wh", help_ctx: ["biz_unit_seq"], help_params: { wh_type: "현장창고" } };
+    expect(helpContext(f, { biz_unit_seq: 3 }, { biz_unit_seq: 2 }, {})).toEqual({ wh_type: "현장창고", biz_unit_seq: 3 });
+    expect(helpContext(f, null, {}, { biz_unit_seq: 1 })).toEqual({ wh_type: "현장창고", biz_unit_seq: 1 });
+    expect(helpContext({ ...f, help_params: undefined }, null, {}, {})).toEqual({ biz_unit_seq: undefined });
+    expect(helpContext({ ...f, help_ctx: ["wh_type"] }, { wh_type: "" }, {}, {})).toEqual({ wh_type: "현장창고" });
   });
 });

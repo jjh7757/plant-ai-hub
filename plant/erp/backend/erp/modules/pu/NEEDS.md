@@ -55,3 +55,13 @@
 | 8 | 04의 `qc_incoming_insp.pu_in_ref`는 `varchar(40)`에 "입고 행 키"를 남긴다고만 했다 | `"{in_seq}:{serl}"` 문자열(`InRowKey.ref`)로 정했다 |
 | 9 | 04가 구매입고 생성 처리에 넘기는 입력에 입고일이 없다(04 5.5.2: 납품 행 키, 원천, 합격·불합격수량, Lot) | `in_date`를 선택 인자로 두었다. 없으면 오늘. 04가 검사일을 넘기는 편이 낫다 |
 | 10 | 01 결재 엔진에는 확정취소(`@appr_cancel`)가 있으나 03 7.9절에는 구매품의 확정취소의 내용이 없다 | 이번 단계에 처리를 만들지 않았다. 다음 단계에서 설계서에 규칙을 더하거나 "막는다"로 둘지 정해야 한다 |
+
+## 4. 발주·납기·진행조회 묶음에서 정한 것과 바라는 것 (2026-12-09)
+
+| # | 대상 | 내용 |
+|---|---|---|
+| 1 | 02 자재출고요청 화면(`FrmWPJMatOutReq`) | 프로젝트자재구매진행조회의 Jump [프로젝트자재출고요청]이 `init`을 `{"head": {biz_unit_seq, req_date, req_kind: "출고요청", req_emp_seq·req_dept_seq(+`_no`·`_nm`)}, "sheets": {"items": [{pjt_seq, unit_seq, item_seq, qty_unit_seq, req_qty, from_kind: "PJBOM", from_seq: pjt_seq, from_serl: 재료자원 행, …표시 칸}]}}`으로 준다(`pu/po_services.init_out_req_from_status`). 시트 id `items`와 칸 이름은 `pj_mat_out_req(_row)`의 테이블 칸 이름을 따랐다. 02 화면의 시트 id·칸 이름이 다르면 02 쪽에서 맞추거나 이 함수를 고친다. 02가 출고요청·출고를 재료자원 행이 아니라 (프로젝트, 호기, 품목)으로 가리키므로 진행조회는 그 축으로 출고요청수량·출고수량을 읽는다 |
+| 2 | 다음 묶음(납품입력) | 발주품목조회·발주입력의 Jump는 `pu/po_services.init_delv_from_po`가 `init`(head: biz_unit_seq, delv_date, dept·emp, cust_seq, in_out_kind, cur_code, ex_rate, 금액정보 / 시트 `items`: pjt_seq, unit_seq, wbs_key, item_seq, unit_code, maker, delv_qty(= 미납수량), price, is_vat_incl, vat_rate, wh_seq, 금액 칸, from_kind `PUPO`, from_seq, from_serl, po_no)를 만든다. 납품 화면의 칸 이름이 다르면 그 함수를 맞춘다 |
+| 3 | 다음 묶음(납품·입고) | 납품·입고를 저장·삭제하면 같은 트랜잭션에서 `po_services.sync_po_progress(s, {(po_seq, serl)})`를 부른다(발주 행의 `delv_qty`·`in_qty`·두 진행상태를 `pu_delv_row`·`pu_in_row`에서 다시 합산). 이 함수가 진행조회·발주품목조회·납기정보등록이 읽는 값의 근거다 |
+| 4 | 04 (IF-PMS-08 품질) | 같은 인터페이스(`IF-PMS-08`)의 송신 경로를 04도 `outbound("IF-PMS-08", path="/if/v1/pms/procurement-quality")`로 등록한다. 경로가 같으면 겹쳐 등록해도 된다. 대기열 연동 키는 03이 `MAT:{프로젝트번호}`를 쓰므로 04는 다른 앞붙임(예: `QC:`)을 써서 서로의 대기 건을 취소하지 않게 한다. 예약 작업 이름은 03 `IF-PMS-08.PROCURE`, 04 `IF-PMS-08.QC.DAILY`로 이미 갈라져 있다 |
+| 5 | `pu/models.py` | 변경 없음. 단 `pu_po`·`pu_po_row`에 `__change_log__`가 없어 발주 화면의 변경내역 버튼은 기록이 쌓이지 않는다(품의·요청 화면도 같다). 켜려면 모델 쪽에서 표식을 단다 |

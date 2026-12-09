@@ -48,6 +48,11 @@ class ScreenContext:
     program_seq: int | None = None
     # 조회 요청의 `from`: 왼쪽 목록(select_query 시트)에서 행을 골라 부른 조회면 그 시트 id(규격 2.5절)
     query_from: str | None = None
+    # 처리 버튼(`Action.send`)이 같이 보낸 화면의 값(규격 2.6절). 저장 때와 같은 값 변환을 거친 값이고 필수 검사는 하지 않는다.
+    # `send`에 없거나 요청에 오지 않은 것은 None. sheets는 저장 요청과 같은 모양({시트id: [바뀐 행(_state 포함)]})
+    cond: dict | None = None
+    head: dict | None = None
+    sheets: dict[str, list[dict]] | None = None
 
     def require_rw(self) -> None:
         if not self.auth.can_rw:

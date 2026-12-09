@@ -64,6 +64,36 @@ def test_dispatch_success_and_log(system):
         assert log.http_status == 200 and log.peer_result_cd == code("1205", "성공")
 
 
+def test_2xx_partial_errors_closed_as_success_with_warning(system):
+    ifclient.set_transport(httpx.MockTransport(lambda r: httpx.Response(
+        200, json={"result": "partial", "errors": [{"key": "I-1", "message": "모르는 코드"}]})))
+    outbound("IF-T-01", path="/if/v1/x")
+    with system.database.session() as s:
+        _send_account(s)
+        enqueue("IF-T-01", "K1", {"v": 1})
+    assert dispatch_due().success == 1
+    with system.database.session() as s:
+        row = s.scalars(select(toy.Outbox)).one()
+        assert row.state_cd == ST("성공") and "상대 경고" in row.last_error and "I-1" in row.last_error
+        log = s.scalars(select(toy.IfLog)).one()
+        assert log.peer_result_cd == code("1205", "경고") and "I-1" in log.warn_detail
+
+
+def test_2xx_without_errors_or_non_json_unchanged(system):
+    bodies = iter([httpx.Response(200, json={"result": "ok", "errors": []}), httpx.Response(200, text="OK")])
+    ifclient.set_transport(httpx.MockTransport(lambda r: next(bodies)))
+    outbound("IF-T-01", path="/if/v1/x")
+    with system.database.session() as s:
+        _send_account(s)
+        enqueue("IF-T-01", "K1", {"v": 1})
+        enqueue("IF-T-01", "K2", {"v": 2})
+    assert dispatch_due().success == 2
+    with system.database.session() as s:
+        for row in s.scalars(select(toy.Outbox)):
+            assert row.state_cd == ST("성공") and row.last_error is None
+        assert all(g.peer_result_cd == code("1205", "성공") for g in s.scalars(select(toy.IfLog)))
+
+
 def test_retry_backoff_then_fail(system):
     ifclient.set_transport(httpx.MockTransport(lambda r: httpx.Response(503, json={"message": "busy"})))
     outbound("IF-T-01", path="/if/v1/x")

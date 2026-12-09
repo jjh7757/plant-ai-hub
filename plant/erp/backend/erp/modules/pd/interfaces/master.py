@@ -61,12 +61,16 @@ def proc_row(p: PdProc) -> dict:
 def routing_row(s: Session, r: PdRoutingType) -> dict:
     """유형·차수 하나와 순서 목록 전부(받는 쪽이 목록에서 빠진 순서를 지운다)."""
     steps = []
+    changed = r.updated_at
     for st in s.scalars(select(PdRoutingStep).where(PdRoutingStep.routing_seq == r.routing_seq).order_by(PdRoutingStep.step_no)):
+        # 순서 줄만 바뀐 저장도 새 changed_at으로 나가게 머리와 순서 줄 가운데 가장 늦은 값을 싣는다
+        if st.updated_at is not None and (changed is None or st.updated_at > changed):
+            changed = st.updated_at
         proc = s.get(PdProc, st.proc_seq)
         steps.append({"step_no": st.step_no, "proc_cd": proc.proc_cd if proc else None, "is_last": bool(st.is_last),
                       "remark": st.remark})
     return {"routing_cd": r.routing_cd, "routing_name": r.routing_name, "routing_rev": r.routing_rev, "rev_name": r.rev_name,
-            "use_yn": bool(r.use_yn), "steps": steps, "changed_at": _at(r)}
+            "use_yn": bool(r.use_yn), "steps": steps, "changed_at": changed.isoformat() if changed else None}
 
 
 def _item_no(s: Session, item_seq: int) -> str | None:

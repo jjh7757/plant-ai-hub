@@ -49,6 +49,21 @@ def _confirm(s, doc_seq, confirmer):
     return {"slip_no": d.doc_no, "acct_slip_no": "20261209-0001"}
 
 
+FAILED_SEEN: list = []
+HOOK = {"raise": False}
+
+
+@reg.appr_confirm_failed("결재연동시험확정")
+def _confirm_failed(s, doc_seq, reason):
+    """확정 실패 뒤 처리: 되돌림 뒤라 여기서 쓴 값은 남는다(시험 문서에는 사유 칸이 없어 금액 칸에 표시)."""
+    FAILED_SEEN.append((doc_seq, reason))
+    s.get(TtApprDoc, doc_seq).amount = 7
+    if HOOK["raise"]:
+        from plant_common.errors import Conflict as C
+
+        raise C("뒤처리도 실패")
+
+
 @pytest.fixture()
 def setup(app, db, make_user):
     """시험 결재 문서 종류(TestDoc)를 만들어 시험 문서 화면에 연결하고, 기안자 사용자와 그룹웨어 받음 키를 만든다."""
@@ -74,6 +89,8 @@ def setup(app, db, make_user):
         doc_seq = doc.doc_seq
     make_user("drafter", ["관리자"])  # 관리자 = [운영] 전사정보 RW
     FAIL["on"] = False
+    FAILED_SEEN.clear()
+    HOOK["raise"] = False
     return {"doc_seq": doc_seq, "sign_key": derive_sign_key(raw), "raw": raw}
 
 
@@ -169,6 +186,46 @@ def test_confirm_failure_then_reconfirm(client, setup, login_as, db):
         replies = [json.loads(r.payload) for r in s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-GW-04")
                                                             .order_by(IfOutbox.outbox_seq))]
     assert [(r["reply_kind"], r["reply_serl"]) for r in replies] == [("확정실패", 1), ("확정성공", 2)]
+
+
+def test_confirm_failed_hook_writes_after_rollback(client, setup, login_as, db):  # 7.9 확정 실패 사유를 원천 문서에
+    c = login_as("drafter")
+    seq = setup["doc_seq"]
+    c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit")
+    base = {"appr_doc_id": "GW1", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
+    _event(client, setup["sign_key"], base, 1, "상신")
+    FAIL["on"] = True
+    assert _event(client, setup["sign_key"], base, 2, "완료").status_code == 200
+    assert FAILED_SEEN == [(seq, "마감된 달입니다")]
+    d = _doc(db, seq)
+    assert d.amount == 7 and d.status is None and d.appr_status == code("1008", "결재중")  # 확정의 쓰기는 되돌리고 뒤처리는 남는다
+    with db() as s:
+        link = s.scalars(select(SyApprLink)).one()
+        assert link.link_status == code("1009", "확정실패") and link.confirm_error == "마감된 달입니다"
+        link_seq = link.link_seq
+    # 뒤처리가 AppError로 실패해도 그 쓰기만 되돌리고 확정 실패 기록·회신은 그대로
+    HOOK["raise"] = True
+    with db() as s:
+        s.get(TtApprDoc, seq).amount = 1
+    with db() as s:
+        from plant_common.web import Principal
+
+        res = appr.reconfirm(link_seq, Principal(user_seq=1, user_id="admin", user_name="admin"), session=s)
+    assert res["message"].startswith("확정하지 못했습니다") and _doc(db, seq).amount == 1
+    with db() as s:
+        link = s.get(SyApprLink, link_seq)
+        assert link.link_status == code("1009", "확정실패") and link.confirm_error == "마감된 달입니다"
+        replies = [json.loads(r.payload)["reply_kind"] for r in s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-GW-04")
+                                                                         .order_by(IfOutbox.outbox_seq))]
+    assert replies == ["확정실패", "확정실패"]
+    # 성공하면 부르지 않는다
+    FAIL["on"], HOOK["raise"] = False, False
+    FAILED_SEEN.clear()
+    with db() as s:
+        from plant_common.web import Principal
+
+        appr.reconfirm(link_seq, Principal(user_seq=1, user_id="admin", user_name="admin"), session=s)
+    assert FAILED_SEEN == [] and _doc(db, seq).status == code("1018", "확정")
 
 
 def test_reject_resubmit_and_expired(client, setup, login_as, make_user, db):

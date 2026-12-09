@@ -138,7 +138,8 @@ def test_done_blocked_by_unsent_changes(admin, db):  # 아직 PMS에 가지 않�
     setup_pms(db)
     info = make_confirmed_project(admin, db, units=1)
     h = open_doc(admin, info.pjt_seq)["head"]
-    save(admin, h | {"plan_to": "2028-01-31", "new_rev_reason": "연장"})
+    ok(admin.post(f"{P}/actions/new_rev", json={"key": {"pjt_seq": h["pjt_seq"], "rev": h["rev"]}, "head": h | {"plan_to": "2028-01-31"},
+                                               "sheets": {}, "params": {"rev_reason": "연장"}}))  # [차수등록]
     r = _act(admin, "done", info.pjt_seq, params=_params(), status=409)
     assert "아직 보내지 않은 변경" in r["message"]
     dispatch_due()

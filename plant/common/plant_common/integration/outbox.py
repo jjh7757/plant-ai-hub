@@ -225,6 +225,12 @@ def _send(s: Session, row: Any, stats: DispatchStats, max_try: int, first_min: i
         warn = None
         if isinstance(resp.body, dict) and resp.body.get("warnings"):
             warn = "; ".join(str(w) for w in resp.body["warnings"])
+        # 2xx여도 상대가 일부 행을 거절했으면(`errors`, `result: partial`) 성공으로 닫되 기록에 남긴다.
+        # 경로별 on_response가 있는 인터페이스(예: IF-PMS-01 미처리 키)는 그 처리가 맡는다.
+        peer_warn = None if route.on_response else _peer_warning(resp.body)
+        if peer_warn:
+            b.set(row, "last_error", peer_warn)
+            warn = f"{warn}; {peer_warn}" if warn else peer_warn
         write_if_log(session=s, agent_result=result_value("경고" if warn else "성공"), agent_detail=detail,
                      warn_detail=warn, **log)
     elif resp.retryable:
@@ -247,6 +253,24 @@ def _send(s: Session, row: Any, stats: DispatchStats, max_try: int, first_min: i
         write_if_log(session=s, agent_result=result_value("실패"), agent_detail=detail, **log)
     if route.on_response:
         route.on_response(s, row, resp)
+
+
+def _peer_warning(body: Any) -> str | None:
+    """2xx 응답 본문의 부분 실패 요약. JSON 객체가 아니거나 `errors`가 비고 `result`가 partial이 아니면 None."""
+    if not isinstance(body, dict):
+        return None
+    errs = body.get("errors")
+    errs = errs if isinstance(errs, list) else []
+    if not errs and body.get("result") != "partial":
+        return None
+    parts = []
+    for e in errs[:5]:
+        if isinstance(e, dict):
+            parts.append(" ".join(str(e[k]) for k in ("key", "code", "message") if e.get(k)) or json.dumps(e, ensure_ascii=False))
+        else:
+            parts.append(str(e))
+    more = f" 외 {len(errs) - 5}건" if len(errs) > 5 else ""
+    return f"상대 경고: {'partial ' if body.get('result') == 'partial' else ''}errors {len(errs)}건 ({'; '.join(parts)}{more})"[:1000]
 
 
 def _detail(resp) -> str:

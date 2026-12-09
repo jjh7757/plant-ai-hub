@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field as PField
+from pydantic import BaseModel, ConfigDict, Field as PField, model_serializer
 
 FieldType = Literal[
     "text", "textarea", "int", "qty", "price", "amount", "rate", "date", "yyyymm", "datetime",
@@ -44,6 +44,8 @@ class Field(_M):
     help: str | None = None
     help_map: dict[str, str] | None = None
     help_ctx: list[str] | None = None
+    # 코드도움에 늘 같이 넘길 고정 인자(규격 2.6절). 예: {"wh_type": "현장창고"}. `help_ctx`의 칸 값이 같은 이름이면 그 값이 우선
+    help_params: dict[str, Any] | None = None
     amount: bool = False
     default: Any = None
     options: list[Option] | None = None
@@ -71,6 +73,16 @@ class Action(_M):
     params: list[Field] | None = None
     # 서버만 쓰는 값(정의 JSON에 나가지 않는다): 이 버튼에 필요한 Action권한 코드(ERP 01 3.7절)
     action_cd: str | None = PField(default=None, exclude=True)
+    # 이 버튼을 누를 때 화면 틀이 요청 본문에 같이 싣는 화면의 값(규격 2.6절): 조회조건·머리 전체·시트의 바뀐 행.
+    # 라우터가 저장 때와 같은 값 변환을 해 `ctx.cond`·`ctx.head`·`ctx.sheets`에 넣는다. 비었으면 정의 JSON에 나가지 않는다
+    send: list[Literal["cond", "head", "sheets"]] = []
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_send(self, handler):
+        out = handler(self)
+        if isinstance(out, dict) and not out.get("send"):
+            out.pop("send", None)  # 기존 버튼의 정의 JSON을 한 글자도 바꾸지 않는다
+        return out
 
 
 class Jump(_M):

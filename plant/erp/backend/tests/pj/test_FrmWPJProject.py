@@ -218,6 +218,14 @@ def test_delete_project_stops_items_and_cost_center(admin, db):  # S15 규칙 7
         assert s.get(CoCostCenter, cc) is None
 
 
+def new_rev(c, head: dict, sheets: dict | None = None, reason: str | None = "차수 변경", *, status: int = 200):
+    """[차수등록]: 화면처럼 머리 전체와 탭의 바뀐 행을 같이 보낸다(Action.send = head, sheets)."""
+    body = {"key": {"pjt_seq": head["pjt_seq"], "rev": head["rev"]}, "head": head, "sheets": sheets or {},
+            "params": {"rev_reason": reason}}
+    r = c.post(f"{P}/actions/new_rev", json=body)
+    return ok(r, status) if status == 200 else r
+
+
 def test_confirmed_project_cannot_be_saved_or_deleted(admin, db):
     info = make_confirmed_project(admin, db, units=1)
     h = open_doc(admin, info.pjt_seq)["head"]
@@ -226,7 +234,7 @@ def test_confirmed_project_cannot_be_saved_or_deleted(admin, db):
     assert admin.post(f"{P}/delete", json={"key": {"pjt_seq": info.pjt_seq}}).status_code == 409
 
 
-# 02 4.3 차수: 확정 뒤 고친 내용을 차수생성사유와 함께 저장하면 새 차수, 상태는 확정 그대로, IF-PMS-03
+# 02 4.3 차수: 확정 뒤 고친 내용을 [차수등록](차수생성사유)으로 보내면 새 차수, 상태는 확정 그대로, IF-PMS-03
 def test_rev_register_on_confirmed_project(admin, db):
     from plant_common.integration.outbox import dispatch_due
 
@@ -237,8 +245,12 @@ def test_rev_register_on_confirmed_project(admin, db):
     c0 = doc["sheets"]["contract"]["rows"][0]
     d0 = doc["sheets"]["deliv"]["rows"][0]
     new_end = "2028-03-31"
-    k = save(admin, h | {"plan_to": new_end, "new_rev_reason": "납기 연장"},
-             {"contract": [c0 | {"_state": "U", "price": "1500"}], "deliv": [d0 | {"_state": "U", "deliv_plan_date": "2027-09-30"}]})["key"]
+    d = admin.get(f"{P}/def").json()["def"]
+    assert next(a for a in d["actions"] if a["id"] == "new_rev")["send"] == ["head", "sheets"]
+    assert "new_rev_reason" not in {f["name"] for f in d["head"]["fields"]}  # 일반 [저장]으로 새 차수가 되던 우회는 없다
+    k = new_rev(admin, h | {"plan_to": new_end},
+                {"contract": [c0 | {"_state": "U", "price": "1500"}], "deliv": [d0 | {"_state": "U", "deliv_plan_date": "2027-09-30"}]},
+                "납기 연장")["open"]["key"]
     assert k["rev"] == "01"
     cur = open_doc(admin, info.pjt_seq)
     assert cur["head"]["rev"] == "01" and cur["head"]["status_cd_nm"] == "확정" and cur["head"]["plan_to"] == new_end
@@ -261,26 +273,30 @@ def test_rev_register_rules(admin, db):  # 02 4.3 바꿀 수 없는 것, 진행�
     info = make_confirmed_project(admin, db, units=1, price="2000")
     doc = open_doc(admin, info.pjt_seq)
     h, c0, d0 = doc["head"], doc["sheets"]["contract"]["rows"][0], doc["sheets"]["deliv"]["rows"][0]
-    r = save(admin, h | {"curr_cd": "USD", "new_rev_reason": "x"}, status=422)
+    r = new_rev(admin, h | {"curr_cd": "USD"}, status=422)
     assert r.json()["errors"][0]["field"] == "curr_cd"
-    r = save(admin, h | {"new_rev_reason": "x"}, {"contract": [{"_state": "A", "line_kind": "설명", "item_text": "더하기", "qty": "1", "price": "1"}]},
-             status=422)
+    r = new_rev(admin, h, {"contract": [{"_state": "A", "line_kind": "설명", "item_text": "더하기", "qty": "1", "price": "1"}]},
+                status=422)
     assert r.json()["errors"][0]["block"] == "contract"
-    r = admin.post(f"{P}/save", json={"head": h | {"new_rev_reason": "x"}, "sheets": {"contract": [c0 | {"_state": "D"}]}})
+    r = new_rev(admin, h, {"contract": [c0 | {"_state": "D"}]}, status=409)
     assert r.status_code == 409
+    # 보낸 값의 필수 검사는 액션이 한다(라우터는 send 값의 필수 검사를 하지 않는다), 차수생성사유는 입력 창의 필수
+    r = new_rev(admin, h | {"pjt_name": ""}, status=422)
+    assert r.json()["errors"][0] == {"block": "head", "row": None, "field": "pjt_name", "message": "프로젝트명은(는) 필수 항목입니다."}
+    assert new_rev(admin, h, reason=None, status=422).json()["errors"][0]["field"] == "rev_reason"
     with db() as s:  # 납품한 납품품목: 줄이거나 지울 수 없다
         d = s.get(PjDelivItem, (info.pjt_seq, "00", d0["serl"]))
         d.deliv_qty = Decimal(1)
-    r = save(admin, h | {"new_rev_reason": "x"}, {"deliv": [d0 | {"_state": "U", "price": "1"}]}, status=422)
+    r = new_rev(admin, h, {"deliv": [d0 | {"_state": "U", "price": "1"}]}, status=422)
     assert r.json()["errors"][0]["field"] == "price"
-    assert admin.post(f"{P}/save", json={"head": h | {"new_rev_reason": "x"}, "sheets": {"deliv": [d0 | {"_state": "D"}]}}).status_code == 409
+    assert new_rev(admin, h, {"deliv": [d0 | {"_state": "D"}]}, status=409).status_code == 409
     with db() as s:  # 청구가 끝난 청구조건
         s.add(PjBillCond(pjt_seq=info.pjt_seq, rev="00", serl=1, contract_serl=c0["serl"], bill_amt=Decimal(100),
                          bill_kind_cd=code("7004", "계약금", session=s), bill_plan_date=date(2027, 1, 1),
                          progress_cd=code("1018", "완료", session=s)))
     b = open_doc(admin, info.pjt_seq)["sheets"]["bill"]["rows"][0]
-    assert admin.post(f"{P}/save", json={"head": h | {"new_rev_reason": "x"}, "sheets": {"bill": [b | {"_state": "D"}]}}).status_code == 409
-    r = save(admin, h | {"new_rev_reason": "x"}, {"bill": [b | {"_state": "U", "bill_amt": "10"}]}, status=422)
+    assert new_rev(admin, h, {"bill": [b | {"_state": "D"}]}, status=409).status_code == 409
+    r = new_rev(admin, h, {"bill": [b | {"_state": "U", "bill_amt": "10"}]}, status=422)
     assert r.json()["errors"][0]["field"] == "bill_amt"
 
 
@@ -299,17 +315,26 @@ def test_rev_register_adds_units_and_notifies_pms(admin, db):  # 02 4.3 확정 �
     assert ev["changed_items"] == ["deliv_items", "units"] and len(ev["units"]) == 2
 
 
-def test_new_rev_action_on_draft(admin, db):
+def test_new_rev_action_on_draft(admin, db):  # 02 4.3 작성 상태: 현재(화면의) 내용을 새 차수로, 앞 차수는 이력
     info = create_project(admin, db, units=1)
-    ok(admin.post(f"{P}/actions/new_rev", json={"key": {"pjt_seq": info.pjt_seq}, "params": {"rev_reason": "계약 변경"}}))
-    h = open_doc(admin, info.pjt_seq)["head"]
-    assert h["rev"] == "01" and h["status_cd_nm"] == "작성"
-    assert len(open_doc(admin, info.pjt_seq)["sheets"]["contract"]["rows"]) == 1  # 내용이 새 차수로 복사됐다
-    assert len(open_doc(admin, info.pjt_seq, "00")["sheets"]["contract"]["rows"]) == 1
-    # 확정된 프로젝트는 처리 버튼으로는 안 된다(화면의 고친 내용을 보내지 못한다)
-    confirm(admin, info.pjt_seq)
-    r = admin.post(f"{P}/actions/new_rev", json={"key": {"pjt_seq": info.pjt_seq}, "params": {"rev_reason": "또"}})
-    assert r.status_code == 409
+    doc = open_doc(admin, info.pjt_seq)
+    c0 = doc["sheets"]["contract"]["rows"][0]
+    r = new_rev(admin, doc["head"] | {"note": "고친 비고"}, {"contract": [c0 | {"_state": "U", "price": "777"}]}, "계약 변경")
+    assert r["open"] == {"program_id": "FrmWPJProject", "key": {"pjt_seq": info.pjt_seq, "rev": "01"}}
+    cur = open_doc(admin, info.pjt_seq)
+    assert cur["head"]["rev"] == "01" and cur["head"]["status_cd_nm"] == "작성" and cur["head"]["note"] == "고친 비고"
+    assert [x["price"] for x in cur["sheets"]["contract"]["rows"]] == ["777"]  # 화면의 고친 값이 새 차수에
+    old = open_doc(admin, info.pjt_seq, "00")
+    assert [x["price"] for x in old["sheets"]["contract"]["rows"]] == [c0["price"]] and old["head"]["note"] != "고친 비고"
+    with db() as s:
+        assert s.get(PjProject, (info.pjt_seq, "01")).rev_reason == "계약 변경"
+    # 머리를 보내지 않은 호출은 저장된 내용 그대로 새 차수
+    ok(admin.post(f"{P}/actions/new_rev", json={"key": {"pjt_seq": info.pjt_seq}, "params": {"rev_reason": "그대로"}}))
+    assert open_doc(admin, info.pjt_seq)["head"]["rev"] == "02"
+    # 완료·중단된 프로젝트는 안 된다
+    with db() as s:
+        s.get(PjProject, (info.pjt_seq, "02")).status_cd = code("7003", "완료", session=s)
+    assert admin.post(f"{P}/actions/new_rev", json={"key": {"pjt_seq": info.pjt_seq}, "params": {"rev_reason": "또"}}).status_code == 409
 
 
 def test_copy_save(admin, db):  # S15 규칙 6: 번호·호기·확정·활동센터는 복사하지 않는다

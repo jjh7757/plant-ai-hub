@@ -12,7 +12,7 @@
 | (수입검사 확정 취소 때 입고 삭제) | `cancel_purchase_in` | 04 (2차) | 11.2절 2번 | 다음 단계(2차) |
 | 구매품의확정 | `confirm_appro` | 01 결재 연동(IF-GW-03 완료) | 7.9 | 구현 |
 | 결재 본문 만들기(IF-GW-02) | `build_appro_body` | 01 결재상신 | 5.5·9.1 | 구현 |
-| 조달 현황 행(5.8절, IF-PMS-08 자재 부분) | `procurement_status_rows` | IF-PMS-08 예약 작업 | 5.8·9.1 | 다음 단계 |
+| 조달 현황 행(5.8절, IF-PMS-08 자재 부분) | `procurement_status_rows` | IF-PMS-08 예약 작업 | 5.8·9.1 | 구현(`status_services.py`) |
 | 미입고 발주 잔량·미검사 납품 조회 처리 | `open_po_and_uninspected_qty` | 04 가용재고조회(2차) | 9.2 | 다음 단계(2차) |
 | 전표 삭제 통지 받기 | `receive_slip_deleted` | 05 전표입력 삭제 | 5.15·05 9절 | 구현 |
 """
@@ -36,7 +36,6 @@ from .models import PuAppro, PuApproRow, PuPrice, PuReqRow, PuSettle
 PENDING = [
     "create_purchase_in",
     "cancel_purchase_in",
-    "procurement_status_rows",
     "open_po_and_uninspected_qty",
 ]
 
@@ -185,9 +184,6 @@ def cancel_purchase_in(s: Session, in_seq: int, serl: int | None = None) -> None
 # ============================================================================ 구매품의확정과 결재 본문 (7.9절, 5.5절)
 
 
-CONFIRM_FAIL_KEY = "pu_appro_confirm_fail"  # `Session.info`: 확정 실패 사유를 savepoint 되돌림 뒤에도 남기려는 표시(approvals/appro.py가 쓴다)
-
-
 def confirm_appro(s: Session, appro_seq: int, confirmer_user_seq: int | None) -> dict:
     """구매품의확정 (ERP 03 7.9절). 01의 결재 연동이 결재완료(IF-GW-03 완료)를 받으면 `@appr_confirm("구매품의확정")`으로 부른다.
 
@@ -198,8 +194,7 @@ def confirm_appro(s: Session, appro_seq: int, confirmer_user_seq: int | None) ->
     (3) 행을 발주 대상으로 연다(발주 대상 = 확정된 품의의 `미완료` 행). 이미 확정이면 같은 결과를 다시 돌려준다.
 
     (3)은 쓰는 것이 없다: 발주 대상은 `확정된 품의의 미완료 행`으로 늘 계산한다(프로젝트구매품의품목조회가 그렇게 거른다).
-    확정 실패의 사유는 이 함수가 던진 예외가 savepoint 되돌림으로 사라지지 않도록 `Session.info`에도 남기고,
-    `approvals/appro.py`가 되돌림 뒤 첫 flush에서 `confirm_fail_msg`에 다시 쓴다.
+    확정 실패의 사유는 결재 엔진이 되돌림 뒤 `@appr_confirm_failed`(`approvals/appro.py`)로 `confirm_fail_msg`에 쓴다.
     """
     from plant_common.audit import log_change
 
@@ -215,13 +210,11 @@ def confirm_appro(s: Session, appro_seq: int, confirmer_user_seq: int | None) ->
     except AppError as e:
         msg = e.message[:500]
         a.confirm_fail_msg = msg
-        s.info.setdefault(CONFIRM_FAIL_KEY, {})[appro_seq] = msg
         raise
     a.is_confirmed = True
     a.confirmed_at = clock.now().replace(microsecond=0)
     a.confirmed_by = confirmer_user_seq
     a.confirm_fail_msg = None
-    s.info.get(CONFIRM_FAIL_KEY, {}).pop(appro_seq, None)
     s.flush()
     log_change("pu_appro", appro_seq, "확정", {"is_confirmed": [False, True]}, session=s)
     return _confirm_result(a)
@@ -326,8 +319,14 @@ def procurement_status_rows(s: Session, *, biz_unit_seq: int, pjt_seq: int | Non
     `req_row_qty`, `appro_qty`, `po_qty`, `delv_qty`, `in_qty`, `out_req_qty`, `out_qty`, `pjt_stock_qty`, `stage`(요청 전·요청·품의·발주·납품·입고),
     `last_po_no`, `cust_seq`, `orig_due_date`, `due_date`, `delay_days`.
     던지는 오류: 없음. 같은 트랜잭션에서 하는 일: 읽기만 한다(02 `pj_bom`·`pj_mat_out_req_row`·`pj_mat_out_row`, 04 `lg_stock`).
+
+    추가 키(2026-12-09, 화면과 IF-PMS-08이 쓴다. 위 키는 그대로다): `proc_cd`(조달구분 코드), `bom_level`, `pur_unit_seq`(단위), `req_stopped`·
+    `appro_stopped`·`po_stopped`(그 줄의 요청·품의·발주 중 중단 행이 있는가), `bom_check`·`bom_change_note`(02 확인필요·변경내역), `req_nos`·`req_dates`
+    (그 줄의 구매요청번호·요청일 목록), `sec_grade`·`data_origin`(7.13절). 호기 공통 줄은 `unit_seq = None`이다. 규칙은 `status_services.py`의 머리말.
     """
-    raise NotImplementedError("프로젝트자재구매진행 조회 — 다음 단계에서 구현")
+    from .status_services import build_rows
+
+    return build_rows(s, biz_unit_seq=biz_unit_seq, pjt_seq=pjt_seq, base_date=base_date)
 
 
 def open_po_and_uninspected_qty(s: Session, *, item_seq: int | None = None, wh_seq: int | None = None,

@@ -9,9 +9,14 @@
   * 저장·삭제 때 같은 트랜잭션에서 요청 행의 품의진행수량·진행상태를 다시 합산한다(7.1절).
   * 결재중·보류·결재완료 문서는 고치거나 지울 수 없다(`assert_editable`, 연동 계약 5.1절). 결재 연동을 쓰지 않는 설정(전자결재문서설정 미사용)이면
     저장과 동시에 확정한다(7.9절). 발주로 넘어간 행(발주수량 > 0)은 삭제할 수 없고 수량을 발주수량 밑으로 줄이거나 품목·프로젝트를 바꿀 수 없다(7.4절).
-- 처리: [확정취소](7.9절 끝, 확정권한 `구매품의`의 확정취소) · [기본단가가져오기](7.5절) · [현재고조회].
+- 처리: [확정취소](7.9절 끝, 확정권한 `구매품의`의 확정취소) · [기본단가가져오기](7.5절) · [현재고조회] · 통화/환율 [일괄적용].
+  뒤의 셋은 화면의 값을 응답 `patch`로 바꾼다(규격 2.6절). 저장은 사용자가 한다. 고른 행·보낸 행은 키(`appro_seq`, `serl`)나,
+  아직 저장하지 않은 새 행이면 화면 틀이 붙인 `_rid`로 되짚는다.
+  * [기본단가가져오기]·[현재고조회]는 고른 행과 머리(`send=["head"]`: 품의일·사업단위)를 받는다.
+  * [일괄적용](머리 접는 영역 "통화/환율일괄처리"의 통화·환율, 5.5절)은 머리와 시트의 바뀐 행(`send=["head", "sheets"]`)을 받아
+    저장된 행과 바뀐 행 모두의 통화·환율과 금액을 다시 계산하고 머리의 금액정보도 바꾼다.
 - 결재상신·결재상태는 정의의 `appr`가 공통 부품으로 단다. 결재 본문·확정·확정취소는 `approvals/appro.py`.
-- 만들지 않은 것: [구매품의서출력], 머리 접는 영역의 [일괄적용](통화·환율을 시트에 한꺼번에 넣는 것은 화면 틀의 몫).
+- 만들지 않은 것: [구매품의서출력]. 머리의 "통화/환율일괄처리"는 접는 영역 대신 머리 칸 둘(`bulk_cur_code`·`bulk_ex_rate`, 저장하지 않는다)로 둔다.
 """
 
 from __future__ import annotations
@@ -57,6 +62,9 @@ HEAD = [
     F("krw_vat_sum", "원화부가세계", "amount", readonly=True, amount=True),
     F("krw_tot_sum", "원화금액총계", "amount", readonly=True, amount=True),
     F("updated_at", "최종작업일시", "datetime", readonly=True),
+    # 통화/환율일괄처리(5.5절): [일괄적용]이 읽는 칸. 테이블에 없어 저장하지 않는다
+    F("bulk_cur_code", "일괄통화", width=1),
+    F("bulk_ex_rate", "일괄환율", "price", width=2),
 ]
 ITEM_COLS = [
     F("appro_seq", "구매품의", "int", hidden=True),
@@ -110,8 +118,9 @@ class PjtApproScreen(Screen):
     actions = [
         Action(id="cancel_confirm", label="확정취소", need="rw", scope="doc", ask="구매품의의 확정을 취소하시겠습니까?",
                params=[F("reason", "확정취소 사유")]),
-        Action(id="default_price", label="기본단가가져오기", need="rw", scope="rows"),
-        Action(id="current_stock", label="현재고조회", need="read", scope="rows"),
+        Action(id="default_price", label="기본단가가져오기", need="rw", scope="rows", send=["head"]),
+        Action(id="current_stock", label="현재고조회", need="read", scope="rows", send=["head"]),
+        Action(id="bulk_apply", label="일괄적용", need="rw", scope="none", send=["head", "sheets"]),
     ]
     change_log = ChangeLog(tables=["pu_appro", "pu_appro_row"], key="appro_seq")
     appr = Appr(doc_kind_cd=svc.APPR_DOC, key="appro_seq")
@@ -346,34 +355,94 @@ class PjtApproScreen(Screen):
         return {"message": f"구매품의 {a.appro_no}의 확정을 취소했습니다. 고친 뒤 다시 결재상신하십시오."}
 
     def action_default_price(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:
-        """[기본단가가져오기]: 고른 행에 7.5절 (1)을 다시 적용한다. 저장은 사용자가 한다. 응답 `result.rows`에 행마다 새 값."""
+        """[기본단가가져오기]: 고른 행에 7.5절 (1)을 다시 적용한다. 기준일은 화면의 품의일(없으면 저장된 품의일, 그것도 없으면 오늘).
+        응답 `patch`로 거래처·통화·단가·부가세포함여부·금액을 바꾼다. 맞는 단가가 없는 행은 그대로 둔다."""
         s = ctx.session
-        a = s.get(PuAppro, int(key["appro_seq"])) if key and key.get("appro_seq") else None
-        base = a.appro_date if a else clock.today()
+        h = ctx.head or {}
+        a = s.get(PuAppro, int(h["appro_seq"])) if h.get("appro_seq") else None
+        base = h.get("appro_date") or (a.appro_date if a else None) or clock.today()
         mode = dc.krw_mode(s)
         out = []
         for r in rows:
             if not r.get("item_seq"):
                 continue
-            d = svc.price_defaults(s, int(r["item_seq"]), base, None, r.get("pu_unit"))
+            d = svc.price_defaults(s, int(r["item_seq"]), base, None, _int(r.get("pu_unit")))
             if "price" not in d:
-                out.append({"serl": r.get("serl"), "item_seq": r["item_seq"], "found": False})
                 continue
-            vat_rate = r.get("vat_rate") if r.get("vat_rate") is not None else Decimal(10)
-            ex = Decimal(1) if d["cur_code"] == "KRW" else (r.get("ex_rate") or Decimal(1))
-            calc = dc.calc_row(qty=r.get("appro_qty") or 0, price=d["price"], ex_rate=ex, vat_rate=vat_rate,
+            vat_rate = _dec(r.get("vat_rate"), Decimal(10))
+            ex = Decimal(1) if d["cur_code"] == "KRW" else _dec(r.get("ex_rate"), Decimal(1))
+            calc = dc.calc_row(qty=_dec(r.get("appro_qty"), Decimal(0)), price=d["price"], ex_rate=ex, vat_rate=vat_rate,
                                is_vat_incl=bool(d["is_vat_incl"]), mode=mode)
-            out.append({"serl": r.get("serl"), "item_seq": r["item_seq"], "found": True, **d, "ex_rate": ex, **calc})
-        found = sum(1 for x in out if x["found"])
-        return {"message": f"{found}건의 기본단가를 가져왔습니다." if found else "맞는 확정 단가가 없습니다.", "result": {"rows": out}}
+            out.append({**_row_ref(r), **d, "ex_rate": ex, **calc})
+        fill_help(s, out, "cust_seq", "cust")
+        fill_help(s, [x for x in out if "pu_unit" in x], "pu_unit", "unit")
+        n = len(out)
+        return {"message": f"{n}건의 기본단가를 가져왔습니다. 저장하면 반영됩니다." if n else "맞는 확정 단가가 없습니다.",
+                "patch": {"sheets": {"items": out}}}
 
     def action_current_stock(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:
-        """[현재고조회]: 고른 행의 현재고(04 `lg_stock`). 사업단위는 문서의 것(없으면 로그인한 사람의 사업단위)."""
+        """[현재고조회]: 고른 행의 현재고(04 `lg_stock`)를 응답 `patch`로 채운다. 사업단위는 화면 머리의 것(없으면 로그인한 사람의 사업단위)."""
         s = ctx.session
-        a = s.get(PuAppro, int(key["appro_seq"])) if key and key.get("appro_seq") else None
-        biz = a.biz_unit_seq if a else ctx.user.biz_unit_seq
-        out = [{"serl": r.get("serl"), "item_seq": r["item_seq"],
-                "stock_qty": svc.stock_qty(s, biz, int(r["item_seq"]), r.get("wh_seq"), r.get("pjt_seq"))}
+        h = ctx.head or {}
+        biz = h.get("biz_unit_seq") or ctx.user.biz_unit_seq
+        out = [{**_row_ref(r), "stock_qty": svc.stock_qty(s, biz, int(r["item_seq"]), _int(r.get("wh_seq")), _int(r.get("pjt_seq")))}
                for r in rows if r.get("item_seq")]
-        return {"message": f"{len(out)}건의 현재고를 조회했습니다.", "result": {"rows": out}}
+        return {"message": f"{len(out)}건의 현재고를 조회했습니다.", "patch": {"sheets": {"items": out}}}
 
+    def action_bulk_apply(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:
+        """통화/환율 [일괄적용](5.5절): 머리의 일괄통화·일괄환율을 모든 행(저장된 행 + 화면에서 바뀐 행, 삭제 표시 행은 빼고)에 넣고
+        금액(7.3절)과 머리의 금액정보를 다시 계산해 `patch`로 돌려준다. 저장은 사용자가 한다(저장 때 서버가 다시 계산한다)."""
+        s = ctx.session
+        h = ctx.head or {}
+        cur = (h.get("bulk_cur_code") or "").strip().upper()
+        errs = Errors()
+        if not cur:
+            errs.add("head", None, "bulk_cur_code", "일괄적용할 통화를 넣으십시오.")
+        elif len(cur) != 3 or not cur.isalpha():
+            errs.add("head", None, "bulk_cur_code", "통화는 영문 3자리 코드입니다(예: KRW).")
+        ex = Decimal(1) if cur == "KRW" else h.get("bulk_ex_rate")
+        if cur and cur != "KRW" and (ex is None or ex <= 0):
+            errs.add("head", None, "bulk_ex_rate", "외화는 환율을 넣어야 합니다.")
+        errs.raise_if_any("일괄적용할 통화·환율을 확인하십시오.")
+        appro_seq = int(h["appro_seq"]) if h.get("appro_seq") else None
+        if appro_seq:
+            a = s.get(PuAppro, appro_seq)
+            if a is not None:
+                appr.assert_editable(svc.APPR_DOC, a.appro_seq, a.appr_status, session=s)
+        sent = (ctx.sheets or {}).get("items", [])
+        by_serl = {int(r["serl"]): r for r in sent if r.get("serl") is not None and r.get("_state") != "A"}
+        merged: list[dict] = []
+        if appro_seq:
+            for x in s.scalars(select(PuApproRow).where(PuApproRow.appro_seq == appro_seq).order_by(PuApproRow.serl)):
+                r = by_serl.get(x.serl)
+                if r is not None and r.get("_state") == "D":
+                    continue
+                merged.append(r if r is not None else {c.name: getattr(x, c.name, None) for c in ITEM_COLS})
+        merged += [r for r in sent if r.get("_state") == "A"]
+        mode = dc.krw_mode(s)
+        out = []
+        for r in merged:
+            calc = dc.calc_row(qty=_dec(r.get("appro_qty"), Decimal(0)), price=_dec(r.get("price"), Decimal(0)), ex_rate=ex,
+                               vat_rate=_dec(r.get("vat_rate"), Decimal(0)), is_vat_incl=bool(r.get("is_vat_incl")), mode=mode)
+            out.append({**_row_ref(r, appro_seq), "cur_code": cur, "ex_rate": ex, **calc})
+        return {"message": f"{len(out)}개 행에 통화 {cur}, 환율 {dc.fmt_dec(ex)}을 넣었습니다. 저장하면 반영됩니다.",
+                "patch": {"head": {"bulk_cur_code": cur, "bulk_ex_rate": ex, **dc.head_sums(out)}, "sheets": {"items": out}}}
+
+
+def _row_ref(r: dict, appro_seq: int | None = None) -> dict:
+    """patch 행이 화면의 행을 찾는 표지: 저장된 행은 키(`appro_seq`, `serl`), 새 행은 화면 틀이 붙인 `_rid`(규격 2.6절)."""
+    out = {}
+    if r.get("_rid") is not None:
+        out["_rid"] = r["_rid"]
+    if r.get("serl") is not None:
+        out.update({"appro_seq": r.get("appro_seq") or appro_seq, "serl": r["serl"]})
+    return out
+
+
+def _int(v) -> int | None:
+    return int(v) if v not in (None, "") else None
+
+
+def _dec(v, default: Decimal) -> Decimal:
+    """고른 행(`rows`)은 화면의 값 그대로(문자열)라 숫자로 바꾼다."""
+    return Decimal(str(v).replace(",", "")) if v not in (None, "") else default

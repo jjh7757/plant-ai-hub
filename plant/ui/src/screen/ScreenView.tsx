@@ -6,10 +6,11 @@ import type {
 } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { groupRanges, mergeQuerySheets, stripPasswords, tabOfHeadField, tabOfSheet, visibleForTab, type SheetState } from "../logic/fields";
+import { actionRows, buildActionBody, patchHeadData, patchSheets, sendsUnsaved } from "../logic/action";
 import { jumpToOpenRequest, withFixed } from "../logic/nav";
 import { headState, isDirtyRows, deleteRows, newRow, patchRow, type Row } from "../logic/rows";
 import {
-  buildSaveRequest, emptyErrors, helpFill, keyOf, mapErrors, resolveDefaults, uniqueMessages, type MappedErrors,
+  buildSaveRequest, emptyErrors, helpContext, helpFill, keyOf, mapErrors, resolveDefaults, uniqueMessages, type MappedErrors,
 } from "../logic/save";
 import { AttachTab, ApprovalStatusPopup, ChangeLogPopup } from "../parts/Parts";
 import { useDialogs } from "../shell/Dialogs";
@@ -270,14 +271,19 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
   /** 액션을 부른다. 입력 창이 열려 있을 때 422가 `params` 칸을 가리키면 창에 남긴다(반환값). 그 밖은 null(창을 닫는다). */
   async function runAction(a: ActionDef, rows: Json[] | undefined, params: Json | undefined): Promise<ParamsFail | null> {
     setBusy(true); clearErrors();
+    const hs = def.head ? (head.isNew ? "A" : headState(head.data, head.orig, false)) : "";
+    // send: 지금 조회조건·머리 전체·시트의 바뀐 행을 같이 싣는다(규격 2.6절)
+    const built = buildActionBody(a, def, { key, rows, params, cond: withFixed(cond, fixedCond), head: { data: head.data, state: hs }, sheets });
     try {
-      const body: Json = {};
-      if (a.scope === "doc" && key) body.key = key;
-      if (rows) body.rows = rows;
-      if (params) body.params = params;
-      const res = await post<ActionResponse>(`${apiPrefix}/actions/${a.id}`, body);
+      const res = await post<ActionResponse>(`${apiPrefix}/actions/${a.id}`, built.body);
       if (res.message) notify(res.message);
       if (res.show?.length) setShowOnce(res.show);
+      if (res.patch) {
+        // 머리 값과 키가 같은 시트 행의 값을 바꾼다(고친 행 U). 다시 조회하지 않는다. 저장은 사용자가 한다.
+        const p = res.patch;
+        if (p.head && def.head) setHead((h) => ({ ...h, data: patchHeadData(h.data, p.head), touched: true }));
+        if (p.sheets) setSheets((cur) => patchSheets(sheetDefs, cur, p.sheets));
+      }
       if (res.rows) {
         // 시트에 새 행(A)으로 붙이고 다시 조회하지 않는다. 저장은 사용자가 [저장]을 눌러야 된다.
         const add = res.rows;
@@ -286,8 +292,8 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
           for (const [sid, list] of Object.entries(add)) next[sid] = [...(next[sid] ?? []), ...list.map((r) => newRow(r))];
           return next;
         });
-        return null;
       }
+      if (res.rows || res.patch) return null;
       if (res.open_url) window.open(res.open_url, "_blank", "noopener,noreferrer");
       if (res.open) shell.openScreen({ programId: res.open.program_id, key: res.open.key });
       // 다른 화면을 여는 open이 아니면 원래 문서의 상태가 바뀌었을 수 있어 다시 조회한다(open_url만 있어도).
@@ -298,17 +304,18 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
         const m = mapErrors(e.errors, {});
         return { errors: m.params, message: e.message };
       }
-      handleError(e);
+      handleError(e, a.send?.includes("sheets") ? built.refs : undefined);
       return null;
     } finally { setBusy(false); }
   }
 
   async function onAction(a: ActionDef) {
     if (a.scope === "doc") {
-      if (dirty) { notify("저장하지 않은 변경이 있습니다. 먼저 저장하세요.", "error"); return; }
+      // 머리·시트의 값을 보내는 버튼은 저장하지 않은 값을 쓰려는 것이라 막지 않는다
+      if (dirty && !sendsUnsaved(a)) { notify("저장하지 않은 변경이 있습니다. 먼저 저장하세요.", "error"); return; }
       if (!key) { notify("먼저 문서를 조회하세요.", "error"); return; }
     }
-    const rows = a.scope === "rows" ? selectedRows(activeSheet).map((r) => r.data) : undefined;
+    const rows = a.scope === "rows" ? actionRows(a, selectedRows(activeSheet)) : undefined;
     if (a.scope === "rows" && !rows?.length) { notify("처리할 행을 먼저 고르세요.", "error"); return; }
     if (a.ask && !(await confirm(a.ask))) return;
     if (a.params?.length) { setParamsFor({ action: a, rows }); return; }
@@ -354,9 +361,7 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
 
   // ---- 코드도움 ----
   function helpCtx(f: Field, row: Json | null): Json {
-    const out: Json = {};
-    for (const n of f.help_ctx ?? []) out[n] = row?.[n] ?? head.data[n] ?? cond[n];
-    return out;
+    return helpContext(f, row, head.data, cond);
   }
   async function openHelp(f: Field, q: string, row: Json | null, apply: (patch: Json) => void) {
     if (!f.help) return;

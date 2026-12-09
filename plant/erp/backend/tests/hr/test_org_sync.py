@@ -1,4 +1,4 @@
-"""조직·사원 동기화 (ERP 01 9.1~9.4절, 4.8절): IF-GW-01·IF-PMS-01 매일 작업과 대기열 본문. IF-MES-01.DAILY는 이 묶음이 만들지 않는다."""
+"""조직·사원 동기화 (ERP 01 9.1~9.4절, 4.8절): IF-GW-01·IF-PMS-01 매일 작업과 대기열 본문. IF-MES-01.DAILY는 `tests/ifm/test_mes_daily.py`."""
 
 import json
 from datetime import datetime, timedelta
@@ -37,7 +37,7 @@ def _env(db, key, value):
 
 def test_jobs_registered_and_scheduled(db):
     assert {"HR.ORDER.APPLY", "IF-GW-01.DAILY", "IF-PMS-01.DAILY"} <= set(JOBS)
-    assert "IF-MES-01.DAILY" not in JOBS  # 여러 묶음에 걸쳐 있어 뒤에 따로 만든다
+    assert "IF-MES-01.DAILY" in JOBS  # 여러 묶음에 걸쳐 있어 ifm/jobs/mes_master.py가 만든다(tests/ifm/test_mes_daily.py)
     with db() as s:
         times = {j.task_name: (j.job_name, str(j.run_time)) for j in s.scalars(select(SyJob))}
     assert times["HR.ORDER.APPLY"] == ("발령 반영", "00:05:00")

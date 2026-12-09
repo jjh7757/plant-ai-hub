@@ -17,6 +17,8 @@
 | `submit(doc_kind_cd, doc_seq, user)` | [결재상신] (`POST /api/v1/sy/appr/{doc_kind_cd}/{erp_doc_seq}/submit`) |
 | `cancel_confirmed(doc_kind_cd, doc_seq, user, reason, has_next=False)` | 결재완료 문서의 확정취소 |
 | `reconfirm(link_seq, user)` | [확정재실행] (5.61절) |
+
+확정 처리가 실패하면 그 쓰기를 되돌린 뒤 문서 종류의 `@appr_confirm_failed("확정명")`을 같은 트랜잭션에서 부른다(원천 문서에 사유 남기기).
 """
 
 from __future__ import annotations
@@ -431,6 +433,8 @@ def _run_confirm(s: Session, link: SyApprLink, c: SyApprDocCfg, doc: SourceDoc, 
                 result = fn(s, link.erp_doc_seq, confirmer.user_seq if confirmer else None) or {}
         except AppError as e:
             error = e.message
+    if error is not None and fn is not None:
+        _run_confirm_failed(s, c, link.erp_doc_seq, error)
     now = clock.now()
     if error is None:
         link.link_status = _ls("결재완료")
@@ -447,6 +451,20 @@ def _run_confirm(s: Session, link: SyApprLink, c: SyApprDocCfg, doc: SourceDoc, 
     link.confirm_result, link.confirm_error = "실패", error[:500]
     _reply(s, link, c, "확정실패", erp_status="결재중", reason=error, erp_user=erp_user)
     return False
+
+
+def _run_confirm_failed(s: Session, c: SyApprDocCfg, doc_seq: int, error: str) -> None:
+    """문서 종류의 "확정 실패 뒤 처리"(`@appr_confirm_failed`)를 부른다. 확정 처리의 savepoint가 되돌려진 뒤라
+    여기서 원천 문서에 쓴 실패 사유는 같은 바깥 트랜잭션에 남는다. 이 처리가 `AppError`로 실패하면 그 쓰기만 되돌리고
+    확정 실패의 기록(`sy_appr_link`, IF-GW-04)은 그대로 한다."""
+    hook = reg.CONFIRM_FAILED.get(c.confirm_name or "")
+    if hook is None:
+        return
+    try:
+        with s.begin_nested():
+            hook(s, doc_seq, error)
+    except AppError:
+        pass
 
 
 def _reply(s: Session, link: SyApprLink, c: SyApprDocCfg, kind: str, *, erp_status: str, reason: str | None = None,

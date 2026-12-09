@@ -300,8 +300,7 @@ def test_pending_list_matches_stubs():  # PENDING은 NotImplementedError를 던�
     for n in services.PENDING:
         assert "ERP 03" in (funcs[n].__doc__ or ""), n  # docstring에 설계서 절 번호
     assert "confirm_appro" not in services.PENDING and "build_appro_body" not in services.PENDING  # 결재 연동 묶음에서 구현
-    with pytest.raises(NotImplementedError):
-        services.procurement_status_rows(None, biz_unit_seq=1)
+    assert "procurement_status_rows" not in services.PENDING  # 발주·납기·진행조회 묶음에서 구현(tests/pu/test_FrmWPUPjtProgress.py)
 
 
 def _kit(s):

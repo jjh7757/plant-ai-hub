@@ -78,7 +78,10 @@ def test_rev_popup_lists_revisions_and_compares(admin, db):
     info = make_confirmed_project(admin, db, units=1, price="2000")
     doc = open_doc(admin, info.pjt_seq)
     c0 = doc["sheets"]["contract"]["rows"][0]
-    save(admin, doc["head"] | {"plan_to": "2028-06-30", "new_rev_reason": "납기 연장"}, {"contract": [c0 | {"_state": "U", "price": "2500"}]})
+    h = doc["head"]
+    ok(admin.post(f"{P}/actions/new_rev", json={"key": {"pjt_seq": h["pjt_seq"], "rev": h["rev"]}, "head": h | {"plan_to": "2028-06-30"},
+                                               "sheets": {"contract": [c0 | {"_state": "U", "price": "2500"}]},
+                                               "params": {"rev_reason": "납기 연장"}}))  # [차수등록]
     d = admin.get(f"{REV}/def").json()["def"]
     assert d["name"] == "프로젝트차수조회" and d["sheets"][0]["select_query"] is True
     q = ok(admin.post(f"{REV}/query", json={"cond": {"pjt_no": info.pjt_no}}))

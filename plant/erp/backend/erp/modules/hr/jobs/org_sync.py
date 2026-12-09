@@ -3,8 +3,8 @@
 - 지난 성공 실행 뒤에 바뀐 행만 쌓는다(차분). 지난 성공 실행이 없거나 `params.full`이면 모두 쌓는다([전체재전송]).
 - PMS는 처리하지 못한 행의 키를 응답으로 돌려주고, 그 건의 `last_error`에 `PMS 미처리: 키…`로 남는다(`interfaces/org_sync.py`).
   이 작업이 그 행을 다시 쌓고 표시를 `PMS 재송신: …`으로 바꾼다.
-- `IF-MES-01.DAILY`는 이 묶음이 만들지 않는다. 그 작업은 거래처·품목·창고·코드도 함께 쌓아야 하기 때문이다.
-  사업단위·부서·사원 묶음은 `collect_changed`와 `org_sync.push_*`에 `targets=(MES,)`를 주면 된다.
+- `IF-MES-01.DAILY`는 거래처·품목·창고·코드와 04 묶음도 함께 쌓아야 해서 `ifm/jobs/mes_master.py`에 있다.
+  사업단위·부서·사원 묶음은 거기서 `collect_changed`와 `org_sync.push_*`에 `targets=(MES,)`를 준다.
 """
 
 from __future__ import annotations

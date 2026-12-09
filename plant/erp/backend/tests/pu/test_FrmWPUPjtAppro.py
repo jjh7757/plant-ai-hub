@@ -89,13 +89,15 @@ def test_definition_matches_design(admin):  # 5.5 머리·시트·버튼
     d = admin.get(f"{P}/def").json()["def"]
     assert [f["label"] for f in d["head"]["fields"] if not f.get("hidden")] == [
         "사업단위", "품의일", "품의번호", "품의부서", "품의담당자", "특이사항", "결재상태", "확정", "확정일", "금액계", "부가세계", "금액총계",
-        "원화금액계", "원화부가세계", "원화금액총계", "최종작업일시"]
+        "원화금액계", "원화부가세계", "원화금액총계", "최종작업일시", "일괄통화", "일괄환율"]  # 통화/환율일괄처리
     assert [c["label"] for c in d["sheets"][0]["columns"] if not c.get("hidden")] == [
         "프로젝트", "프로젝트번호", "호기품명", "호기품번", "품명", "품번", "규격", "구매단위", "내외자구분", "구매거래처", "제조사", "요청납기일",
         "품의수량", "현재고", "통화", "환율", "단가", "금액", "부가세포함여부", "부가세율", "부가세", "금액계", "원화금액", "창고", "예산과목",
         "구매요청번호"]
     assert d["appr"] == {"doc_kind_cd": "ApprovalReqPMS", "key": "appro_seq"}
-    assert [a["id"] for a in d["actions"]] == ["cancel_confirm", "default_price", "current_stock"]
+    assert [a["id"] for a in d["actions"]] == ["cancel_confirm", "default_price", "current_stock", "bulk_apply"]
+    assert {a["id"]: a.get("send") for a in d["actions"]} == {"cancel_confirm": None, "default_price": ["head"],
+                                                              "current_stock": ["head"], "bulk_apply": ["head", "sheets"]}
 
 
 def test_jump_init_from_request_fills_defaults(admin, env):  # 5.4 → 5.5 규칙 1·2·3, 7.5 단가 기본값
@@ -556,17 +558,50 @@ def test_default_price_and_stock_actions(admin, db, env):  # 5.5 [기본단가�
         s.add(LgStock(biz_unit_seq=env["bu"], wh_seq=env["wh"], item_seq=env["item"], lot_seq=0, pjt_seq=0, unit_seq=0, qty=Decimal(7)))
         s.add(LgStock(biz_unit_seq=env["bu"], wh_seq=env["wh"], item_seq=env["item"], lot_seq=0, pjt_seq=env["pjt"], unit_seq=0,
                       qty=Decimal(3)))
-    rows = [{"serl": 1, "item_seq": env["item"], "pu_unit": env["unit"], "appro_qty": "10"},
-            {"serl": 2, "item_seq": env["item"] + 9999, "pu_unit": env["unit"], "appro_qty": "10"}]
-    got = admin.post(f"{P}/actions/default_price", json={"key": None, "rows": rows}).json()["result"]["rows"]
-    assert got[0]["found"] is True and got[0]["price"] == "1000" and got[0]["cust_seq"] == env["cust"] and got[0]["amt"] == "10000"
-    assert got[1]["found"] is False
-    r = admin.post(f"{P}/actions/current_stock", json={"key": None, "rows": [
-        {"serl": 1, "item_seq": env["item"], "wh_seq": None, "pjt_seq": None},
-        {"serl": 2, "item_seq": env["item"], "wh_seq": None, "pjt_seq": env["pjt"]}]}).json()
-    assert [x["stock_qty"] for x in r["result"]["rows"]] == ["7", "3"]
+    # 저장된 행은 키(appro_seq, serl), 새 행은 화면 틀이 붙인 _rid로 되짚는다. 응답 patch(규격 2.6절)
+    rows = [{"appro_seq": 5, "serl": 1, "item_seq": env["item"], "pu_unit": env["unit"], "appro_qty": "10", "vat_rate": "10"},
+            {"_rid": "r9", "item_seq": env["item"] + 9999, "pu_unit": env["unit"], "appro_qty": "10"},
+            {"_rid": "r10", "item_seq": env["item"], "pu_unit": env["unit"], "appro_qty": "2", "vat_rate": "10"}]
+    r = admin.post(f"{P}/actions/default_price", json={"rows": rows, "head": head(env)}).json()
+    got = r["patch"]["sheets"]["items"]
+    assert "result" not in r and [(x.get("serl"), x.get("_rid")) for x in got] == [(1, None), (None, "r10")]  # 단가가 없는 행은 그대로
+    assert got[0]["appro_seq"] == 5 and got[0]["price"] == "1000" and got[0]["cust_seq"] == env["cust"] and got[0]["amt"] == "10000"
+    assert got[0]["cust_cd"] and got[0]["cust_nm"] and got[0]["pu_unit_cd"] and got[1]["amt"] == "2000" and got[1]["vat_amt"] == "200"
+    assert "found" not in got[0]
+    r = admin.post(f"{P}/actions/current_stock", json={"head": head(env), "rows": [
+        {"appro_seq": 5, "serl": 1, "item_seq": env["item"], "wh_seq": None, "pjt_seq": None},
+        {"_rid": "r3", "item_seq": env["item"], "wh_seq": None, "pjt_seq": str(env["pjt"])}]}).json()
+    assert [(x.get("serl"), x.get("_rid"), x["stock_qty"]) for x in r["patch"]["sheets"]["items"]] == [(1, None, "7"), (None, "r3", "3")]
     key = save(admin, env, init_rows(admin, env, "10")).json()["key"]
     assert query(admin, key)["sheets"]["items"]["rows"][0]["stock_qty"] == "3"  # 프로젝트 행은 프로젝트 재고
+
+
+def test_bulk_apply_currency_and_rate(admin, db, env):  # 5.5 통화/환율일괄처리 [일괄적용], 7.3 금액
+    key = save(admin, env, init_rows(admin, env, "10")).json()["key"]
+    q = query(admin, key)
+    h, saved = q["head"], q["sheets"]["items"]["rows"][0]
+    new_row = {"_state": "A", "_rid": "r7", "item_seq": env["item"], "appro_qty": "1", "price": "50", "vat_rate": "10"}
+    # 필수 검사는 액션이 한다: 통화가 없으면, 외화인데 환율이 없으면 422(머리 칸)
+    r = admin.post(f"{P}/actions/bulk_apply", json={"head": h, "sheets": {"items": []}})
+    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "bulk_cur_code"
+    r = admin.post(f"{P}/actions/bulk_apply", json={"head": h | {"bulk_cur_code": "usd"}, "sheets": {"items": []}})
+    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "bulk_ex_rate"
+    # 저장된 행(화면에서 단가를 고친 값) + 새 행 모두에 통화·환율을 넣고 금액과 머리 금액정보를 다시 계산
+    r = admin.post(f"{P}/actions/bulk_apply", json={"head": h | {"bulk_cur_code": "usd", "bulk_ex_rate": "1300.5"}, "sheets": {"items": [
+        saved | {"_state": "U", "_rid": "r1", "price": "2"}, new_row]}})
+    assert r.status_code == 200, r.text
+    p = r.json()["patch"]
+    rows = p["sheets"]["items"]
+    assert [(x.get("serl"), x["_rid"], x["cur_code"], x["ex_rate"]) for x in rows] == [
+        (saved["serl"], "r1", "USD", "1300.5"), (None, "r7", "USD", "1300.5")]
+    assert rows[0]["appro_seq"] == key["appro_seq"] and rows[0]["amt"] == "20" and rows[0]["krw_amt"] == 26010
+    assert rows[1]["amt"] == "50" and rows[1]["krw_amt"] == 65025
+    assert p["head"]["bulk_cur_code"] == "USD" and p["head"]["amt_sum"] == "70" and p["head"]["krw_amt_sum"] == 26010 + 65025
+    # 저장은 사용자가 한다: DB는 그대로
+    assert query(admin, key)["sheets"]["items"]["rows"][0]["cur_code"] == "KRW"
+    # 삭제 표시한 행은 빼고, 원화면 환율 1
+    r = admin.post(f"{P}/actions/bulk_apply", json={"head": h | {"bulk_cur_code": "KRW"}, "sheets": {"items": [saved | {"_state": "D"}]}})
+    assert r.json()["patch"]["sheets"]["items"] == [] and r.json()["patch"]["head"]["bulk_ex_rate"] == "1"
 
 
 def test_permissions(make_user, login_as, env, admin):  # 8.1 구매팀 읽고쓰기, 설계·PM 읽기, 협력사 없음

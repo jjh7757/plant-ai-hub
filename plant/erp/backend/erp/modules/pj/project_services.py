@@ -239,7 +239,7 @@ def rev_rows(s: Session, model: type, p: PjProject) -> list:
 def copy_rev(s: Session, old: PjProject, reason: str) -> PjProject:
     """차수 올리기(4.3절): 현재 차수의 머리와 세 탭을 새 차수로 복사하고 앞 차수를 이력으로 남긴다."""
     if not reason or not reason.strip():
-        raise Invalid("차수생성사유를 적으십시오.", [FieldError("head", None, "new_rev_reason", "차수생성사유는 필수입니다.")])
+        raise Invalid("차수생성사유를 적으십시오.", [FieldError("params", None, "rev_reason", "차수생성사유는 필수입니다.")])
     top = max(s.scalars(select(PjProject.rev).where(PjProject.pjt_seq == old.pjt_seq)))
     n = int(top) + 1
     if n > 99:

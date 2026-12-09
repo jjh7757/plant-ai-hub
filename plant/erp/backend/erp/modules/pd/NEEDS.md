@@ -83,3 +83,9 @@
 6. **`sec_grade`·`data_origin` 형식.** 설계서는 `코드`, 구현 공통 지시는 정수. 정수로 했다.
 7. **부적합 상태가 없는 건.** 6.5의 `qc_ncr.status`는 MES가 보내지만 수신 전에는 비어 있을 수 있어 `open_ncr_of_unit`은 상태가 비어 있어도 미결로 센다.
 8. **호기 공통 출고의 재고 축.** 7.11절은 "호기가 지정된 재고는 그 호기 또는 호기 공통 출고에만 쓴다"고 적었다. 호기 공통 출고(`unit_seq` 없음)가 호기별 재고 행에서 어떻게 빠지는지(정해진 순서가 필요함)는 설계서가 정하지 않아 `record_ledger` 본문 단계에서 정해야 한다. 지금 계약은 같은 (프로젝트, 호기) 축의 재고에서만 줄이는 것이다.
+
+## 4. 생산의뢰·주간생산계획·작업지시조회 묶음(2026-12-09)에서 정한 것
+
+1. **`init_from_bom`**: `pd/req_services.py`의 `init_from_bom(s, user, pjt_seq, [serl…])`. 03의 `pu.req_services.init_from_bom`과 같은 모양(`{"head", "sheets": {"items": [...]}}`). 사내제작 행만 받고 잔량 = 총소요량 − 등록된 모든 진행수량 조회 처리(03+04)의 합.
+2. **작업지시조회의 Jump가 보내는 `init`**: [자재출고요청] → 02 `FrmWPJMatOutReq` 머리 `{biz_unit_seq, req_date, req_dept_seq, req_emp_seq}` + 시트 `items` `[{pjt_seq, unit_seq, wbs_key, wo_seq, wo_no}]`. [작업실적] → 작업실적입력(다음 묶음) 머리 `{biz_unit_seq, prod_dept_seq, work_date, wc_seq}` + 시트 `sheet1` `[{wo_seq, wo_no, wc_seq, proc_seq, item_seq, wo_qty, pjt_seq, unit_seq, wbs_key}]`. 받는 화면이 시트 id·칸 이름을 다르게 정하면 이쪽(`FrmWPDWorkOrderList.jump_to_result`)을 맞춘다.
+3. **다음 묶음(작업실적·생산입고)이 부르는 것**: 실적·입고를 저장하거나 취소·수정한 뒤 작업지시마다 `plan_services.refresh_completion(s, wo)`(7.8절 완료·완료 되돌림 + IF-MES-02). 실적 유무는 `plan_services.result_exists`. 작업지시를 바꾸는 다른 처리는 `interfaces.workorder.enqueue_workorder(s, wo, "작성"|"완료"|"취소")`로 IF-MES-02를 쌓는다(통지 순번은 이 함수가 올린다). 재작업지시(IF-MES-08)는 같은 `build_payload`에 `orig_wo_no`·`ncr_no`를 더해 쓴다.

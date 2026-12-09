@@ -1,8 +1,9 @@
 """WBS진척보고주기생성 (ERP 02 5.1절 S08, 3.7절) — 처리 화면. 사업단위·연도 범위로 월차·주차·순차 보고차수를 만든다.
 
 - 조회조건 `사업단위 ★`, `생성기간(연도~연도) ★`로 그 범위의 차수를 탭 월차·주차·순차 시트에 보인다. 시트는 직접 고치고 지울 수도 있다.
-- [보고주기생성]: 설계서는 보고주기시작일·주차생성기준·순차기간(일)도 조회조건 줄에 두지만, 화면 틀의 처리 버튼은 조회조건을 보내지 않으므로
-  이 세 값은 [보고주기생성]을 누르면 뜨는 입력 창(`params`)에 사업단위·연도와 함께 둔다 [자체]. 만드는 규칙은 `master_services.generate_report_periods`.
+  보고주기시작일·주차생성기준·순차기간(일)도 설계서대로 조회조건 줄에 있고 조회에는 쓰지 않는다.
+- [보고주기생성]: 지금 조회조건을 같이 보내는 처리 버튼(`send=["cond"]`)이다. 사업단위·생성기간·보고주기시작일·주차생성기준·순차기간으로
+  차수를 만든다. 만드는 규칙은 `master_services.generate_report_periods`.
 - 같은 사업단위·구분에 같은 차수명이 있으면 덮어쓰지 않고 건너뛴다. 진척보고(PMS가 보낸 값)가 걸린 차수는 지울 수 없다.
 - 시트의 구분은 시트가 정한다(월차 시트에 넣은 행은 월차). 그래서 구분 열은 읽기 전용이다.
 """
@@ -14,8 +15,8 @@ from datetime import date
 from sqlalchemy import select
 
 from plant_common.codes import code
-from plant_common.errors import Conflict, Errors, Invalid
-from plant_common.screen import Action, ChangeLog, F, Screen, ScreenContext, Sheet, Tab, save_rows, screen
+from plant_common.errors import Conflict, Errors, FieldError, Invalid
+from plant_common.screen import Action, ChangeLog, F, Screen, ScreenContext, Sheet, Tab, required_errors, save_rows, screen
 
 from ..master_services import generate_report_periods, period_in_use
 from ..models import PjReportPeriod
@@ -40,21 +41,15 @@ class ReportPeriodScreen(Screen):
     name = "WBS진척보고주기생성"
     kind = "처리"
     buttons = ["query", "save", "delete_row"]
-    actions = [
-        Action(id="generate", label="보고주기생성", need="rw", scope="none", params=[
-            F("biz_unit_seq", "사업단위", "help", help="biz_unit", required=True, default="my_biz_unit"),
-            F("year_from", "생성기간(부터)", "int", required=True),
-            F("year_to", "생성기간(까지)", "int", required=True),
-            F("start_date", "보고주기시작일", "date"),
-            F("week_basis", "주차생성기준", "select", default="년 단위",
-              options=[{"value": "년 단위", "label": "년 단위"}, {"value": "월 단위", "label": "월 단위"}]),
-            F("seq_days", "순차기간(일)", "int"),
-        ]),
-    ]
+    actions = [Action(id="generate", label="보고주기생성", need="rw", scope="none", send=["cond"])]
     cond = [
         F("biz_unit_seq", "사업단위", "help", help="biz_unit", required=True, default="my_biz_unit"),
         F("year_from", "생성기간(부터)", "int", required=True),
         F("year_to", "생성기간(까지)", "int", required=True),
+        F("start_date", "보고주기시작일", "date"),
+        F("week_basis", "주차생성기준", "select", default="년 단위",
+          options=[{"value": "년 단위", "label": "년 단위"}, {"value": "월 단위", "label": "월 단위"}]),
+        F("seq_days", "순차기간(일)", "int"),
     ]
     tabs = [Tab(id="t_month", label="월차", blocks=["month"]), Tab(id="t_week", label="주차", blocks=["week"]),
             Tab(id="t_seq", label="순차", blocks=["seq"])]
@@ -111,9 +106,17 @@ class ReportPeriodScreen(Screen):
         return {"key": None, "message": f"저장했습니다({n}건)."}
 
     def action_generate(self, ctx: ScreenContext, key, rows, params: dict) -> dict:
-        r = generate_report_periods(ctx.session, params["biz_unit_seq"], int(params["year_from"]), int(params["year_to"]),
-                                    start=params.get("start_date"), week_basis=params.get("week_basis") or "년 단위",
-                                    seq_days=params.get("seq_days"))
+        cond = ctx.cond or {}
+        errs = Errors()
+        required_errors(self.cond, cond, "cond", None, errs)  # 보낸 조회조건의 필수 검사는 라우터가 하지 않는다
+        errs.raise_if_any("조회조건을 확인하십시오.")
+        try:
+            r = generate_report_periods(ctx.session, cond["biz_unit_seq"], int(cond["year_from"]), int(cond["year_to"]),
+                                        start=cond.get("start_date"), week_basis=cond.get("week_basis") or "년 단위",
+                                        seq_days=cond.get("seq_days"))
+        except Invalid as e:  # 처리 규칙은 입력 창(params) 칸 이름으로 알린다. 이 화면에서는 같은 이름의 조회조건 칸이다
+            raise Invalid(e.message, [FieldError("cond" if x.block == "params" else x.block, x.row, x.field, x.message)
+                                      for x in e.errors]) from None
         made = r["month"] + r["week"] + r["seq"]
         msg = f"보고차수를 만들었습니다(월차 {r['month']}, 주차 {r['week']}, 순차 {r['seq']}건)."
         if r["skipped"]:

@@ -409,3 +409,86 @@ def test_same_row_in_two_sheets_one_transaction(system):
 
         with _pt.raises(Conflict):
             check_updated_at(w, (t0 - timedelta(minutes=1)).isoformat())
+
+
+# ---------- 규격 2.6절: 처리 버튼이 화면의 값을 같이 보내고(send), 응답으로 화면의 값을 바꾼다(patch) ----------
+SENT = {}
+
+
+@screen("FrmWTWSend")
+class SendScreen(Screen):
+    name = "보내기"
+    kind = "입력"
+    cond = [F("from_date", "시작일", "date", required=True), F("status", "상태", "code", major="1018")]
+    head = Head(key=["widget_seq"], fields=[F("widget_seq", "위젯", "int", hidden=True),
+                                             F("widget_name", "이름", required=True), F("price", "단가", "price"),
+                                             F("amt", "금액", "amount", amount=True), F("secret", "비밀", "password")])
+    sheets = [Sheet(id="parts", label="부품", key=["serl"], columns=[
+        F("serl", "순번", "int"), F("part_name", "부품명", required=True), F("qty", "수량", "qty"),
+        F("st", "상태", "code", major="1018"), F("amt", "금액", "amount", amount=True)])]
+    actions = [Action(id="plain", label="그냥", need="read", scope="none"),
+               Action(id="all", label="모두", need="read", scope="none", send=["cond", "head", "sheets"]),
+               Action(id="only_cond", label="조건만", need="read", scope="none", send=["cond"])]
+
+    def action_plain(self, ctx, key, rows, params):
+        SENT["plain"] = (ctx.cond, ctx.head, ctx.sheets)
+        return {}
+
+    def action_all(self, ctx, key, rows, params):
+        SENT["all"] = (ctx.cond, ctx.head, ctx.sheets, key, rows)
+        price = (ctx.head or {}).get("price") or 0
+        return {"patch": {"head": {"price": price * 2, "amt": 1000, "secret": "LEAK"},
+                          "sheets": {"parts": [{"serl": 1, "qty": __import__("decimal").Decimal("1.50000"),
+                                                "st": code("1018", "확정"), "amt": 500}]}},
+                "rows": {"parts": [{"_state": "A", "part_name": "새"}]}}
+
+    def action_only_cond(self, ctx, key, rows, params):
+        SENT["only_cond"] = (ctx.cond, ctx.head, ctx.sheets)
+        return {"message": "조건만"}
+
+
+def test_action_send_and_patch(system):
+    from datetime import date
+    from decimal import Decimal
+
+    c = _as(_client(system), "tok-admin")
+    base = "/api/v1/tw/FrmWTWSend"
+    acts = {a["id"]: a for a in c.get(f"{base}/def").json()["def"]["actions"]}
+    assert "send" not in acts["plain"] and acts["all"]["send"] == ["cond", "head", "sheets"]  # 빈 send는 정의 JSON에 없다
+    body = {"cond": {"from_date": "2026-12-01"}, "head": {"widget_name": "", "price": "12.5"},
+            "sheets": {"parts": [{"_state": "U", "serl": "1", "part_name": "", "qty": "2"}]}, "key": {"widget_seq": 1},
+            "rows": [{"x": 1}]}
+    # send가 빈 버튼: 보낸 값이 있어도 ctx에 넣지 않는다(기존 동작)
+    assert c.post(f"{base}/actions/plain", json=body).status_code == 200 and SENT["plain"] == (None, None, None)
+    # 저장 때와 같은 값 변환, 필수 검사는 하지 않는다(이름·부품명이 비어도 통과)
+    r = c.post(f"{base}/actions/all", json=body)
+    assert r.status_code == 200, r.text
+    cond, head, sheets, key, rows = SENT["all"]
+    assert cond == {"from_date": date(2026, 12, 1)} and head["price"] == Decimal("12.5") and head["widget_name"] is None
+    assert sheets == {"parts": [{"_state": "U", "serl": 1, "part_name": None, "qty": Decimal("2")}]}
+    assert key == {"widget_seq": 1} and rows == [{"x": 1}]
+    # patch: 숫자는 문자열, 코드 이름, password 칸은 빠진다. rows(새 행)와 같이 온다
+    p = r.json()["patch"]
+    assert p["head"] == {"price": "25", "amt": 1000} and "LEAK" not in r.text
+    assert p["sheets"]["parts"] == [{"serl": 1, "qty": "1.5", "st": code("1018", "확정"), "st_nm": "확정", "amt": 500}]
+    assert r.json()["rows"]["parts"][0]["_state"] == "A"
+    # send에 없는 것, 안 온 것은 None
+    assert c.post(f"{base}/actions/only_cond", json=body).status_code == 200
+    assert SENT["only_cond"][1:] == (None, None) and SENT["only_cond"][0]["from_date"] == date(2026, 12, 1)
+    assert c.post(f"{base}/actions/all", json={}).status_code == 200 and SENT["all"][:3] == (None, None, None)
+    # 값이 틀리면 저장 때와 같은 422
+    r = c.post(f"{base}/actions/all", json={"cond": {"from_date": "x"}, "sheets": {"parts": [{"qty": "1.123456"}]}})
+    assert r.status_code == 422
+    assert [(e["block"], e["row"], e["field"]) for e in r.json()["errors"]] == [("cond", None, "from_date"), ("parts", 0, "qty")]
+    assert c.post(f"{base}/actions/all", json={"sheets": {"nope": []}}).status_code == 422
+    # 금액 권한이 없으면 patch에서 금액 칸을 뺀다(화면의 값을 null로 덮지 않는다)
+    rd = _as(_client(system), "tok-reader")
+    p = rd.post(f"{base}/actions/all", json={"head": {"price": "1"}}).json()["patch"]
+    assert p["head"] == {"price": "2"} and "amt" not in p["sheets"]["parts"][0] and p["sheets"]["parts"][0]["serl"] == 1
+
+
+def test_help_params_in_definition():
+    """코드도움 고정 인자(규격 2.6절): 정의 JSON에 나가고, 없으면 나가지 않는다."""
+    f = F("in_wh_seq", "입고창고", "help", help="wh", help_ctx=["biz_unit_seq"], help_params={"wh_type": "현장창고"})
+    assert f.model_dump(exclude_none=True)["help_params"] == {"wh_type": "현장창고"}
+    assert "help_params" not in F("x", "x", "help", help="wh").model_dump(exclude_none=True)

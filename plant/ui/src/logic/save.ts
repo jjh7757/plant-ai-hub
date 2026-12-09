@@ -135,6 +135,17 @@ export function helpFill(field: Field, picked: Json): Json {
   return patch;
 }
 
+/** 코드도움 요청의 ctx: 고정 인자 `help_params`에 `help_ctx` 칸들의 값(행 → 머리 → 조회조건 순)을 더한다.
+ *  `help_ctx` 칸 값이 비어 있으면 같은 이름의 고정 인자를 남긴다. */
+export function helpContext(field: Field, row: Json | null, head: Json, cond: Json): Json {
+  const out: Json = { ...(field.help_params ?? {}) };
+  for (const n of field.help_ctx ?? []) {
+    const v = row?.[n] ?? head[n] ?? cond[n];
+    if ((v !== undefined && v !== null && v !== "") || !(n in out)) out[n] = v;
+  }
+  return out;
+}
+
 /** help 칸에 보이는 코드 글자의 칸 이름 후보: `{이름}_cd` → `{이름}_no` 순. */
 export function helpCodeKey(field: Field, data: Json): string {
   const base = field.name.replace(/_seq$/, "");

@@ -308,7 +308,7 @@ function custScreen(rest: string, body: Json | undefined, user: MockUser): Resp 
   const kindFields = def.sheets![0].columns;
   const present = (c: Cust): Json => ({
     head: withNames(c.head, headFields),
-    sheets: { kinds: { rows: c.kinds.map((r) => withNames(r, kindFields)) }, contacts: { rows: c.contacts } },
+    sheets: { kinds: { rows: c.kinds.map((r) => withNames(r, kindFields)) }, contacts: { rows: c.contacts.map((r) => ({ cust_seq: c.head.cust_seq, ...r })) } },
   });
   if (rest === "query") {
     const cond = (body?.cond ?? {}) as Json;
@@ -375,6 +375,18 @@ function custScreen(rest: string, body: Json | undefined, user: MockUser): Resp 
   if (rest === "jump/to_list") {
     const src = ((body?.rows ?? []) as Json[])[0] ?? {};
     return ok({ program_id: "FrmWDACustList", cond: { cust_nm: src.cust_nm } }); // ③ 조건을 채워 바로 조회
+  }
+  if (rest === "actions/fill_dept") {
+    // send로 온 머리·시트 값(저장 전 값)을 쓰고 patch로 돌려준다. 화면 틀이 키(cust_seq, serl)가 같은 행을 고친 행으로 바꾼다
+    const c = custs.get(Number((body?.key as Json)?.cust_seq));
+    if (!c) return fail(409, "conflict", "문서가 없습니다.");
+    const h = (body?.head ?? {}) as Json;
+    const short = String(h.cust_short ?? "").trim() || String(h.cust_nm ?? "").slice(0, 4);
+    const sent = ((body?.sheets as Record<string, Json[]> | undefined)?.contacts ?? []).length;
+    return ok({
+      message: `약명과 담당자 ${c.contacts.length}명의 부서를 채웠습니다(보낸 바뀐 행 ${sent}개). 저장하면 반영됩니다.`,
+      patch: { head: { cust_short: short }, sheets: { contacts: c.contacts.map((r) => ({ cust_seq: c.head.cust_seq, serl: r.serl, dept: short })) } },
+    });
   }
   if (rest === "actions/open_list") return ok({ message: "거래처조회를 엽니다.", open: { program_id: "FrmWDACustList", key: {} } });
   void user;

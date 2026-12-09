@@ -49,7 +49,7 @@ def insp_item_row(i: QcInspItem) -> dict:
 def proc_insp_items_row(s: Session, proc: PdProc) -> dict:
     """공정 하나와 검사항목 목록 전부. 목록이 비어도 보낸다(받는 쪽이 그 공정의 검사항목을 모두 지운다)."""
     items = []
-    last = None
+    last = proc.updated_at  # 공정 머리와 검사항목 줄들 가운데 가장 늦은 값
     q = select(QcProcInspItem).where(QcProcInspItem.proc_seq == proc.proc_seq).order_by(
         QcProcInspItem.sort_no, QcProcInspItem.insp_item_seq, QcProcInspItem.insp_party)
     for r in s.scalars(q):
@@ -58,7 +58,7 @@ def proc_insp_items_row(s: Session, proc: PdProc) -> dict:
                       "witness_kind": _cv(r.witness_kind), "is_required": bool(r.is_required), "remark": r.remark})
         if r.updated_at is not None and (last is None or r.updated_at > last):
             last = r.updated_at
-    return {"proc_cd": proc.proc_cd, "items": items, "changed_at": last.isoformat() if last else _at(proc)}
+    return {"proc_cd": proc.proc_cd, "items": items, "changed_at": last.isoformat() if last else None}
 
 
 def defect_type_row(s: Session, d: QcDefectType) -> dict:
