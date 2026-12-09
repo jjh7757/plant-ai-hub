@@ -17,14 +17,14 @@ from plant_common.system import cfg
 
 from gw.modules.ifm.models import IfLog, IfOutbox
 from gw.modules.sy.models import SyCode, SyCodeMajor, SyDataChangeLog, SyEnv, SyExtKeyRule, SyJob, SyJobRun
+from gw.modules.sy.seed.s100_codes import add_majors
+from gw.modules.sy.services import env_set
 from gw.system import is_secret_grade, peer_of_if
 
 
 def _add_codes(s, major: str, name: str, *names: str):
-    s.add(SyCodeMajor(major_cd=major, major_name=name, code_owner="GW", owner_doc="01", is_fixed=True))
-    for i, n in enumerate(names, 1):
-        s.add(SyCode(code_cd=f"{major}{i:03d}", major_cd=major, code_name=n, sort_order=i))
-    s.flush()
+    """코드는 기준 seed가 이미 넣었다(01 3.2절). 같은 값이면 그대로 두는 seed 도우미로 확인만 한다."""
+    add_majors(s, [(major, name, list(names))])
     codes.invalidate()
 
 
@@ -49,18 +49,15 @@ def test_peer_and_majors(app):  # 01 3.2, 9.3: 그룹웨어의 상대는 ERP 하
     assert c.result_is_code is True
 
 
-def test_env_value_and_logical_keys(app, db):  # 01 3.4: 환경설정 키 이름이 `if.…`이다
+def test_env_value_and_logical_keys(app, db):  # 01 3.4: 환경설정 키 이름이 `if.…`이다(기준 seed의 값)
     with db() as s:
-        s.add(SyEnv(env_node="연동", env_key="if.retry_max", env_name="재시도 최대 횟수", value_type="number",
-                    env_value="6", description="", owner_doc="01", sort_order=1))
-        s.add(SyEnv(env_node="연동", env_key="if.sig_skew_sec", env_name="서명 허용 시각 차(초)", value_type="number",
-                    env_value="120", description="", owner_doc="01", sort_order=2))
-        s.flush()
-        assert env_value("if.retry_max") == "6"
+        assert env_value("if.retry_max") == "6"  # seed
         assert env_int("if.retry_max", 1) == 6
+        env_set("if.sig_skew_sec", "120")
         assert logical_env_int("if_retry_max", 99) == 6
         assert logical_env_int("if_sign_skew_sec", 300) == 120
-        assert logical_env_int("if_retry_first_min", 1) == 1  # 행이 없으면 기본값
+        assert logical_env_int("if_retry_first_min", 1) == 1  # seed 값 1
+        assert logical_env_int("if_nothing", 7) == 7  # 행이 없으면 기본값
         assert env_value("없는.키", "x") == "x"
 
 
@@ -68,18 +65,18 @@ def test_env_value_and_logical_keys(app, db):  # 01 3.4: 환경설정 키 이름
                    reason="`sy_ext_key_seq`에 `unit_key`가 없어(6.5절) 공용 next_no가 못 읽는다. 다음 단계 gw/core.py가 감싼다")
 def test_common_next_no_needs_wrapper(app, db):  # 01 7.10, 3.3
     with db() as s:
-        s.add(SyExtKeyRule(rule_cd="EX_DRAFT_NO", rule_name="연동작성건번호", owner_doc="04", auto_yn=True,
+        s.add(SyExtKeyRule(rule_cd="XF_TEST_NO", rule_name="시험번호", owner_doc="01", auto_yn=True,
                            pattern="EX(B)", date_kind="없음", serial_len=4, sample="EX0001"))
         s.flush()
-        assert next_no("EX_DRAFT_NO", date(2026, 12, 9)) == "EX0001"
+        assert next_no("XF_TEST_NO", date(2026, 12, 9)) == "EX0001"
 
 
 def test_numbering_rule_row_binding(app, db):  # 01 6.5: 규칙 칸(rule_cd·auto_yn·pattern·date_kind·serial_len)이 공용 논리 칸과 맞다
     with db() as s:
-        s.add(SyExtKeyRule(rule_cd="AP_DOC_ID", rule_name="결재문서ID", owner_doc="03", auto_yn=False,
+        s.add(SyExtKeyRule(rule_cd="BIND_TEST", rule_name="바인딩 시험", owner_doc="03", auto_yn=False,
                            pattern="GW(A)-(B)", date_kind="YYYYMMDD", serial_len=6, sample="GW20261118-000007"))
         s.flush()
-        assert next_no("AP_DOC_ID", date(2026, 12, 9)) is None  # 자동생성여부가 꺼진 규칙은 None(규칙 행을 읽었다)
+        assert next_no("BIND_TEST", date(2026, 12, 9)) is None  # 자동생성여부가 꺼진 규칙은 None(규칙 행을 읽었다)
         b = cfg().b("ext_key_rule")
         for logical in ("rule_cd", "rule_seq", "auto_yn", "pattern", "date_kind", "serial_len", "rule_name"):
             assert b.has(logical), logical
@@ -113,15 +110,16 @@ def test_outbox_enqueue_and_if_log(app, db):  # 01 6.9, 7.13
 
 def test_data_change_log_records_marked_tables(app, db):  # 01 7.16: 변경 기록 바인딩(actor_user_seq)
     with db() as s:
-        s.add(SyEnv(env_node="운영공통", env_key="sy.base_url", env_name="사이트 주소", value_type="text",
+        s.add(SyEnv(env_node="시험", env_key="test.base_url", env_name="시험 주소", value_type="text",
                     env_value="https://a", description="", owner_doc="01", sort_order=1))
         s.flush()
-        e = s.scalars(select(SyEnv)).one()
+        e = s.scalars(select(SyEnv).where(SyEnv.env_key == "test.base_url")).one()
         e.env_value = "https://b"
         s.flush()
-        rows = s.scalars(select(SyDataChangeLog).order_by(SyDataChangeLog.log_seq)).all()
+        rows = s.scalars(select(SyDataChangeLog).where(SyDataChangeLog.table_name == "sy_env",
+                                                       SyDataChangeLog.row_key == str(e.env_seq))
+                         .order_by(SyDataChangeLog.log_seq)).all()
         assert [r.work_kind for r in rows] == ["추가", "수정"]
-        assert all(r.table_name == "sy_env" for r in rows)
         assert rows[1].actor_kind == "시스템"
 
 
