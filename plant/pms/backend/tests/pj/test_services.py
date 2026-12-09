@@ -254,40 +254,15 @@ def test_resolve_approver(db, make_user, monkeypatch):
             pj.resolve_approver(s, task_key="없는-키")
 
 
-# ---------------------------------------------------------------- @pending: 본문이 없는 처리는 독스트링의 기본값 모양을 돌려준다
+# ---------------------------------------------------------------- 2차 처리만 @pending으로 남는다
 
 
-def test_pending_defaults_match_docstring_shapes(db):
-    import datetime as dt
-
+def test_insert_tasks_is_second_phase_pending(db):
+    """# 02 9.2 `insert_tasks`는 2차다. 서명과 기본값만 있다."""
     with db() as s:
-        r = pj.update_task_actual(s, task_key="k", act_from=None, act_to=None, done_rate=50, status_cd=None, prog_status_cd=None,
-                                  source="승인", src_key=1, by_user_seq=1)
-        assert r == {"updated_rows": 0, "project_done_rate": None, "current_stage": None, "project_status_cd": None,
-                     "project_status": None}
-        assert pj.apply_task_states(s, pjt_seq=1, states=[("k", None, None)]) == 0
-        assert pj.recalc_summary(s, pjt_seq=1) == 0 and pj.recalc_summary(s, pjt_seq=1, task_keys=["k"]) == 0
-        assert pj.recalc_forecast(s, pjt_seq=1) == {"changed_rows": 0, "project_fc_finish": None, "units": []}
-        assert pj.recalc_forecast(s, pjt_seq=1, base_date=dt.date(2027, 1, 18))["units"] == []
-        assert pj.judge_project_status(s, pjt_seq=1) == {"results": [], "changed_count": 0}
-        assert pj.judge_project_status(s) == {"results": [], "changed_count": 0}
-        d = pj.open_plan_draft(s, pjt_seq=1, catchup_seq=1, rows=[{"task_key": "k", "plan_from": None, "plan_to": None}],
-                               requester_user_seq=1)
-        assert d["ok"] is False and d["url"] is None and d["warnings"] == [] and {"error", "locked_by", "locked_since"} <= set(d)
-        assert pj.insert_tasks(s, pjt_seq=1, parent_task_key="k", rows=[], requester_user_seq=1)["ok"] is False
-        assert pj.plan_mh(s, pjt_seq=1) == {"total_mh": 0.0, "daily": None}
-        assert pj.stage_cards(s, pjt_seq=1) == {"cards": [], "current_stage_task_seq": None}
-        assert pj.key_task_table(s, pjt_seq=1, stage_seq=1) == {"stage_seq": None, "stage_name": None, "rows": []}
-        assert pj.check_project_access(s, user_seq=1, pjt_seq=1, action="WB_EDIT") == {"allowed": False, "reason": "not_implemented"}
-
-
-def test_pending_defaults_are_fresh_objects_and_counted(db):
-    with db() as s:
-        a = pj.recalc_forecast(s, pjt_seq=1)
-        a["units"].append(1)
-        assert pj.recalc_forecast(s, pjt_seq=1)["units"] == []  # 부를 때마다 새로 만든다
-    name = "pms.modules.pj.services.recalc_forecast"
-    assert name in PENDING and CALLS[name] >= 2
+        r = pj.insert_tasks(s, pjt_seq=1, parent_task_key="k", rows=[], requester_user_seq=1)
+        assert r["ok"] is False and r["url"] is None and r["warnings"] == [] and {"error", "locked_by", "locked_since"} <= set(r)
+    assert "pms.modules.pj.services.insert_tasks" in PENDING and CALLS["pms.modules.pj.services.insert_tasks"] >= 1
 
 
 def test_provided_services_cover_9_2_table():
@@ -296,5 +271,4 @@ def test_provided_services_cover_9_2_table():
              "list_assignments", "plan_mh", "stage_cards", "key_task_table", "insert_tasks"}
     assert all(callable(getattr(pj, n)) for n in names)
     pending_names = {k.rsplit(".", 1)[1] for k in PENDING if k.startswith("pms.modules.pj.")}
-    assert pending_names == {"update_task_actual", "apply_task_states", "recalc_summary", "recalc_forecast", "judge_project_status",
-                             "open_plan_draft", "plan_mh", "stage_cards", "key_task_table", "check_project_access", "insert_tasks"}
+    assert pending_names == {"insert_tasks"}

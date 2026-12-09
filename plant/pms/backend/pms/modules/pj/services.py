@@ -4,12 +4,11 @@
 출력은 JSON으로 바꿀 수 있는 값(`dict`·`list`·`int`·`float`·`str`·`bool`·`None`)과 `date`·`datetime`이다. 진척률·완료율은 `float`(소수 첫째 자리).
 코드값은 `…_cd`(코드)와 `…`(이름) 한 쌍으로 준다. 거부는 예외로 던진다(`plant_common.errors`의 `NotFound`·`Conflict`·`Invalid`, 각 독스트링에 적음).
 
-본문을 쓴 처리(조회): `get_baseline`, `list_baselines`, `list_projects`, `list_assignments`, `unit_forecast`, `resolve_approver`.
-`@pending`인 처리(서명과 독스트링만): `update_task_actual`, `apply_task_states`, `recalc_summary`, `recalc_forecast`, `judge_project_status`,
-`open_plan_draft`, `plan_mh`, `stage_cards`, `key_task_table`, `check_project_access`, `insert_tasks`(2차).
-다음 묶음에서 본문을 채우면 `@pending`을 뗀다. **부르는 쪽은 독스트링의 출력 모양만 믿는다.**
+본문을 쓴 처리: 위 표의 처리 전부(`@pending`이 남은 것은 2차인 `insert_tasks`뿐). 계산 본문은 같은 폴더의 `wbs`·`schedule`·`status`·`views`·`draft` 모듈에 있고
+이 파일은 서명과 독스트링(부르는 쪽이 믿는 계약)을 가진다. 화면이 부르는 새 처리(`save_tasks`, `create_wbs_from_template`, `save_baseline`, 잠금, 비교 등)는
+이 파일 맨 아래에서 다시 내보낸다(설계서 02 12.1절 표).
 
-아직 만들지 않은 것: 검색 제공(`@search_provider('프로젝트')`·`('작업')`), 화면 부품 02-07 작업 상세 창.
+아직 만들지 않은 것: 검색 제공(`@search_provider('프로젝트')`·`('작업')`), 화면 부품 02-07 작업 상세 창(화면 묶음).
 
 다른 모듈의 처리는 함수 안에서 늦게 import해 부른다(상대 모듈이 아직 없어도 이 파일이 import되게).
 """
@@ -46,8 +45,6 @@ def _user_names(s: Session, user_seqs) -> dict[int, str]:
 # ---------------------------------------------------------------- 작업 실적·판정 값 반영 (03이 부른다)
 
 
-@pending(default=lambda: {"updated_rows": 0, "project_done_rate": None, "current_stage": None, "project_status_cd": None,
-                          "project_status": None})
 def update_task_actual(s: Session, *, task_key: str, act_from: date | None, act_to: date | None, done_rate: int | None,
                        status_cd: str | None, prog_status_cd: str | None, source: str, src_key: int | str | None,
                        by_user_seq: int) -> dict:
@@ -65,10 +62,14 @@ def update_task_actual(s: Session, *, task_key: str, act_from: date | None, act_
     출력(dict): `updated_rows`(int, 같은 원천 키라 무시했으면 0), `project_done_rate`(float, PROJECT 행 완료율),
     `current_stage`(`{"task_seq", "stage_seq", "stage_name"}` 또는 None), `project_status_cd`·`project_status`(판정 상태 코드·이름).
     거부(예외): 없는 작업 `NotFound`, 요약 행(`Invalid`)·종료된 프로젝트(`Conflict`).
+    같은 원천 키(`source`, `src_key`)는 히스토리 `실적 반영`에 남아 있는지로 가려 무시한다(출력 `updated_rows` 0, 나머지는 지금 값).
     """
+    from . import status
+
+    return status.update_task_actual(s, task_key=task_key, act_from=act_from, act_to=act_to, done_rate=done_rate, status_cd=status_cd,
+                                     prog_status_cd=prog_status_cd, source=source, src_key=src_key, by_user_seq=by_user_seq)
 
 
-@pending(default=0)
 def apply_task_states(s: Session, *, pjt_seq: int, states: list[tuple[str, str | None, str | None]]) -> int:
     """02 9.2절 `apply_task_states`. 03이 판정한 상태 값을 화면용 칸에 받아 둔다.
 
@@ -78,9 +79,11 @@ def apply_task_states(s: Session, *, pjt_seq: int, states: list[tuple[str, str |
     하는 일: `wb_task.status_cd`·`prog_status_cd`만 쓴다. 실적·계획·예상은 건드리지 않고 히스토리도 남기지 않는다.
     출력: 값이 실제로 바뀐 행 수(int).
     """
+    from . import status
+
+    return status.apply_task_states(s, pjt_seq=pjt_seq, states=states)
 
 
-@pending(default=0)
 def recalc_summary(s: Session, *, pjt_seq: int, task_keys: list[str] | None = None) -> int:
     """02 9.2절 `recalc_summary` (7.3절). 요약 행(PROJECT·STAGE·모듈·TASK 아래 묶음)의 계획·가중치·계획공수·완료율·실적일을 하위 말단에서 다시 센다.
 
@@ -88,9 +91,11 @@ def recalc_summary(s: Session, *, pjt_seq: int, task_keys: list[str] | None = No
     입력: `pjt_seq`, `task_keys`(선택. 바뀐 말단 작업 키 목록. 주면 그 말단의 조상만, 없으면 프로젝트 전체).
     출력: 값이 바뀐 요약 행 수(int).
     """
+    from . import wbs
+
+    return wbs.recalc_summary(s, pjt_seq=pjt_seq, task_keys=task_keys)
 
 
-@pending(default=lambda: {"changed_rows": 0, "project_fc_finish": None, "units": []})
 def recalc_forecast(s: Session, *, pjt_seq: int, base_date: date | None = None) -> dict:
     """02 9.2절 `recalc_forecast` (7.5·7.6절). 예상시작·예상완료·전체 여유 일수·크리티컬을 쓴다. PMS의 유일한 예상 일정 원천이다.
 
@@ -100,7 +105,11 @@ def recalc_forecast(s: Session, *, pjt_seq: int, base_date: date | None = None) 
     출력(dict): `changed_rows`(int, 바뀐 작업 행 수), `project_fc_finish`(date, PROJECT 행 예상완료),
     `units`(list, 호기별 출하 마일스톤. 항목 모양은 `unit_forecast`와 같다: `unit_seq`, `task_key`, `plan_to`, `fc_to`, `due_date`,
     `due_float`, `forecast_at`).
+    프로젝트가 홀드·종료면 계산하지 않고 저장된 값을 그대로 돌려준다(7.5절).
     """
+    from . import schedule
+
+    return schedule.recalc_forecast(s, pjt_seq=pjt_seq, base_date=base_date)
 
 
 def _unit_due_dates(s: Session, pjt_seq: int) -> dict[int, date | None]:
@@ -141,8 +150,8 @@ def unit_forecast(s: Session, *, pjt_seq: int) -> list[dict]:
 # ---------------------------------------------------------------- 프로젝트 상태
 
 
-@pending(default=lambda: {"results": [], "changed_count": 0})
-def judge_project_status(s: Session, *, pjt_seq: int | None = None) -> dict:
+def judge_project_status(s: Session, *, pjt_seq: int | None = None, reason: str = "판정 배치", by_user_seq: int | None = None,
+                         base_date: date | None = None) -> dict:
     """02 9.2절 `judge_project_status` (7.10·7.11절). 판정 상태를 다시 정하고 현재 STAGE도 다시 정한다.
 
     부르는 쪽: 이 문서의 `PJ.STATUS` 배치, 03 승인 처리의 재판정 뒤.
@@ -150,7 +159,12 @@ def judge_project_status(s: Session, *, pjt_seq: int | None = None) -> dict:
     하는 일: 값이 바뀔 때만 `pj_status_hist`에 한 줄을 남기고 앞 줄의 `ended_at`을 채운다.
     출력(dict): `results`(list, 프로젝트마다 `{"pjt_seq", "from_status_cd", "from_status", "to_status_cd", "to_status", "changed"(bool),
     "current_stage_task_seq"}`. `pjt_seq`를 주면 한 줄), `changed_count`(int, 판정 상태가 바뀐 프로젝트 수).
+    덧붙인 선택 인자: `reason`(코드 2013 이름. 기본 `판정 배치`, 실적 반영 뒤 `실적 반영`, 기준선 저장 뒤 `기준선 저장`, ERP 처리 뒤 `ERP 완료` 등),
+    `by_user_seq`(이력의 처리자. 없으면 `SYSTEM`, 사유가 `ERP …`면 `SYSTEM-ERP`), `base_date`(03 판정을 읽는 기준일, 기본 오늘).
     """
+    from . import status
+
+    return status.judge_project_status(s, pjt_seq=pjt_seq, reason=reason, by_user_seq=by_user_seq, base_date=base_date)
 
 
 # ---------------------------------------------------------------- 기준선
@@ -213,7 +227,6 @@ def list_baselines(s: Session, *, pjt_seq: int) -> list[dict]:
              "reason_text": b.reason_text, "catchup_seq": b.catchup_seq} for b in rows]
 
 
-@pending(default=lambda: {"ok": False, "error": "not_implemented", "url": None, "locked_by": None, "locked_since": None, "warnings": []})
 def open_plan_draft(s: Session, *, pjt_seq: int, catchup_seq: int, rows: list[dict], requester_user_seq: int) -> dict:
     """02 9.2절 `open_plan_draft` (7.13·7.18절). 승인된 Catch-Up Plan의 새 계획 날짜를 02-06 편집 상태로 연다(저장하지 않는다).
 
@@ -225,6 +238,9 @@ def open_plan_draft(s: Session, *, pjt_seq: int, catchup_seq: int, rows: list[di
     `error`(실패일 때 `"locked"` / `"forbidden"` / `"pending_other"`, 성공이면 None. 본문을 채우기 전에는 `"not_implemented"`),
     `locked_by`(`locked`일 때 잠금을 쥔 `user_seq`), `locked_since`(그 시작 시각), `warnings`(list, 넣지 못한 행 `{"task_key", "reason"}`).
     """
+    from . import draft
+
+    return draft.open_plan_draft(s, pjt_seq=pjt_seq, catchup_seq=catchup_seq, rows=rows, requester_user_seq=requester_user_seq)
 
 
 # ---------------------------------------------------------------- 승인자·접근
@@ -259,7 +275,6 @@ def resolve_approver(s: Session, *, task_key: str) -> dict:
     return {"user_seq": pm, "gate": False, "source": "PM" if pm else None}
 
 
-@pending(default=lambda: {"allowed": False, "reason": "not_implemented"})
 def check_project_access(s: Session, *, user_seq: int, pjt_seq: int, action: str = "조회") -> dict:
     """02 9.2절 `check_project_access` (8.2절, 조정 결정 D17). 이 문서의 화면 API가 부르는 입구. 01 `project_access`와 `can`을 불러 그대로
     돌려준다. 판정 규칙을 따로 갖지 않는다(다른 문서는 01을 직접 부른다).
@@ -267,6 +282,9 @@ def check_project_access(s: Session, *, user_seq: int, pjt_seq: int, action: str
     입력: `user_seq`, `pjt_seq`, `action`(`"조회"` 또는 01 8.3절 동작 코드. 예 `WB_EDIT`).
     출력(dict): `allowed`(bool), `reason`(거절 사유 글 또는 None). 01의 `project_access`·`can`이 만들어지기 전에는 늘 거부다.
     """
+    from . import views
+
+    return views.check_project_access(s, user_seq=user_seq, pjt_seq=pjt_seq, action=action)
 
 
 # ---------------------------------------------------------------- 목록 조회
@@ -365,7 +383,6 @@ def list_assignments(s: Session, *, pjt_seq: int | None = None, user_seq: int | 
              "unit_pct": a.unit_pct, "is_main": bool(a.is_main)} for a, t, u in s.execute(q)]
 
 
-@pending(default=lambda: {"total_mh": 0.0, "daily": None})
 def plan_mh(s: Session, *, pjt_seq: int | None = None, user_seq: int | None = None, date_from: date | None = None,
             date_to: date | None = None, daily: bool = False) -> dict:
     """02 9.2절 `plan_mh` (7.17절). 계획공수(MH).
@@ -375,12 +392,14 @@ def plan_mh(s: Session, *, pjt_seq: int | None = None, user_seq: int | None = No
     계산: 배정 단위% ÷ 100 × `PJ_MH_PER_DAY` × 기간 안 평일(월~금) 수. 공휴일은 빼지 않는다(1차).
     출력(dict): `total_mh`(float, 합), `daily`(`daily=True`일 때만 `{"YYYY-MM-DD": float, …}`, 아니면 None).
     """
+    from . import views
+
+    return views.plan_mh(s, pjt_seq=pjt_seq, user_seq=user_seq, date_from=date_from, date_to=date_to, daily=daily)
 
 
 # ---------------------------------------------------------------- 화면 부품 (02-03 구역 2·3, 06-02 구역 A·B)
 
 
-@pending(default=lambda: {"cards": [], "current_stage_task_seq": None})
 def stage_cards(s: Session, *, pjt_seq: int, stage_seq: int | None = None) -> dict:
     """02 9.2절 화면 부품 `stage_cards` (02-03 구역 2, 7.11절). 프로젝트에서 쓰는 STAGE마다 카드 하나.
 
@@ -391,9 +410,11 @@ def stage_cards(s: Session, *, pjt_seq: int, stage_seq: int | None = None) -> di
     `late_days`(int, 예상일이 계획일보다 늦으면 늦은 일수, 아니면 None. 화면이 빨갛게 보임), `gate_code`, `gate_name`,
     `gate_status`(04 `gate_of_task`의 게이트 상태 이름. 04 값 그대로, 없으면 None).
     """
+    from . import views
+
+    return views.stage_cards(s, pjt_seq=pjt_seq, stage_seq=stage_seq)
 
 
-@pending(default=lambda: {"stage_seq": None, "stage_name": None, "rows": []})
 def key_task_table(s: Session, *, pjt_seq: int, stage_seq: int | None = None) -> dict:
     """02 9.2절 화면 부품 `key_task_table` (02-03 구역 3). `(단계명) STAGE 주요, KEY TASK 현황` 표.
 
@@ -403,6 +424,9 @@ def key_task_table(s: Session, *, pjt_seq: int, stage_seq: int | None = None) ->
     `plan_from`, `plan_to`, `plan_days`, `act_from`, `act_to`, `act_days`(int, 실적완료 − 실적시작 + 1, 완료 전이면 오늘까지), `done_rate`(float),
     `is_gate`(bool, 게이트 작업).
     """
+    from . import views
+
+    return views.key_task_table(s, pjt_seq=pjt_seq, stage_seq=stage_seq)
 
 
 # ---------------------------------------------------------------- 2차
@@ -416,3 +440,14 @@ def insert_tasks(s: Session, *, pjt_seq: int, parent_task_key: str, rows: list[d
     하는 일: 편집 잠금을 잡고 행을 편집 내용으로 넣는다. 저장은 PM이 02-06에서 한다(`open_plan_draft`와 같은 방식).
     출력(dict): `open_plan_draft`와 같은 모양(`ok`, `url`, `error`, `locked_by`, `locked_since`, `warnings`).
     """
+
+
+# ---------------------------------------------------------------- 화면이 부르는 처리 (02 12.1절)
+
+from .baseline import build_wbs_payload, check_baseline, delete_baseline, save_baseline, update_baseline_description  # noqa: E402,F401
+from .draft import cancel_plan_draft  # noqa: E402,F401
+from .edit import check_delete, save_tasks  # noqa: E402,F401
+from .lock import acquire_lock, force_release, heartbeat, lock_status, release_lock, release_on_close  # noqa: E402,F401
+from .snapshot import compare_baselines, compare_snapshots, list_snapshots, make_snapshot  # noqa: E402,F401
+from .template import create_wbs_from_template, preview_template  # noqa: E402,F401
+from .wbs import get_wbs  # noqa: E402,F401
