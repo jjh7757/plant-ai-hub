@@ -13,6 +13,7 @@
 | varchar(n) | `Str(n)` | | |
 | bit | `Bit` | bit | |
 | datetime2(0) | `DT` | datetime2 | 한국 표준시, 시간대 없음 |
+| datetime2(3) | `DT3` | datetime2(3) | 밀리초까지 남기는 기록 칸 |
 | varbinary(n) | `Bin(n)` | varbinary(n) | |
 """
 
@@ -43,6 +44,8 @@ BigId = BigInteger().with_variant(Integer(), "sqlite")
 Bit = Boolean()
 # SQL Server에서는 datetime2(0)(초 단위), nvarchar(max). 모델은 이 이름만 쓰고 방언 타입을 직접 쓰지 않는다.
 DT = DateTime().with_variant(mssql.DATETIME2(0), "mssql")
+# datetime2(3): 밀리초까지 남기는 기록 칸(PMS 감사 기록·연동 기록의 일시). 시스템 설계서가 3을 적은 칸에만 쓴다.
+DT3 = DateTime().with_variant(mssql.DATETIME2(3), "mssql")
 D = Date().with_variant(mssql.DATE(), "mssql")
 TimeOfDay = Time().with_variant(mssql.TIME(0), "mssql")
 Int = Integer()
@@ -68,5 +71,5 @@ def Bin(n: int) -> LargeBinary:
 
 __all__ = [
     "Qty", "Price", "Rate", "Amount", "Code", "YearMonth", "BigId", "Bit", "DT", "D",
-    "TimeOfDay", "Int", "SmallInt", "NText", "NStr", "Str", "Char", "Bin",
+    "DT3", "TimeOfDay", "Int", "SmallInt", "NText", "NStr", "Str", "Char", "Bin",
 ]

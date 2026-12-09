@@ -208,3 +208,25 @@ def test_inbound_hold_and_release(system):
             assert s.scalars(select(toy.Outbox)).one().state_cd == ST("성공")
     finally:
         CLOSED["202612"] = True
+
+
+def test_retry_first_interval_in_seconds_when_env_key_is_given(system):
+    """`env_keys`에 `if_retry_first_sec`을 주면(PMS) 첫 재시도 간격을 초 단위로 읽는다. 주지 않으면 위 시험처럼 분 단위다."""
+    system.env_keys = {**system.env_keys, "if_retry_first_sec": "IF_RETRY_FIRST_SEC"}
+    ifclient.set_transport(httpx.MockTransport(lambda r: httpx.Response(503, json={"message": "busy"})))
+    outbound("IF-T-01", path="/if/v1/x")
+    t0 = datetime(2026, 12, 9, 9, 0, 0)
+    with clock.freeze(t0), system.database.session() as s:
+        _send_account(s)
+        s.add(toy.Config(config_key="IF_RETRY_FIRST_SEC", value_text="90"))
+        enqueue("IF-T-01", "K1", {"v": 1})
+    with clock.freeze(t0):
+        assert dispatch_due().retry == 1
+    with system.database.session() as s:
+        row = s.scalars(select(toy.Outbox)).one()
+        assert row.next_try_at == t0 + timedelta(seconds=90)  # 90초 × 2^0
+        row.next_try_at = t0
+    with clock.freeze(t0):
+        assert dispatch_due().retry == 1
+    with system.database.session() as s:
+        assert s.scalars(select(toy.Outbox)).one().next_try_at == t0 + timedelta(seconds=180)  # 90초 × 2^1
