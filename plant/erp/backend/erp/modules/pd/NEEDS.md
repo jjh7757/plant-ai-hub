@@ -46,7 +46,7 @@
 | 12 | 05 서비스처리 [기타출고입력] Jump·번호 회신 | 05 NEEDS 4절 3번(미정, 2차) |
 | 13 | 05 `ac_account` 읽기 | **끝** — `lg/seed/s675_lg_etc_accounts.py`가 `6023` 처리계정을 채웠다. 설계서가 값을 준 불량폐기(잡손실)·A/S무상출고((판)하자보수비)만 넣었고 연구개발·A/S유상출고는 비워 뒀다(설계서에 값 없음) |
 | 14~17 | 06 `co.services.create_cost_center`·`update_cost_center`·`stop_cost_center`·`delete_cost_center` | 있음(구현). **seed는 연결됨**(워크센터 10개). 워크센터 저장·삭제 화면이 부르는 자리는 화면 단계 |
-| 18 | 06 `co.services.cost_close_status`·`is_cost_closed` | 있음(구현). `lg.reopen_ledger`가 부르는 자리는 `PENDING` 본문 단계 |
+| 18 | 06 `co.services.cost_close_status`·`is_cost_closed` | 있음(구현). `lg.reopen_ledger`가 부른다(구현됨) |
 
 01(`da`·`sy`·`ifm`·`hr`)의 처리는 이미 있으므로 표에 넣지 않았다. 04가 쓰는 것: `da.services.convert_to_base`(단위 환산), `create_item`·`set_item_status`(호출 안 함,
 04는 검사만 등록), `ifm`의 `enqueue`·`enqueue_master`·`hold_inbound`·`release_hold`, `plant_common.numbering.next_no`, `plant_common.settings`.
@@ -57,15 +57,15 @@
 
 | 처리 (설계서 이름) | 함수 | 부르는 곳 | 지금 |
 |---|---|---|---|
-| 수불 기록 (6.6) | `lg.services.record_ledger` | 02 S39·S42·S47, 03 입고, 04 안 | 서명만 |
-| 수불 취소 (6.6) | `lg.services.cancel_ledger` | 02 S39·S42·S47, 03 입고 삭제, 04 안 | 서명만 |
+| 수불 기록 (6.6) | `lg.services.record_ledger` | 02 S39·S42·S47, 03 입고, 04 안 | 구현 |
+| 수불 취소 (6.6) | `lg.services.cancel_ledger` | 02 S39·S42·S47, 03 입고 삭제, 04 안 | 구현 |
 | 수불마감 여부 (6.6) | `lg.services.is_ledger_closed` | 03·02 저장 전, 05 `get_close_status`(물류 마감, 회계단위의 사용 중인 사업단위 × 자재·제상품 모두 마감) | 구현 |
-| 수불마감 처리·점검 (7.10) | `lg.services.close_ledger`·`ledger_close_check` | 05 업무마감, 06 결산 1단계 | 서명만 |
-| 수불마감 취소 (7.10) | `lg.services.reopen_ledger` | 05 업무마감 | 서명만 |
-| 수불 단가 되쓰기 (6.6) | `lg.services.write_back_prices` | 06 결산 | 서명만 |
-| 기타입출고 전표번호 되쓰기 (6.6) | `lg.services.set_etc_slip` | 06 결산 | 서명만 |
-| Lot 등록 (6.6) | `lg.services.register_lot` | 03 납품 저장, 04 생산입고·기타입고 | 서명만 |
-| 검사의뢰 생성 (6.5) | `qc.services.create_insp_req` | 03 납품 저장, 04 실적 저장 | 서명만 |
+| 수불마감 처리·점검 (7.10) | `lg.services.close_ledger`·`ledger_close_check` | 05 업무마감, 06 결산 1단계 | 구현(출고요청 미출고 수량 점검은 02 조회가 정해지면 더함) |
+| 수불마감 취소 (7.10) | `lg.services.reopen_ledger` | 05 업무마감 | 구현(06 `is_cost_closed`를 부른다) |
+| 수불 단가 되쓰기 (6.6) | `lg.services.write_back_prices` | 06 결산 | 구현 |
+| 기타입출고 전표번호 되쓰기 (6.6) | `lg.services.set_etc_slip` | 06 결산 | 구현 |
+| Lot 등록 (6.6) | `lg.services.register_lot` | 03 납품 저장, 04 생산입고·기타입고 | 구현 |
+| 검사의뢰 생성 (6.5) | `qc.services.create_insp_req` | 03 납품 저장, 04 실적 저장 | 구현 |
 | 호기 미결 부적합 조회 (6.5) | `qc.services.open_ncr_of_unit` | 02 S47 저장 | 구현 |
 | 품목별공정흐름유형 붙이기 (5.1.3) | `pd.services.attach_item_routing` | 02 S33 저장 | 구현 |
 | 재료자원 진행수량 조회 (7.2) | `pd.services.req_progress_qty` (합계 `req_progress_total`) | 02 진행수량 갱신 | 구현·**등록됨** |

@@ -34,7 +34,7 @@ def test_qc_tables_exist_and_mssql_ddl_compiles(app):  # 04 6.2(4개)·6.5(5개)
         assert n in str(CreateTable(Base.metadata.tables[n]).compile(dialect=mssql.dialect()))
     t = Base.metadata.tables
     assert [c.name for c in t["qc_incoming_insp"].primary_key.columns] == ["insp_seq", "serl"]  # 머리 테이블이 없다
-    assert [c.name for c in t["qc_proc_insp_item"].primary_key.columns] == ["proc_seq", "insp_item_seq"]
+    assert [c.name for c in t["qc_proc_insp_item"].primary_key.columns] == ["proc_seq", "insp_item_seq", "insp_party"]  # 6.2절 키(2026-12-09)
     assert {"pu_in_ref", "item_results", "mtr_checked"} <= set(t["qc_incoming_insp"].c.keys())
     assert {"proc_insp_judge", "open_ncr_cnt", "prod_in_seq"} <= set(t["qc_final_insp"].c.keys())
     assert {"disp_confirmed", "rework_wo_seq", "scrap_etc_seq", "close_kind", "found_insp_no"} <= set(t["qc_ncr"].c.keys())
@@ -167,9 +167,7 @@ def test_open_ncr_of_unit(db):  # 04 6.5 호기 미결 부적합 조회: 종결�
 
 
 def test_qc_pending_list_matches_stubs():  # 계약: PENDING의 함수는 NotImplementedError
-    assert services.PENDING == ["create_insp_req", "proc_insp_final_judge", "open_ncr_blockers"]
-    with pytest.raises(NotImplementedError):
-        services.create_insp_req(None, insp_kind="수입검사", src_kind="PUDELV", src_seq=1, item_seq=1, req_qty=1)
+    assert services.PENDING == ["proc_insp_final_judge", "open_ncr_blockers"]  # create_insp_req는 구현됨(test_qc_insp_req.py)
     with pytest.raises(NotImplementedError):
         services.proc_insp_final_judge(None, plan_seq=1, proc_seq=1)
     with pytest.raises(NotImplementedError):

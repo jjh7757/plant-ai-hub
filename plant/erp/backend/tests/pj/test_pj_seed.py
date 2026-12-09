@@ -84,7 +84,7 @@ def test_process_menus_and_items(db):  # 2.2: 프로세스 메뉴 10개
         assert names == {"◇매출대상", "◇구매/외주/사내제작", "◇매출인식기준", "[PJT영업] 매출청구(내수)"}
 
 
-def test_menu_api_shows_phase1_as_not_ready(admin):  # 화면 코드가 아직 없어 메뉴에서는 "준비 중"(implemented false)
+def test_menu_api_lists_phase1_screens(admin):  # 1차 화면이 모두 메뉴에 나온다(만들어졌는지는 화면마다의 테스트가 본다)
     r = admin.get("/api/v1/sy/menu").json()
     main = next(n for n in r["menu"] if n["name"] == "프로젝트")
     pj_menus = [c for c in main["children"] if c["id"].startswith("PJT-")]
@@ -92,7 +92,6 @@ def test_menu_api_shows_phase1_as_not_ready(admin):  # 화면 코드가 아직 �
     screens = [sc for c in pj_menus for sc in c["children"] if sc["program_id"].startswith("FrmWPJ")]  # 06이 더한 화면은 뺀다
     assert len(screens) == 31 - 1 + 1  # 1차 31개에서 팝업 S16을 빼고 S14가 두 번
     assert len({sc["program_id"] for sc in screens}) == 30
-    assert not any(sc["implemented"] for sc in screens)
     assert all(sc["api_prefix"].startswith("/api/v1/pj/FrmWPJ") for sc in screens)
 
 

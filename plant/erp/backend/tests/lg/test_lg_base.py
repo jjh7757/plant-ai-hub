@@ -279,23 +279,10 @@ def test_lg_wh_in_use_by_documents(db, wh_checks):  # 이동·기타입출고·�
 
 
 def test_lg_pending_list_matches_stubs():  # 계약: PENDING의 함수는 NotImplementedError, 없는 함수는 본문이 있다
-    assert set(services.PENDING) == {"record_ledger", "cancel_ledger", "close_ledger", "reopen_ledger", "ledger_close_check",
-                                     "write_back_prices", "set_etc_slip", "register_lot", "available_stock"}
-    calls = {
-        "record_ledger": dict(src_kind="PUIN", src_seq=1, src_serl=1, io_kind="구매입고", io_date=date(2026, 12, 7), wh_seq=1,
-                              item_seq=1, qty=Decimal(1)),
-        "cancel_ledger": dict(src_kind="PUIN", src_seq=1, src_serl=1),
-        "close_ledger": dict(biz_unit_seq=1, ym="202612", close_kind="자재"),
-        "reopen_ledger": dict(biz_unit_seq=1, ym="202612", close_kind="자재"),
-        "ledger_close_check": dict(biz_unit_seq=1, ym="202612", close_kind="자재"),
-        "write_back_prices": dict(rows=[]),
-        "set_etc_slip": dict(etc_seq=1, slip_seq=None),
-        "register_lot": dict(item_seq=1, lot_no="L", src_kind="PUDELV", src_seq=1),
-        "available_stock": dict(item_seq=1),
-    }
-    for name, kw in calls.items():
-        with pytest.raises(NotImplementedError):
-            getattr(services, name)(None, **kw)
-    for name in ("is_ledger_closed", "item_close_kind", "io_kind_of", "item_ledger_reason", "item_stock_reason", "wh_in_use_reason"):
+    assert set(services.PENDING) == {"available_stock"}  # 수불 처리 본문은 구현됨(tests/lg/test_lg_ledger.py 등)
+    with pytest.raises(NotImplementedError):
+        services.available_stock(None, item_seq=1)
+    for name in ("record_ledger", "cancel_ledger", "close_ledger", "reopen_ledger", "ledger_close_check", "write_back_prices",
+                 "set_etc_slip", "register_lot", "is_ledger_closed", "item_close_kind", "io_kind_of", "item_ledger_reason",
+                 "item_stock_reason", "wh_in_use_reason"):
         assert name not in services.PENDING
-

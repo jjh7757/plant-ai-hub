@@ -21,11 +21,11 @@ register_lookup("wc", PdWorkcenter, "wc_seq", "wc_cd", "wc_name")
 
 @codehelp("proc", columns=[("proc_cd", "공정코드"), ("proc_nm", "공정명"), ("is_proc_insp_nm", "공정검사")], value="proc_seq")
 def proc_help(h: HelpRequest) -> list[dict]:
-    """`ctx.insp_only`가 참이면 공정검사여부가 켜진 공정만 낸다(공정별검사항목등록, 5.2.2절)."""
+    """`ctx.insp_only`가 참이면 공정검사여부가 켜진 공정만 낸다. 공정별검사항목등록(`FrmWQCProcInspItem`, 5.2.2절)에서 부르면 기본으로 그렇다."""
     q = select(PdProc).order_by(PdProc.sort_no, PdProc.proc_cd)
     if not h.ctx.get("include_unused"):
         q = q.where(PdProc.use_yn == True)  # noqa: E712
-    if h.ctx.get("insp_only"):
+    if h.ctx.get("insp_only") or h.program_id == "FrmWQCProcInspItem":
         q = q.where(PdProc.is_proc_insp == True)  # noqa: E712
     if h.q:
         q = q.where(or_(PdProc.proc_cd.contains(h.q), PdProc.proc_name.contains(h.q)))

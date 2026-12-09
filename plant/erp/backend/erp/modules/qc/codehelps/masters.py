@@ -23,11 +23,12 @@ _KIND_FLAG = {"수입검사": QcInspItem.is_incoming, "공정검사": QcInspItem
 @codehelp("insp_item", columns=[("insp_item_cd", "검사항목코드"), ("insp_item_nm", "검사항목명"), ("method", "검사방법")],
           value="insp_item_seq")
 def insp_item_help(h: HelpRequest) -> list[dict]:
-    """`ctx.insp_kind`(수입검사·공정검사·최종검사)를 주면 그 검사종류가 체크된 항목만 낸다(공정별검사항목등록은 공정검사)."""
+    """`ctx.insp_kind`(수입검사·공정검사·최종검사)를 주면 그 검사종류가 체크된 항목만 낸다. 공정별검사항목등록(`FrmWQCProcInspItem`)에서
+    부르면 기본으로 공정검사다(5.2.2절 "공정검사 체크된 것")."""
     q = select(QcInspItem).order_by(QcInspItem.insp_item_cd)
     if not h.ctx.get("include_unused"):
         q = q.where(QcInspItem.use_yn == True)  # noqa: E712
-    flag = _KIND_FLAG.get(str(h.ctx.get("insp_kind") or ""))
+    flag = _KIND_FLAG.get(str(h.ctx.get("insp_kind") or ("공정검사" if h.program_id == "FrmWQCProcInspItem" else "")))
     if flag is not None:
         q = q.where(flag == True)  # noqa: E712
     if h.q:

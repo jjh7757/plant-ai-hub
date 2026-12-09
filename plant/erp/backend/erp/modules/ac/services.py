@@ -1,20 +1,19 @@
 """회계(ac)가 다른 모듈에 주는 처리 (ERP 05 4.4·7.1~7.6·9절).
 
-02·03·04·06이 이 파일의 함수를 부른다. 이번 단계는 **서명과 계약**을 세우는 단계라 본문이 큰 것은
-`NotImplementedError`로 두고 `PENDING`에 넣었다(다음 단계가 끝나면 `PENDING`이 비어야 한다).
+02·03·04·06이 이 파일의 함수를 부른다. 1단계에서 서명과 계약을 세웠고 2단계에서 본문을 채웠다(`PENDING`은 비었다).
+전표 처리의 본문은 전표 화면과 같이 쓰려고 `slip_services.py`에 두었다.
 
 | 처리 (설계서 이름) | 함수 | 설계서 | 지금 |
 |---|---|---|---|
-| 자동전표 만들기 | `create_auto_slip` | 4.4, 7.1~7.5, 9 | 계약만 (PENDING) |
-| 자동전표 지우기 | `delete_auto_slip` | 4.4, 9 | 계약만 (PENDING) |
-| (3.5절 결산처리 화면이 저장 뒤 승인) | `approve_slip`, `cancel_slip_approval` | 3.5, 5.18, 7.4 | 계약만 (PENDING) |
+| 자동전표 만들기 | `create_auto_slip` | 4.4, 7.1~7.5, 9 | 구현(본문은 `slip_services.py`) |
+| 자동전표 지우기 | `delete_auto_slip` | 4.4, 9 | 구현 |
+| (3.5절 결산처리 화면이 저장 뒤 승인) | `approve_slip`, `cancel_slip_approval` | 3.5, 5.18, 7.4 | 구현 |
 | 전표 삭제 통지 받기의 등록 자리 | `register_slip_origin`, `notify_origin_deleted` | 4.4, 9 | 구현 |
 | 마감 상태 조회 | `get_close_status`, `assert_open` | 7.5, 9 | 구현(물류(수불)마감은 04 `lg_close`를 읽는다) |
 | 거래처 잔액 조회 | `get_cust_balance` | 7.6, 9 | 구현(계정별 잔액. 건별 미반제는 화면 단계) |
 | 분개 도우미 | `journal_method_of`, `check_auto_slip_balance`, `find_account`, `get_cfg_acct` | 3.5, 5.13, 5.14 | 구현 |
 
-결재 연동 처리(`@appr_body("Slip.body")`, `@appr_confirm("전표승인")`, `@appr_cancel`)는 전표 승인 본문이라 다음 단계에서
-`approvals/` 폴더에 만든다.
+결재 연동 처리(`@appr_body("Slip.body")`, `@appr_confirm("전표승인")`, `@appr_cancel("전표승인")`)는 `approvals/slip.py`에 있다.
 
 ## 자동전표의 흐름 (4.4절)
 
@@ -59,7 +58,7 @@ from .constants import BIZ_KINDS, BIZ_LABELS, BIZ_ORDER, LOGISTICS
 from .models import AcAccount, AcAutoSlipCfg, AcBizClose, AcClose, AcSlip, AcSlipRow, AcSlipType
 
 # 다음 단계가 본문을 만들 함수. 비어 있으면 이 파일이 끝난 것이다.
-PENDING = ["create_auto_slip", "delete_auto_slip", "approve_slip", "cancel_slip_approval"]
+PENDING: list[str] = []
 
 # ---------------------------------------------------------------- 자료형
 
@@ -80,9 +79,12 @@ class AutoSlipLine:
         04·06 기타출고구분의 처리계정, 06 집합계정·대체계정).
     `recv_kind`: 입금구분 소분류코드(`3005`). `acct_rule = RECVKIND`가 그 추가 열 `계정과목`을 쓴다.
     `evidence_cd`: 증빙(`3007`). `evidence_source = ORIGIN`인 행에 쓴다.
-    `settle_kind`: 전표유형 `세금계산서청구`의 정산계정을 고른다. `ADVANCE_ACCT`(납품기준, 기본) 또는 `PROG_RECV_ACCT`(예산투입진행률, 7.2절 11번).
-    `clear_slip_seq`, `clear_serl`: 입금이 반제하는 채권 행(`ac_slip_row`의 키, 7.6절). 비우면 "미지정 반제"이고, 세금계산서 없는
-        선수 입금이면 05가 대변 계정을 `ADVANCE_ACCT`로 바꾼다(7.2절 4번).
+    `settle_kind`: 대변 정산계정(환경설정 행 `RECV_ACCT`·`ADVANCE_ACCT`·`PROG_RECV_ACCT`)을 이 값으로 바꾼다.
+        전표유형 `세금계산서청구`의 정산계정 `ADVANCE_ACCT`(납품기준, 기본) 또는 `PROG_RECV_ACCT`(예산투입진행률, 7.2절 11번),
+        전표유형 `입금`의 세금계산서 없는 선수 입금 `ADVANCE_ACCT`(7.2절 4번)에 쓴다.
+    `clear_slip_seq`, `clear_serl`: 입금이 반제하는 채권 행(`ac_slip_row`의 키, 7.6절). 반제 대상 행과 계정이 같은 분개 행에 붙는다.
+        비우고 `settle_kind`도 비우면 외상매출금 대변의 "미지정 반제"이고, 세금계산서 없는 선수 입금이면 부르는 쪽이
+        `settle_kind="ADVANCE_ACCT"`를 주어 05가 대변 계정을 선수금으로 바꾼다(7.2절 4번).
     `origin_serl`: 원천 문서의 행 번호(분개 행에 `origin_serl`로 남긴다).
     `summary_vars`: 적요형식(`{원천일} {거래처} {프로젝트번호}` …)의 빈칸을 채울 값. 없는 낱말은 05가 거래처·프로젝트 이름으로 채운다.
     `mgmt_values`: 관리항목 1~4의 값 `{1: "..."}`. 거래처·세금계산서번호 같은 값을 부르는 쪽이 안다면 준다.
@@ -231,13 +233,15 @@ class ApproveResult:
 class SlipOriginHandlers:
     on_posted: Callable[[Session, int, int, str], None] | None = None  # (s, origin_seq, slip_seq, slip_no)
     on_deleted: Callable[[Session, int, int], bool] | None = None  # (s, origin_seq, slip_seq) → 원천이 slip_seq를 비웠는가
+    build_request: Callable[[Session, int], "AutoSlipRequest"] | None = None  # (s, origin_seq) → 자동전표 요청
 
 
 SLIP_ORIGINS: dict[str, SlipOriginHandlers] = {}
 
 
 def register_slip_origin(origin_kind: str, *, on_posted: Callable[[Session, int, int, str], None] | None = None,
-                         on_deleted: Callable[[Session, int, int], bool] | None = None) -> None:
+                         on_deleted: Callable[[Session, int, int], bool] | None = None,
+                         build_request: Callable[[Session, int], "AutoSlipRequest"] | None = None) -> None:
     """원천 모듈이 자기 `origin_kind`의 전표 알림을 받는 자리(`autodiscover`가 부르는 폴더의 파일에서 등록한다).
 
     `on_posted(s, origin_seq, slip_seq, slip_no)`: 05가 전표를 저장한 직후(같은 트랜잭션) 부른다. 전표입력(자동전표) 창에서
@@ -246,8 +250,12 @@ def register_slip_origin(origin_kind: str, *, on_posted: Callable[[Session, int,
     `on_deleted(s, origin_seq, slip_seq) -> bool`: 전표에서 삭제가 가능한 유형(구매매입정산처리, 외주정산처리)을 전표입력에서
         지울 때 05가 부른다(4.4절 2번, 설계서의 "전표 삭제 통지"). 원천 문서의 `slip_seq`·`slip_no`를 비우고 `True`를 돌려준다.
         `False`를 돌려주거나 예외를 던지면 전표 삭제도 되돌린다(같은 트랜잭션).
+    `build_request(s, origin_seq) -> AutoSlipRequest` (선택, 2단계에서 더함): 전표입력(자동전표) 창(`FrmWACSlipAuto`)이 원천 문서
+        키(`{"origin_kind", "origin_seq"}`)로 열렸는데 아직 전표가 없을 때 분개 미리보기(`preview=True`)와 창의 [저장]에 쓸 요청을
+        원천 모듈에게 받는다. 업무 화면의 [전표처리]는 `{"open": {"program_id": "FrmWACSlipAuto", "key": {"origin_kind": …,
+        "origin_seq": …}}}`를 돌려주면 된다. 등록하지 않으면 그 창은 전표가 이미 있는 원천만 연다.
     """
-    SLIP_ORIGINS[origin_kind] = SlipOriginHandlers(on_posted, on_deleted)
+    SLIP_ORIGINS[origin_kind] = SlipOriginHandlers(on_posted, on_deleted, build_request)
 
 
 def notify_origin_deleted(s: Session, origin_kind: str | None, origin_seq: int | None, slip_seq: int) -> bool:
@@ -441,7 +449,7 @@ def get_cust_balance(s: Session, *, cust_seq: int, as_of: date, acc_unit_seq: in
     return out
 
 
-# ---------------------------------------------------------------- 자동전표 만들기·지우기·승인 (계약만)
+# ---------------------------------------------------------------- 자동전표 만들기·지우기·승인 (본문은 slip_services.py)
 
 
 def create_auto_slip(s: Session, req: AutoSlipRequest, *, draft: SlipDraft | None = None, preview: bool = False,
@@ -479,7 +487,65 @@ def create_auto_slip(s: Session, req: AutoSlipRequest, *, draft: SlipDraft | Non
     6. 자동승인(`auto_approve`) 유형이면 같은 사용자 이름으로 승인: 회계전표번호 `next_no("AC_SLIP_APPR", 회계일, …)`, 승인자·승인일
     7. 원천 모듈의 `on_posted` 호출
     """
-    raise NotImplementedError("create_auto_slip — 다음 단계에서 구현")
+    from . import slip_services as ss
+    from ..sy.models import SyUser
+    from ..hr.models import HrEmp
+    from ..da.models import DaAccUnit
+    from plant_common.errors import Invalid
+
+    t = ss.slip_type_by_name(s, req.slip_type)  # 1. 전표유형·회계단위·원천 확인
+    if not t.use_yn:
+        raise Conflict(f"전표유형 {t.slip_type_name}은 사용 중지되었습니다.")
+    if ss.method_name(t) == "수기분개":
+        raise Conflict(f"전표유형 {t.slip_type_name}은 수기분개 유형이라 자동전표로 만들 수 없습니다.")
+    if s.get(DaAccUnit, req.acc_unit_seq) is None:
+        raise NotFound("회계단위가 없습니다.")
+    if not req.lines:
+        raise Invalid("자동전표를 만들 원천 행이 없습니다.")
+    dup = s.scalars(select(AcSlip).where(AcSlip.origin_kind == req.origin_kind, AcSlip.origin_seq == req.origin_seq)).first()
+    if dup is not None:
+        raise Conflict(f"이 원천 문서에는 전표 {dup.slip_no}가 이미 있습니다. 다시 만들려면 먼저 그 전표를 지우십시오.")
+    slip_unit = req.slip_unit_seq or ss.default_slip_unit(s, req.acc_unit_seq)
+    emp_seq, dept_seq = req.emp_seq, req.dept_seq
+    u = s.get(SyUser, user_seq) if user_seq else None
+    if emp_seq is None and u is not None:
+        emp_seq = u.emp_seq
+    if dept_seq is None and emp_seq:
+        e = s.get(HrEmp, emp_seq)
+        dept_seq = e.dept_seq if e else None
+    base = ss.build_draft(s, req, t, slip_unit_seq=slip_unit, dept_seq=dept_seq, emp_seq=emp_seq)  # 2. 분개
+    if draft is None:
+        d = base
+    else:  # 전표입력(자동전표) 창에서 고친 분개: 통제 체크(5.16절)를 서버가 다시 본다
+        if draft.head.slip_type_seq != t.slip_type_seq:
+            raise Conflict("창의 전표유형이 원천 문서의 전표유형과 다릅니다.")
+        if t.ctl_no_date_change and draft.head.acct_date != req.acct_date:
+            raise Conflict(f"전표유형 {t.slip_type_name}은 회계일 변경불가라 회계일을 고칠 수 없습니다.")
+        if t.ctl_no_amt_change and ss.amount_signature(draft.rows) != ss.amount_signature(base.rows):
+            raise Conflict(f"전표유형 {t.slip_type_name}은 계정금액 변경불가라 계정과목·차변·대변을 고칠 수 없습니다.")
+        draft.head.acc_unit_seq, draft.head.origin_kind, draft.head.origin_seq = req.acc_unit_seq, req.origin_kind, req.origin_seq
+        draft.head.close_run_seq = req.close_run_seq
+        draft.head.slip_unit_seq = draft.head.slip_unit_seq or slip_unit
+        notices: list[str] = []
+        for r in draft.rows:
+            r.origin_kind, r.origin_seq = req.origin_kind, req.origin_seq
+            ss.normalize_row(s, r, notices)
+        d = SlipDraft(head=draft.head, rows=draft.rows, notices=list(draft.notices) + notices)
+    sup = ss.is_super_user(s, user_seq)  # 마감(7.5절)
+    ss.ensure_open(s, t, req.acc_unit_seq, d.head.acct_date, op="write", has_cost=ss.has_cost_account(s, d.rows), super_user=sup)
+    if preview:
+        return AutoSlipResult(saved=False, draft=d)
+    errs = ss.validate_rows(s, t, d.rows)  # 3. 저장 검사(7.1절)
+    if errs:
+        raise Invalid(errs.items[0].message, errs.items)
+    slip = ss.write_slip(s, d.head, d.rows, t)  # 4·5. 채번·저장
+    if t.auto_approve:  # 6. 자동승인: 승인자는 저장한 사람(7.4절)
+        ss.approve(s, slip, t, user_seq=user_seq, approve_date=None, by_appr=False, super_user=sup)
+    h = SLIP_ORIGINS.get(req.origin_kind)  # 7. 원천 알림
+    if h is not None and h.on_posted is not None:
+        h.on_posted(s, req.origin_seq, slip.slip_seq, slip.slip_no)
+    return AutoSlipResult(saved=True, draft=d, slip_seq=slip.slip_seq, slip_no=slip.slip_no, is_approved=bool(slip.is_approved),
+                          acct_slip_no=slip.acct_slip_no)
 
 
 def delete_auto_slip(s: Session, slip_seq: int, *, origin_kind: str | None = None, origin_seq: int | None = None,
@@ -503,7 +569,28 @@ def delete_auto_slip(s: Session, slip_seq: int, *, origin_kind: str | None = Non
     오류: `NotFound`(전표 없음), `Conflict`(`notify_origin`의 통지 실패).
     같은 트랜잭션: `ac_slip_row` → `ac_slip` 삭제(변경 이력은 모델 훅이 남긴다), 통지.
     """
-    raise NotImplementedError("delete_auto_slip — 다음 단계에서 구현")
+    from . import slip_services as ss
+    from plant_common.errors import AppError
+
+    slip = s.get(AcSlip, slip_seq)
+    if slip is None:
+        raise NotFound("전표가 없습니다.")
+    if (origin_kind is not None or origin_seq is not None) and (slip.origin_kind, slip.origin_seq) != (origin_kind, origin_seq):
+        return SlipDeleteResult(False, "원천 문서가 다른 전표입니다.", slip.slip_no)
+    t = ss.slip_type_of(s, slip)
+    reason = ss.delete_reason(s, slip, t, super_user=ss.is_super_user(s, user_seq))
+    if reason:
+        return SlipDeleteResult(False, reason, slip.slip_no)
+    no, okind, oseq = slip.slip_no, slip.origin_kind, slip.origin_seq
+    ss.remove_slip(s, slip)
+    if notify_origin:
+        try:
+            ok = notify_origin_deleted(s, okind, oseq, slip_seq)
+        except AppError as e:
+            raise Conflict(f"원천 문서에 전표 삭제를 알리지 못해 지우지 않았습니다: {e.message}") from e
+        if not ok:
+            raise Conflict("원천 문서가 전표 번호를 비우지 못해 전표를 지우지 않았습니다.")
+    return SlipDeleteResult(True, None, no)
 
 
 def approve_slip(s: Session, slip_seq: int, *, user_seq: int, approve_date: date | None = None, by_appr: bool = False) -> ApproveResult:
@@ -512,15 +599,22 @@ def approve_slip(s: Session, slip_seq: int, *, user_seq: int, approve_date: date
     06 결산처리가 자동승인을 끈 결산 전표를 저장한 뒤 부르고, 전표승인 화면·전표입력 [승인처리]·결재 완료 통지(`by_appr=True`)가
     같은 처리를 쓴다. 9절 표에는 따로 없으나 06이 기대는 처리라 계약에 둔다.
 
-    인자: `slip_seq`, `user_seq`(승인자. 결재 완료면 실제 처리자(대결이면 대결자)의 사용자), `approve_date`(회계전표번호를 매기는
-    날짜. 비우면 **회계일**이다 — 5.18절 규칙 ②), `by_appr`(결재 완료 통지로 승인하는가. 결재연동 유형은 이 값이 참이어야만 승인된다).
+    인자: `slip_seq`, `user_seq`(승인자. 결재 완료면 실제 처리자(대결이면 대결자)의 사용자), `approve_date`(승인일. 비우면 오늘.
+    회계전표번호는 이 값과 상관없이 **회계일**로 매긴다 — 5.18절 규칙 ②), `by_appr`(결재 완료 통지로 승인하는가. 결재연동 유형은
+    이 값이 참이어야만 승인된다).
     반환: `ApproveResult`(회계전표번호 `acct_slip_no`, 승인일시).
     오류: `NotFound`; `Conflict`(이미 승인됨, 결재연동 유형을 `by_appr=False`로 승인, 결재 중, 전표승인 월마감·회계SuperUser 월마감이
     끝난 달 — 결산전표 유형은 전표승인 월마감 예외, 원가마감); `Invalid`(저장 검사 7.1절, `by_appr`면 승인 검사 7.4절: 계정과목 사용중지·거래처
     거래중지).
     같은 트랜잭션: 회계전표번호 `next_no("AC_SLIP_APPR", 회계일, c, d)`, `is_approved`·`approved_by`·`approved_at`·`acct_slip_no`.
     """
-    raise NotImplementedError("approve_slip — 다음 단계에서 구현")
+    from . import slip_services as ss
+
+    slip = s.get(AcSlip, slip_seq)
+    if slip is None:
+        raise NotFound("전표가 없습니다.")
+    ss.approve(s, slip, ss.slip_type_of(s, slip), user_seq=user_seq, approve_date=approve_date, by_appr=by_appr)
+    return ApproveResult(acct_slip_no=slip.acct_slip_no or "", approved_at=slip.approved_at)
 
 
 def cancel_slip_approval(s: Session, slip_seq: int, *, user_seq: int) -> None:
@@ -531,4 +625,9 @@ def cancel_slip_approval(s: Session, slip_seq: int, *, user_seq: int) -> None:
     업무마감(회계비용전표)이 끝난 달의 비용구분 계정 전표 — 결산전표 유형 예외, 원가마감된 결산 전표).
     같은 트랜잭션: `is_approved`·`approved_by`·`approved_at`·`acct_slip_no`를 비운다.
     """
-    raise NotImplementedError("cancel_slip_approval — 다음 단계에서 구현")
+    from . import slip_services as ss
+
+    slip = s.get(AcSlip, slip_seq)
+    if slip is None:
+        raise NotFound("전표가 없습니다.")
+    ss.cancel_approval(s, slip, ss.slip_type_of(s, slip), user_seq=user_seq)

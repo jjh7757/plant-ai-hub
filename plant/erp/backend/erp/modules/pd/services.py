@@ -44,8 +44,8 @@ def attach_item_routing(s: Session, *, item_seq: int, routing_seq: int) -> int |
     던지는 오류: NotFound(404) — `routing_seq`가 없음. Invalid(422) — 사용여부가 꺼진 유형·차수.
 
     같은 트랜잭션에서 하는 일: 같은 (품목, 유형·차수)가 없으면 `pd_item_routing` 행을 만들고, 그 품목에 기본 유형이 아직 없으면
-    이 행을 기본(`is_default`)으로 둔다. 만든 행은 품목별공정흐름유형등록에서 보이고 IF-MES-01로 내려간다(내리는 일은 호출한 쪽이
-    아니라 IF-MES-01 일 동기화가 한다).
+    이 행을 기본(`is_default`)으로 둔다. 만든 행은 품목별공정흐름유형등록에서 보이고 IF-MES-01 `item-routings`로 같은 트랜잭션에서
+    대기열에 쌓는다(호출한 쪽이 따로 쌓을 필요가 없다).
     """
     routing = s.get(PdRoutingType, routing_seq)
     if routing is None:
@@ -61,6 +61,9 @@ def attach_item_routing(s: Session, *, item_seq: int, routing_seq: int) -> int |
     row = PdItemRouting(item_seq=item_seq, routing_seq=routing_seq, is_default=not has_default)
     s.add(row)
     s.flush()
+    from .interfaces.master import enqueue_item_routing
+
+    enqueue_item_routing(s, row)  # 3.4절 "저장할 때 IF-MES-01 즉시 송신": 만든 행을 같은 트랜잭션에서 대기열에 쌓는다
     return row.item_routing_seq
 
 
@@ -171,3 +174,99 @@ def item_unit_use_reason(s: Session, item_seq: int, unit_seq: int) -> str | None
             return reason
     return None
 
+
+
+# ============================================================================ 기준정보 화면 도우미 (ERP 04 5.1·5.2절)
+
+# 04 안(pd_·qc_·lg_) 테이블 이름 → 사람이 읽는 이름. 모르는 테이블은 이름 그대로 보인다.
+_USE_LABELS = {
+    "pd_routing_step": "공정흐름유형의 공정 순서", "pd_item_routing": "품목별공정흐름유형", "pd_item_proc_wc": "제품별공정별워크센터",
+    "pd_item_proc_mat": "제품별공정별소요자재", "pd_site_item": "생산사업장별생산품목", "pd_plan": "생산계획",
+    "pd_workorder": "작업지시", "pd_work_result": "작업실적", "pd_work_labor": "작업 노무실적", "pd_mat_input": "자재투입",
+    "qc_proc_insp_item": "공정별검사항목", "qc_proc_insp": "공정검사 결과", "qc_defect_type": "불량유형", "qc_ncr": "부적합",
+    "qc_insp_req": "검사의뢰", "qc_incoming_insp": "수입검사", "qc_final_insp": "최종검사",
+}
+
+
+def used_in(s: Session, column: str, value: int, *, exclude: tuple[str, ...] = (), only: tuple[str, ...] | None = None) -> str | None:
+    """04 안(`pd_`·`qc_`·`lg_` 접두) 테이블 가운데 `column` 칸이 `value`인 행이 있는 첫 테이블의 이름을 돌려준다(없으면 `None`).
+
+    다른 문서가 쓰는 기준정보의 삭제를 막는 검사다(5.1절 규칙). 04 안의 테이블은 직접 읽는다. 테이블이 늘어도 칸 이름(`proc_seq`,
+    `routing_seq`, `wc_seq`, `insp_item_seq` …)이 같으면 따로 고치지 않아도 걸린다. `exclude`는 기준 테이블 자신과 같이 지워지는 하위 테이블,
+    `only`는 이 테이블들만 본다.
+    """
+    from sqlalchemy import func
+
+    from ...db import Base
+
+    for t in Base.metadata.sorted_tables:
+        if not t.name.startswith(("pd_", "qc_", "lg_")) or column not in t.c or t.name in exclude:
+            continue
+        pk = [c.name for c in t.primary_key.columns]
+        if pk == [column]:  # 그 칸이 하나뿐인 키인 테이블은 기준 테이블 자신이다
+            continue
+        if only is not None and t.name not in only:
+            continue
+        if s.scalar(select(func.count()).select_from(t).where(t.c[column] == value)):
+            return _USE_LABELS.get(t.name, t.name)
+    return None
+
+
+def next_routing_rev(s: Session, routing_cd: str) -> str:
+    """차수등록(5.1.2절): 그 유형코드의 가장 큰 차수 + 1을 두 자리로. 99를 넘으면 `Invalid`."""
+    revs = [int(r) for r in s.scalars(select(PdRoutingType.routing_rev).where(PdRoutingType.routing_cd == routing_cd))
+            if str(r).isdigit()]
+    nxt = (max(revs) if revs else 0) + 1
+    if nxt > 99:
+        raise Invalid("공정흐름차수는 99까지입니다.")
+    return f"{nxt:02d}"
+
+
+def sync_workcenter_cost_center(s: Session, wc, before: dict | None) -> None:
+    """워크센터 저장 뒤 06의 코스트센터 처리를 부른다(5.1.5절, 06 4.5절, `NEEDS.md` 14~16번). 같은 트랜잭션이다.
+
+    `before`: 저장 전 값 `{"name", "dept", "biz_unit", "use_yn"}`(새 워크센터면 `None`). 04는 06의 테이블에 직접 쓰지 않는다.
+    - 첫 저장(또는 코스트센터가 아직 없는 옛 행): 생성 처리 → `wc.cc_seq`.
+    - 이름·생산부서(책임부서)·사업단위가 바뀜: 변경 처리.
+    - 사용여부를 끔: 사용중지 처리. 다시 켬: 변경 처리(사용 켬).
+    """
+    from ..co.services import create_cost_center, stop_cost_center, update_cost_center
+
+    kw = {"name": wc.wc_name, "biz_unit_seq": wc.biz_unit_seq, "resp_dept_seq": wc.prod_dept_seq}
+    if before is None or wc.cc_seq is None:
+        wc.cc_seq = create_cost_center(s, "WorkCenter", wc.wc_seq, code_value=wc.wc_cd, **kw)
+        if not wc.use_yn and wc.cc_seq is not None:
+            stop_cost_center(s, "WorkCenter", wc.wc_seq)
+        return
+    changed = (before["name"] != wc.wc_name or before["dept"] != wc.prod_dept_seq or before["biz_unit"] != wc.biz_unit_seq)
+    if wc.use_yn and not before["use_yn"]:
+        update_cost_center(s, "WorkCenter", wc.wc_seq, use_yn=True, **kw)
+    elif changed:
+        update_cost_center(s, "WorkCenter", wc.wc_seq, **kw)
+    if not wc.use_yn and before["use_yn"]:
+        stop_cost_center(s, "WorkCenter", wc.wc_seq)
+
+
+def delete_workcenter_cost_center(s: Session, wc) -> str | None:
+    """워크센터 삭제 때 06의 코스트센터 삭제 처리(5.1.5절, `NEEDS.md` 17번). `"삭제"`·`"사용중지"`(쓰인 코스트센터)·`None`(없음)."""
+    from ..co.services import delete_cost_center
+
+    return delete_cost_center(s, "WorkCenter", wc.wc_seq)
+
+
+def item_routing_used_in(s: Session, item_seq: int, routing_seq: int) -> str | None:
+    """품목에 붙은 (유형·차수)를 쓰는 04 문서(생산계획·작업지시·제품별공정별워크센터·소요자재·생산사업장별생산품목)의 이름, 없으면 `None`.
+
+    품목별공정흐름유형등록의 삭제·유형 바꾸기를 막는다(5.1.3절). 칸 `item_seq`와 `routing_seq`를 함께 가진 04 테이블을 본다.
+    """
+    from sqlalchemy import func
+
+    from ...db import Base
+
+    for t in Base.metadata.sorted_tables:
+        if (not t.name.startswith(("pd_", "qc_", "lg_")) or t.name == "pd_item_routing"
+                or "item_seq" not in t.c or "routing_seq" not in t.c):
+            continue
+        if s.scalar(select(func.count()).select_from(t).where(t.c.item_seq == item_seq, t.c.routing_seq == routing_seq)):
+            return _USE_LABELS.get(t.name, t.name)
+    return None

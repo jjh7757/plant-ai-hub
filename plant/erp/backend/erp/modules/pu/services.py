@@ -10,8 +10,8 @@
 | 재료자원 진행수량 조회 처리 | `bom_progress_qty`, `bom_progress_total` | 02 재료자원 진행수량 갱신 | 7.1·9.2 | 구현(구매요청 + 외주계약요청) |
 | 구매입고 생성 처리 | `create_purchase_in` | 04 수입검사입력 저장 | 7.6·9.2 | 다음 단계 |
 | (수입검사 확정 취소 때 입고 삭제) | `cancel_purchase_in` | 04 (2차) | 11.2절 2번 | 다음 단계(2차) |
-| 구매품의확정 | `confirm_appro` | 01 결재 연동(IF-GW-03 완료) | 7.9 | 다음 단계 |
-| 결재 본문 만들기(IF-GW-02) | `build_appro_body` | 01 결재상신 | 5.5·9.1 | 다음 단계 |
+| 구매품의확정 | `confirm_appro` | 01 결재 연동(IF-GW-03 완료) | 7.9 | 구현 |
+| 결재 본문 만들기(IF-GW-02) | `build_appro_body` | 01 결재상신 | 5.5·9.1 | 구현 |
 | 조달 현황 행(5.8절, IF-PMS-08 자재 부분) | `procurement_status_rows` | IF-PMS-08 예약 작업 | 5.8·9.1 | 다음 단계 |
 | 미입고 발주 잔량·미검사 납품 조회 처리 | `open_po_and_uninspected_qty` | 04 가용재고조회(2차) | 9.2 | 다음 단계(2차) |
 | 전표 삭제 통지 받기 | `receive_slip_deleted` | 05 전표입력 삭제 | 5.15·05 9절 | 구현 |
@@ -27,16 +27,15 @@ from typing import NamedTuple
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from plant_common.errors import NotFound
+from plant_common import clock
+from plant_common.errors import AppError, NotFound
 
-from .models import PuPrice, PuReqRow, PuSettle
+from .models import PuAppro, PuApproRow, PuPrice, PuReqRow, PuSettle
 
 # 다음 단계가 끝나면 이 목록이 비어야 한다.
 PENDING = [
     "create_purchase_in",
     "cancel_purchase_in",
-    "confirm_appro",
-    "build_appro_body",
     "procurement_status_rows",
     "open_po_and_uninspected_qty",
 ]
@@ -186,6 +185,9 @@ def cancel_purchase_in(s: Session, in_seq: int, serl: int | None = None) -> None
 # ============================================================================ 구매품의확정과 결재 본문 (7.9절, 5.5절)
 
 
+CONFIRM_FAIL_KEY = "pu_appro_confirm_fail"  # `Session.info`: 확정 실패 사유를 savepoint 되돌림 뒤에도 남기려는 표시(approvals/appro.py가 쓴다)
+
+
 def confirm_appro(s: Session, appro_seq: int, confirmer_user_seq: int | None) -> dict:
     """구매품의확정 (ERP 03 7.9절). 01의 결재 연동이 결재완료(IF-GW-03 완료)를 받으면 `@appr_confirm("구매품의확정")`으로 부른다.
 
@@ -194,8 +196,40 @@ def confirm_appro(s: Session, appro_seq: int, confirmer_user_seq: int | None) ->
     던지는 오류: `AppError`(예산 통제 초과 등 — 사유를 `confirm_fail_msg`에 남기고 확정은 실패한다), `NotFound`.
     같은 트랜잭션에서 하는 일: (1) `PU_BUDGET_CTRL`이 켜져 있으면 7.8절 검사 (2) `is_confirmed`, `confirmed_at`, `confirmed_by` 기록
     (3) 행을 발주 대상으로 연다(발주 대상 = 확정된 품의의 `미완료` 행). 이미 확정이면 같은 결과를 다시 돌려준다.
+
+    (3)은 쓰는 것이 없다: 발주 대상은 `확정된 품의의 미완료 행`으로 늘 계산한다(프로젝트구매품의품목조회가 그렇게 거른다).
+    확정 실패의 사유는 이 함수가 던진 예외가 savepoint 되돌림으로 사라지지 않도록 `Session.info`에도 남기고,
+    `approvals/appro.py`가 되돌림 뒤 첫 flush에서 `confirm_fail_msg`에 다시 쓴다.
     """
-    raise NotImplementedError("구매품의확정 — 다음 단계에서 구현")
+    from plant_common.audit import log_change
+
+    from .appro_services import check_budget
+
+    a = s.get(PuAppro, appro_seq)
+    if a is None:
+        raise NotFound(f"구매품의 {appro_seq}이(가) 없습니다.")
+    if a.is_confirmed:
+        return _confirm_result(a)
+    try:
+        check_budget(s, appro_seq)
+    except AppError as e:
+        msg = e.message[:500]
+        a.confirm_fail_msg = msg
+        s.info.setdefault(CONFIRM_FAIL_KEY, {})[appro_seq] = msg
+        raise
+    a.is_confirmed = True
+    a.confirmed_at = clock.now().replace(microsecond=0)
+    a.confirmed_by = confirmer_user_seq
+    a.confirm_fail_msg = None
+    s.info.get(CONFIRM_FAIL_KEY, {}).pop(appro_seq, None)
+    s.flush()
+    log_change("pu_appro", appro_seq, "확정", {"is_confirmed": [False, True]}, session=s)
+    return _confirm_result(a)
+
+
+def _confirm_result(a: PuAppro) -> dict:
+    return {"appro_no": a.appro_no, "confirmed_at": a.confirmed_at.isoformat() if a.confirmed_at else None,
+            "confirmed_by": a.confirmed_by}
 
 
 def build_appro_body(s: Session, appro_seq: int):
@@ -204,8 +238,80 @@ def build_appro_body(s: Session, appro_seq: int):
     인자: `appro_seq`. 반환: `plant_common.approval.ApprBody`(머리표·명세표 키는 5.5절, 결재 금액 = 총원화금액(부가세 제외),
     프로젝트번호 = 원화금액 합이 가장 큰 프로젝트, 프로젝트 책임자 사번, 자료 속성 7.13절).
     던지는 오류: `NotFound`. 같은 트랜잭션에서 하는 일: 읽기만 한다.
+
+    제목은 `구매품의_{품의부서}_{품의번호}`가 되도록 `title_values`가 문서명·부서·문서번호를 덮는다(전자결재문서설정의 제목형식은
+    `{문서명}_{부서}_{문서번호}`라 문서명 `구매품의`, 부서 = 품의부서로 채운다). 일반 구매품의(`GEN`)는 `pjt_no`·`unit_no` 열을 빼고
+    프로젝트번호·PM 사번을 빈 값으로 보낸다(5.5절 마지막 규칙, 2차).
     """
-    raise NotImplementedError("구매품의 결재 본문 — 다음 단계에서 구현")
+    from plant_common.approval import ApprBody
+
+    from ..da.models import DaCust, DaDept, DaItem, DaUnit
+    from ..hr.models import HrEmp
+    from ..pj import services as pj
+    from ..pj.models import PjUnit
+    from .appro_services import doc_attributes
+    from .doc_common import dec, fmt_dec
+
+    a = s.get(PuAppro, appro_seq)
+    if a is None:
+        raise NotFound(f"구매품의 {appro_seq}이(가) 없습니다.")
+    rows = list(s.scalars(select(PuApproRow).where(PuApproRow.appro_seq == appro_seq).order_by(PuApproRow.serl)))
+    dept = s.get(DaDept, a.dept_seq)
+    emp = s.get(HrEmp, a.emp_seq)
+    dept_name = dept.dept_name if dept else ""
+    total_qty = sum((dec(r.appro_qty) for r in rows), Decimal(0))
+    head = [
+        {"key": "appr_no", "label": "품의번호", "value": a.appro_no},
+        {"key": "appr_date", "label": "품의일", "value": a.appro_date.isoformat()},
+        {"key": "appr_dept", "label": "품의부서", "value": dept_name},
+        {"key": "appr_emp", "label": "품의담당자", "value": emp.emp_name if emp else ""},
+        {"key": "total_qty", "label": "총수량", "value": fmt_dec(total_qty)},
+        {"key": "total_krw", "label": "총원화금액", "value": int(a.krw_amt_sum or 0)},
+        {"key": "total_amt", "label": "총금액계", "value": int(a.krw_tot_sum or 0)},
+        {"key": "total_vat", "label": "총부가세액", "value": int(a.krw_vat_sum or 0)},
+        {"key": "remark", "label": "특이사항", "value": a.remark or ""},
+    ]
+    project = a.doc_kind == "PJT"
+    cols = [{"key": "no", "label": "No", "type": "int"}]
+    if project:
+        cols += [{"key": "pjt_no", "label": "프로젝트번호", "type": "text"}, {"key": "unit_no", "label": "호기", "type": "text"}]
+    cols += [{"key": "item_name", "label": "품명", "type": "text"}, {"key": "item_no", "label": "품번", "type": "text"},
+             {"key": "spec", "label": "규격", "type": "text"}, {"key": "unit", "label": "단위", "type": "text"},
+             {"key": "currency", "label": "통화", "type": "text"}, {"key": "qty", "label": "수량", "type": "qty"},
+             {"key": "price", "label": "단가", "type": "price"}, {"key": "amount", "label": "금액", "type": "price"},
+             {"key": "due_date", "label": "납기일", "type": "date"}, {"key": "vendor", "label": "구매거래처", "type": "text"},
+             {"key": "remark", "label": "비고", "type": "text"}]
+    out_rows = []
+    pjt_sum: dict[int, int] = {}  # 프로젝트별 원화금액 합(먼저 나온 프로젝트가 앞)
+    amount_sum = Decimal(0)
+    for n, r in enumerate(rows, start=1):
+        it = s.get(DaItem, r.item_seq)
+        unit = s.get(DaUnit, r.pu_unit)
+        cust = s.get(DaCust, r.cust_seq)
+        pr = pj.current_project(s, r.pjt_seq) if r.pjt_seq else None
+        pu = s.get(PjUnit, r.unit_seq) if r.unit_seq else None
+        row = {"no": n}
+        if project:
+            row.update({"pjt_no": pr.pjt_no if pr else "", "unit_no": pu.unit_no if pu else ""})
+        row.update({"item_name": it.item_name if it else "", "item_no": it.item_no if it else "", "spec": (it.spec if it else "") or "",
+                    "unit": unit.unit_name if unit else "", "currency": r.cur_code, "qty": fmt_dec(r.appro_qty),
+                    "price": fmt_dec(r.price), "amount": fmt_dec(r.amt), "due_date": r.due_req_date.isoformat(),
+                    "vendor": cust.cust_name if cust else "", "remark": r.maker or ""})
+        out_rows.append(row)
+        amount_sum += dec(r.amt)
+        if r.pjt_seq:
+            pjt_sum[r.pjt_seq] = pjt_sum.get(r.pjt_seq, 0) + int(r.krw_amt or 0)
+    pjt_no = pm_no = None
+    if project and pjt_sum:
+        top = max(pjt_sum, key=lambda k: pjt_sum[k])  # 같으면 앞 행(dict 순서가 첫 등장 순서이고 max는 처음 것을 고른다)
+        p = pj.current_project(s, top)
+        pjt_no = p.pjt_no if p else None
+        pm = s.get(HrEmp, p.pm_emp_seq) if p and p.pm_emp_seq else None
+        pm_no = pm.emp_no if pm else None
+    grade, origin = doc_attributes(s, rows)
+    return ApprBody(head=head, spec={"cols": cols, "rows": out_rows, "total": {"qty": fmt_dec(total_qty), "amount": fmt_dec(amount_sum)}},
+                    amount=int(a.krw_amt_sum or 0), title_values={"문서명": "구매품의", "부서": dept_name, "문서번호": a.appro_no},
+                    pjt_no=pjt_no, pjt_pm_emp_no=pm_no, sec_grade=grade, data_origin=origin)
 
 
 # ============================================================================ 조달 현황과 가용재고 조회

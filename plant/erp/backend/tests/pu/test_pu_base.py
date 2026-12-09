@@ -142,11 +142,11 @@ def test_price_change_log_on(db):  # pu_price는 변경 이력을 남긴다([자
 # ---------------------------------------------------------------- 기준 seed (3.2·2·8.1·3.3·9절)
 
 
-def test_seed_codes(db):  # 03 3.2 대분류 5001~5013(5004는 04 `6030`)
+def test_seed_codes(db):  # 03 3.2 대분류 5001~5014(5004는 04 `6030`, 5014 정산단위는 2026-12-09에 더함)
     with db() as s:
         majors = {m.major_cd: m for m in s.scalars(select(SyMajorCode).where(SyMajorCode.major_cd.like("5%")))}
-        assert sorted(majors) == ["5001", "5002", "5003"] + [f"50{n:02d}" for n in range(5, 14)]
-        assert len(majors) == 12
+        assert sorted(majors) == ["5001", "5002", "5003"] + [f"50{n:02d}" for n in range(5, 15)]
+        assert len(majors) == 13
         assert all(m.reg_program_variant == "구매" for m in majors.values())
         minors = {k: [m.minor_name for m in s.scalars(select(SyMinorCode).where(SyMinorCode.major_cd == k)
                                                       .order_by(SyMinorCode.sort_order))] for k in majors}
@@ -157,7 +157,8 @@ def test_seed_codes(db):  # 03 3.2 대분류 5001~5013(5004는 04 `6030`)
         assert minors["5009"] == ["협력사 생산 지연", "원소재 입고 지연", "사양 변경", "당사 요청", "기타"]
         assert minors["5010"] == ["외주제작", "외주용역"] and minors["5011"] == ["선급금", "중도금", "잔금"]
         assert minors["5012"] == ["일반", "납품자동", "검사자동"] and minors["5013"] == ["외상", "현금", "어음"]
-        assert sum(len(v) for v in minors.values()) == 2 + 2 + 3 + 3 + 2 + 2 + 2 + 5 + 2 + 3 + 3 + 3
+        assert minors["5014"] == ["건별", "구매처별"]
+        assert sum(len(v) for v in minors.values()) == 2 + 2 + 3 + 3 + 2 + 2 + 2 + 5 + 2 + 3 + 3 + 3 + 2
         assert code("5009", "당사 요청") == "5009004" and code_name("5008002") == "정산"
         unused = s.scalars(select(SyMinorCode).where(SyMinorCode.minor_cd == "5003003")).one()
         assert unused.minor_name == "직수입" and unused.use_yn is False  # 3.2 직수입은 사용 안 함
@@ -298,8 +299,9 @@ def test_pending_list_matches_stubs():  # PENDING은 NotImplementedError를 던�
     assert stubs == set(services.PENDING)
     for n in services.PENDING:
         assert "ERP 03" in (funcs[n].__doc__ or ""), n  # docstring에 설계서 절 번호
+    assert "confirm_appro" not in services.PENDING and "build_appro_body" not in services.PENDING  # 결재 연동 묶음에서 구현
     with pytest.raises(NotImplementedError):
-        services.confirm_appro(None, 1, None)
+        services.procurement_status_rows(None, biz_unit_seq=1)
 
 
 def _kit(s):

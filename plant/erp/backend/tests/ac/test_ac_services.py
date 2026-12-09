@@ -17,20 +17,13 @@ from erp.modules.da.services import in_use_reason
 from .slipkit import acc_unit, acct, cust, make_slip, system_ctx
 
 
-def test_pending_list_matches_stubs():  # PENDING의 함수는 모두 NotImplementedError, 나머지는 본문이 있다
-    assert services.PENDING == ["create_auto_slip", "delete_auto_slip", "approve_slip", "cancel_slip_approval"]
-    req = services.AutoSlipRequest("세금계산서매출", 1, date(2026, 12, 15), "SLTAXBILL", 1, [services.AutoSlipLine({"SUPPLY": 1})])
-    calls = {
-        "create_auto_slip": lambda: services.create_auto_slip(None, req),
-        "delete_auto_slip": lambda: services.delete_auto_slip(None, 1),
-        "approve_slip": lambda: services.approve_slip(None, 1, user_seq=1),
-        "cancel_slip_approval": lambda: services.cancel_slip_approval(None, 1, user_seq=1),
-    }
-    for name in services.PENDING:
-        with pytest.raises(NotImplementedError, match="다음 단계"):
-            calls[name]()
-        assert inspect.getdoc(getattr(services, name)), f"{name}에 docstring이 없다"
-        assert "오류" in inspect.getdoc(getattr(services, name))  # 던지는 오류를 적었다
+def test_pending_list_matches_stubs():  # 2단계에서 본문을 모두 채웠다: PENDING이 비고 NotImplementedError가 없다
+    assert services.PENDING == []
+    for name in ("create_auto_slip", "delete_auto_slip", "approve_slip", "cancel_slip_approval"):
+        fn = getattr(services, name)
+        assert "NotImplementedError" not in inspect.getsource(fn)
+        assert inspect.getdoc(fn), f"{name}에 docstring이 없다"
+        assert "오류" in inspect.getdoc(fn)  # 던지는 오류를 적었다
 
 
 def test_auto_slip_contract_docs():  # 02·03·06이 기대는 자동전표 계약: 인자·반환·오류·같은 트랜잭션이 docstring에 있다

@@ -52,14 +52,17 @@ class QcInspItem(Base, CompanyMixin, AuditMixin):
 
 
 class QcProcInspItem(Base, CompanyMixin, AuditMixin):
-    """공정별검사항목(5.2.2). `proc_seq`는 `pd_proc`(공정검사여부가 켜진 공정)이다."""
+    """공정별검사항목(5.2.2). `proc_seq`는 `pd_proc`(공정검사여부가 켜진 공정)이다.
+
+    키는 (`proc_seq`, `insp_item_seq`, `insp_party`)다(6.2절, 2026-12-09). 같은 공정·검사항목에 검사주체가 둘 이상일 수 있다(7.6절).
+    """
 
     __tablename__ = "qc_proc_insp_item"
     __change_log__ = True
     proc_seq: Mapped[int] = _pk()
     insp_item_seq: Mapped[int] = _pk()
+    insp_party: Mapped[str] = mapped_column(Code, primary_key=True)  # 6032 검사주체
     sort_no: Mapped[int | None] = mapped_column(Int)
-    insp_party: Mapped[str | None] = mapped_column(Code)  # 6032 검사주체
     witness_kind: Mapped[str | None] = mapped_column(Code)  # 6033 입회구분
     is_required: Mapped[bool] = mapped_column(Bit, default=False)
     remark: Mapped[str | None] = mapped_column(_TEXT)

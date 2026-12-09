@@ -1,7 +1,7 @@
 """물류(lg)가 다른 모듈에 주는 처리 — ERP 04 6.6절(수불 기록·수불 취소·수불마감 여부·수불 단가 되쓰기·Lot 등록)과 7.10절(수불마감).
 
-이 파일은 02·03·05·06이 부르는 **처리의 계약**이다. 함수 이름·인자·반환·오류가 계약이고, 본문은 다음 단계에서 채운다.
-본문이 아직 없는 함수는 `NotImplementedError`를 던지고 `PENDING`에 이름이 있다(다음 단계가 끝나면 `PENDING`이 비어야 한다).
+이 파일은 02·03·05·06이 부르는 **처리의 계약**이다. 함수 이름·인자·반환·오류가 계약이다.
+본문이 아직 없는 함수(`available_stock`, 2차)는 `NotImplementedError`를 던지고 `PENDING`에 이름이 있다.
 
 원칙(모든 함수 공통):
 - 첫 인자 `s`는 SQLAlchemy 세션이다. 호출한 문서의 트랜잭션 안에서 부르고, 이 파일은 `commit()`하지 않는다.
@@ -29,24 +29,44 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from plant_common import clock
+from plant_common import context as ctxmod
 from plant_common.codes import code
-from plant_common.errors import Conflict
+from plant_common.errors import Conflict, Invalid, NotFound
+from plant_common.settings import env_bool
 
-from ..da.models import DaItem, DaItemAsset
-from .models import LgClose, LgStock, LgStockLedger
+from ..da.models import DaBizUnit, DaItem, DaItemAsset, DaWh
+from .models import LgClose, LgEtcInout, LgEtcInoutRow, LgLot, LgPjtTransfer, LgStock, LgStockLedger
 
 # 다음 단계가 본문을 채울 함수. 채우면 이 목록에서 뺀다.
-PENDING = [
-    "record_ledger", "cancel_ledger", "close_ledger", "reopen_ledger", "ledger_close_check",
-    "write_back_prices", "set_etc_slip", "register_lot", "available_stock",
-]
+PENDING = ["available_stock"]
+
+_QTY_Q = Decimal("0.00001")  # 수량 소수 5자리
+_PRICE_Q = Decimal("0.0001")  # 단가 소수 4자리
+
+
+def _dec(v) -> Decimal:
+    return v if isinstance(v, Decimal) else Decimal(str(v))
+
+
+def _qty(v) -> Decimal:
+    return _dec(v).quantize(_QTY_Q, rounding=ROUND_HALF_UP)
+
+
+def _price(v) -> Decimal:
+    return _dec(v).quantize(_PRICE_Q, rounding=ROUND_HALF_UP)
+
+
+def _amount(qty: Decimal, price: Decimal) -> int:
+    """원화 금액은 정수. 원 단위로 반올림한다(0.5는 올림)."""
+    return int((qty * price).quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 # ============================================================================ 입출고종류(6020)와 원천 — 6.6절 표
@@ -116,6 +136,73 @@ class ProjectStockError(Conflict):
     code = "project_stock"
 
 
+
+# ============================================================================ 수불 기록·취소의 도우미
+
+def _resolve_io_kind(io_kind: str) -> IoKind:
+    try:
+        return io_kind_of(io_kind)
+    except KeyError:
+        raise Invalid(f"입출고종류를 알 수 없습니다: {io_kind}") from None
+
+
+def _stock_key(biz: int, wh: int, item: int, lot: int | None, pjt: int | None, unit: int | None) -> tuple[int, ...]:
+    """`lg_stock` 기본 키. 없는 축(Lot·프로젝트·호기)은 0이다."""
+    return (biz, wh, item, lot or 0, pjt or 0, unit or 0)
+
+
+def _minus_allowed(s: Session) -> bool:
+    return env_bool("LG_MINUS_STOCK", False, session=s)
+
+
+def _assert_open(s: Session, biz: int | None, ym: str, close_kind: str) -> None:
+    """수불마감 (7.10절): 마감된 달의 날짜로는 기록·취소하지 못한다."""
+    if biz is not None and is_ledger_closed(s, biz_unit_seq=biz, ym=ym, close_kind=close_kind):
+        raise LedgerClosedError(f"{ym[:4]}년 {int(ym[4:])}월 {close_kind} 수불이 마감되어 있어 기록하거나 취소할 수 없습니다.")
+
+
+def _check_stock_floor(s: Session, deltas: dict[tuple, Decimal], *, out_key: tuple | None) -> None:
+    """줄어드는 현재고가 0 아래로 가는지 본다 (7.11절). 적용하기 전에 부른다.
+
+    `out_key`는 이번에 기록하는 출고 행의 재고 키다. 그 축에 모자라고 같은 (사업단위, 창고, 품목, Lot)의 다른 프로젝트·호기나
+    공용재고에 재고가 있으면 환경설정과 상관없이 `ProjectStockError`다(대체를 먼저 해야 한다).
+    그 밖에 0 아래로 가는 감소는 마이너스 재고가 허용되지 않을 때 `NegativeStockError`다.
+    """
+    allow = None
+    for key, d in deltas.items():
+        if d >= 0:
+            continue
+        row = s.get(LgStock, key)
+        cur = _dec(row.qty) if row is not None else Decimal(0)
+        if cur + d >= 0:
+            continue
+        if key == out_key:
+            biz, wh, item, lot = key[:4]
+            others = s.scalar(select(func.coalesce(func.sum(LgStock.qty), 0)).where(
+                LgStock.biz_unit_seq == biz, LgStock.wh_seq == wh, LgStock.item_seq == item, LgStock.lot_seq == lot,
+                (LgStock.pjt_seq != key[4]) | (LgStock.unit_seq != key[5]), LgStock.qty > 0))
+            if others and _dec(others) > 0:
+                raise ProjectStockError(
+                    "그 프로젝트·호기의 재고가 모자랍니다. 다른 프로젝트·호기나 공용재고에 재고가 있으면 "
+                    "프로젝트자재대체를 먼저 하십시오.")
+        if allow is None:
+            allow = _minus_allowed(s)
+        if not allow:
+            raise NegativeStockError(f"재고가 모자라 현재고가 마이너스가 됩니다(현재고 {cur.normalize():f}, 변동 {d.normalize():f}).")
+
+
+def _apply_stock(s: Session, deltas: dict[tuple, Decimal], *, last_io: dict[tuple, date]) -> None:
+    for key, d in deltas.items():
+        row = s.get(LgStock, key)
+        if row is None:
+            row = LgStock(biz_unit_seq=key[0], wh_seq=key[1], item_seq=key[2], lot_seq=key[3], pjt_seq=key[4],
+                          unit_seq=key[5], qty=Decimal(0))
+            s.add(row)
+        row.qty = _qty(_dec(row.qty) + d)
+        d_io = last_io.get(key)
+        if d_io is not None and (row.last_io_date is None or d_io > row.last_io_date):
+            row.last_io_date = d_io
+
 # ============================================================================ 수불 기록·취소 (6.6절)
 
 @dataclass
@@ -177,7 +264,83 @@ def record_ledger(
         4. `is_stocked = 1`이면 `lg_stock`(사업단위, 창고, 품목, Lot, 프로젝트, 호기; 없는 축은 0)에 ±수량을 더하고
            `last_io_date`를 갱신한다. 재고관리를 하지 않는 품목(호기 품목 등)은 마이너스 검사도 하지 않는다.
     """
-    raise NotImplementedError("record_ledger — 다음 단계에서 구현")
+    ik = _resolve_io_kind(io_kind)
+    if src_kind != ik.src_kind:
+        raise Invalid(f"입출고종류 '{ik.name}'의 원천 종류는 {ik.src_kind}입니다: {src_kind}")
+    qty = _qty(qty)
+    if qty <= 0:
+        raise Invalid("수량은 0보다 커야 합니다.")
+    wh = s.get(DaWh, wh_seq) if wh_seq else None
+    if wh is None:
+        raise Invalid(f"창고를 찾을 수 없습니다: {wh_seq}")
+    item = s.get(DaItem, item_seq) if item_seq else None
+    if item is None:
+        raise Invalid(f"품목을 찾을 수 없습니다: {item_seq}")
+    biz = biz_unit_seq or wh.biz_unit_seq
+    if not biz:
+        raise Invalid("사업단위를 알 수 없습니다. 창고에 사업단위가 없으면 사업단위를 넘기십시오.")
+
+    # Lot (7.11절): Lot 관리 품목은 모든 입출고 행에 Lot이 있어야 한다. 아니면 비운다.
+    if item.is_lot:
+        if not lot_seq:
+            raise Invalid("Lot 관리 품목은 LotNo가 있어야 합니다.")
+        lot = s.get(LgLot, lot_seq)
+        if lot is None or lot.item_seq != item_seq:
+            raise Invalid(f"품목의 Lot을 찾을 수 없습니다: {lot_seq}")
+    else:
+        lot, lot_seq = None, None
+
+    # 단가·금액 (6.6절): 평가대상 입고 행만 채운다. 출고는 06이 되쓴다.
+    is_valued, is_stocked = bool(item.is_valued), bool(item.is_stock)
+    price: Decimal | None = None
+    amount: int | None = None
+    if is_valued and ik.io_dir > 0 and unit_price is not None:
+        price = _price(unit_price)
+        if price < 0:
+            raise Invalid("단가는 0 이상이어야 합니다.")
+        amount = _amount(qty, price)
+
+    ym = io_date.strftime("%Y%m")
+    close_kind = item_close_kind(s, item_seq)
+    existing = s.scalars(select(LgStockLedger).where(
+        LgStockLedger.src_kind == src_kind, LgStockLedger.src_seq == src_seq,
+        LgStockLedger.src_serl == src_serl, LgStockLedger.io_dir == ik.io_dir)).first()
+
+    # 마감 (7.10절): 새 행의 달과, 고쳐 쓸 기존 행의 달 모두.
+    _assert_open(s, biz, ym, close_kind)
+    if existing is not None:
+        _assert_open(s, existing.biz_unit_seq, existing.ym, item_close_kind(s, existing.item_seq))
+
+    # 보류 Lot (7.11절)
+    if ik.io_dir < 0 and lot is not None and lot.is_hold:
+        raise LotHoldError(f"보류 중인 Lot은 출고할 수 없습니다: {lot.lot_no}")
+
+    # 현재고 증감 (같은 키를 지우고 다시 쓰면 되돌림과 새 값이 한 번에 합쳐진다)
+    deltas: dict[tuple, Decimal] = {}
+    if existing is not None and existing.is_stocked:
+        k0 = _stock_key(existing.biz_unit_seq, existing.wh_seq, existing.item_seq, existing.lot_seq, existing.pjt_seq,
+                        existing.unit_seq)
+        deltas[k0] = deltas.get(k0, Decimal(0)) - existing.io_dir * _dec(existing.qty)
+    new_key = _stock_key(biz, wh_seq, item_seq, lot_seq, pjt_seq, unit_seq)
+    if is_stocked:
+        deltas[new_key] = deltas.get(new_key, Decimal(0)) + ik.io_dir * qty
+        _check_stock_floor(s, deltas, out_key=new_key if ik.io_dir < 0 else None)
+    else:
+        _check_stock_floor(s, deltas, out_key=None)
+
+    if existing is not None:
+        s.delete(existing)
+        s.flush()  # 같은 고유키로 다시 쓰므로 지우기를 먼저 반영한다
+    row = LgStockLedger(
+        io_date=io_date, ym=ym, io_kind=ik.code, io_dir=ik.io_dir, wh_seq=wh_seq, item_seq=item_seq, lot_seq=lot_seq,
+        pjt_seq=pjt_seq, unit_seq=unit_seq, wbs_key=wbs_key, qty=qty, unit_price=price, amount=amount,
+        is_valued=is_valued, is_stocked=is_stocked, src_kind=src_kind, src_seq=src_seq, src_serl=src_serl,
+        wo_seq=wo_seq, cust_seq=cust_seq, dept_seq=dept_seq, cc_seq=cc_seq, remark=remark, biz_unit_seq=biz)
+    s.add(row)
+    _apply_stock(s, deltas, last_io={new_key: io_date} if is_stocked else {})
+    s.flush()
+    return LedgerResult(ledger_seq=row.ledger_seq, io_dir=ik.io_dir, qty=qty, unit_price=price, amount=amount,
+                        is_valued=is_valued, is_stocked=is_stocked)
 
 
 def cancel_ledger(s: Session, *, src_kind: str, src_seq: int, src_serl: int, io_dir: int | None = None) -> int:
@@ -195,7 +358,25 @@ def cancel_ledger(s: Session, *, src_kind: str, src_seq: int, src_serl: int, io_
 
     같은 트랜잭션에서 하는 일: 그 행들의 `lg_stock` 영향을 되돌리고(`is_stocked = 1`인 행만) 원장 행을 지운다.
     """
-    raise NotImplementedError("cancel_ledger — 다음 단계에서 구현")
+    q = select(LgStockLedger).where(LgStockLedger.src_kind == src_kind, LgStockLedger.src_seq == src_seq,
+                                    LgStockLedger.src_serl == src_serl)
+    if io_dir is not None:
+        q = q.where(LgStockLedger.io_dir == io_dir)
+    rows = list(s.scalars(q))
+    if not rows:
+        return 0
+    deltas: dict[tuple, Decimal] = {}
+    for r in rows:
+        _assert_open(s, r.biz_unit_seq, r.ym, item_close_kind(s, r.item_seq))
+        if r.is_stocked:
+            k = _stock_key(r.biz_unit_seq, r.wh_seq, r.item_seq, r.lot_seq, r.pjt_seq, r.unit_seq)
+            deltas[k] = deltas.get(k, Decimal(0)) - r.io_dir * _dec(r.qty)
+    _check_stock_floor(s, deltas, out_key=None)
+    _apply_stock(s, deltas, last_io={})
+    for r in rows:
+        s.delete(r)
+    s.flush()
+    return len(rows)
 
 
 def is_ledger_closed(s: Session, *, biz_unit_seq: int, ym: str, close_kind: str | None = None) -> bool:
@@ -221,6 +402,36 @@ def item_close_kind(s: Session, item_seq: int) -> str:
     if asset and asset.item_group == code("1115", "자재", session=s):
         return CLOSE_KIND_MATERIAL
     return CLOSE_KIND_GOODS
+
+
+# ============================================================================ 수불마감의 도우미
+
+def _check_ym(ym: str) -> str:
+    if not isinstance(ym, str) or len(ym) != 6 or not ym.isdigit() or not 1 <= int(ym[4:]) <= 12:
+        raise Invalid(f"연월은 YYYYMM 여섯 자리여야 합니다: {ym}")
+    return ym
+
+
+def _check_close_kind(close_kind: str) -> None:
+    if close_kind not in (CLOSE_KIND_MATERIAL, CLOSE_KIND_GOODS):
+        raise Invalid(f"마감구분은 자재 또는 제상품이어야 합니다: {close_kind}")
+
+
+def _scope_units(s: Session, acc_unit_seq: int | None, biz_unit_seq: int | None, *, active_only: bool = True) -> list[int]:
+    """회계단위면 그 회계단위의 사업단위(사용 중인 것) 모두, 사업단위면 그 하나. 둘 다 주거나 둘 다 안 주면 `Invalid`."""
+    if (acc_unit_seq is None) == (biz_unit_seq is None):
+        raise Invalid("회계단위와 사업단위 중 하나만 주십시오.")
+    if biz_unit_seq is not None:
+        if s.get(DaBizUnit, biz_unit_seq) is None:
+            raise Invalid(f"사업단위를 찾을 수 없습니다: {biz_unit_seq}")
+        return [biz_unit_seq]
+    q = select(DaBizUnit.biz_unit_seq).where(DaBizUnit.acc_unit_seq == acc_unit_seq).order_by(DaBizUnit.biz_unit_seq)
+    if active_only:
+        q = q.where(DaBizUnit.use_yn.is_(True))
+    units = list(s.scalars(q))
+    if not units:
+        raise Invalid(f"회계단위에 사용 중인 사업단위가 없습니다: {acc_unit_seq}")
+    return units
 
 
 # ============================================================================ 수불마감 (7.10절)
@@ -260,7 +471,62 @@ def ledger_close_check(s: Session, *, acc_unit_seq: int | None = None, biz_unit_
        출고요청 중 미출고 수량(02 `pj_mat_out_req_row`)은 02 테이블을 읽어야 하므로 02가 제공하는 조회가 정해지면 더한다(NEEDS.md).
     던지는 오류: Invalid(422) — 회계단위와 사업단위를 둘 다 주거나 둘 다 안 줌.
     """
-    raise NotImplementedError("ledger_close_check — 다음 단계에서 구현")
+    ym = _check_ym(ym)
+    _check_close_kind(close_kind)
+    units = _scope_units(s, acc_unit_seq, biz_unit_seq)
+    from ..pd.models import PdWorkResult
+    from ..qc.models import QcInspReq
+    from ..ifm.models import IfLog, IfOutbox
+    from plant_common.integration.iflog import result_value
+    from .models import LgCount
+
+    y, m = int(ym[:4]), int(ym[4:])
+    first = date(y, m, 1)
+    nxt = date(y + (m == 12), m % 12 + 1, 1)
+    t0, t1 = datetime(first.year, first.month, 1), datetime(nxt.year, nxt.month, 1)
+    recv = code("1025", "받음", session=s)
+
+    # 1. MES 수신 오류: 연동 대기열의 실패와 연동 기록의 실패. 같은 연동 키로 뒤에 성공한 기록이 있으면 풀린 오류로 본다.
+    errors: set[tuple] = set()
+    failed = result_value("실패")
+    ok_values = {result_value("성공"), result_value("경고")}
+    for lg in s.scalars(select(IfLog).where(IfLog.direction == recv, IfLog.if_no.like("IF-MES-%"), IfLog.erp_result == failed,
+                                            IfLog.created_at >= t0, IfLog.created_at < t1)):
+        solved = lg.if_key is not None and s.scalars(select(IfLog.log_seq).where(
+            IfLog.direction == recv, IfLog.if_no == lg.if_no, IfLog.if_key == lg.if_key, IfLog.log_seq > lg.log_seq,
+            IfLog.erp_result.in_(ok_values)).limit(1)).first() is not None
+        if not solved:
+            errors.add((lg.if_no, lg.if_key if lg.if_key is not None else f"#{lg.log_seq}"))
+    for ob in s.scalars(select(IfOutbox).where(IfOutbox.direction == recv, IfOutbox.if_no.like("IF-MES-%"),
+                                               IfOutbox.state == code("1010", "실패", session=s),
+                                               IfOutbox.created_at >= t0, IfOutbox.created_at < t1)):
+        errors.add((ob.if_no, ob.if_key))
+    # 2. MES 수신 보류: 그 달에 받았거나 사유에 그 달(`생산실적마감 YYYYMM`)이 적힌 보류 건
+    holds = list(s.scalars(select(IfOutbox).where(
+        IfOutbox.direction == recv, IfOutbox.if_no.like("IF-MES-%"), IfOutbox.state == code("1010", "보류", session=s),
+        ((IfOutbox.created_at >= t0) & (IfOutbox.created_at < t1)) | IfOutbox.hold_reason.like(f"%{ym}%"))))
+    # 3~5. 사업단위 범위의 문서
+    wait_in = s.scalar(select(func.count()).select_from(PdWorkResult).where(
+        PdWorkResult.in_status == code("6015", "입고대기", session=s), PdWorkResult.is_canceled.is_(False),
+        PdWorkResult.work_date >= first, PdWorkResult.work_date < nxt, PdWorkResult.biz_unit_seq.in_(units)))
+    open_cnt = s.scalar(select(func.count()).select_from(LgCount).where(
+        LgCount.status == code("1018", "작성", session=s), LgCount.count_date >= first, LgCount.count_date < nxt,
+        LgCount.biz_unit_seq.in_(units)))
+    not_insp = s.scalar(select(func.count()).select_from(QcInspReq).where(
+        QcInspReq.insp_status == code("6030", "미검사", session=s), QcInspReq.req_date >= first, QcInspReq.req_date < nxt,
+        QcInspReq.biz_unit_seq.in_(units)))
+
+    def _detail(items):
+        items = sorted(str(i) for i in items)
+        return ", ".join(items[:5]) + (f" 외 {len(items) - 5}건" if len(items) > 5 else "") if items else None
+
+    return [
+        CloseCheck("MES 수신 오류", "차단", len(errors), _detail(f"{a}:{b}" for a, b in errors)),
+        CloseCheck("MES 수신 보류", "차단", len(holds), _detail(f"{h.if_no}:{h.if_key}" for h in holds)),
+        CloseCheck("입고대기 실적", "경고", int(wait_in or 0)),
+        CloseCheck("미확정 재고실사", "경고", int(open_cnt or 0)),
+        CloseCheck("미검사 검사의뢰", "경고", int(not_insp or 0)),
+    ]
 
 
 def close_ledger(s: Session, *, acc_unit_seq: int | None = None, biz_unit_seq: int | None = None, ym: str,
@@ -282,7 +548,29 @@ def close_ledger(s: Session, *, acc_unit_seq: int | None = None, biz_unit_seq: i
     같은 트랜잭션에서 하는 일: 사업단위마다 `lg_close`(사업단위, 연월, 마감구분) 행을 만들거나 `is_closed = 1`,
     `closed_at`, `closed_by`를 채우고 `reopened_*`를 비운다. 마감된 달의 날짜로는 이후 `record_ledger`·`cancel_ledger`가 막힌다.
     """
-    raise NotImplementedError("close_ledger — 다음 단계에서 구현")
+    ym = _check_ym(ym)
+    _check_close_kind(close_kind)
+    units = _scope_units(s, acc_unit_seq, biz_unit_seq)
+    kind_cd = code("6040", close_kind, session=s)
+    rows = {u: s.get(LgClose, (u, ym, kind_cd)) for u in units}
+    todo = [u for u in units if rows[u] is None or not rows[u].is_closed]
+    if not todo:
+        return CloseResult(ym=ym, close_kind=close_kind, already=True)
+    checks = ledger_close_check(s, acc_unit_seq=acc_unit_seq, biz_unit_seq=biz_unit_seq, ym=ym, close_kind=close_kind)
+    blocked = [c for c in checks if c.level == "차단" and c.count > 0]
+    if blocked:
+        raise Conflict("수불을 마감할 수 없습니다: " + "; ".join(
+            f"{c.name} {c.count}건" + (f"({c.detail})" if c.detail else "") for c in blocked))
+    now, user = clock.now(), ctxmod.current().user_seq
+    for u in todo:
+        row = rows[u]
+        if row is None:
+            row = LgClose(biz_unit_seq=u, close_ym=ym, close_kind=kind_cd)
+            s.add(row)
+        row.is_closed, row.closed_at, row.closed_by = True, now, user
+        row.reopened_at = row.reopened_by = None
+    s.flush()
+    return CloseResult(ym=ym, close_kind=close_kind, biz_units=list(todo), checks=checks)
 
 
 def reopen_ledger(s: Session, *, acc_unit_seq: int | None = None, biz_unit_seq: int | None = None, ym: str,
@@ -296,7 +584,28 @@ def reopen_ledger(s: Session, *, acc_unit_seq: int | None = None, biz_unit_seq: 
 
     같은 트랜잭션에서 하는 일: `lg_close.is_closed = 0`, `reopened_at`, `reopened_by`를 채운다(행은 남겨 기록으로 둔다).
     """
-    raise NotImplementedError("reopen_ledger — 다음 단계에서 구현")
+    ym = _check_ym(ym)
+    _check_close_kind(close_kind)
+    units = _scope_units(s, acc_unit_seq, biz_unit_seq)
+    kind_cd = code("6040", close_kind, session=s)
+    rows = [r for u in units if (r := s.get(LgClose, (u, ym, kind_cd))) is not None and r.is_closed]
+    if not rows:
+        return CloseResult(ym=ym, close_kind=close_kind, already=True)
+    from ..co import services as co_services  # 06. 순환 import를 피해 부를 때 가져온다
+
+    accs = set()
+    for r in rows:
+        bu = s.get(DaBizUnit, r.biz_unit_seq)
+        if bu is not None and bu.acc_unit_seq:
+            accs.add(bu.acc_unit_seq)
+    for acc in sorted(accs):
+        if co_services.is_cost_closed(s, yyyymm=ym, acc_unit_seq=acc):
+            raise Conflict(f"{ym[:4]}년 {int(ym[4:])}월 프로젝트 제조원가가 마감되어 있어 수불마감을 취소할 수 없습니다.")
+    now, user = clock.now(), ctxmod.current().user_seq
+    for r in rows:
+        r.is_closed, r.reopened_at, r.reopened_by = False, now, user
+    s.flush()
+    return CloseResult(ym=ym, close_kind=close_kind, biz_units=[r.biz_unit_seq for r in rows])
 
 
 # ============================================================================ 06이 결산 때 부르는 되쓰기 (6.6절)
@@ -330,7 +639,46 @@ def write_back_prices(s: Session, *, rows: Sequence[PriceWriteBack], biz_unit_se
     `lg_etc_inout_row`의 같은 칸도 같은 값으로 채운다(원장과 원천 행이 같은 값을 갖는다). `rows[*].unit_price`가 `None`이면
     같은 칸들을 비운다. 수불마감과 관계없이 06만 부를 수 있다(마감된 달에도 쓴다).
     """
-    raise NotImplementedError("write_back_prices — 다음 단계에서 구현")
+    scope: set[int] | None = None
+    if biz_unit_seq is not None or acc_unit_seq is not None:
+        scope = set(_scope_units(s, acc_unit_seq, biz_unit_seq, active_only=False))
+    if ym is not None:
+        ym = _check_ym(ym)
+    n = 0
+    for r in rows:
+        if r.ledger_seq is not None:
+            led = s.get(LgStockLedger, r.ledger_seq)
+        elif None not in (r.src_kind, r.src_seq, r.src_serl, r.io_dir):
+            led = s.scalars(select(LgStockLedger).where(
+                LgStockLedger.src_kind == r.src_kind, LgStockLedger.src_seq == r.src_seq,
+                LgStockLedger.src_serl == r.src_serl, LgStockLedger.io_dir == r.io_dir)).first()
+        else:
+            raise Invalid("되쓸 행은 원장 키(ledger_seq) 또는 원천 키(src_kind, src_seq, src_serl, io_dir)로 가리켜야 합니다.")
+        if led is None:
+            raise Invalid(f"되쓸 수불 행을 찾을 수 없습니다: {r.ledger_seq or (r.src_kind, r.src_seq, r.src_serl, r.io_dir)}")
+        if (scope is not None and led.biz_unit_seq not in scope) or (ym is not None and led.ym != ym):
+            raise Invalid(f"결산 범위 밖의 수불 행입니다: 원장 {led.ledger_seq}({led.ym})")
+        if led.io_dir > 0 and led.src_kind != "LGTRF":
+            raise Invalid(f"입고 행의 단가는 원천 문서의 값이라 되쓸 수 없습니다: 원장 {led.ledger_seq}")
+        if not led.is_valued:
+            continue
+        if r.unit_price is None:
+            price = amount = None
+        else:
+            price = _price(r.unit_price)
+            amount = r.amount if r.amount is not None else _amount(_dec(led.qty), price)
+        led.unit_price, led.amount = price, amount
+        if led.src_kind == "LGTRF":
+            src = s.get(LgPjtTransfer, (led.src_seq, led.src_serl))
+        elif led.src_kind == "LGETC":
+            src = s.get(LgEtcInoutRow, (led.src_seq, led.src_serl))
+        else:
+            src = None
+        if src is not None:
+            src.unit_price, src.amount = price, amount
+        n += 1
+    s.flush()
+    return n
 
 
 def set_etc_slip(s: Session, *, etc_seq: int, slip_seq: int | None) -> None:
@@ -340,7 +688,11 @@ def set_etc_slip(s: Session, *, etc_seq: int, slip_seq: int | None) -> None:
     던지는 오류: NotFound(404) — `etc_seq`가 없음.
     같은 트랜잭션에서 하는 일: `lg_etc_inout.slip_seq`만 바꾼다. 마감과 관계없이 06만 부른다.
     """
-    raise NotImplementedError("set_etc_slip — 다음 단계에서 구현")
+    etc = s.get(LgEtcInout, etc_seq)
+    if etc is None:
+        raise NotFound(f"기타입출고를 찾을 수 없습니다: {etc_seq}")
+    etc.slip_seq = slip_seq
+    s.flush()
 
 
 # ============================================================================ Lot 등록 (6.6절)
@@ -370,7 +722,28 @@ def register_lot(
     같은 트랜잭션에서 하는 일: 없으면 만들고 원천 키를 처음 만든 문서로 남긴다. 이미 있으면 비어 있는 용해번호·자재성적서번호·
     제조사·공급처만 채운다(이미 값이 있는 칸은 바꾸지 않는다).
     """
-    raise NotImplementedError("register_lot — 다음 단계에서 구현")
+    lot_no = (lot_no or "").strip()
+    if not lot_no:
+        raise Invalid("LotNo가 비어 있습니다.")
+    if s.get(DaItem, item_seq) is None:
+        raise Invalid(f"품목을 찾을 수 없습니다: {item_seq}")
+    clean = lambda v: (v.strip() or None) if isinstance(v, str) else v  # noqa: E731
+    heat_no, mill_cert_no, maker_name = clean(heat_no), clean(mill_cert_no), clean(maker_name)
+    lot = s.scalars(select(LgLot).where(LgLot.item_seq == item_seq, LgLot.lot_no == lot_no)).first()
+    if lot is None:
+        lot = LgLot(item_seq=item_seq, lot_no=lot_no, heat_no=heat_no, mill_cert_no=mill_cert_no, maker_name=maker_name,
+                    cust_seq=cust_seq, first_in_date=first_in_date, valid_date=valid_date, parent_lot_seq=parent_lot_seq,
+                    src_kind=src_kind, src_seq=src_seq, src_serl=src_serl, is_hold=False)
+        s.add(lot)
+        s.flush()
+        return lot.lot_seq
+    if heat_no and lot.heat_no and lot.heat_no != heat_no:
+        raise Invalid(f"Lot {lot_no}의 용해번호는 이미 {lot.heat_no}로 등록되어 있어 {heat_no}로 바꿀 수 없습니다.")
+    for col, val in (("heat_no", heat_no), ("mill_cert_no", mill_cert_no), ("maker_name", maker_name), ("cust_seq", cust_seq)):
+        if val is not None and getattr(lot, col) in (None, ""):
+            setattr(lot, col, val)
+    s.flush()
+    return lot.lot_seq
 
 
 # ============================================================================ 가용재고 (7.9절, 2차 화면과 주간생산계획입력의 품목별가용재고조회)

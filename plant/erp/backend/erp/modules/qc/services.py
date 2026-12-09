@@ -16,16 +16,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from plant_common import clock
 from plant_common.codes import code, code_name
+from plant_common.errors import Conflict, Invalid
+from plant_common.numbering import next_no
 
-from .models import QcNcr
+from ..da.models import DaItem
+from .models import QcInspReq, QcNcr
 
-PENDING = ["create_insp_req", "proc_insp_final_judge", "open_ncr_blockers"]
+PENDING = ["proc_insp_final_judge", "open_ncr_blockers"]
+
+_INSP_SRC = {"수입검사": "PUDELV", "최종검사": "PDRES"}  # 검사종류 → 원천 종류 (6.5절)
+
+
+def _dec(v) -> Decimal:
+    return v if isinstance(v, Decimal) else Decimal(str(v))
 
 # 공정검사 최종 판정 값(7.6절). 사용자정의코드(6034)에는 `미완료`가 없으므로 문자 그대로 쓴다. `합격`·`불합격`은 6034의 이름이다.
 JUDGE_PASS, JUDGE_FAIL, JUDGE_INCOMPLETE = "합격", "불합격", "미완료"
@@ -58,7 +68,61 @@ def create_insp_req(
     같은 트랜잭션에서 하는 일: 채번 규칙 `QC_INSP_REQ`로 의뢰번호를 만들고 검사구분 `미검사`로 만든다. 같은 원천 키의 의뢰가 이미 있으면
     새로 만들지 않고 수량·Lot·프로젝트·호기를 고쳐 그 키를 돌려준다.
     """
-    raise NotImplementedError("create_insp_req — 다음 단계에서 구현")
+    kind_name = code_name(insp_kind, session=s) if len(insp_kind) == 7 and insp_kind.isdigit() else insp_kind
+    expected = _INSP_SRC.get(kind_name)
+    if expected is None:
+        raise Invalid(f"검사종류는 수입검사 또는 최종검사여야 합니다: {insp_kind}")
+    if src_kind != expected:
+        raise Invalid(f"{kind_name}의 원천 종류는 {expected}입니다: {src_kind}")
+    if src_kind == "PUDELV" and src_serl is None:
+        raise Invalid("납품 행의 검사의뢰는 납품 행 번호(src_serl)가 있어야 합니다.")
+    if src_kind == "PDRES":
+        src_serl = None
+    req_qty = _dec(req_qty).quantize(Decimal("0.00001"), rounding=ROUND_HALF_UP)
+    if req_qty <= 0:
+        raise Invalid("의뢰수량은 0보다 커야 합니다.")
+    if s.get(DaItem, item_seq) is None:
+        raise Invalid(f"품목을 찾을 수 없습니다: {item_seq}")
+
+    q = select(QcInspReq).where(QcInspReq.src_kind == src_kind, QcInspReq.src_seq == src_seq)
+    q = q.where(QcInspReq.src_serl.is_(None) if src_serl is None else QcInspReq.src_serl == src_serl)
+    req = s.scalars(q).first()
+    if req is not None:
+        not_started = (req.insp_status in (None, code("6030", "미검사", session=s))) and _dec(req.insp_qty or 0) == 0
+        if not not_started:
+            raise Conflict(f"이미 검사가 시작된 검사의뢰({req.insp_req_no})라 고칠 수 없습니다.")
+        req.req_qty, req.lot_seq, req.pjt_seq, req.unit_seq, req.item_seq = req_qty, lot_seq, pjt_seq, unit_seq, item_seq
+        if cust_seq is not None:
+            req.cust_seq = cust_seq
+        s.flush()
+        return req.insp_req_seq
+
+    # 원천 문서에서 사업단위·거래처를 읽는다(다른 모듈 테이블은 읽기만 한다).
+    src_biz, src_cust = None, None
+    if src_kind == "PUDELV":
+        from ..pu.models import PuDelv
+
+        head = s.get(PuDelv, src_seq)
+        if head is not None:
+            src_biz, src_cust = head.biz_unit_seq, head.cust_seq
+    else:
+        from ..pd.models import PdWorkResult
+
+        res = s.get(PdWorkResult, src_seq)
+        if res is not None:
+            src_biz = res.biz_unit_seq
+    req_date = req_date or clock.today()
+    no = next_no("QC_INSP_REQ", req_date, session=s)
+    if no is None:
+        raise Invalid("채번 규칙 QC_INSP_REQ의 자동생성이 꺼져 있어 검사의뢰번호를 만들 수 없습니다.")
+    req = QcInspReq(
+        insp_req_no=no, req_date=req_date, insp_kind=code("6031", kind_name, session=s), src_kind=src_kind, src_seq=src_seq,
+        src_serl=src_serl, cust_seq=cust_seq if cust_seq is not None else src_cust, item_seq=item_seq, req_qty=req_qty,
+        insp_qty=Decimal(0), lot_seq=lot_seq, pjt_seq=pjt_seq, unit_seq=unit_seq,
+        insp_status=code("6030", "미검사", session=s), biz_unit_seq=biz_unit_seq if biz_unit_seq is not None else src_biz)
+    s.add(req)
+    s.flush()
+    return req.insp_req_seq
 
 
 # ============================================================================ 호기 미결 부적합 조회 (6.5절)
