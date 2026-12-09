@@ -8,7 +8,7 @@ import { SYSTEM_NAME } from "../api";
 import { ApprovalLayout } from "./ApprovalLayout";
 import { RequireAuth } from "./Frame";
 import { LoginPage } from "./LoginPage";
-import { approvalRoutes, topRoutes } from "./routes";
+import { approvalRoutes, openRoutes, topRoutes } from "./routes";
 import { SettingsIndex, SettingsLayout, SettingsScreen } from "./SettingsLayout";
 import { SetupPage } from "./SetupPage";
 
@@ -21,6 +21,7 @@ export function GwApp() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/setup" element={<SetupPage />} />
+            {openRoutes.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}
             <Route element={<RequireAuth />}>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
               {topRoutes.map((r) => <Route key={r.path} path={r.path} element={r.element} />)}

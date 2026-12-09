@@ -12,8 +12,8 @@ export function ApprovalLayout() {
   // 양식관리·직인관리는 화면 권한(묶음 SY-ORGFORM)이 있는 사람에게만 보인다. 개인문서함은 모든 사원에게 보인다.
   const canSee = (id: string) => leavesOf(menu).some((n) => n.program_id === id && n.can_read !== false);
 
-  const Line = ({ box, label, to, folder }: { box?: BoxCode; label: string; to?: string; folder?: number }) => {
-    const n = box ? counts[box] : undefined;
+  const Line = ({ box, label, to, folder, count }: { box?: BoxCode; label: string; to?: string; folder?: number; count?: number }) => {
+    const n = count ?? (box ? counts[box] : undefined); // 묶음 줄은 묶음의 건수(함 전체 건수가 아니다)
     const target = to ?? boxPath(box!) + (folder ? `?folder=${folder}` : "");
     return (
       <NavLink to={target} end className={({ isActive }) => navItemClass(isActive)} style={{ paddingLeft: folder ? 40 : 24 }}>
@@ -24,7 +24,7 @@ export function ApprovalLayout() {
   };
   const Group = ({ label }: { label: string }) => <div className="px-2 pt-2 pb-[2px] font-semibold text-ink-2">{label}</div>;
   const Folders = ({ box }: { box: "진행상신" | "완료상신" }) => (
-    <>{folders.filter((f) => f.box === box).map((f) => <Line key={f.folder_seq} box={box} folder={f.folder_seq} label={f.name} />)}</>
+    <>{folders.filter((f) => f.box === box).map((f) => <Line key={f.folder_seq} box={box} folder={f.folder_seq} label={f.name} count={f.count} />)}</>
   );
 
   const nav = (

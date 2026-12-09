@@ -1,7 +1,6 @@
-// 02-01 양식관리 — 자리만. 설계서 해당 화면 절을 보고 이 파일을 채운다.
-import { Placeholder } from "../shell/Placeholder";
+// 02-01 양식관리 (02 5.1절): 공용 화면 틀로 그린다. 화면 권한이 있는 사람에게만 왼쪽 메뉴에 보인다(ApprovalLayout).
+import { ApprovalScreen } from "../shell/ApprovalScreen";
 
 export default function FormAdmin() {
-  
-  return <Placeholder id="02-01" name="양식관리" />;
+  return <ApprovalScreen programId="02-01" />;
 }

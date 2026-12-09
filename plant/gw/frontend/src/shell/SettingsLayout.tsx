@@ -2,9 +2,10 @@
 // ScreenView는 앱 껍데기의 ShellCtx를 읽으므로 그룹웨어 껍데기가 같은 값을 준다.
 import { ScreenView, ShellCtx, useDialogs, type MenuNode, type OpenRequest, type ShellValue } from "@plant/ui";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { NavLink, Navigate, Outlet, useNavigate, useOutletContext, useParams } from "react-router";
+import { NavLink, Navigate, Outlet, useLocation, useNavigate, useOutletContext, useParams } from "react-router";
 import { APPROVAL_SETTING_IDS, leavesOf } from "../api";
 import { useGwData } from "./GwData";
+import { readOpenState, screenPath } from "./openState";
 import { navItemClass, SideLayout } from "./SideLayout";
 
 type Pending = { programId: string; init?: OpenRequest["init"]; key?: OpenRequest["key"]; cond?: OpenRequest["cond"]; nonce: number };
@@ -25,11 +26,11 @@ export function SettingsLayout() {
     .filter((g) => g.leaves.length), [menu]);
 
   /** 저장하지 않은 변경이 있으면 묻고, 떠났으면 true */
-  const go = useCallback(async (to: string): Promise<boolean> => {
+  const go = useCallback(async (to: string, state?: unknown): Promise<boolean> => {
     if (dirty.current && !(await confirm("저장하지 않은 변경이 있습니다. 이 화면을 떠날까요?", { ok: "떠나기", danger: true }))) return false;
     dirty.current = false;
     setPending(null);
-    navigate(to);
+    navigate(to, state ? { state } : undefined);
     return true;
   }, [confirm, navigate]);
 
@@ -37,6 +38,12 @@ export function SettingsLayout() {
     systemName: "설정", menu, procMenus,
     // 화면의 Jump·액션이 다른 관리 화면을 열 때. 설정 탭 안의 화면만 연다.
     openScreen: (req) => {
+      // 02-01·02-02는 전자결재 `환경설정`의 화면이다(개요 2.1절). 권한이 있을 때만 그쪽으로 넘긴다.
+      if (APPROVAL_SETTING_IDS.includes(req.programId)) {
+        if (!leavesOf(menu).some((n) => n.program_id === req.programId && n.can_read !== false)) { notify("없는 화면이거나 볼 권한이 없습니다.", "error"); return; }
+        void go(screenPath(req.programId), { open: { programId: req.programId, init: req.init, key: req.key, cond: req.cond, nonce: Date.now() } });
+        return;
+      }
       const leaf = leaves.find((n) => n.program_id === req.programId);
       if (!leaf) { notify("없는 화면입니다.", "error"); return; }
       void go(`/settings/${encodeURIComponent(req.programId)}`).then((ok) => { if (ok) setPending({ programId: req.programId, init: req.init, key: req.key, cond: req.cond, nonce: Date.now() }); });
@@ -90,11 +97,14 @@ export function SettingsScreen() {
   const { programId = "" } = useParams();
   const { menu, menuLoaded } = useGwData();
   const ctxPending = useSettingsPending();
+  const { state } = useLocation();
   const leaf = leavesOf(menu).find((n) => n.program_id === programId && visible(n));
   if (!menuLoaded) return <div className="p-6 text-ink-2">불러오는 중...</div>;
   if (!leaf) return <div className="p-6 text-danger" role="alert">없는 화면이거나 볼 권한이 없습니다.</div>;
+  if (leaf.implemented === false) return <div className="p-6 text-ink-2" role="status">준비 중인 화면입니다.</div>;
   if (!leaf.api_prefix) return <div className="p-6 text-danger" role="alert">화면 API 주소가 없습니다: {programId}</div>;
-  const p = ctxPending && ctxPending.programId === programId ? ctxPending : null;
+  // 전자결재 화면에서 Jump로 넘어온 값은 history state에 실려 온다
+  const p = ctxPending && ctxPending.programId === programId ? ctxPending : readOpenState(state, programId);
   return (
     <ScreenView key={`${programId}:${p?.nonce ?? 0}`} docId={programId} programId={programId} apiPrefix={leaf.api_prefix}
       init={p?.init} openKey={p?.key} openCond={p?.cond} fixedCond={leaf.cond} />

@@ -66,7 +66,7 @@ def app(tmp_path):
     if _TEMPLATE is None:
         Base.metadata.create_all(database.engine)
         with database.session() as s:
-            run_all(s)
+            run_all(s, demo_docs=False)  # 시연 결재 문서는 바탕 DB에 넣지 않는다(기존 시험은 문서가 없는 DB를 전제로 한다)
         _TEMPLATE = _raw(database).serialize()
     else:
         raw = _raw(database)

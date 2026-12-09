@@ -1,7 +1,9 @@
-// 로그인한 뒤 머리 띠·왼쪽 메뉴가 같이 쓰는 값: 메뉴(sy/menu), 결재함 건수, 알림함 안 읽은 수.
+// 로그인한 뒤 머리 띠·왼쪽 메뉴가 같이 쓰는 값: 메뉴(sy/menu), 결재함 건수, 알림함 안 읽은 수, 부재 배지.
 import { get, useAuth, type MenuNode, type ProcMenu } from "@plant/ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { settingsLeaves, type BoxCountsResp, type BoxFolder, type BoxCode, type SyMenuResp } from "../api";
+
+export interface AbsenceBadge { text: string; absence_seq: number; from_date: string; to_date: string; delegate_emp_no: string | null }
 
 interface GwDataValue {
   menu: MenuNode[];
@@ -13,6 +15,8 @@ interface GwDataValue {
   counts: Partial<Record<BoxCode, number>>;
   folders: BoxFolder[];
   unread: number;
+  /** 지금 부재 중이면 02의 배지(머리 띠 이름 옆), 아니면 null */
+  absence: AbsenceBadge | null;
   reloadCounts: () => void;
 }
 
@@ -29,6 +33,7 @@ export function GwDataProvider({ children }: { children: ReactNode }) {
   const [counts, setCounts] = useState<BoxCountsResp["counts"]>({});
   const [folders, setFolders] = useState<BoxFolder[]>([]);
   const [unread, setUnread] = useState(0);
+  const [absence, setAbsence] = useState<AbsenceBadge | null>(null);
   const [tick, setTick] = useState(0);
   const uid = user?.user_id;
 
@@ -47,6 +52,7 @@ export function GwDataProvider({ children }: { children: ReactNode }) {
     const load = () => {
       get<BoxCountsResp>("ap/boxes/counts").then((r) => { if (live) { setCounts(r.counts ?? {}); setFolders(r.folders ?? []); } }).catch(() => {});
       get<{ unread: number }>("nt/inbox/unread").then((r) => { if (live) setUnread(r.unread ?? 0); }).catch(() => {});
+      get<{ absence: AbsenceBadge | null }>("me").then((r) => { if (live) setAbsence(r.absence ?? null); }).catch(() => { if (live) setAbsence(null); });
     };
     load();
     const t = setInterval(load, REFRESH_MS);
@@ -55,8 +61,8 @@ export function GwDataProvider({ children }: { children: ReactNode }) {
 
   const reloadCounts = useCallback(() => setTick((n) => n + 1), []);
   const value = useMemo<GwDataValue>(() => ({
-    menu, procMenus, menuLoaded, menuErr, hasSettings: settingsLeaves(menu).length > 0, counts, folders, unread, reloadCounts,
-  }), [menu, procMenus, menuLoaded, menuErr, counts, folders, unread, reloadCounts]);
+    menu, procMenus, menuLoaded, menuErr, hasSettings: settingsLeaves(menu).length > 0, counts, folders, unread, absence, reloadCounts,
+  }), [menu, procMenus, menuLoaded, menuErr, counts, folders, unread, absence, reloadCounts]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
