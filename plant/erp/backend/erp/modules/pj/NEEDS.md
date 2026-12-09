@@ -106,3 +106,15 @@
 | 04 `lg.services.ledger_close_check`의 "미출고 출고요청" 점검 | **02 쪽 조회 있음**: `pj.matout_services.unissued_out_requests(s, *, biz_unit_seqs, ym) -> UnissuedOutReqs(row_count, doc_count, qty, req_nos)`. 04가 `CloseCheck("미출고 출고요청", "경고", row_count, …)`로 잇는다 |
 | 04 작업지시조회 [자재출고요청] Jump | 받는 쪽 **있음**: `pj.matout_services.init_req_from_wo(s, user, wo_seq)`가 `FrmWPJMatOutReq`의 `init`(머리 + `items` 행)을 만든다. 입력 화면의 [작업지시자재가져오기]도 같은 행을 만든다 |
 | 04 `FrmWLGStock`(재고현황) | S37·S39의 [현재고] Jump가 `{"cond": {"item_seq", "pjt_seq", "wh_seq"}}`로 간다. 04 화면의 조회조건 이름이 다르면 이 이름을 맞춘다 |
+
+## 5. 납품기준 매출 화면 단계(S46~S50, 2026-12-09)에서 연결한 것
+
+| 자리 | 상태 |
+|---|---|
+| S47 [출고/취소] 출고 → 04 `lg.services.record_ledger(src_kind="SLINV", io_kind="판매출고", io_date=거래명세서일, …)`, 취소 → `cancel_ledger`. 호기 품목은 재고관리를 하지 않아 원장에만 남는다 | **연결됨** (`pj/sales_services.py` `ship_invoice`·`cancel_ship_invoice`) |
+| S47 규칙 8 → 04 `qc.services.open_ncr_of_unit` (저장·출고 때 경고만) | **연결됨** (`open_ncr_notes`). 화면 틀에 저장 확인 창이 없어 응답 메시지로 알린다 |
+| IF-PMS-09 송신 | **연결됨** (`pj/interfaces/pms_delivery.py`, 주소 `/if/v1/pms/deliveries`, 행마다 한 건, 연동 키 `{거래명세서번호}-{행}-{구분 순번}`). 본문 키는 PMS 05 6.13절 `mf_shipment` 칸과 `erp_pjt_no`·`erp_unit_no`를 따랐다 |
+| 05 자동전표 원천 `SLINV`(출고매출)·`SLTAXBILL`(세금계산서매출)·`SLRECEIPT`(입금) → `register_slip_origin(build_request, on_posted)` | **등록됨** (`pj/codehelps/sales_links.py`). "전표에서 삭제불가" 유형이라 `on_deleted`는 없고 [전표취소]가 `delete_auto_slip`을 부른다. `PJCOST`·`SLPROGSAL`은 2차라 등록하지 않았다 |
+| 05 `get_cust_balance` | 쓰지 않았다. [여신조회]는 05 `FrmWACCustBal`로 가는 Jump(`{"cond": {"cust_seq": …}}`)다. 05 화면이 기준일 조건 이름을 정하면 `jump_credit`에 거래명세서일을 더한다 |
+| 05 `ac_slip_type`의 `출고매출` | 05 seed가 2차 유형이라 **사용 중지**(`use_yn = 0`)로 둔다. S47 [매출전표처리]는 그 유형이 켜져야 전표를 만든다(켜지 않으면 05가 "사용 중지"라고 거절한다). 설계서는 이 버튼을 1차로 적었다 |
+| 03 `FrmWPUPjtReq` ← S46 [프로젝트구매요청입력(상품 구매)] Jump | **만들지 않았다**. 03 설계서 9절이 "상품 구매 요청 Jump(`PJDELV`)"를 2차로 적었고 03에 그 `init` 처리가 없다 |

@@ -111,12 +111,12 @@ def test_reopen_blocked_after_cost_close(db):  # 7.10 마감취소는 06의 제�
         s.rollback()
 
 
-def test_check_lists_five_items_with_levels(db):  # 7.10 점검 항목 다섯, 앞 둘은 차단 나머지는 경고
+def test_check_lists_six_items_with_levels(db):  # 7.10 점검 항목 여섯, 앞 둘은 차단 나머지는 경고
     with ctx(), db() as s:
         cs = services.ledger_close_check(s, acc_unit_seq=1, ym=YM, close_kind="자재")
         assert [(c.name, c.level, c.count) for c in cs] == [
             ("MES 수신 오류", "차단", 0), ("MES 수신 보류", "차단", 0), ("입고대기 실적", "경고", 0),
-            ("미확정 재고실사", "경고", 0), ("미검사 검사의뢰", "경고", 0)]
+            ("미확정 재고실사", "경고", 0), ("미검사 검사의뢰", "경고", 0), ("미출고 출고요청", "경고", 0)]
         s.rollback()
 
 
@@ -194,4 +194,55 @@ def test_warning_checks_do_not_block(db):  # 7.10 입고대기·미확정 실사
         assert _checks(s, biz_unit_seq=bu)["입고대기 실적"].count == 1
         res = services.close_ledger(s, acc_unit_seq=1, ym=YM, close_kind="자재")  # 경고만 있으면 마감된다
         assert res.biz_units and {c.name: c.count for c in res.checks}["미확정 재고실사"] == 1
+        s.rollback()
+
+
+# ---------------------------------------------------------------- 7.10 미출고 출고요청 (02 `unissued_out_requests`)
+
+def test_unissued_out_request_is_sixth_warning_and_does_not_block(db, monkeypatch):  # 7.10 출고요청 중 미출고 수량은 경고
+    from erp.modules.pj import matout_services
+    from erp.modules.pj.matout_services import UnissuedOutReqs
+
+    seen = []
+
+    def fake(s, *, biz_unit_seqs, ym):
+        seen.append((list(biz_unit_seqs), ym))
+        return UnissuedOutReqs(row_count=3, doc_count=2, qty=Decimal("12.5"), req_nos=["R-1", "R-2"])
+
+    monkeypatch.setattr(matout_services, "unissued_out_requests", fake)
+    with ctx(), db() as s:
+        units = _units(s)
+        cs = services.ledger_close_check(s, acc_unit_seq=1, ym=YM, close_kind="자재")
+        assert cs[-1].name == "미출고 출고요청" and cs[-1].level == "경고" and cs[-1].count == 3
+        assert "요청 2건" in cs[-1].detail and "12.5" in cs[-1].detail and "R-1, R-2" in cs[-1].detail
+        assert seen == [(units, YM)]  # 회계단위의 사업단위 전체와 연월을 넘긴다
+        res = services.close_ledger(s, acc_unit_seq=1, ym=YM, close_kind="자재")  # 경고라 마감을 막지 않는다
+        assert res.biz_units == units and res.checks[-1].count == 3
+        s.rollback()
+
+
+def test_unissued_out_request_counts_real_requests(db):  # 7.10 02의 출고요청이 있으면 그 달·사업단위의 남은 수량만 센다(가짜 없이)
+    from erp.modules.pj.models import PjMatOutReq, PjMatOutReqRow
+
+    with ctx(), db() as s:
+        item, (w1, _) = new_item(s, "T-L-K9"), whs(s)
+        bu = w1.biz_unit_seq
+        other = [u for u in _units(s) if u != bu][0]
+
+        def req(no, d, biz, qty, done, stopped=False):
+            h = PjMatOutReq(req_no=no, req_kind="출고요청", req_date=d, biz_unit_seq=biz)
+            s.add(h)
+            s.flush()
+            s.add(PjMatOutReqRow(req_seq=h.req_seq, serl=1, item_seq=item.item_seq, req_qty=Decimal(qty), done_qty=Decimal(done), is_stopped=stopped))
+
+        req("T-REQ-K9A", D30, bu, 10, 4)  # 남음 6
+        req("T-REQ-K9B", D30, bu, 5, 5)  # 다 나감
+        req("T-REQ-K9C", D30, bu, 5, 0, stopped=True)  # 중단
+        req("T-REQ-K9D", date(2030, 2, 3), bu, 5, 0)  # 다른 달
+        req("T-REQ-K9E", D30, other, 8, 0)  # 다른 사업단위
+        s.flush()
+        c = _checks(s, biz_unit_seq=bu)["미출고 출고요청"]
+        assert c.level == "경고" and c.count == 1 and "T-REQ-K9A" in c.detail and "6" in c.detail
+        assert _checks(s, biz_unit_seq=other)["미출고 출고요청"].count == 1
+        assert _checks(s, acc_unit_seq=1)["미출고 출고요청"].count == 2
         s.rollback()

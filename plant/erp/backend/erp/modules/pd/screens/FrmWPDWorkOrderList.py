@@ -4,7 +4,7 @@
   `선택` 열은 화면 틀의 행 선택이라 정의에 두지 않는다. [작업지시서] 출력 버튼은 만들지 않는다.
 - [중단]·[중단취소]: 고른 작업지시의 중단 여부를 바꾸고 IF-MES-02를 쌓는다(`plan_services.set_wo_stopped`). 완료·완료 되돌림은 실적·입고를
   저장하는 쪽이 `plan_services.refresh_completion`으로 한다(7.8절, 이 화면에 완료 버튼은 없다).
-- Jump [작업실적]: 고른 작업지시로 작업실적입력(`FrmWPDWorkResult`)의 새 문서를 연다(다음 묶음). [자재출고요청]: 프로젝트 작업지시는
+- Jump [작업실적]: 고른 작업지시로 작업실적입력(`FrmWPDWorkResult`)의 새 문서를 연다. [자재출고요청]: 프로젝트 작업지시는
   02 `FrmWPJMatOutReq`(프로젝트·호기·WBS·작업지시번호를 `init`으로), 표준품은 자재출고입력(2차)이라 막는다(4.2절).
 """
 
@@ -190,7 +190,7 @@ class WorkOrderListScreen(Screen):
         return out
 
     def jump_to_result(self, ctx: ScreenContext, rows: list[dict]) -> dict:
-        """작업실적입력(다음 묶음)의 새 문서: 머리는 고른 첫 작업지시의 사업단위·생산부서·워크센터와 오늘 날짜, 시트 `sheet1`은 고른 작업지시들."""
+        """작업실적입력(`FrmWPDWorkResult`)의 새 문서: 머리는 고른 첫 작업지시의 사업단위·생산부서·워크센터와 오늘 날짜, 시트 `sheet1`은 고른 작업지시들."""
         s = ctx.session
         wos = self._picked(ctx, rows)
         first = wos[0]
@@ -198,6 +198,9 @@ class WorkOrderListScreen(Screen):
         fill_help(s, [head], "biz_unit_seq", "biz_unit")
         sheet = [{"_state": "A", "wo_seq": w.wo_seq, "wo_no": w.wo_no, "wc_seq": w.wc_seq, "proc_seq": w.proc_seq, "item_seq": w.item_seq,
                   "wo_qty": w.wo_qty, "pjt_seq": w.pjt_seq, "unit_seq": w.unit_seq, "wbs_key": w.wbs_key} for w in wos]
+        from ..result_services import fill_result_rows  # 작업실적입력(5.4.1절)의 시트 표시 칸(작업지시번호 코드도움 `wo_cd` 등)
+
+        fill_result_rows(s, sheet)
         return {"init": {"head": head, "sheets": {"sheet1": sheet}}}
 
     def jump_to_matout(self, ctx: ScreenContext, rows: list[dict]) -> dict:

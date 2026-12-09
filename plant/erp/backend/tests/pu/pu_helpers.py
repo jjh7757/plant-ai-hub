@@ -237,3 +237,38 @@ def make_in(s, *, delv_key: tuple, qty: str, cust_seq: int, item_seq: int, unit_
                   from_kind="PUDELV", from_seq=delv_key[0], from_serl=delv_key[1], delv_seq=delv_key[0], delv_serl=delv_key[1]))
     s.flush()
     return pin.in_seq, 1
+
+
+# ---------------------------------------------------------------- 납품·입고·정산 묶음(03 5.11~5.15절) 도우미
+
+
+def set_env(db, key: str, value: str) -> None:
+    """환경설정 값을 바꾼다(구매환경설정 화면과 같은 `sy_env`)."""
+    from erp.modules.sy.models import SyEnv
+
+    with db() as s:
+        s.scalars(select(SyEnv).where(SyEnv.env_key == key)).one().env_value = value
+
+
+def ledger_rows(s, src_seq: int, serl: int | None = None):
+    """04 수불의 구매입고(`PUIN`) 행."""
+    from erp.modules.lg.models import LgStockLedger
+
+    q = select(LgStockLedger).where(LgStockLedger.src_kind == "PUIN", LgStockLedger.src_seq == src_seq)
+    if serl is not None:
+        q = q.where(LgStockLedger.src_serl == serl)
+    return list(s.scalars(q.order_by(LgStockLedger.src_serl)))
+
+
+def delv_head(env: dict, **kw) -> dict:
+    """프로젝트구매납품입력 머리(저장 요청). `env`는 bu·dept·emp·c1을 가진 dict."""
+    return {"biz_unit_seq": env["bu"], "delv_date": "2026-12-10", "dept_seq": env["dept"], "emp_seq": env["emp"],
+            "in_out_kind": code("5003", "내수"), "cust_seq": env["c1"], "cur_code": "KRW", "ex_rate": "1", **kw}
+
+
+def delv_row(env: dict, po_key: tuple, qty: str = "100", **kw) -> dict:
+    """프로젝트구매납품입력 시트 행(추가). 발주 행이 원천이다."""
+    r = {"_state": "A", "delv_qty": qty, "price": "1000", "vat_rate": "10", "wh_seq": env["wh"], "from_kind": "PUPO",
+         "from_seq": po_key[0], "from_serl": po_key[1]}
+    r.update(kw)
+    return r

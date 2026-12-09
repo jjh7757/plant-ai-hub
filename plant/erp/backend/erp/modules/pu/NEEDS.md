@@ -65,3 +65,14 @@
 | 3 | 다음 묶음(납품·입고) | 납품·입고를 저장·삭제하면 같은 트랜잭션에서 `po_services.sync_po_progress(s, {(po_seq, serl)})`를 부른다(발주 행의 `delv_qty`·`in_qty`·두 진행상태를 `pu_delv_row`·`pu_in_row`에서 다시 합산). 이 함수가 진행조회·발주품목조회·납기정보등록이 읽는 값의 근거다 |
 | 4 | 04 (IF-PMS-08 품질) | 같은 인터페이스(`IF-PMS-08`)의 송신 경로를 04도 `outbound("IF-PMS-08", path="/if/v1/pms/procurement-quality")`로 등록한다. 경로가 같으면 겹쳐 등록해도 된다. 대기열 연동 키는 03이 `MAT:{프로젝트번호}`를 쓰므로 04는 다른 앞붙임(예: `QC:`)을 써서 서로의 대기 건을 취소하지 않게 한다. 예약 작업 이름은 03 `IF-PMS-08.PROCURE`, 04 `IF-PMS-08.QC.DAILY`로 이미 갈라져 있다 |
 | 5 | `pu/models.py` | 변경 없음. 단 `pu_po`·`pu_po_row`에 `__change_log__`가 없어 발주 화면의 변경내역 버튼은 기록이 쌓이지 않는다(품의·요청 화면도 같다). 켜려면 모델 쪽에서 표식을 단다 |
+
+## 5. 납품·입고·입고정산 묶음에서 정한 것과 바라는 것 (2026-12-09)
+
+| # | 대상 | 내용 |
+|---|---|---|
+| 1 | 04 수입검사입력 | `pu.services.create_purchase_in(s, delv_seq=, delv_serl=, insp_seq=, insp_serl=, pass_qty=, fail_qty=, lot_seq=None, in_date=None)`가 구현됐다(본문은 `in_services.create_purchase_in_impl`). 수입검사 저장과 **같은 트랜잭션**에서 부르고 반환(`InRowKey`)의 `.ref`(`"{in_seq}:{serl}"`)를 `qc_incoming_insp.pu_in_ref`에 남긴다. 입고를 만들지 않았으면(`PU_AUTO_IN_PASS` 꺼짐, 합격 0) `None`이다. `in_date`에는 **검사일**을 넘긴다(비면 오늘). 그 달이 수불마감이면 `Conflict`로 막히고 같은 트랜잭션이라 검사 저장도 되돌려진다. 합격·불합격수량은 납품 행에 **쌓이고**(나눠 검사하면 합산, 납품수량 초과는 `Conflict`) 같은 검사 키(`insp_seq`, `insp_serl`)로 만든 입고가 있으면 `Conflict`다. 04는 `pu_delv_row`에 직접 쓰지 않는다 |
+| 2 | 04 수입검사 확정 취소(2차) | 검사자동 입고(`from_kind = 'QCINSP'`)는 입고입력 화면에서 수량을 바꾸거나 지울 수 없다(단가·창고만). 지우는 길은 `cancel_purchase_in`(2차, `PENDING`)이다. 정산된 입고는 그 처리도 막아야 한다 |
+| 3 | 납품 저장의 04 연결 | 미검사 행은 저장 때 `qc.create_insp_req`(수입검사, 원천 `PUDELV`)를 부른다. 검사의뢰가 있는 납품 행은 고치거나 지울 수 없다(5.11절 "검사의뢰가 만들어진 행"을 그대로 따랐다 — 의뢰를 지우는 처리가 04에 없다). Lot 관리 품목은 `lg.register_lot`(원천 `PUDELV`) |
+| 4 | 04 수불 | 입고 저장·수정은 `lg.record_ledger(src_kind="PUIN", io_kind="구매입고")`, 삭제는 `cancel_ledger`. 입고 원화단가 = `krw_amt ÷ 입고수량`(소수 4자리, 수불 금액이 정산 금액과 같아지도록). 입고 문서의 모든 행을 저장마다 같은 원천 키로 다시 쓴다 |
+| 5 | 05 자동전표 | `register_slip_origin("PUSETTLE", build_request, on_posted, on_deleted)`를 `pu/codehelps/links.py` **한 곳**에서 등록한다(05의 등록은 원천 종류마다 통째로 바꿔 쓰므로 나눠 등록하면 앞의 것이 지워진다). 다른 곳에서 `PUSETTLE`을 다시 등록하지 않는다 |
+| 6 | 05 설계서 | 정산취소를 한 뒤에는 `pu_settle`이 `is_canceled`로 남고 그 `slip_seq`는 이미 비어 있다. 전표를 한 번도 저장하지 않은 처리 중 정산은 정산취소·재처리 때 지운다 |

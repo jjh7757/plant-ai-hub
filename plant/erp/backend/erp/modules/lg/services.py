@@ -462,13 +462,13 @@ def ledger_close_check(s: Session, *, acc_unit_seq: int | None = None, biz_unit_
     """수불마감 전 점검 (ERP 04 7.10절). 05 업무마감의 점검결과 화면이 부른다. 아무것도 쓰지 않는다.
 
     인자: 회계단위(`acc_unit_seq`, 그 회계단위의 모든 사업단위) 또는 사업단위(`biz_unit_seq`) 중 하나. `ym`, `close_kind`.
-    반환: `CloseCheck` 목록. 점검 항목은 다섯이다.
+    반환: `CloseCheck` 목록. 점검 항목은 여섯이다.
         1. 그 달의 MES 수신 오류(연동 대기열·기록의 실패) — 차단
         2. 그 달의 MES 수신 `보류` 건 — 차단
         3. 입고대기 실적(`pd_work_result.in_status = 입고대기`) — 경고
         4. 미확정 재고실사(`lg_count.status = 작성`) — 경고
         5. 미검사 검사의뢰(`qc_insp_req.insp_status = 미검사`) — 경고
-       출고요청 중 미출고 수량(02 `pj_mat_out_req_row`)은 02 테이블을 읽어야 하므로 02가 제공하는 조회가 정해지면 더한다(NEEDS.md).
+        6. 미출고 출고요청(02 `pj.matout_services.unissued_out_requests`) — 경고. `count`는 미출고 요청 행 수이고 `detail`에 요청 문서 수·미출고 수량·요청번호를 싣는다.
     던지는 오류: Invalid(422) — 회계단위와 사업단위를 둘 다 주거나 둘 다 안 줌.
     """
     ym = _check_ym(ym)
@@ -516,6 +516,16 @@ def ledger_close_check(s: Session, *, acc_unit_seq: int | None = None, biz_unit_
         QcInspReq.insp_status == code("6030", "미검사", session=s), QcInspReq.req_date >= first, QcInspReq.req_date < nxt,
         QcInspReq.biz_unit_seq.in_(units)))
 
+    from ..pj.matout_services import unissued_out_requests  # 02. 순환 import를 피해 부를 때 가져온다
+
+    unissued = unissued_out_requests(s, biz_unit_seqs=units, ym=ym)
+
+    def _unissued_detail(u) -> str | None:
+        if not u.row_count:
+            return None
+        nos = ", ".join(u.req_nos[:5]) + (f" 외 {len(u.req_nos) - 5}건" if len(u.req_nos) > 5 else "")
+        return f"요청 {u.doc_count}건, 미출고 수량 {u.qty.normalize():f}({nos})"
+
     def _detail(items):
         items = sorted(str(i) for i in items)
         return ", ".join(items[:5]) + (f" 외 {len(items) - 5}건" if len(items) > 5 else "") if items else None
@@ -526,6 +536,7 @@ def ledger_close_check(s: Session, *, acc_unit_seq: int | None = None, biz_unit_
         CloseCheck("입고대기 실적", "경고", int(wait_in or 0)),
         CloseCheck("미확정 재고실사", "경고", int(open_cnt or 0)),
         CloseCheck("미검사 검사의뢰", "경고", int(not_insp or 0)),
+        CloseCheck("미출고 출고요청", "경고", unissued.row_count, _unissued_detail(unissued)),
     ]
 
 

@@ -8,7 +8,9 @@
 - `register_item_unit_use_check`: 구매 문서가 쓴 (품목, 단위)의 환산값을 바꾸지 못한다.
 - `register_bom_progress_source`(02 `pj/services.py`): 재료자원 진행수량에 구매요청 + 외주계약요청 수량을 넣는다. `bom_progress_total`이
   외주 몫(`os.services.contract_request_progress`)까지 합쳐 주므로 외주는 따로 등록하지 않는다(두 번 세지 않는다).
-- `register_slip_origin("PUSETTLE", on_deleted=…)`(05 `ac/services.py`): 전표입력에서 구매매입정산처리 전표를 지우면 정산의 `slip_seq`·`slip_no`를 비운다.
+- `register_slip_origin("PUSETTLE", build_request=…, on_posted=…, on_deleted=…)`(05 `ac/services.py`): 전표 창의 분개 요청(`build_request`), 전표가 저장되면
+  정산에 전표를 남기고 입고 행을 `정산`으로(`on_posted`), 전표입력에서 구매매입정산처리 전표를 지우면 정산의 `slip_seq`·`slip_no`를 비운다(`on_deleted`).
+  같은 원천 종류를 다시 등록하면 앞의 등록이 지워지므로 이 한 곳에서만 등록한다.
 """
 
 from __future__ import annotations
@@ -28,6 +30,8 @@ from ..models import (
     PuSettleRow,
 )
 from ..services import SRC_SETTLE, bom_progress_total, receive_slip_deleted
+from ..settle_services import build_request as settle_build_request
+from ..settle_services import on_posted as settle_on_posted
 
 # (종류, 머리 모델, 키 칸, 번호 칸, 날짜 칸, 거래처 칸 또는 None, 이름)
 DOCS = [
@@ -133,4 +137,5 @@ def _on_settle_slip_deleted(s: Session, origin_seq: int, slip_seq: int) -> bool:
     return receive_slip_deleted(s, SRC_SETTLE, origin_seq, slip_seq)
 
 
-register_slip_origin(SRC_SETTLE, on_deleted=_on_settle_slip_deleted)
+# 05의 register_slip_origin은 원천 종류마다 세 처리를 한꺼번에 등록한다(다시 부르면 앞의 등록이 지워진다). 여기가 PUSETTLE의 유일한 등록 자리다.
+register_slip_origin(SRC_SETTLE, build_request=settle_build_request, on_posted=settle_on_posted, on_deleted=_on_settle_slip_deleted)

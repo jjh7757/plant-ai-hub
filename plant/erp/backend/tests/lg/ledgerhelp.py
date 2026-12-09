@@ -77,3 +77,33 @@ def biz_units_of_acc(s):
         if len(lst) >= 2:
             return acc, lst
     return None
+
+
+# ---------------------------------------------------------------- 화면 테스트용 (물류 조회 화면·기타출고입력)
+
+def make_stock(db, item_no, entries, *, lot=False, lot_nos=("L1",), asset="원자재"):
+    """시험 품목 하나와 창고를 만들고 수불을 쌓아 커밋한다. 화면 API가 그 행을 읽는다.
+
+    `entries`: `(종류, 수량, 일자, 옵션 dict)` 목록. 옵션은 `record_ledger`의 키워드(프로젝트·호기·Lot 등)이고 `wh`로 두 번째 창고를 고른다.
+    원천 키는 종류별로 임의로 매긴다(같은 품목 안에서만 겹치지 않으면 된다). 반환: `(item_seq, wh1_seq, wh2_seq, lot_seqs)`.
+    """
+    n = [0]
+    with ctx(), db() as s:
+        item = new_item(s, item_no, lot=lot, asset=asset)
+        w1, w2 = whs(s)
+        lots = []
+        if lot:
+            for ln in lot_nos:
+                lots.append(services.register_lot(s, item_seq=item.item_seq, lot_no=f"{item_no}-{ln}", src_kind="PUDELV", src_seq=1, src_serl=1,
+                                                  heat_no=f"H-{item_no}-{ln}"))
+        for kind, qty, d, opt in entries:
+            opt = dict(opt)
+            wh = w2 if opt.pop("wh", 1) == 2 else w1
+            if "lot" in opt:
+                opt["lot_seq"] = lots[opt.pop("lot")]
+            n[0] += 1
+            ik = services.io_kind_of(kind)
+            services.record_ledger(s, src_kind=ik.src_kind, src_seq=9_000_000 + n[0], src_serl=1, io_kind=kind, io_date=d,
+                                   wh_seq=wh.wh_seq, item_seq=item.item_seq, qty=Decimal(str(qty)), **opt)
+        s.commit()
+        return item.item_seq, w1.wh_seq, w2.wh_seq, lots

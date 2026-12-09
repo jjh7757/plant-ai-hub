@@ -89,3 +89,37 @@
 1. **`init_from_bom`**: `pd/req_services.py`의 `init_from_bom(s, user, pjt_seq, [serl…])`. 03의 `pu.req_services.init_from_bom`과 같은 모양(`{"head", "sheets": {"items": [...]}}`). 사내제작 행만 받고 잔량 = 총소요량 − 등록된 모든 진행수량 조회 처리(03+04)의 합.
 2. **작업지시조회의 Jump가 보내는 `init`**: [자재출고요청] → 02 `FrmWPJMatOutReq` 머리 `{biz_unit_seq, req_date, req_dept_seq, req_emp_seq}` + 시트 `items` `[{pjt_seq, unit_seq, wbs_key, wo_seq, wo_no}]`. [작업실적] → 작업실적입력(다음 묶음) 머리 `{biz_unit_seq, prod_dept_seq, work_date, wc_seq}` + 시트 `sheet1` `[{wo_seq, wo_no, wc_seq, proc_seq, item_seq, wo_qty, pjt_seq, unit_seq, wbs_key}]`. 받는 화면이 시트 id·칸 이름을 다르게 정하면 이쪽(`FrmWPDWorkOrderList.jump_to_result`)을 맞춘다.
 3. **다음 묶음(작업실적·생산입고)이 부르는 것**: 실적·입고를 저장하거나 취소·수정한 뒤 작업지시마다 `plan_services.refresh_completion(s, wo)`(7.8절 완료·완료 되돌림 + IF-MES-02). 실적 유무는 `plan_services.result_exists`. 작업지시를 바꾸는 다른 처리는 `interfaces.workorder.enqueue_workorder(s, wo, "작성"|"완료"|"취소")`로 IF-MES-02를 쌓는다(통지 순번은 이 함수가 올린다). 재작업지시(IF-MES-08)는 같은 `build_payload`에 `orig_wo_no`·`ncr_no`를 더해 쓴다.
+
+## 5. 물류 화면(재고·수불 조회, 기타출고입력) 묶음(2026-12-09)에서 정한 것
+
+1. **재고현황 `FrmWLGStock`의 조회조건**: 02의 [현재고] Jump가 보내는 `{"cond": {"item_seq", "pjt_seq", "wh_seq"}}`를 그대로 받는다(추가조회조건 `item_seq`·`pjt_seq`, 조회조건 `wh_seq`). `pjt_seq`를 주면 그 프로젝트의 재고만 나온다.
+2. **기타출고입력 `FrmWLGEtcOut`이 `init`으로 받는 것**(주소 `/api/v1/lg/FrmWLGEtcOut`). 머리 `etc_kind`(6023 코드값. 부적합은 `불량폐기`, 서비스는 `A/S무상출고`·`A/S유상출고`)·`use_dept_seq`·`biz_unit_seq`, 시트 `items`의 행 `{item_seq, qty, wh_seq, lot_seq, pjt_seq, unit_seq}`와 부적합이면 `ncr_seq`, 서비스면 `from_kind="SLSVC"`·`from_seq`(`service_seq`)·`from_serl`(처리내역 행). 부적합조회(`qc`)와 05 서비스처리가 Jump를 걸 때 이 모양으로 채운다.
+3. **05 서비스처리가 출고번호를 돌려받는 길**: 05가 `lg_etc_inout_row`를 원천 키(`from_kind="SLSVC"`, `from_seq`, `from_serl`)로 읽어 `etc_seq`→`lg_etc_inout.etc_no`를 얻어 `sl_service_hist.out_no/out_seq/out_serl`에 적는다(04가 05 테이블에 쓰지 않는다).
+4. **부적합의 폐기 기타출고번호**: 기타출고입력이 부적합번호(`ncr_seq`)가 있는 행을 저장·삭제하면 `qc_ncr.scrap_etc_seq`를 같은 트랜잭션에서 맞춘다(`lg/etc_services.link_ncr`). 부적합조회(`qc`)는 이 칸을 읽어 `폐기 기타출고번호`로 보이면 된다.
+5. **수불원장조회의 원천 Jump 대상**(`lg/stock_services.SRC_SCREENS`): PUIN→`FrmWPUPjtIn`(키 `in_seq`), PJOUT→`FrmWPJMatOut`(`out_seq`), PJRET→`FrmWPJMatRet`(`out_seq`), SLINV→`FrmWPJInvoice`(`inv_seq`), PDIN→`FrmWPDProdIn`(`prod_in_seq`), LGMOV→`FrmWLGMove`(`move_seq`), LGETC→`FrmWLGEtcOut`(입고 방향이면 `FrmWLGEtcIn`, `etc_seq`), LGTRF→`FrmWLGTransfer`(`tr_seq`), LGCNT→`FrmWLGCount`(`count_seq`). 응답은 `{program_id, key}`이므로 받는 화면이 키로 있는 문서를 열 수 있어야 한다(03 `FrmWPUPjtIn`·02 `FrmWPJMatRet`·`FrmWPJInvoice`는 아직 없을 수 있다). `PURET`·`PDMAT`·`INIT`은 원천 화면이 없어 막는다.
+6. **수불마감 점검의 여섯째 항목** `미출고 출고요청`(경고)은 02 `pj.matout_services.unissued_out_requests`를 부른다. `count`는 미출고 요청 **행** 수이고 `detail`에 문서 수·미출고 수량·요청번호를 싣는다. 05 업무마감의 점검결과 화면은 `name`·`level`·`count`·`detail`을 그대로 보이면 된다(항목이 다섯에서 여섯으로 늘었다).
+
+## 5. 작업실적·공수·자재투입 묶음(2026-12-09)에서 정한 것
+
+1. **MES 수신(`pd/interfaces/`)**: IF-MES-03 `POST /if/v1/erp/mes/work-results`(`mes_result.py`), IF-MES-04 `…/labor`(`mes_labor.py`), IF-MES-06 `…/material-inputs`(`mes_input.py`),
+   IF-MES-05 ② `…/prod-in-targets`(`mes_prod_in.py`). 본문 키는 MES 03 설계서 9.3~9.6절 그대로. IF-MES-05 ① 자재 식별 확인(`…/material-ids`)은 `lg_lot`에 닿아 **`lg/` 몫이다**
+   (7.5절 "입고등록 수신 ①": `heat_checked`·`mes_tag_no` 등을 남기는 `lg.services` 처리가 아직 없다. 그 처리를 만들면 `@if_endpoint("IF-MES-05", "/erp/mes/material-ids")`를 `lg/interfaces/`에).
+2. **IF-PMS-06 송신**: `pd/interfaces/pms_actual.py` `enqueue_actual(s, wo)` → `POST /if/v1/pms/actuals`. 본문 키는 PMS 03 `wk_erp_actual` 칸 이름을 따랐다(`erp_pjt_no`, `rows[{task_key, notice_no,
+   act_from, act_to, rate_raw, wo_done, wo_total, wo_rework, last_result_at}]`, `sec_grade`, `data_origin`). **실적·입고를 저장·삭제하는 쪽은 `result_services.refresh_workorder(s, wo)`를 부른다**
+   (양품 누계·공정 완료 다시 세기 + `plan_services.refresh_completion` + IF-PMS-06). 생산입고 저장·삭제(다음 묶음)도 입고 뒤에 이것을 부른다.
+3. **실적 쪽 불변식**(다음 묶음이 지킨다):
+   - `pd_work_result.in_qty`는 그 실적의 생산입고 명세(`pd_prod_in_row.result_seq`) 수량 합이고 ≤ `good_qty`. 입고를 저장·삭제할 때 `in_qty`와 `in_status`(`입고대기` ↔ `입고완료`)를 맞춘다.
+     입고 대상인 실적은 최종 공정 작업지시(`is_last_proc`)이고 재작업이 아니며 양품이 있는 것이다(`result_services.is_in_target`). 입고 대상이면 `in_status`는 `입고대기`/`입고완료`, 아니면 비어 있다
+     (`result_services.sync_in_status`).
+   - 취소된 실적(`is_canceled`)은 모든 합계·조회에서 뺀다. MES 실적 취소 때 공수·투입·**생산입고 명세와 원장 `PDIN`**을 `result_services.revert_prod_in`이 지운다(이미 출고돼 재고가 모자라면 409). 생산입고를 지우는
+     처리를 다음 묶음이 따로 만든다면 같은 일(원장 `cancel_ledger("PDIN", prod_in_seq, serl)` → 명세 삭제 → 빈 머리 삭제)을 한다.
+   - 자동입고는 `pd.services.create_prod_in(result_seq=, in_qty=, in_date=, is_auto=True)`를 `result_services.try_auto_in`이 부른다(조건은 `auto_in_ready`). `Conflict`·`Invalid`는 "입고대기로 둠" 경고가 된다.
+   - 검사의뢰는 `qc.services.create_insp_req(최종검사, PDRES, src_seq=result_seq)`로 입고 대상 실적에 만든다(`ensure_final_insp`, `final_insp_yn`). 실적을 취소·삭제해도 만든 검사의뢰는 지우지 못한다
+     (`qc`에 취소 처리가 없다): 삭제는 막고 취소는 경고만 한다. 최종검사 합격의 자동입고는 최종검사 쪽 몫이다(7.7절).
+   - 작업지시의 `good_qty_sum`·`is_proc_done`은 취소되지 않은 실적에서 다시 센 값이다(`refresh_workorder`).
+   - **재작업지시**(5.4.8절)가 작업실적불량수량조회의 [재작업지시] Jump를 받는다: `init.head` = `{orig_wo_seq, orig_wo_no, src_result_seq, item_seq, pjt_seq, unit_seq, wbs_key, bad_qty, rest_qty}`, 시트는 비어 있다.
+     그 화면의 재작업지시수량·잔량은 `orig_wo_seq`로 부른 재작업 작업지시 중 `ncr_seq`가 없는 것의 지시수량으로 센다(`FrmWPDBadQtyList` 머리말). 불량 실적에서 만든 재작업지시를 그 실적과 잇는 칸이 없어
+     같은 계획의 같은 날 작업지시들을 한 번의 재작업으로 본다.
+4. **수신 보류 사유**: 마감월은 `생산실적마감 YYYYMM`(05 업무마감이 `release_hold`), 실적보다 먼저 온 공수·투입·입고대상은 `실적 없음 {실적번호}`(IF-MES-03 처리가 `release_hold`로 푼다).
+5. **자재투입 수불**: 표준품(프로젝트 없음) 작업지시의 [투입처리]만 `lg.record_ledger(PDMAT, 생산투입)`을 부른다(6.6절 6020007). 프로젝트 작업지시의 투입은 02 출고 때 이미 수불해 기록만 한다(4.2절).
+6. **작업지시번호 코드도움** `pd_wo`(`pd/codehelps/work.py`): 작업실적입력이 쓴다. 작업지시조회 [작업실적] Jump의 `init` 시트 행에 `wo_cd`와 제품·공정 표시 칸이 더해졌다.

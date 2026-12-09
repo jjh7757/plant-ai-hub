@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | 구매단가 조회 처리 | `lookup_purchase_price` | 02 재료자원 단가 기본값 | 7.5·9.2 | 구현 |
 | 재료자원 진행수량 조회 처리 | `bom_progress_qty`, `bom_progress_total` | 02 재료자원 진행수량 갱신 | 7.1·9.2 | 구현(구매요청 + 외주계약요청) |
-| 구매입고 생성 처리 | `create_purchase_in` | 04 수입검사입력 저장 | 7.6·9.2 | 다음 단계 |
+| 구매입고 생성 처리 | `create_purchase_in` | 04 수입검사입력 저장 | 7.6·9.2 | 구현(`in_services.py`) |
 | (수입검사 확정 취소 때 입고 삭제) | `cancel_purchase_in` | 04 (2차) | 11.2절 2번 | 다음 단계(2차) |
 | 구매품의확정 | `confirm_appro` | 01 결재 연동(IF-GW-03 완료) | 7.9 | 구현 |
 | 결재 본문 만들기(IF-GW-02) | `build_appro_body` | 01 결재상신 | 5.5·9.1 | 구현 |
@@ -34,7 +34,6 @@ from .models import PuAppro, PuApproRow, PuPrice, PuReqRow, PuSettle
 
 # 다음 단계가 끝나면 이 목록이 비어야 한다.
 PENDING = [
-    "create_purchase_in",
     "cancel_purchase_in",
     "open_po_and_uninspected_qty",
 ]
@@ -168,7 +167,10 @@ def create_purchase_in(s: Session, *, delv_seq: int, delv_serl: int, insp_seq: i
       3. 04의 수불 기록 처리를 부른다(`PUIN`, 평가대상 1, 행의 프로젝트·호기·Lot, 입고 원화단가·금액).
       4. 납품 행의 `in_qty`·`in_progress`(입고수량 + 불합격수량 ≥ 납품수량이면 `입고완료`)와 발주 행의 `in_qty`·`in_progress`를 7.1절로 갱신한다.
     """
-    raise NotImplementedError("구매입고 생성 처리 — 다음 단계에서 구현")
+    from .in_services import create_purchase_in_impl
+
+    return create_purchase_in_impl(s, delv_seq=delv_seq, delv_serl=delv_serl, insp_seq=insp_seq, insp_serl=insp_serl,
+                                   pass_qty=pass_qty, fail_qty=fail_qty, lot_seq=lot_seq, in_date=in_date)
 
 
 def cancel_purchase_in(s: Session, in_seq: int, serl: int | None = None) -> None:

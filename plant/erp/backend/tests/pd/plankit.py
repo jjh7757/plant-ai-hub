@@ -15,22 +15,25 @@ dispatch_mes(db)                                      # IF-MES-02만 보낸다(�
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import date
 from decimal import Decimal
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from plant_common import context as ctxmod
 from plant_common.codes import code
 from plant_common.integration import accounts, client as ifclient
 from plant_common.integration.outbox import dispatch_due
+from plant_common.integration.signing import derive_sign_key, sign_headers
 
 from erp.modules.da.models import DaBizUnit, DaDept, DaUnit
 from erp.modules.hr.models import HrEmp
 from erp.modules.ifm.models import IfAccount, IfOutbox
 from erp.modules.pd.models import (
-    PdItemProcWc, PdPlan, PdRoutingStep, PdRoutingType, PdSiteItem, PdWorkcenter, PdWorkorder, PdWorkResult,
+    PdItemProcWc, PdMatInput, PdPlan, PdRoutingStep, PdRoutingType, PdSiteItem, PdWorkcenter, PdWorkLabor, PdWorkorder, PdWorkResult,
 )
 from erp.modules.pd.services import attach_item_routing
 from erp.modules.pj.models import PjBom
@@ -252,3 +255,117 @@ def wo_obj(db, wo_seq: int) -> dict | None:
     with db() as s:
         w = s.get(PdWorkorder, wo_seq)
         return None if w is None else {c.name: getattr(w, c.name) for c in PdWorkorder.__table__.columns}
+
+
+# ---------------------------------------------------------------- 작업실적 (5.4절 묶음이 만들고 다음 묶음(재작업·생산입고)이 같이 쓴다)
+#
+# ```python
+# from .plankit import mes_in, result_body, labor_body, input_body, prod_in_body, add_wbs, result_of, labors_of, inputs_of, pms06, emp_no
+# def test_x(mes_in, db): r = mes_in(RESULT_PATH, result_body(wo_no, "WR202701050001", 1, good="1"))
+# ```
+# 번호는 MES 형식(`WR` + YYYYMMDD + 4)이고 시연과 겹치지 않게 `WR2027…`로 짓는다.
+
+RESULT = "/api/v1/pd/FrmWPDWorkResult"
+RESULT_LIST = "/api/v1/pd/FrmWPDWorkResultList"
+LABOR_LIST = "/api/v1/pd/FrmWPDWorkLaborList"
+MAT_STATUS = "/api/v1/pd/FrmWPDMatInputStatus"
+BAD_LIST = "/api/v1/pd/FrmWPDBadQtyList"
+RESULT_PATH = "/if/v1/erp/mes/work-results"
+LABOR_PATH = "/if/v1/erp/mes/labor"
+INPUT_PATH = "/if/v1/erp/mes/material-inputs"
+PRODIN_PATH = "/if/v1/erp/mes/prod-in-targets"
+
+
+@pytest.fixture()
+def mes_in(client, db):
+    """`mes_in(경로, 본문, request_id=None) -> 응답`. MES가 ERP의 `/if/v1/erp/mes/…`를 서명해 부른다(계정 mes-to-erp)."""
+    with db() as s:
+        raw = accounts.issue_key(s.scalars(select(IfAccount).where(IfAccount.account_id == "mes-to-erp")).one())
+    sk = derive_sign_key(raw)
+
+    def call(path: str, payload, request_id: str | None = None):
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        h = sign_headers("mes-to-erp", sk, body, request_id=request_id or str(uuid.uuid4()))
+        return client.post(path, content=body, headers=h)
+
+    return call
+
+
+def result_body(wo_no: str, result_no: str = "WR202701050001", seq: int = 1, *, good: str = "0", bad: str = "0", prod: str | None = None,
+                proc_done: bool = True, work_date: str = "2027-01-05", **kw) -> dict:
+    """IF-MES-03 본문(MES 03 9.3절의 키 그대로). 생산수량은 양품 + 불량이 기본이다."""
+    prod = prod if prod is not None else str(Decimal(good) + Decimal(bad))
+    return {"result_no": result_no, "seq_no": seq, "is_canceled": False, "wo_no": wo_no, "proc_cd": None, "wc_cd": None,
+            "work_date": work_date, "prod_qty": prod, "good_qty": good, "bad_qty": bad, "defect_type_cd": None, "lot_no": None,
+            "rep_emp_no": None, "start_at": f"{work_date}T08:00:00", "end_at": f"{work_date}T10:00:00", "work_min": 120, "worker_cnt": 2,
+            "labor_hr": "4", "is_proc_done": proc_done, "close_kind": "정상", **kw}
+
+
+def labor_body(result_no: str, wo_no: str, emp_no_: str, minutes: int = 120, result_seq_no: int = 1, **kw) -> dict:
+    """IF-MES-04 본문(MES 03 9.4절). 작업공수는 비우면 분 ÷ 60이다."""
+    return {"result_no": result_no, "wo_no": wo_no, "emp_no": emp_no_, "work_min": minutes, "worker_cnt": 2,
+            "labor_hr": str(round(minutes / 60, 5)), "result_seq_no": result_seq_no, **kw}
+
+
+def input_body(result_no: str, wo_no: str, item_no: str, qty: str, seq: int = 1, *, lot_no: str | None = None, **kw) -> dict:
+    """IF-MES-06 본문(MES 03 9.6절)."""
+    return {"result_no": result_no, "wo_no": wo_no, "seq_no": seq, "item_no": item_no, "lot_no": lot_no, "input_qty": qty, "unit_cd": "EA",
+            "heat_no": None, "ref_text": None, **kw}
+
+
+def prod_in_body(result_no: str, seq: int = 1, kind: str = "대상", **kw) -> dict:
+    """IF-MES-05 ② 생산입고 대상 본문(MES 03 9.5절)."""
+    return {"result_no": result_no, "seq_no": seq, "target_kind": kind, "wo_no": None, "item_no": None, "good_qty": None, "lot_no": None,
+            "pjt_no": None, "unit_no": None, "proc_done_at": None, **kw}
+
+
+def emp_no(db, n: int = 0) -> str:
+    with db() as s:
+        return list(s.scalars(select(HrEmp).order_by(HrEmp.emp_seq)))[n].emp_no
+
+
+def add_wbs(db, pjt_seq: int, name: str = "시험 작업", order: str = "1.1") -> str:
+    """02 `pj_wbs` 작업 하나를 직접 넣고 작업 키(GUID)를 돌려준다(WBS 화면은 PMS 수신 전용이라 시험은 직접 넣는다)."""
+    from erp.modules.pj.models import PjWbs
+
+    key = str(uuid.uuid4())
+    with sys_ctx(), db() as s:
+        s.add(PjWbs(pjt_seq=pjt_seq, wbs_key=key, wbs_order=order, wbs_name=name, task_type="TASK", is_leaf=True, is_deleted=False))
+    return key
+
+
+def result_of(db, result_no: str) -> dict | None:
+    with db() as s:
+        r = s.scalars(select(PdWorkResult).where(PdWorkResult.result_no == result_no)).first()
+        return None if r is None else {c.name: getattr(r, c.name) for c in PdWorkResult.__table__.columns}
+
+
+def labors_of(db, result_seq: int) -> list[dict]:
+    with db() as s:
+        return [{c.name: getattr(r, c.name) for c in PdWorkLabor.__table__.columns}
+                for r in s.scalars(select(PdWorkLabor).where(PdWorkLabor.result_seq == result_seq).order_by(PdWorkLabor.emp_seq))]
+
+
+def inputs_of(db, result_seq: int) -> list[dict]:
+    with db() as s:
+        return [{c.name: getattr(r, c.name) for c in PdMatInput.__table__.columns}
+                for r in s.scalars(select(PdMatInput).where(PdMatInput.result_seq == result_seq).order_by(PdMatInput.serl))]
+
+
+def pms06(db, state: str | None = None) -> list[dict]:
+    """IF-PMS-06 대기열 행(본문을 풀어서). 생성 순서대로."""
+    with db() as s:
+        out = []
+        for o in s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-06").order_by(IfOutbox.outbox_seq)):
+            if state and o.state != code("1010", state, session=s):
+                continue
+            out.append({"state": o.state, "if_key": o.if_key, "payload": json.loads(o.payload), "sec_grade": o.sec_grade})
+        return out
+
+
+def set_site(db, item_seq: int, **kw) -> None:
+    """생산사업장별생산품목의 최종검사·자동입고·입고창고를 바꾼다."""
+    with sys_ctx(), db() as s:
+        for site in s.scalars(select(PdSiteItem).where(PdSiteItem.item_seq == item_seq)):
+            for k, v in kw.items():
+                setattr(site, k, v)

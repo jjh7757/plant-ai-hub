@@ -131,6 +131,7 @@ def init_delv_from_po(s: Session, user: Principal, keys: list[tuple[int, int]]) 
     발주 행 그대로(승계)이고 `from_kind = 'PUPO'`다. 검사구분·Lot은 납품입력 화면이 정한다. 저장은 납품입력 화면이 한다.
     """
     from ...lookups import fill_help
+    from .delv_services import default_insp_kind
     from .req_services import fill_item_rows
 
     if not keys:
@@ -163,7 +164,7 @@ def init_delv_from_po(s: Session, user: Principal, keys: list[tuple[int, int]]) 
         rows.append({"_state": "A", "pjt_seq": r.pjt_seq, "unit_seq": r.unit_seq, "wbs_key": r.wbs_key, "item_seq": r.item_seq,
                      "unit_code": r.unit_code, "maker": r.maker, "delv_qty": qty, "price": r.price, "is_vat_incl": bool(r.is_vat_incl),
                      "vat_rate": r.vat_rate, "wh_seq": r.wh_seq, "from_kind": "PUPO", "from_seq": r.po_seq, "from_serl": r.serl,
-                     "po_no": po.po_no,
+                     "po_no": po.po_no, "insp_kind": default_insp_kind(s, r.item_seq),  # 5.11절: 기본값은 품목의 수입검사여부
                      **dc.calc_row(qty=qty, price=r.price, ex_rate=po.ex_rate, vat_rate=r.vat_rate, is_vat_incl=bool(r.is_vat_incl),
                                    mode=mode)})
     head = {"biz_unit_seq": first.biz_unit_seq, "delv_date": clock.today(), "dept_seq": user.dept_seq or first.dept_seq,

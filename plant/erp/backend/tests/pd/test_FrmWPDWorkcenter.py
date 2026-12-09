@@ -100,9 +100,10 @@ def test_calls_06_with_expected_arguments(admin, db, base, monkeypatch):  # 5.1.
     _save(admin, [_row(base, "TWC04", "호출 시험")])
     row = _list(admin)["TWC04"]
     row.update(_state="U", wc_name="호출 시험2")
-    _save(admin, [row])
-    row.update(use_yn=False)
-    _save(admin, [row])
+    assert _save(admin, [row]).status_code == 200
+    row = _list(admin)["TWC04"]  # 앞 저장으로 최종작업일시가 바뀌었을 수 있으니 다시 읽는다(초가 넘어가면 낙관적 잠금에 걸린다)
+    row.update(_state="U", use_yn=False)
+    assert _save(admin, [row]).status_code == 200
     row = _list(admin)["TWC04"]; row["_state"] = "D"
     assert _save(admin, [row]).status_code == 200
     assert [c[0] for c in calls] == ["create_cost_center", "update_cost_center", "stop_cost_center", "delete_cost_center"]
