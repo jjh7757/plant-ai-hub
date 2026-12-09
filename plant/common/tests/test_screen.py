@@ -411,6 +411,31 @@ def test_same_row_in_two_sheets_one_transaction(system):
             check_updated_at(w, (t0 - timedelta(minutes=1)).isoformat())
 
 
+def test_save_rows_rejects_row_of_another_parent(system):
+    """키가 일련번호 하나인 테이블: 다른 문서(부모)의 행 키를 넣어 고치거나 지울 수 없다."""
+    import pytest as _pt
+
+    from plant_common.errors import Invalid
+    from plant_common.screen import save_rows
+
+    fields = [F("widget_seq", "위젯", "int"), F("widget_name", "이름")]
+    with system.database.session() as s:
+        s.add_all([toy.Widget(widget_cd="PA", widget_name="mine"), toy.Widget(widget_cd="PB", widget_name="theirs")])
+        s.flush()
+        mine = s.scalars(select(toy.Widget).where(toy.Widget.widget_cd == "PA")).one()
+        theirs = s.scalars(select(toy.Widget).where(toy.Widget.widget_cd == "PB")).one()
+        kw = dict(parent={"widget_cd": "PA"}, fields=fields, block="w", serl=None, key=["widget_seq"])
+        for state in ("U", "D"):
+            with _pt.raises(Invalid):
+                save_rows(s, toy.Widget, [{"_state": state, "widget_seq": theirs.widget_seq, "widget_name": "hacked",
+                                           "updated_at": theirs.updated_at.isoformat()}], **kw)
+        assert theirs.widget_name == "theirs"
+        out = save_rows(s, toy.Widget, [{"_state": "U", "widget_seq": mine.widget_seq, "widget_name": "ok",
+                                         "updated_at": mine.updated_at.isoformat()}], **kw)
+        assert [w.widget_name for w in out] == ["ok"]
+        s.rollback()
+
+
 # ---------- 규격 2.6절: 처리 버튼이 화면의 값을 같이 보내고(send), 응답으로 화면의 값을 바꾼다(patch) ----------
 SENT = {}
 
