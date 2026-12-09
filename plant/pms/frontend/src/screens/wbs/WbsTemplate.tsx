@@ -9,6 +9,7 @@ import {
   moveSibling, outdent, parsePredText, patchRow, predText, removeSubtree, replaceDeps, rollUp, subtreeEnd, templateSpan, visibleIndexes,
   type Dep, type RowErr, type WRow,
 } from "../../logic/wbs";
+import { jumpRequest } from "../../logic/target";
 import { SelectEditor, TextEditor, type Opt } from "./CellEditors";
 import { HEAD_H, ROW_H, WbsChart } from "./WbsChart";
 
@@ -174,7 +175,7 @@ export function WbsTemplate({ def, apiPrefix, docId, openCond, openKey }: Custom
     try {
       const r = await post<ActionResponse>(`${apiPrefix}/actions/edit_new_version`, { key: { tmpl_seq: tmplSeq } });
       if (r.message) notify(r.message);
-      if (r.open) shell.openScreen({ programId: r.open.program_id, key: r.open.key });
+      if (r.open) shell.openScreen(jumpRequest({ program_id: r.open.program_id, key: r.open.key }));
     } catch (e) { notify(e instanceof ApiError ? e.message : "새 버전을 만들지 못했습니다.", "error"); }
   }
 

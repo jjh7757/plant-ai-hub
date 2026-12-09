@@ -6,6 +6,7 @@ import {
   assignDates, barTone, parentIds, pct, visibleRows, type AssignRow, type BarTone,
 } from "../logic/assign";
 import { SCALES, axisFor, axisWidth, barRect, headerRows, parseDay, xOfDay, type Axis, type Scale } from "../logic/timeline";
+import { jumpRequest } from "../logic/target";
 import { CondBar, monthRangeDefaults } from "./CondBar";
 
 const ROW_H = 26;
@@ -78,7 +79,7 @@ export default function PmsAssignTimeline({ def, apiPrefix, openCond, fixedCond 
     if (r.task_seq == null) return;
     try {
       const j = await post<JumpResponse>(`${apiPrefix}/jump/open_task`, { rows: [r] });
-      shell.openScreen(j.key ? { programId: j.program_id, key: j.key } : j.init ? { programId: j.program_id, init: j.init } : { programId: j.program_id, cond: j.cond ?? {} });
+      shell.openScreen(jumpRequest(j));
     } catch (e) { setErr(e instanceof ApiError ? e.message : "작업 상세를 열지 못했습니다."); }
   }
 

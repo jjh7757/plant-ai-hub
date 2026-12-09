@@ -15,6 +15,7 @@ import {
   type Dep, type RowErr, type WRow,
 } from "../logic/wbs";
 import { DEFAULT_VISIBLE, buildColumns, cellText, dirtyFieldOf, isEditable, type ColCfg } from "../logic/wbsColumns";
+import { jumpRequest } from "../logic/target";
 import { CondBar } from "./CondBar";
 import { AssigneeDialog } from "./wbs/AssigneeDialog";
 import { SelectEditor, TextEditor, type Opt } from "./wbs/CellEditors";
@@ -305,7 +306,7 @@ function TaskEditor({ def, apiPrefix, docId, auth, openCond, fixedCond }: Custom
   async function jump(id: string, rowsBody?: Json[]) {
     try {
       const j = await post<JumpResponse>(`${apiPrefix}/jump/${id}`, { rows: rowsBody ?? [{ pjt_seq: pjt }] });
-      shell.openScreen(j.key ? { programId: j.program_id, key: j.key } : j.init ? { programId: j.program_id, init: j.init } : { programId: j.program_id, cond: j.cond ?? {} });
+      shell.openScreen(jumpRequest(j));
     } catch (e) { notify(e instanceof ApiError ? e.message : "화면을 열지 못했습니다.", "error"); }
   }
   const jumpClean = (id: string) => { if (dirty) { notify("편집 중이면 먼저 저장하세요.", "error"); return; } void jump(id); };

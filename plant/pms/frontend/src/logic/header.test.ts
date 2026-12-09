@@ -50,3 +50,48 @@ describe("알림 링크", () => {
     expect(linkToScreen("/projects/1/unknown")).toBeNull();
   });
 });
+
+describe("알림 링크 전체 표(백엔드 시드 link_tpl을 채운 주소)", () => {
+  const P = (id: number) => ({ pjt_seq: id });
+  // 시드에 쓰인 모든 주소 모양과 옮긴 결과. 대상 지정 쿼리(`?task=` 등)는 무시하고 그 프로젝트의 목록 화면을 연다.
+  const table: [string, unknown][] = [
+    ["/projects/7/tasks", { programId: "02-06", cond: P(7) }],
+    ["/projects/7/tasks?task=T-001", { programId: "02-06", cond: P(7) }],
+    ["/projects/7/tasks?catchup=3", { programId: "02-06", cond: P(7) }],
+    ["/projects/7/summary", { programId: "02-03", cond: P(7) }],
+    ["/projects/7/info", { programId: "02-04", cond: P(7) }],
+    ["/projects/7/baseline-diff", { programId: "02-11", cond: P(7) }],
+    ["/projects/7/delay", { programId: "03-08", cond: P(7) }],
+    ["/projects/7/delay?overrun=2", { programId: "03-08", cond: P(7) }],
+    ["/projects/7/delay?catchup=2", { programId: "03-08", cond: P(7) }],
+    ["/projects/7/dashboard?ew=9", { programId: "06-02", cond: P(7) }],
+    ["/projects/7/cost?acct=4", { programId: "06-07", cond: P(7) }],
+    ["/projects/7/gate-review?gate=5", { programId: "04-01", cond: P(7) }],
+    ["/projects/7/gate-review?gate=5&tab=cond", { programId: "04-01", cond: P(7) }],
+    ["/projects/7/issues?issue=8", { programId: "04-08", cond: P(7) }],
+    ["/projects/7/risks?risk=2", { programId: "04-10", cond: P(7) }],
+    ["/projects/7/deliverables?doc=6", { programId: "04-14", cond: P(7) }],
+    ["/projects/7/units?unit=3", { programId: "05-01", cond: P(7) }],
+    ["/projects/7/ncr?ncr=1", { programId: "05-04", cond: P(7) }],
+    ["/projects/7/ncr?ncr=1&link=none", { programId: "05-04", cond: P(7) }],
+    ["/projects/7/procurement?mat=4", { programId: "05-07", cond: P(7) }],
+    ["/projects/approvals?req=12", { programId: "03-04" }],
+    ["/my/tasks?task=T-9", { programId: "03-01" }],
+    ["/issues?action_user=me&issue=5", { programId: "04-07", cond: { mine_action: true } }],
+    ["/settings/audit", { programId: "01-17" }],
+    ["/settings/integration", { programId: "01-11" }],
+    ["/settings/notifications", { programId: "01-09" }],
+    ["/settings/stages", { programId: "02-13" }],
+    ["/settings/users?user=3", { programId: "01-04" }],
+  ];
+  it.each(table)("%s", (link, want) => { expect(linkToScreen(link)).toEqual(want); });
+  it("옮길 수 없는 주소: 내 주간보고(2차)·홈", () => {
+    expect(linkToScreen("/reports/my-weekly?week=2027W03")).toBeNull();
+    expect(linkToScreen("/")).toBeNull();
+    expect(linkToScreen("/issues")).toEqual({ programId: "04-07" });
+  });
+  it("끝의 /와 아직 없는 탭", () => {
+    expect(linkToScreen("/projects/7/cost/")).toEqual({ programId: "06-07", cond: P(7) });
+    expect(linkToScreen("/projects/7/weekly")).toBeNull();
+  });
+});
