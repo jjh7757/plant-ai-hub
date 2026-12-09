@@ -5,14 +5,14 @@
 
 | 처리 | 부르는 쪽 | 본문 |
 |---|---|---|
-| `issue_create`, `issue_update`, `issue_close`, `issue_reopen` | 03, 05, 04 안 | 서명만(`@pending`) |
+| `issue_create`, `issue_update`, `issue_close`, `issue_reopen` | 03, 05, 04 안 | 있음(`issue.py`) |
 | `issue_summary` | 06, 02 | 있음 |
 | `deliv_required_check`, `deliv_evaluate` | 03, 02 | 서명만 |
 | `gate_sync`, `gate_summary` | 02, 06 | 서명만 |
 | `gate_of_task`, `gate_open_list`, `ref_count_by_task` | 02, 03, 05 | 있음 |
 | `risk_summary` | 06 | 있음 |
 | `file_put`, `file_list`, `file_get`, `file_remove` | 02, 03, 05, 04 안 | 있음(7.13절) |
-| `comment_list` / `comment_add` | 02, 03, 04 안 | 있음 / 서명만 |
+| `comment_list` / `comment_add` | 02, 03, 04 안 | 있음 / 있음(`comment.py`) |
 
 2차인 `deliv_rate`와 `@search_provider`·`@purge`·`@job` 등록, 화면 부품(04-18)은 이번에 만들지 않았다.
 `@pending`을 단 처리는 본문이 없어 기본값을 돌려준다(`pms/pending.py`). 본문이 생기면 `@pending`을 떼고 출력 모양은 그대로 둔다.
@@ -39,6 +39,8 @@ from pms.pending import pending
 
 from ..sy.models import SyCode, SyUser
 from ..sy.services import code, code_name, config, config_list, dept_of, grade_level
+from . import comment as _comment
+from . import issue as _issue
 from .models import (
     DvComment, DvDoc, DvDownloadLog, DvFile, DvFileVer, DvKind, DvAcl, GrCheck, GrCondition, GrGate, IsIssue, RkRisk,
 )
@@ -113,7 +115,6 @@ def _risk_label(risk_no: int) -> str:
 # ---------------------------------------------------------------- 이슈 (7.7절)
 
 
-@pending(default=lambda: {"issue_seq": None, "issue_no": None, "created": 0, "warnings": []})
 def issue_create(s: Session, *, pjt_seq: int, title: str, type_cd: str, severity_cd: str | None = None, content: str | None = None,
                  task_seq: int | None = None, task_key: str | None = None, unit_seq: int | None = None,
                  raised_by: int | None = None, action_user_seq: int | None = None, want_date: date | None = None,
@@ -133,9 +134,12 @@ def issue_create(s: Session, *, pjt_seq: int, title: str, type_cd: str, severity
     출력: `{"issue_seq": int, "issue_no": int, "created": 1|0(0 = 같은 원천의 열린 이슈를 갱신), "warnings": [str, …]}`
     (경고: 대상 게이트를 정하지 못해 블로커를 켜지 못함 등).
     """
+    return _issue.create(s, pjt_seq=pjt_seq, title=title, type_cd=type_cd, severity_cd=severity_cd, content=content, task_seq=task_seq,
+                         task_key=task_key, unit_seq=unit_seq, raised_by=raised_by, action_user_seq=action_user_seq, want_date=want_date,
+                         src_cd=src_cd, src_key=src_key, delay_days=delay_days, is_gr_blocker=is_gr_blocker,
+                         blocker_gate_seq=blocker_gate_seq, sec_grade=sec_grade, data_origin=data_origin, merge_key=merge_key)
 
 
-@pending(default=lambda: {"issue_seq": None, "changed": [], "closed": False})
 def issue_update(s: Session, *, src_cd: str | None = None, src_key: str | None = None, issue_seq: int | None = None,
                  changes: dict[str, Any] | None = None, acted_by: int | None = None) -> dict:
     """이슈 고치기 처리 (04 9.2절·7.7절). 부르는 쪽: 05(처리유형 변경·작업 수동 연결), 04 안.
@@ -146,9 +150,9 @@ def issue_update(s: Session, *, src_cd: str | None = None, src_key: str | None =
 
     출력: `{"issue_seq": int|None, "changed": [바뀐 칸 이름, …], "closed": bool}` — 종료·취소된 이슈면 고치지 않고 `closed = True`.
     """
+    return _issue.update(s, src_cd=src_cd, src_key=src_key, issue_seq=issue_seq, changes=changes, acted_by=acted_by)
 
 
-@pending(default=list)
 def issue_close(s: Session, *, src_cd: str | None = None, src_key: str | None = None, issue_seq: int | None = None,
                 reason: str = "", acted_by: int | None = None) -> list[dict]:
     """이슈 종료 처리 (04 9.2절·7.7절). 부르는 쪽: 03(작업 100% 승인), 05(NCR 종결), 04 안(게이트 판정·조건 확인·무효).
@@ -159,9 +163,9 @@ def issue_close(s: Session, *, src_cd: str | None = None, src_key: str | None = 
     출력: 처리한 이슈마다 `{"issue_seq": int, "result": "종료함" | "원천 해소만" | "이미 닫힘"}`의 목록. 대상이 없으면 빈 목록.
     (03 문서는 "종료한 issue_seq 목록"이라 적었다 — 종료함인 것만 고르려면 `result == "종료함"`.)
     """
+    return _issue.close(s, src_cd=src_cd, src_key=src_key, issue_seq=issue_seq, reason=reason, acted_by=acted_by)
 
 
-@pending(default=lambda: {"issue_seq": None, "reopened": False, "created_new": False})
 def issue_reopen(s: Session, *, src_cd: str, src_key: str, reason: str = "", acted_by: int | None = None) -> dict:
     """이슈 다시 열기 처리 (04 9.2절·7.7절). 부르는 쪽: 05(종결된 NCR이 다시 미결로 올 때).
 
@@ -170,6 +174,7 @@ def issue_reopen(s: Session, *, src_cd: str, src_key: str, reason: str = "", act
 
     출력: `{"issue_seq": int|None, "reopened": bool(다시 열었음), "created_new": bool(취소된 이슈여서 새로 만들었음)}`.
     """
+    return _issue.reopen(s, src_cd=src_cd, src_key=src_key, reason=reason, acted_by=acted_by)
 
 
 def issue_summary(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | None = None, as_of: date | None = None) -> dict:
@@ -471,15 +476,15 @@ def risk_summary(s: Session, *, pjt_seqs: list[int] | None = None, shared_only: 
 # ---------------------------------------------------------------- 댓글
 
 
-@pending(default=lambda: {"comment_seq": None})
 def comment_add(s: Session, *, owner_kind: str, owner_key: str, pjt_seq: int | None, body: str, user_seq: int | None = None) -> dict:
     """댓글 처리 — 쓰기 (04 9.2절). 부르는 쪽: 02·03(작업 댓글, 주인 종류 `TASK`), 04 안(`DVDOC` 산출물, `ISSUE` 이슈).
 
     입력: 주인 종류 `owner_kind`(`DVDOC`·`ISSUE`·`TASK`), 주인 키 `owner_key`, `pjt_seq`, 본문 `body`(4000자 안), 작성자 `user_seq`.
-    산출물 댓글이면 등록자에게 알림 `DV-01`.
+    산출물 댓글이면 등록자에게 알림 `DV-01`(산출물 에이전트가 `comment.add` 안에 붙인다).
 
     출력: `{"comment_seq": int}`.
     """
+    return _comment.add(s, owner_kind=owner_kind, owner_key=owner_key, pjt_seq=pjt_seq, body=body, user_seq=user_seq)
 
 
 def comment_list(s: Session, *, owner_kind: str, owner_key: str) -> list[dict]:

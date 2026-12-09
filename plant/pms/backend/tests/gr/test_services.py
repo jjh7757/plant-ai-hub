@@ -6,7 +6,6 @@ from datetime import date
 import pytest
 from sqlalchemy import select
 
-from plant_common import clock
 from plant_common.codes import code
 from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 
@@ -436,21 +435,23 @@ def test_file_put_errors(db, store):
 
 
 def test_pending_defaults_match_docstring_shapes(db):
+    """서명만 남은 처리의 기본값 모양(이슈·리스크·댓글 처리는 본문이 생겨 `tests/gr/test_issue.py`·`test_comment.py`가 본다)."""
     from pms.pending import CALLS
 
     with db() as s:
-        c = gr.issue_create(s, pjt_seq=PJT, title="t", type_cd="일정 지연")
-        assert c == {"issue_seq": None, "issue_no": None, "created": 0, "warnings": []}
-        assert gr.issue_update(s, src_cd="NCR", src_key="1", changes={"title": "x"}) == {"issue_seq": None, "changed": [], "closed": False}
-        assert gr.issue_close(s, src_cd="WK_DELAY", src_key="5", reason="완료") == []
-        assert gr.issue_reopen(s, src_cd="NCR", src_key="1") == {"issue_seq": None, "reopened": False, "created_new": False}
         assert gr.deliv_required_check(s, task_seqs=[1, 2]) == {}
         assert gr.deliv_evaluate(s, doc_seq=1, eval_cd="적합", evaluator_user_seq=1) == {"doc_seq": None, "eval_cd": None, "saved": False}
         assert gr.gate_sync(s, pjt_seq=PJT) == {"created": 0, "updated": 0, "voided": 0, "status_changed": [], "warnings": []}
         gs = gr.gate_summary(s)
         assert gs["status_counts"] == [] and gs["check_counts"] == {"pass": 0, "partial": 0, "fail": 0, "none": 0}
-        assert gr.comment_add(s, owner_kind="TASK", owner_key="1", pjt_seq=PJT, body="x") == {"comment_seq": None}
         # 부를 때마다 새 값을 돌려준다(공유하지 않는다)
-        c["warnings"].append("x")
-        assert gr.issue_create(s, pjt_seq=PJT, title="t", type_cd="일정 지연")["warnings"] == []
-    assert CALLS["pms.modules.gr.services.issue_create"] >= 2
+        sync = gr.gate_sync(s, pjt_seq=PJT)
+        sync["warnings"].append("x")
+        assert gr.gate_sync(s, pjt_seq=PJT)["warnings"] == []
+    assert CALLS["pms.modules.gr.services.gate_sync"] >= 2
+
+
+def test_issue_and_comment_processes_are_no_longer_pending():
+    """이슈 생성·고치기·종료·다시 열기와 댓글 쓰기는 본문이 있다(`@pending`을 뗐다)."""
+    for name in ("issue_create", "issue_update", "issue_close", "issue_reopen", "comment_add"):
+        assert not getattr(getattr(gr, name), "__pending__", False), name
