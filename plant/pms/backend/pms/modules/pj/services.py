@@ -8,7 +8,8 @@
 이 파일은 서명과 독스트링(부르는 쪽이 믿는 계약)을 가진다. 화면이 부르는 새 처리(`save_tasks`, `create_wbs_from_template`, `save_baseline`, 잠금, 비교 등)는
 이 파일 맨 아래에서 다시 내보낸다(설계서 02 12.1절 표).
 
-아직 만들지 않은 것: 검색 제공(`@search_provider('프로젝트')`·`('작업')`), 화면 부품 02-07 작업 상세 창(화면 묶음).
+검색 제공(`@search_provider('프로젝트')`·`('작업')`)은 `search.py`, ERP 연동 수신은 `erp_sync.py`·`interfaces/projects.py`, 화면은 `screens/`.
+아직 만들지 않은 것: 화면 부품 02-07 작업 상세 창(작업 화면 묶음).
 
 다른 모듈의 처리는 함수 안에서 늦게 import해 부른다(상대 모듈이 아직 없어도 이 파일이 import되게).
 """
@@ -304,7 +305,7 @@ def list_projects(s: Session, *, base_date: date | None = None, biz_unit_cd: str
     부르는 쪽: 06 일별 집계·모든 목록 화면.
     입력(모두 선택): `base_date`(기준일, 기본 오늘. 오늘보다 앞이면 판정 상태를 `pj_status_hist`로 그날 값으로 바꿔 준다. 이력이 없으면 지금 값),
     `biz_unit_cd`(ERP 사업단위 코드), `dept_seq`(책임부서, 하위 부서는 포함하지 않는다), `status`(판정 상태 이름 또는 코드. 기준일 상태로 거른다),
-    `user`(조회자 `user_seq`. 주면 01 `visible_projects`로 거른다. **01 `visible_projects`가 아직 없어 지금은 거르지 않는다**).
+    `user`(조회자 `user_seq`. 주면 01 `visible_projects`로 거른다).
     출력(list[dict]): `pjt_seq`, `pjt_guid`, `erp_pjt_no`(번호), `pjt_name`, `kind_cd`·`kind`(구분), `type_seq`, `type_name`(유형), `cust_cd`,
     `cust_name`(매출처), `biz_unit_cd`(사업부), `resp_dept_seq`, `resp_dept_cd`(책임부서), `pm_user_seq`, `pm_name`, `pmo_user_seq`, `pmo_name`,
     `mgmt_status_cd`·`mgmt_status`(관리 상태), `status_cd`·`status`(판정 상태), `current_stage_task_seq`, `current_stage`(현재 STAGE 이름),
@@ -318,7 +319,10 @@ def list_projects(s: Session, *, base_date: date | None = None, biz_unit_cd: str
         q = q.where(PjProject.biz_unit_cd == biz_unit_cd)
     if dept_seq:
         q = q.where(PjProject.resp_dept_seq == dept_seq)
-    # user: 01 `visible_projects(user)`가 만들어지면 여기서 `q = q.where(visible_projects(user))`로 거른다(01 7.2절).
+    if user is not None:  # 01 7.2절: 조회자가 볼 수 있는 프로젝트만(`visible_projects`)
+        from ..sy.access import visible_projects
+
+        q = q.where(PjProject.pjt_seq.in_(visible_projects(s, user)))
     projects = s.scalars(q).all()
     want = None
     if status:

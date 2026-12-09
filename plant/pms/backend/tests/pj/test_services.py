@@ -125,7 +125,12 @@ def test_list_projects_shape_and_filters(db, make_user, make_dept):
         assert mine(biz_unit_cd="BU-A") == {"TST-LP1"}
         assert mine(dept_seq=dept) == {"TST-LP1"}
         assert mine(status="지연") == {"TST-LP1"} and mine(status=code("2001", "진행중", session=s)) == {"TST-LP2"}
-        assert mine(user=pm) == {"TST-LP1", "TST-LP2", "TST-LP3"}  # 01 visible_projects 전에는 조회자로 거르지 않는다
+        # 조회자를 주면 01 `visible_projects`로 거른다(02 9.2절): 팀 구성에 없는 사람은 일반 그룹이면 볼 수 없다
+        assert mine(user=pm) == set()
+        from .pjkit import team
+
+        team(s, a.pjt_seq, pm, "PM")
+        assert mine(user=pm) == {"TST-LP1"}
 
 
 def test_list_projects_base_date_uses_status_history(db):
