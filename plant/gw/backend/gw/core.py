@@ -17,11 +17,11 @@
 | 권한·세션 | `@screen(program_id)` | `plant_common.screen.screen` (+ `sy.services.GwAuthProvider`) | 됨(공용) |
 | 권한·세션 | `auth_current(request)`, `auth_login_url(next_path)`, `auth_safe_next(next)` | `sy.login` · `sy.services` | 됨 |
 | 권한·세션 | `has_func(user, func_cd)`, `in_group(user, group_cd)`, `group_members(group_cd)`, `grade_cleared(emp_no, sec_grade, at)`, `system_user(kind)` | `sy.services` | 됨 |
-| 사람·조직 | `emp_get`, `user_of_emp`, `emp_of_user`, `emp_label`, `emp_search`, `emp_can_join_line`, `emp_can_draft`, `dept_*`, `emp_by_duty`, `og_status_changes`, `@og_listener` | `og.services` | 뒤 단계(조직 수신) |
+| 사람·조직 | `emp_get`, `user_of_emp`, `emp_of_user`, `emp_label`, `emp_search`, `emp_can_join_line`, `emp_can_draft`, `dept_*`, `emp_by_duty`, `og_status_changes`, `@og_listener` | `og.services` | 됨(읽는 처리·행 반영. `og_receive`·`@if_endpoint`는 연동 수신 단계) |
 | 코드·채번·설정 | `code`, `code_name`, `code_list`, `grade_level`, `grade_max`, `next_no`, `env`, `env_int`, `env_bool`, `env_code`, `env_set` | `sy.services` | 됨 |
-| 첨부 | `attach_put`, `attach_get`, `attach_bytes`, `attach_list`, `attach_delete`, `attach_raise_grade`, `attach_retain`, `attach_copy`, `attach_import_erp`, `attach_import_status`, `attach_view_list` | `sy.attach_services` | 뒤 단계(첨부) |
-| 알림 | `nt_put`, `nt_close`, `@nt_extractor`, `@nt_remind_check` | `nt.services` | 뒤 단계(알림) |
-| 연동 | `@if_endpoint`, `if_enqueue`, `if_next_seq`, `if_seq_ok`, `@if_result_listener`, `if_cancel_rest`, `if_dispatch_soon`, `hold_inbound`, `release_hold` | `ifm.services` | 뒤 단계(연동) |
+| 첨부 | `attach_put`, `attach_get`, `attach_bytes`, `attach_list`, `attach_delete`, `attach_raise_grade`, `attach_retain`, `attach_copy`, `attach_import_erp`, `attach_import_status`, `attach_view_list` | `sy.attach_services` | 됨 (+ `attach_response(result)`: 결과로 HTTP 응답 만들기, `attach_refetch`) |
+| 알림 | `nt_put`, `nt_close`, `@nt_extractor`, `@nt_remind_check` | `nt.services` | 됨 |
+| 연동 | `@if_endpoint`, `if_enqueue`, `if_next_seq`, `if_seq_ok`, `@if_result_listener`, `if_cancel_rest`, `if_dispatch_soon`, `hold_inbound`, `release_hold` | `ifm.services` | 됨 |
 | 예약·기록 | `@job`, `@audited`, `@purge` | `sy.job_services` | 뒤 단계 |
 
 뒤 에이전트는 자기 처리를 위 위치에 만들고 아래 `from … import`를 한 줄 더한다. 순환 import를 막기 위해 `services.py`들은
@@ -29,7 +29,8 @@
 
 seed에서 부를 도우미는 `gw.modules.sy.seed` 아래에 있다: `s100_codes.add_majors`, `s110_menus.add_program`·`add_proc_menu`,
 `s120_groups.grant`·`grant_except`·`add_func`·`grant_func`·`add_group`, `s130_numbering.add_rule`, `s140_env.add_env`,
-`s160_jobs.add_job`, `s170_misc.add_retention`·`add_shortcut`·`add_if_account`.
+`s160_jobs.add_job`, `s170_misc.add_retention`·`add_shortcut`·`add_if_account`,
+알림 규칙은 `gw.modules.nt.seed.s200_rules.add_nt_rule`(ORDER 200, 02~04의 seed보다 먼저 돈다).
 """
 
 from __future__ import annotations
@@ -41,6 +42,19 @@ from .modules.sy.services import (
     auth_login_url, auth_safe_next, code, code_list, code_name, env, env_bool, env_code, env_int, env_set, grade_cleared,
     grade_level, grade_max, group_members, has_func, in_group, next_no, system_user,
 )
+from .modules.og.services import (
+    dept_chain, dept_get, dept_head, dept_members, dept_tree, emp_by_duty, emp_can_draft, emp_can_join_line, emp_get, emp_label,
+    emp_of_user, emp_search, og_listener, og_status_changes, user_of_emp,
+)
+from .modules.sy.attach_services import (
+    attach_bytes, attach_copy, attach_delete, attach_get, attach_import_erp, attach_import_status, attach_list, attach_put,
+    attach_raise_grade, attach_refetch, attach_response, attach_retain, attach_view_list,
+)
+from .modules.nt.services import nt_close, nt_extractor, nt_put, nt_remind_check
+from .modules.ifm.services import (
+    InboundRequest, InboundResult, SyncResult, hold_inbound, if_cancel_rest, if_dispatch_soon, if_enqueue, if_endpoint, if_next_seq,
+    if_result_listener, if_seq_ok, release_hold,
+)
 
 __all__ = [
     # 권한·세션
@@ -49,4 +63,15 @@ __all__ = [
     # 코드·채번·설정
     "code", "code_name", "code_list", "grade_level", "grade_max", "next_no", "env", "env_int", "env_bool", "env_code",
     "env_set",
+    # 사람·조직
+    "emp_get", "user_of_emp", "emp_of_user", "emp_label", "emp_search", "emp_can_join_line", "emp_can_draft", "dept_get",
+    "dept_tree", "dept_members", "dept_head", "dept_chain", "emp_by_duty", "og_status_changes", "og_listener",
+    # 첨부
+    "attach_put", "attach_get", "attach_bytes", "attach_list", "attach_delete", "attach_raise_grade", "attach_retain",
+    "attach_copy", "attach_import_erp", "attach_import_status", "attach_view_list", "attach_response", "attach_refetch",
+    # 연동
+    "if_endpoint", "if_enqueue", "if_next_seq", "if_seq_ok", "if_result_listener", "if_cancel_rest", "if_dispatch_soon",
+    "hold_inbound", "release_hold", "InboundRequest", "InboundResult", "SyncResult",
+    # 알림
+    "nt_put", "nt_close", "nt_extractor", "nt_remind_check",
 ]

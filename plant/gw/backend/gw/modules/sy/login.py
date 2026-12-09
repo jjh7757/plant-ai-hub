@@ -41,6 +41,7 @@ from plant_common.security import (
 )
 from plant_common.web import Principal, SessionAuth
 
+from ..nt.mailing import SECRET_MASKS, send_secret_mail
 from ..og.models import OgEmp
 from .models import SyLoginLog, SyMfaChallenge, SyPwHistory, SyPwSetupToken, SySession, SyUser
 from .services import (
@@ -304,13 +305,17 @@ def password_rules_text(s: Session) -> str:
 # ---------------------------------------------------------------- 설정 링크 (7.4절)
 
 
-def _setup_link_mail(s: Session, u: SyUser, to: str, token: str, valid_min: int) -> None:
-    """메일 본문에는 링크 전체가 들어가야 한다. 메일 기록(`nt_mail`)에 남길 때는 링크를 가려야 한다(7.4절, 알림 단계의 몫)."""
+def _setup_link_mail(s: Session, u: SyUser, to: str, token: str, valid_min: int, purpose: str = "첫설정") -> None:
+    """메일 본문에는 링크 전체가 들어가야 한다. 알림 엔진의 메일 보내기(`send_secret_mail`)가 보내고, 메일 기록(`nt_mail`)에는
+    링크를 "(설정 링크 — 메일에서만 보입니다)"로 가려 남긴다(7.4절·7.12절). 규칙은 첫 설정이면 `SY-ACCOUNT-NEW`, 아니면 `SY-PW-LINK`."""
     base = (env("sy.base_url", "", session=s) or "").rstrip("/")
     company = env("sy.company_name", "그룹웨어", session=s)
-    mail.send(to, f"[{company}] 비밀번호 설정 링크",
-              f"{_name(s, u)}님, 아래 링크에서 비밀번호를 설정하십시오. 링크는 {valid_min}분 동안 한 번만 쓸 수 있습니다.\n"
-              f"{base}/setup#{token}\n본인이 요청하지 않았다면 이 메일을 무시하십시오.")
+    link = f"{base}/setup#{token}"
+    send_secret_mail("SY-ACCOUNT-NEW" if purpose == "첫설정" else "SY-PW-LINK", u.user_seq, to,
+                     f"[{company}] 비밀번호 설정 링크",
+                     f"{_name(s, u)}님, 아래 링크에서 비밀번호를 설정하십시오. 링크는 {valid_min}분 동안 한 번만 쓸 수 있습니다.\n"
+                     f"{link}\n본인이 요청하지 않았다면 이 메일을 무시하십시오.",
+                     secrets={link: SECRET_MASKS["link"], token: "(가림)"}, session=s)
 
 
 def send_setup_link(s: Session, u: SyUser, to: str, *, purpose: str, request_ip: str, requested_by: int | None = None) -> str:
@@ -322,7 +327,7 @@ def send_setup_link(s: Session, u: SyUser, to: str, *, purpose: str, request_ip:
                          sent_to=mail.mask_email(to) or "", requested_at=now, requested_ip=request_ip,
                          requested_by=requested_by, expires_at=now + timedelta(minutes=valid_min)))
     account_log(s, "설정링크발송", u.user_seq, {"purpose": purpose, "sent_to": mail.mask_email(to)})
-    _setup_link_mail(s, u, to, token, valid_min)
+    _setup_link_mail(s, u, to, token, valid_min, purpose)
     return "ok"
 
 
@@ -369,7 +374,8 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
         digits = _new_digits(n)
         ch.code_hash = hash_mfa_code(secret, ch.challenge_seq, digits)
         company = env("sy.company_name", "그룹웨어", session=s)
-        mail.send(to, f"[{company}] 로그인 인증번호", f"인증번호: {digits}\n{minutes}분 안에 입력하십시오.")
+        send_secret_mail("SY-MFA-CODE", u.user_seq, to, f"[{company}] 로그인 인증번호",
+                         f"인증번호: {digits}\n{minutes}분 안에 입력하십시오.", secrets={digits: SECRET_MASKS["code"]}, session=s)
         response.set_cookie(MFA_COOKIE, sign_ticket(secret, str(ch.challenge_seq)), httponly=True, samesite="lax",
                             secure=sa.secure_cookie, path="/", max_age=(minutes + 5) * 60)
         return ch.sent_to

@@ -180,10 +180,10 @@ def test_emp_seq_unique_but_system_accounts_may_be_null(app, db):  # 01 6.2: 시
         return SyUser(user_id=uid, emp_seq=emp_seq, user_status="1501001", pw_type="1502001", created_kind="시스템")
 
     with db() as s:
-        s.add_all([make("sys-a", None), make("sys-b", None), make("emp-a", 7)])  # NULL은 여럿이어도 된다
+        s.add_all([make("sys-a", None), make("sys-b", None), make("emp-a", 90007)])  # NULL은 여럿이어도 된다
     with pytest.raises(IntegrityError):
         with db() as s:
-            s.add(make("emp-b", 7))
+            s.add(make("emp-b", 90007))
 
 
 def test_if_key_state_composite_key_in_db(app, db):  # 01 6.9

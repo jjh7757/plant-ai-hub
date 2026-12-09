@@ -492,9 +492,13 @@ def test_menu_is_filtered_by_screen_rights_81(app, make_user, login_as):  # 8.1�
     audit = menu("a1")
     assert set(audit) == {"SY-USER", "SY-ORGFORM", "SY-NOTICE", "SY-AUDIT", "SY-IF", "SY-SYS"}  # 감사는 R/r이라 모두 읽는다
     appr = menu("p1")
-    assert set(appr) == {"SY-NOTICE"} and appr["SY-NOTICE"] == ["01-17"]  # 결재관리자: 알림설정(r)만. 01-12는 예외로 끔
+    # 결재관리자: 01의 화면은 알림설정(r)만(01-12는 예외로 끔). 02의 양식·결재선 화면은 `SY-ORGFORM`의 RW로 읽는다
+    assert set(appr) == {"SY-NOTICE", "SY-ORGFORM"} and appr["SY-NOTICE"] == ["01-17"]
+    assert "01-12" not in appr["SY-ORGFORM"] and {"02-01", "02-02", "02-03", "02-04", "02-05", "02-08"} <= set(appr["SY-ORGFORM"])
     sysop = menu("s1")
-    assert "SY-ORGFORM" in sysop and sysop["SY-ORGFORM"] == ["01-12"] and "SY-USER" in sysop
+    # 시스템관리자: 01-12(RW 예외)와 02의 결재선 화면(r). 직인관리(02-02)·부재관리(02-05)는 예외로 끈다(02 8.1)
+    assert "SY-ORGFORM" in sysop and "01-12" in sysop["SY-ORGFORM"] and "SY-USER" in sysop
+    assert "02-02" not in sysop["SY-ORGFORM"] and "02-05" not in sysop["SY-ORGFORM"] and "02-03" in sysop["SY-ORGFORM"]
 
 
 def test_menu_requires_login(app, client):

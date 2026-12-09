@@ -207,7 +207,8 @@ def test_in_group_and_group_members_9_1(app, db, make_user):  # 9.1: in_group(2�
         assert core.in_group(_p(a.user_seq, mfa=False), "SYSADMIN") is False
         assert core.in_group(b.user_seq, "SYSADMIN") is False and core.in_group(c.user_seq, "SYSADMIN") is False
         assert core.in_group(d.user_seq, "GENERAL") is True  # 자동 구성원
-        assert core.group_members("SYSADMIN") == [a.user_seq]  # 중지·휴직 계정은 뺀다
+        members = core.group_members("SYSADMIN")  # 시연 seed의 서동민도 든다
+        assert a.user_seq in members and b.user_seq not in members and c.user_seq not in members  # 중지·휴직 계정은 뺀다
         general = core.group_members("GENERAL")
         assert a.user_seq in general and d.user_seq in general and b.user_seq not in general and c.user_seq not in general
         admin_seq = s.scalars(select(SyUser.user_seq).where(SyUser.user_id == "gwadmin")).one()

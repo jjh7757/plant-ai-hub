@@ -20,7 +20,8 @@ GW_MAJOR_COUNT = 30  # 1501~1530
 
 def test_code_majors_3_2(db):  # 01 3.1·3.2: 그룹웨어 대분류 30개, 모두 고정, 코드 = 대분류 + 순번 3자리
     with db() as s:
-        gw = list(s.scalars(select(SyCodeMajor).where(SyCodeMajor.code_owner == "GW").order_by(SyCodeMajor.major_cd)))
+        gw = list(s.scalars(select(SyCodeMajor).where(SyCodeMajor.code_owner == "GW", SyCodeMajor.owner_doc == "01")
+                            .order_by(SyCodeMajor.major_cd)))  # 02 이후 문서의 대분류(25xx~)는 owner_doc이 다르다
         assert [m.major_cd for m in gw] == [f"15{i:02d}" for i in range(1, GW_MAJOR_COUNT + 1)]
         assert all(m.is_fixed and m.owner_doc == "01" for m in gw)
         assert code("1501", "잠김", session=s) == "1501003"
@@ -69,7 +70,7 @@ def test_env_items_3_4(db):  # 01 3.4: 환경설정 항목
                     "if.body_log_mode", "if.hold_aged_hours", "if.key_valid_days", "if.key_expire_warn_days",
                     "if.key_overlap_max_min"):
             assert key in envs, key
-        assert len(envs) == 37
+        assert len([e for e in envs.values() if e.owner_doc == "01"]) == 37  # 02 이후 문서의 항목(fm.·al.)은 owner_doc이 다르다
         assert envs["acct.setup_link_valid_min"].env_value == "30" and envs["acct.setup_link_daily_limit"].env_value == "3"
         assert envs["att.block_download_grade"].env_value == code("1508", "대외비", session=s)
         assert envs["att.block_download_grade"].value_type == "code"
@@ -88,7 +89,8 @@ def test_groups_and_accounts_3_5(db):  # 01 3.5: 권한그룹 넷과 시스템 �
         assert g["AUDIT"].exclusive_with == "SYSADMIN,APPRADMIN"
         assert g["SYSADMIN"].exclusive_with == "AUDIT" and g["APPRADMIN"].exclusive_with == "AUDIT"
         users = {u.user_id: u for u in s.scalars(select(SyUser))}
-        assert set(users) == {"gwadmin", "SYSTEM", "SYSTEM-ERP"}
+        # 시스템 계정은 셋뿐이다. 사람 계정은 조직 시연 seed(`og/seed`)가 따로 넣는다
+        assert {uid for uid, u in users.items() if u.is_system} == {"gwadmin", "SYSTEM", "SYSTEM-ERP"}
         assert users["gwadmin"].is_super and users["gwadmin"].can_login and users["gwadmin"].emp_seq is None
         assert not users["SYSTEM"].can_login and not users["SYSTEM-ERP"].can_login
         assert not users["SYSTEM"].is_super and users["SYSTEM"].is_system
@@ -113,6 +115,7 @@ def test_menus_and_programs_2_1(db):  # 01 2·2.1: 메뉴 묶음 여덟(+상단 
                          "SY-ERPMAP": "ERP 연동 매핑 설정", "SY-SLIPFLD": "전표필드 연동정의", "SY-NOTICE": "알림 규칙 / 알림 연동",
                          "SY-AUDIT": "감사 로그 / 보관 정책", "SY-IF": "연동 관리", "SY-SYS": "시스템"}
         progs = {p.program_id: p for p in s.scalars(select(SyProgram))}
+        progs = {k: v for k, v in progs.items() if k.startswith("01-")}  # 02 이후 문서의 화면은 그 문서의 seed가 더한다
         assert sorted(progs) == [f"01-{i:02d}" for i in range(1, 26)]
         seq = {m.proc_menu_cd: m.proc_menu_seq for m in s.scalars(select(SyProcMenu))}
         assert [p for p in progs if progs[p].all_staff] == [f"01-0{i}" for i in range(1, 7)]

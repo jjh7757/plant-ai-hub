@@ -65,12 +65,16 @@ def build_system(settings: Settings, database: Database | None = None) -> System
             "ext_key_seq": Binding(SyExtKeySeq),
             # `code_initial`은 그룹웨어에 없다(바인딩하지 않음).
             "data_change_log": Binding(SyDataChangeLog, worker_user_seq="actor_user_seq"),
+            # `seq_no`·`method`·`path`·`wait_prev_yn`·`request_id`·`held_rows`는 공용 `enqueue`가 채우지 않는다. 그룹웨어의 대기열은
+            # `modules/ifm/outbound.py`의 `if_enqueue`·`dispatch_due`가 다룬다(이벤트 순번·순서 송신·결과 리스너).
             "outbox": Binding(IfOutbox),
             # 공용은 상대 쪽 결과를 `erp_result`·`erp_detail`로 부른다. 그룹웨어 테이블은 `gw_result`·`gw_detail`(6.9절)
             # (그룹웨어가 받은 호출의 반영 결과가 "GW 결과"다).
             "if_log": Binding(IfLog, erp_result="gw_result", erp_detail="gw_detail"),
-            # 받음 계정의 서명 키는 `sig_key_enc`, 보냄 계정은 `key_enc`다(6.9절). 공용은 `key_enc` 하나만 쓰므로 `key_enc`는
-            # 그대로 두고(보냄이 맞다) 옛 키 칸만 받음 쪽 이름으로 맞춘다. 받음 계정의 키를 `sig_key_enc`에 두는 일은 감싸는 처리가 한다.
+            # 받음 계정의 서명 키는 `sig_key_enc`, 보냄 계정은 `key_enc`다(6.9절). 공용은 방향 구분 없이 `key_enc` 하나만 쓰므로
+            # `key_enc`는 그대로 두고(보냄이 맞다) 옛 키 칸만 받음 쪽 이름으로 맞춘다. 바인딩으로 더 풀 수는 없다: 받음 계정의 발급·검증,
+            # 키 상태(겹침·폐기·만료), 키 이력, 재확인은 `modules/ifm/keys.py`가, 받는 호출의 검증은 `modules/ifm/inbound.py`가 한다
+            # (공용 `integration.accounts`·`inbound`는 그룹웨어 경로에서 쓰지 않는다). 보냄 계정 쪽 `key_enc`·`is_usable`은 공용도 맞게 돈다.
             "if_account": Binding(IfAccount, prev_key_enc="prev_sig_key_enc"),
             "job": Binding(SyJob),
             "job_run": Binding(SyJobRun, sys_result="gw_result", sys_detail="gw_detail"),

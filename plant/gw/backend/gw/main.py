@@ -32,13 +32,18 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     cfg = build_system(settings, database)
     # `screens`·`codehelps`·`jobs`·`interfaces`·`approvals` 폴더의 파일을 불러와 등록한다. 폴더가 없는 모듈은 건너뛴다.
     autodiscover("gw.modules")
+    from .modules.og.api import build_og_router
+    from .modules.ifm.inbound import build_gw_if_router
+    from .modules.nt.api import build_nt_router
+    from .modules.nt.hooks import install as install_nt_hooks
     from .modules.sy.api import build_sy_router
     from .modules.sy.login import GwSessionAuth, build_auth_router, load_principal
     from .modules.sy.services import GwAuthProvider, install_secret_redaction
 
-    # 메일 서버가 없다(1차). 보낸 메일은 기억하고 `GW_MAIL_LOG` 파일에 남긴다. 알림 엔진(nt)이 생기면 `set_mailer`로 바꾼다.
+    # 메일 서버가 없다(1차). 보낸 메일은 기억하고 `GW_MAIL_LOG` 파일에 남긴다. 알림 엔진(nt)의 메일 보내기가 이 메일러에 맡긴다.
     mail.set_mailer(mail.LogMailer(settings.mail_log or None))
     install_secret_redaction(cfg.database.SessionLocal)
+    install_nt_hooks()  # 알림 엔진을 og·ifm·sy의 알림 자리에 잇는다(01 7.12절). 여러 번 불러도 겹쳐 걸리지 않는다
 
     sa = GwSessionAuth(database=cfg.database, cookie_name=settings.cookie_name, secret=settings.secret_key,
                        loader=load_principal, secure_cookie=settings.secure_cookie)
@@ -56,9 +61,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_sy_router(cfg.database, sa))
+    app.include_router(build_og_router(cfg.database, sa))
+    app.include_router(build_nt_router(cfg.database, sa))  # 알림함 `/api/v1/gw/nt/inbox` (01-05)
     app.include_router(api.common_router("/api/v1/gw/sy"))
     app.include_router(api.router())
     app.include_router(build_if_router())  # 연동 수신: `/if/v1/…`
+    app.include_router(build_gw_if_router())  # 그룹웨어의 `@if_endpoint`(ifm/inbound.py). 앱을 만든 뒤 등록한 주소도 받는다
     dist = Path(FRONTEND_DIST)
     if dist.is_dir():
         if (dist / "assets").is_dir():
