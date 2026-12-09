@@ -36,7 +36,13 @@ export function useShell(): ShellValue {
 }
 
 // ---- 틀로 그릴 수 없는 화면(kind: "custom")의 컴포넌트 등록 ----
-export interface CustomScreenProps { def: ScreenDef; auth: ScreenAuth; apiPrefix: string; docId: string }
+export interface CustomScreenProps {
+  def: ScreenDef; auth: ScreenAuth; apiPrefix: string; docId: string;
+  /** Jump ③·메뉴 고정 조건·액션 open으로 열렸을 때 넘어온 값(없으면 undefined). custom 화면이 첫 조회에 쓴다. */
+  openCond?: Json;
+  openKey?: Json;
+  fixedCond?: Json;
+}
 const registry = new Map<string, ComponentType<CustomScreenProps>>();
 
 export function registerScreen(name: string, component: ComponentType<CustomScreenProps>): void {

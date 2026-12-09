@@ -1,11 +1,14 @@
 // 화면 정의(JSON)를 받아 버튼 줄 → 조회조건 → 머리 → 탭 → 시트를 그린다.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ApiError, download, get, post, qs } from "../api/client";
+import { ApiError, download, get, post, qs, saveBase64File } from "../api/client";
 import type {
   ActionDef, ActionResponse, CodeHelpResponse, ShowValue, DefResponse, Field, Json, JumpDef, JumpResponse, QueryResponse, SaveResponse, ScreenAuth, ScreenDef, SheetDef,
 } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
+import { NO_BADGE, badgeCount, badgeStaleAfterEdit, pressBadge, type BadgeState } from "../logic/badges";
+import { parseReasonRequired, type ReasonRequired } from "../logic/excel";
 import { groupRanges, mergeQuerySheets, stripPasswords, tabOfHeadField, tabOfSheet, visibleForTab, type SheetState } from "../logic/fields";
+import { resultFile } from "../logic/files";
 import { jumpToOpenRequest, withFixed } from "../logic/nav";
 import { headState, isDirtyRows, deleteRows, newRow, patchRow, type Row } from "../logic/rows";
 import {
@@ -16,6 +19,7 @@ import { useDialogs } from "../shell/Dialogs";
 import { getRegisteredScreen, useShell } from "../shell/ShellContext";
 import { CodeHelpDialog, searchCodeHelp } from "./CodeHelpDialog";
 import { FieldEditor } from "./FieldEditor";
+import { ExcelReasonDialog } from "./ExcelReasonDialog";
 import { ParamsDialog } from "./ParamsDialog";
 import { Sheet } from "./Sheet";
 import { ShowOnceDialog } from "./ShowOnceDialog";
@@ -54,7 +58,7 @@ export function ScreenView(props: ScreenViewProps) {
   if (loaded.def.kind === "custom") {
     const C = getRegisteredScreen(loaded.def.component);
     return C
-      ? <C def={loaded.def} auth={loaded.auth} apiPrefix={props.apiPrefix} docId={props.docId} />
+      ? <C def={loaded.def} auth={loaded.auth} apiPrefix={props.apiPrefix} docId={props.docId} openCond={props.openCond} openKey={props.openKey} fixedCond={props.fixedCond} />
       : <div className="p-6 text-danger">등록되지 않은 화면 컴포넌트입니다: {String(loaded.def.component)}</div>;
   }
   return <ScreenBody {...props} def={loaded.def} auth={loaded.auth} />;
@@ -126,6 +130,11 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
   const [showOnce, setShowOnce] = useState<ShowValue[] | null>(null);
   /** 왼쪽 목록에서 고른 행의 키(select_query) */
   const [leftSel, setLeftSel] = useState<{ sid: string; key: Json } | null>(null);
+  /** 건수 배지(정의에 badges가 있을 때만 쓴다): 조회 응답의 건수와 눌려 있는 배지 */
+  const [badgeCounts, setBadgeCounts] = useState<Record<string, number> | undefined>(undefined);
+  const [badgeState, setBadgeState] = useState<BadgeState>(NO_BADGE);
+  /** 엑셀 내려받기 사유 확인 창(409 reason_required) */
+  const [excelReason, setExcelReason] = useState<ReasonRequired | null>(null);
 
   // ---- 파생 값 ----
   const key = def.head ? keyOf(def.head.key, head.data) : null;
@@ -163,6 +172,7 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
     if (def.head) setHead(res.head ? { data: stripPasswords(def.head.fields, res.head), orig: stripPasswords(def.head.fields, res.head), isNew: false, touched: false } : makeHead(false));
     setSs((s) => mergeQuerySheets(s, sheetIds, res.sheets, reset));
     setSelected((sel) => (reset ? {} : sel));
+    if (res.badges) setBadgeCounts(res.badges);
   }
 
   async function doQuery(opts?: { key?: Json; from?: string; condOverride?: Json }) {
@@ -261,8 +271,23 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
       clearErrors(); setHead(makeHead(false)); setSs({ rows: makeRows(false), totals: {}, columns: {} }); setSelected({});
     } catch (e) { handleError(e); } finally { setBusy(false); }
   }
-  async function onExcel() {
-    try { await download(`${apiPrefix}/excel${qs(withFixed(cond, fixedCond))}`, `${def.name}.xlsx`); } catch (e) { handleError(e); }
+  async function onExcel(reason?: string) {
+    const c = withFixed(reason ? { ...cond, _reason: reason } : cond, fixedCond);
+    try { await download(`${apiPrefix}/excel${qs(c)}`, `${def.name}.xlsx`); }
+    catch (e) {
+      // 대외비 이상 행이 있어 사유가 필요하면 사유를 받아 다시 부른다. 그 밖의 409·403은 메시지만 보인다.
+      const need = e instanceof ApiError ? parseReasonRequired(e.code, e.status, e.body) : null;
+      if (need && !reason) { setExcelReason(need); return; }
+      handleError(e);
+    }
+  }
+
+  // ---- 건수 배지: 누르면 그 cond를 지금 조회조건에 덮어 다시 조회하고, 같은 배지를 다시 누르면 푼다 ----
+  async function onBadge(id: string) {
+    if (!(await confirmDiscard())) return;
+    const r = pressBadge(cond, def.badges ?? [], id, badgeState);
+    setCond(r.cond); setBadgeState(r.state);
+    await doQuery({ condOverride: r.cond });
   }
 
   const selectedRows = (sid: string): Row[] => (sheets[sid] ?? []).filter((r) => selected[sid]?.has(r.rid));
@@ -278,6 +303,8 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
       const res = await post<ActionResponse>(`${apiPrefix}/actions/${a.id}`, body);
       if (res.message) notify(res.message);
       if (res.show?.length) setShowOnce(res.show);
+      const file = resultFile(res.result); // result.data_b64 + result.file_name이 있으면 파일로 저장
+      if (file) saveBase64File(file.name, file.b64, file.type);
       if (res.rows) {
         // 시트에 새 행(A)으로 붙이고 다시 조회하지 않는다. 저장은 사용자가 [저장]을 눌러야 된다.
         const add = res.rows;
@@ -382,6 +409,7 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
   };
   const patchCond = (patch: Json) => {
     setCond((c) => ({ ...c, ...patch }));
+    if (badgeStaleAfterEdit(badgeState, patch)) setBadgeState(NO_BADGE); // 배지가 덮은 칸을 직접 고치면 배지 강조를 푼다
     setErrors((e) => { const n = { ...e.cond }; for (const k of Object.keys(patch)) delete n[k]; return { ...e, cond: n }; });
   };
   const patchSheetRow = (sid: string, rid: string, patch: Json) => {
@@ -547,6 +575,22 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
         </div>
       )}
 
+      {/* 건수 배지: 정의에 badges가 있을 때만 */}
+      {!!def.badges?.length && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1" role="group" aria-label="건수 배지">
+          {def.badges.map((b) => {
+            const n = badgeCount(badgeCounts, b.id);
+            const on = badgeState.activeId === b.id;
+            return (
+              <button key={b.id} type="button" aria-pressed={on} disabled={busy}
+                className={`btn ${on ? "btn-primary" : ""}`} onClick={() => void onBadge(b.id)}>
+                {b.label}{n !== null ? ` ${n.toLocaleString()}` : ""}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {leftIds.length > 0 ? (
         <div className="flex min-h-[320px] flex-1 gap-2">
           <div className="flex shrink-0 flex-col gap-2" style={{ width: leftWidth }}>{leftIds.map(sheetEl)}</div>
@@ -564,6 +608,7 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
           run={(v) => runAction(paramsFor.action, paramsFor.rows, v)} onClose={() => setParamsFor(null)} />
       )}
       {showOnce && <ShowOnceDialog values={showOnce} onClose={() => setShowOnce(null)} />}
+      {excelReason && <ExcelReasonDialog info={excelReason} onSubmit={(r) => onExcel(r)} onClose={() => setExcelReason(null)} />}
       {popup === "change_log" && def.change_log && (
         <ChangeLogPopup programId={def.program_id} tables={def.change_log.tables} keyValue={clKey} onClose={() => setPopup(null)} />
       )}

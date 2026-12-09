@@ -1,5 +1,5 @@
 // 앱 껍데기: 위쪽 띠, 왼쪽 업무 메뉴, 가운데 탭 문서. 시스템마다 이름과 API 주소만 넘겨 쓴다.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { HashRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { get, setApiBase } from "../api/client";
 import type { Json, MenuNode, ProcMenu } from "../api/types";
@@ -11,13 +11,17 @@ import { DialogsProvider, Modal, useDialogs } from "./Dialogs";
 import { condFromSearch, condSig, findLeaf, programIdFromPath, searchOfCond, unavailableReason } from "../logic/nav";
 import { groupByBundle } from "../logic/proc";
 import { ProcView } from "./ProcView";
-import { ShellCtx, type OpenRequest, type ShellValue } from "./ShellContext";
+import { ShellCtx, getRegisteredScreen, type OpenRequest, type ShellValue } from "./ShellContext";
 
 export interface AppShellProps {
   /** 위쪽 띠와 로그인 화면에 보이는 시스템 이름 */
   systemName: string;
   /** API 루트. 기본 `/api/v1` */
   apiBase?: string;
+  /** 위쪽 띠에서 시스템 이름과 사용자 이름 사이에 그릴 것(알림 종·검색창 같은 시스템 전용 부품). `useShell()`을 쓸 수 있다. */
+  headerExtra?: ReactNode;
+  /** 로그인한 뒤 열린 탭이 없을 때 처음 열 화면의 프로그램ID. 메뉴에 없거나 열 수 없으면 열지 않고 넘어간다. */
+  homeProgramId?: string;
 }
 
 export function AppShell(props: AppShellProps) {
@@ -73,7 +77,7 @@ interface Doc {
 
 let docSeq = 0;
 
-function Shell({ systemName }: AppShellProps) {
+function Shell({ systemName, headerExtra, homeProgramId }: AppShellProps) {
   const { user, logout } = useAuth();
   const { notify, confirm } = useDialogs();
   const [menu, setMenu] = useState<MenuNode[]>([]);
@@ -133,6 +137,20 @@ function Shell({ systemName }: AppShellProps) {
     openScreen({ programId: urlProgramId, fixedCond: urlCond });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlProgramId, location.search, menu, openScreen, navigate, notify]);
+  // 처음 열린 탭이 없으면 홈 화면을 연다(메뉴에 없거나 못 열면 조용히 넘어간다). 주소로 화면을 지정했으면 그쪽이 먼저다.
+  const homeDone = useRef(false);
+  useEffect(() => {
+    if (homeDone.current || !menu.length) return;
+    homeDone.current = true;
+    if (!homeProgramId || urlProgramId || docsRef.current.length) return;
+    const leaf = findLeaf(menuRef.current, homeProgramId);
+    if (!leaf || unavailableReason(leaf) || !leaf.api_prefix) return;
+    // 틀로 못 그리는 화면(custom)인데 그 컴포넌트가 아직 등록되지 않았으면 오류 탭을 열지 않고 넘어간다.
+    get<{ def: { kind: string; component?: string | null } }>(`${leaf.api_prefix}/def`)
+      .then((r) => { if (r.def.kind === "custom" && !getRegisteredScreen(r.def.component)) return; openScreen({ programId: homeProgramId }); })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu, homeProgramId, openScreen]);
   useEffect(() => {
     const d = docs.find((x) => x.id === activeId);
     if (!d) return;
@@ -170,6 +188,7 @@ function Shell({ systemName }: AppShellProps) {
       <div className="flex h-full flex-col">
         <header className="flex h-[34px] shrink-0 items-center gap-3 bg-accent px-3 text-white">
           <span className="font-semibold">{systemName}</span>
+          {headerExtra}
           <span className="flex-1" />
           <span>{user?.name}{user?.dept_nm ? ` (${user.dept_nm})` : ""}</span>
           <button className="btn" style={{ height: 22 }} onClick={() => setPwOpen(true)}>비밀번호 변경</button>

@@ -8,8 +8,12 @@
     "dev:erp": "npm run dev -w erp-frontend",
     "dev:erp:mock": "npm run dev:mock -w erp-frontend",
     "build:erp": "npm run build -w erp-frontend",
+    "dev:pms": "npm run dev -w pms-frontend",
+    "dev:pms:mock": "npm run dev:mock -w pms-frontend",
+    "build:pms": "npm run build -w pms-frontend",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test -w @plant/ui"
+    "test": "npm run test -w @plant/ui",
+    "test:pms": "npm run test -w pms-frontend"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

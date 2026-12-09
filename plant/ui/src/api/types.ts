@@ -22,8 +22,7 @@ export interface Field {
   amount?: boolean;
   default?: unknown;
   options?: SelectOption[];
-  hidden?: boolean;
-  /** 조회조건 전용: 그 탭이 열려 있을 때만 보인다(탭 id) */
+  hidden?: boolean;  /** 조회조건 전용: 그 탭이 열려 있을 때만 보인다(탭 id) */
   tab?: string;
   /** 시트 열 전용: 그 행의 이 칸 값이 셀의 종류(check·int·text·select·multi)다 */
   type_from?: string;
@@ -69,6 +68,9 @@ export interface SheetDef {
 
 export interface TabDef { id: string; label: string; blocks: string[]; left?: string[]; head_fields?: string[] }
 
+/** 건수 배지: 조회 응답의 `badges[id]`가 건수이고, 누르면 `cond`를 조회조건에 덮어 다시 조회한다 */
+export interface BadgeDef { id: string; label: string; cond: Record<string, unknown> }
+
 export interface ScreenDef {
   program_id: string;
   name: string;
@@ -86,6 +88,8 @@ export interface ScreenDef {
   layout?: { left: string[]; left_width?: number };
   change_log?: { tables: string[]; key: string };
   appr?: { doc_kind_cd: string; key: string };
+  /** 건수 배지(조회조건 아래·시트 위 줄). 없으면 그리지 않는다 */
+  badges?: BadgeDef[];
 }
 
 export interface ScreenAuth {
@@ -103,6 +107,8 @@ export type Json = Record<string, unknown>;
 export interface QueryResponse {
   head: Json | null;
   sheets: Record<string, { rows: Json[]; total?: Json; columns?: Field[] }>;
+  /** 건수 배지의 건수 `{배지 id: 건수}` */
+  badges?: Record<string, number>;
 }
 
 export interface SaveResponse { key: Json; message?: string }
