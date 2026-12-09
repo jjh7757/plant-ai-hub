@@ -511,7 +511,7 @@ class SyAccountChangeLog(Base, AuditMixin):
     work_kind = req(Code)  # 1530
     target_kind = req(Str(10))  # 사용자 · 작업자 · 단말 · 연동계정
     target_seq = req(Int)
-    program_seq = req(Int)
+    program_seq = opt(Int)  # 연동 수신(퇴직·휴직)·예약 작업이 바꾼 계정은 화면이 없다(2026-12-09 NULL 허용)
     client_ip = req(Str(45))
     detail = req(NText)  # 변경 내용 JSON
 

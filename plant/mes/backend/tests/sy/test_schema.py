@@ -58,15 +58,20 @@ def test_table_counts_match_design():  # 01 6.10
     assert len(ALL_TABLES) == len(set(ALL_TABLES)) == 69
 
 
+def _ours(names) -> set[str]:
+    """01 소유 접두어(sy_, nt_, if_, md_)의 테이블만. 02~06 테이블은 각 문서 테스트가 본다."""
+    return {n for n in names if n.split("_", 1)[0] in ("sy", "nt", "if", "md")}
+
+
 def test_all_69_tables_registered_by_name():  # 01 6.10
     load_models()
-    assert set(Base.metadata.tables) == set(ALL_TABLES)
+    assert _ours(Base.metadata.tables) == set(ALL_TABLES)
 
 
 def test_create_all_on_memory_sqlite():  # 01 6
     db = Database("sqlite://")
     Base.metadata.create_all(db.engine)
-    assert set(inspect(db.engine).get_table_names()) == set(ALL_TABLES)
+    assert _ours(inspect(db.engine).get_table_names()) == set(ALL_TABLES)
     db.dispose()
 
 
