@@ -434,15 +434,18 @@ def test_file_put_errors(db, store):
 # ---------------------------------------------------------------- @pending 기본값 (서명만 둔 처리)
 
 
-def test_pending_defaults_match_docstring_shapes(db):
-    """서명만 남은 처리의 기본값 모양(이슈·리스크·댓글 처리는 본문이 생겨 `tests/gr/test_issue.py`·`test_comment.py`가 본다)."""
+def test_deliv_processes_do_real_work(db):
+    """산출물 처리는 본문이 있다(`tests/gr/test_deliv*.py`가 규칙을 본다). 없는 작업은 빈 결과, 없는 글은 `NotFound`."""
 
     with db() as s:
-        assert gr.deliv_required_check(s, task_seqs=[1, 2]) == {}
-        assert gr.deliv_evaluate(s, doc_seq=1, eval_cd="적합", evaluator_user_seq=1) == {"doc_seq": None, "eval_cd": None, "saved": False}
+        assert gr.deliv_required_check(s, task_seqs=[]) == {}
+        assert gr.deliv_required_check(s, task_seqs=[424242]) == {}  # 02에 없는 작업은 필수 대상이 아닌 것으로 본다
+        with pytest.raises(NotFound):
+            gr.deliv_evaluate(s, doc_seq=424242, eval_cd="적합", evaluator_user_seq=1)
 
 
-def test_issue_and_comment_processes_are_no_longer_pending():
-    """이슈 생성·고치기·종료·다시 열기와 댓글 쓰기는 본문이 있다(`@pending`을 뗐다)."""
-    for name in ("issue_create", "issue_update", "issue_close", "issue_reopen", "comment_add", "gate_sync", "gate_summary", "gate_of_task", "gate_open_list"):
+def test_no_pending_left_in_services():
+    """`services.py`의 처리는 모두 본문이 있다(`@pending`을 뗐다). 2차 `deliv_rate`는 만들지 않았다."""
+    for name in gr.__all__:
         assert not getattr(getattr(gr, name), "__pending__", False), name
+    assert not hasattr(gr, "deliv_rate")

@@ -171,7 +171,7 @@ def link_template_deliv_kinds(s) -> int:
 
     `dv_kind` 테이블이 없으면 0이다. 04 seed가 산출물 종류를 넣은 직후 한 번 부른다.
     """
-    if not inspect(s.get_bind()).has_table("dv_kind"):
+    if not inspect(s.connection()).has_table("dv_kind"):
         return 0
     kinds = {r[1]: r[0] for r in s.execute(text("SELECT kind_seq, kind_name FROM dv_kind"))}
     n = 0

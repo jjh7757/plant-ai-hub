@@ -7,15 +7,15 @@
 |---|---|---|
 | `issue_create`, `issue_update`, `issue_close`, `issue_reopen` | 03, 05, 04 안 | 있음(`issue.py`) |
 | `issue_summary` | 06, 02 | 있음 |
-| `deliv_required_check`, `deliv_evaluate` | 03, 02 | 서명만 |
+| `deliv_required_check`, `deliv_evaluate` | 03, 02 | 있음(`deliv.py`) |
 | `gate_sync`, `gate_summary` | 02, 06 | 있음(`gate.py`, `gate_view.py`) |
 | `gate_of_task`, `gate_open_list`, `ref_count_by_task` | 02, 03, 05 | 있음 |
 | `risk_summary` | 06 | 있음 |
 | `file_put`, `file_list`, `file_get`, `file_remove` | 02, 03, 05, 04 안 | 있음(7.13절) |
 | `comment_list` / `comment_add` | 02, 03, 04 안 | 있음 / 있음(`comment.py`) |
 
-2차인 `deliv_rate`와 `@search_provider`·`@purge`·`@job` 등록, 화면 부품(04-18)은 이번에 만들지 않았다.
-`@pending`을 단 처리는 본문이 없어 기본값을 돌려준다(`pms/pending.py`). 본문이 생기면 `@pending`을 떼고 출력 모양은 그대로 둔다.
+2차인 `deliv_rate`는 만들지 않았다. 이 파일에는 `@pending`이 남은 처리가 없다. 산출물 검색(`@search_provider`)·내려받기 기록 정리(`purge`)는 `deliv.py`·`deliv_search.py`가
+등록하고, 04-18 부품은 `screens/s0418.py`다.
 """
 
 from __future__ import annotations
@@ -35,7 +35,6 @@ from plant_common import clock
 from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 
 from pms import config as pms_config
-from pms.pending import pending
 
 from ..sy.models import SyCode, SyUser
 from ..sy.services import code, code_name, config, config_list, dept_of, grade_level
@@ -253,7 +252,6 @@ def issue_summary(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int]
 # ---------------------------------------------------------------- 산출물 (7.9절)
 
 
-@pending(default=dict)
 def deliv_required_check(s: Session, *, task_seqs: list[int]) -> dict[int, dict]:
     """필수 산출물 충족 조회 (04 9.2절·7.9절). 부르는 쪽: 03(승인 요청·승인 검사, 내 작업·작업 승인 화면의 산출물 열),
     02(02-07 작업 목록의 `산출물` O/X), 04 안(게이트 점검).
@@ -267,19 +265,27 @@ def deliv_required_check(s: Session, *, task_seqs: list[int]) -> dict[int, dict]
     - `doc_count`: 산출물 글 수(지우지 않은 것), `latest_doc_seq`, `latest_ver`("v3", 없으면 None)
     - `eval`: 평가 대표값 — 필수 산출물 글들의 평가 중 가장 나쁜 값(부적합 > 보완필요 > 미평가 > 적합) 이름. 미등록이면 `파일없음`,
       평가 대상이 아닌 종류면 `—`
-    결과에 없는 `task_seq`는 필수 대상이 아닌 것으로 본다(`@pending` 기본값은 빈 딕셔너리).
+    결과에 없는 `task_seq`(02에 없는 작업)는 필수 대상이 아닌 것으로 본다. 02에 있는 작업은 필수 대상이 아니어도 한 줄을 돌려준다(`is_required = False`).
+    본문은 `deliv.py`(`required_check`).
     """
+    from . import deliv as _deliv
+
+    return _deliv.required_check(s, task_seqs=task_seqs)
 
 
-@pending(default=lambda: {"doc_seq": None, "eval_cd": None, "saved": False})
 def deliv_evaluate(s: Session, *, doc_seq: int, eval_cd: str, evaluator_user_seq: int, opinion: str | None = None) -> dict:
     """산출물 평가 처리 (04 9.2절·4.5절). 부르는 쪽: 03(작업 승인 화면에서 평가).
 
     입력: `doc_seq`, 평가 `eval_cd`(4031 코드·이름), 의견 `opinion`, 평가자 `evaluator_user_seq`.
     평가 대상이 아닌 종류면 거부(`Invalid`). `보완필요`·`부적합`이면 등록자에게 알림 `DV-02`.
 
-    출력: `{"doc_seq": int, "eval_cd": str, "saved": bool}`.
+    평가자는 PM, PMO, 점검자, 그 작업의 승인자다(아니면 `Forbidden`). 평가는 `적합`·`보완필요`·`부적합` 중에서 고른다. 본문은 `deliv.py`(`evaluate`).
+
+    출력: `{"doc_seq": int, "eval_cd": str, "saved": bool, "notified": int}`(`notified`는 더한 키 — DV-02를 넣은 사람 수).
     """
+    from . import deliv as _deliv
+
+    return _deliv.evaluate(s, doc_seq=doc_seq, eval_cd=eval_cd, evaluator_user_seq=evaluator_user_seq, opinion=opinion)
 
 
 # ---------------------------------------------------------------- 게이트 (7.1·7.11절)
@@ -654,13 +660,12 @@ def file_list(s: Session, *, owner_kind: str, owner_key: str | int, include_dele
 
 
 def _can_open(s: Session, user_seq: int, pjt_seq: int | None) -> bool:
-    """01 `can(user_seq, pjt_seq, "DV_OPEN")`. 01에 `can`이 아직 없으면 이 검사는 하지 않는다(참)."""
-    from ..sy import services as sy_services
+    """01 `can(s, user_seq, pjt_seq, "DV_OPEN")`(8.2절). 산출물 파일에만 건다. 프로젝트가 없으면(가이드 문서) 참."""
+    from ..sy.access import can
 
-    can = getattr(sy_services, "can", None)
-    if can is None or pjt_seq is None:
+    if pjt_seq is None:
         return True
-    return bool(can(user_seq, pjt_seq, "DV_OPEN"))
+    return bool(can(s, user_seq, pjt_seq, "DV_OPEN"))
 
 
 def _is_pm(s: Session, user_seq: int, pjt_seq: int | None) -> bool:
@@ -693,15 +698,19 @@ def file_get(s: Session, *, file_seq: int, user_seq: int | None = None, ver_no: 
         raise NotFound("파일 버전을 찾을 수 없습니다.")
     is_doc = f.owner_kind_cd == code("4032", OWNER_DOC, session=s)
     level = grade_level(f.sec_grade, session=s)
-    if user_seq is not None:
+    if user_seq is not None and is_doc:  # 산출물 파일만 01 `DV_OPEN`과 행 조건을 건다. 이슈 등 다른 첨부는 부르는 화면이 판정한다(8.2절)
+        doc = s.get(DvDoc, int(f.owner_key))
         if f.pjt_seq is not None and not _can_open(s, user_seq, f.pjt_seq):
             raise Forbidden("이 파일을 열 권한이 없습니다.")
-        if is_doc and level >= 4:  # 통제기술: 열람 지정자, 등록자, PM만(8.2절)
-            doc = s.get(DvDoc, int(f.owner_key))
+        if level >= 4:  # 통제기술: 열람 지정자, 등록자, PM만(8.2절)
             allowed = (s.get(DvAcl, (int(f.owner_key), user_seq)) is not None or (doc is not None and doc.created_by == user_seq)
                        or _is_pm(s, user_seq, f.pjt_seq))
             if not allowed:
                 raise Forbidden("통제기술 산출물은 열람이 지정된 사람만 열 수 있습니다.")
+        if doc is not None:  # 협력업체는 자기 담당 작업만, 대외비 이상은 열람(`PREVIEW`)만
+            from . import deliv as _deliv
+
+            _deliv.check_file_open(s, user_seq, doc, via=via)
     path = store_root(s) / (ver.store_key or "")
     if not ver.store_key or not path.is_file():
         raise NotFound("저장소에서 파일 본문을 찾을 수 없습니다.")

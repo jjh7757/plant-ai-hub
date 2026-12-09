@@ -1,6 +1,6 @@
 """04 댓글 (설계서 04 6.5절 `dv_comment`, 9.2절 `comment_add`·`comment_list`).
 
-주인 종류: `ISSUE`(이슈 상세의 댓글 탭), `TASK`(02·03의 작업 댓글), `DVDOC`(산출물 — 산출물 에이전트가 04-15에서 쓴다). 목록은 `services.comment_list`다.
+주인 종류: `ISSUE`(이슈 상세의 댓글 탭), `TASK`(02·03의 작업 댓글), `DVDOC`(산출물 — 04-15의 댓글 탭. 쓰면 등록자에게 알림 DV-01). 목록은 `services.comment_list`다.
 부른 쪽 트랜잭션 안에서 일하고 커밋하지 않는다.
 """
 
@@ -45,13 +45,16 @@ def add(s: Session, *, owner_kind: str, owner_key: str | int, pjt_seq: int | Non
         pjt_seq = t.pjt_seq
     else:
         doc = s.get(DvDoc, int(key)) if key.isdigit() else None
-        if doc is None:
+        if doc is None or doc.is_deleted:
             raise NotFound("산출물 글을 찾을 수 없습니다.")
         pjt_seq = doc.pjt_seq
     c = DvComment(owner_kind=kind, owner_key=key, pjt_seq=pjt_seq, body=text, is_deleted=False, created_by=user_seq)
     s.add(c)
     s.flush()
-    # DV-01(산출물 댓글, 산출물 등록자에게 즉시)은 산출물 에이전트의 일이다. 주인 종류가 `DVDOC`일 때 여기서 `nt_put("DV-01", …)`을 부른다.
+    if kind == "DVDOC":  # DV-01(산출물 댓글): 등록자에게 즉시, 본인 댓글은 뺀다(04 5.14절 규칙 4)
+        from . import deliv
+
+        deliv.notify_comment(s, doc=doc, comment_seq=c.comment_seq, user_seq=user_seq)
     return {"comment_seq": c.comment_seq}
 
 

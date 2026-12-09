@@ -66,3 +66,28 @@ def run(s):
                      def_sec_grade=code("1008", grade, session=s), def_data_origin=code("1009", origin, session=s),
                      need_eval=need_eval, allow_ext=None, sort_no=i, is_used=True))
     s.flush()
+    link_template(s)
+
+
+def link_template(s) -> int:
+    """종류를 넣은 직후 02 표준 템플릿 작업의 지정 산출물 종류(`wb_template_task.deliv_kind_seq`)를 이름으로 잇는다(02 seed `link_template_deliv_kinds`).
+    02 모듈이 없으면 건너뛴다. 연결한 행 수."""
+    try:
+        from pms.modules.pj.seed.s240_template import link_template_deliv_kinds
+    except ImportError:
+        return 0
+    return link_template_deliv_kinds(_SameConnection(s))
+
+
+class _SameConnection:
+    """02의 `link_template_deliv_kinds`는 `inspect(s.get_bind())`로 표를 찾는다. 메모리 SQLite(테스트)에서는 그것이 세션이 쓰는 연결을 닫아
+    아직 커밋하지 않은 seed를 되돌린다. 세션의 연결을 그대로 쓰게 `get_bind`만 바꿔 넘긴다(02 파일은 고치지 않는다)."""
+
+    def __init__(self, s):
+        self._s = s
+
+    def get_bind(self):
+        return self._s.connection()
+
+    def __getattr__(self, name):
+        return getattr(self._s, name)

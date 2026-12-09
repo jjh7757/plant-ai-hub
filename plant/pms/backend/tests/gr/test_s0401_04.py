@@ -43,6 +43,10 @@ def world(db, make_user, monkeypatch):
     from pms.modules.wk import services as wk
 
     monkeypatch.setattr(wk, "wk_apply_actual", lambda s, **kw: {"ok": True, "req_seq": 1, "reason": None})
+    # 게이트 시험은 산출물이 없는 WBS를 전제한다(필수 산출물 판정은 `test_deliv_required.py`가 본다)
+    from pms.modules.gr import services as gr_services
+
+    monkeypatch.setattr(gr_services, "deliv_required_check", lambda s, *, task_seqs: {})
     u = dict(pm=make_user("gspm", ["PM"], name="김도윤"), pmo=make_user("gspmo", ["PMO"], name="정민아"), dev=make_user("gsdev", ["GENERAL"]),
              out=make_user("gsout", ["GENERAL"]), pm2=make_user("gspm2", ["PM"]), par=make_user("gspar", ["PARTNER"], kind="협력업체"))
     with db() as s:

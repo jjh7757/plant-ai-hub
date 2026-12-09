@@ -29,7 +29,9 @@ class P:
 
 
 @pytest.fixture()
-def world(db, make_user):
+def world(db, make_user, monkeypatch):
+    # 게이트 시험은 산출물이 없는 WBS를 전제한다(필수 산출물 판정은 `test_deliv_required.py`가 본다). 산출물 묶음 이전의 `@pending` 기본값(빈 결과)을 그대로 쓴다.
+    monkeypatch.setattr(gr, "deliv_required_check", lambda s, *, task_seqs: {})
     u = dict(pm=make_user("grpm", ["PM"]), pmo=make_user("grpmo", ["PMO"]), dev=make_user("grdev", ["GENERAL"]), dev2=make_user("grdev2", ["GENERAL"]),
              out=make_user("grout", ["GENERAL"]))
     with db() as s:

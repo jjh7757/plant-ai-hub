@@ -44,6 +44,7 @@
 ## Jump
 
 `open_actual`(실적 탭): 03-07 `{key: {task_seq}}`.
+`open_deliv`(산출물 탭): 04-18 `{key: {task_seq}}`.
 """
 
 from __future__ import annotations
@@ -139,7 +140,8 @@ class TaskDetailScreen(PmsScreen):
         Sheet(id="deliv_docs", label="산출물", key=["doc_seq"], columns=DOC_COLS, editable=False, row_add=False, row_delete=False),
         Sheet(id="history", label="히스토리", key=["hist_seq"], columns=HIST_COLS, editable=False, row_add=False, row_delete=False),
     ]
-    jumps = [Jump(id="open_actual", label="실적", target="03-07", from_="head")]
+    jumps = [Jump(id="open_actual", label="실적", target="03-07", from_="head"),
+             Jump(id="open_deliv", label="산출물", target="04-18", from_="head")]
     actions = [Action(id="put_guide_file", label="가이드 문서 올리기", need="rw", scope="doc",
                       params=[F("file_name", "파일명", required=True), F("content_b64", "파일 내용(base64)", "textarea", required=True)])]
 
@@ -367,3 +369,11 @@ class TaskDetailScreen(PmsScreen):
         t = self._task(ctx.session, {}, {"task_seq": rows[0]["task_seq"]})
         need_project(ctx, t.pjt_seq, "PJ_VIEW", partner_ok=True)
         return {"program_id": "03-07", "key": {"task_seq": t.task_seq}}
+
+    def jump_open_deliv(self, ctx: ScreenContext, rows: list[dict]) -> dict:
+        """`산출물` 탭: 04의 작업 산출물 탭(04-18)을 `{key: {task_seq}}`로 연다(04 5.17절)."""
+        if not rows or not rows[0].get("task_seq"):
+            raise Invalid("작업을 정해야 합니다.")
+        t = self._task(ctx.session, {}, {"task_seq": rows[0]["task_seq"]})
+        need_project(ctx, t.pjt_seq, "PJ_VIEW", partner_ok=True)
+        return {"program_id": "04-18", "key": {"task_seq": t.task_seq}}
