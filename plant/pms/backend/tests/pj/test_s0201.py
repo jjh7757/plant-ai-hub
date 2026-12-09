@@ -192,7 +192,7 @@ def test_jump_opens_summary_with_project_cond(db, make_user, login_as):
         p = mkproj(s, "TS6-1", pm=pm).pjt_seq
     c = login_as("s6pm")
     d = c.get(url(P, "def")).json()["def"]
-    assert d["jumps"] == [{"id": "open_summary", "label": "요약정보", "target": "02-03", "from": "sheet1"}] and d["sheets"][0]["dblclick_jump"] == "open_summary"
+    assert d["jumps"] == [{"id": "open_summary", "label": "요약정보", "target": "02-03", "from": "sheet1"}, {"id": "open_wbs", "label": "작업", "target": "02-06", "from": "sheet1"}] and d["sheets"][0]["dblclick_jump"] == "open_summary"
     r = c.post(url(P, "jump/open_summary"), json={"rows": [{"pjt_seq": p}]})
     assert r.status_code == 200 and r.json() == {"program_id": "02-03", "cond": {"pjt_seq": p}}
     assert c.post(url(P, "jump/open_summary"), json={"rows": []}).status_code == 422

@@ -24,8 +24,8 @@ from sqlalchemy.orm import Session
 
 from plant_common import clock
 from plant_common.codes import code_name
-from plant_common.errors import Conflict, Forbidden
-from plant_common.screen import Action, F, Head, ScreenContext, Sheet, screen
+from plant_common.errors import Conflict, Forbidden, Invalid
+from plant_common.screen import Action, F, Head, Jump, ScreenContext, Sheet, screen
 
 from ....screenbase import PmsScreen
 from ..common import children_map, is_done, is_work_leaf, load_tasks, type_cds
@@ -85,6 +85,7 @@ KEY_COLS = [
     F("act_days", "실적기간", "int", readonly=True, width=70),
     F("done_rate", "완료율", "rate", readonly=True, width=70),
     F("is_gate", "게이트 작업", "check", readonly=True, hidden=True),
+    F("task_info", "작업정보", readonly=True, width=60),  # 행을 두 번 누르거나 [작업 상세] Jump로 02-07을 연다
 ]
 TASK_STATUS_COLS = [F("status", "상태", readonly=True), F("cnt", "건수", "int", readonly=True)]
 ISSUE_COLS = [F("code_cd", "코드", hidden=True), F("name", "구분", readonly=True), F("cnt", "건수", "int", readonly=True)]
@@ -116,10 +117,12 @@ class SummaryScreen(PmsScreen):
     actions = [Action(id="confirm_erp", label="확인", need="rw", scope="doc",
                       ask="ERP에서 받은 차수 변경을 확인했습니다. 일정을 검토하셨습니까?")]
     cond = [PJT_COND]
+    jumps = [Jump(id="open_task", label="작업 상세", target="02-07", from_="key_tasks"),
+             Jump(id="open_wbs", label="작업", target="02-06", from_="head")]
     head = Head(key=["pjt_seq"], fields=HEAD_FIELDS)
     sheets = [
         _sheet("cards", "STAGE 카드", ["stage_seq"], CARD_COLS, select_query=True),
-        _sheet("key_tasks", "STAGE 주요, KEY TASK 현황", ["task_seq"], KEY_COLS),
+        _sheet("key_tasks", "STAGE 주요, KEY TASK 현황", ["task_seq"], KEY_COLS, dblclick_jump="open_task"),
         _sheet("task_status", "프로젝트 테스크 진행상태", ["status"], TASK_STATUS_COLS),
         _sheet("issue_by_status", "이슈 현황(상태별)", ["code_cd"], ISSUE_COLS),
         _sheet("issue_by_type", "이슈 현황(구분별)", ["code_cd"], ISSUE_COLS),
@@ -134,7 +137,7 @@ class SummaryScreen(PmsScreen):
         p = project_or_404(s, pjt_seq)
         stage_seq = (key or {}).get("stage_seq") or cond.get("stage_seq")
         kt = key_task_table(s, pjt_seq=pjt_seq, stage_seq=int(stage_seq) if stage_seq else None)
-        key_rows = kt["rows"]
+        key_rows = [{**r, "task_info": "상세"} for r in kt["rows"]]
         head = self._head(s, p, kt)
         if ctx.query_from == "cards":  # 카드를 눌러 STAGE를 바꾼 조회: 구역 3만 다시 준다
             return {"head": head, "sheets": {"key_tasks": {"rows": key_rows}}}
@@ -242,6 +245,25 @@ class SummaryScreen(PmsScreen):
                         "done_rate": round(rate, 1) if rate is not None else None, "plan_to": f.get("plan_to"), "fc_to": f.get("fc_to"),
                         "due_date": u.get("due_date"), "due_float": f.get("due_float") if f else None, "shipped": bool(u.get("shipped"))})
         return out
+
+    # ---------- Jump ----------
+    def jump_open_task(self, ctx: ScreenContext, rows: list[dict]) -> dict:
+        """`작업정보` 열: 그 작업의 02-07(읽기 전용 보기 모드)."""
+        from ..models import WbTask
+
+        if not rows or not rows[0].get("task_seq"):
+            raise Invalid("작업을 고르십시오.")
+        t = ctx.session.get(WbTask, int(rows[0]["task_seq"]))
+        if t is None:
+            raise Invalid("작업을 찾을 수 없습니다.")
+        self.require_project(ctx, t.pjt_seq, "PJ_VIEW")
+        return {"program_id": "02-07", "key": {"task_seq": t.task_seq, "task_key": t.task_key, "mode": "view"}}
+
+    def jump_open_wbs(self, ctx: ScreenContext, rows: list[dict]) -> dict:
+        if not rows or not rows[0].get("pjt_seq"):
+            raise Invalid("프로젝트를 정해야 합니다.")
+        self.require_project(ctx, int(rows[0]["pjt_seq"]), "PJ_VIEW")
+        return {"program_id": "02-06", "cond": {"pjt_seq": int(rows[0]["pjt_seq"])}}
 
     # ---------- 처리 ----------
     def action_confirm_erp(self, ctx: ScreenContext, key, rows, params) -> dict:

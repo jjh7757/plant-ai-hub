@@ -102,7 +102,7 @@ def test_summary_def_head_and_sheets_use_design_labels(login_as, demo):
             "호기 수", "상태", "계획 %", "실적 %"} <= labels
     assert [x["id"] for x in d["sheets"]] == ["cards", "key_tasks", "task_status", "issue_by_status", "issue_by_type", "units"]
     key_cols = [f["label"] for f in next(x for x in d["sheets"] if x["id"] == "key_tasks")["columns"] if not f.get("hidden")]
-    assert key_cols == ["작업", "상태", "유형", "담당자", "계획시작일", "계획완료일", "계획기간", "실적시작일", "실적완료일", "실적기간", "완료율"]
+    assert key_cols == ["작업", "상태", "유형", "담당자", "계획시작일", "계획완료일", "계획기간", "실적시작일", "실적완료일", "실적기간", "완료율", "작업정보"]
     unit_cols = [f["label"] for f in next(x for x in d["sheets"] if x["id"] == "units")["columns"] if not f.get("hidden")]
     assert unit_cols == ["호기", "호기품명", "제작 완료율", "출하 마일스톤 계획일", "예상일", "납품예정일", "납기 여유", "출하 여부"]
     assert d["actions"][0]["label"] == "확인" and d["sheets"][0]["select_query"] is True

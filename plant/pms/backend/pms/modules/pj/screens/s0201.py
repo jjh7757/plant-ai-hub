@@ -89,7 +89,8 @@ class ProjectCenterScreen(PmsScreen):
         F("mine", "내 프로젝트만", "check"),
     ]
     cond_more = [F("status_cd", "상태", "code", major="2001"), F("active_only", "종료·홀드 제외", "check", default=True)]
-    jumps = [Jump(id="open_summary", label="요약정보", target="02-03", from_="sheet1")]
+    jumps = [Jump(id="open_summary", label="요약정보", target="02-03", from_="sheet1"),
+             Jump(id="open_wbs", label="작업", target="02-06", from_="sheet1")]
     sheets = [Sheet(id="sheet1", label="프로젝트", key=["pjt_seq"], columns=COLS, editable=False, row_add=False, row_delete=False,
                     dblclick_jump="open_summary")]
 
@@ -202,3 +203,9 @@ class ProjectCenterScreen(PmsScreen):
         if not rows or rows[0].get("pjt_seq") is None:
             raise Invalid("열 프로젝트를 고르십시오.")
         return {"cond": {"pjt_seq": int(rows[0]["pjt_seq"])}}
+
+    def jump_open_wbs(self, ctx: ScreenContext, rows: list[dict]) -> dict:
+        """프로젝트 센터에서 작업(02-06)으로 간다(진행 중인 호기·작업을 바로 보려고)."""
+        if not rows or rows[0].get("pjt_seq") is None:
+            raise Invalid("열 프로젝트를 고르십시오.")
+        return {"program_id": "02-06", "cond": {"pjt_seq": int(rows[0]["pjt_seq"])}}
