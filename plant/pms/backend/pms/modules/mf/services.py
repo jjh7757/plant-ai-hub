@@ -4,12 +4,12 @@
 출력은 JSON으로 바꿀 수 있는 값(`dict`·`list`·`int`·`str`·`bool`·`None`)이고 날짜는 `date`, 일시는 `datetime`이다. 코드값은 `…_cd`(코드)와 `…`(이름) 한 쌍으로 준다.
 출력 키 이름은 05 12절 표에도 모아 두었다.
 
-본문을 쓴 처리: `save_units`, `list_units`, `count_refs`, `open_ncr_count`, `mat_summary`.
-`@pending`인 처리(서명과 독스트링만. 다음 묶음에서 본문을 채우면 `@pending`을 뗀다): `register_module`, `release_module`, `on_tasks_deleted`,
-`task_blockers`, `list_ncr`, `list_mat`, `module_counts`, `unit_due_status`, `otd_rate`, `search_modules`, `mf_receive_pq`, `mf_receive_delivery`,
+본문을 쓴 처리: `save_units`, `list_units`, `count_refs`, `open_ncr_count`, `mat_summary`(바탕 묶음), `register_module`, `release_module`, `on_tasks_deleted`, `module_counts`,
+`search_modules`, `task_blockers`, `list_ncr`, `mf_receive_pq`(2026-12-09 제조확장 앞 절반. 본문은 `module.py`·`ncr.py`·`quality_in.py`·`pq.py`에 있고 여기서는 그것을 부른다).
+`@pending`인 처리(서명과 독스트링만. 다음 묶음(조달·납기)이 본문을 채우면 `@pending`을 뗀다): `list_mat`, `unit_due_status`, `otd_rate`, `mf_receive_delivery`,
 `mf_extract_mat_alert`, `mf_extract_due_soon`. 부르는 쪽은 독스트링의 출력 모양만 믿고, `@pending` 기본값은 "아무 일도 없었다"에 해당하는 값이다.
 
-화면 부품(05-06, 05-14)과 `@job`(`MF.DAILY`)·`@if_endpoint`·`@search_provider`·`@nt_extractor` 등록은 이 파일에 아직 없다.
+화면 부품 05-06은 `list_ncr`, 05-14는 `screens/s0514.py`와 `codehelps/`에 있다. `@job`(`MF.DAILY`)·`@nt_extractor` 등록은 다음 묶음이 만든다(`@if_endpoint`는 `interfaces/procurement_quality.py`, `@search_provider`는 `module.py`).
 """
 
 from __future__ import annotations
@@ -255,7 +255,6 @@ def list_units(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | 
 # ---------------------------------------------------------------- 모듈 (7.2절)
 
 
-@pending(default=lambda: {"ok": True, "module_seq": None, "module_no": None, "reason": None, "message": None})
 def register_module(s: Session, *, pjt_seq: int, task_seq: int, task_key: str, unit_seq: int | None, task_name: str | None = None) -> dict:
     """모듈 등록 (05 9.1절 `register_module`, 7.2절). 02가 모듈 작업을 저장할 때(템플릿 적용은 작업순서대로) 부른다.
 
@@ -265,18 +264,22 @@ def register_module(s: Session, *, pjt_seq: int, task_seq: int, task_key: str, u
     이미 있는 모듈이면 호기만 맞추고(바뀌면 새 호기 안에서 번호를 새로 붙인다) 같은 모양으로 돌려준다.
     `@pending` 기본값: `ok` True, 나머지 None.
     """
+    from . import module
+
+    return module.register(s, pjt_seq=pjt_seq, task_seq=task_seq, task_key=task_key, unit_seq=unit_seq, task_name=task_name)
 
 
-@pending(default=lambda: {"released": False})
 def release_module(s: Session, *, task_key: str) -> dict:
     """모듈 해제 (05 9.1절 `release_module`, 7.2절). 02가 모듈 작업을 지우거나 작업유형을 모듈에서 다른 것으로 바꿀 때 부른다.
 
     입력: `task_key`. 동작: 그 모듈 행에 지움 표시(`is_deleted`, `deleted_at`)를 붙인다(번호를 다시 쓰지 않으려고 행은 남긴다).
     출력: `{"released": 지움 표시를 새로 붙였는지}`. 모듈 행이 없거나 이미 지움 표시면 False.
     """
+    from . import module
+
+    return module.release(s, task_key=task_key)
 
 
-@pending(default=lambda: {"unlinked_cnt": 0, "notified_cnt": 0})
 def on_tasks_deleted(s: Session, *, task_keys: list[str]) -> dict:
     """작업 삭제 뒤 정리 (05 9.1절 `on_tasks_deleted`, 7.2절 표). 02가 작업을 지운 뒤 같은 트랜잭션에서 부른다.
 
@@ -284,9 +287,11 @@ def on_tasks_deleted(s: Session, *, task_keys: list[str]) -> dict:
     출력: `{"unlinked_cnt": 비운 연결 수, "notified_cnt": 넣은 알림 수}`.
     설계서 어긋남: 7.8절 알림 규칙 표에 이 알림의 규칙이 없다(05 12절). 본문을 만들 때 규칙을 정해야 한다.
     """
+    from . import module
+
+    return module.tasks_deleted(s, task_keys=task_keys)
 
 
-@pending(default=lambda: {"done_cnt": 0, "total_cnt": 0, "text": "—"})
 def module_counts(s: Session, *, pjt_seq: int | None = None, unit_seq: int | None = None, task_key: str | None = None) -> dict:
     """모듈 완료 수 조회 (05 9.1절 `module_counts`, 7.2절 "완료 수"). 02(WBS 모듈 줄 `n/m`), 06(`모듈` 열, 스냅샷)이 부른다.
 
@@ -295,15 +300,20 @@ def module_counts(s: Session, *, pjt_seq: int | None = None, unit_seq: int | Non
     - `unit_seq`·`pjt_seq`: 지움 표시가 없는 모듈 중 작업 상태가 `완료`인 수 / 모듈 수.
     출력: `{"done_cnt": 완료 수, "total_cnt": 전체 수, "text": "3/5" 모양의 글. 전체가 0이면 "—"}`. 작업 상태는 02 `wb_task`를 읽는다.
     """
+    from . import module
+
+    return module.counts(s, pjt_seq=pjt_seq, unit_seq=unit_seq, task_key=task_key)
 
 
-@pending(default=list)
 def search_modules(s: Session, *, query: str, user_seq: int) -> list[dict]:
     """모듈 검색 (05 9.1절 `search_modules`). 01 `@search_provider`로 통합 검색(01-19)에 붙는다. 최대 20건, `visible_projects(user_seq)`의 프로젝트만.
 
     입력: `query`(검색어. 모듈 번호·모듈명·호기번호·프로젝트 이름에 걸린다), `user_seq`.
     출력: `[{"module_seq", "module_no", "module_name", "unit_seq", "erp_unit_no", "pjt_seq", "pjt_no", "pjt_name", "link"(05-03 주소)}]`.
     """
+    from . import module
+
+    return module.search(s, query=query, user_seq=user_seq)
 
 
 # ---------------------------------------------------------------- 걸린 건수 (7.2절 표)
@@ -351,7 +361,6 @@ def count_refs(s: Session, *, task_keys: list[str] | None = None, task_seqs: lis
     return out
 
 
-@pending(default=dict)
 def task_blockers(s: Session, *, task_keys: list[str], include_children: bool = False) -> dict:
     """작업 품질·조달 막힘 조회 (05 9.1절 `task_blockers`, 7.3절 "100% 막기", 조정 결정 D6).
     03(승인 요청 검사, 승인 처리, IF-PMS-06 승인, Over-run·Catch-Up 창, 지연 관리), 04(게이트 점검 기준), 06(지연 작업 리포트)이 부른다.
@@ -360,14 +369,16 @@ def task_blockers(s: Session, *, task_keys: list[str], include_children: bool = 
     출력: `{task_key: {"ncrs": [{"ncr_seq", "ncr_no", "status_cd", "status", "disp_kind_cd", "disp_kind", "age_days"(발행일부터 오늘까지)}] (미결만),
     "mats": [{"mat_seq", "item_name", "alert_kind_cd", "alert_kind", "days"}] (열린 경고만, 연결된 조달·소요 작업),
     "block_100": 미결 NCR이 하나라도 있으면 True}}`. 넘긴 모든 키가 들어 있고 막힘이 없으면 빈 목록과 False.
-    `@pending` 기본값은 빈 딕셔너리다: 부르는 쪽은 `result.get(task_key)`가 None이면 막힘 없음으로 읽는다.
+    조달 쪽 `mats`는 다음 묶음(조달·납기)이 채운다. 지금은 늘 빈 목록이다(키는 이미 있다). 부르는 쪽은 `result.get(task_key)`가 None이어도 막힘 없음으로 읽는다.
     """
+    from . import ncr
+
+    return ncr.blockers(s, task_keys=task_keys, include_children=include_children)
 
 
 # ---------------------------------------------------------------- NCR·조달 조회 (읽기)
 
 
-@pending(default=list)
 def list_ncr(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | None = None, status: str = "open", stage_seq: int | None = None,
              task_key: str | None = None, unit_seq: int | None = None) -> list[dict]:
     """NCR 목록 조회 (05 9.1절 `list_ncr`). 04(04-08 아래 05-06 부품, 게이트 점검), 03(지연 관리 원인 탭, 05-14), 06(미결 NCR 조회)이 부른다.
@@ -377,6 +388,9 @@ def list_ncr(s: Session, *, pjt_seq: int | None = None, pjt_seqs: list[int] | No
     "disp_kind_cd", "disp_kind", "status_cd", "status"(받은 글자 `status_raw`가 코드에 없으면 그 글), "is_open", "issue_date", "age_days", "content",
     "closed_date", "issue_seq", "gr_blocker", "action_dept_seq"(연결 작업의 담당 부서 `wb_task.dept_seq`, 미연결이면 PM의 부서)}`.
     """
+    from . import ncr
+
+    return ncr.list_ncr(s, pjt_seq=pjt_seq, pjt_seqs=pjt_seqs, status=status, stage_seq=stage_seq, task_key=task_key, unit_seq=unit_seq)
 
 
 @pending(default=list)
@@ -471,7 +485,6 @@ def otd_rate(s: Session, *, date_from: date, date_to: date, base_date: date | No
 # ---------------------------------------------------------------- 수신 (7.3·7.4·7.6절)
 
 
-@pending(default=lambda: {"result": "ok", "processed": 0, "errors": []})
 def mf_receive_pq(s: Session, *, body: dict, if_request_id: str | None = None) -> dict:
     """IF-PMS-08 수신 (05 9.1절 `mf_receive_pq`, 7.1·7.3·7.4절). 01 `@if_endpoint`(`POST /if/v1/pms/procurement-quality`)가 서명·순서·기록을 처리한 뒤 부른다.
 
@@ -481,6 +494,9 @@ def mf_receive_pq(s: Session, *, body: dict, if_request_id: str | None = None) -
     프로젝트가 아직 없으면 01의 `hold_inbound("프로젝트 없음 " + 프로젝트번호)`가 돌려주는 값을 그대로 돌려준다(그때는 위 모양이 아니다).
     행 하나가 실패해도 나머지는 처리하고 `errors`에 담는다.
     """
+    from . import pq
+
+    return pq.dispatch(s, body=body, if_request_id=if_request_id)
 
 
 @pending(default=lambda: {"result": "ok", "processed": 0, "errors": []})

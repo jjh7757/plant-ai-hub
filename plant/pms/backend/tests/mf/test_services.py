@@ -267,18 +267,10 @@ def test_mat_summary(db):
 
 
 PENDING_DEFAULTS = {
-    "register_module": ({"pjt_seq": 1, "task_seq": 1, "task_key": "k", "unit_seq": None}, {"ok": True, "module_seq": None, "module_no": None, "reason": None, "message": None}),
-    "release_module": ({"task_key": "k"}, {"released": False}),
-    "on_tasks_deleted": ({"task_keys": ["k"]}, {"unlinked_cnt": 0, "notified_cnt": 0}),
-    "module_counts": ({"pjt_seq": 1}, {"done_cnt": 0, "total_cnt": 0, "text": "—"}),
-    "search_modules": ({"query": "x", "user_seq": 1}, []),
-    "task_blockers": ({"task_keys": ["k"]}, {}),
-    "list_ncr": ({"pjt_seq": 1}, []),
     "list_mat": ({"pjt_seq": 1}, []),
     "unit_due_status": ({"pjt_seqs": [1]}, {"units": [], "projects": []}),
     "otd_rate": ({"date_from": date(2026, 2, 1), "date_to": date(2027, 1, 18)},
                  {"target_cnt": 0, "ok_cnt": 0, "late_cnt": 0, "unshipped_late_cnt": 0, "rate": None, "target_rate": 85, "months": []}),
-    "mf_receive_pq": ({"body": {}}, {"result": "ok", "processed": 0, "errors": []}),
     "mf_receive_delivery": ({"body": {}}, {"result": "ok", "processed": 0, "errors": []}),
     "mf_extract_mat_alert": ({"base_date": date(2027, 1, 18)}, []),
     "mf_extract_due_soon": ({"base_date": date(2027, 1, 18)}, []),
@@ -297,13 +289,14 @@ def test_pending_defaults(db, name):
 
 def test_pending_defaults_are_fresh_objects(db):
     with db() as s:
-        a = mf.task_blockers(s, task_keys=["k"])
-        a["x"] = 1
-        assert mf.task_blockers(s, task_keys=["k"]) == {}   # 부를 때마다 새 값
+        a = mf.list_mat(s, pjt_seq=1)
+        a.append(1)
+        assert mf.list_mat(s, pjt_seq=1) == []   # 부를 때마다 새 값
 
 
 def test_pending_set_is_exactly_the_unfinished(db):
     """본문을 쓴 처리는 @pending이 아니다."""
-    done = {"save_units", "list_units", "count_refs", "open_ncr_count", "mat_summary"}
+    done = {"save_units", "list_units", "count_refs", "open_ncr_count", "mat_summary", "register_module", "release_module", "on_tasks_deleted", "module_counts",
+            "search_modules", "task_blockers", "list_ncr", "mf_receive_pq"}
     mine = {k.rsplit(".", 1)[1] for k in pending_mod.PENDING if k.startswith("pms.modules.mf.services.")}
     assert mine == set(PENDING_DEFAULTS) and not (mine & done)

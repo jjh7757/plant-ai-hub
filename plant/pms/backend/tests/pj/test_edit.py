@@ -164,7 +164,14 @@ def test_dependency_validation_and_cycle_ids(db, make_user):
     pm = make_user("edpm5")
     with db() as s:
         p, r = edit_project(s, "TST-ED5", pm)
-        rows = _basic(s) + [{"ref": "mod", "parent": "제작", "task_type": "모듈", "task_name": "모듈", "unit_seq": 1},
+        # 모듈 행은 05 `register_module`이 그 프로젝트의 호기인지 본다(05 7.2절). 호기를 먼저 만든다
+        from pms.modules.mf.models import MfUnit
+
+        u = MfUnit(pjt_seq=p.pjt_seq, erp_unit_no="TST-ED5-01", unit_order=1, unit_name="시험 1호기", orig_deliv_date=D(2027, 3, 31),
+                   deliv_plan_date=D(2027, 3, 31), ship_status="N", sec_grade=p.sec_grade_cd, data_origin=p.data_origin_cd)
+        s.add(u)
+        s.flush()
+        rows = _basic(s) + [{"ref": "mod", "parent": "제작", "task_type": "모듈", "task_name": "모듈", "unit_seq": u.unit_seq},
                             trow("c", "모듈 안", "mod", D(2027, 2, 1), D(2027, 2, 3))]
         with pytest.raises(Invalid) as e:
             _save(s, p, rows, [{"pred": "a", "succ": "b"}, {"pred": "b", "succ": "m"}, {"pred": "m", "succ": "a"}])
