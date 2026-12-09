@@ -4,12 +4,13 @@
 출력은 JSON으로 바꿀 수 있는 값(`dict`·`list`·`int`·`float`·`str`·`bool`·`None`)이고 날짜는 `date`, 일시는 `datetime`이다.
 공수·비율은 `float`, 금액은 `int`. 코드값은 `…_cd`(코드)와 `…`(이름) 한 쌍으로 준다.
 
-본문을 쓴 처리(자기 테이블만 읽는 조회): `rs_pjt_mh`, `rs_mh_by`, `rp_load_get`.
-`@pending`인 처리(서명과 독스트링만): `ct_receive_cost`, `rs_receive_labor`, `ct_pjt_summary`, `rp_daily_snapshot`, `rp_load_calc`,
-`rp_weekly_remind`. 다음 묶음에서 본문을 채우면 `@pending`을 뗀다. 부르는 쪽은 독스트링의 출력 모양만 믿는다.
+본문을 쓴 처리: `rs_pjt_mh`, `rs_mh_by`, `rp_load_get`(자기 테이블만 읽는 조회)와 `ct_receive_cost`(`cost.py`), `rs_receive_labor`(`labor.py`),
+`ct_pjt_summary`(`costcalc.py`) — 앞 절반 묶음(비용·실적공수·배정현황)에서 채웠다. 이 파일의 함수는 그 본문을 부르는 한두 줄이다.
+`@pending`인 처리(서명과 독스트링만): `rp_daily_snapshot`, `rp_load_calc`, `rp_weekly_remind`. 뒤 절반 묶음(집계·대시보드·리포트)에서 본문을 채우면
+`@pending`을 뗀다. 부르는 쪽은 독스트링의 출력 모양만 믿는다.
 
-`@job`(`rp_daily_snapshot`, `rp_load_calc`, `rp_weekly_remind`)과 `@if_endpoint`(IF-PMS-07 `POST /if/v1/pms/costs`,
-IF-PMS-10 `POST /if/v1/pms/labor-hours`) 등록과 화면은 다음 묶음에서 한다. 이 파일에 아직 없다.
+`@if_endpoint`는 `interfaces/costs.py`(IF-PMS-07 `POST /if/v1/pms/costs`)와 `interfaces/labor_hours.py`(IF-PMS-10 `POST /if/v1/pms/labor-hours`)에 있다.
+`@job`(`rp_daily_snapshot`, `rp_load_calc`, `rp_weekly_remind`) 등록은 뒤 절반 묶음에서 한다.
 """
 
 from __future__ import annotations
@@ -104,7 +105,8 @@ def rs_mh_by(s: Session, *, pjt_seqs: list[int] | None = None, user_seqs: list[i
 
     입력: 조건 `pjt_seqs`(프로젝트 목록)·`user_seqs`(사람)·`dept_seqs`(부서, `rs_labor.dept_seq` 곧 당시 부서)·`task_keys`(작업 키 목록) 중
     **하나 이상**(모두 AND. 하나도 없으면 `Invalid`), 기간 `date_from`~`date_to`(둘 다 포함), 묶는 단위 `group_by`(`작업`·`사람`·`부서`·`호기`·`일`·`주`·`월`),
-    조직 기준 `org_basis`(`당시`: 받은 그날 부서 `rs_labor.dept_seq`, `현재`: 사람 칸이 있으면 오늘의 부서(01 `dept_of`), 없으면 받은 부서. `부서` 묶음에서만 뜻이 있다).
+    조직 기준 `org_basis`(`당시`: 받은 그날 부서 `rs_labor.dept_seq`, `현재`: 01 `dept_rollup(그 부서, 현재)`로 후속 부서를 끝까지 따라간 현재 부서.
+    `부서` 묶음에서만 뜻이 있다).
     취소된 실적(공수 0)은 센 대상이 아니다.
     출력: 묶음마다 `{"group_by", "key", "label", "mh": float, "has_provisional": 잠정 행 포함 여부, "row_cnt": 합친 행 수}`. 정렬은 key 오름차순, 없는 key는 끝.
       - key: `작업` → `task_seq`, `사람` → `user_seq`, `부서` → `dept_seq`, `호기` → `unit_seq`, `일` → 그 날짜(`date`),
@@ -137,11 +139,14 @@ def rs_mh_by(s: Session, *, pjt_seqs: list[int] | None = None, user_seqs: list[i
         if group_by == "사람":
             return r.user_seq
         if group_by == "부서":
-            if org_basis == "현재" and r.user_seq is not None:
-                if r.user_seq not in cur_dept:
-                    from ..sy.services import dept_of  # 01 처리. 지연 import로 모듈 사이 순환을 피한다
-                    cur_dept[r.user_seq] = dept_of(r.user_seq, session=s)
-                return cur_dept[r.user_seq] or r.dept_seq
+            if org_basis == "현재" and r.dept_seq is not None:
+                # 01 7.7절 `dept_rollup(부서, 현재)`: 받은 그날 부서에서 후속 부서를 끝까지 따라간 현재 부서
+                if r.dept_seq not in cur_dept:
+                    from ..sy.org import dept_rollup  # 01 처리. 지연 import로 모듈 사이 순환을 피한다
+
+                    path = dept_rollup(s, r.dept_seq, "현재")
+                    cur_dept[r.dept_seq] = path[-1].dept_seq if path else r.dept_seq
+                return cur_dept[r.dept_seq]
             return r.dept_seq
         if group_by == "호기":
             return r.unit_seq
@@ -177,10 +182,9 @@ def rp_load_get(s: Session, *, user_seq: int, date_from: date, date_to: date) ->
                       "band": code_name(r.band_cd)} for r in rows]}
 
 
-# ---------------------------------------------------------------- 서명과 독스트링만 (@pending)
+# ---------------------------------------------------------------- 수신·비용 요약 (본문은 cost.py·labor.py·costcalc.py)
 
 
-@pending(default=lambda: {"result": "ok", "processed": 0, "errors": []})
 def ct_receive_cost(s: Session, *, body: dict[str, Any], if_request_id: str) -> dict[str, Any]:
     """IF-PMS-07 비용 현황 수신 처리 (06 9.3절, 7.5절). 01 `@if_endpoint('IF-PMS-07')`(`POST /if/v1/pms/costs`)가 서명·중복 요청 검사 뒤 부른다.
 
@@ -192,11 +196,14 @@ def ct_receive_cost(s: Session, *, body: dict[str, Any], if_request_id: str) -> 
     바뀐 (프로젝트, 과목)의 `low_bal_state`를 다시 계산해 나빠졌으면 `CT_LOW_BAL`을 01 `nt_put`으로 넣는다.
     프로젝트가 아직 없으면 01 `hold_inbound("프로젝트 없음 " + 프로젝트번호)`를 돌려준다.
     출력: `{"result": "ok", "processed": 저장한 행 수, "errors": [{"key": "프로젝트번호/연월/예산과목", "level": "warn" 또는 "error", "code", "message"}]}`.
-    늦게 도착한 옛 값은 `processed`에 넣고 `level` `warn`(`stale_send_no`)을 남긴다. (본문 전: `processed` 0, 빈 목록)
+    늦게 도착한 옛 값은 `processed`에 넣고 `level` `warn`(`stale_send_no`)을 남긴다. 구현에서 `result`가 `hold`(+`hold_reason`)일 수 있고(프로젝트 없음.
+    `interfaces/costs.py`가 `hold_inbound`로 바꾼다), `notes`(마감취소로 잠정 복귀 같은 알림 글 목록)가 더 있다. 본문은 `cost.receive_cost`.
     """
+    from .cost import receive_cost
+
+    return receive_cost(s, body=body, if_request_id=if_request_id)
 
 
-@pending(default=lambda: {"result": "ok", "processed": 0, "errors": []})
 def rs_receive_labor(s: Session, *, body: dict[str, Any], if_request_id: str) -> dict[str, Any]:
     """IF-PMS-10 실적공수 수신 처리 (06 9.3절, 7.13절). 01 `@if_endpoint('IF-PMS-10')`(`POST /if/v1/pms/labor-hours`)가 서명·중복 요청 검사 뒤 부른다.
 
@@ -208,13 +215,14 @@ def rs_receive_labor(s: Session, *, body: dict[str, Any], if_request_id: str) ->
     알림은 넣지 않는다. 프로젝트가 아직 없으면 01 `hold_inbound("프로젝트 없음 " + 프로젝트번호)`를 돌려준다.
     출력: `{"result": "ok", "processed": 저장한 행 수, "errors": [{"key": "프로젝트번호/일자/사번/작업 키/원천", "level": "warn" 또는 "error",
     "code": "unknown_emp"·"unknown_task"·"unknown_unit"·"unknown_dept"·"unknown_src"·"stale_send"…, "message"}]}`.
-    모르는 원천(`unknown_src`)의 행은 저장하지 않고 `level` `error`로 돌린다. (본문 전: `processed` 0, 빈 목록)
+    모르는 원천(`unknown_src`)의 행은 저장하지 않고 `level` `error`로 돌린다. 구현에서 `result`가 `hold`(+`hold_reason`)일 수 있다(프로젝트 없음.
+    `interfaces/labor_hours.py`가 `hold_inbound`로 바꾼다). 본문은 `labor.receive_labor`.
     """
+    from .labor import receive_labor
+
+    return receive_labor(s, body=body, if_request_id=if_request_id)
 
 
-@pending(default=lambda: {"forbidden": True, "reason": "not_implemented", "pjt_seq": None, "ym": None, "budget_total": None,
-                          "appro_cum": None, "cost_cum": None, "appro_rate": None, "cost_rate": None, "balance": None,
-                          "last_confirmed_ym": None, "has_provisional": False, "low_bal_cnt": 0, "over_budget_cnt": 0})
 def ct_pjt_summary(s: Session, *, pjt_seq: int, ym: str | None = None, viewer_user_seq: int) -> dict[str, Any]:
     """프로젝트 비용 요약 (06 9.3절, 7.4절). 04 게이트 체크리스트 `원가` 영역의 참고값(1차)과 06-02 구역 I가 부른다.
 
@@ -225,8 +233,14 @@ def ct_pjt_summary(s: Session, *, pjt_seq: int, ym: str | None = None, viewer_us
     "cost_rate": 원가 집행률(%), "balance": 총 잔액(과목별 `예산 − max(품의 누계, 원가 누계)`의 합), "last_confirmed_ym": 확정된 가장 늦은 달(없으면 None),
     "has_provisional": 조회 기간 안에 잠정 달이 있는가, "low_bal_cnt": 잔액 비율이 `CT_LOW_BAL_RATE` 미만인 과목 수(초과 포함),
     "over_budget_cnt": 잔액이 0 미만인 과목 수}`. `forbidden`이 True면 숫자 칸은 모두 None(`low_bal_cnt`·`over_budget_cnt`는 0)이고 04는 참고값을 `—`로 둔다.
-    (본문 전: `forbidden` True, `reason` `not_implemented` — 01 `can`이 없어 열어 주지 않는다.)
+    본문은 `costcalc.project_summary`.
     """
+    from .costcalc import project_summary
+
+    return project_summary(s, pjt_seq=pjt_seq, ym=ym, viewer_user_seq=viewer_user_seq)
+
+
+# ---------------------------------------------------------------- 서명과 독스트링만 (@pending)
 
 
 @pending(default=lambda: {"run_seq": None, "base_date": None, "status": None, "pjt_cnt": 0, "ew_new_cnt": 0, "ew_resolved_cnt": 0,

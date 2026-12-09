@@ -1,4 +1,4 @@
-"""06 9.3절 제공 처리: 본문을 쓴 조회(`rs_pjt_mh`, `rs_mh_by`, `rp_load_get`)의 출력 모양과 `@pending` 처리의 기본값 모양.
+"""06 9.3절 제공 처리: 본문을 쓴 조회(`rs_pjt_mh`, `rs_mh_by`, `rp_load_get`)의 출력 모양과 아직 `@pending`인 처리(집계 셋)의 기본값 모양.
 `pjt_seq`·`user_seq`는 02·01이 없어도 되는 임의 정수다."""
 
 from datetime import date, datetime
@@ -132,34 +132,41 @@ def _run_seq(s):
     return r.run_seq
 
 
-# ---------------------------------------------------------------- @pending: 기본값이 독스트링의 모양
+# ---------------------------------------------------------------- @pending: 기본값이 독스트링의 모양 (뒤 절반 묶음의 처리만 남았다)
 
 
 def test_pending_defaults_match_docstrings(db):
     pending_mod.CALLS.clear()
     with db() as s:
-        assert rp.ct_receive_cost(s, body={}, if_request_id="r") == {"result": "ok", "processed": 0, "errors": []}
-        assert rp.rs_receive_labor(s, body={}, if_request_id="r") == {"result": "ok", "processed": 0, "errors": []}
-        summary = rp.ct_pjt_summary(s, pjt_seq=1, viewer_user_seq=1)
-        assert set(summary) == {"forbidden", "reason", "pjt_seq", "ym", "budget_total", "appro_cum", "cost_cum", "appro_rate", "cost_rate",
-                                "balance", "last_confirmed_ym", "has_provisional", "low_bal_cnt", "over_budget_cnt"}
-        assert summary["forbidden"] is True and summary["reason"] == "not_implemented" and summary["budget_total"] is None  # 열어 주지 않는다
         assert rp.rp_daily_snapshot(s) == {"run_seq": None, "base_date": None, "status": None, "pjt_cnt": 0, "ew_new_cnt": 0,
                                            "ew_resolved_cnt": 0, "err_msg": None}
         assert rp.rp_load_calc(s) == {"run_seq": None, "base_date": None, "status": None, "user_load_cnt": 0, "dept_month_cnt": 0,
                                       "signal_cnt": 0, "unit_snap_cnt": 0, "err_msg": None}
         assert rp.rp_weekly_remind(s) == {"target_cnt": 0, "notified_cnt": 0}
-    assert sum(pending_mod.CALLS.values()) == 6  # 불린 횟수가 남는다
+    assert sum(pending_mod.CALLS.values()) == 3  # 불린 횟수가 남는다
     # 호출할 때마다 새 값을 만든다(공유된 가변 값이 아니다)
     with db() as s:
-        a, b = rp.ct_receive_cost(s, body={}, if_request_id="r"), rp.ct_receive_cost(s, body={}, if_request_id="r")
-        a["errors"].append(1)
-        assert b["errors"] == [] and a is not b
+        a, b = rp.rp_daily_snapshot(s), rp.rp_daily_snapshot(s)
+        a["pjt_cnt"] = 9
+        assert b["pjt_cnt"] == 0 and a is not b
 
 
 def test_pending_names_registered():
     names = {n.rsplit(".", 1)[1] for n in pending_mod.PENDING if n.startswith("pms.modules.rp.")}
-    assert names == {"ct_receive_cost", "rs_receive_labor", "ct_pjt_summary", "rp_daily_snapshot", "rp_load_calc", "rp_weekly_remind"}
+    assert names == {"rp_daily_snapshot", "rp_load_calc", "rp_weekly_remind"}  # 앞 절반(수신·비용 요약)은 본문을 썼다
+
+
+def test_front_half_services_are_real_not_pending(db):
+    """# 06 9.3: `ct_receive_cost`·`rs_receive_labor`·`ct_pjt_summary`는 본문이 있다(`@pending` 기본값을 돌려주지 않는다). 빈 본문은 `invalid` 오류 한 줄, 조회자가 없으면 `forbidden`."""
+    pending_mod.CALLS.clear()
+    with db() as s:
+        for fn in (rp.ct_receive_cost, rp.rs_receive_labor):
+            got = fn(s, body={}, if_request_id="r")
+            assert got["result"] == "ok" and got["processed"] == 0 and [(e["level"], e["code"]) for e in got["errors"]] == [("error", "invalid")]
+        summary = rp.ct_pjt_summary(s, pjt_seq=1, viewer_user_seq=0)
+        assert summary["forbidden"] is True and summary["reason"] == "forbidden" and summary["budget_total"] is None
+        assert not any(getattr(f, "__pending__", False) for f in (rp.ct_receive_cost, rp.rs_receive_labor, rp.ct_pjt_summary))
+    assert sum(pending_mod.CALLS.values()) == 0
 
 
 def test_provided_services_cover_9_3_table():
