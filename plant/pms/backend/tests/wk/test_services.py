@@ -110,29 +110,15 @@ def test_project_delay_get_without_rows_is_unknown(db):
         assert got["base_plan_rate"] is None and got["gap"] is None and got["delay_task_cnt"] == 0
 
 
-# ---------------------------------------------------------------- @pending: 기본값이 독스트링의 모양
+# ---------------------------------------------------------------- @pending: 남은 것은 Over-run·Catch-Up 묶음의 처리
 
 def test_pending_defaults_match_docstrings(db):
     pending_mod.CALLS.clear()
     with db() as s:
-        assert wk.wk_apply_actual(s, task_key="k", act_from=None, act_to=None, rate=100, source="게이트", actor_seq=1) == \
-            {"ok": True, "req_seq": None, "reason": None}
-        assert wk.wk_rejudge(s, pjt_seq=1) == {"task_rows": 0, "state_changed": 0, "applied_rows": 0, "judge": None}
         assert wk.wk_catchup_applied(s, catchup_seq=1, bl_no="BL01") == {"ok": True, "reason": None, "target_cnt": 0, "overrun_applied_cnt": 0}
-        assert wk.wk_on_project_status(s, pjt_seq=1, mgmt_status="종료") == {
-            "requests_withdrawn": 0, "drafts_deleted": 0, "overruns_closed": 0, "catchups_canceled": 0, "report_closed": False, "rejudged": False}
-        assert wk.wk_receive_actuals(s, body={}, if_request_id="r") == {"result": "ok", "processed": 0, "errors": [], "warnings": []}
-        assert wk.wk_plan_rates(s, pjt_seq=1) == [] and wk.wk_rate_series(s, pjt_seq=1, dates=[date(2027, 1, 1)]) == []
-        assert wk.wk_task_counts(s, pjt_seq=1) == {"leaf_total": 0, "todo_cnt": 0, "doing_cnt": 0, "delay_cnt": 0, "done_cnt": 0, "slow_cnt": 0}
-        assert wk.wk_delay_tasks(s, pjt_seq=1) == []
-    assert sum(pending_mod.CALLS.values()) == 9  # 불린 횟수가 남는다
-    # 호출할 때마다 새 값을 만든다(공유된 가변 값이 아니다)
-    with db() as s:
-        a, b = wk.wk_plan_rates(s, pjt_seq=1), wk.wk_plan_rates(s, pjt_seq=1)
-        assert a is not b
+    assert sum(pending_mod.CALLS.values()) == 1  # 불린 횟수가 남는다
 
 
 def test_pending_names_registered():
     names = {n.rsplit(".", 1)[1] for n in pending_mod.PENDING if n.startswith("pms.modules.wk.")}
-    assert names == {"wk_apply_actual", "wk_rejudge", "wk_catchup_applied", "wk_on_project_status", "wk_receive_actuals",
-                     "wk_plan_rates", "wk_rate_series", "wk_task_counts", "wk_delay_tasks"}
+    assert names == {"wk_catchup_applied"}
