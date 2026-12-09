@@ -367,6 +367,8 @@ class SyEnv(Base, AuditMixin):
 class SyJob(Base, AuditMixin):
     __tablename__ = "sy_job"
     __change_log__ = True
+    # 실행기가 매번 바꾸는 칸은 데이터 변경 기록에 남기지 않는다(01-26의 사람 변경만 남게. 2026-12-09)
+    __change_log_exclude__ = {"next_run_at", "locked_until", "last_run_seq"}
     job_seq = pk(Int, auto=True)
     job_name = req(NStr(50))
     task_name = req(Str(50), unique=True)  # @job으로 등록된 처리 키

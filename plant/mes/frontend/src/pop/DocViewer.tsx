@@ -54,7 +54,8 @@ export function DocViewer({ ctx, onClose }: { ctx: DocViewerContext; onClose: ()
   const canShow = cur && (cur.view_result === "허용" || (cur.view_result === "발췌본" && extractToken));
   // 화면에서 한 번 더 덮는 워터마크: 서버 문구가 있으면 그것, 없으면 누가 어느 단말에서 보는지
   const markText = cur?.watermark ?? `${worker.name} ${worker.emp_no} ${terminal.term.term_no}`;
-  const src = cur ? `/api/v1/pop/docs/${cur.rev_seq}/pages/${page}${popQs({ sheet, confirm_token: extractToken })}` : "";
+  // kind는 필수다: 표준류 개정과 도면 개정의 키가 다른 표라 rev_seq만으로는 문서를 가리지 못한다(백엔드-약속 2절)
+  const src = cur ? `/api/v1/pop/docs/${cur.rev_seq}/pages/${page}${popQs({ kind: cur.doc_kind, sheet, confirm_token: extractToken, ctx: ctx.ctx })}` : "";
 
   return (
     <Modal title="문서 뷰어" wide onClose={onClose}

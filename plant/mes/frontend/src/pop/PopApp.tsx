@@ -12,6 +12,11 @@ import { PopContext, type PopContextValue } from "./context";
 import { PopApiError, onPopUnauthorized, popGet, popPost, type PopTerminal } from "./api";
 import { getPopDialog } from "./panels";
 import { useIdleLogout } from "./useIdleLogout";
+import { NoticeList } from "./NoticeList";
+import { PinUnlock } from "./PinUnlock";
+
+/** 01이 틀 안에 직접 둔 창: 문서 뷰어, 반장의 PIN 잠금 해제, 작업반 알림 목록 */
+const BUILTIN_DIALOGS = new Set(["P01-04", "PIN_UNLOCK", "NOTICE_LIST"]);
 
 type Phase =
   | { kind: "loading" }
@@ -95,7 +100,9 @@ export function PopApp() {
       )}
       {dialog && Dlg && <Dlg ctx={dialog.ctx} onClose={() => setDialog(null)} />}
       {dialog && !Dlg && dialog.id === "P01-04" && <DocViewer ctx={(dialog.ctx ?? {}) as DocViewerContext} onClose={() => setDialog(null)} />}
-      {dialog && !Dlg && dialog.id !== "P01-04" && <Modal title="준비 중" onClose={() => setDialog(null)}>이 화면은 아직 연결되지 않았습니다. ({dialog.id})</Modal>}
+      {dialog && !Dlg && dialog.id === "PIN_UNLOCK" && <PinUnlock onClose={() => setDialog(null)} />}
+      {dialog && !Dlg && dialog.id === "NOTICE_LIST" && <NoticeList onClose={() => { setDialog(null); void load(); }} />}
+      {dialog && !Dlg && !BUILTIN_DIALOGS.has(dialog.id) && <Modal title="준비 중" onClose={() => setDialog(null)}>이 화면은 아직 연결되지 않았습니다. ({dialog.id})</Modal>}
     </PopContext.Provider>
   );
 }

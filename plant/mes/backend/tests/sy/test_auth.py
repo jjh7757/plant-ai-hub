@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from plant_common.screen import Action, F, Screen, screen
 from plant_common.web import Principal
 
 from mes import core
-from mes.modules.sy.models import SyProgExcept, SyProgram, SyUser
-from mes.modules.sy.seed.s110_menus import add_program
-from mes.modules.sy.seed.s120_groups import add_data_auth, add_func, grant_except
+from mes.modules.sy.models import SyProcMenuItem, SyProgExcept, SyProgram, SyUser
+from mes.modules.sy.seed.s110_menus import add_program, proc_menu
+from mes.modules.sy.seed.s120_groups import add_data_auth, add_func, add_group, grant_except
 from mes.modules.sy.services import screen_auth
 
 # ---------------------------------------------------------------- 시험용 화면(공용 라우터의 권한 경로를 보려고)
@@ -33,9 +33,20 @@ class _TestScreen(Screen):
         return {"message": "ok"}
 
 
-def _test_program(db, menu="[MES] 현장공정"):
+def _place_in_figure(s, p: SyProgram, menu: str) -> None:
+    """화면을 그 폴더의 프로세스 메뉴 그림 요소로 놓는다(메뉴에는 그림에 놓인 화면만 나온다)."""
+    m = proc_menu(s, menu)
+    serl = (s.scalar(select(func.max(SyProcMenuItem.serl)).where(SyProcMenuItem.proc_menu_seq == m.proc_menu_seq)) or 0) + 1
+    s.add(SyProcMenuItem(proc_menu_seq=m.proc_menu_seq, serl=serl, disp_name=p.program_name, elem_kind="화면",
+                         program_seq=p.program_seq, pos_x=0, pos_y=0, sort_order=serl))
+    s.flush()
+
+
+def _test_program(db, menu="[MES] 현장공정", *, placed=True):
     with db() as s:
-        add_program(s, TEST_PID, "시험화면", menu, "조회", 1, module="sy", owner_doc="01")
+        p = add_program(s, TEST_PID, "시험화면", menu, "조회", 1, module="sy", owner_doc="01")
+        if placed:
+            _place_in_figure(s, p, menu)
 
 
 def _who(db, user_id) -> Principal:
@@ -148,7 +159,9 @@ def test_71_screen_api_uses_provider(db, make_user, login_as, admin):  # 01 7.1 
 
 def test_72_plant_step3_own_plant_read_only(db, make_worker, make_plant):  # 01 7.2 공장 3
     make_plant("TP2")
-    w = make_worker("TF001", plant="TP1", groups=["FOREMAN"])  # FOREMAN은 공장 행이 없다(P1 행은 P1이 있을 때만)
+    with db() as s:  # seed 그룹에는 모두 P1 읽기·쓰기 행이 붙으므로, 공장 행이 없는 시험용 그룹으로 본다
+        add_group(s, "TGF3", "시험그룹(공장 행 없음)")
+    w = make_worker("TF001", plant="TP1", groups=["TGF3"])
     with db() as s:
         tp1 = core.data_scope(w, "공장")["read"]
         from mes.modules.md.models import MdWorker
@@ -159,7 +172,10 @@ def test_72_plant_step3_own_plant_read_only(db, make_worker, make_plant):  # 01 
 
 def test_72_plant_step2_groups_null_is_all(db, make_worker, make_plant):  # 01 7.2 공장 2: 그룹 행 합침, NULL은 모든 공장
     p2 = make_plant("TP2")
-    w = make_worker("TV001", plant="TP1", groups=["VIEWER"])
+    with db() as s:  # seed 그룹(VIEWER 등)은 P1 쓰기 행도 가지므로, 전체 읽기 행만 가진 시험용 그룹으로 본다
+        add_group(s, "TGV2", "시험그룹(전체 읽기)")
+        add_data_auth(s, "공장", group_cd="TGV2", plant_seq=None, read=True)
+    w = make_worker("TV001", plant="TP1", groups=["TGV2"])
     with db():
         sc = core.data_scope(w, "공장")
         assert p2 in sc["read"] and len(sc["read"]) >= 2 and sc["write"] == []
@@ -268,13 +284,15 @@ def test_95_system_user_and_user_of_worker(db, make_user, make_worker):  # 01 9.
 
 def test_95_group_members(db, make_user, make_plant):  # 01 9.5: 로그인 가능한 계정만, 공장을 읽을 수 있는 사람만
     p2 = make_plant("TP2")
-    a = make_user("tgm1", ["INSPECTOR"], plant="TP1")
-    make_user("tgm2", ["INSPECTOR"], plant="TP1", status="영구중지")
-    c = make_user("tgm3", ["INSPECTOR"], plant="TP2")
+    with db() as s:  # seed의 INSPECTOR에는 시연 구성원이 있으므로 시험용 그룹으로 센다(공장 행이 없어 자기 공장만 읽는다)
+        add_group(s, "TGM", "시험그룹(구성원)")
+    a = make_user("tgm1", ["TGM"], plant="TP1")
+    make_user("tgm2", ["TGM"], plant="TP1", status="영구중지")
+    c = make_user("tgm3", ["TGM"], plant="TP2")
     with db():
-        members = core.group_members("INSPECTOR")
+        members = core.group_members("TGM")
         assert a.user_seq in members and c.user_seq in members and len(members) == 2
-        assert core.group_members("INSPECTOR", p2) == [c.user_seq]
+        assert core.group_members("TGM", p2) == [c.user_seq]
 
 
 # ---------------------------------------------------------------- 메뉴 API (9.4절)
@@ -297,12 +315,20 @@ def test_menu_admin(admin):  # 01 2절: 메뉴 밖·2차·POP 화면은 넣지 �
     assert data["menu"][0]["id"] == "MES"
     assert sc["01-07"]["api_prefix"] == "sy/01-07" and sc["01-07"]["module"] == "sy"
     assert sc["01-02"]["api_prefix"] == "md/01-02" and sc["01-32"]["folder"] == "[MES] 연동관리"
-    assert sc["01-07"]["implemented"] is False  # @screen 등록 전
+    assert sc["01-07"]["implemented"] is True  # @screen 등록됨
     assert not ({"01-01", "01-23", "01-27", "01-28", "01-29", "P01-01"} & set(sc))
     assert len([p for p in sc if p.startswith("01-")]) == 38 - 2 - 3 - 4
     figs = {p["id"]: p for p in data["proc_menus"]}
     bas = figs["MES-BAS"]
     assert bas["items"][0]["kind"] == "연결" and len([lk for lk in bas["links"] if lk["from"] == 1]) == 7
+
+
+def test_menu_unregistered_screen_not_implemented(db, admin):  # 01 2절: @screen이 없는 화면은 implemented false
+    with db() as s:
+        p = add_program(s, "T9-02", "미등록시험화면", "[MES] 현장공정", "조회", 1, module="sy", owner_doc="01")
+        _place_in_figure(s, p, "[MES] 현장공정")
+    sc = _screens(admin.get("/api/v1/mes/sy/menu").json())
+    assert sc["T9-02"]["implemented"] is False
 
 
 def test_menu_locks_and_hides(make_user, login_as):  # 01 7.1 표: 읽기 없으면 자물쇠, 권한 없는 폴더는 빠짐
@@ -328,9 +354,11 @@ def test_codes_api(admin):  # 백엔드 약속 1절 GET sy/codes/{대분류}
     assert [r["name"] for r in rows] == ["등록대기", "사용", "정지", "폐기"] and rows[0]["code"] == "1505001"
 
 
-def test_codehelp_plant_read_scope(make_user, login_as, make_plant):  # 01 7.2: 코드도움은 읽기 공장만
+def test_codehelp_plant_read_scope(make_user, login_as, make_plant, db):  # 01 7.2: 코드도움은 읽기 공장만
     make_plant("TP2")
-    make_user("tcf", ["FOREMAN"], plant="TP1")  # 공장 행 없음 → 자기 공장만
+    with db() as s:  # seed 그룹은 모두 P1 행을 가지므로 공장 행이 없는 시험용 그룹으로 본다
+        add_group(s, "TGC", "시험그룹(공장 행 없음)")
+    make_user("tcf", ["TGC"], plant="TP1")  # 공장 행 없음 → 자기 공장만
     make_user("tcv", ["VIEWER"], plant="TP1")  # 전체 읽기
     r = login_as("tcf").get("/api/v1/mes/sy/codehelp/plant").json()
     assert [x["plant_cd"] for x in r["rows"]] == ["TP1"] and r["value"] == "plant_seq"
@@ -338,11 +366,22 @@ def test_codehelp_plant_read_scope(make_user, login_as, make_plant):  # 01 7.2: 
     assert {"TP1", "TP2"} <= set(codes)
 
 
-def test_codehelp_worker_and_crew(make_user, make_worker, login_as, db):  # 코드도움 worker·crew
+def test_codehelp_worker_and_crew(make_user, make_worker, login_as, db, make_plant):  # 코드도움 worker·crew
     make_user("tch", ["VIEWER"], plant="TP1")
     make_worker("TW901", plant="TP1", name="시험작업자")
     make_worker("TW902", plant="TP1", work_status="퇴직")
     c = login_as("tch")
     rows = c.get("/api/v1/mes/sy/codehelp/worker", params={"q": "TW9"}).json()["rows"]
     assert [r["worker_no"] for r in rows] == ["TW901"] and rows[0]["worker_nm"] == "시험작업자"
-    assert c.get("/api/v1/mes/sy/codehelp/crew").json()["rows"] == []  # 작업반 seed는 md 단계
+    import json
+
+    tp1 = make_plant("TP1")
+    ctx = {"ctx": json.dumps({"plant_seq": tp1})}
+    assert c.get("/api/v1/mes/sy/codehelp/crew", params=ctx).json()["rows"] == []  # 시험용 공장 TP1에는 작업반이 없다
+    with db() as s:
+        from mes.modules.md.models import MdCrew
+
+        s.add(MdCrew(plant_seq=tp1, wc_seq=1, crew_cd="TCREW", crew_name="시험작업반", input_kind=core.code("1533", "작업지시"),
+                     output_kind=core.code("1534", "단품")))
+    rows = c.get("/api/v1/mes/sy/codehelp/crew", params=ctx).json()["rows"]
+    assert [r["crew_cd"] for r in rows] == ["TCREW"]

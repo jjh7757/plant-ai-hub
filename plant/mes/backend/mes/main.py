@@ -78,11 +78,17 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_auth_router(cfg.database, sa))
     app.include_router(build_sy_router(cfg.database, sa))
+    app.include_router(importlib.import_module("mes.modules.sy.attach_api").build_attach_router(cfg.database, sa))  # 첨부 부품(01 7.11절)
+    app.include_router(importlib.import_module("mes.modules.mt.print_api").build_print_router(cfg.database, sa))  # 03-11 식별표라벨 PDF(03 5.23절)
+    app.include_router(importlib.import_module("mes.modules.wo.print_api").router)  # 02-08 작업지시목록 PDF(02 5.8절)
     app.include_router(api.common_router("/api/v1/mes/sy"))
     app.include_router(api.router())
     for r in pop_routers():
         app.include_router(r)
-    app.include_router(build_if_router())  # 연동 수신: `/if/v1/…`
+    from .modules.ifm.services import build_mes_if_router
+
+    app.include_router(build_mes_if_router())  # 연동 수신: `/if/v1/mes/…` (MES `@if_endpoint`, 01 7.13절)
+    app.include_router(build_if_router())  # 공용 `@if_endpoint`로 등록된 것(MES는 쓰지 않는다)
     if Path(FRONTEND_DIST).is_dir():
         if (Path(FRONTEND_DIST) / "pop").is_dir():
             app.mount("/pop", StaticFiles(directory=Path(FRONTEND_DIST) / "pop", html=True), name="pop")

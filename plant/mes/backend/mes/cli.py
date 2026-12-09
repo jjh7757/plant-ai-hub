@@ -54,10 +54,10 @@ def _serve(host: str, port: int) -> int:
 
 
 def _worker(interval: int, once: bool) -> int:
-    from plant_common.jobs import run_due
     from plant_common.screen import autodiscover
 
     from .config import load_settings
+    from .modules.sy.job_services import run_due  # MES 실행기: 선행 대기·한도·경고(01 7.14절)
     from .system import build_system
 
     build_system(load_settings())

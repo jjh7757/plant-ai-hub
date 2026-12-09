@@ -102,6 +102,27 @@ export type LoginResp =
   | { next: "pin_change"; worker: PopWorker }
   | { next: "confirm_other_crew"; message: string };
 
+/** GET /notices의 한 줄 (작업반 알림, 01 7.12절) */
+export interface PopNotice {
+  item_seq: number;
+  rule_cd: string;
+  rule_name?: string | null;
+  text: string;
+  importance?: string | null;
+  created_at?: string | null;
+  read_at?: string | null;
+  read_by_name?: string | null;
+}
+
+/** GET /auth/pin-locked의 한 줄 (반장의 PIN 잠금 해제) */
+export interface PopLockedWorker {
+  worker_seq: number;
+  emp_no: string;
+  name: string;
+  locked_at?: string | null;
+  fail_count: number;
+}
+
 export interface PopDocRev {
   rev_seq: number;
   doc_kind: string;

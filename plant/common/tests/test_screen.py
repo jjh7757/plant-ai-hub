@@ -326,7 +326,10 @@ class SixScreen(Screen):
 
     def save(self, ctx, head, sheets):
         SEEN["head"], SEEN["rows"] = head, sheets.get("vals", [])
-        return {"key": {"widget_seq": 1}, "message": "저장", "secret": head.get("secret")}
+        out = {"key": {"widget_seq": 1}, "message": "저장", "secret": head.get("secret")}
+        if head.get("widget_name") == "보여줘":
+            out["show"] = [{"label": "임시 비밀번호", "value": "TMP-1234", "copy": True}]
+        return out
 
     def action_issue(self, ctx, key, rows, params):
         return {"show": [{"label": "인증키", "value": "RAW-KEY", "copy": True}], "secret": "S3CRET"}
@@ -371,6 +374,17 @@ def test_spec_26(system):
     # Jump ③: cond로 조회, 응답의 program_id가 우선
     j = c.post(f"{base}/jump/to_list", json={"rows": []}).json()
     assert j == {"program_id": "FrmWTWWidget", "cond": {"widget_cd": "W1"}}
+
+
+def test_save_show_passes_through(system):
+    """저장 응답의 show(한 번만 보여 주기)는 그대로 나가고, 없으면 응답은 key·message뿐이다. password 칸 값은 여전히 빠진다."""
+    c = _as(_client(system), "tok-admin")
+    base = "/api/v1/tw/FrmWTWSix"
+    r = c.post(f"{base}/save", json={"head": {"widget_name": "보여줘", "secret": "NEWPW"}}).json()
+    assert r["show"] == [{"label": "임시 비밀번호", "value": "TMP-1234", "copy": True}]
+    assert "NEWPW" not in str(r) and "secret" not in r
+    r = c.post(f"{base}/save", json={"head": {"widget_name": "x"}}).json()
+    assert set(r) == {"key", "message"}
 
 
 def test_definition_checks_26():

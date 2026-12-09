@@ -93,8 +93,10 @@ def _end_session(s: Session, sess: SySession, kind: str) -> None:
 
 
 def notify_account_locked(s: Session, u: SyUser) -> None:
-    """7.3절 3번의 `SY-ACCOUNT-LOCKED` 알림을 부르는 자리. 알림 엔진(nt, `nt_put`)이 생기면 여기서 부른다."""
-    return None
+    """7.3절 3번의 `SY-ACCOUNT-LOCKED` 알림. 알림 엔진(`nt.services.notify_account_locked`)에 맡긴다."""
+    from ..nt.services import notify_account_locked as _notify  # 지연 import(순환 방지)
+
+    _notify(s, u)
 
 
 def register_fail(s: Session, u: SyUser) -> bool:
