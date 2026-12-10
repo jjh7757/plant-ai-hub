@@ -193,6 +193,19 @@ def _need_upload(s: Session, user_seq: int, pjt_seq: int, task_seq: int | None) 
         raise Forbidden("이 작업에는 산출물을 올릴 수 없습니다. 팀원·협력업체는 담당 작업의 산출물만 올릴 수 있습니다.")
 
 
+def gate_report_uploader_ok(s: Session, user_seq: int, doc: DvDoc) -> bool:
+    """게이트 심사 보고서(글에 `gate_seq`가 있음)는 PM·점검자·승인자만 올린다(`gate_review.upload_report`와 같은 규칙). 일반 글은 참."""
+    if doc.gate_seq is None:
+        return True
+    from . import gate as G
+
+    g = s.get(GrGate, doc.gate_seq)
+    if g is None:
+        return True
+    p = q.project(s, g.pjt_seq)
+    return user_seq in {p.pm_user_seq, G.checker_of(s, g, p), G.approver_of(s, g, p)}
+
+
 def _need_owner(s: Session, user_seq: int, doc: DvDoc) -> None:
     if not Viewer(s, user_seq).is_owner(doc):
         raise Forbidden("산출물의 등록자와 PM만 할 수 있습니다.")
@@ -347,6 +360,10 @@ def add_file(s: Session, *, user_seq: int, doc_seq: int, file_name: str, data: b
 
     d = doc_of(s, doc_seq)
     _need_upload(s, user_seq, d.pjt_seq, d.task_seq)
+    if Viewer(s, user_seq).controlled_blocked(d):  # 권한 점검 2: 열람 지정이 없는 통제기술 글에는 파일도 새 버전도 올릴 수 없다(8.2절)
+        raise Forbidden("통제기술 산출물은 열람이 지정된 사람만 파일을 올릴 수 있습니다.")
+    if not gate_report_uploader_ok(s, user_seq, d):
+        raise Forbidden("게이트 심사 보고서는 PM·점검자·승인자만 올릴 수 있습니다.")
     if _gate_locked(s, d):
         raise Conflict("심사 중에는 심사 보고서를 올릴 수 없습니다.")
     if file_seq is None:

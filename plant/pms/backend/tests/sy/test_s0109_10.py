@@ -389,3 +389,45 @@ def test_5_10_excel_download_goes_through_the_download_check(admin, db, make_use
     assert r.status_code == 200
     wb = load_workbook(io.BytesIO(r.content))
     assert {"알림", "메일", "배치 실행"} <= set(wb.sheetnames)
+
+
+def test_perm_2_send_log_hides_text_of_projects_the_viewer_cannot_see(admin, db, make_user):
+    """# 권한 점검 2 (8.6절 관리자도 업무 데이터는 범위대로): 볼 수 없는 프로젝트의 알림은 행은 남되 문구·프로젝트 번호를 가린다.
+    그 알림이 든 메일은 제목을 가리고 본문 보기를 막는다. 볼 수 있는 프로젝트의 것은 그대로 보인다. 프로젝트 조건으로 숨은 프로젝트를 찾을 수도 없다."""
+    from pms.modules.pj.models import PjProject, PjTeam
+    from pms.modules.sy.notify import nt_put
+    from tests.pj.pjkit import project
+
+    rule(db, "T-P2", "가림 규칙", timing="일일", line="[{pjt_no}] {task_name}")
+    u = make_user("ntp2", ["GENERAL"])
+    with db() as s:
+        admin_seq = s.scalars(select(SyUser.user_seq).where(SyUser.login_id == "pmsadmin")).one()
+        pub = project(s, "PERM2-OPEN", pjt_name="열린 프로젝트 PERM2")
+        sec = project(s, "PERM2-SECRET", pjt_name="비밀 프로젝트 PERM2", sec_grade_cd=code("1008", "통제기술", session=s))
+        s.add(PjTeam(pjt_seq=pub.pjt_seq, user_seq=admin_seq, join_from=clock.today(), source_cd="화면", is_active=True))
+        s.flush()
+        pub_seq, sec_seq = pub.pjt_seq, sec.pjt_seq
+        nt_put("T-P2", [u], {"pjt_seq": pub_seq}, {"pjt_no": "PERM2-OPEN", "task_name": "열린 일"}, "p2-open", base_date=DAY, session=s)
+        nt_put("T-P2", [u], {"pjt_seq": sec_seq}, {"pjt_no": "PERM2-SECRET", "task_name": "비밀 일"}, "p2-sec", base_date=DAY, session=s)
+    daily(db)
+    sheets = q10(admin, item_rule="T-P2")
+    rows = {r["pjt_seq"]: r for r in sheets["item"]["rows"]}
+    assert set(rows) == {pub_seq, sec_seq}  # 행 자체는 둘 다 남는다
+    assert rows[pub_seq]["message"] == "[PERM2-OPEN] 열린 일" and rows[pub_seq]["pjt_no"] == "PERM2-OPEN"
+    hid = rows[sec_seq]
+    assert hid["message"] == "볼 수 없는 프로젝트의 알림" and hid["pjt_no"] is None and hid["rule_name"] == "가림 규칙" and hid["recipient_nm"]
+    assert "비밀 일" not in str(sheets) and "PERM2-SECRET" not in str(sheets)
+    # 프로젝트 조건으로 숨은 프로젝트를 더듬을 수 없다
+    assert q10(admin, item_rule="T-P2", item_pjt="비밀 프로젝트")["item"]["rows"] == []
+    assert len(q10(admin, item_rule="T-P2", item_pjt="열린 프로젝트")["item"]["rows"]) == 1
+    # 메일: 일일 메일 하나에 두 프로젝트가 묶인다 → 하나라도 못 보면 제목을 가리고 본문 보기를 막는다
+    (m,) = mails(db, u)
+    mrow = next(r for r in q10(admin)["mail"]["rows"] if r["mail_seq"] == m.mail_seq)
+    assert mrow["subject"] == "볼 수 없는 프로젝트의 알림"
+    assert admin.post(f"{L}/actions/body", json={"rows": [{"mail_seq": m.mail_seq}]}).status_code == 403
+    assert "비밀 일" not in str(q10(admin, mail_user=u_name(db, u))["mail"]["rows"])
+
+
+def u_name(db, user_seq):
+    with db() as s:
+        return s.get(SyUser, user_seq).login_id

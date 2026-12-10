@@ -238,3 +238,15 @@ def test_02_03_task_info_jump_and_02_01_wbs_jump(login_as, d7):
     assert "작업정보" in [f["label"] for s in d3["sheets"] if s["id"] == "key_tasks" for f in s["columns"]]
     rows = pm.post(url("02-03"), json={"cond": {"pjt_seq": d7["pjt"]}}).json()["sheets"]["key_tasks"]["rows"]
     assert all(r["task_info"] == "상세" for r in rows)
+
+
+def test_perm_1_pl_preds_only_for_in_scope_successor(login_as, d7):
+    """# 권한 점검 1: 02-07 선행작업 탭도 같은 규칙이다. PL은 범위 안 작업(후속)의 선행은 고치고, 범위 밖 작업의 선행은 403."""
+    pl = login_as("d7pl")
+    lock(pl, d7["pjt"], "P1")
+    r = save7(pl, {"task_seq": d7["c2_seq"], "session_id": "P1"}, {"preds": [{"pred": d7["a"], "dep_type": "FS", "lag_days": 0}]})
+    assert r.status_code == 200, r.text
+    assert [p["pred_name"] for p in q7(pl, {"task_seq": d7["c2_seq"], "mode": "edit"}).json()["sheets"]["preds"]["rows"]] == ["열정산"]
+    # 범위 밖 작업(b)의 선행 비우기·바꾸기는 막힌다. 선행이 사라지는 것도 변경이다.
+    assert save7(pl, {"task_seq": d7["b_seq"], "session_id": "P1"}, {"preds": []}).status_code == 403
+    assert save7(pl, {"task_seq": d7["b_seq"], "session_id": "P1"}, {"preds": [{"pred": d7["a"], "dep_type": "FS", "lag_days": 4}]}).status_code == 403

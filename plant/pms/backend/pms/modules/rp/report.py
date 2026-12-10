@@ -40,6 +40,31 @@ def _trend(s: Session, pjt_seq: int, base: date, weeks: int = 8) -> list[float |
     return out
 
 
+def _ew_without_hidden_cost(s: Session, user_seq: int, use: date, rows: list[RpPjtDaily]) -> dict[int, tuple[int, str | None]]:
+    """`CT_VIEW`가 없는 프로젝트의 조기 경보 수·최고 등급을 예산 초과(6001006)를 뺀 값으로 다시 센다(스냅샷 날짜에 발생중이던 경보 기준).
+    비용 경보가 없는 프로젝트나 `CT_VIEW`가 있는 프로젝트는 스냅샷의 값을 그대로 쓴다(결과에 넣지 않는다). 06-12의 건수 배지·열이 비용 경보의 유무를 드러내지 않게 한다."""
+    pjts = {r.pjt_seq for r in rows}
+    if not pjts:
+        return {}
+    cost_rule = code("6001", "예산 초과", session=s)
+
+    def open_on_use(q):
+        return q.where(RpEarlyWarning.pjt_seq.in_(pjts), RpEarlyWarning.first_date <= use,
+                       (RpEarlyWarning.resolved_date.is_(None)) | (RpEarlyWarning.resolved_date > use))
+
+    with_cost = set(s.scalars(open_on_use(select(RpEarlyWarning.pjt_seq).where(RpEarlyWarning.rule_cd == cost_rule)).distinct()))
+    cache: dict = {}
+    hidden = {p for p in with_cost if not dash.can_cost(s, user_seq, p, cache)}
+    if not hidden:
+        return {}
+    out: dict[int, tuple[int, str | None]] = {p: (0, None) for p in hidden}
+    for e in s.scalars(open_on_use(select(RpEarlyWarning)).where(RpEarlyWarning.rule_cd != cost_rule, RpEarlyWarning.pjt_seq.in_(hidden))):
+        cnt, lvl = out[e.pjt_seq]
+        better = lvl is None or dash.LEVEL_RANK[code_name(e.level_cd)] < dash.LEVEL_RANK[code_name(lvl)]
+        out[e.pjt_seq] = (cnt + 1, e.level_cd if better else lvl)
+    return out
+
+
 def delay_projects(s: Session, user_seq: int, cond: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int], dict[str, Any]]:
     """06-12: `(줄, 배지 건수, 머리 {base_date, base_text, …})`. 줄은 `view`(delay·warn·urgent·all, 기본 delay)로 거른다."""
     from pms.modules.mf import services as mf
@@ -69,7 +94,10 @@ def delay_projects(s: Session, user_seq: int, cond: dict[str, Any]) -> tuple[lis
     if cond.get("status_cd"):
         rows = [r for r in rows if r.status_cd == cond["status_cd"]]
     judge_delay = code("3120", "지연", session=s)
-    kinds = {"delay": lambda r: r.delay_judge_cd == judge_delay, "warn": lambda r: r.ew_cnt > 0, "urgent": lambda r: r.due_risk_unit_cnt > 0, "all": lambda r: True}
+    ew = _ew_without_hidden_cost(s, user_seq, use, rows)  # 권한 점검 11: `CT_VIEW`가 없으면 예산 초과 경보를 뺀 수·등급(스냅샷 행은 고치지 않는다)
+    ew_cnt = lambda r: ew[r.pjt_seq][0] if r.pjt_seq in ew else r.ew_cnt  # noqa: E731
+    ew_lvl = lambda r: ew[r.pjt_seq][1] if r.pjt_seq in ew else r.ew_max_level_cd  # noqa: E731
+    kinds = {"delay": lambda r: r.delay_judge_cd == judge_delay, "warn": lambda r: ew_cnt(r) > 0, "urgent": lambda r: r.due_risk_unit_cnt > 0, "all": lambda r: True}
     badges = {k: sum(1 for r in rows if f(r)) for k, f in kinds.items()}
     view = cond.get("view") or "delay"
     if view not in kinds:
@@ -101,7 +129,7 @@ def delay_projects(s: Session, user_seq: int, cond: dict[str, Any]) -> tuple[lis
             "overrun_2w_cnt": r.overrun_2w_cnt, "overrun_text": f"{r.overrun_cnt} (2주 이상 {r.overrun_2w_cnt})" if r.overrun_cnt else None,
             "catchup_text": cu or "없음", "due_unit": uname, "due_date": r.next_due_date, "d_text": dash.d_text(r.next_due_date, use),
             "float_days": u.float_days if u else None, "due_judge": code_name(u.due_judge_cd) if u else None,
-            "ew_level_cd": r.ew_max_level_cd, "ew_level": code_name(r.ew_max_level_cd) if r.ew_max_level_cd else None, "ew_cnt": r.ew_cnt,
+            "ew_level_cd": ew_lvl(r), "ew_level": code_name(ew_lvl(r)) if ew_lvl(r) else None, "ew_cnt": ew_cnt(r),
             "ncr_open": r.ncr_open, "issue_open": r.issue_open, "trend": _trend(s, r.pjt_seq, use), "due_risk": r.due_risk_unit_cnt})
     out.sort(key=lambda x: (dash.LEVEL_RANK.get(x["ew_level"], 9), -(x["sched_gap_days"] if x["sched_gap_days"] is not None else -10 ** 6), x["pjt_seq"]))
     return out, badges, head

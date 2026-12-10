@@ -89,8 +89,9 @@ FILE_COLS = [
     F("uploaded_by_name", "등록자", readonly=True, width=90), F("uploaded_at", "등록일", "datetime", readonly=True, width=140),
     F("uploaded_by", "등록자 키", "int", hidden=True),
 ]
+ATTACH_KINDS = ("이슈", "이슈 조치")  # 첨부 구분(4032 주인 종류). 서버가 다시 검사한다
 FILE_PARAMS = [
-    F("kind", "구분", "select", options=[Option(value="이슈", label="이슈"), Option(value="이슈 조치", label="이슈 조치")], default="이슈", required=True),
+    F("kind", "구분", "select", options=[Option(value=k, label=k) for k in ATTACH_KINDS], default="이슈", required=True),
     F("file_name", "파일명", required=True), F("file_data", "파일 내용(base64)", "textarea", required=True),
 ]
 
@@ -232,6 +233,10 @@ class IssueDetailScreen(PmsScreen):
         s = ctx.session
         i = self._load(s, int((key or {}).get("issue_seq") or 0))
         self.require_project(ctx, i.pjt_seq, "IS_ACT")
+        # 공용 틀은 select 값을 options와 대조하지 않는다. 주인 종류가 그대로 `file_put`에 가므로 여기서 허용값만 받는다(권한 점검 1)
+        kind = params.get("kind") or "이슈"
+        if kind not in ATTACH_KINDS:
+            raise Invalid("첨부 구분은 이슈 또는 이슈 조치만 고를 수 있습니다.")
         if i.status_cd in {code("4011", "종료", session=s), code("4011", "취소", session=s)}:
             raise Conflict("종료·취소된 이슈에는 파일을 더할 수 없습니다.")
         try:
@@ -239,8 +244,8 @@ class IssueDetailScreen(PmsScreen):
         except (binascii.Error, ValueError):
             raise Invalid("파일 내용이 base64 글이 아닙니다.") from None
         # 등급·출처는 이슈의 것을 따른다(첨부 파일의 등급은 주인의 등급 사본, 7.10절)
-        r = file_put(s, owner_kind=params.get("kind") or "이슈", owner_key=i.issue_seq, file_name=params["file_name"], data=data, pjt_seq=i.pjt_seq,
-                     user_seq=ctx.user.user_seq, sec_grade=i.sec_grade, data_origin=i.data_origin)
+        r = file_put(s, owner_kind=kind, owner_key=i.issue_seq, file_name=params["file_name"], data=data, pjt_seq=i.pjt_seq,
+                     user_seq=ctx.user.user_seq, sec_grade=i.sec_grade, data_origin=i.data_origin, allow_doc=False)
         return {"message": "파일을 올렸습니다.", "result": {"file_seq": r["file_seq"], "ver_no": r["ver_no"]}, "key": {"issue_seq": i.issue_seq}}
 
     def _file_of(self, ctx: ScreenContext, rows: list[dict]) -> tuple[DvFile, IsIssue]:
@@ -272,6 +277,7 @@ class IssueDetailScreen(PmsScreen):
     # ---------- Jump ----------
     def jump_open_risk(self, ctx: ScreenContext, rows: list[dict]) -> dict:
         i = self._load(ctx.session, int((rows[0] if rows else {}).get("issue_seq") or 0))
+        self.require_project(ctx, i.pjt_seq, "IS_VIEW")  # 권한 점검 6: 연결 키(리스크 번호)를 돌려주기 전에 권한부터
         if q.ext_of(ctx.session, i.src_cd) != "RISK" or not (i.src_key or "").isdigit():
             raise Conflict("리스크에서 전환한 이슈가 아닙니다.")
         return {"program_id": "04-11", "key": {"risk_seq": int(i.src_key)}}

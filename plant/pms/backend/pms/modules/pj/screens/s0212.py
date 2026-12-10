@@ -48,6 +48,7 @@ COLS = [
 class HistoryScreen(PmsScreen):
     module = "pj"
     menu_cd = "PIN15"
+    in_menu = True
     name = "히스토리"
     kind = "조회"
     buttons = ["query"]

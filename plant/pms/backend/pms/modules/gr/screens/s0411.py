@@ -224,7 +224,7 @@ class RiskDetailScreen(PmsScreen):
 
         p = s.get(PjProject, r.pjt_seq)
         res = file_put(s, owner_kind="리스크", owner_key=r.risk_seq, file_name=params["file_name"], data=data, pjt_seq=r.pjt_seq, user_seq=ctx.user.user_seq,
-                       sec_grade=p.sec_grade_cd, data_origin=p.data_origin_cd)  # 등급·출처는 프로젝트의 것(이슈와 같은 7.10절 하한)
+                       sec_grade=p.sec_grade_cd, data_origin=p.data_origin_cd, allow_doc=False)  # 등급·출처는 프로젝트의 것(이슈와 같은 7.10절 하한)
         return {"message": "파일을 올렸습니다.", "result": {"file_seq": res["file_seq"], "ver_no": res["ver_no"]}, "key": {"risk_seq": r.risk_seq}}
 
     def _file_of(self, ctx: ScreenContext, rows: list[dict]) -> tuple[DvFile, RkRisk]:
@@ -254,6 +254,7 @@ class RiskDetailScreen(PmsScreen):
     # ---------- Jump ----------
     def jump_open_issue(self, ctx: ScreenContext, rows: list[dict]) -> dict:
         r = self._load(ctx.session, int((rows[0] if rows else {}).get("risk_seq") or 0))
+        self.require_project(ctx, r.pjt_seq, "IS_VIEW")  # 권한 점검 6: 연결 키(이슈 번호)를 돌려주기 전에 권한부터
         if r.issue_seq is None:
             raise Invalid("이 리스크에는 연결된 이슈가 없습니다.")
         return {"program_id": "04-09", "key": {"issue_seq": r.issue_seq}}

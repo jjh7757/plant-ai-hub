@@ -69,6 +69,7 @@ def _ids(text) -> list[int]:
 class TeamScreen(PmsScreen):
     module = "pj"
     menu_cd = "PIN03"
+    in_menu = True
     name = "팀 구성"
     kind = "입력"
     buttons = ["query", "save", "delete_row"]

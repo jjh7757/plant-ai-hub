@@ -2,7 +2,8 @@
 
 공용 화면 틀에는 팝업 창이 없어 사용자 목록(01-04)에서 행을 두 번 누르면 이 화면이 탭으로 열린다(구현 안내 2절).
 
-탭: `기본정보`(머리. ERP에서 온 칸은 모두 회색) / `권한그룹`(체크 목록, 저장) / `참여 프로젝트`(02 팀 구성 읽기) / `소속 이력` /
+탭: `기본정보`(머리. ERP에서 온 칸은 모두 회색) / `권한그룹`(체크 목록, 저장) / `참여 프로젝트`(02 팀 구성 읽기. 조회자가 볼 수 없는 프로젝트는
+번호·역할만 보이고 이름은 "볼 수 없는 프로젝트"로 가린다, 01 8.6절) / `소속 이력` /
 `접속 기록`(최근 50건) / `변경 기록`(감사 기록).
 
 저장은 권한그룹 탭의 체크만 반영한다(`s0104.change_groups`: 규칙 4·6·7). 저장하면 권한 검토 표시(`role_review_yn`)가 꺼진다(규칙 4).
@@ -19,6 +20,7 @@ from plant_common.screen import F, Head, ScreenContext, Sheet, Tab, screen
 
 from ....screenbase import PmsScreen
 from ..models import SyAuditLog, SyBizUnit, SyDept, SyLoginLog, SyRoleGroup, SyRoleGroupMember, SyUser, SyUserHist
+from ..access import visible_projects
 from ..org import dept_name_at
 from ..services import audit
 from .s0104 import change_groups
@@ -136,7 +138,7 @@ class UserDetailScreen(PmsScreen):
         head.update(dept_name=dept.dept_name if dept else None, biz_unit_name=bu.biz_unit_name if bu else None)
         return {"head": head, "sheets": {
             "groups": {"rows": self._groups(s, u)},
-            "projects": {"rows": self._projects(s, u)},
+            "projects": {"rows": self._projects(s, u, ctx.user.user_seq)},
             "hist": {"rows": self._hist(s, u)},
             "logins": {"rows": self._logins(s, u)},
             "audits": {"rows": self._audits(s, u)},
@@ -152,8 +154,8 @@ class UserDetailScreen(PmsScreen):
                          "member": m is not None, "how": ("자동" if m.auto_yn else "수동") if m else None})
         return rows
 
-    def _projects(self, s, u: SyUser) -> list[dict]:
-        """02의 팀 구성(읽기). 02 모델이 없으면 빈 목록."""
+    def _projects(self, s, u: SyUser, viewer_seq: int) -> list[dict]:
+        """02의 팀 구성(읽기). 02 모델이 없으면 빈 목록. 조회자(`viewer_seq`)가 볼 수 없는 프로젝트는 이름을 가린다(번호·역할은 남긴다)."""
         try:
             from pms.modules.pj.models import PjProject, PjTeam, PjTeamRole
         except ModuleNotFoundError:
@@ -165,7 +167,9 @@ class UserDetailScreen(PmsScreen):
             for tseq, rcd in s.execute(select(PjTeamRole.team_seq, PjTeamRole.role_cd).where(
                     PjTeamRole.team_seq.in_([t.team_seq for t, _ in teams])).order_by(PjTeamRole.role_cd)):
                 roles.setdefault(tseq, []).append(code_name(rcd))
-        return [{"team_seq": t.team_seq, "pjt_no": p.erp_pjt_no, "pjt_name": p.pjt_name, "roles": ", ".join(roles.get(t.team_seq, [])),
+        visible = set(s.scalars(select(PjProject.pjt_seq).where(PjProject.pjt_seq.in_({p.pjt_seq for _, p in teams} or {-1}),
+                                                                PjProject.pjt_seq.in_(visible_projects(s, viewer_seq)))))
+        return [{"team_seq": t.team_seq, "pjt_no": p.erp_pjt_no, "pjt_name": p.pjt_name if p.pjt_seq in visible else "볼 수 없는 프로젝트", "roles": ", ".join(roles.get(t.team_seq, [])),
                  "status": code_name(p.mgmt_status_cd), "join_from": t.join_from} for t, p in teams]
 
     def _hist(self, s, u: SyUser) -> list[dict]:

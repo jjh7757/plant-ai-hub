@@ -401,3 +401,41 @@ def test_empty_wbs_offers_template_and_excel_downloads(login_as, db, w):
     assert wb.sheetnames == ["머리", "작업", "선행관계"]
     assert [c.value for c in wb["작업"][1]][:3] == ["ID", "작업순서", "작업명"]
     assert wb["작업"].max_row == 7 and wb["선행관계"].max_row == 2
+
+
+def test_perm_1_pl_cannot_change_deps_of_out_of_scope_tasks(login_as, db, w):
+    """# 권한 점검 1: 맡긴 범위가 있는 PL은 후속 작업이 범위 밖인 선행관계를 더하거나 빼거나 바꿀 수 없다(02-06 deps 시트). 범위 안 후속은 된다."""
+    pl = login_as("w6pl")
+    assert act(pl, "lock_acquire", w["pjt"], {"session_id": "P1"}).status_code == 200
+    keep = {"pred": w["a"], "succ": w["b"]}  # 기존 선행(후속 b는 범위 밖)
+    rows = full_rows(pl, w["pjt"])
+    assert save(pl, w["pjt"], rows, deps=[], sid="P1").status_code == 403  # 전체 삭제
+    assert save(pl, w["pjt"], rows, deps=[{"pred": w["a"], "succ": w["c2"]}], sid="P1").status_code == 403  # 범위 밖 선행을 빼고 범위 안을 더함
+    assert save(pl, w["pjt"], rows, deps=[{**keep, "lag_days": 3}], sid="P1").status_code == 403  # 지연 변경
+    assert save(pl, w["pjt"], rows, deps=[keep, {"pred": w["c2"], "succ": w["b"]}], sid="P1").status_code == 403  # 범위 밖 후속을 더함
+    # 정상: 기존 선행은 그대로 두고 범위 안 후속(c2)에 선행을 더한다
+    r = save(pl, w["pjt"], rows, deps=[keep, {"pred": w["a"], "succ": w["c2"]}], sid="P1")
+    assert r.status_code == 200, r.text
+    with db() as s:
+        keys = {(x.pred_task_seq, x.succ_task_seq) for x in s.scalars(select(WbDep).where(WbDep.pjt_seq == w["pjt"]))}
+        assert len(keys) == 2
+    # PM은 전체를 고칠 수 있다
+    pm = login_as("w6pm")
+    assert act(pl, "lock_release", w["pjt"], {"session_id": "P1"}).status_code == 200
+    assert act(pm, "lock_acquire", w["pjt"], {"session_id": "W1"}).status_code == 200
+    assert save(pm, w["pjt"], full_rows(pm, w["pjt"]), deps=[]).status_code == 200
+
+
+def test_perm_5_sysadmin_cannot_force_unlock_a_project_it_cannot_see(login_as, db, make_user, w):
+    """# 권한 점검 5 (01 8.6절 관리자도 업무 데이터는 범위대로): 볼 수 없는 프로젝트의 편집 잠금은 시스템 관리자도 못 푼다(403). 팀에 들면(볼 수 있으면) 푼다."""
+    from pms.modules.pj.models import PjEditLock
+
+    admin_seq = make_user("w6sys", ["SYSADMIN"], name="관리자")
+    pm, sa = login_as("w6pm"), login_as("w6sys")
+    assert act(pm, "lock_acquire", w["pjt"], {"session_id": "W1"}).status_code == 200
+    assert act(sa, "lock_force", w["pjt"]).status_code == 403
+    with db() as s:
+        assert s.get(PjEditLock, w["pjt"]) is not None  # 잠금은 그대로
+        join(s, s.get(PjProject, w["pjt"]), admin_seq, "조회")
+    r = act(sa, "lock_force", w["pjt"])
+    assert r.status_code == 200 and r.json()["result"]["released"] is True

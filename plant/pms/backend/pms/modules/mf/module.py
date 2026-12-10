@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from plant_common import clock
 from plant_common.errors import Invalid, NotFound
 
-from ..sy.access import visible_projects
+from ..sy.access import can, visible_projects
 from ..sy.search import search_provider
 from ..sy.services import config
 from .common import TaskIndex, cd, fmt_module_no, parse_module_no, strip_unit_head
@@ -132,12 +132,20 @@ def search(s: Session, *, query: str, user_seq: int, limit: int = 20) -> list[di
     if not text:
         return []
     like = f"%{text}%"
+    match = ((MfModule.module_no.like(like)) | (WbTask.task_name.like(like)) | (MfUnit.erp_unit_no.like(like)) | (MfUnit.unit_name.like(like))
+             | (PjProject.erp_pjt_no.like(like)) | (PjProject.pjt_name.like(like)))
+    base = (select(MfModule.pjt_seq).distinct()
+            .join(WbTask, WbTask.task_seq == MfModule.task_seq).join(MfUnit, MfUnit.unit_seq == MfModule.unit_seq)
+            .join(PjProject, PjProject.pjt_seq == MfModule.pjt_seq)
+            .where(MfModule.is_deleted.is_(False), MfModule.pjt_seq.in_(visible_projects(s, user_seq)), match))
+    # 권한 점검 3: 보이는 프로젝트라도 그 프로젝트에서 `MF_VIEW`가 없으면(협력업체 등) 모듈 이름을 내주지 않는다(01 8.3절). 프로젝트 수만큼만 판정한다
+    allowed = [p for p in s.scalars(base) if can(s, user_seq, p, "MF_VIEW")]
+    if not allowed:
+        return []
     q = (select(MfModule, WbTask.task_name, MfUnit.erp_unit_no, PjProject.erp_pjt_no, PjProject.pjt_name)
          .join(WbTask, WbTask.task_seq == MfModule.task_seq).join(MfUnit, MfUnit.unit_seq == MfModule.unit_seq)
          .join(PjProject, PjProject.pjt_seq == MfModule.pjt_seq)
-         .where(MfModule.is_deleted.is_(False), MfModule.pjt_seq.in_(visible_projects(s, user_seq)),
-                (MfModule.module_no.like(like)) | (WbTask.task_name.like(like)) | (MfUnit.erp_unit_no.like(like)) | (MfUnit.unit_name.like(like))
-                | (PjProject.erp_pjt_no.like(like)) | (PjProject.pjt_name.like(like)))
+         .where(MfModule.is_deleted.is_(False), MfModule.pjt_seq.in_(allowed), match)
          .order_by(MfModule.pjt_seq, MfModule.unit_seq, MfModule.module_no).limit(limit))
     return [{"module_seq": m.module_seq, "module_no": m.module_no, "module_name": strip_unit_head(name), "unit_seq": m.unit_seq, "erp_unit_no": unit_no,
              "pjt_seq": m.pjt_seq, "pjt_no": pjt_no, "pjt_name": pjt_name, "link": {"program_id": "05-03", "key": {"module_seq": m.module_seq}},

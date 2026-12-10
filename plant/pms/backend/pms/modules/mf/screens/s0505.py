@@ -129,7 +129,7 @@ class NcrDetailScreen(PmsScreen):
         except (binascii.Error, ValueError):
             raise Invalid("파일 내용이 base64 글이 아닙니다.") from None
         r = file_put(s, owner_kind="NCR", owner_key=n.ncr_seq, file_name=params["file_name"], data=data, pjt_seq=n.pjt_seq, user_seq=ctx.user.user_seq,
-                     sec_grade=n.sec_grade, data_origin=n.data_origin)
+                     sec_grade=n.sec_grade, data_origin=n.data_origin, allow_doc=False)
         return {"message": "파일을 올렸습니다.", "result": {"file_seq": r["file_seq"], "ver_no": r["ver_no"]}, "key": {"ncr_seq": n.ncr_seq}}
 
     def _file(self, ctx: ScreenContext, rows: list[dict]):

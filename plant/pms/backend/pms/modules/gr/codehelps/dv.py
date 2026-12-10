@@ -47,6 +47,11 @@ def dv_task_help(h: HelpRequest) -> list[dict]:
     if pjt not in set(s.scalars(visible_projects(s, h.user.user_seq))):
         return []
     q = select(WbTask).where(WbTask.pjt_seq == pjt, WbTask.task_type_cd != code("2004", "PROJECT", session=s), WbTask.task_name.is_not(None))
+    from ..deliv import Viewer
+
+    v = Viewer(s, h.user.user_seq)
+    if v.partner_only(pjt):  # 권한 점검 7: 협력업체는 자기 담당 작업만 후보로 본다(산출물 등록은 담당 작업만, 04 8.3절)
+        q = q.where(WbTask.task_seq.in_(v.assigned or {-1}))
     if h.q:
         q = q.where(WbTask.task_name.contains(h.q))
     tasks = sorted(s.scalars(q), key=lambda t: (t.disp_id if t.disp_id is not None else 10**9, t.task_seq))

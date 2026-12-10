@@ -108,7 +108,10 @@ def _filter_visible(s: Session, user_seq: int, rows: list[dict]) -> list[dict]:
 
 @search_provider("사람")
 def search_people(s: Session, user_seq: int, q: str, limit: int) -> list[dict]:
-    """이름·사번·부서 이름에 검색어가 든 재직자(5.19절). 시스템 계정과 삭제된 사용자는 뺀다."""
+    """이름·사번·부서 이름에 검색어가 든 재직자(5.19절). 시스템 계정과 삭제된 사용자는 뺀다. 협력업체 계정에는 직원 명단을 주지 않는다(8.5절, 코드도움 `user`와 같다)."""
+    me = s.get(SyUser, user_seq)
+    if me is None or me.user_kind_cd == code("1005", "협력업체", session=s):
+        return []
     like = f"%{q}%"
     working = code("1001", "재직", session=s)
     system_kind = code("1005", "시스템", session=s)

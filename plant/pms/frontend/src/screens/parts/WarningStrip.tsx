@@ -24,7 +24,8 @@ export function WarningStrip({ rows, emptyText, more, onMore, onRow, canRow, sho
           <div key={String(r.ew_seq ?? i)} role="listitem" className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b border-line-soft py-1" style={{ opacity: resolved ? 0.55 : 1 }}>
             <Badge tone={LEVEL_TONE[s(r.level)] ?? "gray"}>{s(r.level) || "-"}</Badge>
             <span className="font-semibold">{s(r.target_text)}</span>
-            <span className="min-w-0 flex-1">{s(r.message)}</span>
+            {/* 좁은 창에서 내용이 한 글자 폭으로 눌리지 않게 최소 폭을 두고, 모자라면 다음 줄로 넘긴다 */}
+            <span style={{ flex: "1 1 18rem", minWidth: "12rem" }}>{s(r.message)}</span>
             {r.d_text != null && <span className="font-semibold" style={{ color: s(r.d_text).startsWith("D+") ? "#b3261e" : undefined }}>{s(r.d_text)}</span>}
             {r.ref_text != null && r.ref_text !== "" && <span className="text-ink-2">근거 {s(r.ref_text)}</span>}
             {r.action_dept_name != null && r.action_dept_name !== "" && <span className="text-ink-2">조치 {s(r.action_dept_name)}</span>}

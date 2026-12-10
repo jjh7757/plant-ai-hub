@@ -140,3 +140,14 @@ def test_5_0_group_help_lists_active_groups(admin, db):
         s.scalars(select(SyRoleGroup).where(SyRoleGroup.group_cd == "AUDIT")).one().use_yn = False
     assert help_(admin, "group", "보안")["rows"] == []
     assert names(help_(admin, "group", "보안", include_unused=True), "group_cd") == ["AUDIT"]
+
+
+def test_perm_4_group_help_is_empty_for_partner_accounts_but_dept_and_biz_unit_stay(make_user, make_dept, login_as):
+    """# 권한 점검 4: 권한그룹 도움은 협력업체에게 빈 목록(내부 사용자는 그대로). 부서·사업부 도움은 협력업체가 여는 02-01·02-06의 조회조건이라 그대로 둔다."""
+    make_dept("CHP4", "협력도움부서")
+    make_user("chp41", ["PARTNER"], kind="협력업체")
+    make_user("chi41", ["GENERAL"])
+    p, i = login_as("chp41"), login_as("chi41")
+    assert help_(p, "group", "")["rows"] == []
+    assert "SYSADMIN" in names(help_(i, "group", "SYSADMIN"), "group_cd")
+    assert help_(p, "dept", "CHP4")["rows"] != [] and help_(p, "biz_unit", "")["rows"] != []

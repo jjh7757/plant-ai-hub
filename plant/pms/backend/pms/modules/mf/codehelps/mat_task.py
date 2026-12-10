@@ -12,7 +12,7 @@ from sqlalchemy import select
 from plant_common.codes import code, code_name
 from plant_common.screen import HelpRequest, codehelp
 
-from ...sy.access import visible_projects
+from ...sy.access import can, visible_projects
 from ..common import TaskIndex
 
 
@@ -24,7 +24,7 @@ def _rows(h: HelpRequest, kind: str, stage_name: str) -> list[dict]:
     if not h.ctx.get("pjt_seq"):
         return []
     pjt = int(h.ctx["pjt_seq"])
-    if pjt not in set(s.scalars(visible_projects(s, h.user.user_seq))):
+    if pjt not in set(s.scalars(visible_projects(s, h.user.user_seq))) or not can(s, h.user.user_seq, pjt, "MF_VIEW"):  # 권한 점검 7: 동작 권한까지
         return []
     stage = s.scalar(select(WbStage.stage_seq).where(WbStage.stage_name == stage_name))
     idx = TaskIndex(s, [pjt])

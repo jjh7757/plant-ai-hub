@@ -388,7 +388,8 @@ def test_5_4_detail_participating_projects_read_from_02(admin, db, make_user):
         p2 = _project(s, "HRS-D-002", pjt_name="끝난 프로젝트", mgmt_status_cd=code("2002", "종료", session=s))
         t1 = PjTeam(pjt_seq=p1.pjt_seq, user_seq=uid, join_from=date(2026, 12, 1))
         t2 = PjTeam(pjt_seq=p2.pjt_seq, user_seq=uid, join_from=date(2026, 6, 1))
-        s.add_all([t1, t2])
+        admin_seq = s.scalars(select(SyUser.user_seq).where(SyUser.login_id == "pmsadmin")).one()  # 관리자도 볼 수 있어야 이름이 보인다(권한 점검 8)
+        s.add_all([t1, t2] + [PjTeam(pjt_seq=x.pjt_seq, user_seq=admin_seq, join_from=date(2026, 1, 1), is_active=True) for x in (p1, p2)])
         s.flush()
         s.add_all([PjTeamRole(team_seq=t1.team_seq, role_cd=code("1010", "팀원", session=s)),
                    PjTeamRole(team_seq=t1.team_seq, role_cd=code("1010", "PL", session=s))])
@@ -470,3 +471,27 @@ def test_5_4_detail_save_needs_read_write(db, make_user, login_as):
     uid = make_user("tg6", ["GENERAL"])
     c = login_as("tg6")
     assert c.post(f"{D}/save", json={"head": {"user_seq": uid}, "sheets": {}}).status_code == 403
+
+
+def test_perm_8_detail_projects_tab_hides_names_of_projects_the_viewer_cannot_see(admin, db, make_user):
+    """# 권한 점검 8 (01 8.6절): 참여 프로젝트 탭은 조회자가 볼 수 없는 프로젝트의 번호·역할은 남기고 이름을 가린다. 볼 수 있는 것은 그대로."""
+    from pms.modules.pj.models import PjTeam, PjTeamRole
+
+    from .test_org_sync import _project
+
+    uid = make_user("td8", ["GENERAL"])
+    with db() as s:
+        admin_seq = s.scalars(select(SyUser.user_seq).where(SyUser.login_id == "pmsadmin")).one()
+        seen = _project(s, "HRS-P8-001", pjt_name="열린 프로젝트 P8")
+        secret = _project(s, "HRS-P8-002", pjt_name="통제기술 프로젝트 P8", sec_grade_cd=code("1008", "통제기술", session=s))
+        s.add(PjTeam(pjt_seq=seen.pjt_seq, user_seq=admin_seq, join_from=date(2026, 1, 1), is_active=True))  # 관리자는 열린 프로젝트의 팀원
+        t1 = PjTeam(pjt_seq=seen.pjt_seq, user_seq=uid, join_from=date(2026, 12, 1))
+        t2 = PjTeam(pjt_seq=secret.pjt_seq, user_seq=uid, join_from=date(2026, 11, 1))
+        s.add_all([t1, t2])
+        s.flush()
+        s.add(PjTeamRole(team_seq=t2.team_seq, role_cd=code("1010", "PL", session=s)))
+    res = _detail(admin, uid)
+    rows = {r["pjt_no"]: r for r in res["sheets"]["projects"]["rows"]}
+    assert rows["HRS-P8-001"]["pjt_name"] == "열린 프로젝트 P8"
+    assert rows["HRS-P8-002"]["pjt_name"] == "볼 수 없는 프로젝트" and rows["HRS-P8-002"]["roles"] == "PL"
+    assert "통제기술 프로젝트 P8" not in str(res)

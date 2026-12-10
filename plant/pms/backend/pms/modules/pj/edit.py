@@ -222,6 +222,36 @@ def _assign_text(s: Session, rows: list[tuple[int, int, bool]], names: dict[int,
     return ", ".join(f"{names.get(u, u)}({pct}%)" for u, pct, _m in sorted(rows, key=lambda r: (not r[2], r[0])))
 
 
+def _check_refs(s: Session, pjt_seq: int, seq_order: list[_Node], errs: Errors) -> None:
+    """호기·승인자·산출물 종류·담당 부서가 그 프로젝트의(또는 전역 기준값에 있는) 것인지 대조한다(권한 점검 6).
+    **값이 바뀐 행만** 본다(예전부터 있던 값은 그대로 둔다): 호기는 05 `list_units`, 승인자는 02-06 `options.team`의 `can_approve`(활성 멤버 중 PM·PMO·PL·팀원),
+    산출물 종류는 04 `dv_kind`, 부서는 01 `sy_dept`에 있어야 한다."""
+    from .wbsview import deliv_kinds, team_options
+
+    units = approvers = kinds = depts = None
+    for n in seq_order:
+        v, e = n.vals, n.existing
+        for col, label in (("unit_seq", "호기"), ("approver_user_seq", "승인자"), ("deliv_kind_seq", "산출물 종류"), ("dept_seq", "담당 부서")):
+            val = v.get(col)
+            if val is None or (e is not None and val == getattr(e, col)):
+                continue
+            if col == "unit_seq":
+                units = {u["unit_seq"] for u in mf_units(s, pjt_seq)} if units is None else units
+                ok = val in units
+            elif col == "approver_user_seq":
+                approvers = {m["user_seq"] for m in team_options(s, pjt_seq) if m["can_approve"]} if approvers is None else approvers
+                ok = val in approvers
+            elif col == "deliv_kind_seq":
+                kinds = set(deliv_kinds(s)) if kinds is None else kinds
+                ok = val in kinds
+            else:
+                depts = set(s.scalars(select(SyDept.dept_seq))) if depts is None else depts
+                ok = val in depts
+            if not ok:
+                errs.add("rows", n.idx, col, {"unit_seq": "이 프로젝트의 호기가 아닙니다.", "approver_user_seq": "승인자는 팀 구성의 활성 멤버(PM·PMO·PL·팀원)여야 합니다.",
+                                              "deliv_kind_seq": "없는 산출물 종류입니다.", "dept_seq": "없는 부서입니다."}[col])
+
+
 def save_tasks(s: Session, *, pjt_seq: int, rows: list[dict], deps: list[dict] | None, user_seq: int, session_id: str | None = None,
                base_date: date | None = None, path: str = "화면") -> dict:
     from . import schedule, snapshot, wbs
@@ -411,6 +441,7 @@ def save_tasks(s: Session, *, pjt_seq: int, rows: list[dict], deps: list[dict] |
     for n in seq_order:
         if n.vals["task_flag_cd"] == gate_flag:
             n.vals["approver_user_seq"] = None  # 게이트 작업은 늘 승인자 없음(04 심사)
+    _check_refs(s, pjt_seq, seq_order, errs)
     errs.raise_if_any()
 
     # ---- 5) 서있는 행 순서(깊이 우선)와 예상 ID
@@ -506,6 +537,17 @@ def save_tasks(s: Session, *, pjt_seq: int, rows: list[dict], deps: list[dict] |
                        or (n.assignees is not None and not _same_assign(s, n, t)))
             if changed and t.task_seq not in scope:
                 raise Forbidden("맡긴 범위 밖의 작업은 고칠 수 없습니다.")
+        if new_deps is not None:  # 선행관계 전체 교체도 범위를 본다: 더하거나 빼거나 바꾸는 선행의 후속 작업이 범위 밖이면 막는다(권한 점검 1)
+            fs_cd = cd(s, "2007", "FS")
+            key_of = {t.task_seq: t.task_key for t in tasks}
+            old_set = {(key_of.get(d.pred_task_seq), key_of.get(d.succ_task_seq), d.dep_type_cd, d.lag_days or 0) for d in load_deps(s, pjt_seq)}
+            new_set = {(a, b, fs_cd, lag) for a, b, _t, lag in new_deps}
+            for pred_id, succ_id, _tp, _lag in old_set ^ new_set:
+                sn = nodes.get(succ_id)
+                if sn is None or pred_id not in nodes:  # 지워진 작업에 걸린 선행관계(지우는 권한은 위에서 이미 봤다)
+                    continue
+                if not in_scope(sn):
+                    raise Forbidden("맡긴 범위 밖 작업의 선행관계는 고칠 수 없습니다.")
         for pid, group in _group_by_parent(seq_order).items():
             par = nodes[pid].existing if pid else None
             exist = [n for n in group if n.existing is not None and (n.existing.parent_seq == (par.task_seq if par else root.task_seq))]

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from plant_common.codes import code_name
 
-from ..sy.access import visible_projects
+from ..sy.access import can, visible_projects
 from ..sy.search import search_provider
 from . import qutil as q
 from .models import IsIssue
@@ -27,7 +27,13 @@ def search_issues(s: Session, user_seq: int, text: str, limit: int) -> list[dict
     m = _LABEL.match(text.strip())
     if m:
         cond.append(IsIssue.issue_no == int(m.group(1)))
-    rows = s.scalars(select(IsIssue).where(IsIssue.pjt_seq.in_(visible_projects(s, user_seq)), or_(*cond))
+    visible = visible_projects(s, user_seq)
+    # 권한 점검 3: 보이는 프로젝트라도 그 프로젝트의 `IS_VIEW`가 없으면(협력업체 등, 8.3절) 이슈 제목을 내주지 않는다. 프로젝트 수만큼만 판정한다
+    cand = list(s.scalars(select(IsIssue.pjt_seq).where(IsIssue.pjt_seq.in_(visible), or_(*cond)).distinct()))
+    allowed = [p for p in cand if can(s, user_seq, p, "IS_VIEW")]
+    if not allowed:
+        return []
+    rows = s.scalars(select(IsIssue).where(IsIssue.pjt_seq.in_(allowed), or_(*cond))
                      .order_by(IsIssue.issue_seq.desc()).limit(limit)).all()
     return [{"title": f"{q.issue_label(i.issue_no)} {i.title}", "pjt_seq": i.pjt_seq, "status": code_name(i.status_cd, session=s),
              "modified_at": i.updated_at or i.created_at, "link": {"program_id": "04-09", "key": {"issue_seq": i.issue_seq}}} for i in rows]

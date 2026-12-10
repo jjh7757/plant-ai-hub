@@ -244,7 +244,7 @@ def test_delete_removes_subtree_deps_assignments_and_scope(db, make_user, monkey
     calls = []
     patch(monkeypatch, "mf", release_module=lambda s, task_key: calls.append(("release", task_key)),
           on_tasks_deleted=lambda s, task_keys: calls.append(("deleted", sorted(task_keys))),
-          register_module=lambda s, **kw: {"ok": True}, list_units=lambda s, pjt_seq: [],
+          register_module=lambda s, **kw: {"ok": True}, list_units=lambda s, pjt_seq: [{"unit_seq": 1, "unit_order": 1}, {"unit_seq": 2, "unit_order": 2}],
           count_refs=lambda s, task_keys=None, task_seqs=None: {k: {"removable": True} for k in (task_keys or [])})
     with db() as s:
         p, r = edit_project(s, "TST-ED9", pm)
@@ -329,7 +329,7 @@ def test_register_module_called_and_rejection_surfaces(db, make_user, monkeypatc
     pm = make_user("edpm12")
     calls = []
     patch(monkeypatch, "mf", register_module=lambda s, **kw: calls.append(("reg", kw["task_name"], kw["unit_seq"])) or {"ok": True},
-          release_module=lambda s, task_key: calls.append(("rel", task_key)), list_units=lambda s, pjt_seq: [])
+          release_module=lambda s, task_key: calls.append(("rel", task_key)), list_units=lambda s, pjt_seq: [{"unit_seq": 1, "unit_order": 1}, {"unit_seq": 2, "unit_order": 2}])
     with db() as s:
         p, r = edit_project(s, "TST-ED12", pm)
         rows = [srow(s, "제작"), {"ref": "m", "parent": "제작", "task_type": "모듈", "task_name": "[1호기] 고압 모듈", "unit_seq": 1}]
@@ -487,3 +487,43 @@ def test_save_runs_followups_in_design_order(db, make_user, monkeypatch):
         t = by_name(s, p.pjt_seq)
         _save(s, p, [x for x in _rows(s, p) if x["task_key"] != t["가"].task_key])
         assert order == ["forecast", "gate_sync", "rejudge", "deleted"]
+
+
+def test_perm_6_refs_must_belong_to_the_project(db, make_user, make_dept, monkeypatch):
+    """# 권한 점검 6: 저장하는 행의 호기·승인자·산출물 종류·담당 부서가 그 프로젝트의(또는 전역 기준의) 것이어야 한다. 값이 **바뀐** 행만 본다."""
+    from pms.modules.gr.models import DvKind
+    from pms.modules.sy.models import SyDept
+
+    pm, boss, outsider, viewer = make_user("edpm61"), make_user("edboss61"), make_user("edout61"), make_user("edview61")
+    patch(monkeypatch, "mf", list_units=lambda s, pjt_seq: [{"unit_seq": 7001, "unit_order": 1}], register_module=lambda s, **kw: {"ok": True})
+    dept = make_dept("PM61", "점검부서")
+    with db() as s:
+        p, r = edit_project(s, "TST-ED61", pm)
+        team(s, p.pjt_seq, boss, "팀원")
+        team(s, p.pjt_seq, viewer, "조회")
+        kind = s.scalars(select(DvKind.kind_seq)).first()
+        assert s.get(SyDept, dept) is not None and kind is not None
+
+        def bad(extra, field):
+            with pytest.raises(Invalid) as e:
+                _save(s, p, [srow(s, "제작"), trow("a", "가", "제작", D(2027, 1, 1), D(2027, 1, 5), **extra)])
+            assert [x.field for x in e.value.errors] == [field]
+
+        bad({"approver_user_seq": outsider}, "approver_user_seq")  # 팀이 아닌 사람
+        bad({"approver_user_seq": viewer}, "approver_user_seq")  # 역할이 조회뿐인 사람
+        bad({"unit_seq": 999999}, "unit_seq")  # 다른 프로젝트의(없는) 호기
+        bad({"deliv_kind_seq": 999999}, "deliv_kind_seq")
+        bad({"dept_seq": 999999}, "dept_seq")
+        # 정상 요청
+        ok = _save(s, p, [srow(s, "제작"), trow("a", "가", "제작", D(2027, 1, 1), D(2027, 1, 5), approver_user_seq=boss, unit_seq=7001,
+                                              deliv_kind_seq=kind, dept_seq=dept)])
+        assert ok["added"] == 2
+        # 값이 안 바뀌면 예전 값은 그대로 통과(팀에서 빠진 승인자·없어진 호기가 남아 있어도 저장은 막히지 않는다)
+        monkeypatch.undo()
+        patch(monkeypatch, "mf", list_units=lambda s, pjt_seq: [], register_module=lambda s, **kw: {"ok": True})
+        t = by_name(s, p.pjt_seq)["가"]
+        t.approver_user_seq, t.unit_seq = outsider, 7001
+        s.flush()
+        rows = _rows(s, p)
+        _row(rows, s, p, "가").update(memo="메모만 고침")
+        assert _save(s, p, rows)["updated"] == 1

@@ -252,11 +252,12 @@ def log_rows(s: Session, doc: DvDoc) -> list[dict]:
 
 
 def doc_head(s: Session, viewer: Viewer, d: DvDoc) -> dict:
-    """04-15 머리. 통제기술인데 권한이 없으면 내용을 비우고(제목만 본다, 8.2절) 파일·댓글은 시트에서 비운다."""
+    """04-15 머리. 통제기술인데 권한이 없거나 열 수 없는 글(자물쇠: 협력업체의 남의 작업 글, `DV_OPEN`이 없는 사람)이면 내용을 비우고(제목만 본다, 8.2절)
+    파일·댓글은 시트에서 비운다(권한 점검 4)."""
     p = q.project(s, d.pjt_seq)
     t = s.get(WbTask, d.task_seq) if d.task_seq else None
     kind = s.get(DvKind, d.kind_seq)
-    blocked = viewer.controlled_blocked(d)
+    blocked = viewer.locked(d)
     task_frozen = deliv.actual_approved(t)
     can_row = deliv.can_upload(s, viewer.user_seq, d.pjt_seq, d.task_seq)
     owner = viewer.is_owner(d)
@@ -266,7 +267,7 @@ def doc_head(s: Session, viewer: Viewer, d: DvDoc) -> dict:
         "created_by_name": q.user_name(s, d.created_by), "created_at": d.created_at,
         "eval_cd": d.eval_cd, "eval_opinion": None if blocked else d.eval_opinion, "eval_by_name": q.user_name(s, d.eval_by) if d.eval_by else None, "eval_at": d.eval_at,
         "need_eval": bool(kind.need_eval) if kind else False,
-        "show_acl": bool(grade_is_controlled(s, d) and owner), "can_edit": bool(owner and can_row), "can_upload": bool(can_row and not blocked),
+        "show_acl": bool(grade_is_controlled(s, d) and owner), "can_edit": bool(owner and can_row), "can_upload": bool(can_row and not blocked and deliv.gate_report_uploader_ok(s, viewer.user_seq, d)),
         "can_download": viewer.can_download(d), "can_view_only": bool(viewer.partner_only(d.pjt_seq) and not viewer.locked(d) and not viewer.can_download(d)),
         "can_evaluate": bool(kind and kind.need_eval and deliv.can_evaluate(s, viewer.user_seq, d)),
         "can_delete": bool(owner and can_row and not task_frozen and not deliv._gate_locked(s, d)),

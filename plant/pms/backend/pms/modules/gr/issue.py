@@ -539,6 +539,7 @@ def register(s: Session, *, user_seq: int, pjt_seq: int, values: dict) -> dict:
     for f in ("type_cd", "title", "content"):
         if values.get(f) in (None, ""):
             raise Invalid(f"{FIELD_LABEL[f]}은(는) 필수 항목입니다.")
+    q.require_team_member(s, pjt_seq, values.get("action_user_seq"), "조치자")  # 5.8절 "조치자: 프로젝트 팀원"(권한 점검 8)
     # 조치자·조치희망일을 비우면 기본값(작업 담당자 → PM, 등록일 + `is.want_days`)을 쓴다(5.8절)
     return create(s, pjt_seq=pjt_seq, title=values["title"], type_cd=values["type_cd"], severity_cd=values.get("severity_cd"),
                   content=values.get("content"), task_seq=values.get("task_seq"), unit_seq=values.get("unit_seq"), raised_by=user_seq,
@@ -586,6 +587,8 @@ def edit(s: Session, *, issue_seq: int, user_seq: int, values: dict, blocker_off
             raise Forbidden("GR 블로커는 PM·PMO만 고칠 수 있습니다.")
     if "action_user_seq" in diff and diff["action_user_seq"] in (None, ""):
         raise Invalid("조치자를 정하십시오.")
+    if "action_user_seq" in diff:  # 바뀐 값만 대조한다(5.8절 "조치자: 프로젝트 팀원", 권한 점검 8)
+        q.require_team_member(s, issue.pjt_seq, diff["action_user_seq"], "조치자")
     if "want_date" in diff and diff["want_date"] in (None, ""):
         raise Invalid("조치희망일을 정하십시오.")
     for f, label in (("title", "제목"), ("content", "이슈 내용")):

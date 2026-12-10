@@ -98,7 +98,7 @@ class TaskDelivScreen(PmsScreen):
         frozen = deliv.actual_approved(t)
         rows = []
         for d in s.scalars(select(DvDoc).where(DvDoc.task_seq == t.task_seq, DvDoc.is_deleted == False).order_by(DvDoc.doc_seq)):  # noqa: E712
-            if v.controlled_blocked(d):
+            if v.locked(d):  # 통제기술 미지정·협력업체의 남의 작업 글·DV_OPEN 없음: 파일 이름을 내주지 않는다(권한 점검 4)
                 continue
             ev = "파일없음" if not d.file_cnt else ("—" if d.eval_cd is None else code_name(d.eval_cd, session=s))
             for f in file_list(s, owner_kind=deliv.OWNER_DOC, owner_key=d.doc_seq):

@@ -544,7 +544,7 @@ def _recount_doc(s: Session, doc_seq: int, *, touched: bool = False) -> None:
 def file_put(s: Session, *, owner_kind: str, owner_key: str | int, file_name: str, data: bytes, pjt_seq: int | None = None,
              user_seq: int | None = None, sec_grade: str | None = None, data_origin: str | None = None,
              content_type: str | None = None, ver_memo: str | None = None, file_seq: int | None = None,
-             restored_from_ver: int | None = None) -> dict:
+             restored_from_ver: int | None = None, allow_doc: bool = True) -> dict:
     """첨부 올리기 (04 9.2절·7.13절). 부르는 쪽: 02(프로젝트 기본정보 첨부·가이드 문서), 03(승인 요청 첨부), 05(NCR 첨부), 04 안(산출물·이슈·게이트).
 
     입력: 주인 종류 `owner_kind`(4032 이름·코드: `산출물`, `이슈`, `승인 요청` 등), 주인 키 `owner_key`, `file_name`(올린 이름), `data`(파일 바이트),
@@ -552,6 +552,9 @@ def file_put(s: Session, *, owner_kind: str, owner_key: str | int, file_name: st
     출처 `data_origin`(1009, 비우면 글의 출처 또는 `자사`), `content_type`, `ver_memo`.
     `file_seq`를 주면 그 파일의 **새 버전**을 올린다(산출물만. 심사중인 게이트의 심사 보고서에는 올릴 수 없고, 등급은 낮출 수 없다).
     `restored_from_ver`는 복원으로 만든 버전의 원 버전 번호다.
+    `allow_doc`: 거짓이면 주인 종류가 `산출물`인 호출을 `Invalid`로 막는다. 산출물 파일은 04 산출물 처리(`deliv.add_file`)만 올리므로, 화면이
+    (이슈·NCR·리스크·점검 항목처럼) 자기 주인 종류의 파일만 올리는 자리에서는 `allow_doc=False`로 불러 키 번호가 우연히 겹치는 남의 산출물 글에
+    파일이 붙는 길을 막는다. 02·03이 부르는 서명은 그대로다(권한 점검 1).
 
     검사(어기면 `Invalid`): 실행 파일(`exe`, `bat`, `ps1`, `js` 등)은 거절, 확장자는 산출물 종류의 허용 확장자 또는 설정 `dv.allow_ext`,
     크기는 설정 `dv.file_max_mb`. 출처가 `라이선서 제공`이면 등급을 `통제기술` 아래로 둘 수 없다(7.10절).
@@ -569,6 +572,8 @@ def file_put(s: Session, *, owner_kind: str, owner_key: str | int, file_name: st
     if ext in EXECUTABLE_EXT:
         raise Invalid(f"실행 파일(.{ext})은 올릴 수 없습니다.")
     is_doc = kind_cd == code("4032", OWNER_DOC, session=s)
+    if is_doc and not allow_doc:
+        raise Invalid("산출물 파일은 산출물 화면에서만 올릴 수 있습니다.")
 
     doc = None
     allow = config_list("dv.allow_ext", [], session=s)

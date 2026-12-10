@@ -29,6 +29,8 @@ def search_deliverables(s: Session, user_seq: int, text: str, limit: int) -> lis
     for d in docs:
         if v.controlled_blocked(d):
             continue
+        if v.partner_only(d.pjt_seq) and d.task_seq not in v.assigned:  # 권한 점검 3: 협력업체는 자기 담당 작업의 글만(8.2절, 04-14 자물쇠 규칙)
+            continue
         stamps = [x for x in (d.last_ver_at, d.updated_at, d.created_at) if x is not None]
         out.append({"title": d.title, "pjt_seq": d.pjt_seq, "status": kinds.get(d.kind_seq), "modified_at": max(stamps) if stamps else None,
                     "link": {"program_id": "04-15", "key": {"doc_seq": d.doc_seq}}})

@@ -44,8 +44,11 @@ class FileVersionScreen(PmsScreen):
     def _file(self, ctx: ScreenContext, seq):
         f, d = deliv._file_in_doc(ctx.session, seq)
         self.require_project(ctx, d.pjt_seq)
-        if deliv.Viewer(ctx.session, ctx.user.user_seq).controlled_blocked(d):
+        v = deliv.Viewer(ctx.session, ctx.user.user_seq)
+        if v.controlled_blocked(d):
             raise Forbidden("통제기술 산출물은 열람이 지정된 사람만 열 수 있습니다.")
+        if v.locked(d):  # 권한 점검 4: 목록만 보이는 글(협력업체의 남의 작업, DV_OPEN 없음)은 버전 이력도 열 수 없다
+            raise Forbidden("이 산출물의 파일은 열 수 없습니다. 목록만 볼 수 있습니다.")
         return f, d
 
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:

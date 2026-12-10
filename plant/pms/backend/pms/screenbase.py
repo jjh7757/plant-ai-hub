@@ -46,6 +46,8 @@ def query(self, ctx, cond, key):
 
 `GET …/excel`은 PMS가 자기 것으로 다시 등록한다(공용 라우터의 주소를 대신한다). 조회 결과 행의 `pjt_seq`(시트 행에 그 칸이 있으면.
 칸 이름은 클래스 속성 `excel_pjt_field`, 기본 `"pjt_seq"`, 프로젝트 칸이 아니면 `None`)로 `check_excel_download`를 부른다.
+행에 그 칸이 없거나 비어 있으면 머리(`head`)의 값, 그것도 없으면 조회조건의 값으로 판정한다(프로젝트 화면·상세 창은 프로젝트가 머리나 조건에만 있다).
+머리만 나가는 화면도 그 프로젝트의 한 행으로 센다. 허용되지 않은 프로젝트의 머리는 비운다.
 
 | 결과 | 응답 |
 |---|---|
@@ -220,7 +222,7 @@ class PmsScreenApi(ScreenApi):
                 reason = raw.pop("_reason", None)
                 cond = self.parse_cond(scr, raw)
                 res = self.finish_query(scr, ctx.auth, scr.excel_rows(ctx, cond))
-                return self._excel_file(ctx, scr, res, reason, blocked)
+                return self._excel_file(ctx, scr, res, reason, blocked, cond)
 
             data = self._run(user, scr, fn, event="엑셀")  # 기록(거부 포함)을 먼저 커밋한 뒤에 오류를 낸다
             if blocked:
@@ -232,15 +234,26 @@ class PmsScreenApi(ScreenApi):
 
         r.add_api_route(path[len(self.prefix):], get_excel, methods=["GET"], tags=[scr.url_module], summary=f"{scr.name} 엑셀")
 
-    def _excel_file(self, ctx: ScreenContext, scr: Screen, res: dict, reason: str | None, blocked: dict) -> bytes:
+    def _excel_file(self, ctx: ScreenContext, scr: Screen, res: dict, reason: str | None, blocked: dict,
+                    cond: dict | None = None) -> bytes:
         from .modules.sy.access import check_excel_download, finish_excel_download
 
         key = getattr(scr, "excel_pjt_field", "pjt_seq")
         rows_by_sheet: dict[str, list[dict]] = {sid: list(b.get("rows") or []) for sid, b in (res.get("sheets") or {}).items()}
+        # 프로젝트 화면·상세 창은 시트 행에 프로젝트 칸이 없는 것이 많다(머리나 조회조건에만 있다). 그런 행을 "프로젝트 없는 행"으로
+        # 보면 대외비 프로젝트도 사유·기록 없이 나간다. 행에 값이 없으면 머리 → 조회조건의 프로젝트로 판정한다.
+        base = _excel_base_pjt(key, res, cond)
+
+        def pjt_of(r: dict):
+            v = r.get(key)
+            return v if v is not None else base
+
         pjts: list[int | None] = []
         if key:
             for rows in rows_by_sheet.values():
-                pjts += [r.get(key) for r in rows]
+                pjts += [pjt_of(r) for r in rows]
+            if base is not None and base not in pjts:
+                pjts.append(base)  # 머리만 나가는 화면도 그 프로젝트의 한 행으로 센다
         count = sum(len(v) for v in rows_by_sheet.values())
         menus = scr.menu_cds() if hasattr(scr, "menu_cds") else ()
         chk = check_excel_download(ctx.session, ctx.user.user_seq, menus[0] if menus else "", pjts, reason, row_count=count,
@@ -254,14 +267,31 @@ class PmsScreenApi(ScreenApi):
             return b""
         if result == "일부허용" and key:
             ok = set(chk["allowed_pjt_seqs"])
-            res = {**res, "sheets": {sid: {**b, "rows": [r for r in b.get("rows", []) if r.get(key) is None or r.get(key) in ok]}
+            res = {**res, "sheets": {sid: {**b, "rows": [r for r in b.get("rows", []) if pjt_of(r) is None or pjt_of(r) in ok]}
                                      for sid, b in (res.get("sheets") or {}).items()}}
+            if base is not None and base not in ok:
+                res["head"] = {}  # 머리도 허용되지 않은 프로젝트의 것이다
         data = _xlsx(scr, res)
         if chk["header_line"]:
             data = _put_header_line(data, chk["header_line"])
         out_rows = sum(len(b.get("rows") or []) for b in (res.get("sheets") or {}).values())
         finish_excel_download(ctx.session, chk["dl_seq"], hashlib.sha256(data).hexdigest(), out_rows)
         return data
+
+
+def _excel_base_pjt(key: str | None, res: dict, cond: dict | None) -> int | None:
+    """시트 행에 프로젝트 칸이 없을 때 쓸 프로젝트: 머리의 값, 없으면 조회조건의 값."""
+    if not key:
+        return None
+    head = res.get("head") if isinstance(res.get("head"), dict) else {}
+    for v in (head.get(key), (cond or {}).get(key)):
+        if v in (None, ""):
+            continue
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def _put_header_line(data: bytes, line: str) -> bytes:

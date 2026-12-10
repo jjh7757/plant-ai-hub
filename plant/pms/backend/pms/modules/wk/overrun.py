@@ -141,7 +141,19 @@ def _label(s: Session, pjt_seq: int, ref_type: str, ref_seq: int) -> str:
     return f"{ref_type} {ref_seq}"
 
 
+def _ref_exists(s: Session, pjt_seq: int, ref_type: str, n: int) -> bool:
+    """NCR·조달 근거가 이 프로젝트의 것인가(05 `list_ncr`·`list_mat`, 05가 없으면 확인하지 않는다)."""
+    try:
+        from pms.modules.mf import services as mf
+    except ImportError:
+        return True
+    if ref_type == "NCR":
+        return any(r.get("ncr_seq") == n for r in mf.list_ncr(s, pjt_seq=pjt_seq, status="all") or [])
+    return any(r.get("mat_seq") == n for r in mf.list_mat(s, pjt_seq=pjt_seq, alert="all") or [])
+
+
 def _check_refs(s: Session, pjt_seq: int, refs: list[dict] | None) -> list[tuple[str, int, str]]:
+    """관련 근거 검사(권한 점검 9): 세 종류 모두 **이 프로젝트의 것**이어야 한다(다른 프로젝트 것이면 `Invalid`)."""
     out: list[tuple[str, int, str]] = []
     seen: set[tuple[str, int]] = set()
     for r in refs or []:
@@ -158,6 +170,8 @@ def _check_refs(s: Session, pjt_seq: int, refs: list[dict] | None) -> list[tuple
                     raise Invalid("이 프로젝트의 이슈가 아닙니다.", [FieldError("params", None, "refs", "이 프로젝트의 이슈가 아닙니다.")])
             except ImportError:
                 pass
+        if t in ("NCR", "조달") and not _ref_exists(s, pjt_seq, t, n):
+            raise Invalid(f"이 프로젝트의 {t} 근거가 아닙니다.", [FieldError("params", None, "refs", f"이 프로젝트의 {t} 근거가 아닙니다.")])
         if (t, n) in seen:
             continue
         seen.add((t, n))

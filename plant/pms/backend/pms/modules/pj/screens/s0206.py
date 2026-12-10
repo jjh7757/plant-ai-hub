@@ -286,6 +286,7 @@ class WbsGanttScreen(PmsScreen):
 
     def action_lock_force(self, ctx: ScreenContext, key, rows, params) -> dict:
         pjt_seq = _pjt_of(key, rows, params)
+        self.require_project(ctx, pjt_seq, "PJ_VIEW")  # 볼 수 없는 프로젝트의 잠금은 시스템 관리자도 못 푼다(01 8.6절)
         r = force_release(ctx.session, pjt_seq=pjt_seq, by_user_seq=ctx.user.user_seq)  # PM·SYSADMIN 판정은 엔진이 한다
         return {"message": "편집 잠금을 풀었습니다." if r["released"] else "풀 잠금이 없습니다.", "result": r}
 

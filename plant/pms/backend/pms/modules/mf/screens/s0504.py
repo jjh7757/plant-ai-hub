@@ -126,6 +126,9 @@ class NcrScreen(PmsScreen):
         n0 = s.get(N, int(picked[0]["ncr_seq"]))
         if n0 is None:
             raise Invalid("부적합을 찾을 수 없습니다.")
+        # 권한 점검 5: NCR을 읽은 직후 그 프로젝트의 권한부터 본다(오류 종류로 남의 NCR의 소속을 알 수 없게)
+        self.require_project(ctx, n0.pjt_seq, "IS_VIEW")
+        ncr_mod.require_link(s, ctx.user.user_seq, n0.pjt_seq)
         idx = TaskIndex(s, [n0.pjt_seq])
         t = idx.by_seq.get(int(params["link_task_seq"])) if params.get("link_task_seq") else None
         if t is None:
@@ -133,7 +136,10 @@ class NcrScreen(PmsScreen):
         done = []
         for r in picked:
             n = s.get(N, int(r["ncr_seq"]))
-            if n is None or n.pjt_seq != t.pjt_seq:
+            if n is None:
+                raise Invalid("부적합을 찾을 수 없습니다.")
+            self.require_project(ctx, n.pjt_seq, "IS_VIEW")
+            if n.pjt_seq != t.pjt_seq:
                 raise Invalid("다른 프로젝트의 작업에는 연결할 수 없습니다.")
             done.append(ncr_mod.link_task(s, ncr_seq=n.ncr_seq, task_key=t.task_key, user_seq=ctx.user.user_seq)["ncr_seq"])
         return {"message": f"{len(done)}건을 {task_label(t)} 작업에 연결했습니다.", "result": {"ncr_seqs": done}}

@@ -119,6 +119,7 @@ def _rank(major: str, cd: str | None, s: Session) -> int:
 class BasicInfoScreen(PmsScreen):
     module = "pj"
     menu_cd = "PIN02"
+    in_menu = True
     name = "기본정보"
     kind = "입력"
     buttons = ["query", "save"]

@@ -307,3 +307,13 @@ def test_notify_if_failed_only_when_state_failed(db, make_user):  # 01 4.8 `IF-F
         item = s.scalars(select(NtItem).where(NtItem.recipient_seq == admin, NtItem.message.contains("fail-key"))).one()
         assert "6회" in item.message and "HTTP 503" in item.message
         assert s.scalar(select(func.count()).select_from(NtItem).where(NtItem.recipient_seq == admin)) == 1
+
+
+def test_perm_3_people_search_is_empty_for_partner_accounts(db, make_user, make_dept, providers):  # 권한 점검 3 (8.5절)
+    dept = make_dept("SRP3", "협력검색부서")
+    internal = make_user("sp31", ["GENERAL"], name="내부검색인", dept_seq=dept)
+    partner = make_user("sp32", ["PARTNER"], kind="협력업체", name="외부검색인")
+    with db() as s:
+        assert run_search(s, partner, "내부검색인", kind="사람")["사람"] == []
+        assert run_search(s, partner, "협력검색", kind="사람")["사람"] == []
+        assert [r["user_seq"] for r in run_search(s, internal, "내부검색인", kind="사람")["사람"]] == [internal]

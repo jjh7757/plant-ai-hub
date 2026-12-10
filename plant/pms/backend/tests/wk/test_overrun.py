@@ -164,6 +164,7 @@ def test_4_4_no_new_registration_while_in_catchup(db, world):
 def test_7_10_two_week_alert_pm_mail_and_screen_pmo_screen_only(db, world):
     """# 03 7.10 추가 필요 기간 ≥ 14일이면 저장 즉시 PM에게 `WK-OVERRUN-2W`(화면 + 단독 메일), PMO에게 화면 알림. `alerted_at`이 남는다."""
     w = world
+    w.fx.ncr_rows.append({"ncr_seq": 7, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031"})
     with clock.freeze(REG_AT), db() as s:
         o = reg(s, w, days=21, refs=[{"ref_type": "NCR", "ref_seq": 7, "ref_label": "NCR-2027-0031 RT 불합격 보수"}])
         assert o.alerted_at == REG_AT
@@ -304,6 +305,8 @@ def test_7_16_hold_leaves_overruns_alone(db, world):
 def test_6_5_refs_are_saved_in_order_without_duplicates(db, world):
     """# 03 6.5 `wk_overrun_ref`: 구분(NCR·조달·이슈)·번호·넣은 시점의 문구 사본. 같은 근거는 한 번만."""
     w = world
+    w.fx.ncr_rows.append({"ncr_seq": 1, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031"})
+    w.fx.mat_rows.append({"mat_seq": 2, "pjt_seq": w.pjt, "item_name": "조달 2"})
     with clock.freeze(REG_AT), db() as s:
         o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 1, "ref_label": "NCR-2027-0031 RT 불합격"}, {"ref_type": "조달", "ref_seq": 2},
                             {"ref_type": "NCR", "ref_seq": 1}])
@@ -337,6 +340,7 @@ def test_5_10_m4_mail_has_the_design_title_and_body(db, world):
     from pms.modules.sy.nt_mail import build_single, site_name
 
     w = world
+    w.fx.ncr_rows.append({"ncr_seq": 1, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031"})
     with clock.freeze(REG_AT), db() as s:
         o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 1, "ref_label": "NCR-2027-0031 RT 불합격 보수"}])
         item = items(s, "WK-OVERRUN-2W", w.pm)[0]
@@ -359,3 +363,17 @@ def test_5_10_m5_seed_matches_design(db):
         assert r.title_tpl == "[{site_name}] 작업 {result}: {task_name}" and code_name(r.mail_group_cd) == "단독"
         for ph in ("{task_name}", "{req_text}", "{result}", "{decider_name}", "{decide_text}"):
             assert ph in r.line_tpl
+
+
+def test_perm_9_ncr_and_procurement_refs_must_belong_to_the_tasks_project(db, world):
+    """# 권한 점검 9: 이슈뿐 아니라 NCR·조달 근거도 그 작업의 프로젝트 것이어야 한다. 다른 프로젝트의 것이면 `Invalid`, 이 프로젝트의 것은 등록된다."""
+    w = world
+    w.fx.ncr_rows += [{"ncr_seq": 31, "pjt_seq": w.pjt, "ncr_no": "NCR-P9-1"}, {"ncr_seq": 32, "pjt_seq": w.pjt + 999, "ncr_no": "NCR-OTHER"}]
+    w.fx.mat_rows += [{"mat_seq": 41, "pjt_seq": w.pjt, "item_name": "내 자재"}, {"mat_seq": 42, "pjt_seq": w.pjt + 999, "item_name": "남의 자재"}]
+    with clock.freeze(REG_AT), db() as s:
+        for bad in ({"ref_type": "NCR", "ref_seq": 32}, {"ref_type": "조달", "ref_seq": 42}, {"ref_type": "NCR", "ref_seq": 987654}):
+            with pytest.raises(Invalid):
+                reg(s, w, refs=[bad])
+        assert s.scalars(select(WkOverrun).where(WkOverrun.task_seq == w.a)).all() == []  # 거부된 요청은 아무것도 남기지 않는다
+        o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 31}, {"ref_type": "조달", "ref_seq": 41}])
+        assert overrun.ref_text(s, o.overrun_seq) == "NCR-P9-1, 내 자재"

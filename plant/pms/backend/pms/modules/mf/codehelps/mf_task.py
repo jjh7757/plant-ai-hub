@@ -11,7 +11,7 @@ from sqlalchemy import select
 from plant_common.codes import code, code_name
 from plant_common.screen import HelpRequest, codehelp
 
-from ...sy.access import visible_projects
+from ...sy.access import can, visible_projects
 from ..common import TaskIndex
 
 
@@ -23,7 +23,7 @@ def mf_task_help(h: HelpRequest) -> list[dict]:
     if not h.ctx.get("pjt_seq"):
         return []
     pjt = int(h.ctx["pjt_seq"])
-    if pjt not in set(s.scalars(visible_projects(s, h.user.user_seq))):
+    if pjt not in set(s.scalars(visible_projects(s, h.user.user_seq))) or not can(s, h.user.user_seq, pjt, "MF_VIEW"):  # 권한 점검 7: 동작 권한까지
         return []
     idx = TaskIndex(s, [pjt])
     leaves = [t for t in idx.rows if t.task_seq not in idx.children and t.parent_seq is not None and t.task_name]

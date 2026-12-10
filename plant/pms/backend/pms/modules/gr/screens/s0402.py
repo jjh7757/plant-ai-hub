@@ -23,11 +23,12 @@ from sqlalchemy import select
 
 from plant_common import clock
 from plant_common.codes import code, code_name
-from plant_common.errors import Forbidden, Invalid, NotFound
+from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 from plant_common.screen import Action, F, Head, Jump, Option, ScreenContext, Sheet, Tab, check_updated_at, screen
 
 from ....lookups import fill_help
 from ....screenbase import PmsScreen
+from ...sy.access import can
 from .. import gate as G
 from .. import gate_check as C
 from .. import gate_review as R
@@ -163,8 +164,21 @@ class GateDetailScreen(PmsScreen):
             return {"head": None, "sheets": {}}
         g = G.get(s, int(seq))
         self.require_project(ctx, g.pjt_seq, "IS_VIEW")
-        C.refresh(s, g, ctx.user.user_seq)
+        if self._may_refresh(s, g, ctx.user.user_seq):
+            C.refresh(s, g, ctx.user.user_seq)
         return {"head": self._head(s, g, ctx.user.user_seq), "sheets": self._sheets(s, g)}
+
+    @staticmethod
+    def _may_refresh(s, g: GrGate, user: int) -> bool:
+        """권한 점검 10: 조회가 DB를 고치는 `refresh`(작업 행 맞추기·참고값·제안값)는 점검 결과를 고칠 수 있는 사람(`GR_CHECK` + 행 조건)이 열 때만 돈다.
+        설계서 5.2절 규칙 2의 "열 때마다 맞춘다"는 고칠 사람이 여는 경우다. 조회 권한만 있는 사람의 조회는 저장된 값을 그대로 본다."""
+        if not can(s, user, g.pjt_seq, "GR_CHECK"):
+            return False
+        try:
+            C.check_right(s, g, user)
+        except (Forbidden, Conflict):
+            return False
+        return True
 
     def _can_actions(self, s, g: GrGate, user: int) -> list[str]:
         p = q.project(s, g.pjt_seq)
@@ -413,7 +427,7 @@ class GateDetailScreen(PmsScreen):
         kind, owner, g = self._attach_owner(ctx, rows)
         self.require_project(ctx, g.pjt_seq, "GR_CHECK")
         r = file_put(ctx.session, owner_kind=kind, owner_key=owner, file_name=params["file_name"], data=_data(params), pjt_seq=g.pjt_seq,
-                     user_seq=ctx.user.user_seq)
+                     user_seq=ctx.user.user_seq, allow_doc=False)
         return {"message": "파일을 올렸습니다.", "result": {"file_seq": r["file_seq"]}, "key": {"gate_seq": g.gate_seq}}
 
     def action_attach_download(self, ctx, key, rows, params):

@@ -7,6 +7,8 @@
   (대상 추출은 다시 하되 같은 알림은 중복 키로 걸러지고 아직 `대기`인 알림만 묶는다).
 - 메일: `재발송`(실패 → 대기, 다음 `NT.MAIL.SEND`가 보낸다)과 `본문 보기`. 본문은 보낸 그대로(통제기술·협력업체 가림은 이미 끝난 본문)다.
 - 알림: 읽기 전용. 시험 발송은 `시험` 칸으로 보인다.
+- 조회자가 볼 수 없는 프로젝트(통제기술 등, 8.6절 "관리자도 업무 데이터는 범위대로")의 알림은 행을 남기되 문구·프로젝트 번호를 가린다.
+  메일은 담은 알림 중 하나라도 그런 것이 있으면 제목을 가리고 `본문 보기`를 막는다. 프로젝트 조건도 볼 수 있는 프로젝트만 찾는다.
 - 엑셀 다운로드는 7.4절 검사를 거친다: 알림·메일 행의 `pjt_seq`(메일은 알림들 중 등급이 가장 높은 프로젝트)로 걸러진다.
 """
 
@@ -15,10 +17,11 @@ from __future__ import annotations
 from sqlalchemy import func, or_, select
 
 from plant_common.codes import code, code_name
-from plant_common.errors import Conflict, Invalid, NotFound
+from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 from plant_common.screen import Action, F, ScreenContext, Sheet, Tab, screen
 
 from ....screenbase import PmsScreen
+from ..access import visible_projects
 from ..models import NtItem, NtMail, NtRule, SyJob, SyJobRun, SyUser
 from ..nt_mail import mail_text, parse_detail, resend
 from ..runner import rerun_nt_daily
@@ -26,6 +29,7 @@ from ..services import grade_level
 from .s0113 import day_range
 
 LIMIT = 1000
+HIDDEN_TEXT = "볼 수 없는 프로젝트의 알림"
 TASKS = ("NT.DAILY", "NT.MAIL.SEND")
 
 
@@ -137,7 +141,7 @@ class SendLogScreen(PmsScreen):
                          "sent_cnt": d["sent"], "failed_cnt": d["failed"], "skip_cnt": det["skipped"], "result_cd": r.pms_result_cd})
         return rows
 
-    def _mail(self, s, c: dict) -> list[dict]:
+    def _mail(self, s, c: dict, user_seq: int) -> list[dict]:
         q = select(NtMail, SyUser.user_name).join(SyUser, SyUser.user_seq == NtMail.recipient_seq)
         q = q.order_by(NtMail.queued_at.desc(), NtMail.mail_seq.desc()).limit(LIMIT)
         lo, hi = day_range(c.get("mail_from"), c.get("mail_to"))
@@ -155,10 +159,24 @@ class SendLogScreen(PmsScreen):
             q = q.where(NtMail.status_cd == c["mail_status_cd"])
         found = list(s.execute(q).all())
         grade_of = self._mail_projects(s, [m.mail_seq for m, _ in found])
+        hidden = self._hidden_mails(s, user_seq, [m.mail_seq for m, _ in found])
         return [{"mail_seq": m.mail_seq, "pjt_seq": grade_of.get(m.mail_seq), "queued_at": m.queued_at, "sent_at": m.sent_at,
-                 "recipient_nm": name, "to_addr": m.to_addr, "mail_group_cd": m.mail_group_cd, "subject": m.subject,
+                 "recipient_nm": name, "to_addr": m.to_addr, "mail_group_cd": m.mail_group_cd,
+                 "subject": HIDDEN_TEXT if m.mail_seq in hidden else m.subject,
                  "item_count": m.item_count, "status_cd": m.status_cd, "try_count": m.try_count, "last_error": m.last_error}
                 for m, name in found]
+
+    @staticmethod
+    def _hidden_mails(s, user_seq: int, mail_seqs: list[int]) -> set[int]:
+        """담은 알림 중 하나라도 조회자가 볼 수 없는 프로젝트의 것인 메일."""
+        from ...pj.models import PjProject
+
+        pairs = s.execute(select(NtItem.mail_seq, NtItem.pjt_seq).where(NtItem.mail_seq.in_(mail_seqs or [-1]),
+                                                                         NtItem.pjt_seq.is_not(None)).distinct()).all()
+        seen = {p for _, p in pairs}
+        ok = set(s.scalars(select(PjProject.pjt_seq).where(PjProject.pjt_seq.in_(seen or [-1]),
+                                                           PjProject.pjt_seq.in_(visible_projects(s, user_seq)))))
+        return {m for m, p in pairs if p not in ok}
 
     @staticmethod
     def _mail_projects(s, mail_seqs: list[int]) -> dict[int, int]:
@@ -171,7 +189,7 @@ class SendLogScreen(PmsScreen):
                 out[seq] = (lvl, pjt)
         return {k: v[1] for k, v in out.items()}
 
-    def _item(self, s, c: dict) -> list[dict]:
+    def _item(self, s, c: dict, user_seq: int) -> list[dict]:
         from ...pj.models import PjProject
 
         q = (select(NtItem, NtRule.rule_name, SyUser.user_name).join(NtRule, NtRule.rule_seq == NtItem.rule_seq)
@@ -189,12 +207,13 @@ class SendLogScreen(PmsScreen):
             q = q.where(or_(SyUser.user_name.contains(t), SyUser.login_id.contains(t)))
         if c.get("item_pjt"):
             t = c["item_pjt"].strip()
-            q = q.where(NtItem.pjt_seq.in_(select(PjProject.pjt_seq).where(or_(PjProject.erp_pjt_no.contains(t), PjProject.pjt_name.contains(t)))))
+            q = q.where(NtItem.pjt_seq.in_(select(PjProject.pjt_seq).where(
+                PjProject.pjt_seq.in_(visible_projects(s, user_seq)), or_(PjProject.erp_pjt_no.contains(t), PjProject.pjt_name.contains(t)))))
         if c.get("item_mail_status_cd"):
             q = q.where(NtItem.mail_status_cd == c["item_mail_status_cd"])
         found = list(s.execute(q).all())
         nos = {p.pjt_seq: p.erp_pjt_no for p in s.scalars(select(PjProject).where(
-            PjProject.pjt_seq.in_({i.pjt_seq for i, _, _ in found if i.pjt_seq} or [-1])))}
+            PjProject.pjt_seq.in_({i.pjt_seq for i, _, _ in found if i.pjt_seq} or [-1]), PjProject.pjt_seq.in_(visible_projects(s, user_seq))))}
         users = {u.user_seq: u.user_name for u in s.scalars(select(SyUser).where(SyUser.user_seq.in_(
             {int(i.created_src[5:]) for i, _, _ in found if i.created_src.startswith("user:") and i.created_src[5:].isdigit()} or [-1])))}
         rows = []
@@ -202,16 +221,17 @@ class SendLogScreen(PmsScreen):
             src = i.created_src
             if src.startswith("user:") and src[5:].isdigit():
                 src = users.get(int(src[5:])) or src
+            hide = i.pjt_seq is not None and i.pjt_seq not in nos  # 볼 수 없는 프로젝트: 문구·번호를 가린다(행은 남긴다)
             rows.append({"item_seq": i.item_seq, "pjt_seq": i.pjt_seq, "created_at": i.created_at, "rule_name": rule_name,
-                         "recipient_nm": user_name, "pjt_no": nos.get(i.pjt_seq), "message": i.message,
+                         "recipient_nm": user_name, "pjt_no": nos.get(i.pjt_seq), "message": HIDDEN_TEXT if hide else i.message,
                          "importance_cd": i.importance_cd, "read_at": i.read_at, "mail_status_cd": i.mail_status_cd,
                          "mail_seq": i.mail_seq, "created_src": src, "is_test": bool(i.is_test)})
         return rows
 
     def _all(self, ctx: ScreenContext, cond: dict) -> dict:
         s = ctx.session
-        return {"head": None, "sheets": {"batch": {"rows": self._batch(s, cond)}, "mail": {"rows": self._mail(s, cond)},
-                                         "item": {"rows": self._item(s, cond)}}}
+        return {"head": None, "sheets": {"batch": {"rows": self._batch(s, cond)}, "mail": {"rows": self._mail(s, cond, ctx.user.user_seq)},
+                                         "item": {"rows": self._item(s, cond, ctx.user.user_seq)}}}
 
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         return self._all(ctx, cond)
@@ -252,5 +272,7 @@ class SendLogScreen(PmsScreen):
         m = ctx.session.get(NtMail, int(rows[0]["mail_seq"]))
         if m is None:
             raise NotFound("이미 없는 메일입니다. 다시 조회하십시오.")
+        if m.mail_seq in self._hidden_mails(ctx.session, ctx.user.user_seq, [m.mail_seq]):
+            raise Forbidden("볼 수 없는 프로젝트의 알림이 담긴 메일입니다.")
         return {"message": m.subject, "result": {"subject": m.subject, "status": code_name(m.status_cd), "html": m.body_html,
                                                  "text": mail_text(m.body_html)}}

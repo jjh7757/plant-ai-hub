@@ -221,14 +221,19 @@ class DelivDetailScreen(PmsScreen):
     # ---------- 평가 ----------
     def action_evaluate(self, ctx, key, rows, params):
         d = self._doc(ctx, key, None)
+        if deliv.Viewer(ctx.session, ctx.user.user_seq).controlled_blocked(d):  # 권한 점검 9: 열람 지정이 없는 통제기술 글은 평가도 못 한다
+            raise Forbidden("통제기술 산출물은 열람이 지정된 사람만 평가할 수 있습니다.")
         r = deliv.evaluate(ctx.session, doc_seq=d.doc_seq, eval_cd=params["eval_cd"], evaluator_user_seq=ctx.user.user_seq, opinion=params.get("opinion"))
         return {"message": "평가를 저장했습니다.", "result": r, "key": {"doc_seq": d.doc_seq}}
 
     # ---------- 댓글 ----------
     def action_comment_add(self, ctx, key, rows, params):
         d = self._doc(ctx, key, None)
-        if deliv.Viewer(ctx.session, ctx.user.user_seq).controlled_blocked(d):
+        v = deliv.Viewer(ctx.session, ctx.user.user_seq)
+        if v.controlled_blocked(d):
             raise Forbidden("통제기술 산출물은 열람이 지정된 사람만 댓글을 달 수 있습니다.")
+        if v.locked(d):  # 권한 점검 4: 댓글이 보이지 않는 글(자물쇠)에는 댓글을 달 수 없다
+            raise Forbidden("이 산출물은 열 수 없어 댓글을 달 수 없습니다.")
         r = comment_mod.add(ctx.session, owner_kind="DVDOC", owner_key=d.doc_seq, pjt_seq=d.pjt_seq, body=params.get("body"), user_seq=ctx.user.user_seq)
         return {"message": "댓글을 저장했습니다.", "result": r, "key": {"doc_seq": d.doc_seq}}
 

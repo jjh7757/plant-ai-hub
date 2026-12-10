@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from plant_common.codes import code, code_name
 from plant_common.errors import Invalid, NotFound
 
-from ..pj.models import PjProject, WbTask, WbTaskAssign
+from ..pj.models import PjProject, PjTeam, WbTask, WbTaskAssign
 from ..sy.models import SyCode, SyUser
 from ..sy.services import system_user
 
@@ -107,6 +107,18 @@ def system_ids(s: Session) -> set[int]:
         except LookupError:
             pass
     return out
+
+
+def require_team_member(s: Session, pjt_seq: int, user_seq, label: str) -> None:
+    """`user_seq`가 그 프로젝트의 활성 팀원(또는 프로젝트 행에 지정된 PM·PMO)이 아니면 `Invalid`(권한 점검 8). 사람이 고르는 값에만 건다."""
+    if user_seq in (None, ""):
+        return
+    uid = int(user_seq)
+    p = s.get(PjProject, pjt_seq)
+    if p is not None and uid in (p.pm_user_seq, p.pmo_user_seq):
+        return
+    if s.scalars(select(PjTeam.team_seq).where(PjTeam.pjt_seq == pjt_seq, PjTeam.user_seq == uid, PjTeam.is_active == True)).first() is None:  # noqa: E712
+        raise Invalid(f"{label}은(는) 이 프로젝트의 팀원이어야 합니다.")
 
 
 def user_name(s: Session, user_seq: int | None, *, system_label: str = "시스템") -> str | None:
