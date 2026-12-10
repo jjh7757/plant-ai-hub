@@ -43,7 +43,8 @@ class SystemConfig:
     result_is_code: bool = False
     # 등급 값이 대외비 이상인지 (기록 본문을 요약할지)
     is_secret: Callable[[Any], bool] = lambda g: (g or 0) >= 3
-    # 환경설정 키 (연동 재시도 등). 시스템마다 키 이름이 다르면 바꾼다
+    # 환경설정 키 (연동 재시도 등). 시스템마다 키 이름이 다르면 바꾼다.
+    # 첫 재시도 간격이 초 단위인 시스템은 `if_retry_first_min` 대신 `if_retry_first_sec`을 넣는다(PMS).
     env_keys: dict[str, str] = field(
         default_factory=lambda: {
             "if_retry_max": "IF_RETRY_MAX",

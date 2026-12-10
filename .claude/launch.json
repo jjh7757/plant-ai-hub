@@ -122,6 +122,18 @@
         "serve"
       ],
       "port": 8300
+    },
+    {
+      "name": "pms",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/pms/backend",
+        "pms",
+        "serve"
+      ],
+      "port": 8200
     }
   ]
 }

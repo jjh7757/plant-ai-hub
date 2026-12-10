@@ -1,4 +1,5 @@
 // fetch 래퍼. 세션은 HttpOnly 쿠키라 credentials: "include", GET이 아닌 요청에는 X-CSRF-Token을 싣는다.
+import { bytesFromBase64 } from "../logic/files";
 import type { ServerFieldError } from "./types";
 
 export class ApiError extends Error {
@@ -7,6 +8,8 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public errors: ServerFieldError[] = [],
+    /** 오류 응답의 JSON 본문 전체(code·message 말고 화면이 읽을 추가 항목이 있을 때: 엑셀 사유 확인 등) */
+    public body: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -32,10 +35,10 @@ export function resolveUrl(path: string): string {
 }
 
 async function toError(res: Response): Promise<ApiError> {
-  let body: { code?: string; message?: string; errors?: ServerFieldError[] } = {};
-  try { body = await res.json(); } catch { /* 본문이 JSON이 아님 */ }
+  let body: { code?: string; message?: string; errors?: ServerFieldError[] } & Record<string, unknown> = {};
+  try { const j = await res.json(); if (j && typeof j === "object") body = j; } catch { /* 본문이 JSON이 아님 */ }
   const fallback = res.status >= 500 ? "서버에서 오류가 났습니다." : `요청을 처리하지 못했습니다. (${res.status})`;
-  return new ApiError(res.status, body.code ?? "error", body.message ?? fallback, body.errors ?? []);
+  return new ApiError(res.status, body.code ?? "error", body.message ?? fallback, body.errors ?? [], body);
 }
 
 async function raw(method: string, path: string, body?: unknown): Promise<Response> {
@@ -77,6 +80,17 @@ export function qs(params: Record<string, unknown>): string {
   }
   const s = sp.toString();
   return s ? `?${s}` : "";
+}
+
+/** base64로 온 파일 내용(액션 응답의 `result.data_b64`)을 브라우저 내려받기로 넘긴다. */
+export function saveBase64File(name: string, b64: string, type = "application/octet-stream"): void {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytesFromBase64(b64) as BlobPart], { type }));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 /** 파일을 받아 브라우저 내려받기로 넘긴다(엑셀). */

@@ -70,7 +70,7 @@ describe("기본값과 코드도움", () => {
   it("서버가 알려 준 오늘(user.today)이 있으면 today·this_month가 그 날짜를 쓴다", () => {
     const fields: Field[] = [
       { name: "d", label: "일자", type: "date", default: "today" },
-      { name: "ym", label: "연월", type: "month", default: "this_month" },
+      { name: "ym", label: "연월", type: "yyyymm", default: "this_month" },
     ];
     expect(resolveDefaults(fields, { ...user, today: "2027-01-18" }, new Date(2026, 11, 9))).toEqual({ d: "2027-01-18", ym: "202701" });
     expect(resolveDefaults(fields, { ...user, today: "엉뚱한 값" }, new Date(2026, 11, 9))).toEqual({ d: "2026-12-09", ym: "202612" });

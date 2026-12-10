@@ -232,6 +232,9 @@ def dispatch_due(*, limit: int = 200, job_run_seq: int | None = None) -> Dispatc
     with c.database.session() as s:
         max_try = logical_env_int("if_retry_max", DEFAULT_RETRY_MAX, session=s)
         first_min = logical_env_int("if_retry_first_min", DEFAULT_FIRST_MIN, session=s)
+        # 첫 재시도 간격을 초 단위로 두는 시스템(PMS `01.if.retry_first_sec`)은 env_keys에 `if_retry_first_sec`을 준다.
+        first_sec = (logical_env_int("if_retry_first_sec", DEFAULT_FIRST_MIN * 60, session=s)
+                     if "if_retry_first_sec" in cfg().env_keys else None)
     _revive_stale(max_try)
     with c.database.session() as s:
         ids = [b.get(r, "outbox_seq") for r in _due_rows(s, limit)]
@@ -248,14 +251,15 @@ def dispatch_due(*, limit: int = 200, job_run_seq: int | None = None) -> Dispatc
                 if b.get(row, "direction") == _direction("받음"):
                     _reprocess_inbound(s, row, stats)
                 else:
-                    _send(s, row, stats, max_try, first_min, job_run_seq)
+                    _send(s, row, stats, max_try, first_min, job_run_seq, first_sec)
         except Exception as e:  # 이 건의 변경은 되돌려졌다. 세어 둔 것도 되돌리고 실패 한 건으로 센다.
             stats.success, stats.retry, stats.failed, stats.held = before
             _mark_error(oid, e, stats)
     return stats
 
 
-def _send(s: Session, row: Any, stats: DispatchStats, max_try: int, first_min: int, job_run_seq: int | None) -> None:
+def _send(s: Session, row: Any, stats: DispatchStats, max_try: int, first_min: int, job_run_seq: int | None,
+          first_sec: int | None = None) -> None:
     b = cfg().b("outbox")
     if_no = b.get(row, "if_no")
     payload = json.loads(b.get(row, "payload") or "null")
@@ -312,7 +316,9 @@ def _send(s: Session, row: Any, stats: DispatchStats, max_try: int, first_min: i
             stats.failed += 1
         else:
             b.set(row, "state", state_code("대기"))
-            b.set(row, "next_try_at", clock.now() + timedelta(minutes=first_min * 2 ** (tries - 1)))
+            delay = (timedelta(seconds=first_sec * 2 ** (tries - 1)) if first_sec is not None
+                     else timedelta(minutes=first_min * 2 ** (tries - 1)))
+            b.set(row, "next_try_at", clock.now() + delay)
             stats.retry += 1
         write_if_log(session=s, agent_result=result_value("실패"), agent_detail=detail, **log)
     else:

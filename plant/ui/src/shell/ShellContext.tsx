@@ -38,8 +38,9 @@ export function useShell(): ShellValue {
 // ---- 틀로 그릴 수 없는 화면(kind: "custom")의 컴포넌트 등록 ----
 export interface CustomScreenProps {
   def: ScreenDef; auth: ScreenAuth; apiPrefix: string; docId: string;
-  /** Jump·액션의 `open`으로 열렸을 때 받은 조회조건과 키(있을 때만). 틀이 그리는 화면이 받는 것과 같다 */
+  /** Jump·메뉴 고정 조건·액션의 `open`으로 열렸을 때 받은 조회조건과 키(있을 때만). 틀이 그리는 화면이 받는 것과 같다. custom 화면이 첫 조회에 쓴다 */
   openCond?: Json; openKey?: Json;
+  fixedCond?: Json;
 }
 const registry = new Map<string, ComponentType<CustomScreenProps>>();
 
