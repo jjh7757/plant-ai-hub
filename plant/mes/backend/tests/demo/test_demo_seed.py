@@ -50,6 +50,34 @@ def test_results_numbers(demo):  # 03 7.22 실적번호
         assert s.scalar(select(func.count()).select_from(PpResult).where(PpResult.status == "3501001")) == 0
 
 
+def test_results_stop_and_foreman_confirm(demo):  # 03 7.22 "0003의 실적" 표: 01-14 정지 30분, 01-16 오전 실적, 반장 확인
+    import json
+
+    from mes.modules.md.models import MdWorker
+    from mes.modules.pp.models import PpStop
+
+    with demo() as s:
+        by_no = {r.result_no: r for r in s.scalars(select(PpResult).where(PpResult.result_no.like("WR2027011%")))}
+        r = by_no["WR202701140002"]
+        # 08:05 ~ 12:00(235분)에서 크레인·운반 대기 09:40 ~ 10:10을 뺀다(7.4절: 작업시간 = 전체 - 휴게 - 정지)
+        assert (r.stop_min, r.work_min, float(r.labor_hr)) == (30, 205, 3.41667)
+        st = s.scalars(select(PpStop).where(PpStop.result_seq == r.result_seq)).one()
+        assert (str(st.from_at), str(st.to_at), st.stop_min, st.end_kind) == ("2027-01-14 09:40:00", "2027-01-14 10:10:00", 30, "해제")
+        assert code_name(st.stop_reason, session=s) == "크레인·운반 대기"
+        # ERP로 나간 값도 정지를 뺀 값이다(IF-MES-03 작업시간·공수, IF-MES-04 사람별 공수)
+        sent = json.loads(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-MES-03", IfOutbox.if_key == "WR202701140002")).one().payload)
+        assert (sent["work_min"], sent["labor_hr"]) == (205, "3.41667")
+        labor = json.loads(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-MES-04", IfOutbox.if_key == "WR202701140002|190027")).one().payload)
+        assert (labor["work_min"], labor["labor_hr"]) == (205, "3.41667")
+        am = by_no["WR202701160003"]
+        assert str(am.end_at) == "2027-01-16 12:00:00" and (am.work_min, float(am.labor_hr)) == (238, 3.96667)
+        # 반장 확인: 01-14의 두 실적은 17:10, 01-16의 두 실적은 17:35에 박서준
+        foreman = s.scalar(select(MdWorker.worker_seq).where(MdWorker.emp_no == "190027"))
+        for no, when in (("WR202701140002", "2027-01-14 17:10:00"), ("WR202701140005", "2027-01-14 17:10:00"),
+                         ("WR202701160003", "2027-01-16 17:35:00"), ("WR202701160007", "2027-01-16 17:35:00")):
+            assert (by_no[no].confirmed_by, str(by_no[no].confirmed_at)) == (foreman, when), no
+
+
 def test_tags_and_pieces(demo):  # 03 7.22 식별표·피스
     with demo() as s:
         tags = {t.tag_no: t for t in s.scalars(select(MtIdtag))}

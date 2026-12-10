@@ -270,15 +270,23 @@ def weld_session(env, emp, issue, start, end, joints, *, workers, serial=None, f
     s = env.s
     r = start_result(env, start, workers, serial=serial)
     t = first_t0 or (start + timedelta(minutes=5))
+    def do_stop(t):
+        stop[2] = True
+        T(stop[0])
+        st = rs.stop_start(r["result_seq"], stop[3], env.ctx(emp), session=s)
+        T(stop[1])
+        rs.stop_end(st["stop_seq"], env.ctx(emp), session=s)
+        return max(t, stop[1])
+
     for jn in joints:
-        if stop and t >= stop[0] and not stop[2]:
-            stop[2] = True
-            T(stop[0])
-            st = rs.stop_start(r["result_seq"], stop[3], env.ctx(emp), session=s)
-            T(stop[1])
-            rs.stop_end(st["stop_seq"], env.ctx(emp), session=s)
-            t = max(t, stop[1])
+        # 정지는 이음과 이음 사이에 둔다: 다음 이음이 정지 시작 뒤까지 걸리면 그 이음을 정지 해제 뒤로 미룬다(패스 도중에 멈추지 않게).
+        # "이음을 시작할 때 정지 시작이 이미 지났는가"로만 보면, 정지 앞에서 끝나는 마지막 이음 뒤로는 정지가 한 번도 걸리지 않는다
+        span = timedelta(minutes=schedule(jn, t, jn in special)["total"])
+        if stop and not stop[2] and t + span > stop[0]:
+            t = do_stop(t)
         t = weld_joint(env, emp, jn, t, issue.issue_seq, special=jn in special, swap=jn in swap)
+    if stop and not stop[2]:
+        do_stop(t)
     if remove:
         T(remove[0])
         rs.worker_remove(r["result_seq"], worker_seq(s, remove[1]), env.ctx(emp), reason=remove[2], session=s)
@@ -388,19 +396,34 @@ def flow_0003(s):
         ("2027-01-13", [("08:05", "11:58", J(45, 47), {}), ("13:05", "16:55", J(48, 50), {})], 1.1, 0.6),
         ("2027-01-14", [("08:05", "12:00", J(51, 52), dict(serial=2, stop=[at("2027-01-14 09:40"), at("2027-01-14 10:10"), False, "크레인·운반 대기"])),
                         ("13:00", "17:00", J(53, 55), dict(serial=5, workers=[P, S], remove=(at("2027-01-14 15:00"), "X250031", "자재 정리")))], 1.1, 0.6),
-        ("2027-01-16", [("08:02", "11:58", J(56, 58), dict(serial=3)),
+        ("2027-01-16", [("08:02", "12:00", J(56, 58), dict(serial=3)),
                         ("13:00", "17:20", J(59, 60), dict(serial=7, workers=[P, S], proc_done=True,
                                                                   remove=(at("2027-01-16 17:00"), "X250031", "퇴근")))], 1.3, 0.8),
     ]
+    # 반장 확인(03 7.22절): 01-14의 두 실적은 17:10, 01-16의 두 실적은 17:35에 박서준(`WC150-A` 반장)이 확인했다
+    confirm_at = {"2027-01-14": "17:10", "2027-01-16": "17:35"}
+    closed: dict[str, list[int]] = {}
+
+    def foreman_confirm(d):
+        from mes.modules.pp import result_services as rs
+
+        T(at(f"{d} {confirm_at[d]}"))
+        out = rs.confirm_results(closed[d], env.ctx("190027"), session=s)
+        assert out["count"] == len(closed[d]), out
+
     for d, sessions, issued, used in days:
         iss = issue_cons(env, TAG, "190027", issued, at(f"{d} 07:58"))
         for st, en, joints, opt in sessions:
             kw = dict(opt)
             first = kw.pop("first", None)
-            weld_session(env, "190027", iss, at(f"{d} {st}"), at(f"{d} {en}"), joints, workers=kw.pop("workers", [P]),
-                         first_t0=at(f"{d} {first}") if first else None, **kw)
+            r = weld_session(env, "190027", iss, at(f"{d} {st}"), at(f"{d} {en}"), joints, workers=kw.pop("workers", [P]),
+                             first_t0=at(f"{d} {first}") if first else None, **kw)
+            closed.setdefault(d, []).append(r["result_seq"])
+        if confirm_at.get(d, "99:99") < "17:30":  # 시각 순서대로: 17:10 확인 -> 17:30 용접재료 반납
+            foreman_confirm(d)
         return_cons(env, iss, "190027", issued, used, at(f"{d} 17:30"))
     receive(s, wo_receive, "IF-MES-02", "/if/v1/mes/work-orders", body(ROWS[2], s, seq_no=2, status="완료"), "2027-01-16 17:22", key="202612160003")
+    foreman_confirm("2027-01-16")  # 17:35 — 17:22 ERP 완료 수신 뒤
 
 
 def after(s):
