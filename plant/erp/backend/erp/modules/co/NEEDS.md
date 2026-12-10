@@ -124,3 +124,14 @@
 | `FrmWCOPjtStockList` | `co_pjt_stock_price`, 조회 때 `lg_stock_ledger` | 기간 안에서 `co_close_run`이 있는 달의 단가 행을 모은다: 기초 = 기간 첫 달의 `begin_*`, 구매 = `in_*`, 흐름 = 달별 합, 결산 후 = 마지막 달의 `end_*`. **단가계산 전에는 `out_amt`·`other_out_amt`·`trans_out_amt`가 0**이다(수량만 채워 둔 행이면 된다). 사내제작 품목은 `is_qty_only = 1`로 두면 금액 칸이 빈칸으로 나온다. 재고수량(A)·재고금액(C)는 수불 원장(`is_stocked` 행의 수량 누계, `is_valued` 행의 금액 누계 — 출고 금액은 `write_back_prices`가 원장에 되써야 줄어든다)이라 **결산이 원장에 단가를 되쓰지 않으면 C−D 차이가 남는다** |
 
 `co/sum_report_services.py`의 함수 docstring이 열의 뜻을 한 줄씩 적었다. 결산 결과 테이블의 칸을 바꾸면 이 표와 그 파일을 같이 본다.
+
+## 결산 본문 첫째 묶음이 정한 것 (2026-12-10, `close_engine`·`close_prep`·`close_price`·`close_calc`·`check_services`)
+
+| # | 내용 |
+|---|---|
+| 1 | 단계 처리는 `close_engine.register_step(step_code, run, cancel)`, 결산 전표를 만드는 단계는 `register_slip_probe(step_code, fn)`도. 처리 모듈 이름은 `close_engine.HANDLER_MODULES`에 더한다(실행 전에 불러온다). 등록이 없는 단계는 "아직 처리가 없는 단계입니다" 오류다 |
+| 2 | 체크 항목은 `check_services.register_check(시점, 코드, 이름, 수준, fn, 원인화면)`. 결산 후 항목은 시점 `결산 후`로 더하면 결산데이터체크조회가 그대로 보인다 |
+| 3 | 결산 실행 상태 완료는 결산 후 데이터 체크가 `close_engine.mark_run_complete(s, run)`을 불러 만든다 |
+| 4 | 기타입출고전표의 원천 종류는 `COETC`, 원천 키는 `lg_etc_inout.etc_seq`(05 `ORIGIN_KINDS`에 없다). 이 전표는 `close_run_seq`를 채우지 않는다 — 회계실적 집계(4-1)가 원가계산 전 전표로 세야 하기 때문이다. 결산 전표 단계(둘째 묶음)의 전표는 `close_run_seq`를 채운다(`AutoSlipRequest.close_run_seq`) |
+| 5 | `co_cc_cost`: 4-1이 자체발생(7.3절 세 행선지 모두, 프로젝트·호기 행은 `is_pjt`), 2-2-1이 배부함·배부받음(받는 쪽이 활동센터면 `pjt_seq`를 채운다). `co_pjt_cost`: 4-2 자재출고, 2-2-2 직접전표·코스트센터배부(`src_cc_seq` = 전표 코스트센터·보내는 코스트센터), 2-2-3 호기배부 쌍 |
+| 6 | `co_unit_cost`: 원가요소마다 한 행, 금액이 모두 0인 행은 만들지 않는다. 호기 0 행은 호기관리를 하지 않거나 배부할 호기가 없을 때만 생긴다. `cogs_rate`는 0 또는 1 |

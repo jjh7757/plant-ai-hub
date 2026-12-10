@@ -92,4 +92,4 @@ def test_basic_setup_menu_screens_are_implemented(admin):  # [원가/수익성] 
     ids = ["FrmWCOEnv", "FrmWCOCostSystem", "FrmWCOCostCenter", "FrmWCOAcctScope", "FrmWCOCostAcct", "FrmWCOSlipAcct",
            "FrmWCOAllocBasis", "FrmWCOPjtAllocBasis"]
     assert all(nodes[i].get("implemented") is not False for i in ids)
-    assert nodes["FrmWCOPjtClose"].get("implemented") is False  # 다음 묶음
+    assert nodes["FrmWCOPjtClose"].get("implemented") is not False  # 결산 첫째 묶음에서 구현됨
