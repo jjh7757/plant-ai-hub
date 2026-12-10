@@ -223,3 +223,97 @@ def test_7_4_balance_state_boundaries():
     assert balance_state(1000, 0, 1001, 10)[0] == 2
     assert balance_state(0, 0, 0, 10) == (0, 0, None)
     assert balance_state(0, 5, 0, 10) == (2, -5, None)
+
+
+# ---------------------------------------------------------------- ERP가 실제로 보내는 모양 (`plant-erp` `co/interfaces/pms_budget.py`)
+
+MAT = ("12", "직접재료비", 1, "3", "재료비")
+ETC = ("0", "기타금액", 999999, "0", "기타금액")  # 예산구조에 없는 원가
+
+
+def erp_body(pjt_no: str, ym: str, send: int, accts: list[tuple], *, confirmed: bool = False) -> dict:
+    """ERP `build_payload`가 만드는 본문 그대로: 프로젝트 × 연월 한 건, 머리에 `ym`·`is_confirmed`·`sec_grade`·`data_origin`, 행에 그 달의 예산과목 전부.
+    `accts`의 한 줄 = `((예산과목 키, 이름, 순서, 분류 키, 분류 이름), 예산, 차수, 품의 집행, 원가 집행)`."""
+    rows = [{"pjt_no": pjt_no, "ym": ym, "acct_cd": a[0], "acct_name": a[1], "acct_sort_no": a[2], "group_cd": a[3], "group_name": a[4], "send_no": send,
+             "budget_amt": budget, "budget_degree": degree, "appro_amt": appro, "cost_amt": cost, "is_confirmed": confirmed}
+            for a, budget, degree, appro, cost in accts]
+    return {"erp_pjt_no": pjt_no, "send_seq": send, "ym": ym, "is_confirmed": confirmed, "sec_grade": 3, "data_origin": 1, "rows": rows}
+
+
+def test_7_5_erp_month_body_is_accepted_as_sent(client, key, db, world):
+    """# 06 7.5·12절: ERP가 보내는 본문(머리의 추가 키 `ym`·`is_confirmed`·`sec_grade`·`data_origin`, 차수 `"2"`·null, 기타금액 과목 `"0"`)을 그대로 받는다.
+    차수는 두 자리로 맞추고(`2` → `02`, 없으면 `00`), 연동 기록의 키는 ERP 대기열과 같은 `프로젝트번호:연월`이다."""
+    from pms.modules.sy.models import IfLog
+
+    body = erp_body("CTIN-001", "202612", 7, [(MAT, 1_800_000_000, "2", 0, 52_880_000), (ETC, 0, None, 0, 1_000)], confirmed=True)
+    with clock.freeze(NOW):
+        r = post(client, key, COST_URL, body)
+    j = r.json()
+    assert r.status_code == 200 and j["result"] == "ok" and j["processed"] == 2 and j["errors"] == [], r.text
+    m = month(db, world["pjt"], "202612", "12")
+    assert (m.cost_amt, m.budget_amt, m.budget_degree, m.is_confirmed, m.send_no) == (52_880_000, 1_800_000_000, "02", True, 7)
+    e = month(db, world["pjt"], "202612", "0")
+    assert (e.cost_amt, e.budget_amt, e.budget_degree) == (1_000, 0, "00")
+    assert budget(db, world["pjt"], "12").budget_degree == "02"
+    with db() as s:
+        a = s.scalars(select(CtBudgetAcct).where(CtBudgetAcct.erp_acct_cd == "0")).one()
+        assert (a.acct_name, a.group_cd, a.group_name, a.sort_no) == ("기타금액", "0", "기타금액", 999999)
+        log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-07").order_by(IfLog.log_seq.desc())).first()
+        assert log.if_key == "CTIN-001:202612"
+
+
+def test_7_5_budget_degree_is_two_digits():
+    """# 06 6.2절 `budget_degree` char(2): 숫자 차수는 앞을 0으로 채운다. 06-06이 글자로 견주므로 `2`가 `10`보다 크게 나오지 않게 한다."""
+    from pms.modules.rp.cost import norm_degree
+
+    assert [norm_degree(v) for v in ("2", 2, "02", 0, "0", None, "", "10", " 3 ", "R1")] == ["02", "02", "02", "00", "00", "00", "00", "10", "03", "R1"]
+    assert max(norm_degree("2"), norm_degree("10")) == "10"
+
+
+def test_7_5_9_account_missing_from_month_body_is_zeroed(client, key, db, world):
+    """# 06 7.5 9: 머리에 `ym`이 있는 본문은 그 프로젝트·연월의 과목 전부다. 본문에 없는 그 달의 과목은 집행액·예산을 0으로 맞추고 순번을 올린다.
+    다른 달·다른 프로젝트의 행은 그대로이고, 늦게 온 옛 본문은 0으로 맞춘 행을 되살리지 못하며, 과목이 다시 오면 그 값으로 덮어쓴다."""
+    with db() as s:
+        other = mkproj(s, "CTIN-OTH", pm=world["pm"]).pjt_seq
+    with clock.freeze(NOW):
+        post(client, key, COST_URL, erp_body("CTIN-001", "202611", 2, [(MAT, 1000, "1", 0, 10), (ETC, 0, None, 0, 7)], confirmed=True))
+        post(client, key, COST_URL, erp_body("CTIN-OTH", "202612", 9, [(ETC, 0, None, 0, 33)]))
+        post(client, key, COST_URL, erp_body("CTIN-001", "202612", 3, [(MAT, 1000, "1", 0, 100), (ETC, 0, None, 0, 500)]))
+    assert budget(db, world["pjt"], "0").low_bal_state == 2  # 예산 없는 과목에 집행: 초과
+    with clock.freeze(NOW.replace(day=19)):  # ERP에서 기타금액 500이 직접재료비로 옮겨져 그 달의 기타금액 행이 없어졌다
+        r = post(client, key, COST_URL, erp_body("CTIN-001", "202612", 4, [(MAT, 1000, "1", 0, 600)]))
+    j = r.json()
+    assert j["processed"] == 1 and j["errors"] == [] and any("본문에 없는 예산과목 1건" in w for w in j["warnings"]), r.text
+    e = month(db, world["pjt"], "202612", "0")
+    assert (e.cost_amt, e.appro_amt, e.budget_amt, e.send_no, e.received_at) == (0, 0, 0, 4, NOW.replace(day=19))
+    assert month(db, world["pjt"], "202612", "12").cost_amt == 600
+    assert month(db, world["pjt"], "202611", "0").cost_amt == 7 and month(db, other, "202612", "0").cost_amt == 33  # 다른 달·다른 프로젝트
+    assert budget(db, world["pjt"], "0").src_send_no == 4
+    with clock.freeze(NOW.replace(day=20)):  # 옛 본문이 늦게 왔다
+        r = post(client, key, COST_URL, erp_body("CTIN-001", "202612", 3, [(MAT, 1000, "1", 0, 100), (ETC, 0, None, 0, 500)]))
+    assert [x["code"] for x in r.json()["errors"]] == ["stale_send_no", "stale_send_no"]
+    assert month(db, world["pjt"], "202612", "0").cost_amt == 0 and month(db, world["pjt"], "202612", "12").cost_amt == 600
+    with clock.freeze(NOW.replace(day=21)):
+        post(client, key, COST_URL, erp_body("CTIN-001", "202612", 5, [(MAT, 1000, "1", 0, 600), (ETC, 0, None, 0, 50)]))
+    assert month(db, world["pjt"], "202612", "0").cost_amt == 50
+
+
+def test_7_5_9_zeroing_needs_month_head_and_a_clean_request(client, key, db, world):
+    """# 06 7.5 9: 머리에 `ym`이 없는 본문(행마다 싣는 모양)과 처리하지 못한 행이 있는 본문에서는 0으로 맞추지 않는다(뒤쪽은 응답 `warnings`).
+    빈 `rows`에 머리만 온 본문은 그 달의 과목이 모두 없어진 것이라 전부 0으로 맞추고, 머리의 확정 여부를 따른다."""
+    with clock.freeze(NOW):
+        post(client, key, COST_URL, erp_body("CTIN-001", "202612", 3, [(MAT, 1000, "1", 0, 100), (ETC, 0, None, 0, 500)]))
+        post(client, key, COST_URL, {"erp_pjt_no": "CTIN-001", "send_seq": 4, "rows": [cost_row("CTIN-001", "202612", "12", send=4, cost=110)]})
+    assert month(db, world["pjt"], "202612", "0").cost_amt == 500
+    bad = erp_body("CTIN-001", "202612", 5, [(MAT, 1000, "1", 0, 1.5)])
+    with clock.freeze(NOW):
+        r = post(client, key, COST_URL, bad)
+    assert any("0으로 맞추지 않았습니다" in w for w in r.json()["warnings"]), r.text
+    assert month(db, world["pjt"], "202612", "0").cost_amt == 500
+    with clock.freeze(NOW.replace(day=19)):
+        r = post(client, key, COST_URL, erp_body("CTIN-001", "202612", 6, [], confirmed=True))
+    assert r.status_code == 200 and r.json()["processed"] == 0 and r.json()["held"] == 0, r.text
+    for cd in ("12", "0"):
+        m = month(db, world["pjt"], "202612", cd)
+        assert (m.cost_amt, m.budget_amt, m.send_no, m.is_confirmed, m.confirmed_at) == (0, 0, 6, True, NOW.replace(day=19))
+    assert budget(db, world["pjt"], "12").budget_amt == 0

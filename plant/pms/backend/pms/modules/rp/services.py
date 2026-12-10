@@ -188,7 +188,7 @@ def ct_receive_cost(s: Session, *, body: dict[str, Any], if_request_id: str) -> 
     """IF-PMS-07 비용 현황 수신 처리 (06 9.3절, 7.5절). 01 `@if_endpoint('IF-PMS-07')`(`POST /if/v1/pms/costs`)가 서명·중복 요청 검사 뒤 부른다.
 
     입력: `body`(받은 JSON 본문 `dict`), `if_request_id`(요청ID. `ct_cost_month.if_request_id`에 남긴다).
-    본문 모양(ERP가 아직 보내지 않아 이 문서가 정했다, 12절): `{"rows": [{"pjt_no": 프로젝트번호, "ym": "YYYYMM", "acct_cd": 예산과목 키, "acct_name",
+    본문 모양(이 문서가 정했고 ERP 송신이 그대로 따랐다, 12절. ERP 본문은 머리에 `erp_pjt_no`·`send_seq`·`ym` 등이 더 있다): `{"rows": [{"pjt_no": 프로젝트번호, "ym": "YYYYMM", "acct_cd": 예산과목 키, "acct_name",
     "acct_sort_no": 과목 순서, "group_cd": 예산분류 키, "group_name", "send_no": 송신 순번, "budget_amt", "budget_degree": 차수 2자리,
     "appro_amt": 품의 단계 집행액, "cost_amt": 원가 단계 집행액, "is_confirmed": 확정 여부}]}`.
     하는 일: 행마다 7.5절 순서(프로젝트 찾기 → 예산과목 찾기·덮어쓰기 → 송신 순번 검사 → 덮어쓰기 → 현재 예산 갱신)를 하고, 요청을 다 처리한 뒤
@@ -207,7 +207,7 @@ def rs_receive_labor(s: Session, *, body: dict[str, Any], if_request_id: str) ->
     """IF-PMS-10 실적공수 수신 처리 (06 9.3절, 7.13절). 01 `@if_endpoint('IF-PMS-10')`(`POST /if/v1/pms/labor-hours`)가 서명·중복 요청 검사 뒤 부른다.
 
     입력: `body`(받은 JSON 본문 `dict`), `if_request_id`(요청ID. `rs_labor.if_request_id`에 남긴다).
-    본문 모양(ERP가 아직 보내지 않아 이 문서가 정했다, 12절): `{"rows": [{"pjt_no": 프로젝트번호, "work_date": "YYYY-MM-DD", "emp_no": 사번,
+    본문 모양(이 문서가 정했고 ERP 송신이 그대로 따랐다, 12절. ERP 본문은 머리에 `erp_pjt_no`·`send_seq`·`ym` 등이 더 있다): `{"rows": [{"pjt_no": 프로젝트번호, "work_date": "YYYY-MM-DD", "emp_no": 사번,
     "task_key": 작업 키(없을 수 있음), "unit_no": 호기번호(선택), "dept_cd": 부서코드, "src": "인적자원실적" 또는 "MES 노무실적", "mh": 공수(시간. 0이면 취소),
     "is_confirmed": 확정 여부, "send_seq": 송신 순번(선택)}]}`. 요청의 `X-IF-Timestamp`는 `rs_labor.sent_at`에 둔다.
     하는 일: 행마다 7.13절 순서(프로젝트 → 사람 → 작업 → 호기·부서 → 원천 → 순서 검사 → 덮어쓰기)를 한다. 작업 키가 없으면 `EMPTY_TASK_KEY`를 저장한다.

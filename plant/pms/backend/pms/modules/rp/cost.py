@@ -2,14 +2,18 @@
 
 `services.ct_receive_cost`가 이 파일의 `receive_cost`를 부른다. 01 `@if_endpoint("IF-PMS-07")`(`interfaces/costs.py`)가 서명·중복 요청 검사를 끝낸 본문을 넘긴다.
 
-본문(ERP가 아직 보내지 않아 PMS가 정했다. 06 12절, `plant/pms/연동-요청.md`):
-`{"erp_pjt_no": 프로젝트번호, "send_seq": 송신 순번, "rows": [{"pjt_no", "ym", "acct_cd", "acct_name", "acct_sort_no", "group_cd", "group_name",
-"send_no", "budget_amt", "budget_degree", "appro_amt", "cost_amt", "is_confirmed"}]}`.
+본문(키는 PMS가 먼저 정했고 ERP 송신 `co/interfaces/pms_budget.py`가 그대로 따랐다. 06 12절, `plant/pms/연동-요청.md`):
+`{"erp_pjt_no": 프로젝트번호, "send_seq": 송신 순번, "ym", "is_confirmed", "sec_grade", "data_origin", "rows": [{"pjt_no", "ym", "acct_cd",
+"acct_name", "acct_sort_no", "group_cd", "group_name", "send_no", "budget_amt", "budget_degree", "appro_amt", "cost_amt", "is_confirmed"}]}`.
 머리의 `erp_pjt_no`(또는 `pjt_no`)·`send_seq`(또는 `send_no`)는 행에 같은 키가 없을 때의 기본값이다(ERP가 프로젝트마다 한 건씩 보내는 모양과
 행마다 싣는 모양을 모두 받는다). 행의 `ym`은 `YYYYMM`(또는 `YYYY-MM`), `is_confirmed`는 참거짓·`Y`/`N`·`1`/`0`을 받는다.
+머리의 `sec_grade`·`data_origin`과 모르는 머리 키는 읽지 않는다(`ct_` 표에는 등급 칸이 없다).
 
 - 프로젝트가 아직 없으면 요청 전체를 보류한다(`result` `hold`, 7.5절 1). 01이 02의 `release_hold` 뒤 같은 요청을 다시 넘기며, 덮어쓰기라 결과가 같다.
 - 한 행이 잘못되면 그 행만 `errors[]`(`level` `error`)로 돌리고 나머지는 처리한다.
+- 예산 차수는 숫자면 두 자리로 맞춘다(ERP는 `0`·`1`·`2`처럼 보낸다. 06-06이 차수를 글자로 견주므로 `2`와 `10`이 뒤바뀌지 않게 한다). 없으면 `00`.
+- **머리에 `ym`이 있으면 그 프로젝트·연월의 예산과목 행 전부로 본다**(ERP가 보내는 모양, 7.5절 9). 본문에 없는 그 달의 과목은 ERP에서 행이 없어진 것이므로
+  집행액과 예산을 0으로 맞춘다(`_clear_missing`). 머리에 `ym`이 없는 본문(행마다 싣는 모양)은 예전처럼 받은 행만 덮어쓴다.
 """
 
 from __future__ import annotations
@@ -82,8 +86,31 @@ def _norm_rows(body: dict[str, Any]) -> tuple[list[dict[str, Any]], str | None]:
     return rows, None
 
 
+def norm_degree(v: Any) -> str:
+    """예산 차수 → 2자리 글자. 숫자면 앞을 0으로 채운다(`2` → `02`). 없으면 `00`."""
+    d = "" if v is None else str(v).strip()
+    if d.isdigit():
+        d = d.zfill(2)
+    return d[:2] or "00"
+
+
+def _month_scope(body: Any) -> tuple[str, str, int] | None:
+    """머리에 프로젝트번호·연월·송신 순번이 모두 있으면 `(프로젝트번호, 연월, 순번)`. 그 프로젝트·연월의 행 전부를 실은 본문(ERP의 모양)이다."""
+    if not isinstance(body, dict) or body.get("ym") in (None, ""):
+        return None
+    no = str(body.get("erp_pjt_no") or body.get("pjt_no") or "").strip()
+    seq = body.get("send_seq", body.get("send_no"))
+    try:
+        return (no, norm_ym(body["ym"]), int(seq)) if no and seq not in (None, "") and not isinstance(seq, bool) else None
+    except (RowError, TypeError, ValueError):
+        return None
+
+
 def key_of(body: Any) -> str | None:
-    """연동 키(프로젝트번호 + 연월 + 예산과목)의 첫 행 기준. 연동 기록과 보류에 쓴다."""
+    """연동 키. 연동 기록과 보류에 쓴다. 머리에 연월이 있으면 ERP 대기열의 키와 같은 `프로젝트번호:연월`, 없으면 첫 행의 `프로젝트번호|연월|예산과목`."""
+    scope = _month_scope(body)
+    if scope:
+        return f"{scope[0]}:{scope[1]}"
     rows, _ = _norm_rows(body if isinstance(body, dict) else {})
     if not rows:
         return None
@@ -103,8 +130,9 @@ def receive_cost(s: Session, *, body: dict[str, Any], if_request_id: str) -> dic
     if bad:
         out["errors"].append({"key": None, "level": "error", "code": "invalid", "message": bad})
         return out
+    scope = _month_scope(body)
     # 1. 프로젝트 찾기: 하나라도 없으면 요청 전체를 보류한다
-    numbers = [str(r["pjt_no"]).strip() for r in rows if r.get("pjt_no")]
+    numbers = [str(r["pjt_no"]).strip() for r in rows if r.get("pjt_no")] + ([scope[0]] if scope else [])
     projects = {p.erp_pjt_no: p for p in s.scalars(select(PjProject).where(PjProject.erp_pjt_no.in_(numbers or [""])))}
     for no in dict.fromkeys(numbers):
         if no not in projects:
@@ -125,9 +153,57 @@ def receive_cost(s: Session, *, body: dict[str, Any], if_request_id: str) -> dic
             out["errors"].append({"key": key, "level": "warn", "code": "stale_send_no", "message": "늦게 도착한 옛 값"})
         if res.get("reopened"):
             out["notes"].append(f"{key}: 마감취소로 잠정 복귀")
+    # 9. 그 달의 행 전부를 실은 본문이면 본문에 없는 과목을 0으로 맞춘다. 처리하지 못한 행이 있으면 어느 과목이 빠졌는지 믿을 수 없어 하지 않는다
+    if scope:
+        if any(e["level"] == "error" for e in out["errors"]):
+            out["notes"].append("처리하지 못한 행이 있어 본문에 없는 예산과목을 0으로 맞추지 않았습니다")
+        elif all(str(r.get("pjt_no") or "").strip() == scope[0] and _same_ym(r.get("ym"), scope[1]) for r in rows):
+            cleared = _clear_missing(s, projects[scope[0]], scope[1], scope[2], {str(r.get("acct_cd") or "").strip() for r in rows},
+                                     body.get("is_confirmed"), if_request_id, now, touched)
+            if cleared:
+                out["notes"].append(f"{scope[0]}/{scope[1]}: 본문에 없는 예산과목 {cleared}건을 0으로 맞춤")
     s.flush()
     alert_low_balance(s, touched, projects)
     return out
+
+
+def _same_ym(v: Any, ym: str) -> bool:
+    try:
+        return norm_ym(v) == ym
+    except RowError:
+        return False
+
+
+def _clear_missing(s: Session, p: Any, ym: str, seq: int, sent: set[str], confirmed: Any, rid: str, now: datetime, touched: dict) -> int:
+    """그 프로젝트·연월에 저장돼 있으나 본문에 없는 예산과목의 행을 0으로 맞춘다(7.5절 9). 0으로 바꾼 행 수.
+
+    ERP는 예산도 당월·누계 집행도 없는 과목의 행을 지우고 그 달 본문에서 뺀다(잘못 잡힌 원가가 다른 과목으로 옮겨진 경우 등). 그대로 두면 PMS에만
+    옛 집행액이 남아 프로젝트 합계가 ERP와 어긋난다. 행을 지우지 않고 0으로 두는 이유: 송신 순번이 남아야 늦게 온 옛 본문이 되살리지 못한다.
+    저장된 순번이 이 본문의 순번 이상인 행은 더 새 값이므로 두고, 현재 예산(`ct_pjt_budget`)도 순번이 더 클 때만 0으로 고친다."""
+    q = (select(CtCostMonth, CtBudgetAcct).join(CtBudgetAcct, CtBudgetAcct.budget_acct_seq == CtCostMonth.budget_acct_seq)
+         .where(CtCostMonth.pjt_seq == p.pjt_seq, CtCostMonth.ym == ym, CtCostMonth.send_no < seq))
+    n = 0
+    for row, acct in s.execute(q).all():
+        if acct.erp_acct_cd in sent:
+            continue
+        if row.appro_amt or row.cost_amt or row.budget_amt:
+            n += 1
+        row.appro_amt = row.cost_amt = row.budget_amt = 0
+        if confirmed is not None:  # 머리의 확정 여부를 따른다(그 달 전체가 같은 상태다)
+            conf = to_bool(confirmed)
+            if conf and not row.is_confirmed:
+                row.confirmed_at = now
+            elif not conf:
+                row.confirmed_at = None
+            row.is_confirmed = conf
+        row.send_no, row.if_request_id, row.received_at = seq, rid, now
+        pb = s.scalars(select(CtPjtBudget).where(CtPjtBudget.pjt_seq == p.pjt_seq, CtPjtBudget.budget_acct_seq == acct.budget_acct_seq)).first()
+        if pb is not None:
+            if seq > pb.src_send_no:
+                pb.budget_amt, pb.src_send_no = 0, seq
+            touched[(p.pjt_seq, acct.budget_acct_seq)] = pb.pjt_budget_seq
+    s.flush()
+    return n
 
 
 def _one(s: Session, r: dict, projects: dict, accts: dict, rid: str, now: datetime, touched: dict) -> dict:
@@ -139,7 +215,7 @@ def _one(s: Session, r: dict, projects: dict, accts: dict, rid: str, now: dateti
         raise RowError("invalid", "예산과목 키(acct_cd)가 없습니다.")
     send_no = _int(r.get("send_no"), "송신 순번(send_no)")
     budget = _int(r.get("budget_amt"), "예산금액(budget_amt)", default=0)
-    degree = str(r.get("budget_degree") or "").strip()[:2] or "00"
+    degree = norm_degree(r.get("budget_degree"))
     appro = _int(r.get("appro_amt"), "품의 단계 집행액(appro_amt)", default=0)
     cost = _int(r.get("cost_amt"), "원가 단계 집행액(cost_amt)", default=0)
     confirmed = to_bool(r.get("is_confirmed"))

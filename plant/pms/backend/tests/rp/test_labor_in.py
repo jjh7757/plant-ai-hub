@@ -144,6 +144,42 @@ def test_7_13_7_same_key_is_overwritten_and_zero_is_cancel(client, key, db, worl
     assert float(saved(db, world["pjt"])[0].mh) == 7.0
 
 
+def test_7_13_erp_month_body_is_accepted_as_sent(client, key, db, world):
+    """# 06 7.13·12절: ERP가 보내는 본문(`plant-erp` `pj/interfaces/pms_labor.py`) 그대로 받는다. 프로젝트 × 연월 한 건, 머리에 `ym`·`is_confirmed`·`sec_grade`·
+    `data_origin`(읽지 않는 추가 키), 작업 키가 없으면 빈 글, 호기가 없으면 null, 부서가 없으면 빈 글, 공수는 소수 둘의 숫자, 취소는 공수 0,
+    인적자원실적은 일자가 그 달 말일. 연동 기록의 키는 ERP 대기열과 같은 `프로젝트번호:연월`이다."""
+    from pms.modules.sy.models import IfLog
+
+    def row(day, emp, mh, *, task="", unit=None, dept="", src="MES 노무실적", seq=3):
+        return {"pjt_no": PJT, "work_date": day, "emp_no": emp, "task_key": task, "unit_no": unit, "dept_cd": dept, "src": src, "mh": mh,
+                "is_confirmed": False, "send_seq": seq}
+
+    def body(rows, seq):
+        return {"erp_pjt_no": PJT, "send_seq": seq, "ym": "202701", "is_confirmed": False, "sec_grade": 3, "data_origin": 1, "rows": rows}
+
+    rows = [row("2027-01-12", "lb_park", 7.5, task=world["tkey"], unit="LBIN-001-02", dept="LBWELD"),
+            row("2027-01-13", "lb_park", 2.25),  # 작업·호기·부서가 없는 공수
+            row("2027-01-31", "lb_oh", 160.0, dept="LBASM", src="인적자원실적")]
+    with clock.freeze(NOW):
+        r = post(client, key, LABOR_URL, body(rows, 3))
+    j = r.json()
+    assert r.status_code == 200 and j["result"] == "ok" and j["processed"] == 3 and j["errors"] == [] and j["warnings"] == [], r.text
+    a, b, c = saved(db, world["pjt"])
+    assert (float(a.mh), a.task_seq, a.unit_seq, a.dept_seq, a.send_seq) == (7.5, world["task"], world["units"]["LBIN-001-02"], world["weld"], 3)
+    assert (float(b.mh), b.task_key, b.task_seq, b.erp_unit_no, b.unit_seq, b.dept_cd, b.dept_seq) == (2.25, EMPTY_TASK_KEY, None, None, None, "", None)
+    assert (c.work_date, float(c.mh), c.user_seq) == (date(2027, 1, 31), 160.0, world["oh"])
+    with db() as s:
+        assert c.src_cd == code("6011", "인적자원실적", session=s)
+        log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-10").order_by(IfLog.log_seq.desc())).first()
+        assert log.if_key == f"{PJT}:202701"
+    with clock.freeze(NOW):  # 13일 실적이 취소되면 ERP는 그 키를 공수 0으로 한 번 보낸다(나머지는 그대로 다시 싣는다)
+        r = post(client, key, LABOR_URL, body([{**rows[0], "send_seq": 4}, {**rows[2], "send_seq": 4}, row("2027-01-13", "lb_park", 0.0, seq=4)], 4))
+    assert r.json()["processed"] == 3 and r.json()["errors"] == []
+    assert [float(x.mh) for x in saved(db, world["pjt"])] == [7.5, 0.0, 160.0]
+    with db() as s:
+        assert rp.rs_pjt_mh(s, pjt_seq=world["pjt"], base_date=date(2027, 2, 1))["mh_total"] == 167.5  # 기준일 전날까지
+
+
 def test_7_13_6_older_send_seq_is_dropped_with_warning(client, key, db, world):
     """# 06 7.13 6: 저장된 송신 순번이 더 크면 늦게 도착한 옛 값이라 버린다(`processed`에는 넣고 `warn` `stale_send`). 같은 순번은 덮어쓴다. 순번이 없으면 늘 새 값으로 본다."""
     def send(mh, seq):

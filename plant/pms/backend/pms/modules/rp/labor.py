@@ -1,9 +1,12 @@
 """IF-PMS-10 실적공수 수신 (PMS 06 7.13절, 4.6절). `services.rs_receive_labor`가 이 파일의 `receive_labor`를 부른다.
 
-본문(ERP가 아직 보내지 않아 PMS가 정했다. 06 12절, `plant/pms/연동-요청.md`):
-`{"erp_pjt_no": 프로젝트번호, "send_seq": 송신 순번, "rows": [{"pjt_no", "work_date", "emp_no", "task_key", "unit_no", "dept_cd", "src", "mh",
-"is_confirmed", "send_seq"}]}`. 머리의 `erp_pjt_no`(또는 `pjt_no`)·`send_seq`는 행에 같은 키가 없을 때의 기본값이다.
+본문(키는 PMS가 먼저 정했고 ERP 송신 `pj/interfaces/pms_labor.py`가 그대로 따랐다. 06 12절, `plant/pms/연동-요청.md`):
+`{"erp_pjt_no": 프로젝트번호, "send_seq": 송신 순번, "ym", "is_confirmed", "sec_grade", "data_origin", "rows": [{"pjt_no", "work_date", "emp_no",
+"task_key", "unit_no", "dept_cd", "src", "mh", "is_confirmed", "send_seq"}]}`. 머리의 `erp_pjt_no`(또는 `pjt_no`)·`send_seq`는 행에 같은 키가 없을 때의
+기본값이다. 머리의 `ym`·`is_confirmed`·`sec_grade`·`data_origin`과 모르는 머리 키는 읽지 않는다(`ym`만 연동 키에 쓴다).
 `src`는 `인적자원실적`·`MES 노무실적`, `mh`는 공수(시간, 0이면 취소), `work_date`는 `YYYY-MM-DD`.
+ERP는 프로젝트 × 연월마다 한 건으로 보내고, 없어진 실적은 그 키를 공수 0으로 한 번 보낸다(그래서 본문에 없는 행을 따로 지우지 않는다).
+인적자원실적은 월 단위라 일자가 그 달의 종료일(없으면 말일)로 온다.
 
 - 연동 키(프로젝트번호 + 일자 + 사원 + 작업 키 + 원천)가 같으면 덮어쓴다. 작업 키가 없으면 빈 GUID(`EMPTY_TASK_KEY`)로 저장한다. 작업 키는 소문자로 맞춘다
   (ERP의 uniqueidentifier는 대문자로 올 수 있고 `wb_task.task_key`는 소문자다).
@@ -47,7 +50,9 @@ def _norm_rows(body: Any) -> tuple[list[dict[str, Any]], str | None]:
 
 
 def key_of(body: Any) -> str | None:
-    """연동 키(프로젝트번호 + 일자 + 사원 + 작업 키 + 원천)의 첫 행 기준."""
+    """연동 키. 머리에 연월이 있으면 ERP 대기열의 키와 같은 `프로젝트번호:연월`, 없으면 첫 행의 `프로젝트번호|일자|사원|작업 키|원천`."""
+    if isinstance(body, dict) and body.get("ym") not in (None, "") and (body.get("erp_pjt_no") or body.get("pjt_no")):
+        return f"{str(body.get('erp_pjt_no') or body.get('pjt_no')).strip()}:{str(body['ym']).strip().replace('-', '')}"
     rows, _ = _norm_rows(body)
     if not rows or not rows[0].get("pjt_no"):
         return None

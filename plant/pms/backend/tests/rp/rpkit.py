@@ -1,6 +1,6 @@
 """06 앞 절반(비용·실적공수·배정현황) 테스트 도우미: 서명한 연동 요청, 수신 행 만들기, 프로젝트·팀 만들기.
 
-수신 본문의 키는 06 12절 표(`pjt_no`·`ym`·`acct_cd` … / `work_date`·`emp_no` …)다. ERP가 아직 보내지 않아 PMS가 정한 모양이다.
+수신 본문의 키는 06 12절 표(`pjt_no`·`ym`·`acct_cd` … / `work_date`·`emp_no` …)다. PMS가 먼저 정했고 ERP 송신(`plant-erp` `e04c467`)이 그대로 따랐다.
 """
 
 from __future__ import annotations
