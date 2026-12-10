@@ -248,7 +248,7 @@ HOLD_ON = {"on": True}
 
 @if_endpoint("IF-T-03", "/toy/a/{pid}/events", key_of=lambda p: p.get("key") if p else None)
 def _recv_a(req):
-    if HOLD_ON["on"] and req.account_id != "(재처리)":
+    if HOLD_ON["on"] and not req.reprocessing:
         return hold_inbound("보류A")
     SEEN.append(("A", dict(req.path_params), True))
     return InboundResult(processed=1)
@@ -256,7 +256,7 @@ def _recv_a(req):
 
 @if_endpoint("IF-T-03", "/toy/b", key_of=lambda p: p.get("key") if p else None)
 def _recv_b(req):
-    if HOLD_ON["on"] and req.account_id != "(재처리)":
+    if HOLD_ON["on"] and not req.reprocessing:
         return hold_inbound("보류B")
     SEEN.append(("B", dict(req.path_params), True))
     return InboundResult(processed=1)

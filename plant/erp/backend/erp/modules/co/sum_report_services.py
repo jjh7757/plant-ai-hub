@@ -168,7 +168,7 @@ def _alloc_kinds(s: Session):
     return {k: code("8006", k, session=s) for k in ("자체발생", "배부받음", "배부함")}
 
 
-def alloc_top_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str) -> list[dict]:
+def alloc_top_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str, user: Principal | None = None) -> list[dict]:
     """위 시트(보내는 코스트센터별). 열의 뜻 (코스트센터 배부 노드 N1·N2·N4):
 
     - 자체발생액 = `자체발생` 행의 합. 배부받은금액 = 이 노드의 단계보다 앞 단계에서 `배부받음` 행으로 받은 금액.
@@ -181,7 +181,7 @@ def alloc_top_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str) -> 
     if run is None:
         return []
     if node_id == "N3":
-        return _hogi_top_rows(s, run)
+        return _hogi_top_rows(s, run, user)
     steps = STEPS_OF.get(node_id)
     if steps is None:
         return []
@@ -192,6 +192,15 @@ def alloc_top_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str) -> 
     for r in rows:
         if r.amt_kind == kinds["배부함"] and _step(r, methods) in steps:
             senders.setdefault(r.cc_seq, {"own_amt": 0, "recv_amt": 0, "alloc_amt": 0, "methods": []})
+    if None not in steps:  # 받는 쪽이 없어 하나도 배부하지 못한 보내는 코스트센터도 그 분류의 노드에 차액으로 보이게 한다(7.4절)
+        from .alloc_services import SENDER_CLASS
+
+        cls = {code("8001", SENDER_CLASS[st], session=s) for st in steps if st in SENDER_CLASS}
+        sent_any = {r.cc_seq for r in rows if r.amt_kind == kinds["배부함"]}  # 조금이라도 보낸 코스트센터는 원래 노드(방법 없는 배부는 N4)에 나온다
+        own_ccs = {r.cc_seq for r in rows if r.amt_kind in (kinds["자체발생"], kinds["배부받음"]) and r.pjt_seq is None and int(r.amt or 0)
+                   and r.cc_seq not in sent_any}
+        for c in s.scalars(select(CoCostCenter).where(CoCostCenter.cc_seq.in_(own_ccs or {-1}), CoCostCenter.cc_class.in_(cls or {""}))):
+            senders.setdefault(c.cc_seq, {"own_amt": 0, "recv_amt": 0, "alloc_amt": 0, "methods": []})
     for r in rows:
         d = senders.get(r.cc_seq)
         if d is None:
@@ -228,7 +237,7 @@ def _activity_center(s: Session, pjt_seq: int) -> int | None:
     return s.scalar(select(CoCostCenter.cc_seq).where(CoCostCenter.src_pjt_seq == pjt_seq).order_by(CoCostCenter.cc_seq))
 
 
-def _hogi_top_rows(s: Session, run: CoCloseRun) -> list[dict]:
+def _hogi_top_rows(s: Session, run: CoCloseRun, user: Principal | None = None) -> list[dict]:
     kinds = {k: code("8013", k, session=s) for k in ("자재출고", "직접전표", "코스트센터배부", "호기배부")}
     per: dict[int, dict] = {}
     for r in _hogi_costs(s, run):
@@ -241,6 +250,9 @@ def _hogi_top_rows(s: Session, run: CoCloseRun) -> list[dict]:
             d["recv_amt"] += int(r.amt or 0)
         elif r.unit_seq is None:
             d["own_amt"] += int(r.amt or 0)
+    ok = pj.accessible_pjt_seqs(s, user) if user is not None else None  # 권한 없는 프로젝트의 금액은 내지 않는다(02 8.3절)
+    if ok is not None:
+        per = {k: v for k, v in per.items() if k in ok}
     basis: dict[int, list[str]] = {}
     for u in s.scalars(select(CoUnitCost).where(CoUnitCost.run_seq == run.run_seq).order_by(CoUnitCost.unit_seq, CoUnitCost.cost_elem)):
         nm = code_name(u.alloc_basis_kind, session=s)
@@ -258,13 +270,16 @@ def _hogi_top_rows(s: Session, run: CoCloseRun) -> list[dict]:
     return out
 
 
-def alloc_detail_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str, from_cc_seq: int | None, pjt_seq: int | None) -> list[dict]:
+def alloc_detail_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str, from_cc_seq: int | None, pjt_seq: int | None,
+                      user: Principal | None = None) -> list[dict]:
     """아래 왼쪽 `보내는 코스트센터의 세부금액내역`: 원가계정마다 자체발생액·배부받은금액·배부대상금액(위 시트와 같은 정의)."""
     run = pjt_run(s, acc_unit_seq, yyyymm)
     if run is None:
         return []
     per: dict[int, dict] = {}
     if node_id == "N3":
+        if user is not None and not pj.has_project_access(s, pjt_seq or 0, user):
+            return []  # 권한 없는 프로젝트의 금액은 내지 않는다(02 8.3절)
         kinds = {k: code("8013", k, session=s) for k in ("코스트센터배부", "호기배부")}
         for r in _hogi_costs(s, run, pjt_seq):
             if r.unit_seq is not None or r.src_kind == kinds["호기배부"]:

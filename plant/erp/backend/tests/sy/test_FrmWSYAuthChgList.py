@@ -110,7 +110,7 @@ def test_secret_in_detail_is_hidden(admin, db):
 
 
 def test_records_cannot_be_changed_and_access_control(admin, make_user, login_as, db):
-    assert save(admin, PG, None, {"sheet1": [{"_state": "D", "log_seq": 1}]}).status_code == 403
+    assert save(admin, PG, None, {"sheet1": [{"_state": "D", "log_seq": 1}]}).status_code == 422  # 공용 틀이 editable=False·row_delete=False 시트의 변경 행을 먼저 거절한다
     assert admin.post(f"{P(PG)}/delete", json={"key": {"log_seq": 1}}).status_code == 403
     make_user("mgr", ["관리자"])
     m = login_as("mgr")

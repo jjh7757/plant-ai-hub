@@ -182,7 +182,7 @@ class ProgressScreen(Screen):
         text = head.get("summary_text")
         rep.summary_text = (text.strip() or None) if isinstance(text, str) else rep.summary_text
         if head.get("attach_group_seq"):
-            attach.claim(head["attach_group_seq"], "pj_progress_report", rep.report_seq, session=s)
+            attach.claim(head["attach_group_seq"], "pj_progress_report", rep.report_seq, user_seq=ctx.user.user_seq, session=s)
             rep.attach_group_seq = head["attach_group_seq"]
         s.flush()
         return {"key": {"pjt_seq": rep.pjt_seq}, "message": "상황요약을 저장했습니다."}

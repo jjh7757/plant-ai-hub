@@ -45,7 +45,8 @@ def test_rows_columns_5_34(admin, app, make_user):
     rows = _q(admin)
     lee_ok = next(r for r in rows if r["input_user_id"] == "lee" and r["result_nm"] == "성공")
     assert lee_ok["emp_name"] == "lee님" and lee_ok["client_ip"] and lee_ok["login_at"]
-    unknown = next(r for r in rows if r["input_user_id"] == "nobody")
+    unknown = next(r for r in rows if r["input_user_id"] == "no***")  # 없는 ID는 앞 몇 글자만 남긴다
+    assert not any(r["input_user_id"] == "nobody" for r in rows)
     assert unknown["result_nm"] == "없는사용자" and unknown["emp_name"] is None
     assert any(r["input_user_id"] == "admin" and r["result_nm"] == "성공" and r["mfa_method_nm"] == "E-mail" for r in rows)
     assert rows[0]["login_at"] >= rows[-1]["login_at"]  # 최근 것이 위

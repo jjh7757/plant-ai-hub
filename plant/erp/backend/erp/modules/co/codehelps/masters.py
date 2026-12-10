@@ -27,6 +27,14 @@ register_lookup("co_account", AcAccount, "acct_seq", "acct_code", "acct_name")
 register_lookup("co_basis", CoAllocBasis, "basis_seq", "basis_name", "basis_name")
 
 
+def _project_centers_visible(q, h: HelpRequest):
+    """프로젝트에 이어진 활동센터(코드 = 프로젝트번호)는 프로젝트 데이터 권한이 있는 것만 낸다(02 8.3절). 일반 센터는 그대로."""
+    allowed = accessible_pjt_seqs(h.session, h.user)
+    if allowed is None:
+        return q
+    return q.where(or_(CoCostCenter.src_pjt_seq.is_(None), CoCostCenter.src_pjt_seq.in_(allowed or [-1])))
+
+
 @codehelp("co_cc", columns=[("co_cc_cd", "코스트센터코드"), ("co_cc_nm", "코스트센터"), ("cc_class_nm", "분류")], value="co_cc_seq")
 def cc_help(h: HelpRequest) -> list[dict]:
     q = select(CoCostCenter).order_by(CoCostCenter.cc_code)
@@ -34,6 +42,7 @@ def cc_help(h: HelpRequest) -> list[dict]:
         q = q.where(CoCostCenter.use_yn == True)  # noqa: E712
     if h.ctx.get("cc_class"):
         q = q.where(CoCostCenter.cc_class == code("8001", h.ctx["cc_class"], session=h.session))
+    q = _project_centers_visible(q, h)
     if h.q:
         q = q.where(or_(CoCostCenter.cc_code.contains(h.q), CoCostCenter.cc_name.contains(h.q)))
     return [{"co_cc_seq": c.cc_seq, "co_cc_cd": c.cc_code, "co_cc_nm": c.cc_name, "cc_class_nm": code_name(c.cc_class)}
@@ -73,7 +82,7 @@ def target_help(h: HelpRequest) -> list[dict]:
     s = h.session
     kind = code_name(h.ctx.get("target_kind"), session=s)
     if kind == "코스트센터":
-        q = select(CoCostCenter).where(CoCostCenter.use_yn == True).order_by(CoCostCenter.cc_code)  # noqa: E712
+        q = _project_centers_visible(select(CoCostCenter).where(CoCostCenter.use_yn == True).order_by(CoCostCenter.cc_code), h)  # noqa: E712
         if h.q:
             q = q.where(or_(CoCostCenter.cc_code.contains(h.q), CoCostCenter.cc_name.contains(h.q)))
         return [{"co_target_seq": c.cc_seq, "co_target_cd": c.cc_code, "co_target_nm": c.cc_name} for c in s.scalars(q.limit(h.limit))]

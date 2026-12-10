@@ -114,7 +114,7 @@ class ReceiptScreen(Screen):
     head = Head(key=["rcpt_seq"], fields=HEAD)
     sheets = [
         Sheet(id="rows", label="입금내역", key=["rcpt_seq", "serl"], columns=ROW_COLS),
-        Sheet(id="bills", label="세금계산서내역", key=["rcpt_seq", "serl"], columns=BILL_COLS, row_add=False),
+        Sheet(id="bills", label="세금계산서내역", key=["rcpt_seq", "serl"], columns=BILL_COLS),  # 행은 세금계산서 조회로 채워 넣는다(A 행). 공용 틀이 row_add=False를 강제하므로 플래그를 실제 동작에 맞춘다
     ]
     actions = [
         Action(id="bill_query", label="세금계산서 내역조회", need="rw", scope="doc", send=["cond", "head"]),

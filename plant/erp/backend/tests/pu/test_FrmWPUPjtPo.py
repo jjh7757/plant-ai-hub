@@ -364,3 +364,16 @@ def test_change_log_records_save_update_delete(admin, env, db):  # 5.7 변경내
     assert any(r["table"] == "pu_po_row" and r["action"] == "수정" and r["field"] == "maker" and r["changed_by"] for r in _hist(admin, k["po_seq"]))
     assert admin.post(f"{P}/delete", json={"key": k}).status_code == 200
     assert any(r["table"] == "pu_po" and r["action"] == "삭제" for r in _hist(admin, k["po_seq"]))
+
+
+def test_change_log_needs_project_access(make_user, login_as, admin, env, db):  # 변경내역도 문서의 행 프로젝트 전부에 권한이 있어야 본다(8.1)
+    k = save(admin, env, [row_from(env, env["a1"], "5")]).json()["key"]
+    make_user("pu_po_cl", ["구매/수입"])
+    c = login_as("pu_po_cl")
+    prm = {"program_id": "FrmWPUPjtPo", "table": "pu_po,pu_po_row", "key": str(k["po_seq"])}
+    assert admin.get("/api/v1/sy/change-log", params=prm).status_code == 200
+    assert c.get("/api/v1/sy/change-log", params=prm).status_code == 403
+    with ctx(), db() as s:
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "pu_po_cl")).one()
+        s.add(PjAuth(pjt_seq=env["pjt"], emp_seq=u.emp_seq))
+    assert c.get("/api/v1/sy/change-log", params=prm).status_code == 200

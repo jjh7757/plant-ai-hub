@@ -190,7 +190,8 @@ def test_73_destinations(db):  # 7.3 ① 호기 ② 프로젝트·활동센터 �
         assert own[(wc.cc_seq, None, None)] == 54000000  # 용접WC 자체발생
         assert own[(wc.cc_seq, p.pjt_seq, us[0].unit_seq)] == 700  # 원가항목 호기 → 호기 직접
         assert all(x.is_pjt == (x.pjt_seq is not None) for x in rows)
-        assert all(code_name(x.amt_kind) == "자체발생" for x in rows) and "105,200,700원" in r.message
+        # 처리결과에는 금액을 넣지 않는다(금액 권한 없는 사용자에게 보이므로, 8절). 건수만
+        assert all(code_name(x.amt_kind) == "자체발생" for x in rows) and f"{len(rows)}건" in r.message and "원" not in r.message
         _run(cpr.run_acct_sum, ctx)  # 다시 돌려도 겹치지 않는다
         assert s.scalar(select(func.count()).select_from(CoCcCost).where(CoCcCost.run_seq == ctx.run.run_seq)) == len(rows)
 
@@ -261,6 +262,7 @@ def test_start_clears_results_and_sets_running(db):  # 4.3 진행중, 7.11 이�
     from erp.modules.pj.models import PjProject
 
     with system_ctx(), db() as s:
+        ck.restart_at(s)  # 원가 재시작월 = 202612: 전월 없이 시작한다(7.11절)
         ctx = ck.step_ctx(s, "T1_1_3_START")
         p, us = project(s, "TCL-P4", status="완료")
         p.done_date = date(2026, 10, 31)

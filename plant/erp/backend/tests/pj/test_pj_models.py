@@ -1,4 +1,4 @@
-"""프로젝트(pj)·프로젝트 매출(sl_pjt) 테이블 (ERP 02 6절 43개). SQLite에서 만들어지고 SQL Server 방언 DDL로 컴파일된다."""
+"""프로젝트(pj)·프로젝트 매출(sl_pjt) 테이블 (ERP 02 6절 43개 + 연동 송신 기록 1개). SQLite에서 만들어지고 SQL Server 방언 DDL로 컴파일된다."""
 
 import pytest
 from sqlalchemy import create_engine, event, inspect
@@ -24,6 +24,7 @@ SECTIONS = {
     "6.9 자재출고": ["pj_mat_out_req", "pj_mat_out_req_row", "pj_mat_out", "pj_mat_out_row"],
     "6.10 매출·청구·입금": ["sl_pjt_progress_sales", "sl_pjt_invoice", "sl_pjt_invoice_row", "sl_pjt_tax_bill",
                         "sl_pjt_tax_bill_row", "sl_pjt_receipt", "sl_pjt_receipt_row", "sl_pjt_receipt_alloc"],
+    "6.11 연동 송신 기록": ["pj_pms_labor_sent"],  # IF-PMS-10이 키마다 마지막으로 보낸 값(취소를 공수 0으로 보내려고 기억한다)
 }
 ALL = [t for ts in SECTIONS.values() for t in ts]
 COMMON = {"company_seq", "created_by", "created_at", "updated_by", "updated_at"}
@@ -34,12 +35,12 @@ def _mine():
     return {n: t for n, t in Base.metadata.tables.items() if n.startswith(("pj_", "sl_pjt_"))}
 
 
-def test_table_counts_per_section():  # 02 6절: 43개
+def test_table_counts_per_section():  # 02 6절: 43개 + 연동 송신 기록 1개
     mine = _mine()
     assert {k: len(v) for k, v in SECTIONS.items()} == {
         "6.2 기준정보": 15, "6.3 프로젝트와 호기": 5, "6.4 WBS와 진척": 3, "6.5 인적자원": 3, "6.6 실행예산": 2,
-        "6.7 비용": 2, "6.8 재료자원": 1, "6.9 자재출고": 4, "6.10 매출·청구·입금": 8}
-    assert len(ALL) == 43 and sorted(mine) == sorted(ALL)
+        "6.7 비용": 2, "6.8 재료자원": 1, "6.9 자재출고": 4, "6.10 매출·청구·입금": 8, "6.11 연동 송신 기록": 1}
+    assert len(ALL) == 44 and sorted(mine) == sorted(ALL)
 
 
 def test_every_table_has_common_columns():  # 개요 4.3: 모든 테이블에 법인과 작성·수정

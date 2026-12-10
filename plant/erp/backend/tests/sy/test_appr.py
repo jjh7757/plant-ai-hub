@@ -318,3 +318,120 @@ def test_doc_kind_seed(db):
     assert {"ApprovalReqPMS", "PjtBudget", "Slip", "ApprovalReq", "PjtOSContract"} <= set(rows)  # ERP 01 seed가 넣은 5개(다른 모듈이 더해도 된다)
     assert rows["ApprovalReq"].use_yn is False and rows["PjtBudget"].confirm_target == code("1020", "프로젝트실행예산")
     _ = HrEmp
+
+
+# ---------------------------------------------------------------- 검토 지적(01 가): 문서 단위 권한, 이벤트 앞 상태, 확정자 문맥
+
+
+def _flow_to_결재중(client, setup, c, serl_kind=()):
+    seq = setup["doc_seq"]
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").status_code == 200
+    base = {"appr_doc_id": "GW-S1", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
+    assert _event(client, setup["sign_key"], base, 1, "상신", actor_emp_no="Edrafter", drafter_emp_no="Edrafter",
+                  comment="상신 의견").status_code == 200
+    return base
+
+
+def test_submit_and_status_use_registered_doc_access(client, setup, login_as, make_user, monkeypatch):
+    """`@appr_access`로 등록한 종류는 상신·상태 모두 본문·상태를 만들기 전에 문서 단위 검사를 거친다. 없는 문서도 같은 403."""
+    from plant_common.errors import Forbidden
+
+    seen: list = []
+
+    def only_drafter(s, user, doc_seq):
+        seen.append((user.user_id, doc_seq))
+        if user.user_id != "drafter":
+            raise Forbidden("이 문서의 권한이 없습니다.")
+
+    monkeypatch.setitem(appr.ACCESS, "TestDoc", only_drafter)
+    make_user("other", ["관리자"])  # 화면 권한은 같지만 문서 권한이 없다
+    seq = setup["doc_seq"]
+    o = login_as("other")
+    gwfake: appr.FakeGw = appr.gw()
+    n = len(gwfake.calls)
+    assert o.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").status_code == 403
+    assert o.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").status_code == 403
+    assert o.post("/api/v1/sy/appr/TestDoc/999999/submit").status_code == 403  # 없는 문서도 권한 없음과 같다
+    assert o.get("/api/v1/sy/appr/TestDoc/999999/status").status_code == 403
+    assert len(gwfake.calls) == n  # 그룹웨어를 부르지도 않았다
+    d = login_as("drafter")
+    assert d.get("/api/v1/sy/appr/TestDoc/999999/status").status_code == 403
+    assert d.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").status_code == 200
+    assert d.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").status_code == 200
+    assert ("drafter", seq) in seen
+
+
+def test_status_masks_comments_of_secret_doc_when_drawn_by_erp(client, setup, login_as, db):
+    c = login_as("drafter")
+    base = _flow_to_결재중(client, setup, c)
+    seq = setup["doc_seq"]
+    plain = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()["steps"]
+    assert [x["comment"] for x in plain] == ["상신 의견"]
+    with db() as s:
+        s.scalars(select(SyApprLink)).one().sec_grade = 3  # 대외비
+    steps = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()["steps"]
+    assert [x["comment"] for x in steps] == ["의견 비공개"]
+    _ = base
+
+
+def test_event_needs_matching_previous_state(client, setup, login_as, db):
+    """이벤트마다 받을 수 있는 앞 상태가 있다. 어긋나면 409 `state_mismatch`이고 아무것도 바뀌지 않는다."""
+    c = login_as("drafter")
+    seq = setup["doc_seq"]
+    sk = setup["sign_key"]
+    base = _flow_to_결재중(client, setup, c)
+    # 보류 중에 보류가 다시 오면 어긋난다
+    assert _event(client, sk, base, 2, "보류").status_code == 200
+    r = _event(client, sk, base, 3, "보류")
+    assert r.status_code == 409 and r.json()["code"] == "state_mismatch"
+    assert _event(client, sk, base, 3, "승인").status_code == 200
+    r = _event(client, sk, base, 4, "완료", appr_doc_no="SLP-1", final_actor_emp_no="Edrafter", final_approver_emp_no="Edrafter")
+    assert r.status_code == 200
+    assert _doc(db, seq).appr_status == code("1008", "결재완료")
+    n_reply = _count(db, IfOutbox, IfOutbox.if_no == "IF-GW-04")
+    # 같은 순번의 재전송은 멱등
+    assert _event(client, sk, base, 4, "완료").json()["skipped"] == 1
+    # 새 순번의 완료·회수·반려·승인·보류는 결재완료에서 받지 않는다(확정이 두 번 돌거나 확정된 문서가 풀린다)
+    for serl, kind in ((5, "완료"), (6, "회수"), (7, "반려"), (8, "승인"), (9, "보류")):
+        r = _event(client, sk, base, serl, kind)
+        assert r.status_code == 409 and r.json()["code"] == "state_mismatch", (kind, r.text)
+    assert _doc(db, seq).appr_status == code("1008", "결재완료")
+    assert _count(db, IfOutbox, IfOutbox.if_no == "IF-GW-04") == n_reply
+    with db() as s:
+        assert s.scalars(select(SyApprLink)).one().last_event_serl == 4
+
+
+def test_event_rejected_after_recall(client, setup, login_as, db):
+    c = login_as("drafter")
+    sk = setup["sign_key"]
+    base = _flow_to_결재중(client, setup, c)
+    assert _event(client, sk, base, 2, "회수").status_code == 200
+    r = _event(client, sk, base, 3, "완료")
+    assert r.status_code == 409 and r.json()["code"] == "state_mismatch"
+    assert _doc(db, setup["doc_seq"]).status is None  # 확정 처리가 돌지 않았다
+
+
+def _count(db, model, *where):
+    from sqlalchemy import func
+
+    with db() as s:
+        return s.scalar(select(func.count()).select_from(model).where(*where))
+
+
+def test_confirm_runs_as_final_actor(client, setup, login_as, db):
+    """확정 처리의 쓰기는 실제 처리자(완료 이벤트의 처리자)의 이름으로 남는다."""
+    from erp.modules.sy.models import SyDataChangeLog
+
+    c = login_as("drafter")
+    seq = setup["doc_seq"]
+    base = _flow_to_결재중(client, setup, c)
+    r = _event(client, setup["sign_key"], base, 2, "완료", appr_doc_no="SLP-1", final_actor_emp_no="Edrafter",
+               final_approver_emp_no="Edrafter")
+    assert r.status_code == 200
+    with db() as s:
+        uid = s.scalars(select(SyUser).where(SyUser.user_id == "drafter")).one().user_seq
+        d = s.get(TtApprDoc, seq)
+        assert d.status == code("1018", "확정") and d.updated_by == uid
+        logs = [lg for lg in s.scalars(select(SyDataChangeLog).where(SyDataChangeLog.table_name == "tt_appr_doc")
+                                       .order_by(SyDataChangeLog.log_seq)) if "status" in (lg.changes or "")]
+        assert logs and logs[-1].worker_user_seq == uid and "결재확정" in (logs[-1].actor_label or "")

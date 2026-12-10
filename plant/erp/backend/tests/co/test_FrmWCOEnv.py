@@ -53,7 +53,7 @@ def test_change_value_and_format_checks(admin, db):  # 6.1 value_type별 형식 
 
 def test_cannot_add_or_delete(admin):
     r = admin.post(f"{P}/save", json={"head": None, "sheets": {"env": [{"_state": "A", "env_key": "X", "env_value": "1"}]}})
-    assert r.status_code == 403
+    assert r.status_code == 422
 
 
 def test_restart_month_moves_only_past_last_run(admin, db):  # 5.2 규칙(재시작월로 평가법 잠금을 푼다)와 같은 근거

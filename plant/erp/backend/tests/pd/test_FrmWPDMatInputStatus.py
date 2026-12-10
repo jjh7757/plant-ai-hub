@@ -163,3 +163,14 @@ def test_project_is_required_and_authority_checked(admin, db, env, mes_in, make_
     rows = query(admin, pjt_seq=env["pjt"].pjt_seq, unit_seq=env["pjt"].unit_seqs[0], wo_no=env["wos"][0]["wo_no"])
     assert rows[0]["wo_no"] == env["wos"][0]["wo_no"] and rows[0]["proc_cd"] == "P50" and rows[0]["work_date"] == "2027-01-05"
     assert rows[0]["pjt_cd"] == env["pjt"].pjt_no and rows[0]["mat_no"] == env["mat_no"] and rows[0]["source_nm"] == "MES"
+
+
+def test_zero_delete_keeps_seq_memory(admin, db, env, mes_in):  # 6절 순서: 투입수량 0으로 지운 뒤 더 작은 순번의 옛 통지가 와도 되살아나지 않는다
+    assert feed(mes_in, env, "3", seq=1).json()["processed"] == 1
+    assert feed(mes_in, env, "0", seq=5).json()["processed"] == 1
+    res_seq = result_of(db, "WR202701050301")["result_seq"]
+    assert inputs_of(db, res_seq) == []
+    late = feed(mes_in, env, "3", seq=3).json()
+    assert late["skipped"] == 1 and inputs_of(db, res_seq) == []
+    assert feed(mes_in, env, "3", seq=5).json()["skipped"] == 1
+    assert feed(mes_in, env, "4", seq=6).json()["processed"] == 1 and len(inputs_of(db, res_seq)) == 1

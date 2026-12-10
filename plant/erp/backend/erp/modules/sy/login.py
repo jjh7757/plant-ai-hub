@@ -12,6 +12,9 @@
 - 세션은 서버 쪽(`sy_session`, 토큰의 SHA-256) + `HttpOnly`·`SameSite=Lax` 쿠키. CSRF 토큰은 세션 토큰에서 HMAC으로 만든다.
 - 2단계 인증의 1단계 통과 표시는 서명한 쿠키(`erp_mfa`, HttpOnly)에 담는다. 그래서 `/auth/mfa`는 `{code}`만 받는다.
 - `next: "password"`(임시암호·유효일수 지남)인 동안 세션은 있지만 다른 API는 403(`password_change_required`).
+- 비밀번호가 맞기 전의 실패(없는 ID·잠김·사용불가·IP차단·틀림)는 같은 문구·같은 401이고 해시 검증 시간도 같다. 맞은 뒤에만 사유를 알린다. 로그인 기록의 사유는 구분해 남기고, 없는 ID의 입력값은 앞 몇 글자만 남긴다.
+- 2단계 인증: 틀린 인증번호·`/auth/password`의 틀린 현재 비밀번호도 계정의 실패 횟수에 합산한다. 쓰지 않은 인증번호를 보낸 뒤 60초 안에는 메일을 다시 보내지 않는다.
+- 비밀번호가 바뀌면 그 사용자의 다른 세션을 모두 끝낸다(`set_password`). 잠긴 계정은 서버에서 `uv run erp unlock <사용자ID>`로 푼다.
 """
 
 from __future__ import annotations
@@ -29,7 +32,7 @@ from plant_common.codes import code, code_name
 from plant_common.errors import Forbidden, Invalid, Unauthenticated
 from plant_common.security import (
     PasswordPolicy, check_password, hash_mfa_code, hash_password, new_mfa_code, new_token, read_ticket, sha256_hex,
-    sign_ticket, verify_password,
+    same, sign_ticket, verify_password,
 )
 from plant_common.settings import env_bool
 from plant_common.web import Principal, SessionAuth
@@ -43,7 +46,24 @@ from .services import account_log, is_admin_user, login_policy, user_group_seqs
 
 MFA_COOKIE = "erp_mfa"
 MFA_MAX_TRY = 5
+MFA_RESEND_SECONDS = 60  # 쓰지 않은 인증번호를 보낸 뒤 이 시간 안에는 메일을 다시 보내지 않는다
 GENERIC_FAIL = "사용자ID 또는 비밀번호가 맞지 않습니다."
+BLOCKED_MSG = {"잠김": "계정이 잠겼습니다. 관리자에게 로그인정보 초기화를 요청하십시오.", "사용불가상태": "사용할 수 없는 계정입니다."}
+
+_DUMMY: list[str] = []
+
+
+def _dummy_hash() -> str:
+    """없는 ID에도 비밀번호 해시 검증을 한 번 돌리기 위한 해시(시간차로 ID 존재를 알아내지 못하게). 처음 쓸 때 만든다."""
+    if not _DUMMY:
+        _DUMMY.append(hash_password("dummy-password-for-timing"))
+    return _DUMMY[0]
+
+
+def _masked_input(user_id: str) -> str:
+    """존재하지 않는 ID로 실패한 로그인 기록의 입력값: 앞 몇 글자만 남긴다(ID 칸에 비밀번호를 넣는 실수가 기록에 남지 않게)."""
+    shown = user_id[:2] if len(user_id) > 4 else user_id[:1]
+    return f"{shown}***" if user_id else ""
 
 
 # ---------------------------------------------------------------- 공통
@@ -227,42 +247,61 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
 
     @r.post("/login", summary="로그인 (4.4절)")
     def login(request: Request, response: Response, body: dict = Body(...)):
+        """비밀번호가 맞기 전에는 모든 실패(없는 ID·잠김·사용불가·IP차단·비밀번호 틀림)가 같은 문구·같은 401이다.
+        (계정이 있는지·잠겼는지를 비밀번호 없이 알 수 없게 한다. 로그인 기록의 사유는 구분해 남긴다.)
+        비밀번호가 맞은 뒤에만 잠김·사용불가·IP차단을 알려 준다. 없는 ID와 막힌 계정도 해시 검증을 한 번 돌려 시간차를 없앤다."""
         user_id = str(body.get("user_id") or "").strip()
         password = str(body.get("password") or "")
         with database.session() as s, _ctx(request):
             u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
             if u is None or u.is_deleted:  # 1
-                _log_login(s, input_user_id=user_id, user=None, result="없는사용자", request=request)
+                verify_password(_dummy_hash(), password)
+                _log_login(s, input_user_id=_masked_input(user_id), user=None, result="없는사용자", request=request)
                 outcome = ("fail", GENERIC_FAIL)
             elif (blocked := status_blocks_login(u)) is not None:  # 2
+                right = verify_password(u.pw_hash or _dummy_hash(), password)
                 _log_login(s, input_user_id=user_id, user=u, result=blocked, request=request)
-                outcome = ("fail", "계정이 잠겼습니다. 관리자에게 로그인정보 초기화를 요청하십시오." if blocked == "잠김"
-                           else "사용할 수 없는 계정입니다.")
+                outcome = ("fail", (BLOCKED_MSG[blocked] if right else GENERIC_FAIL))
             elif ip_blocked(s, u, request.client.host if request.client else None):  # 3
+                right = verify_password(u.pw_hash or _dummy_hash(), password)
                 _log_login(s, input_user_id=user_id, user=u, result="IP차단", request=request)
-                outcome = ("fail", "허용되지 않은 위치에서 접속했습니다.")
-            elif not verify_password(u.pw_hash, password):  # 4
+                outcome = ("fail", "허용되지 않은 위치에서 접속했습니다." if right else GENERIC_FAIL)
+            elif not verify_password(u.pw_hash or _dummy_hash(), password):  # 4
                 locked = register_fail(s, u)
                 _log_login(s, input_user_id=user_id, user=u, result="잠김" if locked else "비밀번호오류", request=request)
-                outcome = ("fail", "비밀번호를 여러 번 틀려 계정이 잠겼습니다." if locked else GENERIC_FAIL)
+                outcome = ("fail", GENERIC_FAIL)
             elif mfa_required(s, u):  # 5
                 p = login_policy(s, u.company_seq)
-                method = u.mfa_method or code("1004", "E-mail")
-                ch = SyMfaChallenge(user_seq=u.user_seq, method=method, code_hash="-",
-                                    expires_at=clock.now() + timedelta(minutes=int(p.mfa_code_valid_min or 5)),
-                                    try_count=0, company_seq=u.company_seq)
-                s.add(ch)
-                s.flush()
-                digits = new_mfa_code()
-                ch.code_hash = hash_mfa_code(secret, ch.challenge_seq, digits)
-                to = u.email or (getattr(_emp(s, u), "email", None))
-                ch.sent_to = mail.mask_email(to)
-                company = s.get(SyCompany, u.company_seq)
-                mail.send(to or "(이메일 없음)", f"[{company.company_name if company else 'ERP'}] 로그인 인증번호",
-                          f"인증번호: {digits}\n{int(p.mfa_code_valid_min or 5)}분 안에 입력하십시오.")
-                response.set_cookie(MFA_COOKIE, sign_ticket(secret, str(ch.challenge_seq)), httponly=True,
-                                    samesite="lax", secure=sa.secure_cookie, path="/")
-                return {"next": "mfa", "csrf_token": None, "user": None, "sent_to": ch.sent_to}
+                valid_min = int(p.mfa_code_valid_min or 5)
+                prev = s.scalars(select(SyMfaChallenge).where(SyMfaChallenge.user_seq == u.user_seq)
+                                 .order_by(SyMfaChallenge.challenge_seq.desc())).first()
+                now = clock.now()
+                sent_at = (prev.created_at or (prev.expires_at - timedelta(minutes=valid_min))) if prev else None
+                if (prev is not None and prev.used_at is None and sent_at is not None
+                        and now < sent_at + timedelta(seconds=MFA_RESEND_SECONDS)):
+                    # 아직 쓰지 않은 인증번호를 보낸 지 일정 시간 안이면 메일을 다시 보내지 않는다(메일 폭탄·인증번호 무한 재발급 방지).
+                    # 앞 인증번호가 아직 쓸 수 있으면 그것으로 이어 가고, 못 쓰게 됐으면 잠시 뒤 다시 하게 한다.
+                    if now <= prev.expires_at and prev.try_count < MFA_MAX_TRY:
+                        response.set_cookie(MFA_COOKIE, sign_ticket(secret, str(prev.challenge_seq)), httponly=True,
+                                            samesite="lax", secure=sa.secure_cookie, path="/")
+                        return {"next": "mfa", "csrf_token": None, "user": None, "sent_to": prev.sent_to}
+                    outcome = ("fail", "인증번호를 방금 보냈습니다. 잠시 뒤에 다시 로그인하십시오.")
+                else:
+                    method = u.mfa_method or code("1004", "E-mail")
+                    ch = SyMfaChallenge(user_seq=u.user_seq, method=method, code_hash="-",
+                                        expires_at=now + timedelta(minutes=valid_min), try_count=0, company_seq=u.company_seq)
+                    s.add(ch)
+                    s.flush()
+                    digits = new_mfa_code()
+                    ch.code_hash = hash_mfa_code(secret, ch.challenge_seq, digits)
+                    to = u.email or (getattr(_emp(s, u), "email", None))
+                    ch.sent_to = mail.mask_email(to)
+                    company = s.get(SyCompany, u.company_seq)
+                    mail.send(to or "(이메일 없음)", f"[{company.company_name if company else 'ERP'}] 로그인 인증번호",
+                              f"인증번호: {digits}\n{valid_min}분 안에 입력하십시오.")
+                    response.set_cookie(MFA_COOKIE, sign_ticket(secret, str(ch.challenge_seq)), httponly=True,
+                                        samesite="lax", secure=sa.secure_cookie, path="/")
+                    return {"next": "mfa", "csrf_token": None, "user": None, "sent_to": ch.sent_to}
             else:  # 6, 7
                 return open_session(s, u, request, response, sa)
         raise Unauthenticated(outcome[1])
@@ -281,9 +320,12 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
             now = clock.now()
             if ch is None or u is None or ch.used_at is not None or now > ch.expires_at or ch.try_count >= MFA_MAX_TRY:
                 fail_msg = "인증번호가 만료되었습니다. 다시 로그인하십시오."
-            elif ch.code_hash != hash_mfa_code(secret, ch.challenge_seq, digits):
+            elif not same(ch.code_hash, hash_mfa_code(secret, ch.challenge_seq, digits)):
                 ch.try_count += 1
                 fail_msg = "인증번호가 맞지 않습니다." if ch.try_count < MFA_MAX_TRY else "인증번호를 5회 틀렸습니다. 다시 로그인하십시오."
+                # 로그인을 새로 해서 인증번호를 다시 받아 무한히 맞춰 보지 못하게 틀린 횟수를 계정에도 합산한다(허용 횟수에 이르면 잠김)
+                if register_fail(s, u):
+                    fail_msg = "인증번호·비밀번호를 여러 번 틀려 계정이 잠겼습니다."
             if fail_msg:
                 _log_login(s, input_user_id=u.user_id if u else "", user=u, result="2단계인증실패", request=request,
                            mfa_method=ch.method if ch else None)
@@ -295,20 +337,29 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
         raise Unauthenticated(fail_msg)
 
     @r.post("/password", summary="비밀번호 변경 (5.0절, 7.4절)")
-    def change_password(request: Request, body: dict = Body(...), user: Principal = Depends(any_user)):
+    def change_password(request: Request, response: Response, body: dict = Body(...), user: Principal = Depends(any_user)):
         cur = str(body.get("current_password") or "")
         new = str(body.get("new_password") or "")
+        locked = False
         with database.session() as s, _ctx(request, user.user_seq):
             u = s.get(SyUser, user.user_seq)
             if not verify_password(u.pw_hash, cur):
-                raise Invalid("현재 비밀번호가 맞지 않습니다.", errors=[], field="current_password")
-            errs = set_password(s, u, new, temp=False)
-            if errs:
-                from plant_common.errors import FieldError
+                # 훔친 세션으로 현재 비밀번호를 무제한 맞춰 보지 못하게 로그인 실패와 같이 합산한다(허용 횟수에 이르면 잠김·세션 종료)
+                locked = register_fail(s, u)
+                if locked:
+                    revoke_sessions(s, u.user_seq, kind="강제")
+            else:
+                errs = set_password(s, u, new, temp=False, keep_session_id=user.session_id)
+                if errs:
+                    from plant_common.errors import FieldError
 
-                raise Invalid(errs[0], [FieldError("head", None, "new_password", e) for e in errs])
-            raw = request.cookies.get(sa.cookie_name)
-            return {"next": "done", "csrf_token": sa.csrf(raw), "user": user_json(s, u)}
+                    raise Invalid(errs[0], [FieldError("head", None, "new_password", e) for e in errs])
+                raw = request.cookies.get(sa.cookie_name)
+                return {"next": "done", "csrf_token": sa.csrf(raw), "user": user_json(s, u)}
+        if locked:
+            sa.clear_cookie(response)
+            raise Unauthenticated("비밀번호를 여러 번 틀려 계정이 잠겼습니다.")
+        raise Invalid("현재 비밀번호가 맞지 않습니다.", errors=[], field="current_password")
 
     @r.post("/unlock", summary="화면 잠금 해제 (4.4절)")
     def unlock(request: Request, response: Response, body: dict = Body(...), user: Principal = Depends(any_user)):
@@ -353,10 +404,27 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
     return r
 
 
-def set_password(s: Session, u: SyUser, new: str, *, temp: bool) -> list[str]:
+def revoke_sessions(s: Session, user_seq: int, *, keep_session_id: str | None = None, kind: str = "강제") -> int:
+    """그 사용자의 살아 있는 세션을 모두 끝낸다(`keep_session_id`만 남긴다). 로그인 기록의 로그아웃 구분도 채운다."""
+    now = clock.now()
+    q = select(SySession).where(SySession.user_seq == user_seq, SySession.revoked_at.is_(None))
+    n = 0
+    for sess in s.scalars(q):
+        if sess.session_id == keep_session_id:
+            continue
+        sess.revoked_at, sess.revoke_kind = now, kind
+        s.execute(update(SyLoginLog).where(SyLoginLog.session_id == sess.session_id, SyLoginLog.logout_at.is_(None))
+                  .values(logout_at=now, logout_kind=kind))
+        n += 1
+    return n
+
+
+def set_password(s: Session, u: SyUser, new: str, *, temp: bool, keep_session_id: str | None = None) -> list[str]:
     """정책 검사(7.4절) 뒤 비밀번호를 바꾼다. 어긋나면 이유 목록을 돌려주고 바꾸지 않는다.
 
     사용자비밀번호수정(5.13절, 관리자가 바꿈)은 `temp=True`로 불러 비밀번호유형을 임시암호로 둔다.
+    바뀌면 그 사용자의 다른 세션을 모두 끝낸다: 본인 변경은 `keep_session_id`(지금 세션)만 남기고, 관리자 변경·초기화는
+    남기지 않는다(훔친 세션이 비밀번호를 바꿔도 살아남지 못하게).
     """
     p = login_policy(s, u.company_seq)
     emp = _emp(s, u)
@@ -379,4 +447,5 @@ def set_password(s: Session, u: SyUser, new: str, *, temp: bool) -> list[str]:
     u.pw_type = code("1002", "임시암호" if temp else "인증암호")
     u.pw_changed_at = clock.now()
     account_log(s, "패스워드변경", u.user_seq, {"pw_type": "임시암호" if temp else "인증암호"})
+    revoke_sessions(s, u.user_seq, keep_session_id=keep_session_id)
     return []

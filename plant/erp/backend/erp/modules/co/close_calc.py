@@ -40,9 +40,9 @@ def run_cc_cost(ctx: StepContext) -> StepResult:
     if unit != "회계단위":
         raise StepError(f"원가계산체계의 프로젝트원가계산단위가 '{unit or '(빈 값)'}'입니다. 1차는 회계단위만 계산합니다.")
     rows = list(ctx.s.scalars(select(CoCcCost).where(CoCcCost.run_seq == ctx.run.run_seq, CoCcCost.amt_kind == _kinds(ctx.s)["자체발생"])))
-    own = sum(int(r.amt) for r in rows if r.pjt_seq is None)
-    direct = sum(int(r.amt) for r in rows if r.pjt_seq is not None)
-    return StepResult(f"자체발생액 {own:,}원(코스트센터 {len({r.cc_seq for r in rows if r.pjt_seq is None})}개), 프로젝트 직접 부과 {direct:,}원.")
+    own = [r for r in rows if r.pjt_seq is None]
+    # 처리결과에는 건수만 둔다(금액 권한 없는 사용자에게도 보이는 문구, 8절). 금액은 회계실적집계조회의 금액 칸에서 본다
+    return StepResult(f"자체발생 {len(own)}건(코스트센터 {len({r.cc_seq for r in own})}개), 프로젝트 직접 부과 {len(rows) - len(own)}건.")
 
 
 # ------------------------------------------------------------------ 2-1-2) 배부기준집계처리
@@ -67,22 +67,26 @@ def _method_rows(ctx: StepContext, step: int) -> list[tuple]:
 
 
 def run_basis_filter(ctx: StepContext) -> StepResult:
-    """집계된 자동 배부기준 중 당월 배부방법(자원동인법)에 쓰인 것만 남긴다. 미등록 코스트센터가 있으면 환경설정 9번 기준도 남긴다.
-    수기 값은 건드리지 않는다."""
+    """집계된 배부기준 중 당월 배부방법(자원동인법)에 쓰이는 것을 고른다. 미등록 코스트센터가 있으면 환경설정 9번 기준도 쓴다.
+
+    값을 지우지 않는다: 지우면 배부방법을 바꾸고 탭 2만 다시 돌릴 때 새 기준의 값이 없어 배부되지 않는다(5.10절 재처리).
+    코스트센터 배부(2-2-1)는 배부방법이 가리키는 기준의 값만 읽으므로 쓰지 않는 기준의 값은 결과에 들지 않는다.
+    쓰는 기준에 값이 없으면 처리결과에 적는다(그 기준으로 보낼 금액은 배부되지 않고 결산 후 체크의 배부 차액이 된다, 7.4절).
+    """
     s = ctx.s
     used = {r.basis_seq for step in (1, 2) for _m, name, r in _method_rows(ctx, step) if name == "자원동인법" and r.basis_seq}
     if any(al.unregistered_centers(s, ctx.acc_unit_seq, ctx.yyyymm, step) for step in (1, 2)):
         used.add(_auto_basis(ctx).basis_seq)
-    q = select(CoAllocBasisValue).where(CoAllocBasisValue.acc_unit_seq == ctx.acc_unit_seq, CoAllocBasisValue.yyyymm == ctx.yyyymm,
-                                        CoAllocBasisValue.is_manual.is_(False))
-    dropped = 0
-    for v in s.scalars(q):
-        if v.basis_seq not in used:
-            s.delete(v)
-            dropped += 1
-    s.flush()
-    names = [b.basis_name for b in s.scalars(select(CoAllocBasis).where(CoAllocBasis.basis_seq.in_(used or {-1})).order_by(CoAllocBasis.sort_no))]
-    return StepResult(f"쓰는 배부기준 {', '.join(names) or '없음'}. 쓰지 않는 자동 집계 값 {dropped}건을 뺐습니다.")
+    counts: dict[int, int] = defaultdict(int)
+    for v in s.scalars(select(CoAllocBasisValue).where(CoAllocBasisValue.acc_unit_seq == ctx.acc_unit_seq, CoAllocBasisValue.yyyymm == ctx.yyyymm,
+                                                       CoAllocBasisValue.basis_seq.in_(used or {-1}))):
+        counts[v.basis_seq] += 1
+    bases = list(s.scalars(select(CoAllocBasis).where(CoAllocBasis.basis_seq.in_(used or {-1})).order_by(CoAllocBasis.sort_no)))
+    empty = [b.basis_name for b in bases if not counts[b.basis_seq]]
+    msg = "쓰는 배부기준: " + (", ".join(f"{b.basis_name} {counts[b.basis_seq]}건" for b in bases) or "없음") + "."
+    if empty:
+        msg += f" 당월 값이 없는 기준: {', '.join(empty)}."
+    return StepResult(msg)
 
 
 # ------------------------------------------------------------------ 2-2-1) 코스트센터 배부처리 (7.4절)
@@ -131,8 +135,8 @@ def run_cc_alloc(ctx: StepContext) -> StepResult:
                     auto = auto or _auto_basis(ctx)
                     method, mname, basis_seq = None, "자원동인법", auto.basis_seq
                 recs = _receivers(s, ccs, step, snd.cc_seq, acct, mname, grp, basis_seq, values, own, recv, pjt_occ)
-                if not recs:
-                    left.append(f"{snd.cc_name} {acct}: {amt:,}원")
+                if not recs:  # 배부되지 않은 금액은 보내는 쪽의 자체발생·배부받음에 그대로 남는다(배부내역조회의 차액, 결산 후 체크의 배부 차액)
+                    left.append(snd.cc_name)
                     continue
                 parts = split_amount(amt, [w for _k, w in recs])
                 total_w = sum((w for _k, w in recs), ZERO)
@@ -148,9 +152,11 @@ def run_cc_alloc(ctx: StepContext) -> StepResult:
                         recv[to][acct] += a_
                     sent, n = sent + a_, n + 1
     s.flush()
-    msg = f"배부 {n}건, 배부한금액 {sent:,}원."
+    msg = f"배부 {n}건."
     if left:
-        msg += " 받는 쪽 기준값이 없어 배부하지 못한 금액(결산 후 체크의 배부 차액): " + "; ".join(left[:3]) + (" 외" if len(left) > 3 else "")
+        names = sorted(set(left))
+        msg += (f" 받는 쪽이 없어 배부하지 못한 원가계정 {len(left)}건(결산 후 체크의 배부 차액): " + ", ".join(names[:3])
+                + (" 외" if len(names) > 3 else ""))
     return StepResult(msg)
 
 
@@ -213,16 +219,22 @@ def run_pjt_cost(ctx: StepContext) -> StepResult:
     s.execute(delete(CoPjtCost).where(CoPjtCost.run_seq == ctx.run.run_seq, CoPjtCost.src_kind.in_([src_d, src_a])))
     amap, bmap = CostAcctMap(s), budget_accts(s)
     groups: dict[tuple, int] = defaultdict(int)
-    lost = 0
-    direct_ccs = {c for c, i in cost_centers(s, ctx.acc_unit_seq).items() if i.cls == "프로젝트직접"}
+    ccs = cost_centers(s, ctx.acc_unit_seq)
+    direct_ccs = {c for c, i in ccs.items() if i.cls == "프로젝트직접"}
+    lost: set[str] = set()
     for r in s.scalars(select(CoCcCost).where(CoCcCost.run_seq == ctx.run.run_seq, CoCcCost.amt_kind.in_([k["자체발생"], k["배부받음"]]))):
         if r.amt_kind == k["자체발생"]:
             if r.pjt_seq is not None:
                 groups[(r.pjt_seq, r.unit_seq, r.cost_acct_seq, src_d, r.cc_seq)] += int(r.amt)
+            elif r.cc_seq in direct_ccs:
+                lost.add(ccs[r.cc_seq].cc_name)
         elif r.pjt_seq is not None:
             groups[(r.pjt_seq, r.unit_seq, r.cost_acct_seq, src_a, r.counter_cc_seq)] += int(r.amt)
         elif r.cc_seq in direct_ccs:
-            lost += int(r.amt)
+            lost.add(ccs[r.cc_seq].cc_name)
+    if lost:  # 프로젝트가 정해지지 않은 프로젝트직접 코스트센터의 금액은 어느 프로젝트 원가·재공에도 들지 않고 사라진다 → 막는다
+        raise StepError("프로젝트가 정해지지 않은 프로젝트직접 코스트센터에 원가가 있습니다: " + ", ".join(sorted(lost)[:5])
+                        + ". 코스트센터등록에서 분류를 바로잡거나 그 코스트센터를 받는 쪽에서 빼십시오.")
     for (pjt, unit, ca, src, cc), amt in sorted(groups.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
         if amt == 0:
             continue
@@ -235,10 +247,7 @@ def run_pjt_cost(ctx: StepContext) -> StepResult:
     tot: dict[int, int] = defaultdict(int)
     for r in s.scalars(select(CoPjtCost).where(CoPjtCost.run_seq == ctx.run.run_seq, CoPjtCost.src_kind != _src(s, "호기배부"))):
         tot[r.pjt_seq] += int(r.amt)
-    msg = f"프로젝트 {len(tot)}개, 당월 원가 {sum(tot.values()):,}원."
-    if lost:
-        msg += f" 프로젝트가 정해지지 않은 프로젝트직접 코스트센터 배부 {lost:,}원은 프로젝트 원가에 들지 않았습니다."
-    return StepResult(msg)
+    return StepResult(f"프로젝트 {len(tot)}개의 당월 원가를 계산했습니다.")
 
 
 def cancel_pjt_cost(ctx: StepContext) -> None:
@@ -249,6 +258,15 @@ def cancel_pjt_cost(ctx: StepContext) -> None:
 # ------------------------------------------------------------------ 2-2-3) 장비호기별원가배부 (7.6·7.7절)
 
 def run_unit_alloc(ctx: StepContext) -> StepResult:
+    """7.6·7.7절. 공통 원가를 배부 대상 호기에 나누고 매출원가계상률·매출원가·기말재공을 정해 `co_unit_cost`를 만든다.
+
+    - 금액이 조용히 빠지지 않게 한다: 원가요소를 알 수 없는 원가 행, 그 프로젝트의 호기가 아닌 호기의 원가·전월재공은 단계 오류다
+      (빠지면 기말재공 ↔ 재공품 계정 대조가 깨진다).
+    - 호기관리를 하지 않는(또는 호기가 없는) "매출액 발생시" 프로젝트는 프로젝트 단위로 본다: 그 달에 프로젝트거래명세서 출고(02 `sl_pjt_invoice`
+      출고확인, 출고일이 원가연월 안)가 있으면 호기 0의 전월재공 + 당월 원가를 매출원가로 한다 [자체, 7.7절].
+    - 출고취소(7.7절): 앞선 결산에서 매출원가로 넘어간 호기가 지금 납품 상태가 아니면 그 호기의 누적 매출원가만큼 음수 매출원가를 만들고
+      재공을 되살린다(마감된 달은 다시 돌릴 수 없으므로 다음 달 결산에서). 매출원가전표도 반대 금액으로 나간다.
+    """
     from ..pj.models import PjProject, PjType, PjUnit
 
     s = ctx.s
@@ -264,19 +282,25 @@ def run_unit_alloc(ctx: StepContext) -> StepResult:
     if prev is not None:
         for u in s.scalars(select(CoUnitCost).where(CoUnitCost.run_seq == prev.run_seq)):
             if int(u.end_wip or 0):
-                begin[u.pjt_seq][(u.unit_seq, elem_name.get(u.cost_elem, ""))] += int(u.end_wip)
+                n = elem_name.get(u.cost_elem)
+                if n is None:
+                    raise StepError(f"전월 호기별 원가(프로젝트 {u.pjt_seq}, 호기 {u.unit_seq})의 원가요소를 알 수 없습니다.")
+                begin[u.pjt_seq][(u.unit_seq, n)] += int(u.end_wip)
+    sold = _prior_cogs(ctx, elem_name)
     hours: dict[tuple[int, int | None], Decimal] = defaultdict(Decimal)
     for lr in labor_hours(s, ctx.acc_unit_seq, ctx.yyyymm, ctx.first_day, ctx.last_day):
         hours[(lr.pjt_seq, lr.unit_seq)] += lr.hours
     basis_cd = {n: code("8012", n, session=s) for n in ("균등", "계약금액비율", "직접원가비율", "공수비율", "지정비율")}
+    shipped = _shipped_projects(ctx)
     projects = n_units = 0
-    for pjt_seq in sorted(set(costs) | set(begin)):
+    for pjt_seq in sorted(set(costs) | set(begin) | set(sold)):
         p = s.scalars(select(PjProject).where(PjProject.pjt_seq == pjt_seq, PjProject.is_current.is_(True))).first()
         if p is None:
             raise StepError(f"원가가 있는 프로젝트 {pjt_seq}을(를) 찾을 수 없습니다.")
         t = s.get(PjType, p.type_seq)
         point = (code_name(t.cogs_point_cd, session=s) if t and t.cogs_point_cd else None) or "매출액 발생시"
         units = list(s.scalars(select(PjUnit).where(PjUnit.pjt_seq == pjt_seq).order_by(PjUnit.unit_order)))
+        unit_ids = {u.unit_seq for u in units}
         managed = bool(units) and bool(t.unit_mgmt_yn if t else True)
         prior_dlv = {u.unit_seq for u in units if u.is_delivered and u.deliv_date and u.deliv_date < ctx.first_day}
         this_dlv = {u.unit_seq for u in units if u.is_delivered and u.deliv_date and ctx.first_day <= u.deliv_date <= ctx.last_day}
@@ -286,11 +310,17 @@ def run_unit_alloc(ctx: StepContext) -> StepResult:
         for r in costs.get(pjt_seq, []):
             n = elem_name.get(r.cost_elem)
             if n is None:
-                continue
+                raise StepError(f"프로젝트 {p.pjt_no}의 원가 행(원가계정 {r.cost_acct_seq})의 원가요소를 알 수 없습니다. 원가계정등록을 확인하십시오.")
+            if r.unit_seq is not None and r.unit_seq not in unit_ids:
+                raise StepError(f"프로젝트 {p.pjt_no}의 원가 행에 그 프로젝트의 호기가 아닌 호기({r.unit_seq})가 있습니다. 원천 전표·출고의 호기를 바로잡으십시오.")
             if r.unit_seq is not None and managed:
                 direct[(r.unit_seq, n)] += int(r.amt)
             else:
                 common[n][(r.cost_acct_seq, r.budget_acct_seq)] += int(r.amt)
+        for (useq, _n), v in begin[pjt_seq].items():
+            if v and useq and (useq not in unit_ids or not managed):
+                raise StepError(f"프로젝트 {p.pjt_no}의 전월재공이 있는 호기({useq})가 " + ("그 프로젝트의 호기가 아닙니다." if useq not in unit_ids
+                                else "호기관리를 하지 않는 프로젝트의 호기입니다. 프로젝트유형의 호기관리를 확인하십시오."))
         direct_total = defaultdict(int)
         for (u, _n), a in direct.items():
             direct_total[u] += a
@@ -324,32 +354,65 @@ def run_unit_alloc(ctx: StepContext) -> StepResult:
                                         cost_elem=elem_code[n], cost_acct_seq=ca, src_kind=hogi, amt=a_))
                         alloc[(u.unit_seq, n)] += a_
         all_done = managed and all(u.unit_seq in prior_dlv or u.unit_seq in this_dlv for u in units)
-        for u in units + [None]:
+        for u in (units if managed else []) + [None]:
             useq = u.unit_seq if u is not None else 0
-            if u is not None and not managed:
-                continue
+            # 7.7절 출고취소: 납품 상태가 아닌 호기의 지난 매출원가를 되돌린다(매월 유형은 납품과 상관없이 매출원가라 되돌리지 않는다)
+            undo = point != "매월" and u is not None and not u.is_delivered
             for n in ELEMS:
                 b0 = begin[pjt_seq].get((useq, n), 0)
                 d0 = direct.get((useq, n), 0) if u is not None else left0[n]
                 a0 = alloc.get((useq, n), 0)
-                if b0 == 0 and d0 == 0 and a0 == 0:
+                rev = -sold.get(pjt_seq, {}).get((useq, n), 0) if undo else 0
+                if b0 == 0 and d0 == 0 and a0 == 0 and rev == 0:
                     continue
                 if point == "매월":
                     rate = 1
                 elif u is not None:  # 7.7절: 당월 납품 호기(전월까지 납품된 호기에 새로 생긴 원가도 바로)
                     rate = 1 if (useq in this_dlv or useq in prior_dlv) else 0
-                else:  # 호기 0: 모든 호기가 납품된 뒤 생긴 원가는 바로 매출원가. 호기 없는 프로젝트는 재공으로 남긴다 [자체]
+                elif managed:  # 호기 0: 모든 호기가 납품된 뒤 생긴 원가는 바로 매출원가 [자체]
                     rate = 1 if all_done else 0
+                else:  # 호기관리를 하지 않는 프로젝트는 프로젝트 단위: 그 달 거래명세서 출고가 있으면 매출원가 [자체]
+                    rate = 1 if pjt_seq in shipped else 0
                 total = b0 + d0 + a0
+                cogs = total * rate + rev
                 bk = basis.get((useq, n))
                 s.add(CoUnitCost(run_seq=ctx.run.run_seq, yyyymm=ctx.yyyymm, pjt_seq=pjt_seq, unit_seq=useq, cost_elem=elem_code[n], begin_wip=b0,
                                  direct_amt=d0, alloc_amt=a0, alloc_basis_kind=basis_cd[bk[0]] if bk else None, alloc_basis_value=bk[1] if bk else None,
-                                 alloc_rate=bk[2] if bk else None, cogs_rate=Decimal(rate), cogs_amt=total * rate, end_wip=total - total * rate,
+                                 alloc_rate=bk[2] if bk else None, cogs_rate=Decimal(rate), cogs_amt=cogs, end_wip=total - cogs,
                                  deliv_date=u.deliv_date if u is not None and u.is_delivered else None))
                 n_units += 1
         projects += 1
     s.flush()
     return StepResult(f"프로젝트 {projects}개의 호기별 원가 {n_units}행을 만들었습니다." if projects else MSG_DONE)
+
+
+def _prior_cogs(ctx: StepContext, elem_name: dict[str, str]) -> dict[int, dict[tuple[int, str], int]]:
+    """이 달보다 앞선 결산 실행(원가 재시작월 이후, 같은 회계단위)의 호기별 누적 매출원가. 출고취소의 반대 금액(7.7절)에 쓴다."""
+    from .close_engine import pjt_kind
+    from .master_services import restart_ym
+    from .models import CoCloseRun
+
+    s = ctx.s
+    runs = list(s.scalars(select(CoCloseRun.run_seq).where(CoCloseRun.acc_unit_seq == ctx.acc_unit_seq, CoCloseRun.close_kind == pjt_kind(s),
+                                                           CoCloseRun.yyyymm < ctx.yyyymm, CoCloseRun.yyyymm >= restart_ym(s))))
+    out: dict[int, dict[tuple[int, str], int]] = defaultdict(lambda: defaultdict(int))
+    if not runs:
+        return out
+    for u in s.scalars(select(CoUnitCost).where(CoUnitCost.run_seq.in_(runs), CoUnitCost.unit_seq != 0)):
+        n = elem_name.get(u.cost_elem)
+        if n is not None and int(u.cogs_amt or 0):
+            out[u.pjt_seq][(u.unit_seq, n)] += int(u.cogs_amt)
+    return {p: {k: v for k, v in d.items() if v} for p, d in out.items() if any(d.values())}
+
+
+def _shipped_projects(ctx: StepContext) -> set[int]:
+    """그 달에 프로젝트거래명세서 출고(02 `sl_pjt_invoice.is_shipped`, 출고일이 원가연월 안)가 있는 프로젝트. 02 테이블을 읽기만 한다."""
+    from ..pj.models import SlPjtInvoice, SlPjtInvoiceRow
+
+    q = (select(SlPjtInvoiceRow.pjt_seq).join(SlPjtInvoice, SlPjtInvoice.inv_seq == SlPjtInvoiceRow.inv_seq)
+         .where(SlPjtInvoice.is_shipped.is_(True), SlPjtInvoice.inv_date >= ctx.first_day, SlPjtInvoice.inv_date <= ctx.last_day,
+                SlPjtInvoiceRow.pjt_seq.is_not(None)))
+    return set(ctx.s.scalars(q))
 
 
 def _unit_weights(s, p, kind: str, targets, rates: dict, direct_total: dict, hours: dict) -> list[Decimal]:

@@ -83,8 +83,8 @@ def test_auto_off_returns_none(admin, db):
 
 def test_target_document_fixed_and_rows_fixed(admin, db):
     row = _q(admin)["HR_EMP"]
-    assert _save(admin, [{**row, "_state": "A", "rule_seq": None}]).status_code == 409
-    assert _save(admin, [{**row, "_state": "D"}]).status_code == 409
+    assert _save(admin, [{**row, "_state": "A", "rule_seq": None}]).status_code == 422
+    assert _save(admin, [{**row, "_state": "D"}]).status_code == 422
     # 대상 문서(rule_cd)는 고칠 수 없다: 보내도 값이 바뀌지 않는다
     assert _save(admin, [_u(row, rule_cd="OTHER", remark="비고")]).status_code == 200
     with db() as s:

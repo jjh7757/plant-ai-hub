@@ -23,6 +23,7 @@ def receive_work_results(req: InboundRequest) -> InboundResult:
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -40,8 +41,13 @@ from ..errors import AppError
 from ..settings import logical_env_int
 from ..system import cfg
 from . import accounts
-from .iflog import body_for_log, result_value, write_if_log
+from .iflog import body_for_log, payload_grade, result_value, unknown_grade, write_if_log
 from .signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify
+
+log = logging.getLogger("plant.inbound")
+
+DEFAULT_MAX_BODY_BYTES = 1_048_576  # 수신 본문 상한 1MB. 환경설정 `if_max_body_bytes`로 바꾼다
+AUTH_FAILED_MESSAGE = "인증에 실패했습니다."  # 서명 전 실패는 모두 같은 문구(계정·인터페이스 존재를 알리지 않는다)
 
 
 @dataclass
@@ -54,6 +60,7 @@ class InboundRequest:
     path_params: dict[str, str] = field(default_factory=dict)
     query: dict[str, str] = field(default_factory=dict)
     client_ip: str | None = None
+    reprocessing: bool = False  # 보류됐다가 다시 처리되는 중이면 True(이때 account_id는 처음 보낸 계정)
 
 
 @dataclass
@@ -154,10 +161,38 @@ def build_if_router(prefix: str = "/if/v1") -> APIRouter:
     return r
 
 
+def _max_body_bytes() -> int:
+    try:
+        v = logical_env_int("if_max_body_bytes", DEFAULT_MAX_BODY_BYTES)
+    except Exception:  # 환경설정을 못 읽어도 상한은 지킨다
+        return DEFAULT_MAX_BODY_BYTES
+    return v if v > 0 else DEFAULT_MAX_BODY_BYTES
+
+
+def _too_large(ep: Endpoint, request: Request, limit: int) -> JSONResponse:
+    msg = f"본문이 너무 큽니다(최대 {limit}바이트)."
+    write_if_log(own_session=True, direction=accounts.direction_code("받음"), if_no=ep.if_no,
+                 request_id=request.headers.get(H_REQUEST_ID, "")[:36] or None,
+                 account_id=request.headers.get(H_ACCOUNT, "")[:50] or None, started_at=clock.now_ms(),
+                 client_ip=request.client.host if request.client else None, http_status=413,
+                 agent_result=result_value("실패"), agent_detail=msg, body=None, body_is_summary=False)
+    return _err(413, "payload_too_large", msg)
+
+
 def _make_handler(ep: Endpoint):
     async def handler(request: Request):
-        raw = await request.body()
-        return _handle(ep, request, raw)
+        limit = _max_body_bytes()
+        declared = request.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > limit:
+            return _too_large(ep, request, limit)
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in request.stream():  # Content-Length가 없거나 거짓이어도 읽다가 끊는다
+            total += len(chunk)
+            if total > limit:
+                return _too_large(ep, request, limit)
+            chunks.append(chunk)
+        return _handle(ep, request, b"".join(chunks))
 
     return handler
 
@@ -186,17 +221,27 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
         if acct is not None:
             base_log["peer_system"] = c.b("if_account").get(acct, "peer_system")
         reason = None
+        shown = None  # 상대에게 돌려줄 문구(없으면 reason). 서명 전 실패는 모두 같은 문구다
         status = 401
+        allowed: list[str] = []
         if acct is None or not accounts.is_usable(acct):
             reason = "연동 계정이 없거나 쓸 수 없습니다."
-        elif not (allowed := [n for n in (ep.if_nos or (ep.if_no,)) if n in accounts.allowed_ifs(acct)]):
-            reason, status = f"이 계정은 {ep.if_no}를 부를 수 없습니다.", 403
         else:
+            # 서명을 먼저 확인한다: 서명이 맞아야 허용 인터페이스를 따지고, 그 전의 실패는 모두 같은 401이다.
             try:
                 verify(headers, raw, accounts.sign_keys_for_verify(acct),
                        skew_sec=logical_env_int("if_sign_skew_sec", 300, session=s))
             except SignatureError as e:
                 reason = e.reason
+            except Exception:  # 복호 오류 등: 서버 로그에만 원문을 남기고 서명 실패로 닫는다
+                log.exception("연동 서명 키를 읽지 못했습니다: %s", account_id)
+                reason = "서명 키를 읽을 수 없습니다."
+            else:
+                allowed = [n for n in (ep.if_nos or (ep.if_no,)) if n in accounts.allowed_ifs(acct)]
+                if not allowed:
+                    reason, status = f"이 계정은 {ep.if_no}를 부를 수 없습니다.", 403
+        if reason is not None and status == 401:
+            shown = AUTH_FAILED_MESSAGE
         if reason is None:
             if_no = allowed[0]
             base_log["if_no"] = if_no
@@ -210,7 +255,7 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
             code_ = "duplicate_request" if status == 409 else ("forbidden" if status == 403 else "unauthenticated")
             if status == 400:
                 code_ = "invalid"
-            return _err(status, code_, reason)
+            return _err(status, code_, shown or reason)
         c.b("if_account").set(acct, "last_used_at", clock.now())
 
     # 받는 처리: 트랜잭션 하나
@@ -219,7 +264,9 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
     response: Response | None = None
     erp_result, erp_detail, warn, held_reason = "성공", None, None, None
     http_status = 200
-    sec_grade = None
+    # 등급은 처리에 들어가기 전에 본문에서 읽어 둔다. 보류·거절·오류로 끝나도 대외비 이상 본문이 기록에 남지 않게.
+    pre_grade = payload_grade(payload)
+    sec_grade: Any = pre_grade
     try:
         with ctxmod.use(req_ctx), c.database.session() as s:
             req = InboundRequest(session=s, if_no=if_no, account_id=account_id, request_id=request_id,
@@ -235,8 +282,10 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
                 from .outbox import enqueue
 
                 held_row = enqueue(if_no, key or request_id, payload, session=s, direction="받음", state="보류",
-                                   hold_reason=out.reason[:200])
+                                   hold_reason=out.reason[:200], sec_grade=pre_grade or None)
                 ob = c.b("outbox")
+                if ob.has("hold_account"):  # 다시 처리할 때 그 계정이 아직 쓸 수 있는지 보려고 적어 둔다
+                    ob.set(held_row, "hold_account", account_id[:50])
                 if ob.has("hold_route"):  # 다시 처리할 때 받았던 주소로 돌려보내려고 적어 둔다
                     ob.set(held_row, "hold_route", json.dumps(
                         {"m": ep.method, "p": ep.path, "pp": dict(request.path_params)}, ensure_ascii=False))
@@ -251,7 +300,11 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
             else:
                 result = InboundResult(processed=1)
             key = result.if_key or key
-            sec_grade = result.sec_grade
+            rg = result.sec_grade
+            if isinstance(rg, int) and not isinstance(rg, bool):
+                sec_grade = max(pre_grade, rg)  # 처리 결과가 더 높은 등급을 주면 그것을 쓴다
+            elif rg is not None and c.is_secret(rg):
+                sec_grade = unknown_grade()
             if result.warnings:
                 erp_result = "경고"
                 warn = "; ".join(result.warnings)
@@ -266,7 +319,9 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
                                                               "warnings": []})
     except Exception as e:  # 받는 처리의 버그: 500으로 답하면 상대가 재시도한다
         http_status = 500
-        erp_result, erp_detail = "실패", f"{type(e).__name__}: {e}"
+        # 예외 원문(SQL·값이 들어 있을 수 있다)은 서버 로그로만 보내고 기록에는 종류와 일반 문구만 남긴다.
+        log.exception("연동 수신 처리 오류: %s %s", if_no, key)
+        erp_result, erp_detail = "실패", f"{type(e).__name__}: 처리 중 오류가 났습니다(서버 로그 참고)."
         response = _err(500, "error", "처리 중 오류가 났습니다.")
     body_text, summarized = body_for_log(if_no, key, payload, sec_grade)
     if response is not None and http_status == 200 and not isinstance(response, JSONResponse):
@@ -301,10 +356,28 @@ def process_held(s: Session, row: Any) -> str:
         b.set(row, "last_error", f"받는 처리가 등록되지 않았습니다: {if_no}")
         return "failed"
     started = clock.now_ms()
+    # 처음 보낸 계정: 그 계정이 아직 쓸 수 있고 이 인터페이스가 허용돼 있어야 반영한다(키 폐기·계정 중지가 보류 건에도 듣는다).
+    acct_id: str | None = None
+    actor_label = "보류 재처리"
+    if b.has("hold_account"):
+        acct_id = b.get(row, "hold_account")
+        acct = accounts.find_account(s, acct_id, "받음") if acct_id else None
+        if acct is None or not accounts.is_usable(acct) or if_no not in accounts.allowed_ifs(acct):
+            reason = "계정 사용 불가: 보낸 연동 계정이 없거나 쓸 수 없거나 이 인터페이스가 허용되지 않습니다."
+            if acct_id:
+                reason += f" ({acct_id})"
+            b.set(row, "state", state_code("실패"))
+            b.set(row, "last_error", reason[:1000])
+            write_if_log(session=s, direction=accounts.direction_code("받음"), if_no=if_no, if_key=b.get(row, "if_key"),
+                         outbox_seq=b.get(row, "outbox_seq"), started_at=started, account_id=acct_id,
+                         agent_result=result_value("실패"), agent_detail="보류 재처리", erp_result=result_value("실패"),
+                         erp_detail=reason)
+            return "failed"
+        actor_label = f"연동:{acct_id}(재처리)"
     try:
-        with s.begin_nested(), bind_session(s), ctxmod.use(actor_kind="system", actor_label="보류 재처리"):
-            out = ep.fn(InboundRequest(session=s, if_no=if_no, account_id="(재처리)", request_id="", payload=payload,
-                                 path_params=path_params))
+        with s.begin_nested(), bind_session(s), ctxmod.use(user_seq=None, actor_kind="if", actor_label=actor_label):
+            out = ep.fn(InboundRequest(session=s, if_no=if_no, account_id=acct_id or "(재처리)", request_id="",
+                                       payload=payload, path_params=path_params, reprocessing=True))
             if isinstance(out, HoldInbound):
                 raise out
     except HoldInbound as h:
@@ -315,7 +388,7 @@ def process_held(s: Session, row: Any) -> str:
         b.set(row, "state", state_code("실패"))
         b.set(row, "last_error", e.message[:1000])
         write_if_log(session=s, direction=accounts.direction_code("받음"), if_no=if_no, if_key=b.get(row, "if_key"),
-                     outbox_seq=b.get(row, "outbox_seq"), started_at=started, agent_result=result_value("성공"),
+                     outbox_seq=b.get(row, "outbox_seq"), started_at=started, account_id=acct_id, agent_result=result_value("성공"),
                      agent_detail="보류 재처리", erp_result=result_value("실패"), erp_detail=e.message)
         return "failed"
     warn = "; ".join(out.warnings) if isinstance(out, InboundResult) and out.warnings else None
@@ -323,7 +396,7 @@ def process_held(s: Session, row: Any) -> str:
     b.set(row, "done_at", clock.now())
     b.set(row, "hold_reason", None)
     write_if_log(session=s, direction=accounts.direction_code("받음"), if_no=if_no, if_key=b.get(row, "if_key"),
-                 outbox_seq=b.get(row, "outbox_seq"), started_at=started, agent_result=result_value("성공"),
+                 outbox_seq=b.get(row, "outbox_seq"), started_at=started, account_id=acct_id, agent_result=result_value("성공"),
                  agent_detail="보류 재처리", erp_result=result_value("경고" if warn else "성공"), warn_detail=warn)
     return "success"
 

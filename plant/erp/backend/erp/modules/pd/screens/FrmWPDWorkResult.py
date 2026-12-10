@@ -31,7 +31,7 @@ from ...pj import services as pj
 from ...sy.services import action_allowed
 from .. import req_services
 from .. import result_services as rs
-from ..models import PdMatInput, PdWorkLabor, PdWorkorder, PdWorkResult
+from ..models import PdMatInput, PdWorkcenter, PdWorkLabor, PdWorkorder, PdWorkResult
 
 MANUAL_ACTION = "PD.RESULT.MANUAL"
 
@@ -247,7 +247,7 @@ class WorkResultScreen(Screen):
                 return
             if not self._guard(s, ctx, wo.biz_unit_seq, wo, d, i, errs):
                 return
-            if not self._check_values(row, i, errs):
+            if not self._check_values(row, i, errs) or not self._check_wc(s, wo, row.get("wc_seq"), i, errs):
                 return
             res = PdWorkResult(result_no=rs.new_result_no(s, d), source=code("6013", "ERP", session=s), work_date=d, wo_seq=wo.wo_seq,
                                item_seq=wo.item_seq, proc_seq=wo.proc_seq, wc_seq=wo.wc_seq, biz_unit_seq=wo.biz_unit_seq,
@@ -276,6 +276,8 @@ class WorkResultScreen(Screen):
             if state == "U":
                 check_updated_at(res, row.get("updated_at"))
                 if not self._check_values(row, i, errs):
+                    return
+                if row.get("wc_seq") and row["wc_seq"] != res.wc_seq and not self._check_wc(s, wo, row["wc_seq"], i, errs):
                     return
                 apply(res, row, [f for f in RES_COLS if f.name in EDIT_COLS], is_new=False)
                 if Decimal(str(res.in_qty or 0)) > Decimal(str(res.good_qty or 0)):
@@ -325,6 +327,22 @@ class WorkResultScreen(Screen):
             errs.add("sheet1", i, "end_at", "작업종료시간은 시작시간보다 빠를 수 없습니다.")
             ok = False
         return ok
+
+    @staticmethod
+    def _check_wc(s, wo: PdWorkorder | None, wc_seq, i: int, errs: Errors) -> bool:
+        """행의 워크센터(실제 작업한 워크센터)는 있고 사용 중이며 작업지시의 사업단위(생산사업장) 것이어야 한다. 비어 있으면 작업지시의 워크센터를 쓴다."""
+        if not wc_seq:
+            return True
+        wc = s.get(PdWorkcenter, wc_seq)
+        if wc is None:
+            errs.add("sheet1", i, "wc_seq", "워크센터를 찾을 수 없습니다.")
+        elif not wc.use_yn:
+            errs.add("sheet1", i, "wc_seq", f"사용하지 않는 워크센터입니다({wc.wc_cd}).")
+        elif wo is not None and wc.biz_unit_seq and wo.biz_unit_seq and wc.biz_unit_seq != wo.biz_unit_seq:
+            errs.add("sheet1", i, "wc_seq", f"작업지시의 사업단위와 다른 사업단위의 워크센터입니다({wc.wc_cd}).")
+        else:
+            return True
+        return False
 
     @staticmethod
     def _derive(res: PdWorkResult, wo: PdWorkorder | None) -> None:

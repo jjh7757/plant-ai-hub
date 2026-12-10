@@ -1,7 +1,8 @@
-"""`uv run erp reset | serve | worker`.
+"""`uv run erp reset | serve | worker | unlock <사용자ID>`.
 
 - reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다(구현 공통 지시 3절).
 - serve: http://127.0.0.1:8100 (`--host`, `--port`).
+- unlock: 잠긴 사용자를 풀고 실패 횟수를 0으로 한다. 유일한 Administrator가 잠겼을 때 쓴다(서버에 들어갈 수 있는 사람만).
 - worker: 예약 작업 실행기. 연동 대기열 송신(IF.OUTBOX.DISPATCH, 1분 간격)과 그 밖의 예약 작업을 돈다.
 """
 
@@ -41,6 +42,49 @@ def _reset() -> int:
     with db.session() as s:
         done = run_all(s)
     print(f"스키마 {len(Base.metadata.tables)}개 테이블을 다시 만들고 seed {len(done)}개 파일을 넣었습니다. ({settings.database_url.split('@')[-1]})")
+    return 0
+
+
+def unlock_user(s, user_id: str) -> str:
+    """잠긴 사용자를 풀고 실패 횟수를 0으로 한다. 계정 변경 기록에 작업자 `시스템/CLI`로 남긴다. 결과 문장을 돌려준다.
+
+    유일한 Administrator가 비밀번호를 틀려 잠기면 화면에서는 풀 방법이 없다. 서버에 들어갈 수 있는 사람만 쓰는 길이다.
+    """
+    from sqlalchemy import select
+
+    from plant_common import context as ctxmod
+    from plant_common.codes import code, code_name
+
+    from .modules.sy.models import SyUser
+    from .modules.sy.services import account_log
+
+    u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
+    if u is None or u.is_deleted:
+        raise LookupError(f"사용자 '{user_id}'이(가) 없습니다.")
+    with ctxmod.use(user_seq=None, actor_kind="system", actor_label="시스템/CLI"):
+        old, was = code_name(u.login_status), u.fail_count
+        if old == "잠김":
+            u.login_status = code("1001", "기간사용" if u.use_to else "영구사용", session=s)
+        u.fail_count = 0
+        account_log(s, "로그인상태변경", u.user_seq, {"login_status": [old, code_name(u.login_status)], "fail_count": [was, 0],
+                                                     "by": "시스템/CLI", "reason": "CLI unlock"})
+    return f"{user_id}: 상태 {old} → {code_name(u.login_status)}, 실패 횟수 {was} → 0"
+
+
+def _unlock(user_id: str) -> int:
+    from plant_common.screen import autodiscover
+
+    from .config import load_settings
+    from .system import build_system
+
+    cfg = build_system(load_settings())
+    autodiscover("erp.modules")
+    try:
+        with cfg.database.session() as s:
+            print(unlock_user(s, user_id))
+    except LookupError as e:
+        print(e)
+        return 1
     return 0
 
 
@@ -86,12 +130,16 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("serve", help="서버")
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=8100)
+    up = sub.add_parser("unlock", help="잠긴 사용자를 풀고 실패 횟수를 0으로 한다(서버에서만)")
+    up.add_argument("user_id")
     wp = sub.add_parser("worker", help="예약 작업 실행기")
     wp.add_argument("--interval", type=int, default=20)
     wp.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
     if a.cmd == "reset":
         return _reset()
+    if a.cmd == "unlock":
+        return _unlock(a.user_id)
     if a.cmd == "serve":
         return _serve(a.host, a.port)
     return _worker(a.interval, a.once)

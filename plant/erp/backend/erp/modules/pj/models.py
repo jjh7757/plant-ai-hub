@@ -994,3 +994,30 @@ class SlPjtReceiptAlloc(Base, CompanyMixin, AuditMixin):
     pjt_seq: Mapped[int | None] = mapped_column(Int)  # 세금계산서의 대표 프로젝트
     this_amt: Mapped[object | None] = mapped_column(Price)
     this_krw_amt: Mapped[int | None] = mapped_column(Amount)
+
+
+# ================================================================ IF-PMS-10 송신 기록 (구현에서 더한 표)
+
+
+class IfPmsLaborSent(Base, CompanyMixin, AuditMixin):
+    """IF-PMS-10 실적공수로 마지막에 보낸 값(연동 키 한 건마다 한 줄). 설계서 6절에 없는 구현 표다.
+
+    "전에 보낸 키가 이번에 없으면 공수 0으로 보낸다"를 하려면 전에 무엇을 보냈는지 알아야 하는데, 대기열 본문은 30일 뒤 정리되므로
+    이 표에 남긴다. 이름이 `pj_`로 시작하지 않는 것은 02 6절의 43개 표(`pj_`·`sl_pjt_`)와 섞이지 않게 하려는 것이다.
+    취소해서 0으로 보낸 키는 `mh = 0`으로 남겨 두고, 그 키가 다시 생기면 그때 다시 보낸다. `send_seq`는 프로젝트별로 늘어나는 송신 순번이다.
+    """
+
+    __tablename__ = "pj_pms_labor_sent"
+    __table_args__ = (UniqueConstraint("pjt_seq", "work_date", "emp_no", "task_key", "src"), Index("ix_pj_pms_labor_sent_pjt", "pjt_seq", "ym"))
+    sent_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    pjt_seq: Mapped[int] = mapped_column(Int)
+    ym: Mapped[str] = mapped_column(YearMonth)
+    work_date: Mapped[date] = mapped_column(D)
+    emp_no: Mapped[str] = mapped_column(Str(20))
+    task_key: Mapped[str] = mapped_column(Str(36), default="")  # 작업 키가 없으면 빈 글
+    src: Mapped[str] = mapped_column(NStr(20))  # 인적자원실적 / MES 노무실적
+    mh: Mapped[object] = mapped_column(Qty, default=0)
+    unit_no: Mapped[str | None] = mapped_column(Str(40))
+    dept_cd: Mapped[str | None] = mapped_column(Str(10))
+    is_confirmed: Mapped[bool] = _flag()
+    send_seq: Mapped[int] = mapped_column(Int, default=0)

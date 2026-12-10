@@ -94,6 +94,20 @@ class BudgetScreen(Screen):
     change_log = ChangeLog(tables=["pj_budget", "pj_budget_row"], key="budget_seq")
     appr = Appr(doc_kind_cd=bs.APPR_DOC, key="budget_seq")
 
+    def change_log_check(self, s, user, table: str, key: str) -> None:
+        """변경내역도 문서 화면과 같은 프로젝트 데이터 권한을 따른다(8.3절). 없는 실행예산이면 모든 프로젝트를 볼 수 있는 사람만."""
+        from plant_common.errors import Forbidden
+
+        try:
+            seq = int(str(key).split(",")[0])
+        except ValueError:
+            raise Forbidden("이 키의 변경내역은 볼 수 없습니다.") from None
+        b = s.get(PjBudget, seq)
+        if b is not None:
+            ps.get_current(s, b.pjt_seq, user)  # 권한이 없으면 `Forbidden`
+        elif pj.accessible_pjt_seqs(s, user) is not None:
+            raise Forbidden("이 실행예산의 변경내역을 볼 권한이 없습니다.")
+
     # ------------------------------------------------------------ 조회
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         s = ctx.session

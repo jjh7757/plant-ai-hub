@@ -76,6 +76,14 @@ def pj_out(s, item, qty, pjt, unit=None, d: date = D) -> tuple[int, int]:
     return h.out_seq, 1
 
 
+def restart_at(s, ym: str = YM) -> None:
+    """원가 재시작월을 그 달로(재시작월은 전월 결산 없이 시작한다, 7.11절)."""
+    from erp.modules.co.models import CoEnv
+
+    s.get(CoEnv, (1, "COST_RESTART_YM")).env_value = ym
+    s.flush()
+
+
 def prior_month(s, ym: str = "202611", *, closed: bool = True) -> CoCloseRun:
     """앞 달의 결산 실행(마감)."""
     a = acc(s)

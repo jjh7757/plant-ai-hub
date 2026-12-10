@@ -65,7 +65,7 @@ def test_only_pu_keys_and_no_add_delete(admin, db):
     r = admin.post(f"{P}/save", json={"head": None, "sheets": {"env": [row]}})
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "env_seq"
     mine = _query(admin, db)[0]
-    assert admin.post(f"{P}/save", json={"head": None, "sheets": {"env": [{**mine, "_state": "D"}]}}).status_code == 403
+    assert admin.post(f"{P}/save", json={"head": None, "sheets": {"env": [{**mine, "_state": "D"}]}}).status_code == 422
 
 
 def test_write_only_for_purchase_chief(login_as, make_user, db):  # 8.1 환경설정은 구매팀장만 쓰기(사용자 예외)

@@ -518,3 +518,35 @@ def test_stopped_item_is_rejected_in_contract_and_deliv(admin, db):
     assert r.json()["errors"][0]["field"] == "item_seq" and "중지" in r.json()["errors"][0]["message"]
     r = save(admin, h, {"deliv": [{"_state": "A", "deliv_plan_date": "2027-06-30", "item_seq": item, "qty": "1", "price": "1"}]}, status=422)
     assert r.json()["errors"][0]["field"] == "item_seq" and "중지" in r.json()["errors"][0]["message"]
+
+
+# 검토 지적(01 가): 변경내역 팝업도 프로젝트 데이터 권한을 따른다(권한 없는 프로젝트의 변경 전후 값을 읽지 못한다)
+def test_change_log_needs_project_auth(admin, db, make_user, login_as):
+    from erp.modules.hr.models import HrEmp
+
+    pjt = make_confirmed_project(admin, db, units=1)
+    make_user("pjcl", ["영업/수출"])
+    c = login_as("pjcl")
+    url = "/api/v1/sy/change-log"
+    prm = {"program_id": "FrmWPJProject", "table": "pj_project", "key": str(pjt.pjt_seq)}
+    assert admin.get(url, params=prm).status_code == 200
+    assert c.get(url, params=prm).status_code == 403
+    with db() as s:
+        emp = s.scalars(select(HrEmp).where(HrEmp.emp_no == "Epjcl")).one()
+        s.add(PjAuth(pjt_seq=pjt.pjt_seq, emp_seq=emp.emp_seq, grant_kind="수동"))
+    assert c.get(url, params=prm).status_code == 200
+
+
+# 검토 지적(01 가): 남의 미저장 첨부 묶음을 자기 프로젝트에 붙일 수 없다
+def test_save_rejects_attach_group_of_other_user(admin, db, make_user, login_as):
+    make_user("pjatt", ["프로젝트"])
+    c = login_as("pjatt")
+    up = admin.post("/api/v1/sy/attach?program_id=FrmWPJProject", files={"file": ("a.txt", b"x", "text/plain")},
+                    data={"sec_grade": "2"})
+    assert up.status_code == 200, up.text
+    g = up.json()["group_seq"]
+    r = save(c, head_values(db, attach_group_seq=g), status=422)
+    assert r.status_code == 422, r.text
+    mine = c.post("/api/v1/sy/attach?program_id=FrmWPJProject", files={"file": ("b.txt", b"y", "text/plain")},
+                  data={"sec_grade": "2"}).json()["group_seq"]
+    ok(c.post(f"{P}/save", json={"head": head_values(db, attach_group_seq=mine), "sheets": {}}))

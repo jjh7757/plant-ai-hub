@@ -622,6 +622,8 @@ def reopen_ledger(s: Session, *, acc_unit_seq: int | None = None, biz_unit_seq: 
     for r in rows:
         r.is_closed, r.reopened_at, r.reopened_by = False, now, user
     s.flush()
+    for acc in sorted(accs):  # 06 7.11절: 결산 중이면 결산 전 데이터 체크부터 다시 돌리라고 표시
+        co_services.mark_stale(s, yyyymm=ym, acc_unit_seq=acc, reason="수불마감 취소")
     return CloseResult(ym=ym, close_kind=close_kind, biz_units=[r.biz_unit_seq for r in rows])
 
 
@@ -848,4 +850,22 @@ def wh_in_use_reason(s: Session, wh_seq: int) -> str | None:
     for col, reason in checks:
         if s.scalars(select(col).where(col == wh_seq).limit(1)).first() is not None:
             return reason
+    return None
+
+
+def item_in_use_reason(s: Session, item_seq: int) -> str | None:
+    """`register_in_use_check("da_item", …)`: 물류 문서(이동·기타입출고·재고실사·자재대체)나 Lot이 그 품목을 쓰면 사유, 아니면 `None`. 품목 삭제를 막는다.
+
+    수불·현재고는 `item_ledger_reason`·`item_stock_reason`이 따로 본다. 물류 문서의 호기 칸 `unit_seq`는 프로젝트 호기(02)이지 01의 단위가 아니므로
+    단위(`da_unit`)를 쓰는 물류 표는 없다.
+    """
+    from .models import LgCountRow, LgEtcInoutRow, LgMoveRow, LgPjtTransfer, LgPjtTransferReq
+
+    checks = [
+        (LgMoveRow.item_seq, "자재이동 문서에서"), (LgEtcInoutRow.item_seq, "기타입출고 문서에서"), (LgCountRow.item_seq, "재고실사 문서에서"),
+        (LgPjtTransferReq.item_seq, "자재대체요청 문서에서"), (LgPjtTransfer.item_seq, "프로젝트자재대체 문서에서"), (LgLot.item_seq, "Lot에서"),
+    ]
+    for col, where in checks:
+        if s.scalars(select(col).where(col == item_seq).limit(1)).first() is not None:
+            return f"{where} 사용 중인 품목입니다"
     return None

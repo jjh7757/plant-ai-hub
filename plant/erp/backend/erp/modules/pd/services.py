@@ -275,3 +275,34 @@ def item_routing_used_in(s: Session, item_seq: int, routing_seq: int) -> str | N
         if s.scalar(select(func.count()).select_from(t).where(t.c.item_seq == item_seq, t.c.routing_seq == routing_seq)):
             return _USE_LABELS.get(t.name, t.name)
     return None
+
+
+def item_in_use_reason(s: Session, item_seq: int) -> str | None:
+    """`register_in_use_check("da_item", …)`: 생산 문서·기준정보가 그 품목을 쓰면 어느 표가 쓰는지 사유, 아니면 `None`. 품목 삭제를 막는다(읽기만)."""
+    from .models import (
+        PdBom, PdItemProcMat, PdItemProcWc, PdMatInput, PdPlan, PdProdInRow, PdSiteItem, PdWorkorder, PdWorkResult,
+    )
+
+    checks = [
+        (PdBom.parent_item_seq, "생산 BOM의 부모 품목으로"), (PdBom.child_item_seq, "생산 BOM의 자식 품목으로"),
+        (PdItemRouting.item_seq, "품목별공정흐름유형에서"), (PdItemProcMat.item_seq, "제품별공정별소요자재의 제품으로"),
+        (PdItemProcMat.mat_item_seq, "제품별공정별소요자재의 자재로"), (PdItemProcWc.item_seq, "제품별공정별워크센터에서"),
+        (PdSiteItem.item_seq, "생산사업장별생산품목에서"), (PdReqRow.item_seq, "생산의뢰에서"), (PdPlan.item_seq, "생산계획에서"),
+        (PdWorkorder.item_seq, "작업지시에서"), (PdWorkResult.item_seq, "작업실적에서"), (PdMatInput.mat_item_seq, "자재투입에서"),
+        (PdProdInRow.item_seq, "생산입고에서"),
+    ]
+    for col, where in checks:
+        if s.scalars(select(col).where(col == item_seq).limit(1)).first() is not None:
+            return f"{where} 사용 중인 품목입니다"
+    return None
+
+
+def unit_in_use_reason(s: Session, unit_seq: int) -> str | None:
+    """`register_in_use_check("da_unit", …)`: 생산 문서가 단위를 `unit_cd`(값은 `da_unit.unit_seq`)로 쓰면 사유, 아니면 `None`."""
+    from .models import PdBom, PdItemProcMat, PdMatInput
+
+    checks = [(PdReqRow.unit_cd, "생산의뢰"), (PdItemProcMat.unit_cd, "제품별공정별소요자재"), (PdBom.unit_cd, "생산 BOM"), (PdMatInput.unit_cd, "자재투입")]
+    for col, where in checks:
+        if s.scalars(select(col).where(col == unit_seq).limit(1)).first() is not None:
+            return f"{where}에서 사용 중인 단위입니다"
+    return None

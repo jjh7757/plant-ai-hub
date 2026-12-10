@@ -16,13 +16,14 @@ from ....lookups import register_lookup
 from ...da.models import DaItem
 from ...da.services import register_in_use_check, register_item_ledger_check, register_item_stock_check
 from ..models import LgLot
-from ..services import item_ledger_reason, item_stock_reason, wh_in_use_reason
+from ..services import item_in_use_reason, item_ledger_reason, item_stock_reason, wh_in_use_reason
 
 register_lookup("lot", LgLot, "lot_seq", "lot_no", "heat_no")
 
 register_item_ledger_check(item_ledger_reason)
 register_item_stock_check(item_stock_reason)
 register_in_use_check("da_wh", wh_in_use_reason)
+register_in_use_check("da_item", item_in_use_reason)
 
 
 @codehelp("lot", columns=[("lot_cd", "LotNo"), ("lot_nm", "용해번호"), ("item_nm", "품명"), ("mill_cert_no", "자재성적서번호")],

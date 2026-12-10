@@ -138,25 +138,14 @@ def check_env_change(s: Session, row: CoEnv, new: str) -> None:
 
 SOURCE_KINDS = ("부서", "WorkCenter", "프로젝트")  # 이 유형은 원천이 이름·사업단위·책임부서를 정한다
 
-_CC_REF_COLUMNS = ("cc_seq", "from_cc_seq", "to_cc_seq", "counter_cc_seq", "src_cc_seq")
-
-
 def acc_unit_of_biz_unit(s: Session, biz_unit_seq: int | None) -> int | None:
     bu = s.get(DaBizUnit, biz_unit_seq) if biz_unit_seq else None
     return bu.acc_unit_seq if bu else None
 
 
 def cost_center_in_use(s: Session, cc_seq: int) -> bool:
-    """전표 행·원가 집계·배부방법·배부기준값 어디에든 쓰였는가(5.3절 규칙 ②). `services._is_used`(전표 행·원가 집계)에 배부 쪽을 더했다."""
-    if services._is_used(s, cc_seq):
-        return True
-    for t in Base.metadata.tables.values():
-        if not t.name.startswith("co_") or t.name == "co_cost_center":
-            continue
-        for col in _CC_REF_COLUMNS:
-            if col in t.c and s.scalar(select(func.count()).select_from(t).where(t.c[col] == cc_seq)):
-                return True
-    return False
+    """전표 행·원가 집계·배부방법·배부기준값 어디에든 쓰였는가(5.3절 규칙 ②). `services._is_used`와 같은 판정이다."""
+    return services._is_used(s, cc_seq)
 
 
 def next_cc_code(s: Session) -> str:

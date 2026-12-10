@@ -370,6 +370,23 @@ class PdMatInput(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     remark: Mapped[str | None] = mapped_column(_TEXT)
 
 
+class PdMesSeq(Base, CompanyMixin, AuditMixin):
+    """MES 통지별 마지막으로 받은 순번(IF-MES-03·06, 연동 계약 6절 "순서"). `qc_proc_insp_seq`와 같은 꼴이다.
+
+    - `seq_kind` `RESULT`: 키는 실적번호. 받은 적 없는 실적의 취소도 순번이 남아, 취소보다 늦게 온 더 작은 순번의 원본 실적이 살아나지 않는다.
+    - `seq_kind` `INPUT`: 키는 `실적번호|자재번호|LotNo`. 투입수량 0으로 지운 뒤 늦게 온 더 작은 순번의 옛 통지가 투입을 되살리지 못한다.
+    집계·판정·원가는 이 테이블을 세지 않는다.
+    """
+
+    __tablename__ = "pd_mes_seq"
+    __table_args__ = (UniqueConstraint("company_seq", "seq_kind", "if_key"),)
+    seq_id: Mapped[int] = _pk(True)
+    seq_kind: Mapped[str] = mapped_column(Str(10))
+    if_key: Mapped[str] = mapped_column(Str(120))
+    mes_seq_no: Mapped[int] = mapped_column(Int)
+    is_canceled: Mapped[bool] = mapped_column(Bit, default=False)  # 취소(RESULT)·0으로 지움(INPUT)으로 받은 순번
+
+
 class PdProdIn(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     """생산입고 머리(5.4.10)."""
 

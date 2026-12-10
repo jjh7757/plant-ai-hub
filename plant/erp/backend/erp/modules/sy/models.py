@@ -584,6 +584,8 @@ class SyDataChangeLog(Base, CompanyMixin, CreatedMixin):
     changes: Mapped[str | None] = mapped_column(NText)
     worker_user_seq: Mapped[int | None] = mapped_column(Int)
     program_seq: Mapped[int | None] = mapped_column(Int)
+    actor_kind: Mapped[str | None] = mapped_column(NStr(10))  # 사용자·연동·시스템 (작업자가 사람이 아닐 때 구분)
+    actor_label: Mapped[str | None] = mapped_column(NStr(100))  # 예: `연동:gw-to-erp`, `예약:SY.APPR.EXPIRE`
 
 
 # ---------------------------------------------------------------- 6.8 결재 연동

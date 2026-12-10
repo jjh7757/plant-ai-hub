@@ -71,7 +71,8 @@ def stock_rows(s, user, acc: int, ym: str) -> list[dict]:
         elif r.unit_price is None and int(r.out_amt or 0) == 0:
             d["proc_result"] = "단가계산 전"
         else:
-            d["proc_result"] = "단가계산 완료" + (f"(끝전 {int(r.rounding_amt):,}원)" if r.rounding_amt else "")
+            # 처리결과는 금액 권한이 없어도 보이는 문구라 끝전 금액은 싣지 않는다(8절)
+            d["proc_result"] = "단가계산 완료" + ("(끝전 조정)" if r.rounding_amt else "")
         rows.append(d)
     items = {i.item_seq: i for i in s.scalars(select(DaItem).where(DaItem.item_seq.in_({r["item_seq"] for r in rows} or [-1])))}
     assets = {a.asset_seq: a.asset_name for a in s.scalars(select(DaItemAsset))}

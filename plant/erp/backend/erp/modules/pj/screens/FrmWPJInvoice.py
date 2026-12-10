@@ -100,7 +100,7 @@ class InvoiceScreen(Screen):
     kind = "입력"
     cond = [F("inv_no", "거래명세서번호")]
     head = Head(key=["inv_seq"], fields=HEAD)
-    sheets = [Sheet(id="items", label="거래명세서 명세", key=["inv_seq", "serl"], columns=ITEM_COLS, row_add=False)]
+    sheets = [Sheet(id="items", label="거래명세서 명세", key=["inv_seq", "serl"], columns=ITEM_COLS)]  # 행은 납품예정에서 채워 넣는다(A 행). 공용 틀이 row_add=False를 강제하므로 플래그를 실제 동작에 맞춘다
     actions = [
         Action(id="ship", label="출고/취소", need="rw", scope="doc", ask="출고 처리하거나(출고확인 꺼짐) 출고를 취소합니다(출고확인 켜짐). 진행하시겠습니까?"),
         Action(id="slip", label="매출전표처리", need="rw", scope="doc"),

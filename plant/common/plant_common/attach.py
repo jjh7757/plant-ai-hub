@@ -12,7 +12,8 @@ doc.attach_group_seq = gseq
 - 지우기는 삭제 표시만 한다. 파일은 기록 보관 정리 때 지운다.
 - 파일 키는 `{attach_group_seq}-{serl}`(ERP 01 9.5절 파일 조회 주소).
 - 묶음은 처음 만든 문서의 테이블(`src_table`)을 기억한다. 문서를 저장할 때 머리의 `attach_group_seq`를
-  `claim(묶음, 테이블, 문서 키)`로 확인한다: 다른 테이블의 묶음이거나 이미 다른 문서에 붙은 묶음이면 거절한다.
+  `claim(묶음, 테이블, 문서 키, user_seq=요청자)`로 확인한다: 다른 테이블의 묶음이거나 이미 다른 문서에 붙은 묶음이면 거절한다.
+  아직 어느 문서에도 붙지 않은 묶음은 만든 사람만 붙일 수 있다(남의 미저장 첨부 가로채기 방지).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from . import clock
+from . import context as ctxmod
 from .db.engine import current_session
 from .errors import Invalid, NotFound
 from .system import cfg
@@ -82,8 +84,14 @@ def group(group_seq: int, *, session: Session | None = None) -> Any | None:
     return s.get(cfg().b("attach_group").model, group_seq)
 
 
-def claim(group_seq: int | None, table: str, seq: int, *, session: Session | None = None) -> None:
-    """문서 저장 때 부른다. 묶음이 이 테이블의 것이고 다른 문서에 붙지 않았는지 확인하고 원천 키를 채운다."""
+def claim(group_seq: int | None, table: str, seq: int, *, user_seq: int | None = None,
+          session: Session | None = None) -> None:
+    """문서 저장 때 부른다. 묶음이 이 테이블의 것이고 다른 문서에 붙지 않았는지 확인하고 원천 키를 채운다.
+
+    아직 어느 문서에도 붙지 않은(`src_seq`가 없는) 묶음은 **만든 사람**(`created_by`)만 붙일 수 있다.
+    저장을 요청한 사람은 `user_seq`로 넘기고, 넘기지 않으면 실행 문맥(`context.current().user_seq`)의 사용자를 쓴다.
+    둘 다 없으면(예약 작업·연동 같은 시스템 처리) 만든 사람 확인을 하지 않는다.
+    """
     if not group_seq:
         return
     s = session or current_session()
@@ -96,6 +104,11 @@ def claim(group_seq: int | None, table: str, seq: int, *, session: Session | Non
     cur = gb.get(g, "src_seq")
     if cur is not None and cur != seq:
         raise Invalid("다른 문서에 붙은 첨부 묶음입니다.")
+    if cur is None:
+        who = user_seq if user_seq is not None else ctxmod.current().user_seq
+        owner = gb.get(g, "created_by")
+        if who is not None and owner != who:
+            raise Invalid("다른 사람이 올린 첨부 묶음은 붙일 수 없습니다.")
     gb.set(g, "src_seq", seq)
 
 

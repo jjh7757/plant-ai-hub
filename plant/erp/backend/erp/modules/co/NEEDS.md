@@ -135,3 +135,17 @@
 | 4 | 기타입출고전표의 원천 종류는 `COETC`, 원천 키는 `lg_etc_inout.etc_seq`(05 `ORIGIN_KINDS`에 없다). 이 전표는 `close_run_seq`를 채우지 않는다 — 회계실적 집계(4-1)가 원가계산 전 전표로 세야 하기 때문이다. 결산 전표 단계(둘째 묶음)의 전표는 `close_run_seq`를 채운다(`AutoSlipRequest.close_run_seq`) |
 | 5 | `co_cc_cost`: 4-1이 자체발생(7.3절 세 행선지 모두, 프로젝트·호기 행은 `is_pjt`), 2-2-1이 배부함·배부받음(받는 쪽이 활동센터면 `pjt_seq`를 채운다). `co_pjt_cost`: 4-2 자재출고, 2-2-2 직접전표·코스트센터배부(`src_cc_seq` = 전표 코스트센터·보내는 코스트센터), 2-2-3 호기배부 쌍 |
 | 6 | `co_unit_cost`: 원가요소마다 한 행, 금액이 모두 0인 행은 만들지 않는다. 호기 0 행은 호기관리를 하지 않거나 배부할 호기가 없을 때만 생긴다. `cogs_rate`는 0 또는 1 |
+
+## 결산 본문 둘째 묶음이 정한 것 (2026-12-10, `close_slip`·`close_post`·`cost_close_services`·`budget_actual_services`·`interfaces/pms_budget`·`jobs/pms_cost_daily`)
+
+| # | 내용 |
+|---|---|
+| 1 | 결산 전표의 원천은 `COCLOSE` 하나다. 05는 같은 (원천 종류, 원천 키)에 전표 하나라서 `origin_seq = run_seq × 10 + 구분 번호`(1 재료비대체, 2 프로젝트원가대체, 3 프로젝트매출원가). `close_run_seq = run_seq`. 05 `slip_services.ORIGIN_DOCS`의 `COCLOSE → co_close_run.run_seq` 대응은 원천번호 표시에만 쓰이므로 그대로 두어도 되지만, 05가 원천 문서를 열 때 `origin_seq // 10`으로 풀어야 결산 실행이 나온다 |
+| 2 | `register_slip_origin("COCLOSE", build_request, on_posted, on_deleted)`는 `close_slip.py` 한 곳에서만 한다. `on_deleted`는 내역(`co_cogs_slip`)의 전표 키를 비우고 그 전표 단계부터 완료를 끈다 |
+| 3 | `co_cogs_slip.item_class`에는 01 `da_item_asset.asset_seq`를 글자로 담는다(품목자산분류가 코드가 아니라 테이블이다) |
+| 4 | 결산 실행 완료(`mark_run_complete`)는 결산 후 데이터 체크가 오류 없이 끝날 때. 같은 때 `co_pjt_budget_actual`을 결산 결과로 채운다(`is_final = 0`). 프로젝트제조원가마감이 `is_final = 1`로 다시 쓰고 IF-PMS-07 확정을 보낸다. 마감취소는 `is_final = 0`, 잠정으로 다시 보낸다 |
+| 5 | 일일 잠정 원가는 `co_pjt_cost`의 잠정 행(`is_provisional = 1`, `run_seq` NULL)으로 그 달 것을 지우고 다시 만든다. 결산 실행이 완료·마감인 달은 만들지 않는다. 조회 화면은 잠정 행을 빼고 읽는다 |
+| 6 | IF-PMS-07 본문 키는 PMS 06 6.2절 표의 칸 이름(`erp_acct_cd`·`acct_name`·`sort_no`·`group_cd`·`group_name`·`budget_amt`·`budget_degree`·`appro_amt`·`cost_amt`·`is_confirmed`, 머리 `pjt_no`·`ym`·`send_no`·`is_confirmed`·`sec_grade`·`data_origin`). 연동 키 `{프로젝트번호}:{연월}`, 송신 순번은 `co_pjt_budget_actual.send_no`(칸 추가) |
+| 7 | 02·04가 부르는 `co.services.mark_stale(s, yyyymm=, acc_unit_seq=|biz_unit_seq=, reason=)`: 결산 중(진행중·완료) 선행 마감 취소 때 처음 단계부터 완료를 끄고 사유를 남긴다. 04 `reopen_ledger`, 02 `set_project_close`에 호출 한 줄씩 들어 있다 |
+| 8 | 결산처리·취소·마감은 `co_close_run.locked_at`(칸 추가)을 조건부 UPDATE로 잡는다. 30분이 지난 표시는 만료로 본다 |
+| 9 | 재무/원가계정별금액비교조회의 재무회계금액은 결산이 만든 전표(`close_run_seq`)를 뺀다(회계실적 집계와 같은 원천) |

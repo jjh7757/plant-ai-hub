@@ -161,14 +161,14 @@ def test_history_is_immutable_and_rows_fixed(admin, env, db):  # 5.10 이력은 
     row = rowof(admin, env, 1)
     assert save(admin, row, new_due_date=d(40), chg_reason=code("5009", "기타")).status_code == 200
     hr = admin.post(f"{P}/query", json={"cond": {"biz_unit_seq": env["bu"]}, "key": {"po_seq": env["p1"][0], "serl": 1}}).json()["sheets"]["hist"]["rows"]
-    # 아래 시트의 행을 서버에 보내도 시트가 저장 대상이 아니라서 무시된다(읽기 전용 시트)
+    # 아래 시트(editable=False)의 행은 공용 틀이 422로 거절한다. 이력은 바뀌지 않는다
     r = admin.post(f"{P}/save", json={"head": None, "sheets": {"hist": [{**hr[0], "_state": "D"}, {**hr[0], "_state": "U", "after_due_date": d(99)}]}})
-    assert r.status_code == 200
+    assert r.status_code == 422
     h = hist(db, env["p1"])
     assert len(h) == 1 and h[0].after_due_date == TODAY + timedelta(days=40)
     for st in ("A", "D"):
         r = admin.post(f"{P}/save", json={"head": None, "sheets": {"list": [{**row, "_state": st}]}})
-        assert r.status_code == 403
+        assert r.status_code == 422
 
 
 def test_history_action(admin, env):  # 5.10 [이력조회]

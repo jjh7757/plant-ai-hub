@@ -223,6 +223,7 @@ def test_unit_columns_show_contract_direct_cost_and_labor(admin, db, env):  # 5.
         ci = list(s.scalars(select(PjContractItem).where(PjContractItem.pjt_seq == pjt.pjt_seq)))
         assert ci  # 프로젝트 계약품목(호기 연결은 호기생성이 한다)
         elem = code("8003", "재료비", session=s)
+        biz = s.scalars(select(DaBizUnit).where(DaBizUnit.biz_unit_cd == "P1")).one().biz_unit_seq  # 결산과 같이 회계단위의 사업단위 실적만 센다
         for u, amt, src in ((u0, 700, "자재출고"), (u0, 300, "직접전표"), (u1, 50, "직접전표")):
             s.add(CoPjtCost(yyyymm=cur, pjt_seq=pjt.pjt_seq, unit_seq=u, cost_elem=elem, src_kind=code("8013", src, session=s), amt=amt))
         s.add(CoPjtCost(yyyymm=cur, pjt_seq=pjt.pjt_seq, unit_seq=u0, cost_elem=elem, src_kind=code("8013", "호기배부", session=s), amt=9999))  # 제외
@@ -233,7 +234,7 @@ def test_unit_columns_show_contract_direct_cost_and_labor(admin, db, env):  # 5.
         for i, (u, hr, d) in enumerate(((u0, "8.5", date(today.year, today.month, 3)), (u0, "1.5", month_end(cur)), (u1, "4", date(today.year, today.month, 4)),
                                          (u1, "99", date(prev_d.year, prev_d.month, 28)))):
             res = PdWorkResult(result_no=f"TWR-CO-{i}", source=code("6013", "MES", session=s), work_date=d, wo_seq=1, item_seq=1,
-                               pjt_seq=pjt.pjt_seq, unit_seq=u)
+                               pjt_seq=pjt.pjt_seq, unit_seq=u, biz_unit_seq=biz)
             s.add(res)
             s.flush()
             s.add(PdWorkLabor(result_seq=res.result_seq, emp_seq=1, labor_hr=hr, work_date=d, pjt_seq=pjt.pjt_seq, unit_seq=u))
@@ -315,3 +316,28 @@ def test_change_log_button(admin, env):  # 변경내역 버튼: 프로젝트(키
     r = admin.get("/api/v1/sy/change-log", params={"program_id": "FrmWCOUnitAllocBasis", "table": "co_unit_alloc_basis", "key": str(pjt.pjt_seq)})
     assert r.status_code == 200 and len(r.json()["rows"]) >= 3, r.text
     assert admin.get("/api/v1/sy/change-log", params={"program_id": "FrmWCOUnitAllocBasis", "table": "co_alloc_method", "key": "1"}).status_code == 403
+
+
+def test_labor_hours_column_follows_the_close_rule(admin, db, env):  # 5.12 당월 공수 = 결산이 쓰는 공수(취소된 실적 제외, 공수가 비면 작업시간으로 대체)
+    from erp.modules.co import close_data
+
+    pjt = env["pjt"]
+    u0, u1, _ = pjt.unit_seqs
+    today = clock.today()
+    cur = today.strftime("%Y%m")
+    d = date(today.year, today.month, 3)
+    with db() as s:
+        biz = s.scalars(select(DaBizUnit).where(DaBizUnit.biz_unit_cd == "P1")).one().biz_unit_seq
+        for i, (u, kw, canceled) in enumerate(((u0, {"labor_hr": "5"}, False), (u0, {"labor_hr": "7"}, True), (u1, {"work_min": 90}, False))):
+            res = PdWorkResult(result_no=f"TWR-CO-L{i}", source=code("6013", "MES", session=s), work_date=d, wo_seq=1, item_seq=1,
+                               pjt_seq=pjt.pjt_seq, unit_seq=u, biz_unit_seq=biz, is_canceled=canceled)
+            s.add(res)
+            s.flush()
+            s.add(PdWorkLabor(result_seq=res.result_seq, emp_seq=1, work_date=d, pjt_seq=pjt.pjt_seq, unit_seq=u, **kw))
+        want: dict[int, Decimal] = {}
+        for r in close_data.labor_hours(s, env["acc"], cur, date(today.year, today.month, 1), month_end(cur)):
+            if r.pjt_seq == pjt.pjt_seq and r.unit_seq:
+                want[r.unit_seq] = want.get(r.unit_seq, Decimal(0)) + r.hours
+    assert want[u0] == Decimal(5) and want[u1] == Decimal("1.5")  # 결산 쪽 계산이 기준이다
+    by = {x["unit_seq"]: x for x in _doc(admin, env, {"pjt_seq": pjt.pjt_seq})["sheets"]["units"]["rows"]}
+    assert Decimal(by[u0]["labor_hr"]) == want[u0] and Decimal(by[u1]["labor_hr"]) == want[u1]

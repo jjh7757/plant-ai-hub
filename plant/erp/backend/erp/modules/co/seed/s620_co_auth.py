@@ -6,8 +6,8 @@
 - `프로젝트` 그룹은 `[PJT원가/수익성] 제조원가` 메뉴를 읽기로 받되 프로젝트별원가조회·프로젝트재공현황·프로젝트매출원가조회 밖의
   화면은 프로그램별 예외로 막는다("프로젝트 PM(… 읽기)").
 - 원가 화면은 금액이 본문이라 권한을 준 그룹에는 세부권한 `금액`도 켠다(8절: 금액 열은 그룹별세부권한의 금액 권한이 있어야 보인다. 켤지는 설계서에 없어 정했다).
-- Action권한(8절): ERP 01 seed가 `CO.CLOSE.RUN`·`CO.CLOSE.CANCEL`에 `회계` 그룹을 미리 줬다. 8절은 "원가 책임자에게만"이라 적었으나
-  01 seed 파일은 고치지 않으므로 `원가` 그룹을 더하기만 한다(회계 그룹을 빼는 것은 보고에 적었다).
+- Action권한(8절): ERP 01 seed가 `CO.CLOSE.RUN`·`CO.CLOSE.CANCEL`에 `회계` 그룹을 미리 줬다. 8절은 "원가 책임자에게만"이라
+  적었으므로 01 seed 파일은 고치지 않고, 이 seed가 `원가` 그룹을 더한 뒤 `회계` 그룹의 두 권한을 거둔다.
 - `[PJT] 실행예산/ISSUE`는 02 소유 메뉴다. 02가 이미 준 권한을 낮추지 않게 이 메뉴는 없는 행만 더한다.
 """
 
@@ -36,6 +36,8 @@ SHARED_BUDGET_GRANTS = [("프로젝트", "R"), ("원가", "R")]
 
 # `프로젝트` 그룹이 읽을 수 있는 [PJT원가/수익성] 제조원가의 화면
 PM_READABLE = {"FrmWCOPjtCostList", "FrmWCOPjtWipList", "FrmWCOPjtCogsList"}
+
+CLOSE_ONLY_COST = ("CO.CLOSE.RUN", "CO.CLOSE.CANCEL")
 
 ACTION_PROGRAMS = {
     "CO.CLOSE.RUN": "FrmWCOPjtClose",
@@ -95,4 +97,10 @@ def run(s):
                                                 SyActionAuth.group_seq == wonga.group_seq)).first() is None:
             serl = int(s.scalar(select(func.max(SyActionAuth.auth_serl)).where(SyActionAuth.action_seq == a.action_seq)) or 0) + 1
             s.add(SyActionAuth(action_seq=a.action_seq, auth_serl=serl, group_seq=wonga.group_seq))
+    # 결산처리·결산처리취소는 원가 책임자에게만(8절). 01 seed가 미리 준 회계 그룹의 권한을 거둔다
+    acct = group(s, "회계")
+    for action_cd in CLOSE_ONLY_COST:
+        a = s.scalars(select(SyAction).where(SyAction.action_cd == action_cd)).one()
+        for auth in s.scalars(select(SyActionAuth).where(SyActionAuth.action_seq == a.action_seq, SyActionAuth.group_seq == acct.group_seq)):
+            s.delete(auth)
     s.flush()

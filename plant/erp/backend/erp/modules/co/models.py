@@ -88,6 +88,7 @@ class CoProfitStruct(Base, CompanyMixin, AuditMixin):
 
 class CoProfitStructRow(Base, CompanyMixin, AuditMixin):
     __tablename__ = "co_profit_struct_row"
+    __change_log__ = True
     struct_seq: Mapped[int] = mapped_column(Int, ForeignKey("co_profit_struct.struct_seq"), primary_key=True)
     row_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=False)
     parent_row_seq: Mapped[int | None] = mapped_column(Int)
@@ -168,6 +169,7 @@ class CoAllocBasis(Base, CompanyMixin, AuditMixin):
 
 class CoAllocBasisValue(Base, CompanyMixin, AuditMixin):
     __tablename__ = "co_alloc_basis_value"
+    __change_log__ = True
     __table_args__ = (Index("ix_co_alloc_basis_value_unit_ym", "acc_unit_seq", "yyyymm", "basis_seq"),)
     basis_value_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     acc_unit_seq: Mapped[int] = mapped_column(Int)
@@ -218,6 +220,7 @@ class CoAllocMethodRow(Base, CompanyMixin, AuditMixin):
 
 class CoCloseRun(Base, CompanyMixin, AuditMixin):
     __tablename__ = "co_close_run"
+    __change_log__ = True  # 실행·재실행·취소를 누가 언제 했는지 남긴다(단계 기록은 같은 키로 덮이므로)
     __table_args__ = (UniqueConstraint("acc_unit_seq", "yyyymm", "close_kind"),)
     run_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     acc_unit_seq: Mapped[int] = mapped_column(Int)
@@ -227,10 +230,14 @@ class CoCloseRun(Base, CompanyMixin, AuditMixin):
     started_at: Mapped[datetime | None] = mapped_column(DT)
     finished_at: Mapped[datetime | None] = mapped_column(DT)
     last_worker_seq: Mapped[int | None] = mapped_column(Int)
+    # [자체] 결산처리·취소 중 표시(두 사람이 같은 달을 동시에 돌리지 않게). 처리 끝에 비운다. 오래된 표시는 만료로 본다
+    locked_at: Mapped[datetime | None] = mapped_column(DT)
+    locked_by: Mapped[int | None] = mapped_column(Int)
 
 
 class CoCloseStep(Base, CompanyMixin, AuditMixin):
     __tablename__ = "co_close_step"
+    __change_log__ = True
     run_seq: Mapped[int] = mapped_column(Int, ForeignKey("co_close_run.run_seq"), primary_key=True)
     step_code: Mapped[str] = mapped_column(Str(20), primary_key=True)  # 예: T1_1_1_PRECHECK
     tab_no: Mapped[int | None] = mapped_column(Int)
@@ -419,6 +426,7 @@ class CoPjtBudgetActual(Base, CompanyMixin, AuditMixin):
     is_final: Mapped[bool] = mapped_column(Bit, default=False)  # 결산 확정값
     calc_at: Mapped[datetime | None] = mapped_column(DT)
     sent_at: Mapped[datetime | None] = mapped_column(DT)  # IF-PMS-07로 마지막 보낸 시각
+    send_no: Mapped[int | None] = mapped_column(Int)  # [자체] IF-PMS-07 송신 순번(프로젝트별로 늘어나는 번호, 연동 계약 4.2절)
 
 
 # ---------------------------------------------------------------- 6.22 원가 마감

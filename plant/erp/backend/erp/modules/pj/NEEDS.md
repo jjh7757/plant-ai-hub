@@ -36,7 +36,7 @@
 | S47 규칙 8 저장 | 04 `qc/services.py` | `open_ncr_of_unit(s, unit_seq=)` | 행의 호기 | `OpenNcrResult(count, items)`. 02는 확인 창 경고에만 쓰고 막지 않는다 | **폴더가 `qc/`다**(설계서는 "04"라고만). 04의 `PENDING`이 아니라 본문이 있다 |
 | S39 IF-MES-09 본문 | 04 `lg/` | 읽기: `lg_lot`(`heat_no`, `mill_cert_no`, `attach_group_seq`) | `lot_seq` | — | 테이블 읽기만 |
 | S36 출고대상조회 | 03 `pu/`, 04 `pd/`·`lg/` | 읽기: `pu_in_row`, `pd_prod_in_row`, `lg_stock` | — | — | 테이블 읽기만 |
-| S51 호기별공수, IF-PMS-10 | 04 `pd/` | 읽기: `pd_work_labor` | — | — | 테이블 읽기만 |
+| S51 호기별공수, IF-PMS-10 | 04 `pd/` | 읽기: `pd_work_labor` | — | — | 테이블 읽기만. **IF-PMS-10 송신은 구현됨**(`pj/interfaces/pms_labor.py`, 매일 작업 `IF-PMS-10.DAILY`, 공수마감 hook 등록, 송신 기록 표 `pj_pms_labor_sent`). S51 조회 화면은 2차라 아직 없다 |
 | S09·S11 계정과목 코드도움, 3.5절 예산구조 seed | 05 `ac/` | 읽기: `ac_account` | — | — | 테이블 읽기만(2차 화면 S09, 1차 S11) |
 | S15 관련활동 코드도움 | 05 `sl/` | 읽기: `sl_estimate` | — | — | 테이블 읽기만 |
 | 5.1·6절 번호·설정·확정·결재·첨부·이력 | 01 `sy/`·공용 패키지 | `next_no`, `env_value`·`env_int`·`env_bool`, `is_confirm_used`·`check_confirm`, `assert_editable`, `@appr_body("PjtBudget.body")`·`@appr_confirm("예산확정")`·`@appr_cancel`, `attach.claim`, `log_change`, `enqueue`·`outbound`·`@if_endpoint`·`@job`, `convert_to_base`(S39 기준단위수량) | — | — | 이미 있음 |

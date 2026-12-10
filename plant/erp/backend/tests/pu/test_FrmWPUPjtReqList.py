@@ -125,7 +125,7 @@ def test_only_stop_flag_is_saved_and_no_add_delete(admin, env, db):
     with ctx(), db() as s:
         assert s.get(PuReqRow, env["req"]).req_qty == Decimal(100)  # 수량은 이 화면에서 바뀌지 않는다
     for st in ("A", "D"):
-        assert admin.post(f"{P}/save", json={"head": None, "sheets": {"list": [{**row, "_state": st}]}}).status_code == 403
+        assert admin.post(f"{P}/save", json={"head": None, "sheets": {"list": [{**row, "_state": st}]}}).status_code == 422
 
 
 def test_bom_change_column_shows_check_needed_and_note(admin, env, db):  # 5.4 재료자원변경 열, 7.10

@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from plant_common.codes import code
 from plant_common.errors import Conflict, Invalid, NotFound
-from plant_common.integration.inbound import InboundRequest, InboundResult, hold_inbound, if_endpoint
+from plant_common.integration.inbound import InboundRequest, InboundResult, accept_seq, hold_inbound, if_endpoint
 
 from ...da.models import DaItem, DaUnit
 from .. import result_services as rs
@@ -74,11 +74,15 @@ def handle(s, payload):
     q = select(PdMatInput).where(PdMatInput.result_seq == res.result_seq, PdMatInput.mat_item_seq == item.item_seq)
     q = q.where(PdMatInput.lot_seq.is_(None) if lot_seq is None else PdMatInput.lot_seq == lot_seq)
     row = s.scalars(q).first()
+    mark = mc.seq_mark(s, "INPUT", key)  # 0으로 지운 뒤에도 순번이 남아 있다(`pd_mes_seq`)
     if row is not None and row.mes_seq_no is not None and seq_no < row.mes_seq_no:
+        return InboundResult(skipped=1, if_key=key)
+    if row is None and mark is not None and not accept_seq(mark.mes_seq_no, seq_no):  # 지운 키: 지운 순번 이하의 통지는 무시한다
         return InboundResult(skipped=1, if_key=key)
     if qty == 0:  # 그 키의 투입이 없다
         if row is not None:
             rs.delete_input(s, res, row)
+        mc.remember_seq(s, "INPUT", key, seq_no, canceled=True)
         return InboundResult(processed=1, if_key=key, sec_grade=wo.sec_grade if wo else None)
     warnings: list[str] = []
     if row is None:

@@ -93,13 +93,33 @@ def _biz_close(s: Session, acc: int, ym: str) -> CheckOutcome:
     return CheckOutcome(len(open_), detail=_list(open_), jump_cond={"acc_unit_seq": acc, "yyyymm": ym})
 
 
+def biz_units_with_data(s: Session, acc: int, ym: str) -> set[int]:
+    """그 달 자료(수불·작업실적·인적자원 공수·프로젝트출고·전표)가 있는 사업단위(사용중지 포함)."""
+    from ..ac.models import AcSlip
+    from ..lg.models import LgStockLedger
+    from ..pd.models import PdWorkResult
+    from ..pj.models import PjMatOut, PjResActual
+
+    biz = biz_units_of(s, acc) or [-1]
+    first, last = _first(ym), month_end(ym)
+    out: set[int] = set()
+    for q in (select(LgStockLedger.biz_unit_seq).where(LgStockLedger.biz_unit_seq.in_(biz), LgStockLedger.ym == ym),
+              select(PdWorkResult.biz_unit_seq).where(PdWorkResult.biz_unit_seq.in_(biz), PdWorkResult.work_date >= first, PdWorkResult.work_date <= last),
+              select(PjResActual.biz_unit_seq).where(PjResActual.biz_unit_seq.in_(biz), PjResActual.work_ym == ym),
+              select(PjMatOut.biz_unit_seq).where(PjMatOut.biz_unit_seq.in_(biz), PjMatOut.out_date >= first, PjMatOut.out_date <= last),
+              select(AcSlip.biz_unit_seq).where(AcSlip.biz_unit_seq.in_(biz), AcSlip.acct_date >= first, AcSlip.acct_date <= last)):
+        out |= {b for b in s.scalars(q.distinct()) if b is not None}
+    return out
+
+
 def _pjt_close(s: Session, acc: int, ym: str) -> CheckOutcome:
-    """회계단위의 사용 중인 모든 사업단위에 02 프로젝트마감(`pj_close`)의 마감과 공수마감이 켜져 있는가."""
+    """회계단위의 사용 중인 모든 사업단위, 그리고 그 달 자료가 있는 사업단위(사용중지라도)에 02 프로젝트마감(`pj_close`)의 마감과
+    공수마감이 켜져 있는가."""
     from ..da.models import DaBizUnit
     from ..pj.models import PjClose
 
     bad = []
-    for b in active_biz_units(s, acc):
+    for b in sorted(set(active_biz_units(s, acc)) | biz_units_with_data(s, acc, ym)):
         r = s.scalars(select(PjClose).where(PjClose.biz_unit_seq == b, PjClose.close_ym == ym)).first()
         miss = [n for n, v in (("마감", r and r.is_closed), ("공수마감", r and r.is_mh_closed)) if not v]
         if miss:
@@ -165,6 +185,23 @@ def _unregistered(s: Session, acc: int, ym: str) -> CheckOutcome:
     return CheckOutcome(len(names), detail=_list(names), jump_cond=_month_cond(acc, ym))
 
 
+PJT_CLASSES = ("프로젝트공통", "프로젝트간접", "프로젝트직접")
+
+
+def _cc_class(s: Session, acc: int, ym: str) -> CheckOutcome:
+    """제조 범위(원가계정범위) 계정 비용이 분류가 프로젝트공통·간접·직접이 아닌 코스트센터에 걸렸는가. 그 금액은 어느 배부 단계에도 들지 않아
+    프로젝트 원가에도 재공에도 들지 않고 사라진다(05 회계에서 코스트센터를 바로잡거나 06에서 분류를 바로잡는다). 원가항목이 프로젝트·호기인 행과
+    프로젝트 활동센터의 행은 프로젝트로 바로 가므로 보지 않는다 [자체]."""
+    from .close_data import cost_centers
+
+    ccs = cost_centers(s, acc)
+    bad = sorted({ccs[r.cc_seq].cc_name if r.cc_seq in ccs else str(r.cc_seq)
+                  for r, sl, a in cost_rows(s, acc, ym)
+                  if r.cc_seq is not None and r.pjt_seq is None and r.unit_seq is None and int(r.dr_amt or 0) - int(r.cr_amt or 0) != 0
+                  and not (r.cc_seq in ccs and ccs[r.cc_seq].pjt_seq) and (r.cc_seq not in ccs or ccs[r.cc_seq].cls not in PJT_CLASSES)})
+    return CheckOutcome(len(bad), detail=_list(bad), jump_cond=_slip_cond(acc, ym))
+
+
 def _out_unit(s: Session, acc: int, ym: str) -> CheckOutcome:
     """프로젝트출고 행의 호기가 그 프로젝트의 호기가 아닌가."""
     from ..pj.models import PjMatOut, PjMatOutRow, PjUnit
@@ -190,5 +227,6 @@ register_check(PRE, "PRE_UNAPPROVED", "미승인 비용 전표", "오류", _unap
 register_check(PRE, "PRE_NO_COST_ACCT", "원가계정이 없는 원가 범위 계정", "오류", _no_cost_acct, "FrmWCOCostAcct")
 register_check(PRE, "PRE_NO_CC", "코스트센터가 없는 비용 행", "오류", _no_cc, "FrmWACSlipList")
 register_check(PRE, "PRE_UNREG_CC", "배부방법이 없는 프로젝트공통·간접 코스트센터", "경고", _unregistered, "FrmWCOPjtAllocMethod")
+register_check(PRE, "PRE_CC_CLASS", "제조 범위 비용이 걸린 프로젝트 분류 밖 코스트센터", "오류", _cc_class, "FrmWACSlipList")
 register_check(PRE, "PRE_OUT_UNIT", "프로젝트출고 행의 호기 불일치", "오류", _out_unit, "FrmWPJMatOutList")
 register_check(PRE, "PRE_LABOR_CC", "코스트센터를 찾지 못한 공수 실적", "경고", _labor_cc, "FrmWPDWorkLaborList")

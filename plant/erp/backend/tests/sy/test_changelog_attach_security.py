@@ -167,3 +167,100 @@ def test_if_files_only_sent_keys(app, client, db):
         logs = s.scalars(select(IfLog).where(IfLog.if_no == "IF-MES-09").order_by(IfLog.log_seq)).all()
         assert [(lg.if_key, lg.http_status) for lg in logs[:2]] == [(f"{g}-{serl}", 200), (f"{g2}-{serl2}", 404)]
     _ = (json, SyProgram)
+
+
+# ---------------------------------------------------------------- 검토 지적(01 가): 변경내역 키·작업자, 첨부 가로채기·범위
+
+
+def test_change_log_key_is_escaped_and_required(admin):
+    """키의 `%`·`_`는 문자 그대로 찾고(전 문서 기록이 나오면 안 된다), 빈 키는 거절한다(422)."""
+    admin.post("/api/v1/da/FrmWDACust/save", json={"head": {
+        "cust_name": "거래처", "domestic_kind": code("1103", "해외"), "trade_status": code("1104", "거래중")},
+        "sheets": {"kind": [{"_state": "A", "cust_kind": code("1101", "매출처")}]}})
+    url = "/api/v1/sy/change-log"
+    base = {"program_id": "FrmWDACust", "table": "da_cust"}
+    assert admin.get(url, params={**base, "key": "1"}).json()["rows"]
+    for wild in ("%", "_", "1%", "%1"):
+        r = admin.get(url, params={**base, "key": wild})
+        assert r.status_code == 200 and r.json()["rows"] == [], wild
+    for empty in ("", "  "):
+        assert admin.get(url, params={**base, "key": empty}).status_code == 422, repr(empty)
+
+
+def test_change_log_shows_actor_label_when_no_user(admin, db):
+    """작업자 사용자가 없는 기록(연동·예약)은 `시스템`만이 아니라 작업 주체 이름을 보인다."""
+    from plant_common import context as ctxmod
+    from plant_common.audit import log_change
+
+    with ctxmod.use(user_seq=None, actor_kind="if", actor_label="연동:gw-to-erp"), db() as s:
+        log_change("da_cust", 987, "수정", {"cust_name": ["가", "나"]}, session=s)
+    with ctxmod.use(user_seq=None, actor_kind="system", actor_label=None), db() as s:
+        log_change("da_cust", 988, "수정", {"cust_name": ["가", "나"]}, session=s)
+    p = {"program_id": "FrmWDACust", "table": "da_cust"}
+    rows = admin.get("/api/v1/sy/change-log", params={**p, "key": "987"}).json()["rows"]
+    assert rows and rows[0]["changed_by"] == "연동:gw-to-erp"
+    rows = admin.get("/api/v1/sy/change-log", params={**p, "key": "988"}).json()["rows"]
+    assert rows and rows[0]["changed_by"] == "시스템"
+
+
+def test_attach_claim_only_by_creator(app, ttdoc, make_user, login_as, db):
+    """아직 어느 문서에도 붙지 않은 묶음은 만든 사람만 자기 문서에 붙인다(남의 미저장 첨부 가로채기 방지)."""
+    make_user("mgr", ["관리자"])
+    make_user("mgr2", ["관리자"])
+    a, b = login_as("mgr"), login_as("mgr2")
+    g = _upload(a, grade=2).json()["group_seq"]
+    r = b.post(f"{T}/save", json={"head": {"doc_no": "STEAL", "attach_group_seq": g}, "sheets": {}})
+    assert r.status_code == 422, r.text
+    with db() as s:
+        assert s.get(SyAttachGroup, g).src_seq is None
+    # 만든 사람은 붙일 수 있고, 이미 그 문서에 붙은 묶음은 다시 저장해도 통과한다
+    key = a.post(f"{T}/save", json={"head": {"doc_no": "OK", "attach_group_seq": g, "sec_grade": 2}, "sheets": {}}).json()["key"]
+    r = a.post(f"{T}/save", json={"head": {"doc_seq": key["doc_seq"], "doc_no": "OK", "attach_group_seq": g, "sec_grade": 2}, "sheets": {}})
+    assert r.status_code == 200, r.text
+    # 이미 붙은 묶음은 다른 사람도 다른 문서에 못 붙인다
+    r = b.post(f"{T}/save", json={"head": {"doc_no": "STEAL2", "attach_group_seq": g}, "sheets": {}})
+    assert r.status_code == 422
+
+
+def test_attach_claim_function_requester(app, db):
+    from plant_common.errors import Invalid
+
+    with db() as s:
+        g = SyAttachGroup(src_table="tt_appr_doc", src_seq=None)
+        s.add(g)
+        s.flush()
+        g.created_by = 41
+        s.flush()
+        with pytest.raises(Invalid):
+            attachmod.claim(g.attach_group_seq, "tt_appr_doc", 1, user_seq=42, session=s)
+        attachmod.claim(g.attach_group_seq, "tt_appr_doc", 1, user_seq=41, session=s)
+        assert g.src_seq == 1
+
+
+def test_attach_upload_limit_and_value_ranges(app, ttdoc, make_user, login_as, monkeypatch):
+    from erp.modules.sy import api as syapi
+
+    make_user("mgr", ["관리자"])
+    a = login_as("mgr")
+
+    def up(grade, origin, name="a.txt"):
+        data = {"sec_grade": str(grade), "data_origin": str(origin)}
+        return a.post("/api/v1/sy/attach?program_id=FrmWTTDoc", files={"file": (name, b"hello", "text/plain")}, data=data)
+
+    assert up(2, 1).status_code == 200
+    for g, o in ((0, 1), (5, 1), (-1, 1), (2, 0), (2, 4)):
+        r = up(g, o)
+        assert r.status_code == 422, (g, o, r.text)
+    monkeypatch.setattr(syapi, "MAX_UPLOAD", 4)
+    assert up(2, 1).status_code == 422
+
+
+def test_attach_download_content_type_fixed(app, ttdoc, make_user, login_as):
+    make_user("mgr", ["관리자"])
+    a = login_as("mgr")
+    r = a.post("/api/v1/sy/attach?program_id=FrmWTTDoc", files={"file": ("x.html", b"<script>1</script>", "text/html")},
+               data={"sec_grade": "2"})
+    g = r.json()["group_seq"]
+    got = a.get(f"/api/v1/sy/attach/{g}/1", params={"program_id": "FrmWTTDoc"})
+    assert got.status_code == 200 and got.headers["content-type"].startswith("application/octet-stream")
+    assert got.headers["content-disposition"].startswith("attachment")

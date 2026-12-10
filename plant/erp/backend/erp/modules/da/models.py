@@ -134,6 +134,7 @@ class DaCustKind(Base, CompanyMixin, AuditMixin):
 class DaCustPerson(Base, CompanyMixin, AuditMixin):
     __tablename__ = "da_cust_person"
     __change_log__ = True
+    __change_log_exclude__ = {"mobile"}  # 담당자 휴대전화는 변경 이력에 평문으로 남기지 않는다
     cust_seq: Mapped[int] = mapped_column(Int, ForeignKey("da_cust.cust_seq"), primary_key=True)
     serl: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=False)
     person_name: Mapped[str] = mapped_column(NStr(50))
@@ -148,6 +149,7 @@ class DaCustPerson(Base, CompanyMixin, AuditMixin):
 
 class DaItemAsset(Base, CompanyMixin, AuditMixin):
     __tablename__ = "da_item_asset"
+    __change_log__ = True
     __table_args__ = (UniqueConstraint("company_seq", "asset_name"),)
     asset_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     asset_name: Mapped[str] = mapped_column(NStr(30))
@@ -174,6 +176,7 @@ class DaItemAsset(Base, CompanyMixin, AuditMixin):
 
 class DaItemClass(Base, CompanyMixin, AuditMixin):
     __tablename__ = "da_item_class"
+    __change_log__ = True
     class_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     class_level: Mapped[int] = mapped_column(SmallInt)  # 1 대, 2 중, 3 소
     class_cd: Mapped[str] = mapped_column(Str(10))
@@ -185,6 +188,7 @@ class DaItemClass(Base, CompanyMixin, AuditMixin):
 
 class DaUnit(Base, CompanyMixin, AuditMixin):
     __tablename__ = "da_unit"
+    __change_log__ = True
     __table_args__ = (UniqueConstraint("company_seq", "unit_cd"),)
     unit_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     unit_cd: Mapped[str] = mapped_column(Str(10))

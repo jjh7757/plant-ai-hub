@@ -6,6 +6,7 @@
 - 세션종료·화면잠금 기준시간은 분, 휴면처리 기간은 일. 모두 1 이상.
 - 2단계 인증: 허용 수단은 `mfa_methods`(1004 코드, 쉼표)에 담는다. 1차는 E-mail만 구현한다(2.3절)라 SMS·알림톡은 저장을 거절한다.
 - 바꾼 값은 다음 비밀번호 변경·다음 로그인부터 적용된다(5.33절): 로그인과 세션 확인이 저장된 정책을 그때그때 읽는다.
+- 하한·상한: 비밀번호 최소 자리수 8~64, 실패허용 횟수 3~10, 세션종료 기준시간 5~480분, 인증번호 유효시간 1~10분(관리자 그룹이 정책을 무력화하지 못하게). 법인 키는 요청 값으로 바뀌지 않는다.
 - 값이 바뀐 칸은 데이터 변경 기록(`sy_login_policy`)에 남긴다(IT통제 8.4절).
 """
 
@@ -43,10 +44,10 @@ HEAD = [
     F("mfa_code_valid_min", "인증번호 유효시간(분)", "int"),
     F("updated_at", "최종작업일시", "datetime", hidden=True, readonly=True),
 ]
-# (칸, 최소, 최대)
+# (칸, 최소, 최대). 하한·상한은 관리자 그룹이 정책을 무력화하지 못하게 둔 값이다(비밀번호 8자 이상, 실패 3~10회, 세션 5~480분, 인증번호 1~10분)
 RANGES = [
-    ("pw_min_len", 1, 64), ("pw_valid_days", 0, 9999), ("fail_limit", 1, 99), ("reuse_limit", 0, 99),
-    ("session_timeout_min", 1, 1440), ("lock_screen_min", 1, 1440), ("dormant_days", 1, 3650),
+    ("pw_min_len", 8, 64), ("pw_valid_days", 0, 9999), ("fail_limit", 3, 10), ("reuse_limit", 0, 99),
+    ("session_timeout_min", 5, 480), ("lock_screen_min", 1, 1440), ("dormant_days", 1, 3650), ("mfa_code_valid_min", 1, 10),
 ]
 VIRTUAL = {"mfa_email": "E-mail", "mfa_sms": "SMS", "mfa_talk": "알림톡"}
 
@@ -95,8 +96,8 @@ class LoginPolicyScreen(Screen):
                 errs.add("head", None, "mfa_target", "2단계 인증 대상을 고르십시오.")
             if not methods:
                 errs.add("head", None, "mfa_email", "2단계 인증을 쓰려면 허용 수단을 하나 이상 고르십시오.")
-            if head.get("mfa_code_valid_min") is None or not 1 <= head["mfa_code_valid_min"] <= 60:
-                errs.add("head", None, "mfa_code_valid_min", "인증번호 유효시간은 1~60분입니다.")
+            if head.get("mfa_code_valid_min") is None:
+                errs.add("head", None, "mfa_code_valid_min", "인증번호 유효시간은 1~10분입니다.")
         errs.raise_if_any()
         if p is None:
             p = SyLoginPolicy(company_seq=company)
@@ -104,7 +105,7 @@ class LoginPolicyScreen(Screen):
         else:
             check_updated_at(p, head.get("updated_at"))
         before = _head(p, company)
-        apply(p, head, [f for f in HEAD if f.name not in VIRTUAL], is_new=False)
+        apply(p, head, [f for f in HEAD if f.name not in VIRTUAL and f.name != "company_seq"], is_new=False)  # 법인 키는 요청 값으로 바꾸지 않는다
         if head.get("mfa_use"):
             p.mfa_methods = ",".join(code("1004", VIRTUAL[k]) for k in methods)
         s.flush()

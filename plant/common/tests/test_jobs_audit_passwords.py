@@ -63,7 +63,8 @@ def test_run_due_records_and_reschedules(system):
         assert r_ok.run_kind_cd == code("1206", "예약")
         bad = s.scalars(select(toy.Job).where(toy.Job.task_name == "TOY.BOOM")).one()
         r_bad = s.get(toy.JobRun, bad.last_run_seq)
-        assert r_bad.pms_result_cd == code("1205", "실패") and "터졌다" in r_bad.pms_detail
+        assert r_bad.pms_result_cd == code("1205", "실패") and "RuntimeError" in r_bad.pms_detail
+        assert "터졌다" not in r_bad.pms_detail  # 예외 원문은 기록에 남기지 않는다(서버 로그로)
         assert bad.next_run_at == datetime(2026, 12, 10, 0, 5)
         none_job = s.scalars(select(toy.Job).where(toy.Job.task_name == "TOY.NONE")).one()
         assert none_job.last_run_seq is None

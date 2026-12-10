@@ -28,10 +28,10 @@ from plant_common.screen import ChangeLog, F, Head, Layout, Screen, ScreenContex
 
 from ....lookups import fill_help
 from ...da.models import DaBizUnit
-from ...pd.models import PdWorkLabor
 from ...pj import services as pj
 from ...pj.models import PjProject
 from .. import alloc_services as al
+from .. import close_data
 from ..master_services import month_end
 from ..models import CoCloseRun, CoPjtCost, CoUnitAllocBasis
 
@@ -126,12 +126,14 @@ class UnitAllocBasisScreen(Screen):
             select(CoPjtCost.unit_seq, func.sum(CoPjtCost.amt)).where(
                 CoPjtCost.pjt_seq == p.pjt_seq, CoPjtCost.yyyymm == ym, CoPjtCost.is_provisional == False,  # noqa: E712
                 CoPjtCost.unit_seq.is_not(None), CoPjtCost.src_kind != code("8013", "호기배부", session=s)).group_by(CoPjtCost.unit_seq))}
+        # 당월 공수는 결산이 쓰는 계산(`close_data.labor_hours`: 취소된 실적 제외, 공수가 비면 작업시간으로 대체, 인적자원 공수 포함)을 그대로 읽는다
         start = date(int(ym[:4]), int(ym[4:]), 1)
+        bu = s.get(DaBizUnit, p.biz_unit_seq) if p.biz_unit_seq else None
         labor: dict[int, Decimal] = {}
-        for u, hr in s.execute(select(PdWorkLabor.unit_seq, PdWorkLabor.labor_hr).where(
-                PdWorkLabor.pjt_seq == p.pjt_seq, PdWorkLabor.unit_seq.is_not(None), PdWorkLabor.work_date >= start,
-                PdWorkLabor.work_date <= month_end(ym))):
-            labor[u] = labor.get(u, Decimal(0)) + Decimal(hr or 0)
+        if bu is not None:
+            for lr in close_data.labor_hours(s, bu.acc_unit_seq, ym, start, month_end(ym)):
+                if lr.pjt_seq == p.pjt_seq and lr.unit_seq is not None:
+                    labor[lr.unit_seq] = labor.get(lr.unit_seq, Decimal(0)) + lr.hours
         rates = {r.unit_seq: r.rate for r in stored} if kind == "지정비율" else {}
         rows = []
         for u in al.project_units(s, p.pjt_seq):

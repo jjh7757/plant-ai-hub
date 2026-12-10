@@ -25,7 +25,7 @@ from typing import Any
 from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session, object_session
 
-from ..errors import Conflict, Errors
+from ..errors import Conflict, Errors, Forbidden
 from .model import Field
 
 STATE_ADD, STATE_UPDATE, STATE_DELETE = "A", "U", "D"
@@ -51,13 +51,28 @@ def apply(obj: Any, data: dict, fields: list[Field], *, is_new: bool, also: tupl
     `also`: 정의에는 읽기 전용이지만 이번 저장에서 서버가 정한 값으로 옮길 칸(드물다).
     """
     cols = _columns(obj)
+    pk, auto = _pk_names(obj)
     for f in fields:
         if f.name not in cols or f.name not in data:
             continue
         if (f.readonly and f.name not in also) or (f.key_edit and not is_new):
             continue
+        if f.name in pk:
+            # 기본키: 기존 행의 키는 요청 값으로 바꾸지 않는다. 새 행에서도 서버가 정한 키(자동 증가, 부모 키·채번으로
+            # 이미 채운 값)는 요청 값으로 덮지 않는다.
+            if not is_new or f.name in auto or getattr(obj, f.name, None) is not None:
+                continue
         setattr(obj, f.name, data[f.name])
     return obj
+
+
+def _pk_names(obj: Any) -> tuple[set[str], set[str]]:
+    """(기본키 칼럼의 속성 이름들, 그 가운데 DB가 자동으로 채우는 칼럼)."""
+    mapper = inspect(type(obj))
+    pk = {mapper.get_property_by_column(c).key for c in mapper.primary_key}
+    ac = getattr(mapper.local_table, "autoincrement_column", None)
+    auto = {mapper.get_property_by_column(ac).key} if ac is not None and ac in mapper.primary_key else set()
+    return pk, auto
 
 
 def check_updated_at(obj: Any, sent: Any) -> None:
@@ -182,3 +197,53 @@ def _belongs(obj: Any, parent: dict) -> bool:
 def _ident_tuple(model: type, values: dict) -> tuple:
     pk = inspect(model).primary_key
     return tuple(values.get(c.key) for c in pk)
+
+
+# ---------- 금액 권한 (ERP 01 7.1절 금액 행) ----------
+def amount_names(fields: list[Field]) -> set[str]:
+    return {f.name for f in fields if f.amount}
+
+
+def strip_amount_block(fields: list[Field], data: dict, *, is_new: bool, block: str, row: int | None) -> dict:
+    """금액 권한이 없는 사용자의 요청에서 `amount=True` 칸을 버린다.
+
+    조회 응답이 그 칸을 가리므로 화면은 값을 모른다. 요청에 값이 와도 믿지 않는다: 고치는 행은 기존 값이 남고
+    새 행은 그 칸의 기본값(없으면 서버가 계산하는 값)만 쓴다. 금액이 필수이고 기본값이 없는 칸이 있는 새 행은
+    입력할 수 없으므로 403이다.
+    """
+    out = dict(data)
+    for f in fields:
+        if not f.amount:
+            continue
+        if is_new and f.required and not f.readonly and f.default is None:
+            raise Forbidden(f"금액 권한이 없어 입력할 수 없습니다. ({f.label})")
+        out.pop(f.name, None)
+    return out
+
+
+def strip_amount(scr: Any, head: dict | None, sheets: dict | None) -> tuple[dict | None, dict | None]:
+    """`parse_save`와 처리 버튼이 같이 쓰는 한 자리. 화면의 `save`·`action`이 부르기 전에 한 번 적용한다."""
+    h = head
+    if scr.head is not None and isinstance(head, dict):
+        is_new = head.get("_state") == STATE_ADD or all(is_blank(head.get(k)) for k in scr.head.key)
+        if head.get("_state") == STATE_DELETE:
+            is_new = False
+        h = strip_amount_block(scr.head.fields, head, is_new=is_new, block="head", row=None)
+    out = sheets
+    if isinstance(sheets, dict):
+        out = {}
+        for sid, rows in sheets.items():
+            try:
+                cols = scr.sheet(sid).columns
+            except KeyError:
+                out[sid] = rows  # 없는 시트는 뒤에서 422
+                continue
+            if not isinstance(rows, list):
+                out[sid] = rows
+                continue
+            out[sid] = [
+                strip_amount_block(cols, r, is_new=r.get("_state") == STATE_ADD, block=sid, row=i)
+                if isinstance(r, dict) and r.get("_state") != STATE_DELETE else r
+                for i, r in enumerate(rows)
+            ]
+    return h, out

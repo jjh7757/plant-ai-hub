@@ -125,7 +125,7 @@ def test_only_error(admin, world, db, monkeypatch):
     rows = _q(admin, only_error=True)
     assert {r["task_name"] for r in rows} == {"IF-GW-03", "SY.USER.DORMANT"}
     failed = next(r for r in rows if r["task_name"] == "SY.USER.DORMANT")
-    assert failed["erp_result"] == "실패" and "마감된 달" in failed["erp_detail"] and failed["error_count"] == 1
+    assert failed["erp_result"] == "실패" and "RuntimeError" in failed["erp_detail"] and "마감된 달" not in failed["erp_detail"] and failed["error_count"] == 1
     # 성공 행은 오류만 보기에 나오지 않는다
     assert "IF.OUTBOX.DISPATCH" not in {r["task_name"] for r in rows}
     # Agent만 실패인 행: 송신이 502를 받은 즉시 호출

@@ -207,7 +207,7 @@ def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> 
 def cancel_rejected_rework(s: Session, user: Principal, wo: PdWorkorder) -> str:
     """MES가 거절한(`MES전송상태 = 오류`) 재작업 작업지시를 지운다. MES에는 없는 작업지시라 취소 통지 없이 ERP에서만 지운다.
     부적합에서 연 재작업이면 부적합이 다시 열리게 된다(`check_origin`은 지워진 작업지시를 가리키는 `rework_wo_seq`를 이미 있는 재작업지시로 보지 않는다).
-    `qc_ncr.rework_wo_seq`를 비우는 04 품질의 처리는 아직 없어 그 칸은 그대로 둔다(보고). 지운 작업지시번호를 돌려준다.
+    `qc_ncr.rework_wo_seq`는 `qc.services.clear_rework_link`로 비운다. 지운 작업지시번호를 돌려준다.
     """
     from . import req_services
 
@@ -220,6 +220,9 @@ def cancel_rejected_rework(s: Session, user: Principal, wo: PdWorkorder) -> str:
         raise Conflict(f"실적이 붙은 작업지시는 지울 수 없습니다({wo.wo_no}{', 실적 ' + no if no else ''}).")
     wo_no = wo.wo_no
     log_change("pd_workorder", wo.wo_seq, "재작업지시취소", {"wo_no": [wo_no, None]}, session=s)
+    from ..qc import services as qc
+
+    qc.clear_rework_link(s, wo_seqs={wo.wo_seq})  # 부적합조회의 재작업지시 Jump가 다시 열린다
     s.delete(wo)
     s.flush()
     return wo_no

@@ -95,6 +95,18 @@ class PlanScreen(Screen):
     ]
     change_log = ChangeLog(tables=["pd_plan"], key="plan_seq")
 
+    def change_log_check(self, s, user, table: str, key: str) -> None:
+        """변경내역도 그 생산계획의 프로젝트 데이터 권한을 따른다(7.1·8.3절)."""
+        try:
+            seq = int(str(key).split(",")[0])
+        except ValueError:
+            raise Forbidden("이 키의 변경내역은 볼 수 없습니다.") from None
+        plan = s.get(PdPlan, seq)
+        if plan is not None:
+            req_services.forbid_project(s, user, plan.pjt_seq)
+        elif pj.accessible_pjt_seqs(s, user) is not None:
+            raise Forbidden("이 생산계획의 변경내역을 볼 권한이 없습니다.")
+
     # ---------- 조회 ----------
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         s = ctx.session

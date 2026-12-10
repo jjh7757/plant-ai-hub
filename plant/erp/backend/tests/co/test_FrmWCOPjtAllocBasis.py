@@ -1,5 +1,7 @@
 """프로젝트배부기준등록 (ERP 06 5.8절, 7.11절)."""
 
+import json
+
 import pytest
 from sqlalchemy import select
 
@@ -198,3 +200,115 @@ def test_target_codehelp_follows_the_kind(admin, env):  # 받는 대상 코드�
     assert set(pjt.unit_seqs) <= set(help_("호기", pjt.pjt_no))
     assert admin.get("/api/v1/sy/codehelp/co_target", params={"ctx": "{}"}).json()["rows"] == []
     assert env["wc"][0] in {x["co_cc_seq"] for x in admin.get("/api/v1/sy/codehelp/co_cc").json()["rows"]}
+
+
+# ---------------------------------------------------------------- 설계서 대조 검토 지적: 행의 소속 대조·프로젝트 권한
+
+PREV = "202611"
+
+
+def _closed_month_value(admin, db, env):
+    """전월(PREV)에 수기 값을 하나 넣고 그 달을 원가 마감한다. 값의 행을 돌려준다."""
+    assert _save(admin, [{**_row(env, "코스트센터", env["wc"][0], "10"), "yyyymm": PREV}]).status_code == 200
+    (row,) = admin.post(f"{P}/query", json={"cond": _cond(env, ym=PREV)}).json()["sheets"]["sheet1"]["rows"]
+    with db() as s:
+        s.add(CoClose(acc_unit_seq=env["acc"], yyyymm=PREV, close_kind=code("8004", "PJT", session=s), is_closed=True, closed_at=clock.now()))
+    return row
+
+
+def _value(db, seq):
+    with db() as s:
+        v = s.get(CoAllocBasisValue, seq)
+        return None if v is None else (v.acc_unit_seq, v.yyyymm, v.basis_seq, v.basis_value, v.is_manual, v.run_seq)
+
+
+def test_delete_closed_month_row_with_open_month_label_is_rejected(admin, db, env):  # 마감된 달의 행을 열린 달 이름표로 지우는 우회
+    row = _closed_month_value(admin, db, env)
+    r = _save(admin, [{**row, "_state": "D", "yyyymm": YM}])
+    assert r.status_code in (409, 422), r.text
+    assert _value(db, row["basis_value_seq"]) is not None
+
+
+def test_update_cannot_move_row_to_other_month_or_basis(admin, db, env):  # 수정은 키 칸(회계단위·원가연월·배부기준)을 옮기지 못한다
+    assert _save(admin, [_row(env, "코스트센터", env["wc"][0], "10")]).status_code == 200
+    (row,) = _q(admin, env)
+    for patch in ({"yyyymm": "202701"}, {"basis_seq": env["auto"]}):
+        r = _save(admin, [{**row, "_state": "U", "basis_value": "99", **patch}])
+        assert r.status_code in (409, 422), r.text
+        got = _value(db, row["basis_value_seq"])
+        assert got[1] == YM and got[2] == env["basis"] and str(got[3]) in ("10", "10.00000"), got
+
+
+def test_update_closed_month_row_with_open_month_label_is_rejected(admin, db, env):
+    row = _closed_month_value(admin, db, env)
+    r = _save(admin, [{**row, "_state": "U", "yyyymm": YM, "basis_value": "99"}])
+    assert r.status_code in (409, 422), r.text
+    got = _value(db, row["basis_value_seq"])
+    assert got[1] == PREV and str(got[3]) in ("10", "10.00000")
+
+
+def test_auto_rows_cannot_be_updated_or_deleted(admin, db, env):  # 자동 집계 행은 수기 행으로 바뀌거나 지워지지 않는다
+    with db() as s:
+        v = CoAllocBasisValue(acc_unit_seq=env["acc"], yyyymm=YM, basis_seq=env["basis"], target_kind=env["kinds"]["코스트센터"],
+                              to_cc_seq=env["wc"][0], basis_value=5, is_manual=False, run_seq=None)
+        s.add(v)
+        s.flush()
+        seq = v.basis_value_seq
+    row = {"basis_value_seq": seq, "acc_unit_seq": env["acc"], "yyyymm": YM, "basis_seq": env["basis"], "target_kind": env["kinds"]["코스트센터"],
+           "target_seq": env["wc"][0], "basis_value": "77", "updated_at": None}
+    for state in ("U", "D"):
+        r = _save(admin, [{**row, "_state": state}])
+        assert r.status_code in (409, 422), (state, r.text)
+    got = _value(db, seq)
+    assert got is not None and got[4] is False and str(got[3]) in ("5", "5.00000")
+
+
+def test_project_row_of_forbidden_project_cannot_be_changed_or_seen(admin, db, make_user, login_as, env):  # 기존 행의 프로젝트에도 권한을 건다
+    pjt = env["pjt"]
+    assert _save(admin, [_row(env, "프로젝트", pjt.pjt_seq, "40")]).status_code == 200
+    (row,) = _q(admin, env)
+    make_user("co_cost2", ["원가"])
+    c = login_as("co_cost2")
+    assert _q(c, env) == []  # 조회에서도 가려진다
+    for state in ("U", "D"):
+        r = _save(c, [{**row, "_state": state, "basis_value": "1"}])
+        assert r.status_code == 403, (state, r.text)
+    assert _value(db, row["basis_value_seq"]) is not None
+    assert len(_q(admin, env)) == 1
+
+
+def test_cost_center_codehelp_hides_activity_centers_of_forbidden_projects(admin, make_user, login_as, env):  # 프로젝트 활동센터(코드 = 프로젝트번호)는 프로젝트 권한으로 거른다
+    r = admin.get("/api/v1/sy/codehelp/co_cc", params={"q": env["pjt"].pjt_no})
+    assert r.status_code == 200
+    seen_admin = {x["co_cc_cd"] for x in r.json()["rows"]}
+    assert env["pjt"].pjt_no in seen_admin
+    make_user("co_cost5", ["원가"])
+    c = login_as("co_cost5")
+    assert env["pjt"].pjt_no not in {x["co_cc_cd"] for x in c.get("/api/v1/sy/codehelp/co_cc", params={"q": env["pjt"].pjt_no}).json()["rows"]}
+    got = c.get("/api/v1/sy/codehelp/co_target", params={"q": env["pjt"].pjt_no, "ctx": json.dumps({"target_kind": env["kinds"]["코스트센터"]})})
+    assert env["pjt"].pjt_no not in {x["co_target_cd"] for x in got.json()["rows"]}
+    assert env["wc"][0] in {x["co_cc_seq"] for x in c.get("/api/v1/sy/codehelp/co_cc").json()["rows"]}  # 일반 센터는 그대로
+
+
+def test_change_log_button_shows_manual_value_history(admin, env):  # 화면이 선언한 변경내역이 실제로 남는다
+    assert _save(admin, [_row(env, "코스트센터", env["wc"][0], "5")]).status_code == 200
+    (row,) = _q(admin, env)
+    assert _save(admin, [{**row, "_state": "U", "basis_value": "8"}]).status_code == 200
+    r = admin.get("/api/v1/sy/change-log", params={"program_id": "FrmWCOPjtAllocBasis", "table": "co_alloc_basis_value", "key": str(row["basis_value_seq"])})
+    assert r.status_code == 200 and len(r.json()["rows"]) >= 2, r.text  # 추가·수정
+
+
+def test_every_change_log_table_declared_by_a_co_screen_is_logged():  # 화면이 ChangeLog를 선언한 테이블은 모델이 변경 이력을 켠다
+    import re
+    from pathlib import Path
+
+    from erp.db import Base
+    from erp.modules.co import screens as co_screens
+
+    models = {m.class_.__tablename__: m.class_ for m in Base.registry.mappers}
+    declared = set()
+    for f in Path(co_screens.__file__).parent.glob("FrmW*.py"):
+        for m in re.finditer(r"ChangeLog\(tables=\[([^\]]*)\]", f.read_text(encoding="utf-8")):
+            declared |= set(re.findall(r'"([a-z_]+)"', m.group(1)))
+    assert declared
+    assert [t for t in sorted(declared) if not getattr(models[t], "__change_log__", False)] == []

@@ -63,6 +63,9 @@ def handle(s, payload):
     if wo is None:
         raise NotFound(f"작업지시를 찾을 수 없습니다: {wo_no}", code="wo_not_found")
     res = s.scalars(select(PdWorkResult).where(PdWorkResult.result_no == result_no)).first()
+    mark = mc.seq_mark(s, "RESULT", result_no)  # 받은 적 없는 실적의 취소도 순번이 남아 있다(`pd_mes_seq`)
+    if res is None and mark is not None and not accept_seq(mark.mes_seq_no, seq_no):
+        return InboundResult(skipped=1, if_key=result_no, sec_grade=wo.sec_grade)  # 취소보다 늦게 온 더 작은 순번의 원본 실적
     if res is not None:
         if not rs.is_mes(s, res):
             raise Conflict(f"실적번호 {result_no}는 ERP에서 입력한 실적입니다.", code="result_no_conflict")
@@ -71,7 +74,8 @@ def handle(s, payload):
         if not accept_seq(res.mes_seq_no, seq_no):
             return InboundResult(skipped=1, if_key=result_no, sec_grade=wo.sec_grade)
     elif canceled:
-        return InboundResult(skipped=1, if_key=result_no, sec_grade=wo.sec_grade)  # 받은 적 없는 실적의 취소: 되돌릴 것이 없다
+        mc.remember_seq(s, "RESULT", result_no, seq_no, canceled=True)  # 받은 적 없는 실적의 취소: 되돌릴 것은 없고 순번만 남긴다
+        return InboundResult(skipped=1, if_key=result_no, sec_grade=wo.sec_grade)
 
     for day in {work_date, res.work_date if res is not None else work_date}:  # 7.5절 마감월 실적
         if rs.production_closed(s, wo.biz_unit_seq, day):
@@ -82,6 +86,7 @@ def handle(s, payload):
     if canceled:
         rs.revert_result(s, res, warnings, strict_insp=False)  # 검사가 시작된 의뢰는 남기고 경고(6.5절)
         res.is_canceled, res.mes_seq_no, res.mes_recv_at = True, seq_no, now
+        mc.remember_seq(s, "RESULT", result_no, seq_no, canceled=True)
         res.in_status = None
         rs.refresh_workorder(s, wo)
         return InboundResult(processed=1, warnings=warnings, if_key=result_no, sec_grade=wo.sec_grade)

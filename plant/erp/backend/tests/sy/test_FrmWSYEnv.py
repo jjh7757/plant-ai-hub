@@ -77,8 +77,8 @@ def test_value_by_type_and_effect(admin, db):
 def test_rows_fixed_and_developer_items_protected(admin, db):
     rows = _open(admin, "운영공통")
     # 항목은 더하거나 지우지 않는다(코드가 읽는 키)
-    assert _save(admin, [{"_state": "A", "env_name": "새", "env_value": "1"}]).status_code == 409
-    assert _save(admin, [{**rows[0], "_state": "D"}]).status_code == 409
+    assert _save(admin, [{"_state": "A", "env_name": "새", "env_value": "1"}]).status_code == 422
+    assert _save(admin, [{**rows[0], "_state": "D"}]).status_code == 422
     # 개발자 항목은 이 화면으로 고칠 수 없다(요청을 꾸며 보내도 서버가 막는다)
     with db() as s:
         dev = s.scalars(select(SyEnv).where(SyEnv.env_key == "IF_RETRY_MAX")).one()

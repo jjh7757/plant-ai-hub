@@ -462,6 +462,9 @@ def set_project_close(s: Session, biz_unit_seq: int, yyyymm: str, *, is_closed: 
     row.is_closed, row.is_mh_closed = is_closed, is_mh_closed
     row.closed_by, row.closed_at = ctx.user_seq, clock.now()
     s.flush()
+    if (cur_closed and not is_closed) or (cur_mh and not is_mh_closed):  # 06 7.11절: 결산 중이면 다시 돌리라고 표시
+        from erp.modules.co import services as co
+        co.mark_stale(s, yyyymm=yyyymm, biz_unit_seq=biz_unit_seq, reason="프로젝트마감 취소")
     if cur_mh != is_mh_closed:
         for fn in list(MH_CLOSE_HOOKS):
             fn(s, biz_unit_seq, yyyymm, is_mh_closed)

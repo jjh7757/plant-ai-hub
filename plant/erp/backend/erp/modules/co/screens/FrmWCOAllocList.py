@@ -77,13 +77,13 @@ class AllocListScreen(Screen):
         node = key.get("node_id")
         if ctx.query_from == "top" and key.get("node_id") and (key.get("from_cc_seq") or key.get("pjt_seq")):
             frm, pjt = key.get("from_cc_seq"), key.get("pjt_seq")
-            detail = sr.alloc_detail_rows(s, acc, ym, node, frm, pjt)
+            detail = sr.alloc_detail_rows(s, acc, ym, node, frm, pjt, ctx.user)
             fill_help(s, detail, "from_cc_seq", "co_cc")
             fill_help(s, detail, "cost_acct_seq", "co_cost_acct")
             targets = sr.alloc_target_rows(s, ctx.user, acc, ym, node, frm, pjt)
             for f, kind in (("to_cc_seq", "co_cc"), ("pjt_seq", "pjt"), ("unit_seq", "pj_unit"), ("cost_acct_seq", "co_cost_acct")):
                 fill_help(s, targets, f, kind)
             return {"head": None, "sheets": {"detail": {"rows": detail}, "targets": {"rows": targets}}}
-        top = sr.alloc_top_rows(s, acc, ym, node)
+        top = sr.alloc_top_rows(s, acc, ym, node, ctx.user)
         fill_help(s, top, "from_cc_seq", "co_cc")
         return {"head": None, "sheets": {"top": {"rows": top}, "detail": {"rows": []}, "targets": {"rows": []}}}

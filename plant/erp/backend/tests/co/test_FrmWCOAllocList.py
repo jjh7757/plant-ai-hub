@@ -185,3 +185,12 @@ def test_unknown_node_and_permissions(admin, make_user, login_as, env):  # 8절:
     assert [r["from_cc_seq"] for r in _top(c, env, "N1")] == [env["c1"]]
     make_user("co_pm11", ["프로젝트"])
     assert login_as("co_pm11").get(f"{P}/def").status_code == 403
+
+
+def test_unit_node_amounts_follow_project_authority(admin, make_user, login_as, env):  # 02 8.3: N3의 프로젝트별 금액도 권한 거름을 탄다
+    make_user("co_cost4", ["원가"])
+    c = login_as("co_cost4")
+    assert len(_top(admin, env, "N3")) == 1
+    assert _top(c, env, "N3") == []
+    assert _detail(c, env, "N3", env["act"], env["pjt"].pjt_seq)["detail"]["rows"] == []
+    assert _detail(admin, env, "N3", env["act"], env["pjt"].pjt_seq)["detail"]["rows"] != []

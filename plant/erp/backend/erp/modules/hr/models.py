@@ -18,6 +18,7 @@ class HrEmp(Base, CompanyMixin, BizUnitMixin, AuditMixin):
 
     __tablename__ = "hr_emp"
     __change_log__ = True
+    __change_log_exclude__ = {"mobile"}  # 휴대전화는 변경 이력에 평문으로 남기지 않는다
     __table_args__ = (UniqueConstraint("company_seq", "emp_no"),)
     emp_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     emp_no: Mapped[str] = mapped_column(Str(20))

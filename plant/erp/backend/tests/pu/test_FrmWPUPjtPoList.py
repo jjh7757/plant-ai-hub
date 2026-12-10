@@ -133,7 +133,7 @@ def test_stop_check_save(admin, env, db):  # 5.9 저장(중단 체크 저장)
     done = pick(q(admin, env)["rows"], 1)[0]
     r = admin.post(f"{P}/save", json={"head": None, "sheets": {"list": [{**done, "_state": "U", "is_stopped": True}]}})
     assert r.status_code == 422 and "납품이 끝난" in r.json()["errors"][0]["message"]
-    assert admin.post(f"{P}/save", json={"head": None, "sheets": {"list": [{**done, "_state": "D"}]}}).status_code == 403
+    assert admin.post(f"{P}/save", json={"head": None, "sheets": {"list": [{**done, "_state": "D"}]}}).status_code == 422
 
 
 def test_jump_to_delv_same_vendor_and_open_qty(admin, env, db):  # 5.9 미납수량이 있는 미완료 행만, 같은 구매거래처 행끼리만

@@ -32,7 +32,11 @@ def hmac_hex(key: str | bytes, msg: str | bytes) -> str:
 def same(a: str | None, b: str | None) -> bool:
     if a is None or b is None:
         return False
-    return hmac.compare_digest(a, b)
+    try:
+        # str 비교는 ASCII만 받아 비ASCII 헤더 값이 오면 TypeError(500)가 난다. 바이트로 바꿔 비교한다.
+        return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+    except UnicodeEncodeError:
+        return False
 
 
 def csrf_for(secret: str, raw_session_token: str) -> str:

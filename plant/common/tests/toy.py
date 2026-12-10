@@ -91,6 +91,7 @@ class Outbox(Base, CreatedMixin):
     state_cd: Mapped[str] = mapped_column(Code)
     hold_reason: Mapped[str | None] = mapped_column(NStr(200))
     hold_route: Mapped[str | None] = mapped_column(NStr(400))
+    hold_account: Mapped[str | None] = mapped_column(Str(50))
     try_count: Mapped[int] = mapped_column(SmallInt, default=0)
     next_try_at: Mapped[datetime | None] = mapped_column(DT)
     last_try_at: Mapped[datetime | None] = mapped_column(DT)

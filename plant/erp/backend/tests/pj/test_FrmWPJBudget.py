@@ -507,3 +507,41 @@ def test_budget_of_done_project_is_locked(admin, db, pjt, A):
         assert r.status_code == 409 and state in r.json()["message"], state
         assert admin.post(f"{P}/delete", json={"key": k}).status_code == 409
         assert budget_rows(db, k["budget_seq"])[A["운반비"]].req_amt == 5
+
+
+# 검토 지적(01 가): 변경내역 팝업도 문서의 프로젝트 데이터 권한을 본다. 복합 키의 `%`로 전 문서 기록을 읽을 수 없다
+def test_change_log_needs_project_access(admin, db, pjt, A, make_user, login_as):
+    k = save_budget(admin, pjt, [row(A["운반비"], 5)])["key"]
+    make_user("bgt_cl", ["원가"])  # 실행예산 화면은 읽을 수 있지만 이 프로젝트의 권한은 없다
+    c = login_as("bgt_cl")
+    url = "/api/v1/sy/change-log"
+
+    def p(tb, key=None):
+        return {"program_id": "FrmWPJBudget", "table": tb, "key": str(key or k["budget_seq"])}
+
+    for tb in ("pj_budget", "pj_budget_row", "pj_budget,pj_budget_row"):
+        assert c.get(url, params=p(tb)).status_code == 403, tb
+        assert admin.get(url, params=p(tb)).status_code == 200, tb
+    assert c.get(url, params=p("pj_budget", 99999999)).status_code == 403  # 없는 문서를 가리켜도 권한 없는 사람은 거절
+    with db() as s:
+        emp = s.scalars(select(HrEmp).where(HrEmp.emp_no == "Ebgt_cl")).one()
+        s.add(PjAuth(pjt_seq=pjt.pjt_seq, emp_seq=emp.emp_seq, grant_kind="수동"))
+    assert c.get(url, params=p("pj_budget")).status_code == 200
+    r = admin.get(url, params=p("pj_budget_row", "%"))  # 복합 키 테이블에서 `%`가 전 문서를 고르지 않는다
+    assert r.status_code != 200 or r.json()["rows"] == []
+
+
+# 검토 지적(01 가): 결재상태도 프로젝트 데이터 권한을 본다. 없는 문서와 권한 없는 문서는 같은 403
+def test_appr_status_needs_project_access(client, admin, db, pjt, A, gw, login_as):
+    k = save_budget(admin, pjt, [row(A["운반비"], 5)])["key"]
+    with db() as s:
+        for a in s.scalars(select(PjAuth).where(PjAuth.pjt_seq == pjt.pjt_seq)):
+            s.delete(a)
+    drafter = login_as("bgt_drafter")
+    assert drafter.get(f"/api/v1/sy/appr/{DOC}/{k['budget_seq']}/status").status_code == 403
+    assert drafter.get(f"/api/v1/sy/appr/{DOC}/99999999/status").status_code == 403
+    assert drafter.post(f"/api/v1/sy/appr/{DOC}/99999999/submit").status_code == 403
+    with db() as s:
+        emp = s.scalars(select(HrEmp).where(HrEmp.emp_no == "Ebgt_drafter")).one()
+        s.add(PjAuth(pjt_seq=pjt.pjt_seq, emp_seq=emp.emp_seq, grant_kind="수동"))
+    assert drafter.get(f"/api/v1/sy/appr/{DOC}/{k['budget_seq']}/status").status_code == 200

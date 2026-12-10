@@ -20,12 +20,13 @@ enqueue("IF-PMS-02", pjt.pjt_no, payload, src=("pj_project", pjt.pjt_seq), sec_g
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import clock
@@ -39,6 +40,8 @@ from .iflog import body_for_log, result_value, write_if_log
 
 DEFAULT_RETRY_MAX = 6
 DEFAULT_FIRST_MIN = 1
+STALE_PROCESSING_MIN = 15  # 이 시간이 지나도록 `처리중`인 건은 실행이 죽은 것으로 보고 `대기`로 되살린다
+log = logging.getLogger("plant.outbox")
 
 
 @dataclass
@@ -160,28 +163,95 @@ def _due_rows(s: Session, limit: int) -> list[Any]:
     return sorted(rows, key=rank)
 
 
+def _revive_stale(max_try: int) -> None:
+    """실행이 죽어 `처리중`에 남은 건을 되살린다: 일정 시간이 지난 `처리중`은 `대기`로(시도 횟수 +1, 한도면 `실패`)."""
+    c = cfg()
+    b = c.b("outbox")
+    limit = clock.now() - timedelta(minutes=STALE_PROCESSING_MIN)
+    with c.database.session() as s:
+        stale = s.scalars(
+            select(b.model)
+            .where(b.col("state") == state_code("처리중"))
+            .where(or_(b.col("last_try_at").is_(None), b.col("last_try_at") < limit))
+        ).all()
+        for row in stale:
+            tries = int(b.get(row, "try_count") or 0) + 1
+            b.set(row, "try_count", tries)
+            if tries >= max_try:
+                _fail(row, "처리 중에 멈춘 건이 시도 한도에 이르렀습니다.")
+            else:
+                b.set(row, "state", state_code("대기"))
+                b.set(row, "next_try_at", clock.now())
+                b.set(row, "last_error", "처리 중에 멈춘 건을 되살렸습니다.")
+
+
+def _claim(oid: int) -> bool:
+    """`대기` 건을 조건부 UPDATE로 `처리중`으로 바꾸고 바로 커밋한다. 다른 실행이 먼저 가져갔으면 False."""
+    c = cfg()
+    b = c.b("outbox")
+    with c.database.session() as s:
+        res = s.execute(
+            update(b.model)
+            .where(b.col("outbox_seq") == oid, b.col("state") == state_code("대기"))
+            .values({b.attr_name("state"): state_code("처리중"), b.attr_name("last_try_at"): clock.now()})
+        )
+        return (res.rowcount or 0) == 1
+
+
+def _mark_error(oid: int, exc: Exception, stats: DispatchStats) -> None:
+    """한 건의 처리가 예외를 내면 그 건만 `실패`로 닫는다(다음 건은 계속). 예외 원문은 서버 로그로만 보낸다."""
+    c = cfg()
+    b = c.b("outbox")
+    log.error("연동 대기열 처리 오류 outbox_seq=%s", oid, exc_info=exc)
+    generic = f"{type(exc).__name__}: 송신 처리 중 오류가 났습니다(서버 로그 참고)."
+    stats.failed += 1
+    try:
+        with c.database.session() as s:
+            row = s.get(b.model, oid)
+            if row is None:
+                return
+            b.set(row, "try_count", int(b.get(row, "try_count") or 0) + 1)
+            _fail(row, generic)
+            write_if_log(session=s, direction=b.get(row, "direction"), if_no=b.get(row, "if_no"),
+                         peer_system=b.get(row, "peer_system"), if_key=b.get(row, "if_key"), outbox_seq=oid,
+                         job_run_seq=b.get(row, "job_run_seq"), started_at=clock.now_ms(),
+                         agent_result=result_value("실패"), agent_detail=generic)
+    except Exception:
+        log.exception("연동 대기열 실패 표시도 하지 못했습니다 outbox_seq=%s", oid)
+
+
 def dispatch_due(*, limit: int = 200, job_run_seq: int | None = None) -> DispatchStats:
-    """대기 건을 보낸다. 건마다 따로 커밋한다(한 건의 실패가 다른 건을 되돌리지 않게)."""
+    """대기 건을 보낸다. 건마다 따로 커밋한다(한 건의 실패가 다른 건을 되돌리지 않게).
+
+    건을 `처리중`으로 바꾼 것을 먼저 커밋한 뒤 보내므로 실행이 겹쳐도 같은 건을 두 번 보내지 않는다.
+    한 건이 예외를 내도 그 건만 `실패`로 닫고 다음 건으로 넘어간다.
+    """
     c = cfg()
     b = c.b("outbox")
     stats = DispatchStats()
     with c.database.session() as s:
-        ids = [b.get(r, "outbox_seq") for r in _due_rows(s, limit)]
         max_try = logical_env_int("if_retry_max", DEFAULT_RETRY_MAX, session=s)
         first_min = logical_env_int("if_retry_first_min", DEFAULT_FIRST_MIN, session=s)
+    _revive_stale(max_try)
+    with c.database.session() as s:
+        ids = [b.get(r, "outbox_seq") for r in _due_rows(s, limit)]
     for oid in ids:
-        with c.database.session() as s:
-            row = s.get(b.model, oid)
-            if row is None or b.get(row, "state") != state_code("대기"):
-                continue
-            stats.picked += 1
-            b.set(row, "state", state_code("처리중"))
-            b.set(row, "last_try_at", clock.now())
-            s.flush()
-            if b.get(row, "direction") == _direction("받음"):
-                _reprocess_inbound(s, row, stats)
-            else:
-                _send(s, row, stats, max_try, first_min, job_run_seq)
+        if not _claim(oid):
+            continue
+        stats.picked += 1
+        before = (stats.success, stats.retry, stats.failed, stats.held)
+        try:
+            with c.database.session() as s:
+                row = s.get(b.model, oid)
+                if row is None:
+                    continue
+                if b.get(row, "direction") == _direction("받음"):
+                    _reprocess_inbound(s, row, stats)
+                else:
+                    _send(s, row, stats, max_try, first_min, job_run_seq)
+        except Exception as e:  # 이 건의 변경은 되돌려졌다. 세어 둔 것도 되돌리고 실패 한 건으로 센다.
+            stats.success, stats.retry, stats.failed, stats.held = before
+            _mark_error(oid, e, stats)
     return stats
 
 

@@ -129,7 +129,7 @@ class NcrListScreen(Screen):
             raise Conflict(f"상태가 처리중인 부적합만 재작업지시를 열 수 있습니다({n.ncr_no}: {code_name(n.status, session=s) or '상태 없음'}).")
         if not n.disp_confirmed:
             raise Conflict(f"처리유형확정 전입니다. MES 품질책임자가 처리유형을 정한 뒤에 열 수 있습니다({n.ncr_no}).")
-        if n.rework_wo_seq:
+        if n.rework_wo_seq and s.get(PdWorkorder, n.rework_wo_seq) is not None:  # 이미 지워진 작업지시를 가리키는 연결은 없는 것으로 본다
             raise Conflict(f"이미 재작업지시가 있습니다({n.ncr_no}).")
         wo = s.get(PdWorkorder, n.wo_seq) if n.wo_seq else None
         if wo is None:

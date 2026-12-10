@@ -293,6 +293,18 @@ class ProjectScreen(Screen):
     attach = True
     attach_source = ("pj_project", "pjt_seq")
 
+    def change_log_check(self, s, user, table: str, key: str) -> None:
+        """변경내역도 문서 화면과 같은 프로젝트 데이터 권한을 따른다(8.3절). 없는 프로젝트면 모든 프로젝트를 볼 수 있는 사람만."""
+        from plant_common.errors import Forbidden
+
+        try:
+            seq = int(str(key).split(",")[0])
+        except ValueError:
+            raise Forbidden("이 키의 변경내역은 볼 수 없습니다.") from None
+        p = pj.current_project(s, seq)
+        if (ps.can_see(s, p, user) if p is not None else pj.has_project_access(s, seq, user)) is False:
+            raise Forbidden(f"프로젝트 {p.pjt_no if p else seq}에 대한 권한이 없습니다.")
+
     def attach_check(self, s, user, doc: dict, need_rw: bool) -> None:
         """첨부는 문서 화면과 같은 프로젝트 데이터 권한을 따른다(8.3절). 대외비 이상도 같은 검사다(7.10절)."""
         p = pj.current_project(s, int(doc["pjt_seq"]))
@@ -389,7 +401,7 @@ class ProjectScreen(Screen):
         ps.recompute_totals(s, p)
         self._cost_center(s, p, t, is_new)
         if head.get("attach_group_seq"):
-            attach.claim(head["attach_group_seq"], "pj_project", p.pjt_seq, session=s)
+            attach.claim(head["attach_group_seq"], "pj_project", p.pjt_seq, user_seq=ctx.user.user_seq, session=s)
         s.flush()
         msg = f"프로젝트 {p.pjt_no}를 저장했습니다."
         if revised:

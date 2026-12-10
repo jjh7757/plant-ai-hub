@@ -3,12 +3,12 @@
 | 주소 | 응답 |
 |---|---|
 | `GET /api/v1/sy/menu` | `{menu: [대메뉴 → 프로세스 메뉴 → 화면], proc_menus: [그림 요소·연결선]}` |
-| `GET /api/v1/sy/change-log?program_id=&table=&key=` | `{rows: [{changed_at, changed_by, action, table, row_key, field, before, after}]}`. 화면 읽기 권한 + `change_log.tables` 안의 테이블만 |
-| `POST /api/v1/sy/appr/{doc_kind_cd}/{erp_doc_seq}/submit` | `{message, open_url, result}` |
-| `GET /api/v1/sy/appr/{doc_kind_cd}/{erp_doc_seq}/status?round=` | `{head, steps, doc_url, rounds}` |
+| `GET /api/v1/sy/change-log?program_id=&table=&key=` | `{rows: [{changed_at, changed_by, action, table, row_key, field, before, after}]}`. 화면 읽기 권한 + `change_log.tables` 안의 테이블만 + 화면이 `change_log_check(session, user, table, key)`를 두면 문서 단위 권한(프로젝트 데이터 권한 등). 빈 키는 422(`match="prefix"` 화면만 예외), `%`·`_`는 문자 그대로. `changed_by`는 사용자가 없으면 작업 주체(`연동:gw-to-erp` 등), 그것도 없으면 `시스템` |
+| `POST /api/v1/sy/appr/{doc_kind_cd}/{erp_doc_seq}/submit` | `{message, open_url, result}`. `@appr_access`로 등록한 문서 종류는 문서 단위 권한을 먼저 본다(없는 문서도 같은 403) |
+| `GET /api/v1/sy/appr/{doc_kind_cd}/{erp_doc_seq}/status?round=` | `{head, steps, doc_url, rounds}`. 위와 같은 문서 단위 권한. ERP가 이벤트로 그릴 때 대외비 이상 문서의 의견은 `의견 비공개` |
 | `GET /api/v1/sy/attach/{attach_group_seq}?program_id=` | `{rows: [{serl, file_key, name, size, grade, origin, uploader, uploaded_at}]}` |
-| `GET /api/v1/sy/attach/{attach_group_seq}/{serl}?program_id=` | 파일 |
-| `POST /api/v1/sy/attach?program_id=` (multipart `file`, `group_seq`, `sec_grade`, `data_origin`) | `{group_seq, serl}` |
+| `GET /api/v1/sy/attach/{attach_group_seq}/{serl}?program_id=` | 파일(`Content-Type`은 늘 `application/octet-stream`, `attachment`) |
+| `POST /api/v1/sy/attach?program_id=` (multipart `file`, `group_seq`, `sec_grade`(1~4), `data_origin`(1~3)) | `{group_seq, serl}`. 50MB를 넘으면 읽다가 끊고 422 |
 | `DELETE /api/v1/sy/attach/{attach_group_seq}/{serl}?program_id=` | `{message}` |
 """
 
@@ -38,6 +38,8 @@ from .models import (
 )
 
 MAX_UPLOAD = 50 * 1024 * 1024
+SEC_GRADES = (1, 2, 3, 4)  # 공개·사내·대외비·통제기술 (ERP 개요 4.9절)
+DATA_ORIGINS = (1, 2, 3)  # 자사·발주처 제공·라이선서 제공
 from .services import screen_auth
 from plant_common.codes import code_name, codes_of
 
@@ -106,6 +108,8 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
     def change_log(program_id: str = Query(...), table: str = Query(...), key: str = Query(...),
                    user: Principal = Depends(user_dep)):
         """그 화면의 읽기 권한이 있고, 요청한 테이블이 그 화면 정의의 `change_log.tables` 안에 있어야 한다.
+        화면이 `change_log_check(session, user, table, key)`를 두면 그것도 통과해야 한다(문서 단위 권한, 거절은 `Forbidden`).
+        `key`의 `%`·`_`는 문자 그대로 찾고, 빈 키는 `match="prefix"`를 정의한 화면이 아니면 422다.
         금액 권한이 없으면 화면 정의에서 `amount`인 칸의 변경 전후 값을 가린다."""
         tables = [t.strip() for t in table.split(",") if t.strip()]
         scr = REGISTRY.get(program_id)
@@ -113,14 +117,22 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
             raise Forbidden("이 화면에는 변경내역이 없습니다.")
         if not tables or not set(tables) <= set(scr.change_log.tables):
             raise Forbidden("이 화면에서 볼 수 없는 변경내역입니다.")
+        key = key.strip()
+        if not key and scr.change_log.match != "prefix":
+            raise Invalid("변경내역을 볼 행을 고르십시오.", [FieldError("cond", None, "key", "변경내역을 볼 행의 키가 비어 있습니다.")])
         with database.session() as s:
             auth = screen_auth(s, user, program_id)
             if not auth.can_read:
                 raise Forbidden(f"'{scr.name}' 화면의 권한이 없습니다.")
+            check = getattr(scr, "change_log_check", None)  # 화면이 문서 단위 권한을 더 건다
+            if check is not None:
+                for t in tables:
+                    check(s, user, t, key)
             masked = set() if auth.can_amount else {f.name for f in scr.all_fields() if f.amount}
             key_col = SyDataChangeLog.row_key
-            match = (key_col.like(f"{key}%") if scr.change_log.match == "prefix"
-                     else (key_col == key) | key_col.like(f"{key},%"))
+            esc = key.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            match = (key_col.like(f"{esc}%", escape="\\") if scr.change_log.match == "prefix"
+                     else (key_col == key) | key_col.like(f"{esc},%", escape="\\"))
             q = (select(SyDataChangeLog).where(SyDataChangeLog.table_name.in_(tables)).where(match)
                  .order_by(SyDataChangeLog.log_seq.desc()).limit(500))
             names: dict[int, str] = {}
@@ -130,7 +142,7 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
                     u = s.get(SyUser, lg.worker_user_seq)
                     e = s.get(HrEmp, u.emp_seq) if u and u.emp_seq else None
                     names[lg.worker_user_seq] = e.emp_name if e else (u.user_id if u else str(lg.worker_user_seq))
-                who = names.get(lg.worker_user_seq) if lg.worker_user_seq else "시스템"
+                who = names.get(lg.worker_user_seq) if lg.worker_user_seq else (lg.actor_label or "시스템")
                 changes = json.loads(lg.changes or "{}")
                 fields = [(k, v) for k, v in changes.items() if isinstance(v, list) and len(v) == 2]
                 if not fields:
@@ -236,16 +248,27 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
         with database.session() as s:
             _attach_doc(s, user, program_id, group_seq, need_rw=False)
             row, data = attachmod.read_file(group_seq, serl, session=s)
-            return Response(content=data, media_type=row.content_type or "application/octet-stream",
-                            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_quote(row.file_name)}"})
+            # 올린 사람이 준 Content-Type은 믿지 않는다(브라우저가 내려받은 파일을 화면처럼 해석하지 않게)
+            return Response(content=data, media_type="application/octet-stream",
+                            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{_quote(row.file_name)}",
+                                     "X-Content-Type-Options": "nosniff"})
 
     @r.post("/attach", summary="첨부 파일 올리기")
     async def attach_upload(program_id: str = Query(...), file: UploadFile = File(...),
                             group_seq: int | None = Form(None), sec_grade: int | None = Form(None),
                             data_origin: int | None = Form(None), user: Principal = Depends(user_dep)):
-        data = await file.read()
-        if len(data) > MAX_UPLOAD:
-            raise Invalid(f"파일은 {MAX_UPLOAD // (1024 * 1024)}MB까지 올릴 수 있습니다.")
+        if sec_grade is not None and sec_grade not in SEC_GRADES:
+            raise Invalid("파일 등급 값이 맞지 않습니다.", [FieldError("attach", None, "sec_grade", "파일 등급은 1(공개)~4(통제기술)입니다.")])
+        if data_origin is not None and data_origin not in DATA_ORIGINS:
+            raise Invalid("자료 출처 값이 맞지 않습니다.", [FieldError("attach", None, "data_origin", "자료 출처는 1(자사)~3(라이선서 제공)입니다.")])
+        chunks: list[bytes] = []
+        total = 0
+        while chunk := await file.read(1024 * 1024):  # 다 읽은 뒤가 아니라 읽으면서 한도에서 끊는다
+            total += len(chunk)
+            if total > MAX_UPLOAD:
+                raise Invalid(f"파일은 {MAX_UPLOAD // (1024 * 1024)}MB까지 올릴 수 있습니다.")
+            chunks.append(chunk)
+        data = b"".join(chunks)
         with database.session() as s, ctxmod.use(user_seq=user.user_seq, actor_kind="user"):
             scr, table_name, doc = _attach_doc(s, user, program_id, group_seq, need_rw=True)
             _assert_doc_open(doc)

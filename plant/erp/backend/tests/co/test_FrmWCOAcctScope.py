@@ -52,8 +52,8 @@ def test_seed_values_and_resave_unchanged(admin, db):  # 3.4 seed를 화면으�
 
 def test_scope_rows_cannot_be_added_or_deleted(admin):
     (row,) = _q(admin)["scope"]["rows"]
-    assert _save(admin, [{**row, "_state": "D"}]).status_code == 403
-    assert _save(admin, [{**row, "_state": "A"}]).status_code == 403
+    assert _save(admin, [{**row, "_state": "D"}]).status_code == 422
+    assert _save(admin, [{**row, "_state": "A"}]).status_code == 422
 
 
 def test_change_labor_item_and_validations(admin, db):  # 5.4 규칙: 항목 아래 매단 계정이 범위

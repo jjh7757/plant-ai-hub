@@ -23,7 +23,7 @@ from plant_common.screen import Action, ChangeLog, F, Screen, ScreenContext, She
 
 from ....lookups import fill_help
 from ...pj.models import PjProject, PjUnit
-from ...pj.services import validate_project_ref
+from ...pj.services import accessible_pjt_seqs, assert_projects_access, validate_project_ref
 from .. import services
 from ..master_services import assert_cost_open, basis_value_count, prev_ym
 from ..models import CoAllocBasis, CoAllocBasisValue, CoCostCenter
@@ -75,11 +75,14 @@ class PjtAllocBasisScreen(Screen):
     change_log = ChangeLog(tables=["co_alloc_basis_value"], key="basis_value_seq")
 
     # ---------- 조회 ----------
-    def _rows(self, s, acc: int, ym: str, basis: int) -> list[dict]:
+    def _rows(self, s, user, acc: int, ym: str, basis: int) -> list[dict]:
         q = (select(CoAllocBasisValue).where(CoAllocBasisValue.acc_unit_seq == acc, CoAllocBasisValue.yyyymm == ym,
                                              CoAllocBasisValue.basis_seq == basis, CoAllocBasisValue.is_manual == True)  # noqa: E712
              .order_by(CoAllocBasisValue.basis_value_seq))
         vals = list(s.scalars(q))
+        ok = accessible_pjt_seqs(s, user)  # None = 모든 프로젝트. 프로젝트가 걸린 수기 값은 권한 있는 것만 낸다(02 8.3절)
+        if ok is not None:
+            vals = [v for v in vals if v.pjt_seq is None or v.pjt_seq in ok]
         projects = {p.pjt_seq: p for p in s.scalars(select(PjProject).where(PjProject.is_current == True))}  # noqa: E712
         units = {u.unit_seq: u for u in s.scalars(select(PjUnit))}
         ccs = {c.cc_seq: c for c in s.scalars(select(CoCostCenter))}
@@ -104,9 +107,25 @@ class PjtAllocBasisScreen(Screen):
 
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         acc, ym, basis = _keys(cond)
-        return {"head": None, "sheets": {"sheet1": {"rows": self._rows(ctx.session, acc, ym, basis)}}}
+        return {"head": None, "sheets": {"sheet1": {"rows": self._rows(ctx.session, ctx.user, acc, ym, basis)}}}
 
     # ---------- 저장 ----------
+    @staticmethod
+    def _check_existing_rows(s, ctx: ScreenContext, rows: list[dict], acc: int, ym: str, basis: int) -> None:
+        """수정·삭제 행은 요청이 적은 키가 아니라 **DB 행**을 본다: 조회 범위가 같은지, 마감되지 않았는지, 수기 값인지, 프로젝트 권한이 있는지."""
+        for r in rows:
+            if r.get("_state") not in ("U", "D") or r.get("basis_value_seq") in (None, ""):
+                continue
+            v = s.get(CoAllocBasisValue, r["basis_value_seq"])
+            if v is None:
+                continue  # 없는 행은 save_rows가 '이미 지워졌거나 없는 행'으로 알린다
+            if (v.acc_unit_seq, v.yyyymm, v.basis_seq) != (acc, ym, basis):
+                raise Invalid("조회한 회계단위·원가연월·배부기준의 값이 아닌 행입니다. 다시 조회하십시오.")
+            assert_cost_open(s, v.acc_unit_seq, v.yyyymm)
+            if not v.is_manual:
+                raise Conflict("자동 집계한 값은 이 화면에서 고치거나 지울 수 없습니다.")
+            assert_projects_access(s, ctx.user, [v.pjt_seq])
+
     def save(self, ctx: ScreenContext, head: dict | None, sheets: dict) -> dict:
         s = ctx.session
         rows = sheets.get("sheet1", [])
@@ -120,6 +139,7 @@ class PjtAllocBasisScreen(Screen):
         acc, ym, basis = next(iter(triples))
         _manual_basis(s, basis)
         assert_cost_open(s, acc, ym)
+        self._check_existing_rows(s, ctx, rows, acc, ym, basis)
         kinds = {k: code("8007", k, session=s) for k in ("코스트센터", "프로젝트", "호기")}
         seen: set[tuple] = set()
         existing = {(v.from_cc_seq, v.target_kind, v.to_cc_seq, v.pjt_seq, v.unit_seq): v.basis_value_seq
@@ -170,15 +190,15 @@ class PjtAllocBasisScreen(Screen):
                 raise Conflict("자동 집계한 값은 이 화면에서 지울 수 없습니다.")
 
         def after_apply(v: CoAllocBasisValue, row: dict, i: int) -> None:
-            v.acc_unit_seq, v.yyyymm, v.basis_seq = acc, ym, basis
+            # 회계단위·원가연월·배부기준은 `parent`가 새 행에 넣는다. 있는 행의 키 칸은 덮지 않는다
             v.is_manual = True
-            v.run_seq = None
             for f, val in resolved.get(i, {}).items():
                 setattr(v, f, val)
 
         # 시트의 target_seq는 DB 칸이 아니므로 apply가 건너뛴다. 풀어낸 칸은 after_apply가 넣는다
         # 키 칸(회계단위·원가연월·배부기준)은 새 행에서 apply가 옮기고, 있는 행의 키는 건드리지 않는다
-        saved = save_rows(s, CoAllocBasisValue, rows, parent={}, fields=COLS, block="sheet1", serl=None, key=["basis_value_seq"],
+        parent = {"acc_unit_seq": acc, "yyyymm": ym, "basis_seq": basis}
+        saved = save_rows(s, CoAllocBasisValue, rows, parent=parent, fields=COLS, block="sheet1", serl=None, key=["basis_value_seq"],
                           validate=validate, before_delete=before_delete, after_apply=after_apply)
         return {"key": None, "message": f"저장했습니다({len(saved)}건)."}
 
@@ -190,7 +210,7 @@ class PjtAllocBasisScreen(Screen):
         assert_cost_open(s, acc, ym)
         if basis_value_count(s, acc, ym, basis):
             raise Conflict(f"{ym}에 이미 값이 있어 전월 데이터를 가져올 수 없습니다. 먼저 지우십시오.")
-        prev = self._rows(s, acc, prev_ym(ym), basis)
+        prev = self._rows(s, ctx.user, acc, prev_ym(ym), basis)
         if not prev:
             raise Invalid(f"{prev_ym(ym)}에 넣은 값이 없습니다.")
         new = [{**{k: v for k, v in r.items() if k not in ("basis_value_seq", "updated_at")}, "_state": "A", "yyyymm": ym} for r in prev]

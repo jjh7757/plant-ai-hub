@@ -262,3 +262,14 @@ def _erp_result_no(admin, db, wo):
         {"_state": "A", "wo_seq": wo["wo_seq"], "good_qty": "1", "bad_qty": "0"}]}}))
     q = ok(admin.post("/api/v1/pd/FrmWPDWorkResult/query", json={"cond": head}))
     return next(r["result_no"] for r in q["sheets"]["sheet1"]["rows"] if r["wo_seq"] == wo["wo_seq"])
+
+
+def test_change_log_outsider_cannot_read_plan_or_req(admin, outsider, db, env):  # 변경내역 팝업도 프로젝트 데이터 권한을 따른다(7.1·8.3)
+    pjt = env["pjt"]
+    plan = make_plan(admin, db, env["item"], "3", confirm=False, pjt_seq=pjt.pjt_seq, unit_seq=pjt.unit_seqs[0])
+    seq = _make_req_doc(admin, db, env)
+    url = "/api/v1/sy/change-log"
+    for prm in ({"program_id": "FrmWPDPlan", "table": "pd_plan", "key": str(plan["plan_seq"])},
+                {"program_id": "FrmWPDReq", "table": "pd_req,pd_req_row", "key": str(seq)}):
+        assert admin.get(url, params=prm).status_code == 200, prm
+        assert outsider.get(url, params=prm).status_code == 403, prm

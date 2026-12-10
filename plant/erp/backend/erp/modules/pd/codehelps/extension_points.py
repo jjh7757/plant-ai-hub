@@ -9,8 +9,10 @@
 
 from ...da.services import register_in_use_check, register_item_unit_use_check
 from ...pj.services import register_bom_progress_source
-from ..services import item_unit_use_reason, req_progress_total, wh_in_use_reason
+from ..services import item_in_use_reason, item_unit_use_reason, req_progress_total, unit_in_use_reason, wh_in_use_reason
 
 register_in_use_check("da_wh", wh_in_use_reason)
+register_in_use_check("da_item", item_in_use_reason)
+register_in_use_check("da_unit", unit_in_use_reason)
 register_item_unit_use_check(item_unit_use_reason)
 register_bom_progress_source(req_progress_total)

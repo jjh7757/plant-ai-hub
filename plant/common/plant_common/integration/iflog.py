@@ -42,6 +42,44 @@ def scrub(payload: Any) -> Any:
     return payload
 
 
+def unknown_grade() -> int:
+    """등급을 읽지 못할 때 쓰는 "대외비 이상으로 취급" 값: 이 시스템의 `is_secret`이 참이 되는 가장 낮은 정수."""
+    is_secret = cfg().is_secret
+    for g in range(0, 10):
+        if is_secret(g):
+            return g
+    return 9
+
+
+def payload_grade(payload: Any) -> int:
+    """받은 본문에서 처리에 들어가기 전에 등급을 미리 읽는다: 본문과 그 안의 줄에 든 `sec_grade`의 최댓값.
+
+    `sec_grade`가 한 군데도 없으면 0(등급 없음), 정수가 아닌 값이 있거나 본문이 JSON 객체·목록이 아니면
+    읽지 못한 것이라 `unknown_grade()`(대외비 이상 취급)다.
+    """
+    if payload is None:
+        return 0
+    if not isinstance(payload, (dict, list)):
+        return unknown_grade()
+    found = 0
+    stack: list[Any] = [payload]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, dict):
+            for k, v in cur.items():
+                if k == "sec_grade":
+                    if v is None:
+                        continue
+                    if isinstance(v, bool) or not isinstance(v, int):
+                        return unknown_grade()
+                    found = max(found, v)
+                elif isinstance(v, (dict, list)):
+                    stack.append(v)
+        elif isinstance(cur, list):
+            stack.extend(x for x in cur if isinstance(x, (dict, list)))
+    return found
+
+
 def body_for_log(if_no: str, if_key: str | None, payload: Any, sec_grade: Any) -> tuple[str, bool]:
     text = payload if isinstance(payload, str) else json.dumps(scrub(payload), ensure_ascii=False, default=str)
     if cfg().is_secret(sec_grade):

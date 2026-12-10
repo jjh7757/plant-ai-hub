@@ -340,11 +340,42 @@ def test_rejected_rework_can_be_canceled_and_ncr_reopened(admin, db, env):  # 9.
     r = admin.post(f"{wol}/actions/cancel_rework", json={"rows": [{"wo_seq": wo_seq}]})
     assert r.status_code == 200 and r.json()["result"]["done"] == 1, r.text
     assert wo_obj(db, wo_seq) is None
-    # 부적합이 다시 열린다: 서버(`check_origin`)는 지워진 작업지시를 가리키는 연결을 이미 있는 재작업지시로 보지 않는다. 04 품질에 `rework_wo_seq`를 비우는 처리가
-    # 없어(qc는 이 일에서 고치지 않는다) 부적합조회의 Jump는 아직 그 칸이 남아 막는다 — 보고에 적었다.
+    # 부적합이 다시 열린다: 취소가 부적합의 재작업지시 연결(`rework_wo_seq`)을 비운다(`qc.services.clear_rework_link`).
     act(admin, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "2", 1)])
     assert len(reworks_of(db, w1["wo_seq"])) == 1
     # MES가 받아들인(수신확인) 재작업 작업지시는 이 길로 지우지 못한다
     ok_wo = reworks_of(db, w1["wo_seq"])[0]["wo_seq"]
     r = admin.post(f"{wol}/actions/cancel_rework", json={"rows": [{"wo_seq": ok_wo}]})
     assert r.json()["result"]["done"] == 0 and "오류" in r.json()["result"]["failed"][0]
+
+
+def test_rework_cancel_clears_ncr_link_so_jump_reopens(admin, db, env):  # 재작업지시취소가 부적합의 재작업지시 연결을 비우면 부적합조회 Jump가 다시 열린다
+    import httpx
+
+    w1 = env["w1"]
+    ncr = make_ncr(db, w1, "TNCR-RJ2")
+    head = ncr_head(admin, ncr)
+    setup_mes(db, lambda req: httpx.Response(422, json={"code": "ncr_state"}))
+    out = act(admin, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "2", 1)])
+    with sys_ctx():
+        dispatch_due()
+    wo_seq = out["result"]["wo_seqs"][0]
+    with db() as s:
+        assert s.get(QcNcr, ncr).rework_wo_seq == wo_seq
+    r = admin.post("/api/v1/pd/FrmWPDWorkOrderList/actions/cancel_rework", json={"rows": [{"wo_seq": wo_seq}]})
+    assert r.json()["result"]["done"] == 1, r.text
+    with db() as s:
+        assert s.get(QcNcr, ncr).rework_wo_seq is None
+    ncr_head(admin, ncr)  # Jump가 다시 열린다
+
+
+def test_jump_to_rework_ignores_dangling_link(admin, db, env):  # 이미 지워진 작업지시를 가리키는 연결은 없는 것으로 본다
+    w1 = env["w1"]
+    ncr = make_ncr(db, w1, "TNCR-RJ3")
+    with db() as s:
+        s.get(QcNcr, ncr).rework_wo_seq = 99999999
+    ncr_head(admin, ncr)
+    ncr2 = make_ncr(db, w1, "TNCR-RJ4")
+    with db() as s:
+        s.get(QcNcr, ncr2).rework_wo_seq = w1["wo_seq"]  # 남아 있는 작업지시를 가리키면 막는다
+    assert admin.post(f"{QC_NCR}/jump/to_rework", json={"rows": [{"ncr_seq": ncr2}]}).status_code == 409

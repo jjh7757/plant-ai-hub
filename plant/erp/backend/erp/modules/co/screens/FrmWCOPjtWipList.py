@@ -4,7 +4,7 @@
 - 시트: 프로젝트번호, 호기품명, 납품예정일, 납품일, 기말재공금액, 그중 재료비·노무비·경비, 재공 경과월수. 기말재공이 0인 호기는 나오지 않는다.
   결산 결과 `co_unit_cost.end_wip`를 읽기만 한다.
 - 마지막 합계 행이 재공품 계정 잔액(05 승인 전표, 그 달 끝까지)과 같아야 한다. 다르면 `balanced`가 거짓이고 화면이 빨간색으로 보인다. 합계 행에 `gl_wip_amt`(재공품 계정 잔액)를
-  함께 준다. 프로젝트유형·프로젝트로 좁히거나 프로젝트 데이터 권한이 일부 프로젝트에만 있으면 전체 잔액과 견줄 수 없어 `balanced`는 비운다.
+  함께 준다(전체 프로젝트 권한이 있는 사람에게만). 프로젝트유형·프로젝트로 좁히거나 프로젝트 데이터 권한이 일부 프로젝트에만 있으면 전체 잔액과 견줄 수 없어 `balanced`는 비운다.
 - 프로젝트 데이터 권한(02 8.3절)이 없는 프로젝트는 나오지 않는다.
 """
 
@@ -55,11 +55,12 @@ class PjtWipListScreen(Screen):
         total = crs.sum_total(rows, ["end_wip", "mat_amt", "labor_amt", "exp_amt"], pjt_no="합계", balanced=None, gl_wip_amt=None)
         wip = crs.wip_account_seq(s)
         if wip:
-            gl = crs.gl_balance(s, acc, wip, ym)
-            total["gl_wip_amt"] = gl
-            full = not cond.get("type_seq") and not cond.get("pjt_seq") and pj.accessible_pjt_seqs(s, ctx.user) is None
-            if full:
-                total["balanced"] = gl == total["end_wip"]
+            all_projects = pj.accessible_pjt_seqs(s, ctx.user) is None  # 계정 잔액은 회계단위 전체 값이라 전체 프로젝트 권한이 있는 사람에게만 낸다
+            if all_projects:
+                gl = crs.gl_balance(s, acc, wip, ym)
+                total["gl_wip_amt"] = gl
+                if not cond.get("type_seq") and not cond.get("pjt_seq"):
+                    total["balanced"] = gl == total["end_wip"]
         return {"head": None, "sheets": {"sheet1": {"rows": rows, "total": total}}}
 
     def jump_to_project(self, ctx: ScreenContext, rows: list[dict]) -> dict:

@@ -96,7 +96,9 @@ def test_change_log_on_master_tables():
     on = {n for n in ALL_TABLES if getattr(next(m for m in Base.registry.mappers if m.local_table.name == n).class_,
                                            "__change_log__", False)}
     assert {"co_env", "co_cost_center", "co_alloc_basis", "co_alloc_method", "co_close", "co_unit_alloc_basis"} <= on
-    assert "co_cc_cost" not in on and "co_close_run" not in on  # 계산 결과는 이력을 쌓지 않는다
+    assert "co_cc_cost" not in on  # 계산 결과는 이력을 쌓지 않는다
+    # 결산 실행·단계 기록은 같은 키로 덮이므로 누가 언제 실행·재실행·취소했는지 남긴다(설계서 대조 검토, 2026-12-10)
+    assert {"co_close_run", "co_close_step"} <= on
 
 
 # ---------------------------------------------------------------- 사용자정의코드
@@ -192,6 +194,14 @@ def test_actions_linked_and_granted(db):  # 8절 Action: 결산처리·결산처
         for a in by_cd.values():
             assert s.scalars(select(SyActionAuth).where(SyActionAuth.action_seq == a.action_seq,
                                                         SyActionAuth.group_seq == wonga.group_seq)).first() is not None
+
+
+def test_close_actions_are_only_for_the_cost_group(db):  # 8절: 결산처리·결산처리취소는 원가 책임자에게만(01 seed가 준 회계 그룹은 거둔다)
+    with db() as s:
+        for cd in ("CO.CLOSE.RUN", "CO.CLOSE.CANCEL"):
+            a = s.scalars(select(SyAction).where(SyAction.action_cd == cd)).one()
+            groups = {s.get(SyUserGroup, x.group_seq).group_name for x in s.scalars(select(SyActionAuth).where(SyActionAuth.action_seq == a.action_seq))}
+            assert groups == {"원가"}, (cd, groups)
 
 
 # ---------------------------------------------------------------- 3절 기준 seed
@@ -410,6 +420,20 @@ def test_delete_unused_removes_used_stops(db):  # 4.5 삭제: 쓰이지 않았�
         assert services.delete_cost_center(s, "WorkCenter", 9004) == "삭제" and s.get(CoCostCenter, a) is None
         assert services.delete_cost_center(s, "WorkCenter", 9005) == "사용중지" and s.get(CoCostCenter, b).use_yn is False
         assert services.delete_cost_center(s, "WorkCenter", 9004) is None  # 이미 없음
+
+
+def test_delete_stops_a_center_used_only_by_allocation_settings(db):  # 4.5 삭제: 배부기준값에만 쓰인 센터도 지우지 않고 사용중지한다(화면의 사용 여부 판정과 같다)
+    from erp.modules.co.master_services import cost_center_in_use
+    from erp.modules.co.models import CoAllocBasis, CoAllocBasisValue
+
+    with ctxmod.use(**SYS), db() as s:
+        b = services.create_cost_center(s, "WorkCenter", 9006, name="배부에만 쓰인 것", code_value="WCT06")
+        basis = s.scalars(select(CoAllocBasis).order_by(CoAllocBasis.basis_seq)).first().basis_seq
+        s.add(CoAllocBasisValue(acc_unit_seq=1, yyyymm="202612", basis_seq=basis, target_kind=code("8007", "코스트센터"), to_cc_seq=b,
+                                basis_value=1, is_manual=True))
+        s.flush()
+        assert cost_center_in_use(s, b)
+        assert services.delete_cost_center(s, "WorkCenter", 9006) == "사용중지" and s.get(CoCostCenter, b).use_yn is False
 
 
 def test_class_locked_after_cost_close(db):  # 4.5 마감: 원가 마감된 달에 쓰인 코스트센터의 분류는 바꿀 수 없다

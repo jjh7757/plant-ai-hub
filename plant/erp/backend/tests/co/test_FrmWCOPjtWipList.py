@@ -118,3 +118,12 @@ def test_jump_to_project(admin, db):
     a, pjt, *_ = _data(db)
     r = admin.post(f"{P}/jump/to_project", json={"rows": [{"pjt_seq": pjt}]})
     assert r.status_code == 200 and r.json()["key"]["pjt_seq"] == pjt
+
+
+def test_gl_wip_amount_only_for_users_who_see_all_projects(admin, db, make_user, login_as):  # 02 8.3: 일부 프로젝트만 보는 사람에게 전체 잔액을 내지 않는다
+    a, pjt, *_ = _data(db)
+    assert _q(admin, a)["total"]["gl_wip_amt"] == 205
+    uid = make_user("pm23", ["프로젝트"])
+    with db() as s:
+        s.add(PjAuth(pjt_seq=pjt, emp_seq=s.get(SyUser, uid).emp_seq, grant_kind="수동"))
+    assert _q(login_as("pm23"), a)["total"]["gl_wip_amt"] is None

@@ -91,7 +91,8 @@ def test_password_change_flow_leaves_no_secret(admin, make_user, db):
 
 def test_records_cannot_be_changed_through_the_api(admin, db):
     # 7.8절: 기록 테이블은 화면과 API 어디에서도 고치거나 지울 수 없다
-    assert save(admin, PG, None, {"sheet1": [{"_state": "D", "log_seq": 1}]}).status_code == 403
+    # (공용 틀이 editable=False·row_delete=False 시트의 변경 행을 먼저 422로 거절한다)
+    assert save(admin, PG, None, {"sheet1": [{"_state": "D", "log_seq": 1}]}).status_code == 422
     assert admin.post(f"{P(PG)}/delete", json={"key": {"log_seq": 1}}).status_code == 403
     assert action(admin, PG, "x").status_code == 404
     assert "save" not in admin.get(f"{P(PG)}/def").json()["def"]["buttons"]

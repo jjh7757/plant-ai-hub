@@ -95,7 +95,11 @@ def verify(headers: dict[str, str], body: bytes | str | None, sign_keys: list[by
         uuid.UUID(rid)
     except ValueError:
         raise SignatureError("요청 ID가 UUID가 아닙니다.") from None
+    try:
+        sig_bytes = sig.lower().encode("ascii")
+    except UnicodeEncodeError:  # 비ASCII 헤더는 `compare_digest`가 TypeError를 낸다 → 서명 실패
+        raise SignatureError("서명이 맞지 않습니다.") from None
     for k in sign_keys:
-        if hmac.compare_digest(signature(k, ts, rid, body), sig.lower()):
+        if hmac.compare_digest(signature(k, ts, rid, body).encode("ascii"), sig_bytes):
             return
     raise SignatureError("서명이 맞지 않습니다.")

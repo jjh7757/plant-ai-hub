@@ -386,3 +386,33 @@ def proc_insp_summary(s: Session, *, plan_seq: int, proc_seq: int) -> dict:
     req, ok = pc.counts.get(proc_seq, (0, 0))
     dates = [r.insp_date for r in pc.results if r.proc_seq == proc_seq and r.insp_date]
     return {"judge": judge, "required": req, "passed": ok, "last_date": max(dates) if dates else None}
+
+
+# ============================================================================ 재작업지시 연결 비우기 (5.4.8절)
+
+def clear_rework_link(s: Session, *, wo_seqs: set[int]) -> int:
+    """지워지는 재작업 작업지시(`wo_seqs`)에 이어진 부적합의 `qc_ncr.rework_wo_seq`를 비워 부적합조회의 재작업지시 Jump가 다시 열리게 한다.
+
+    `pd`의 작업지시를 지우는 처리(재작업지시취소, MES가 받아들인 작업지시취소)가 부른다. 비운 부적합 수를 돌려준다.
+    """
+    if not wo_seqs:
+        return 0
+    n = 0
+    for ncr in s.scalars(select(QcNcr).where(QcNcr.rework_wo_seq.in_(wo_seqs))):
+        ncr.rework_wo_seq = None
+        n += 1
+    s.flush()
+    return n
+
+
+def item_in_use_reason(s: Session, item_seq: int) -> str | None:
+    """`register_in_use_check("da_item", …)`: 품질 문서가 그 품목을 쓰면 사유, 아니면 `None`. 품목 삭제를 막는다(읽기만).
+
+    품질의 기준정보(검사항목·공정별검사항목·불량유형)는 품목을 가리키지 않는다(검사항목·공정에 걸린다). 품목을 쓰는 것은 검사 의뢰·수입검사·최종검사다.
+    """
+    from .models import QcFinalInsp, QcIncomingInsp
+
+    for col, where in ((QcInspReq.item_seq, "검사 의뢰에서"), (QcIncomingInsp.item_seq, "수입검사에서"), (QcFinalInsp.item_seq, "최종검사에서")):
+        if s.scalars(select(col).where(col == item_seq).limit(1)).first() is not None:
+            return f"{where} 사용 중인 품목입니다"
+    return None

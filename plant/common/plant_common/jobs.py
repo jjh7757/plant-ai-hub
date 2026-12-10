@@ -21,23 +21,30 @@ from __future__ import annotations
 
 import calendar
 import logging
-import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from . import clock
 from . import context as ctxmod
 from .codes import code, code_name
 from .db.engine import bind_session
+from .errors import AppError, Conflict
 from .system import cfg
 
 log = logging.getLogger("plant.jobs")
-LOCK_MIN = 30
+LOCK_MIN = 30  # 작업이 잡는 잠금 시간(분). 오래 도는 작업은 `@job(..., lock_min=N)`으로 넉넉히 준다
+JOB_LOCK_MIN: dict[str, int] = {}
+
+
+class JobAlreadyRunning(Conflict):
+    """같은 작업이 이미 실행 중이다(예약 실행과 수동 실행이 겹칠 때)."""
+
+    code = "job_running"
 
 
 @dataclass
@@ -66,11 +73,15 @@ class JobResult:
 JOBS: dict[str, Callable[[JobContext], JobResult | None]] = {}
 
 
-def job(task_name: str):
+def job(task_name: str, *, lock_min: int | None = None):
+    """`lock_min`: 이 작업이 도는 동안 잡는 잠금 시간(분). 이 시간 안에 끝나야 한다(기본 `LOCK_MIN`)."""
+
     def deco(fn):
         if task_name in JOBS and JOBS[task_name].__module__ != fn.__module__:
             raise ValueError(f"예약 작업 '{task_name}'이 이미 등록되어 있습니다.")
         JOBS[task_name] = fn
+        if lock_min:
+            JOB_LOCK_MIN[task_name] = int(lock_min)
         return fn
 
     return deco
@@ -146,12 +157,32 @@ def run_due(now: datetime | None = None) -> list[int]:
                 continue
             if nxt > t:
                 continue
-            b.set(j, "locked_until", t + timedelta(minutes=LOCK_MIN))
             picked.append(b.get(j, "job_seq"))
-    return [run_job(js, now=t) for js in picked]
+    runs: list[int] = []
+    for js in picked:
+        try:
+            runs.append(run_job(js, now=t))  # 잠금은 run_job이 조건부 UPDATE로 잡는다
+        except JobAlreadyRunning:
+            continue  # 다른 실행(수동 실행 등)이 돌고 있으면 건너뛴다
+    return runs
+
+
+def _acquire_lock(s: Session, job_seq: int, lock_min: int) -> datetime | None:
+    """잠금을 조건부 UPDATE로 잡는다(비었거나 만료된 때만). 잡았으면 내 잠금 값(`locked_until`), 못 잡았으면 None."""
+    b = cfg().b("job")
+    now = clock.now()
+    mine = (now + timedelta(minutes=lock_min)).replace(microsecond=0)
+    res = s.execute(
+        update(b.model)
+        .where(b.col("job_seq") == job_seq)
+        .where(or_(b.col("locked_until").is_(None), b.col("locked_until") < now))
+        .values({b.attr_name("locked_until"): mine})
+    )
+    return mine if (res.rowcount or 0) == 1 else None
 
 
 def run_job(job_seq: int, *, manual_by: int | None = None, now: datetime | None = None, params: dict | None = None) -> int:
+    """작업을 한 번 실행한다. 이미 실행 중이면(잠금이 살아 있으면) `JobAlreadyRunning`(409)."""
     c = cfg()
     b, rb = c.b("job"), c.b("job_run")
     t = now or clock.now()
@@ -162,6 +193,9 @@ def run_job(job_seq: int, *, manual_by: int | None = None, now: datetime | None 
             raise LookupError(f"예약 작업 {job_seq}이 없습니다.")
         task = b.get(j, "task_name")
         name = b.get(j, "job_name")
+        my_lock = _acquire_lock(s, job_seq, JOB_LOCK_MIN.get(task, LOCK_MIN))
+        if my_lock is None:
+            raise JobAlreadyRunning("이미 실행 중인 작업입니다. 끝난 뒤에 다시 하십시오.")
         run = rb.new(job_seq=job_seq, run_kind=_run_kind_value(run_kind), run_by=manual_by, started_at=clock.now(),
                      base_date=t.date())
         s.add(run)
@@ -181,8 +215,11 @@ def run_job(job_seq: int, *, manual_by: int | None = None, now: datetime | None 
                 res = out or JobResult()
         except Exception as e:  # 작업 하나의 실패가 실행기를 멈추지 않게
             log.exception("예약 작업 실패: %s", task)
-            failed_detail = f"{type(e).__name__}: {e}"[:1900]
-            _ = traceback.format_exc()
+            # 예외 원문(SQL·값이 들어 있을 수 있다)은 서버 로그로만 보낸다. 업무 거절 문구는 그대로 둔다.
+            if isinstance(e, AppError):
+                failed_detail = f"{type(e).__name__}: {e.message}"[:1900]
+            else:
+                failed_detail = f"{type(e).__name__}: 작업 처리 중 오류가 났습니다(서버 로그 참고)."
     ended = clock.now()
     with c.database.session() as s:
         run = s.get(rb.model, run_seq)
@@ -205,9 +242,12 @@ def run_job(job_seq: int, *, manual_by: int | None = None, now: datetime | None 
             rb.set(run, "warn_count", res.warnings)
         j = s.get(b.model, job_seq)
         b.set(j, "last_run_seq", run_seq)
-        b.set(j, "locked_until", None)
         if manual_by is None:
             b.set(j, "next_run_at", next_run_of(j, max(t, ended)))
+        s.flush()
+        # 자기가 건 잠금만 푼다(잠금이 만료돼 다른 실행이 새로 잡았으면 그대로 둔다)
+        s.execute(update(b.model).where(b.col("job_seq") == job_seq).where(b.col("locked_until") == my_lock)
+                  .values({b.attr_name("locked_until"): None}))
     return run_seq
 
 

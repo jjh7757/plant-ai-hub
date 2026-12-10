@@ -7,6 +7,7 @@
 - 8.1절: 그룹 `관리자`는 이 화면에만 읽고쓰기 예외가 있다. 그래서 이 화면은 Administrator 전용이 아니다.
   설계서에 없는 빈틈을 막으려고, Administrator 그룹 구성원의 비밀번호는 Administrator만 바꿀 수 있게 했다
   (아니면 관리자 그룹 사람이 admin 비밀번호를 바꿔 권한을 올릴 수 있다).
+- 비밀번호가 바뀌면(저장·초기화) 그 사용자의 살아 있는 세션을 모두 끝낸다(본인 것을 바꾸면 지금 세션만 남긴다).
 - 5.13 표의 `비고`는 저장하는 값이 아니라 그 행의 상태 안내(잠김·퇴직자 등)다. 저장 칸이 없다.
 """
 
@@ -109,7 +110,9 @@ class UserPwScreen(Screen):
             targets.append((u, pw))
         for u, pw in targets:
             i = next(k for k, r in enumerate(sheets["sheet1"]) if r.get("user_seq") == u.user_seq)
-            problems = set_password(s, u, pw, temp=True)  # 7.4절 정책 검사. 어긋나면 바꾸지 않는다
+            # 7.4절 정책 검사. 어긋나면 바꾸지 않는다. 바뀌면 그 사용자의 세션을 모두 끝낸다(자기 것이면 지금 세션만 남긴다)
+            problems = set_password(s, u, pw, temp=True,
+                                    keep_session_id=ctx.user.session_id if u.user_seq == ctx.user.user_seq else None)
             for p in problems:
                 errs.append(FieldError("sheet1", i, "new_password", p))
         if errs:

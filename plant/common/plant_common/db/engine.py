@@ -43,7 +43,8 @@ def bind_session(s: Session) -> Iterator[Session]:
 class Database:
     def __init__(self, url: str, *, echo: bool = False):
         self.url = url
-        kwargs: dict = {"echo": echo, "future": True}
+        # hide_parameters: SQLAlchemy 오류 문구에 SQL 값이 들어가 기록·로그로 새지 않게 한다
+        kwargs: dict = {"echo": echo, "future": True, "hide_parameters": True}
         if url.startswith("sqlite"):
             kwargs["connect_args"] = {"check_same_thread": False}
             if url in ("sqlite://", "sqlite:///:memory:") or ":memory:" in url:

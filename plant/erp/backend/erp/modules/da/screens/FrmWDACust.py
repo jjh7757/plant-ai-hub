@@ -154,7 +154,16 @@ class CustScreen(Screen):
         apply(c, head, HEAD, is_new=is_new)
         c.name_key = name_key(s, c.cust_name)
         if is_new:
-            c.cust_cd = next_no("DA_CUST", session=s)
+            no = next_no("DA_CUST", session=s)
+            if no is None:  # 자동생성이 꺼진 규칙: 사람이 넣은 코드의 중복만 검사한다(7.5절)
+                no = (head.get("cust_cd") or "").strip()
+                e = Errors()
+                if not no:
+                    e.add("head", None, "cust_cd", "거래처코드 자동 생성이 꺼져 있습니다. 거래처코드를 입력하십시오.")
+                elif s.scalars(select(DaCust.cust_seq).where(DaCust.cust_cd == no)).first():
+                    e.add("head", None, "cust_cd", f"거래처코드 {no}가 이미 있습니다.")
+                e.raise_if_any()
+            c.cust_cd = no
             s.add(c)
             s.flush()
         save_rows(s, DaCustKind, sheets.get("kind", []), parent={"cust_seq": c.cust_seq}, fields=KIND_COLS,

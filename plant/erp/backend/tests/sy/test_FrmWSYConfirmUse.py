@@ -47,10 +47,10 @@ def test_turn_off_changes_confirm_rules_4_5(admin, db, make_user):
 
 
 def test_rows_fixed_by_1020(admin):
-    # 5.31 규칙: 행은 1020의 소분류로 정해진다. 더하거나 지우지 않는다
+    # 5.31 규칙: 행은 1020의 소분류로 정해진다. 더하거나 지우지 않는다(공용 틀이 row_add·row_delete=False 시트를 먼저 422로 거절한다)
     row = _q(admin)["프로젝트"]
-    assert _save(admin, [{**row, "_state": "D"}]).status_code == 409
-    assert _save(admin, [{"_state": "A", "confirm_target": code("1020", "프로젝트"), "use_yn": True}]).status_code == 409
+    assert _save(admin, [{**row, "_state": "D"}]).status_code == 422
+    assert _save(admin, [{"_state": "A", "confirm_target": code("1020", "프로젝트"), "use_yn": True}]).status_code == 422
     r = _save(admin, [{**row, "_state": "U", "confirm_target": "1018002"}])
     assert r.status_code == 422  # 1020이 아닌 코드는 값 변환에서 막힌다
 

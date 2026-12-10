@@ -97,6 +97,31 @@ class ItemAssetScreen(Screen):
                 q = q.where(DaItemAsset.asset_seq != row.get("asset_seq"))
             if name and s.scalars(q.limit(1)).first() is not None:
                 errs.add("asset", i, "asset_name", f"품목자산분류명 {name}이(가) 이미 있습니다.")
+            if row.get("_state") != "U":
+                return
+            cur = s.get(DaItemAsset, row.get("asset_seq"))
+            if cur is None:
+                return
+
+            def changed(field: str) -> bool:
+                if field not in row:
+                    return False
+                new, old = row.get(field), getattr(cur, field)
+                if isinstance(new, str):
+                    new = new.strip()
+                return (new or None) != (old or None)
+
+            # 시스템 행(3.4절 `프로젝트제품`)의 이름·구분은 `is_valued_for`(7.12절)가 기대고 있어 바꿀 수 없다.
+            if cur.is_system:
+                for f, label in (("asset_name", "품목자산분류명"), ("item_group", "제상품/자재구분"), ("eval_group", "평가구분")):
+                    if changed(f):
+                        errs.add("asset", i, f, f"{cur.asset_name}은(는) 시스템 행이라 {label}을(를) 바꿀 수 없습니다.")
+            # 품목이 달린 분류는 구분을 바꾸지 않는다: 수불이 생긴 뒤 평가가 바뀌면 안 된다(7.12절).
+            elif (changed("item_group") or changed("eval_group")) and s.scalar(
+                    select(func.count()).select_from(DaItem).where(DaItem.asset_seq == cur.asset_seq)):
+                f = "item_group" if changed("item_group") else "eval_group"
+                errs.add("asset", i, f, f"{cur.asset_name}에 품목이 있어 제상품/자재구분·평가구분을 바꿀 수 없습니다. "
+                                        "새 품목자산분류를 만들어 품목을 옮기십시오.")
 
         def before_delete(a: DaItemAsset, i: int) -> None:
             if a.is_system:

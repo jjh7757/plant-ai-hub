@@ -117,7 +117,7 @@ class TaxBillSalesScreen(Screen):
     kind = "입력"
     cond = [F("bill_no", "세금계산서번호")]
     head = Head(key=["bill_seq"], fields=HEAD)
-    sheets = [Sheet(id="items", label="매출내역", key=["bill_seq", "serl"], columns=ITEM_COLS, row_add=False)]
+    sheets = [Sheet(id="items", label="매출내역", key=["bill_seq", "serl"], columns=ITEM_COLS)]  # 행은 매출 명세에서 채워 넣는다(A 행). 공용 틀이 row_add=False를 강제하므로 플래그를 실제 동작에 맞춘다
     actions = [
         Action(id="slip", label="전표처리", need="rw", scope="doc"),
         Action(id="slip_cancel", label="전표취소", need="rw", scope="doc", ask="이 세금계산서의 전표를 지우시겠습니까?"),

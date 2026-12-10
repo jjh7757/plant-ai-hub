@@ -177,7 +177,7 @@ def test_end_date_needs_no_active_employee_or_child(admin, db):
 def test_dept_is_not_deleted(admin, db):
     _save(admin, [_new(db, "D800", "임시팀", "D100")])
     r = _save(admin, [{**_dept(admin, "D800"), "_state": "D"}])
-    assert r.status_code == 409 and "종료" in r.json()["message"]  # 부서는 지우지 않고 종료한다
+    assert r.status_code == 422  # 부서는 지우지 않고 종료한다: 공용 틀이 row_delete=False 시트의 D 행을 먼저 거절한다
     assert admin.post(f"{P}/delete", json={"key": {"dept_seq": 1}}).status_code == 403
 
 

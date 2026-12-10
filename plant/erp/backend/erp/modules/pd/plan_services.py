@@ -316,6 +316,9 @@ def remove_canceled_workorder(s: Session, wo: PdWorkorder) -> None:
         wo.status = code("6012", "취소", session=s)
         log_change("pd_workorder", wo.wo_seq, "작업지시취소", {"status": [None, STATUS_CANCEL]}, session=s)
     else:
+        from ..qc import services as qc
+
+        qc.clear_rework_link(s, wo_seqs={wo.wo_seq})  # 재작업 작업지시가 지워지면 부적합의 연결도 비운다
         s.delete(wo)
     s.flush()
     p = s.get(PdPlan, plan_seq) if plan_seq else None

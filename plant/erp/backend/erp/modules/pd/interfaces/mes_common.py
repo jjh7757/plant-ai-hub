@@ -9,6 +9,27 @@ from typing import Any
 from plant_common.errors import FieldError, Invalid
 
 
+def seq_mark(s, kind: str, key: str):
+    """그 키(`PdMesSeq`)의 마지막 통지 순번 줄, 없으면 `None`."""
+    from sqlalchemy import select
+
+    from ..models import PdMesSeq
+
+    return s.scalars(select(PdMesSeq).where(PdMesSeq.seq_kind == kind, PdMesSeq.if_key == key)).first()
+
+
+def remember_seq(s, kind: str, key: str, seq_no: int, *, canceled: bool) -> None:
+    """키별 마지막 통지 순번을 남긴다(더 큰 순번만 덮어쓴다)."""
+    from ..models import PdMesSeq
+
+    mark = seq_mark(s, kind, key)
+    if mark is None:
+        s.add(PdMesSeq(seq_kind=kind, if_key=key, mes_seq_no=seq_no, is_canceled=canceled))
+    elif seq_no > (mark.mes_seq_no or 0):
+        mark.mes_seq_no, mark.is_canceled = seq_no, canceled
+    s.flush()
+
+
 def bad(key: str, msg: str) -> Invalid:
     return Invalid(f"본문이 올바르지 않습니다. {key}: {msg}", [FieldError(None, None, key, msg)], code="invalid_body")
 

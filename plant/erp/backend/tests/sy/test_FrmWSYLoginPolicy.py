@@ -76,13 +76,33 @@ def test_password_policy_applies_to_next_change_7_4(admin, app, make_user):
 
 
 def test_fail_limit_applies_to_next_login_4_4(admin, app, make_user):
-    assert _save(admin, fail_limit=2).status_code == 200
+    assert _save(admin, fail_limit=3).status_code == 200
     make_user("kim", ["구매/수입"])
     c = TestClient(app)
-    assert c.post("/api/v1/auth/login", json={"user_id": "kim", "password": "Wrong!pass1"}).status_code == 401
-    r = c.post("/api/v1/auth/login", json={"user_id": "kim", "password": "Wrong!pass1"})
-    assert "잠겼" in r.json()["message"]
-    assert c.post("/api/v1/auth/login", json={"user_id": "kim", "password": PASSWORD}).status_code == 401
+    for _ in range(3):  # 비밀번호가 맞기 전에는 잠기는 순간에도 같은 문구다
+        r = c.post("/api/v1/auth/login", json={"user_id": "kim", "password": "Wrong!pass1"})
+        assert r.status_code == 401 and "잠겼" not in r.json()["message"]
+    r = c.post("/api/v1/auth/login", json={"user_id": "kim", "password": PASSWORD})  # 잠겼다: 맞는 비밀번호로만 알려 준다
+    assert r.status_code == 401 and "잠겼" in r.json()["message"]
+
+
+def test_policy_floors_and_ceilings_and_company_key(admin, db):
+    """관리자 그룹이 정책을 무력화하지 못하게 하한·상한을 둔다. 법인 키(hidden)는 요청 값으로 바뀌지 않는다."""
+    for field, bad in [("pw_min_len", 7), ("fail_limit", 2), ("fail_limit", 11), ("session_timeout_min", 4),
+                       ("session_timeout_min", 481), ("mfa_code_valid_min", 0), ("mfa_code_valid_min", 11)]:
+        r = _save(admin, **{field: bad})
+        assert r.status_code == 422 and r.json()["errors"][0]["field"] == field, (field, bad, r.text)
+    # 2단계 인증을 끄고 보내도 값은 범위 안이어야 한다
+    assert _save(admin, mfa_use=False, mfa_code_valid_min=999).status_code == 422
+    for field, ok in [("pw_min_len", 8), ("fail_limit", 10), ("session_timeout_min", 480), ("mfa_code_valid_min", 10)]:
+        assert _save(admin, **{field: ok}).status_code == 200, field
+    from erp.modules.sy.models import SyLoginPolicy
+
+    r = _save(admin, company_seq=2, pw_valid_days=45)
+    assert r.status_code == 200, r.text
+    with db() as s:
+        assert [p.company_seq for p in s.scalars(select(SyLoginPolicy))] == [1]
+        assert s.get(SyLoginPolicy, 1).pw_valid_days == 45
 
 
 def test_mfa_target_applies_to_login(admin, app, make_user):

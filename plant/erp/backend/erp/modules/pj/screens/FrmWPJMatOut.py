@@ -93,6 +93,16 @@ class MatOutScreen(Screen):
     jumps = [Jump(id="to_stock", label="현재고", target="FrmWLGStock", **{"from": "items"})]
     change_log = ChangeLog(tables=["pj_mat_out", "pj_mat_out_row"], key="out_seq")
 
+    def change_log_check(self, s, user, table: str, key: str) -> None:
+        """변경내역도 문서의 행 프로젝트 전부에 권한이 있어야 본다(8.3절)."""
+        from plant_common.errors import Forbidden
+
+        try:
+            seq = int(str(key).split(",")[0])
+        except ValueError:
+            raise Forbidden("이 키의 변경내역은 볼 수 없습니다.") from None
+        pj.assert_projects_access(s, user, s.scalars(select(PjMatOutRow.pjt_seq).where(PjMatOutRow.out_seq == seq)))
+
     # ------------------------------------------------------------ 조회
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         s = ctx.session

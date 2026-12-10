@@ -46,9 +46,16 @@ COLS = [
 ]
 
 
-def cond_for(program_id: str, acc: int, ym: str) -> dict:
+def cond_for(program_id: str, acc: int, ym: str, step_code: str | None = None) -> dict:
     """처리화면·조회화면을 열 때의 조회조건(대상 화면의 조건 이름)."""
     first, last = f"{ym[:4]}-{ym[4:]}-01", month_end(ym).isoformat()
+    if program_id == "FrmWCOCloseSlip":  # 전표처리구분은 단계로 정한다(5.14절)
+        from .. import close_slip as cs
+
+        kind = next((k for k in cs.KINDS.values() if k.step == step_code), cs.PJT)
+        return {"acc_unit_seq": acc, "yyyymm": ym, "slip_kind": kind.name}
+    if program_id == "FrmWCOCloseCheckList" and step_code == "T2_4_1_POSTCHECK":
+        return {"acc_unit_seq": acc, "yyyymm": ym, "check_kind": "결산 후"}
     if program_id in ("FrmWCOPjtStockList",):
         return {"acc_unit_seq": acc, "yyyymm_from": ym, "yyyymm_to": ym}
     if program_id in ("FrmWCOPjtCostList", "FrmWCOPjtCogsList"):
@@ -157,7 +164,7 @@ class PjtCloseScreen(Screen):
         pid = r.get(f"{which}_program")
         if not pid:
             raise Invalid("이 단계에는 " + ("처리화면" if which == "proc" else "조회화면") + "이 없습니다.")
-        return {"program_id": pid, "cond": cond_for(pid, int(r["acc_unit_seq"]), r["yyyymm"])}
+        return {"program_id": pid, "cond": cond_for(pid, int(r["acc_unit_seq"]), r["yyyymm"], r.get("step_code"))}
 
     def jump_proc_t1(self, ctx: ScreenContext, rows: list[dict]) -> dict:
         return self._open(rows, "proc")

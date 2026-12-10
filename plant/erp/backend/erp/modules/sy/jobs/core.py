@@ -8,6 +8,7 @@ from sqlalchemy import delete, or_, select, update
 
 from plant_common import attach, clock
 from plant_common.codes import code, code_name
+from plant_common.errors import Conflict
 from plant_common.jobs import JobContext, JobResult, job
 
 from ...ifm.models import IfLog, IfOutbox
@@ -16,6 +17,17 @@ from ..models import (
     SyAccountChangeLog, SyAuthChangeLog, SyDataChangeLog, SyLoginLog, SyProgUseLog, SySession, SyUser,
 )
 from ..services import account_log, login_policy
+
+
+def _last_admin_reason(ctx: JobContext, u: SyUser, why: str) -> str | None:
+    """Administrator가 한 명 이상 남아야 한다(5.14절): 이 계정이 로그인할 수 있는 마지막 구성원이면 사유 문구."""
+    from ..auth_services import ensure_admin_remains
+
+    try:
+        ensure_admin_remains(ctx.session, u.user_seq, why)
+    except Conflict as e:
+        return f"{u.user_id}: {e.message}"
+    return None
 
 
 def _stop(ctx: JobContext, u: SyUser, new_status: str, reason: str) -> None:
@@ -31,11 +43,16 @@ def expire_users(ctx: JobContext) -> JobResult:
     """기간 만료 계정 중지: 기간사용 계정의 사용종료일이 지나면 영구중지(4.3절)."""
     today = clock.today()
     n = 0
+    skipped: list[str] = []
     for u in ctx.session.scalars(select(SyUser).where(SyUser.login_status == code("1001", "기간사용"),
                                                       SyUser.use_to < today, SyUser.is_deleted == False)):  # noqa: E712
+        why = _last_admin_reason(ctx, u, "사용종료일이 지나 계정을 중지하면")
+        if why:  # 마지막 Administrator는 건너뛴다(사용종료일을 늘려 주어야 한다)
+            skipped.append(why)
+            continue
         _stop(ctx, u, "영구중지", "사용종료일 지남")
         n += 1
-    return JobResult(processed=n)
+    return JobResult(processed=n, warnings=len(skipped), detail="건너뜀: " + "; ".join(skipped) if skipped else None)
 
 
 @job("SY.USER.DORMANT")
@@ -46,15 +63,20 @@ def dormant_users(ctx: JobContext) -> JobResult:
         return JobResult(detail="휴면처리 기간이 없습니다.")
     limit = clock.now() - timedelta(days=int(p.dormant_days))
     n = 0
+    skipped: list[str] = []
     q = select(SyUser).where(SyUser.login_status.in_([code("1001", "영구사용"), code("1001", "기간사용")]),
                              SyUser.is_deleted == False,  # noqa: E712
                              or_(SyUser.last_login_at < limit,
                                  SyUser.last_login_at.is_(None) & (SyUser.created_at < limit)))
     for u in ctx.session.scalars(q):
+        why = _last_admin_reason(ctx, u, "휴면으로 계정을 중지하면")
+        if why:  # 마지막 Administrator는 건너뛴다
+            skipped.append(why)
+            continue
         u.prev_login_status = u.login_status
         _stop(ctx, u, "휴면", f"{p.dormant_days}일 미접속")
         n += 1
-    return JobResult(processed=n)
+    return JobResult(processed=n, warnings=len(skipped), detail="건너뜀: " + "; ".join(skipped) if skipped else None)
 
 
 @job("SY.APPR.EXPIRE")

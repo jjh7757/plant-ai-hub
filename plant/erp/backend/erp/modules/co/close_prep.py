@@ -22,7 +22,7 @@ from . import close_price as cp
 from .close_data import (CostAcctMap, activity_centers, biz_units_of, budget_accts, cost_centers, dept_cost_centers, labor_hours)
 from .close_engine import (MSG_SKIP, START_CODE, StepContext, StepError, StepResult, later_slips, prior_run, register_slip_probe,
                            register_step, slip_block_message, status_code)
-from .master_services import prev_ym
+from .master_services import prev_ym, restart_ym
 from .models import (CoAllocBasis, CoAllocBasisValue, CoCcCost, CoClose, CoCogsSlip, CoCostCenter, CoPjtCost, CoPjtStockPrice, CoUnitCost)
 
 ETC_ORIGIN = "COETC"  # 기타입출고전표의 원천 종류(05 `ac_slip.origin_kind`, 10자). 원천 키는 `lg_etc_inout.etc_seq` [자체]
@@ -76,10 +76,12 @@ def clear_results(ctx: StepContext) -> None:
 def run_start(ctx: StepContext) -> StepResult:
     s = ctx.s
     prev = prior_run(s, ctx.acc_unit_seq, ctx.yyyymm)
-    if prev is not None:  # 7.11절: 달 순서대로. 전월이 마감되지 않았으면 막는다
+    rs = restart_ym(s)
+    if ctx.yyyymm > rs:  # 7.11절: 달 순서대로. 재시작월 뒤의 달은 전월 실행과 전월 마감이 있어야 한다(재시작월은 전월 없이 시작)
         pk = prev_ym(ctx.yyyymm)
-        if prev.yyyymm != pk:
-            raise StepError(f"{pk} 결산이 없습니다(마지막 결산 {prev.yyyymm}). 결산은 달 순서대로 합니다.")
+        if prev is None or prev.yyyymm != pk:
+            last = f"(마지막 결산 {prev.yyyymm})" if prev is not None else ""
+            raise StepError(f"전월({pk}) 결산이 없습니다{last}. 결산은 원가 재시작월({rs})부터 달 순서대로 합니다.")
         c = s.get(CoClose, (ctx.acc_unit_seq, pk, ctx.run.close_kind))
         if not (c and c.is_closed):
             raise StepError(f"전월({pk}) 프로젝트 제조원가가 마감되지 않아 원가계산을 시작할 수 없습니다.")
@@ -303,14 +305,15 @@ def run_acct_sum(ctx: StepContext) -> StepResult:
         groups[(cc, ca.cost_acct_seq, pjt, unit if pjt else None)] += int(r.dr_amt or 0) - int(r.cr_amt or 0)
     if errs:
         raise StepError("회계실적을 집계할 수 없습니다: " + "; ".join(errs[:5]) + (f" 외 {len(errs) - 5}건" if len(errs) > 5 else ""))
-    n = total = 0
+    n = 0
     for (cc, ca, pjt, unit), amt in sorted(groups.items(), key=lambda kv: tuple(x or 0 for x in kv[0])):
         if amt == 0:
             continue
         s.add(CoCcCost(run_seq=ctx.run.run_seq, cc_seq=cc, cost_acct_seq=ca, amt_kind=kind, pjt_seq=pjt, unit_seq=unit, amt=amt, is_pjt=pjt is not None))
-        n, total = n + 1, total + amt
+        n += 1
     s.flush()
-    return StepResult(f"회계실적 {n}건, {total:,}원을 집계했습니다.")
+    # 처리결과에는 건수만(금액은 금액 권한이 있어야 보이는 조회화면의 금액 칸에서 본다, 8절)
+    return StepResult(f"회계실적 {n}건을 집계했습니다.")
 
 
 def cancel_acct_sum(ctx: StepContext) -> None:
@@ -346,16 +349,14 @@ def run_pjt_sum(ctx: StepContext) -> StepResult:
         if ca is None:
             raise StepError(f"재료비 계정 {a.acct_name}의 원가계정이 없습니다.")
         groups[(r.pjt_seq, r.unit_seq, ca.cost_acct_seq)] += int(r.amount)
-    total = 0
     for (pjt, unit, ca), amt in sorted(groups.items(), key=lambda kv: tuple(x or 0 for x in kv[0])):
         c = amap.by_seq[ca]
         s.add(CoPjtCost(run_seq=ctx.run.run_seq, yyyymm=ctx.yyyymm, is_provisional=False, pjt_seq=pjt, unit_seq=unit, budget_acct_seq=bmap.get(c.acct_seq),
                         cost_elem=c.cost_elem, cost_acct_seq=ca, src_kind=src, amt=amt))
-        total += amt
     labor = labor_hours(s, ctx.acc_unit_seq, ctx.yyyymm, ctx.first_day, ctx.last_day)
     hours = sum((x.hours for x in labor), Decimal(0))
     s.flush()
-    return StepResult(f"프로젝트 재료비 {total:,}원({len({k[0] for k in groups})}개 프로젝트), 공수 {hours.normalize():f}시간을 집계했습니다.")
+    return StepResult(f"프로젝트 재료비 {len(groups)}건({len({k[0] for k in groups})}개 프로젝트), 공수 {hours.normalize():f}시간을 집계했습니다.")
 
 
 def cancel_pjt_sum(ctx: StepContext) -> None:

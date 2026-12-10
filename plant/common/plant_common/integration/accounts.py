@@ -132,6 +132,9 @@ def sign_keys_for_verify(account: Any) -> list[bytes]:
     prev, until = b.get(account, "prev_key_enc"), b.get(account, "prev_valid_until")
     if prev and until and clock.now() <= until:
         keys.append(cipher().decrypt(prev))
+    elif prev:
+        # 겹침 기간이 끝난 옛 키(또는 기간 없는 옛 키)의 암호문은 쓸 일이 없으니 이때 지운다.
+        b.set(account, "prev_key_enc", None)
     return keys
 
 

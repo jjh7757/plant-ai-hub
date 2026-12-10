@@ -160,7 +160,7 @@ def test_run_now_failure_and_unregistered_handler(admin, db, monkeypatch):
 
     monkeypatch.setitem(JOBS, "SY.USER.DORMANT", boom)
     r = admin.post(f"{P}/actions/run_now", json={"rows": [_row(admin, "SY.USER.DORMANT")]})
-    assert r.status_code == 200 and r.json()["result"]["erp_result"] == "실패" and "마감된 달" in r.json()["result"]["erp_detail"]
+    assert r.status_code == 200 and r.json()["result"]["erp_result"] == "실패" and "RuntimeError" in r.json()["result"]["erp_detail"] and "마감된 달" not in r.json()["result"]["erp_detail"]
     monkeypatch.delitem(JOBS, "SY.USER.DORMANT")
     r = admin.post(f"{P}/actions/run_now", json={"rows": [_row(admin, "SY.USER.DORMANT")]})
     assert r.json()["result"]["erp_result"] == "실패" and "등록되지 않은 처리" in r.json()["result"]["erp_detail"]

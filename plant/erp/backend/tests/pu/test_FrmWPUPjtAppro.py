@@ -385,6 +385,8 @@ def gw(db, make_user, env):
     with ctx(), db() as s:
         raw = accounts.issue_key(s.scalars(select(IfAccount).where(IfAccount.account_id == "gw-to-erp")).one())
     make_user("pu_drafter", ["구매/수입"])
+    with ctx(), db() as s:  # 결재상신·결재상태도 문서의 행 프로젝트 권한을 본다(8.1): 기안자는 이 프로젝트의 권한 사원이다
+        s.add(PjAuth(pjt_seq=env["pjt"], emp_seq=s.scalars(select(SyUser).where(SyUser.user_id == "pu_drafter")).one().emp_seq))
     return {"sk": derive_sign_key(raw)}
 
 
@@ -638,3 +640,21 @@ def test_change_log_records_save_update_delete(admin, db, env):  # 5.5 변경내
     assert any(r["table"] == "pu_appro_row" and r["action"] == "수정" and r["field"] == "appro_qty" and r["changed_by"] for r in _hist(admin, key["appro_seq"]))
     assert admin.post(f"{P}/delete", json={"key": key}).status_code == 200
     assert any(r["table"] == "pu_appro" and r["action"] == "삭제" for r in _hist(admin, key["appro_seq"]))
+
+
+def test_change_log_needs_project_access(admin, db, env, make_user, login_as):  # 변경내역도 문서의 행 프로젝트 전부에 권한이 있어야 본다(8.1)
+    key = save(admin, env, init_rows(admin, env, "100")).json()["key"]
+    make_user("pu_ap_cl", ["구매/수입"])
+    prm = {"program_id": "FrmWPUPjtAppro", "table": "pu_appro,pu_appro_row", "key": str(key["appro_seq"])}
+    assert admin.get("/api/v1/sy/change-log", params=prm).status_code == 200
+    assert login_as("pu_ap_cl").get("/api/v1/sy/change-log", params=prm).status_code == 403
+
+
+def test_appr_submit_and_status_need_project_access(admin, db, env, gw, make_user, login_as):  # 결재상신·결재상태도 문서의 행 프로젝트 전부에 권한이 있어야 한다(8.1)
+    key = save(admin, env, init_rows(admin, env, "100")).json()["key"]
+    make_user("pu_noauth_ap", ["구매/수입"])
+    c = login_as("pu_noauth_ap")  # 구매/수입 그룹이지만 이 프로젝트의 권한은 없다
+    for url, method in ((f"/api/v1/sy/appr/ApprovalReqPMS/{key['appro_seq']}/status", "get"),
+                        (f"/api/v1/sy/appr/ApprovalReqPMS/{key['appro_seq']}/submit", "post"),
+                        ("/api/v1/sy/appr/ApprovalReqPMS/99999999/status", "get")):
+        assert getattr(c, method)(url).status_code == 403, url

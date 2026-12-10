@@ -17,6 +17,7 @@
 | `submit(doc_kind_cd, doc_seq, user)` | [결재상신] (`POST /api/v1/sy/appr/{doc_kind_cd}/{erp_doc_seq}/submit`) |
 | `cancel_confirmed(doc_kind_cd, doc_seq, user, reason, has_next=False)` | 결재완료 문서의 확정취소 |
 | `reconfirm(link_seq, user)` | [확정재실행] (5.61절) |
+| `@appr_access("문서종류")` | 결재상신·결재상태 앞의 문서 단위 접근 검사 등록(`fn(session, user, doc_seq)`, 권한이 없으면 `Forbidden`). 등록이 없는 종류는 화면 권한만. 02 실행예산·03 구매품의가 등록한다 |
 
 확정 처리가 실패하면 그 쓰기를 되돌린 뒤 문서 종류의 `@appr_confirm_failed("확정명")`을 같은 트랜잭션에서 부른다(원천 문서에 사유 남기기).
 """
@@ -35,6 +36,7 @@ from sqlalchemy.orm import Session
 from plant_common import approval as reg
 from plant_common import attach as attachmod
 from plant_common import clock
+from plant_common import context as ctxmod
 from plant_common.audit import log_change
 from plant_common.codes import code, code_name
 from plant_common.db import current_session
@@ -128,6 +130,44 @@ def gw() -> GwClient:
 
 # IF-GW-04는 대기열로 보낸다
 outbound("IF-GW-04", path="/if/v1/gw/approval-results")
+
+# ---------------------------------------------------------------- 문서 종류별 접근 검사 (문서 단위 권한)
+
+ACCESS: dict[str, Any] = {}  # 문서 종류(doc_kind_cd) → fn(session, user, doc_seq). 권한이 없으면 `Forbidden`
+
+
+def appr_access(doc_kind_cd: str):
+    """결재상신·결재상태가 본문·상태를 만들기 전에 부르는 문서 단위 접근 검사를 문서 종류별로 등록한다.
+
+    ```python
+    @appr_access("PjtBudget")
+    def budget_access(session, user, doc_seq) -> None:
+        pj.assert_projects_access(session, user, [session.get(PjBudget, doc_seq).pjt_seq])   # 권한이 없으면 Forbidden
+    ```
+
+    등록이 없는 종류는 화면 권한만 본다(전표 `Slip`은 코드권한이 2차라 등록하지 않는다). 등록된 종류는 문서가
+    없을 때도 권한이 없을 때와 같은 403이다(문서 번호를 넣어 보며 있는지 알아내지 못하게).
+    """
+
+    def deco(fn):
+        if doc_kind_cd in ACCESS and ACCESS[doc_kind_cd].__module__ != fn.__module__:
+            raise ValueError(f"결재 접근 검사 '{doc_kind_cd}'이 이미 등록되어 있습니다({ACCESS[doc_kind_cd].__module__}).")
+        ACCESS[doc_kind_cd] = fn
+        return fn
+
+    return deco
+
+
+def check_access(s: Session, user: Principal, c: SyApprDocCfg, doc_seq: int) -> None:
+    fn = ACCESS.get(c.doc_kind_cd)
+    if fn is None:
+        return
+    prog = doc_prog(s, c)
+    head = Base.metadata.tables[prog.head_table]
+    col = head.c[prog.seq_ctrl_name]
+    if s.scalar(select(col).where(col == doc_seq)) is None:
+        raise Forbidden("권한이 없거나 없는 문서입니다.")
+    fn(s, user, doc_seq)
 
 # ---------------------------------------------------------------- 원천 문서 다루기
 
@@ -228,6 +268,7 @@ def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session 
     c = doc_cfg(s, doc_kind_cd)
     if not c.use_yn:  # 1
         raise Conflict(f"'{c.doc_kind_name}'은(는) 결재 연동을 쓰지 않습니다.")
+    check_access(s, user, c, doc_seq)  # 문서 단위 권한(등록된 종류만). 본문을 만들기 전에 본다
     prog = doc_prog(s, c)
     doc = SourceDoc(s, prog, doc_seq)
     st = code_name(doc.appr_status) if doc.appr_status else "상신전"
@@ -360,6 +401,15 @@ def _find_link(s: Session, p: dict) -> SyApprLink | None:
                                               SyApprLink.appr_round == int(p.get("appr_round") or 0))).first()
 
 
+# 이벤트 종류별로 받을 수 있는 앞 상태(sy_appr_link.link_status). 같은 순번의 재전송은 이 검사 전에 멱등으로 걸러진다.
+# 상신은 따로(작성중이 유효해야 한다). `완료`는 확정 처리를 한 번만 돌리려고 결재중·보류에서만 받는다.
+EVENT_FROM: dict[str, tuple[str, ...]] = {
+    "보류": ("결재중",),
+    "승인": ("결재중", "보류"), "전결": ("결재중", "보류"), "협조": ("결재중", "보류"),
+    "반려": ("결재중", "보류"), "회수": ("결재중", "보류"), "완료": ("결재중", "보류"),
+}
+
+
 @if_endpoint("IF-GW-03", "/gw/approval-events", key_of=lambda p: f"{p.get('appr_doc_id')}#{p.get('event_serl')}" if p else None)
 def receive_event(req: InboundRequest) -> InboundResult:
     s, p = req.session, req.payload or {}
@@ -370,6 +420,13 @@ def receive_event(req: InboundRequest) -> InboundResult:
     if serl <= (link.last_event_serl or 0):  # 이미 처리한 순번 → 무시(연동 계약 6절 "순서")
         return InboundResult(skipped=1, if_key=link.appr_doc_id, sec_grade=link.sec_grade)
     kind = p.get("event_kind")
+    if kind != "상신":  # 상신은 아래에서 작성중 유효 여부를 따로 본다
+        allowed = EVENT_FROM.get(kind)
+        if allowed is None:
+            raise Invalid(f"알 수 없는 이벤트입니다: {kind}")
+        if link.link_status not in {_ls(n) for n in allowed}:  # 앞 상태가 어긋나면 반영하지 않는다(확정이 두 번 돌거나 확정된 문서가 풀리는 것을 막는다)
+            raise Conflict(f"'{kind}' 이벤트는 연동 건 상태가 '{code_name(link.link_status)}'일 때 받을 수 없습니다"
+                           f"(받을 수 있는 상태: {', '.join(allowed)}).", code="state_mismatch")
     c = s.get(SyApprDocCfg, link.doc_kind_seq)
     prog = doc_prog(s, c)
     doc = SourceDoc(s, prog, link.erp_doc_seq)
@@ -424,8 +481,21 @@ def receive_event(req: InboundRequest) -> InboundResult:
 
 
 def _run_confirm(s: Session, link: SyApprLink, c: SyApprDocCfg, doc: SourceDoc, *, erp_user: str | None) -> bool:
-    """확정 처리 실행. 성공·실패와 상관없이 IF-GW-04를 쌓는다. 확정권한 검사는 하지 않는다(4.5절)."""
+    """확정 처리 실행. 성공·실패와 상관없이 IF-GW-04를 쌓는다. 확정권한 검사는 하지 않는다(4.5절).
+
+    확정자(실제 처리자의 사용자)를 실행 문맥의 사용자로 싣고 돌린다: 확정이 고치는 문서의 `updated_by`와
+    데이터 변경 기록의 작업자가 비지 않는다(연동 수신의 문맥은 사용자 없이 `연동:계정`만 있다)."""
     confirmer = _user_by_emp_no(s, link.final_actor_emp_no) or s.get(SyUser, link.drafter_user_seq)
+    base = ctxmod.current().actor_label
+    with ctxmod.use(user_seq=confirmer.user_seq if confirmer else None,
+                    actor_label="결재확정" + (f" ({base})" if base else "")):
+        ok = _run_confirm_in(s, link, c, doc, confirmer, erp_user)
+        s.flush()  # 문맥 안에서 쓴 값(작성자·변경 기록)을 이 블록 안에서 확정한다
+    return ok
+
+
+def _run_confirm_in(s: Session, link: SyApprLink, c: SyApprDocCfg, doc: SourceDoc, confirmer: SyUser | None,
+                    erp_user: str | None) -> bool:
     fn = reg.CONFIRM.get(c.confirm_name or "")
     result: dict = {}
     error = None
@@ -542,6 +612,7 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
     """결재상태 팝업(5.0절). 그룹웨어 응답이 없으면(실패·404) ERP가 받은 이벤트로 그린다."""
     s = session or current_session()
     c = doc_cfg(s, doc_kind_cd)
+    check_access(s, user, c, doc_seq)  # 문서 단위 권한(등록된 종류만). 상태를 읽기 전에 본다
     doc = SourceDoc(s, doc_prog(s, c), doc_seq)
     links = _links(s, c, doc_seq)
     link = next((x for x in links if appr_round is None or x.appr_round == appr_round), None)
@@ -573,6 +644,7 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
         return {"head": head, "steps": steps, "doc_url": resp.body.get("view_url"), "rounds": rounds, "source": "gw"}
     steps = []
     if link:
+        secret = cfg().is_secret(link.sec_grade)  # 대외비 이상 문서의 의견은 ERP가 그릴 때도 가린다
         for ev in s.scalars(select(SyApprLinkEvent).where(SyApprLinkEvent.link_seq == link.link_seq)
                             .order_by(SyApprLinkEvent.event_serl)):
             handler = ev.actor_name or ev.actor_emp_no
@@ -580,7 +652,7 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
                 handler = f"{ev.orig_name} (대결 {ev.actor_name})"
             steps.append({"step": ev.line_no, "kind": ev.line_kind, "handler": handler, "dept": None,
                           "status": ev.event_kind, "handled_at": ev.event_at,
-                          "comment": "의견 비공개" if ev.comment_withheld else ev.comment})
+                          "comment": "의견 비공개" if ev.comment_withheld or (secret and ev.comment) else ev.comment})
     return {"head": head, "steps": steps, "doc_url": None, "rounds": rounds, "source": "erp"}
 
 

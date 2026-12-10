@@ -19,6 +19,10 @@ from sqlalchemy.orm import Session
 from plant_common.approval import ApprBody, appr_body, appr_cancel, appr_confirm
 from plant_common.web.principal import Principal
 
+from ...sy.appr import appr_access
+from .. import services as pj
+from ..models import PjBudget
+
 from .. import budget_services as bs
 
 
@@ -37,3 +41,10 @@ def budget_confirm(session: Session, doc_seq: int, confirmer_user_seq: int | Non
 @appr_cancel("예산확정")
 def budget_cancel(session: Session, doc_seq: int, user_seq: int | None) -> None:
     bs.cancel_confirm(session, doc_seq, user_seq)
+
+
+@appr_access("PjtBudget")
+def budget_access(session: Session, user: Principal, doc_seq: int) -> None:
+    """결재상신·결재상태도 그 프로젝트의 데이터 권한(8.3절)을 본다. 문서가 없으면 엔진이 먼저 거절한다."""
+    b = session.get(PjBudget, doc_seq)
+    pj.assert_projects_access(session, user, [b.pjt_seq] if b is not None else [])

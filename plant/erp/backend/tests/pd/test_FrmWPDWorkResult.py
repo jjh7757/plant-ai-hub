@@ -831,3 +831,38 @@ def test_correction_moving_into_closed_month_is_held(admin, db, env, mes_in):  #
     body = recv(mes_in, env["w1"], "WR202701050064", 2, good="1", work_date="2027-02-03")
     assert body["held"] == 1 and result_of(db, "WR202701050064")["work_date"] == date(2027, 1, 5)
     open_production(db, "202702")
+
+
+def test_cancel_before_result_is_remembered(admin, db, env, mes_in):  # 6절 순서: 실적이 없던 취소(순번 3)도 순번을 남겨 늦게 온 작은 순번의 원본 실적이 살아나지 않는다
+    w1 = env["w1"]
+    assert recv(mes_in, w1, "WR202701050501", 3, good="10", is_canceled=True)["skipped"] == 1
+    late = recv(mes_in, w1, "WR202701050501", 2, good="10")
+    assert late["skipped"] == 1 and late["processed"] == 0  # 200으로 받되 반영하지 않는다
+    assert result_of(db, "WR202701050501") is None
+    assert wo_obj(db, w1["wo_seq"])["good_qty_sum"] == 0
+    assert recv(mes_in, w1, "WR202701050501", 3, good="10")["skipped"] == 1  # 같은 순번도 무시
+    assert recv(mes_in, w1, "WR202701050501", 4, good="10")["processed"] == 1  # 더 큰 순번은 받는다
+    assert result_of(db, "WR202701050501")["is_canceled"] is False
+
+
+def test_new_row_workcenter_is_validated(admin, db, env):  # 새 행의 워크센터는 있고 사용 중이며 작업지시의 사업단위 것이어야 한다(수정도 같다)
+    w1 = env["w1"]
+    with sys_ctx(), db() as s:
+        base = s.get(PdWorkcenter, w1["wc_seq"])
+        mk = lambda cd, **kw: PdWorkcenter(wc_cd=cd, wc_name=cd, wc_kind=base.wc_kind, prod_dept_seq=base.prod_dept_seq,
+                                           **{"biz_unit_seq": base.biz_unit_seq, "use_yn": True, **kw})
+        other, off, good_wc = mk("TWCX1", biz_unit_seq=999999), mk("TWCX2", use_yn=False), mk("TWCX3")
+        s.add_all([other, off, good_wc])
+        s.flush()
+        ids = (other.wc_seq, off.wc_seq, good_wc.wc_seq)
+    for bad_wc in (99999999, ids[0], ids[1]):
+        save(admin, db, [new_row(w1, wc_seq=bad_wc)], status=422)
+    with db() as s:
+        assert s.scalars(select(PdWorkResult).where(PdWorkResult.wo_seq == w1["wo_seq"])).first() is None
+    save(admin, db, [new_row(w1, wc_seq=ids[2])])
+    with db() as s:
+        res = s.scalars(select(PdWorkResult).where(PdWorkResult.wo_seq == w1["wo_seq"])).one()
+        assert res.wc_seq == ids[2]
+        seq, upd = res.result_seq, res.updated_at
+    r = save(admin, db, [{"_state": "U", "result_seq": seq, "updated_at": upd.isoformat() if upd else None, "wc_seq": ids[1], "good_qty": "10",
+                          "bad_qty": "0"}], status=422)

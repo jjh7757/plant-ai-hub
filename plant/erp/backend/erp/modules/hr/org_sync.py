@@ -69,6 +69,23 @@ def was_sent(s: Session, if_no: str, if_key: str) -> bool:
         IfOutbox.if_no == if_no, IfOutbox.if_key == if_key, IfOutbox.state != code("1010", "취소"))) > 0
 
 
+def _last_sent_deleted(s: Session, if_no: str, if_key: str) -> bool:
+    """그 연동 키로 마지막에 쌓은 건이 `deleted` 통지였는가(본문이 정리돼 알 수 없으면 아니라고 본다)."""
+    import json
+
+    last = s.scalars(select(IfOutbox).where(
+        IfOutbox.if_no == if_no, IfOutbox.if_key == if_key, IfOutbox.state != code("1010", "취소"))
+        .order_by(IfOutbox.outbox_seq.desc()).limit(1)).first()
+    if last is None or not last.payload:
+        return False
+    try:
+        body = json.loads(last.payload)
+    except ValueError:
+        return False
+    rows = body.get("rows") if isinstance(body, dict) else None
+    return bool(rows) and all(isinstance(r, dict) and r.get("deleted") for r in rows)
+
+
 def is_joined(e: HrEmp) -> bool:
     """입사 전 사원(발령으로 부서가 정해지지 않은 사원)이 아닌가."""
     return bool(e.dept_seq or e.work_dept_seq or e.work_status)
@@ -200,8 +217,18 @@ def push_emp(s: Session, e: HrEmp, *, targets=ALL_TARGETS, batch: str = "즉시"
                                                            "changed_at": clock.now().isoformat()}, src, batch)
                 n += 1
             continue
-        if if_no == GW and not (gw_enabled(s) and _in_gw_scope(s, bu.biz_unit_cd if bu else None)):
-            continue
+        if if_no == GW:
+            if not gw_enabled(s):
+                continue
+            if not _in_gw_scope(s, bu.biz_unit_cd if bu else None):
+                # 동기화 대상 밖으로 옮긴 사원: 그룹웨어는 대상 밖 사업단위의 부서를 모르므로 새 소속을
+                # 보낼 수 없다. 보낸 적이 있으면 `deleted`를 한 번 보내 옛 소속의 재직 계정이 남지 않게
+                # 하고, 그 뒤에는 보내지 않는다. 대상 안으로 돌아오면 아래 보통 경로가 다시 보낸다.
+                if was_sent(s, GW, key) and not _last_sent_deleted(s, GW, key):
+                    _enqueue(s, GW, "employees", e.emp_no, {"emp_no": e.emp_no, "deleted": True,
+                                                            "changed_at": clock.now().isoformat()}, src, batch)
+                    n += 1
+                continue
         if if_no == MES and not _mes_target_emp(s, e, key):
             continue
         if if_no == MES and e.cust_seq:  # 받는 쪽은 거래처가 먼저 있어야 사원의 소속업체를 채운다

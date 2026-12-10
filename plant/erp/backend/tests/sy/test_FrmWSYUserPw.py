@@ -156,3 +156,23 @@ def test_denied_without_authority(make_user, login_as):
     make_user("hr", ["인사"])
     assert query(login_as("hr"), PG).status_code == 403
     _ = (PASSWORD, group_seq, json)
+
+
+def test_admin_change_and_reset_revoke_all_sessions_of_target(admin, make_user, login_as, db):
+    """관리자가 비밀번호를 바꾸거나 초기화하면 그 사용자의 살아 있는 세션은 모두 끝난다(훔친 세션이 살아남지 못하게)."""
+    make_user("kim", ["구매/수입"])
+    make_user("lee", ["구매/수입"])
+    k1, k2 = login_as("kim"), login_as("kim")
+    l1 = login_as("lee")
+    assert k1.get("/api/v1/auth/me").status_code == 200 and k2.get("/api/v1/auth/me").status_code == 200
+    cur = _row(admin, "kim")
+    r = save(admin, PG, None, {"sheet1": [{**cur, "_state": "U", "new_password": "Newpass!2027x"}]})
+    assert r.status_code == 200, r.text
+    assert k1.get("/api/v1/auth/me").status_code == 401 and k2.get("/api/v1/auth/me").status_code == 401
+    assert l1.get("/api/v1/auth/me").status_code == 200  # 다른 사용자는 그대로
+    assert admin.get("/api/v1/auth/me").status_code == 200
+    # 초기화도 같다
+    l2 = login_as("lee")
+    r = action(admin, PG, "reset", rows=[_row(admin, "lee")])
+    assert r.status_code == 200, r.text
+    assert l1.get("/api/v1/auth/me").status_code == 401 and l2.get("/api/v1/auth/me").status_code == 401

@@ -24,6 +24,30 @@ from .system import build_system
 
 FRONTEND_DIST = BACKEND_DIR.parent / "frontend" / "dist"
 
+SECURITY_HEADERS = [(b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"), (b"referrer-policy", b"same-origin")]
+
+
+class SecurityHeaders:
+    """모든 응답에 보안 헤더를 단다(ASGI 미들웨어: 요청 문맥을 건드리지 않는다). 이미 있는 헤더는 덮지 않는다."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers") or [])
+                have = {k.lower() for k, _ in headers}
+                headers += [(k, v) for k, v in SECURITY_HEADERS if k not in have]
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
 
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or load_settings()
@@ -37,8 +61,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                      loader=load_principal, secure_cookie=settings.secure_cookie)
     api = ScreenApi(database=cfg.database, session_auth=sa, provider=ErpAuthProvider())
 
-    app = FastAPI(title="ERP", version="0.1.0")
+    # API 문서(/docs·/redoc·/openapi.json)는 설정(ERP_DOCS)이 켜졌을 때만 연다. `app.openapi()`를 직접 부르는 것은 그대로 된다.
+    docs_on = bool(getattr(settings, "docs", False))
+    app = FastAPI(title="ERP", version="0.1.0", docs_url="/docs" if docs_on else None,
+                  redoc_url="/redoc" if docs_on else None, openapi_url="/openapi.json" if docs_on else None)
     install_error_handlers(app)
+
+    app.add_middleware(SecurityHeaders)
+
     app.state.settings = settings
     app.state.system = cfg
     app.state.session_auth = sa

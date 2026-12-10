@@ -50,10 +50,10 @@ def test_wrong_password_locks_after_fail_limit(app, client, make_user, db):
         r = client.post("/api/v1/auth/login", json={"user_id": "kim", "password": "Wrong!pass1"})
         assert r.status_code == 401
     r = client.post("/api/v1/auth/login", json={"user_id": "kim", "password": "Wrong!pass1"})
-    assert r.status_code == 401 and "잠겼" in r.json()["message"]
-    # 잠긴 뒤에는 맞는 비밀번호도 안 된다
+    assert r.status_code == 401 and "잠겼" not in r.json()["message"]  # 비밀번호가 맞기 전에는 잠김을 알리지 않는다
+    # 잠긴 뒤에는 맞는 비밀번호도 안 된다(맞은 뒤에만 잠겼다고 알려 준다)
     r = client.post("/api/v1/auth/login", json={"user_id": "kim", "password": PASSWORD})
-    assert r.status_code == 401
+    assert r.status_code == 401 and "잠겼" in r.json()["message"]
     with db() as s:
         u = s.scalars(select(SyUser).where(SyUser.user_id == "kim")).one()
         assert u.login_status == code("1001", "잠김") and u.fail_count == 5
@@ -127,3 +127,143 @@ def test_unlock(app, make_user):
     assert c.post("/api/v1/auth/unlock", json={"password": "Wrong!pw11"}).status_code == 403
     r = c.post("/api/v1/auth/unlock", json={"password": PASSWORD})
     assert r.status_code == 200 and r.json()["csrf_token"]
+
+
+# ---------------------------------------------------------------- 검토 지적(01 가): 로그인 응답·2단계 인증·세션 폐기
+
+
+def _fail_msgs(client, user_id, password):
+    r = client.post("/api/v1/auth/login", json={"user_id": user_id, "password": password})
+    return r.status_code, r.json()["message"]
+
+
+def test_login_failures_look_alike_until_password_is_right(app, client, make_user, db):
+    """없는 ID·잠김·사용불가·비밀번호 틀림은 비밀번호가 맞기 전에는 같은 문구·같은 401. 맞은 뒤에만 사유를 알려 준다."""
+    from erp.modules.sy.login import GENERIC_FAIL
+
+    make_user("locked1", ["생산"])
+    make_user("off1", ["생산"])
+    make_user("ok1", ["생산"])
+    with db() as s:
+        s.scalars(select(SyUser).where(SyUser.user_id == "locked1")).one().login_status = code("1001", "잠김")
+        s.scalars(select(SyUser).where(SyUser.user_id == "off1")).one().login_status = code("1001", "영구중지")
+    wrong = "Wrong!pass1"
+    got = {_fail_msgs(client, u, wrong) for u in ("nobody1", "locked1", "off1", "ok1")}
+    assert got == {(401, GENERIC_FAIL)}
+    # 5번째 틀림으로 잠기는 순간도 같은 문구다
+    for _ in range(5):
+        assert _fail_msgs(client, "ok1", wrong) == (401, GENERIC_FAIL)
+    with db() as s:
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "ok1")).one().login_status == code("1001", "잠김")
+    # 비밀번호가 맞은 뒤에만 알려 준다
+    assert "잠겼" in _fail_msgs(client, "locked1", PASSWORD)[1]
+    assert "사용할 수 없는" in _fail_msgs(client, "off1", PASSWORD)[1]
+    # 기록의 사유는 구분해 남긴다
+    r = _results(db)
+    assert r[:4] == [code("1022", "없는사용자"), code("1022", "잠김"), code("1022", "사용불가상태"), code("1022", "비밀번호오류")]
+
+
+def test_unknown_user_still_verifies_a_hash_and_masks_input(app, client, monkeypatch, db):
+    from erp.modules.sy import login as lg
+
+    calls = []
+    real = lg.verify_password
+    monkeypatch.setattr(lg, "verify_password", lambda h, raw: calls.append(h) or real(h, raw))
+    client.post("/api/v1/auth/login", json={"user_id": "Secret!pass99", "password": "x"})
+    assert len(calls) == 1 and calls[0]  # 없는 ID도 더미 해시 검증을 한 번 돌린다
+    with db() as s:
+        row = s.scalars(select(SyLoginLog).order_by(SyLoginLog.log_seq.desc())).first()
+        assert row.input_user_id == "Se***" and "Secret" not in row.input_user_id
+
+
+def test_mfa_failures_add_to_fail_count_and_lock(app, client, db):
+    """인증번호를 틀린 횟수도 계정의 실패 횟수에 합산된다. 다시 로그인해 인증번호를 새로 받아도 되돌아가지 않는다."""
+    with db() as s:
+        from erp.modules.sy.models import SyLoginPolicy
+
+        s.get(SyLoginPolicy, 1).fail_limit = 3
+    client.post("/api/v1/auth/login", json={"user_id": "admin", "password": ADMIN_PASSWORD})
+    wrong = "123456" if last_mfa_code() != "123456" else "654321"
+    assert client.post("/api/v1/auth/mfa", json={"code": wrong}).status_code == 401
+    client.post("/api/v1/auth/login", json={"user_id": "admin", "password": ADMIN_PASSWORD})  # 다시 로그인해도
+    with db() as s:
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "admin")).one().fail_count == 1
+    assert client.post("/api/v1/auth/mfa", json={"code": wrong}).status_code == 401
+    r = client.post("/api/v1/auth/mfa", json={"code": wrong})
+    assert r.status_code == 401 and "잠겼" in r.json()["message"]
+    with db() as s:
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "admin")).one().login_status == code("1001", "잠김")
+
+
+def test_mfa_mail_not_resent_within_window(app, client):
+    from datetime import timedelta
+
+    from plant_common.mail import mailer
+
+    ok = lambda: client.post("/api/v1/auth/login", json={"user_id": "admin", "password": ADMIN_PASSWORD})  # noqa: E731
+    r = ok()
+    assert r.json()["next"] == "mfa"
+    n = len(mailer().sent)
+    r2 = ok()  # 직전 발송 뒤 60초 안: 메일을 또 보내지 않고 앞 인증번호로 이어 간다
+    assert r2.status_code == 200 and r2.json()["next"] == "mfa" and len(mailer().sent) == n
+    assert client.post("/api/v1/auth/mfa", json={"code": last_mfa_code()}).status_code == 200  # 앞 번호가 그대로 쓰인다
+    with clock.freeze(clock.now() + timedelta(seconds=61)):
+        c2 = TestClient(app)
+        assert c2.post("/api/v1/auth/login", json={"user_id": "admin", "password": ADMIN_PASSWORD}).json()["next"] == "mfa"
+        assert len(mailer().sent) == n + 1
+        c3 = TestClient(app)
+        c3.post("/api/v1/auth/login", json={"user_id": "admin", "password": ADMIN_PASSWORD})
+        assert len(mailer().sent) == n + 1  # 새로 보낸 번호가 쓰이기 전에 또 로그인하면 다시 막힌다
+
+
+def test_change_password_wrong_current_counts_and_locks(app, make_user, db):
+    make_user("pwc", ["생산"])
+    c = TestClient(app)
+    do_login(c, "pwc", PASSWORD)
+    for i in range(4):
+        r = c.post("/api/v1/auth/password", json={"current_password": "Wrong!pass1", "new_password": "New!pass99"})
+        assert r.status_code == 422
+    with db() as s:
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "pwc")).one().fail_count == 4
+    r = c.post("/api/v1/auth/password", json={"current_password": "Wrong!pass1", "new_password": "New!pass99"})
+    assert r.status_code == 401 and "잠겼" in r.json()["message"]
+    with db() as s:
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "pwc")).one()
+        assert u.login_status == code("1001", "잠김")
+    assert c.get("/api/v1/auth/me").status_code == 401  # 세션도 끝났다
+
+
+def test_password_change_revokes_other_sessions(app, make_user, db):
+    make_user("pws", ["생산"])
+    a, b = TestClient(app), TestClient(app)
+    do_login(a, "pws", PASSWORD)
+    do_login(b, "pws", PASSWORD)
+    assert b.get("/api/v1/auth/me").status_code == 200
+    r = a.post("/api/v1/auth/password", json={"current_password": PASSWORD, "new_password": "New!pass99"})
+    assert r.status_code == 200
+    assert a.get("/api/v1/auth/me").status_code == 200  # 본인 변경이면 지금 세션은 남는다
+    assert b.get("/api/v1/auth/me").status_code == 401  # 다른 세션은 끝났다
+    with db() as s:
+        kinds = [x.revoke_kind for x in s.scalars(select(SySession).order_by(SySession.issued_at)) if x.revoked_at]
+        assert kinds == ["강제"]
+
+
+def test_cli_unlock_user(app, db):
+    from erp.cli import unlock_user
+
+    with db() as s:
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "admin")).one()
+        u.login_status, u.fail_count = code("1001", "잠김"), 5
+    with db() as s:
+        msg = unlock_user(s, "admin")
+        assert "잠김" in msg
+    with db() as s:
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "admin")).one()
+        assert u.login_status == code("1001", "영구사용") and u.fail_count == 0
+        log = s.scalars(select(SyAccountChangeLog).where(SyAccountChangeLog.target_user_seq == u.user_seq)
+                        .order_by(SyAccountChangeLog.log_seq.desc())).first()
+        assert log.worker_user_seq is None and "시스템/CLI" in log.detail
+    import pytest
+
+    with db() as s, pytest.raises(LookupError):
+        unlock_user(s, "nobody")

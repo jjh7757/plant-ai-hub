@@ -31,6 +31,7 @@ PD_TABLES_61 = {"pd_proc", "pd_routing_type", "pd_routing_step", "pd_item_routin
                 "pd_item_proc_wc", "pd_site_item", "pd_bom"}
 PD_TABLES_63 = {"pd_req", "pd_req_row", "pd_plan", "pd_workorder"}
 PD_TABLES_64 = {"pd_work_result", "pd_work_labor", "pd_mat_input", "pd_prod_in", "pd_prod_in_row"}
+PD_TABLES_EXTRA = {"pd_mes_seq"}  # IF-MES-03·06 통지별 마지막 순번(설계서 6.4절 밖, 취소·삭제 순번 보관용)
 
 
 WH_CHECKS = [services.wh_in_use_reason]
@@ -57,7 +58,7 @@ def wh_checks():
 
 def test_pd_tables_exist_and_mssql_ddl_compiles(app):  # 04 6.1·6.3·6.4
     names = {t for t in Base.metadata.tables if t.startswith("pd_")}
-    assert names == PD_TABLES_61 | PD_TABLES_63 | PD_TABLES_64
+    assert names == PD_TABLES_61 | PD_TABLES_63 | PD_TABLES_64 | PD_TABLES_EXTRA
     assert (len(PD_TABLES_61), len(PD_TABLES_63), len(PD_TABLES_64)) == (9, 4, 5)
     for n in sorted(names):  # SQL Server 방언으로 DDL이 컴파일된다
         ddl = str(CreateTable(Base.metadata.tables[n]).compile(dialect=mssql.dialect()))

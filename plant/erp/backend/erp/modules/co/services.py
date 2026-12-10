@@ -99,13 +99,23 @@ def _project_source(s: Session, pjt_seq: int) -> dict[str, Any]:
     return {"pjt_no": row.pjt_no, "pjt_name": row.pjt_name} if row else {}
 
 
+_CC_REF_COLUMNS = ("cc_seq", "from_cc_seq", "to_cc_seq", "counter_cc_seq", "src_cc_seq")
+
+
 def _is_used(s: Session, cc_seq: int) -> bool:
-    """전표 행(`ac_slip_row.cc_seq`)이나 원가 집계(`co_cc_cost`)에 한 번이라도 쓰였는가(4.5절 삭제 규칙)."""
-    if s.scalar(select(func.count()).select_from(CoCcCost).where(CoCcCost.cc_seq == cc_seq)):
-        return True
+    """전표 행(`ac_slip_row.cc_seq`)·원가 집계·배부방법·배부기준값 등 06 테이블 어디에든 한 번이라도 쓰였는가(4.5절 삭제 규칙, 5.3절 규칙 ②).
+
+    외부(04 워크센터 삭제·02 프로젝트 삭제)가 부르는 `cost_center_process("삭제")`와 코스트센터 화면의 삭제가 같은 판정을 쓴다.
+    """
     t = _other_table("ac_slip_row")
-    if t is not None and "cc_seq" in t.c:
-        return bool(s.scalar(select(func.count()).select_from(t).where(t.c.cc_seq == cc_seq)))
+    if t is not None and "cc_seq" in t.c and s.scalar(select(func.count()).select_from(t).where(t.c.cc_seq == cc_seq)):
+        return True
+    for tbl in Base.metadata.tables.values():
+        if not tbl.name.startswith("co_") or tbl.name == "co_cost_center":
+            continue
+        for col in _CC_REF_COLUMNS:
+            if col in tbl.c and s.scalar(select(func.count()).select_from(tbl).where(tbl.c[col] == cc_seq)):
+                return True
     return False
 
 
@@ -328,6 +338,21 @@ def cost_close_status(s: Session, *, yyyymm: str, acc_unit_seq: int | None = Non
 def is_cost_closed(s: Session, *, yyyymm: str, acc_unit_seq: int | None = None, biz_unit_seq: int | None = None) -> bool:
     """`cost_close_status`의 `is_closed`만. 프로젝트 제조원가마감이 된 달이면 참(날짜의 달로 물을 때는 `d.strftime('%Y%m')`)."""
     return cost_close_status(s, yyyymm=yyyymm, acc_unit_seq=acc_unit_seq, biz_unit_seq=biz_unit_seq)["is_closed"]
+
+
+def mark_stale(s: Session, *, yyyymm: str, acc_unit_seq: int | None = None, biz_unit_seq: int | None = None, reason: str) -> bool:
+    """결산 중 선행 마감 취소 알림(06 7.11절 마지막 항목). 04 수불마감 취소(`lg.reopen_ledger`), 02 프로젝트마감 취소(`set_project_close`)가 부른다.
+
+    그 달 결산 실행이 진행중·완료면 미실행으로 되돌리지 않고, 결산 전 데이터 체크부터 모든 단계의 완료를 끄고 처리결과에 사유를 남긴다
+    (결산 결과·결산 전표는 지우지 않는다. 다시 돌릴 때 결산 전표가 있으면 7.11절대로 [결산처리취소]가 먼저다). 실행이 없으면 아무것도 하지 않는다.
+    반환: 표시했으면 참. 회계단위를 못 찾으면(사업단위에 회계단위가 없음) 거짓. 마감된 달은 부르는 쪽이 이미 막는다.
+    """
+    from .close_engine import mark_stale as _mark
+
+    acc = acc_unit_seq or _acc_unit_of_biz_unit(s, biz_unit_seq)
+    if not acc:
+        return False
+    return _mark(s, acc, yyyymm, reason)
 
 
 # ------------------------------------------------------------------ 진행률 값 (4.5절·7.8절, 2차)

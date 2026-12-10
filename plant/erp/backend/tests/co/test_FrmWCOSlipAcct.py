@@ -92,10 +92,10 @@ def test_inventory_account_pairing(admin, db):  # 프로젝트 재료비계정�
 
 def test_no_add_or_delete(admin):  # 재무제표종류는 시스템이 주고 사용자가 더하지 못한다
     (fs,) = _fs(admin)["sheets"]["fs"]["rows"]
-    assert _save(admin, fs=[{**fs, "_state": "A", "fs_kind": "손익계산서"}]).status_code == 403
-    assert _save(admin, fs=[{**fs, "_state": "D"}]).status_code == 403
+    assert _save(admin, fs=[{**fs, "_state": "A", "fs_kind": "손익계산서"}]).status_code == 422
+    assert _save(admin, fs=[{**fs, "_state": "D"}]).status_code == 422
     row = _items(admin)["재료비집합계정"]
-    assert _save(admin, items=[{**row, "_state": "D"}]).status_code == 403
+    assert _save(admin, items=[{**row, "_state": "D"}]).status_code == 422
 
 
 def test_codehelp_includes_aggregate_accounts(admin):  # 집합계정도 고를 수 있다(05 account 코드도움은 기표불가를 뺀다)

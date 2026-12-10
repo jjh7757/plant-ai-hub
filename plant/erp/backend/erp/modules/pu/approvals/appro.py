@@ -23,7 +23,11 @@ from sqlalchemy.orm import Session
 from plant_common.approval import ApprBody, appr_body, appr_cancel, appr_confirm, appr_confirm_failed
 
 from .. import appro_services, services
-from ..models import PuAppro
+from ...sy.appr import appr_access
+from plant_common.web.principal import Principal
+
+from ..models import PuAppro, PuApproRow
+from ..req_services import assert_doc_access
 
 
 @appr_body("ApprovalReqPMS.body")
@@ -46,3 +50,10 @@ def appro_confirm_failed(session: Session, doc_seq: int, reason: str) -> None:
     a = session.get(PuAppro, doc_seq)
     if a is not None:
         a.confirm_fail_msg = reason[:500]
+
+
+@appr_access("ApprovalReqPMS")
+@appr_access("ApprovalReq")
+def appro_access(session: Session, user: Principal, doc_seq: int) -> None:
+    """결재상신·결재상태도 문서의 행 프로젝트 전부에 권한이 있어야 한다(8.1절). 문서가 없으면 엔진이 먼저 거절한다."""
+    assert_doc_access(session, user, PuApproRow, "appro_seq", doc_seq)

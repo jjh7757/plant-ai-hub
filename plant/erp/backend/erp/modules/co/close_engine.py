@@ -14,6 +14,9 @@
   바깥 트랜잭션에 남는다(`sy/appr.py`의 확정 실패 기록과 같은 방식). 그래서 [결산처리] 응답은 오류가 있어도 200이고 메시지로 알린다.
 - 결산 실행 상태(4.3절): 미실행 → 진행중(원가계산시작처리) → 완료(결산 후 데이터 체크, 둘째 묶음이 `mark_run_complete`) → 마감(원가마감).
   [결산처리취소]가 원가계산시작처리 이전까지 지우면 미실행으로 되돌린다. 완료 뒤 어느 단계를 다시 돌리거나 지우면 진행중으로 되돌린다.
+- 달 순서(7.11절): 실행 행을 만들기 전에 `assert_month_allowed`가 막고, 전월 실행·마감은 원가계산시작처리가 본다.
+- 같은 달을 두 사람이 동시에 돌리거나 취소하지 못하게 실행 행에 '처리 중' 표시(`acquire`/`release`)를 잡는다.
+- 결산 중에 수불마감·프로젝트마감이 취소되면 `mark_stale`(04·02가 `co.services.mark_stale`로 부른다)이 처음 단계부터 완료를 끈다.
 """
 
 from __future__ import annotations
@@ -21,9 +24,9 @@ from __future__ import annotations
 import importlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from plant_common import clock
@@ -162,7 +165,7 @@ class StepHandler:
 
 HANDLERS: dict[str, StepHandler] = {}
 SLIP_PROBES: dict[str, Callable[[Session, CoCloseRun], list[str]]] = {}
-HANDLER_MODULES = ["erp.modules.co.close_prep", "erp.modules.co.close_calc"]
+HANDLER_MODULES = ["erp.modules.co.close_prep", "erp.modules.co.close_calc", "erp.modules.co.close_slip", "erp.modules.co.close_post"]
 
 
 def register_step(step_code: str, run: Callable[[StepContext], StepResult], cancel: Callable[[StepContext], None] | None = None) -> None:
@@ -222,6 +225,58 @@ def assert_open(s: Session, acc_unit_seq: int, yyyymm: str) -> None:
         raise Conflict(f"{yyyymm}은 프로젝트 제조원가마감된 달입니다. 결산처리·결산처리취소를 할 수 없습니다.")
 
 
+def assert_month_allowed(s: Session, acc_unit_seq: int, yyyymm: str) -> None:
+    """7.11절 '결산은 달 순서대로': 결산 실행 행을 만들기 **전에** 막는 것.
+
+    - 없는(또는 사용하지 않는) 회계단위, 원가 재시작월보다 앞선 달, 이번 달보다 뒤의 달 [자체: 끝나지 않은 달 뒤는 결산할 수 없다].
+    - 이 달의 실행이 아직 없는데 더 늦은 달의 실행이 이미 있으면(한 번도 돌리지 않은 앞 달을 끼워 넣는 것) 막는다.
+    재시작월보다 뒤의 달이 전월 실행·전월 마감을 가져야 한다는 것은 원가계산시작처리(`close_prep.run_start`)가 본다
+    (결산 전 데이터 체크·수불마감은 전월 마감 전에도 돌릴 수 있다).
+    """
+    from ..da.models import DaAccUnit
+
+    au = s.get(DaAccUnit, acc_unit_seq)
+    if au is None or not au.use_yn:
+        raise Conflict("없거나 사용하지 않는 회계단위입니다. 결산을 할 수 없습니다.")
+    rs = restart_ym(s)
+    if yyyymm < rs:
+        raise Conflict(f"{yyyymm}은 원가 재시작월({rs})보다 앞선 달이라 결산할 수 없습니다.")
+    if yyyymm > clock.today().strftime("%Y%m"):
+        raise Conflict(f"{yyyymm}은 아직 오지 않은 달이라 결산할 수 없습니다.")
+    if get_run(s, acc_unit_seq, yyyymm) is None:
+        later = s.scalar(select(func.min(CoCloseRun.yyyymm)).where(CoCloseRun.acc_unit_seq == acc_unit_seq, CoCloseRun.close_kind == pjt_kind(s),
+                                                                    CoCloseRun.yyyymm > yyyymm))
+        if later:
+            raise Conflict(f"{later} 결산이 이미 있어 그보다 앞선 {yyyymm}의 결산을 새로 시작할 수 없습니다(결산은 달 순서대로 합니다).")
+
+
+# ------------------------------------------------------------------ 동시 실행 막기 [자체]
+
+LOCK_EXPIRE_MIN = 30  # 실행이 죽어 표시가 남았을 때 이 시간이 지나면 만료로 본다
+MSG_BUSY = "다른 사용자가 결산을 처리하고 있습니다. 잠시 뒤 다시 하십시오."
+
+
+def acquire(s: Session, run: CoCloseRun, user_seq: int | None) -> None:
+    """결산 실행 행에 '처리 중' 표시를 조건부 UPDATE로 잡는다(SQL Server·SQLite 공통 한 가지 방식).
+
+    표시가 비었거나 `LOCK_EXPIRE_MIN`보다 오래됐을 때만 잡힌다. SQL Server에서는 이 UPDATE가 행 잠금을 잡으므로 같은 달을 동시에 돌리는
+    다른 요청은 앞 요청의 트랜잭션이 끝날 때까지 기다린 뒤 표시를 다시 본다. 잡지 못하면 409.
+    """
+    s.flush()
+    now = clock.now()
+    res = s.execute(update(CoCloseRun).where(CoCloseRun.run_seq == run.run_seq,
+                                             or_(CoCloseRun.locked_at.is_(None), CoCloseRun.locked_at < now - timedelta(minutes=LOCK_EXPIRE_MIN)))
+                    .values(locked_at=now, locked_by=user_seq).execution_options(synchronize_session=False))
+    if res.rowcount != 1:
+        raise Conflict(MSG_BUSY)
+    s.refresh(run, ["locked_at", "locked_by"])
+
+
+def release(s: Session, run: CoCloseRun) -> None:
+    run.locked_at = run.locked_by = None
+    s.flush()
+
+
 def ensure_run(s: Session, acc_unit_seq: int, yyyymm: str, company_seq: int = 1) -> CoCloseRun:
     run = get_run(s, acc_unit_seq, yyyymm)
     if run is None:
@@ -254,6 +309,51 @@ def mark_run_complete(s: Session, run: CoCloseRun) -> None:
 def _reopen_if_complete(s: Session, run: CoCloseRun) -> None:
     if run_status(s, run) == "완료":
         run.status = status_code(s, "진행중")
+
+
+def invalidate(s: Session, run: CoCloseRun, from_code: str, reason: str) -> int:
+    """`from_code`부터 마지막 단계까지 완료 표시를 끄고 그 단계의 처리결과에 사유를 남긴다. 결과 행은 지우지 않는다.
+    실행 상태가 완료면 진행중으로 되돌린다(미실행으로는 되돌리지 않는다, 7.11절). 끈 단계 수."""
+    rows = ensure_steps(s, run)
+    n = 0
+    for d in RUN_STEPS[step_index(from_code):]:
+        r = rows[d.code]
+        if r.is_done or r.is_skipped:
+            r.is_done, r.is_skipped = False, False
+            n += 1
+    rows[from_code].result_msg = reason[:500]
+    _reopen_if_complete(s, run)
+    s.flush()
+    return n
+
+
+def mark_stale(s: Session, acc_unit_seq: int, yyyymm: str, reason: str) -> bool:
+    """7.11절 마지막 항목: 결산 중(진행중·완료)에 수불마감·프로젝트마감을 취소하면 결산 전 데이터 체크부터 다시 돌리라고 표시한다.
+    결산 실행이 없거나 미실행이면 할 일이 없다(거짓). 마감된 달은 부르는 쪽이 이미 막는다."""
+    run = get_run(s, acc_unit_seq, yyyymm)
+    if run is None or run_status(s, run) not in ("진행중", "완료"):
+        return False
+    invalidate(s, run, RUN_STEPS[0].code, f"{reason}: 결산 전 데이터 체크부터 다시 돌리십시오.")
+    return True
+
+
+def record_external(s: Session, run: CoCloseRun, step_code: str, message: str, user_seq: int | None) -> None:
+    """처리화면(프로젝트원가결산전표처리 등)에서 그 단계의 일을 직접 했을 때의 기록. 앞 단계가 모두 완료여야 한다.
+    그 뒤 단계의 완료는 끈다(5.10절 재처리 규칙과 같다)."""
+    rows = ensure_steps(s, run)
+    i = step_index(step_code)
+    missing = next((p for p in RUN_STEPS[:i] if not rows[p.code].is_done), None)
+    if missing is not None:
+        raise Conflict(f"앞 단계 '{missing.name}'이(가) 완료되지 않았습니다. 결산처리를 먼저 하십시오.")
+    now = clock.now()
+    row = rows[step_code]
+    row.start_time = row.end_time = now
+    row.worker_seq, row.is_done, row.is_error, row.is_skipped, row.result_msg = user_seq, True, False, False, message[:500]
+    for p in RUN_STEPS[i + 1:]:
+        rows[p.code].is_done = rows[p.code].is_skipped = False
+    run.last_worker_seq = user_seq
+    _reopen_if_complete(s, run)
+    s.flush()
 
 
 # ------------------------------------------------------------------ 실행
@@ -293,7 +393,15 @@ def execute(s: Session, *, acc_unit_seq: int, yyyymm: str, codes: list[str], use
     picked = sorted({c for c in codes if c in STEP_BY_CODE and not STEP_BY_CODE[c].header}, key=step_index)
     if not picked:
         raise Invalid("처리할 결산 단계를 고르십시오.")
+    assert_month_allowed(s, acc_unit_seq, yyyymm)
     run = ensure_run(s, acc_unit_seq, yyyymm, company_seq)
+    acquire(s, run, user_seq)
+    out = _execute(s, run, picked, user_seq, company_seq)
+    release(s, run)  # 예외로 끝나면 트랜잭션이 되돌아가 표시도 함께 사라진다
+    return out
+
+
+def _execute(s: Session, run: CoCloseRun, picked: list[str], user_seq: int | None, company_seq: int) -> dict:
     rows = ensure_steps(s, run)
     done: list[str] = []
     for c in picked:
@@ -306,6 +414,13 @@ def execute(s: Session, *, acc_unit_seq: int, yyyymm: str, codes: list[str], use
         row = rows[c]
         now = clock.now()
         row.start_time, row.end_time, row.worker_seq = now, None, user_seq
+        run.last_worker_seq = user_seq
+        # 다시 도는 단계 뒤는 완료 해제, 완료였던 실행은 진행중으로(처리 전에 한다: 결산 후 데이터 체크가 처리 안에서 완료로 둔다)
+        for p in RUN_STEPS[i + 1:]:
+            r = rows[p.code]
+            if r.is_done or r.is_skipped:
+                r.is_done, r.is_skipped = False, False
+        _reopen_if_complete(s, run)
         handler = HANDLERS.get(c)
         error: str | None = None
         result: StepResult | None = None
@@ -322,13 +437,6 @@ def execute(s: Session, *, acc_unit_seq: int, yyyymm: str, codes: list[str], use
                         s.flush()
                 except AppError as e:
                     error = e.message
-        run.last_worker_seq = user_seq
-        # 다시 돈 단계 뒤는 완료 해제
-        for p in RUN_STEPS[i + 1:]:
-            r = rows[p.code]
-            if r.is_done or r.is_skipped:
-                r.is_done, r.is_skipped = False, False
-        _reopen_if_complete(s, run)
         row.end_time = clock.now()
         if error is not None:
             row.is_done, row.is_error, row.is_skipped = False, True, False
@@ -360,6 +468,13 @@ def cancel(s: Session, *, acc_unit_seq: int, yyyymm: str, from_code: str, user_s
     run = get_run(s, acc_unit_seq, yyyymm)
     if run is None:
         raise Conflict(f"{yyyymm}에는 결산 실행이 없습니다.")
+    acquire(s, run, user_seq)
+    out = _cancel(s, run, from_code, user_seq, company_seq)
+    release(s, run)
+    return out
+
+
+def _cancel(s: Session, run: CoCloseRun, from_code: str, user_seq: int | None, company_seq: int) -> dict:
     rows = ensure_steps(s, run)
     i = step_index(from_code)
     cleared = 0

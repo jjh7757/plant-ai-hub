@@ -258,3 +258,14 @@ def test_stopped_item_is_rejected_by_server(admin, db, pjt):
     doc = open_doc(admin, REQ, k)
     r = admin.post(f"{REQ}/save", json={"head": doc["head"], "sheets": {"items": [doc["sheets"]["items"]["rows"][0] | {"_state": "U", "item_seq": other}]}})
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "item_seq"
+
+
+# 검토 지적(01 가): 변경내역 팝업도 문서의 행 프로젝트 전부에 권한이 있어야 본다
+def test_change_log_needs_project_access(admin, db, pjt, make_user, login_as):
+    item = new_std_item(db)
+    k = save_req(admin, req_head(db, pjt.pjt_seq), [req_row(db, pjt.pjt_seq, item, 5)])["key"]
+    make_user("reqcl", ["구매/수입"])
+    c = login_as("reqcl")
+    prm = {"program_id": "FrmWPJMatOutReq", "table": "pj_mat_out_req,pj_mat_out_req_row", "key": str(k["req_seq"])}
+    assert admin.get("/api/v1/sy/change-log", params=prm).status_code == 200
+    assert c.get("/api/v1/sy/change-log", params=prm).status_code == 403

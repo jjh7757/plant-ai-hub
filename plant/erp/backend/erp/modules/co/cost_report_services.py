@@ -356,13 +356,16 @@ def _cost_account_map(s: Session) -> dict[int, tuple[int, str | None, str]]:
 
 
 def _fin_amounts(s: Session, acc_unit_seq: int, yyyymm: str, scope_accts: set[int]) -> dict[tuple[int, str | None, int], int]:
-    """재무회계금액: 승인 전표의 원가 범위 계정 행(그 달)의 차변 − 대변을 (계정, 비용구분, 코스트센터)로 모은다. 코스트센터가 없으면 0."""
+    """재무회계금액: 승인 전표의 원가 범위 계정 행(그 달)의 차변 − 대변을 (계정, 비용구분, 코스트센터)로 모은다. 코스트센터가 없으면 0.
+    결산이 만든 전표(`close_run_seq`가 있는 재료비대체·원가·매출원가 전표)는 뺀다 — 원가금액(회계실적 집계)도 그 전표를 세지 않으므로
+    넣으면 재료비대체의 원재료비가 차이로 남는다(NEEDS 6절 표 4번의 "회계실적 집계와 같은 원천")."""
     if not scope_accts:
         return {}
     q = (select(AcSlipRow.acct_seq, func.coalesce(AcSlipRow.cost_type, AcAccount.cost_type), AcSlipRow.cc_seq,
                 func.coalesce(func.sum(AcSlipRow.dr_amt), 0), func.coalesce(func.sum(AcSlipRow.cr_amt), 0))
          .join(AcSlip, AcSlip.slip_seq == AcSlipRow.slip_seq).join(AcAccount, AcAccount.acct_seq == AcSlipRow.acct_seq)
          .where(AcSlip.acc_unit_seq == acc_unit_seq, AcSlip.is_approved == True, AcSlipRow.acct_seq.in_(scope_accts),  # noqa: E712
+                AcSlip.close_run_seq.is_(None),
                 AcSlip.acct_date >= rs.ym_start(yyyymm), AcSlip.acct_date < rs.ym_next_start(yyyymm))
          .group_by(AcSlipRow.acct_seq, func.coalesce(AcSlipRow.cost_type, AcAccount.cost_type), AcSlipRow.cc_seq))
     return {(a, ct, cc or 0): int(dr) - int(cr) for a, ct, cc, dr, cr in s.execute(q)}

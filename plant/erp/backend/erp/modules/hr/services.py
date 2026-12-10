@@ -43,11 +43,27 @@ def _set_login_status(s: Session, u: SyUser, new_status: str, reason: str) -> No
     account_log(s, "로그인상태변경", u.user_seq, {"login_status": [old, new_status], "reason": reason})
 
 
+def assert_not_last_admin(s: Session, emp: HrEmp, why: str) -> None:
+    """로그인할 수 있는 마지막 Administrator의 계정은 퇴사·휴직으로 멈출 수 없다(5.14절 "한 명 이상 남는다").
+
+    이미 로그인할 수 없는 계정이면 멈춰도 달라지는 것이 없어 통과시킨다. 어긋나면 `Conflict`."""
+    u = user_of(s, emp.emp_seq)
+    if u is None:
+        return
+    from ..sy.auth_services import ensure_admin_remains
+    from ..sy.login import status_blocks_login
+
+    if status_blocks_login(u) is not None:
+        return
+    ensure_admin_remains(s, u.user_seq, f"{emp.emp_no}({emp.emp_name}) {why}")
+
+
 def retire_account(s: Session, emp: HrEmp, reason: str = "퇴사") -> None:
     """퇴사(4.2절): 로그인상태를 영구중지로, 모든 그룹 구성원에서 빼고, 열린 세션을 끊는다. 각각 기록을 남긴다."""
     u = user_of(s, emp.emp_seq)
     if u is None:
         return
+    assert_not_last_admin(s, emp, "퇴사로 계정이 멈추면")
     if code_name(u.login_status) != "영구중지":
         _set_login_status(s, u, "영구중지", reason)
     for m in list(s.scalars(select(SyUserGroupMember).where(SyUserGroupMember.user_seq == u.user_seq))):
@@ -62,6 +78,7 @@ def suspend_account(s: Session, emp: HrEmp) -> None:
     if u is None:
         return
     if code_name(u.login_status) in ("영구사용", "기간사용"):
+        assert_not_last_admin(s, emp, "휴직으로 계정이 멈추면")
         u.prev_login_status = u.login_status
         _set_login_status(s, u, "영구중지", "휴직")
         revoke_sessions(s, u.user_seq)
@@ -109,6 +126,11 @@ def check_item(s: Session, emp: HrEmp | None, item: HrOrderItem) -> None:
         raise Conflict(f"{emp.emp_no} 계약연장 발령의 계약종료일이 없습니다.")
     if kind == "퇴사" and item.retire_date is None:
         raise Conflict(f"{emp.emp_no} 퇴사 발령의 퇴사일이 없습니다.")
+    # 사원 정보를 바꾸기 전에 막는다(어긋나면 아무것도 바꾸지 않는다)
+    if kind == "퇴사":
+        assert_not_last_admin(s, emp, "퇴사 발령으로 계정이 멈추면")
+    elif kind == "휴직":
+        assert_not_last_admin(s, emp, "휴직 발령으로 계정이 멈추면")
 
 
 def apply_order_item(s: Session, order: HrOrder, item: HrOrderItem) -> None:
