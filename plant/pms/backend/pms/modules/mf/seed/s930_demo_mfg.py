@@ -14,6 +14,7 @@ ORDER = 930
 PJT_NO = "HRS-260302-001"
 UNIT1, UNIT2 = f"{PJT_NO}-01", f"{PJT_NO}-02"
 NCR_NO = "NCR-2027-0031"
+INSP_NO = "QI-2027-00118"  # MES의 검사번호(원천 MES). 결함 유형·원인도 MES 기준정보의 이름이다(DT03 융합불량, DC01 작업자 숙련)
 
 
 def run(s) -> None:
@@ -35,7 +36,7 @@ def materials(header_due, *, header_orig=None) -> list[dict]:
         mat_row(7, UNIT2, "HDR-HP-01", "고압 헤더 가공품", "SA-516 Gr.70", "대성정밀(주)", stage="발주", due_orig=header_orig or d(2026, 12, 28), due_cur=header_due,
                 po_no="PUPO202611200003"),
         mat_row(3, UNIT2, "TUBE-BO-02", "보일러 튜브", "SA-213 T22", "한빛강관(주)", stage="입고", due_orig=d(2026, 11, 30), due_cur=d(2026, 11, 30),
-                po_no="PUPO202611200001", in_qty="1", dlv_qty="1", supply=("7010002", "공통자재")),
+                po_no="PUPO202611200001", in_qty="1", dlv_qty="1", supply=("7010002", "공용자재")),
     ]
 
 
@@ -50,11 +51,11 @@ def receive_materials(s, rows: list[dict], batch_id: str) -> object:
 def ncr_rows(task_key: str, *, status: str, disp: str | None, notice: int, rework_wo_no: str | None = None) -> list[dict]:
     """RT 검사 한 건(불합격)과 그 NCR. NCR 처리유형이 정해지면 같은 키로 `status`·`disp`만 바뀌어 다시 온다."""
     return [
-        {"row_type": "insp", "insp_no": "INS-2027-0107", "task_key": task_key, "proc_name": "비파괴검사(RT)", "judge": "불합격", "insp_date": d(2027, 1, 11).isoformat(),
+        {"row_type": "insp", "insp_no": INSP_NO, "task_key": task_key, "proc_name": "비파괴검사(RT)", "judge": "불합격", "insp_date": d(2027, 1, 11).isoformat(),
          "insp_party": "자체", "report_no": "RT-0107", "repair_rev": "R0", "ncr_no": NCR_NO},
-        {"row_type": "ncr", "ncr_no": NCR_NO, "found_insp_no": "INS-2027-0107", "task_key": task_key, "unit_no": None, "proc_name": "비파괴검사(RT)",
+        {"row_type": "ncr", "ncr_no": NCR_NO, "found_insp_no": INSP_NO, "task_key": task_key, "unit_no": None, "proc_name": "비파괴검사(RT)",
          "disp_kind": disp, "status": status, "issue_date": d(2027, 1, 11).isoformat(), "content": "2호기 고압 모듈 원주 용접부 RT 불합격",
-         "target_desc": "원주 용접부", "defect_type": "용접결함", "defect_cause": "용접불량", "repair_rev": "R1", "qty": "1", "rework_wo_no": rework_wo_no,
+         "target_desc": "원주 용접부", "defect_type": "융합불량", "defect_cause": "작업자 숙련", "repair_rev": "R1", "qty": "1", "rework_wo_no": rework_wo_no,
          "notice_no": notice, "sec_grade": 2, "data_origin": 1},
     ]
 

@@ -28,6 +28,9 @@
 6. IF-PMS-07 예산·집행, IF-PMS-10 실적공수는 06 4.7절 표의 숫자를 월별로 나눠 넣었다(월별 분배는 시연 seed가 정했다).
 7. 배치는 사건이 있는 날과 D에 돌린다. 스냅샷(`rp_daily_snapshot`)은 월말·월초와 최근 며칠에도 돌려 S-Curve와 지난달 대비가 보이게 했다.
 8. 시연 중에는 메일을 보내지 않는다(알림 메일은 `nt_mail`에 쌓이기만 하고 `NT.MAIL.SEND`를 돌리지 않는다). 연동 송신(IF-PMS-04)은 ERP 없이 `성공`으로 닫았다.
+9. 작업 키는 규칙 값이다(`demo_task_key`: WBS 번호로 만든 `uuid5`). 템플릿이 WBS를 만든 바로 뒤에 바꾼다(`fix_task_keys`). ERP·MES 시연 seed가 같은 식을 쓴다.
+10. ERP·MES에서 온 것으로 가정한 값은 원천 시스템의 시연 seed 값을 따른다(`plant/docs/시연-자료-대조.md`). 지금 맞춘 것: 부적합의 발견 검사 `QI-2027-00118`,
+    결함 유형 `융합불량`·원인 `작업자 숙련`(MES), 조달구분 이름 `공용자재`(ERP 7010). 자재 품목·예산 금액·날짜 장치는 병합 때 맞춘다(`plant/pms/연동-요청.md`).
 """
 
 from __future__ import annotations
@@ -139,6 +142,45 @@ def as_system(s, label: str = "시연 seed"):
 
 PEOPLE = {"김도윤": "150012", "정민아": "080003", "한지우": "160021", "이하늘": "200031", "오세훈": "170031", "박서준": "190027",
           "최유진": "210044", "강태민": "090014", "배성훈": "070002", "정민규": "X260012"}
+
+
+TASK_KEY_COLS = ("task_key", "parent_key", "recv_task_key", "proc_task_key", "use_task_key", "ship_ms_key")  # 작업 키를 담는 칸 이름
+
+
+def demo_task_key(pjt_no: str, wbs_no: str) -> str:
+    """시연 프로젝트의 작업 키 규칙(`plant/docs/시연-자료-대조.md` 3.3절). 작업 키의 원천은 PMS이고 IF-PMS-04로 ERP에, 작업지시에 실려 MES에 간다.
+    네 시스템의 시연 seed가 같은 작업을 가리키려면 `reset`마다 같은 값이어야 하므로 WBS 번호로 만든다. ERP·MES 시연 seed가 같은 식을 쓴다."""
+    import uuid
+
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"plant-demo/{pjt_no}/{wbs_no}"))
+
+
+def fix_task_keys(s, pjt_seq: int, pjt_no: str) -> int:
+    """템플릿이 방금 만든 WBS의 작업 키(`uuid4`)를 `demo_task_key` 규칙 값으로 바꾼다. 바꾼 작업 수.
+
+    작업 키는 만들 때 한 번 정하고 바꾸지 않는 값이다(02 6절). 그래서 **WBS를 만든 바로 뒤, 그 키가 밖으로 나가기 전에만** 부른다(초기계획 저장·IF-PMS-04
+    송신·실적보다 앞). 그 시점에 키 사본을 가진 표(05 모듈 등록 등)를 빠뜨리지 않도록 `TASK_KEY_COLS` 이름의 칸을 모든 표에서 찾아 같이 바꾼다.
+    PROJECT 행(WBS 번호 `0`)은 다른 시스템으로 가지 않으므로 그대로 둔다."""
+    from sqlalchemy import update
+
+    from pms.modules.pj.models import WbTask
+
+    mapping = {}
+    for t in s.scalars(select(WbTask).where(WbTask.pjt_seq == pjt_seq)):
+        if t.wbs_no and t.wbs_no != "0":
+            mapping[t.task_key] = demo_task_key(pjt_no, t.wbs_no)
+    if len(set(mapping.values())) != len(mapping):
+        raise RuntimeError("WBS 번호가 겹쳐 작업 키 규칙을 쓸 수 없습니다")
+    s.flush()
+    for table in WbTask.metadata.tables.values():
+        for col in table.columns:
+            if col.name not in TASK_KEY_COLS:
+                continue
+            have = set(s.execute(select(col).where(col.in_(list(mapping))).distinct()).scalars())
+            for old in have:
+                s.execute(update(table).where(col == old).values({col.name: mapping[old]}))
+    s.expire_all()
+    return len(mapping)
 
 
 def receive(s, if_no: str, body: dict, *, key: str | None = None, path_params: dict | None = None, request_id: str | None = None) -> object:

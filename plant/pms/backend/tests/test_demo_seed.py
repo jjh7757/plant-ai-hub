@@ -56,6 +56,29 @@ def test_shift_must_be_a_multiple_of_seven(monkeypatch):
 # ---------------------------------------------------------------- 프로젝트·호기·팀·WBS·기준선 (02)
 
 
+def test_demo_task_keys_follow_the_shared_rule(db, w):
+    """# `plant/docs/시연-자료-대조.md` 3.3절: 시연 프로젝트의 작업 키는 `uuid5(NAMESPACE_URL, "plant-demo/{프로젝트번호}/{WBS번호}")`다(reset마다 같은 값.
+    ERP·MES 시연 seed가 같은 식으로 같은 작업을 가리킨다). 초기계획·변경계획의 스냅샷과 05 모듈·부적합, 06 실적공수가 가진 사본도 같은 값이다."""
+    import uuid
+
+    from pms.modules.mf.models import MfModule
+    from pms.modules.pj.models import WbBaselineTask
+
+    assert demo.demo_task_key(NO, "4.5.3") == str(uuid.uuid5(uuid.NAMESPACE_URL, "plant-demo/HRS-260302-001/4.5.3"))
+    with db() as s:
+        tasks = [t for t in s.scalars(select(WbTask).where(WbTask.pjt_seq == w["pjt"])) if t.wbs_no != "0"]
+        assert len(tasks) == 113 and all(t.task_key == demo.demo_task_key(NO, t.wbs_no) for t in tasks)
+        names = {t.task_name: t.wbs_no for t in tasks}
+        assert (names["[2호기] 고압 모듈 용접"], names["[2호기] 고압 모듈 조립 (헤더 취부)"], names["[3호기] 고압 모듈 용접"]) == ("4.5.3", "4.5.2", "4.9.3")
+        keys = {t.task_key for t in tasks}
+        snap = s.execute(select(WbBaselineTask.task_key, WbBaselineTask.wbs_no).join(WbBaseline, WbBaseline.bl_seq == WbBaselineTask.bl_seq)
+                         .where(WbBaseline.pjt_seq == w["pjt"])).all()
+        assert snap and all(k == demo.demo_task_key(NO, no) for k, no in snap if no and no != "0")
+        assert {m.task_key for m in s.scalars(select(MfModule).where(MfModule.pjt_seq == w["pjt"]))} <= keys
+        assert s.scalars(select(MfNcr.task_key).where(MfNcr.ncr_no == "NCR-2027-0031")).one() == demo.demo_task_key(NO, "4.5.3")
+        assert {k for k in s.scalars(select(RsLabor.task_key).where(RsLabor.pjt_seq == w["pjt"]).distinct()) if not k.startswith("00000000")} <= keys
+
+
 def test_project_units_team_and_roles(db, w):
     """# 02 7.16 ① / 시나리오 4.1·2절: 프로젝트(대외비·자사·PM 김도윤·PMO 정민아), 호기 4기와 납품예정일, 팀 구성과 역할."""
     with db() as s:

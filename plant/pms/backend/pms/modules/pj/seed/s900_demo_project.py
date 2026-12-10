@@ -179,6 +179,10 @@ def run(s) -> None:
                                        user_seq=pm, session_id="DEMO")
         if res["row_count"] != 113 or res["module_count"] != 12:
             raise RuntimeError(f"템플릿 생성 결과가 다릅니다: {res['row_count']}행 {res['module_count']}모듈")
+        # 작업 키를 WBS 번호로 만든 규칙 값으로 바꾼다(네 시스템의 시연 seed가 같은 작업을 가리키도록. `demo.fix_task_keys`)
+        if demo.fix_task_keys(s, p.pjt_seq, PJT_NO) != 113:
+            raise RuntimeError("작업 키를 규칙 값으로 바꾼 행 수가 113이 아닙니다")
+        p = project(s)
         by_name = tasks_by_name(s, p.pjt_seq)
         stage_by_name = stage_tasks(s, p.pjt_seq)
         design, make = stage_by_name["설계"], stage_by_name["제작"]
