@@ -29,7 +29,7 @@ from ..pj import services as pj
 from ..pj.models import PjProject
 from .close_data import CostAcctMap, biz_units_of, budget_accts, cost_centers, round_won
 from .close_engine import get_run, prior_run, run_status
-from .master_services import cost_scope_accounts, month_end
+from .master_services import cost_scope_accounts, month_end, restart_ym
 from .models import CoCloseRun, CoPjtBudgetActual, CoPjtCost, CoPjtStockPrice
 
 Key = tuple[int, int]  # (프로젝트, 예산과목(0 = 기타금액))
@@ -249,7 +249,8 @@ def daily(s: Session, today: date) -> tuple[int, int, list[str]]:
         run = get_run(s, acc, ym)
         if run is not None and run_status(s, run) in ("완료", "마감"):
             continue  # 결산 결과가 있는 달은 잠정값으로 덮지 않는다
-        pjts, n, w = write_provisional(s, acc, today)
+        # 원가 재시작월보다 앞선 달은 결산 대상이 아니라 값이 더 바뀌지 않는다. 그 달의 행은 확정으로 쓴다(잠정 = 결산 전이라 바뀔 수 있는 달)
+        pjts, n, w = write_provisional(s, acc, today, final=ym < restart_ym(s))
         rows += n
         warns += w
         for p in sorted(pjts):
@@ -258,7 +259,8 @@ def daily(s: Session, today: date) -> tuple[int, int, list[str]]:
     return sent, rows, warns
 
 
-def write_provisional(s: Session, acc_unit_seq: int, today: date, extra: set[int] | None = None) -> tuple[set[int], int, list[str]]:
+def write_provisional(s: Session, acc_unit_seq: int, today: date, extra: set[int] | None = None, *,
+                      final: bool = False) -> tuple[set[int], int, list[str]]:
     """그 달(오늘이 든 달)의 잠정 원가를 만들고 예산 대비 실적의 그 달 행을 잠정값으로 다시 쓴다(`is_final = 0`). 보내지는 않는다.
     `extra`는 잠정 대상이 아니어도 행을 다시 써야 하는 프로젝트(결산 값이 남아 있는 프로젝트). (행을 쓴 프로젝트, 잠정 원가 행 수, 경고)."""
     ym = today.strftime("%Y%m")
@@ -269,7 +271,7 @@ def write_provisional(s: Session, acc_unit_seq: int, today: date, extra: set[int
     _m, cum = appro_amounts(s, set(scope), ym)
     pjts |= {k[0] for k, v in _m.items() if v}
     pjts |= (extra or set()) & set(scope)
-    write_rows(s, ym, pjts, appro=appro_amounts(s, pjts, ym), cost=cost_amounts(s, pjts, ym, run_seq=None, provisional=True), final=False)
+    write_rows(s, ym, pjts, appro=appro_amounts(s, pjts, ym), cost=cost_amounts(s, pjts, ym, run_seq=None, provisional=True), final=final)
     return pjts, n, warns
 
 

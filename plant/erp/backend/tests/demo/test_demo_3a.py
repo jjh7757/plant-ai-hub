@@ -395,7 +395,7 @@ def test_monthly_cost_bodies_sum_to_cumulative(demo_db):
         for ym, body in by_ym.items():
             if ym > "202612":
                 continue
-            assert body["is_confirmed"] is (ym >= "202611"), ym  # 원가 재시작월(202611) 이전 달은 잠정으로 남는다
+            assert body["is_confirmed"] is True, ym  # 재시작월(202611) 이전 달은 결산이 없어 확정으로 나간다. 11·12월은 결산 확정
             for x in body["rows"]:
                 appro[x["acct_name"]] = appro.get(x["acct_name"], 0) + x["appro_amt"]
                 cost[x["acct_name"]] = cost.get(x["acct_name"], 0) + x["cost_amt"]

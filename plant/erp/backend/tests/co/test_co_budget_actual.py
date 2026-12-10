@@ -139,6 +139,32 @@ def test_79_daily_uses_previous_month_price_and_resends(db, daily_case):  # 전�
     assert msgs[-2]["state"] == code("1010", "취소")
 
 
+def test_79_daily_before_restart_month_is_confirmed(db, daily_case):
+    """7.9 원가 재시작월보다 앞선 달은 결산이 없어 값이 더 바뀌지 않는다. 그 달의 예산 대비 실적은 확정으로 쓰고 IF-PMS-07도 확정으로 보낸다
+    (잠정으로 남기면 PMS가 그 달을 "결산 전이라 바뀔 수 있는 달"로 계속 보인다). 재시작월부터는 결산 전까지 잠정이다."""
+    from erp.modules.co.models import CoEnv
+
+    with system_ctx(), db() as s:
+        env = s.scalars(select(CoEnv).where(CoEnv.env_key == "COST_RESTART_YM")).one()
+        old = env.env_value
+        env.env_value = "202701"  # 2026-12는 재시작월보다 앞선 달이 된다
+        s.flush()
+        bas.daily(s, date(2026, 12, 20))
+        rows = list(s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM, CoPjtBudgetActual.pjt_seq == daily_case["p"])))
+        assert rows and all(r.is_final for r in rows)
+        s.commit()
+    msg = [o for o in outbox_rows(db, "IF-PMS-07") if o["key"] == f"{daily_case['pjt_no']}:{YM}"][-1]["payload"]
+    assert msg["is_confirmed"] is True and all(r["is_confirmed"] for r in msg["rows"])
+    with system_ctx(), db() as s:
+        s.scalars(select(CoEnv).where(CoEnv.env_key == "COST_RESTART_YM")).one().env_value = YM  # 재시작월 = 그 달이면 잠정
+        s.flush()
+        bas.daily(s, date(2026, 12, 21))
+        rows = list(s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM, CoPjtBudgetActual.pjt_seq == daily_case["p"])))
+        assert rows and not any(r.is_final for r in rows)
+        s.scalars(select(CoEnv).where(CoEnv.env_key == "COST_RESTART_YM")).one().env_value = old
+        s.commit()
+
+
 def test_79_daily_does_not_overwrite_closed_results(db, daily_case):  # 결산 실행이 완료·마감인 달은 잠정값으로 덮지 않는다
     with system_ctx(), db() as s:
         run = ce.ensure_run(s, acc(s), YM)
