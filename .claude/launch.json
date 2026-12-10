@@ -26,6 +26,20 @@
       "port": 8100
     },
     {
+      "name": "erp-demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/erp/backend",
+        "--env-file",
+        "demo.env",
+        "erp",
+        "serve"
+      ],
+      "port": 8100
+    },
+    {
       "name": "erp-frontend-mock",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

@@ -18,6 +18,9 @@ Jump가 하는 일(`appro_services.init_from_requests`·`po_bulk.init_po_from_ap
 | B | 2026-11-16 | 2호기 고압 헤더 가공품(대성정밀) | 168,300,000 | PPR-2026-0031 | 2026-11-20 (`PUPO202611200003`) |
 | 합계 | | | **1,650,000,000** | | |
 
+직접재료비가 아닌 품의가 둘 더 있다(검사비 예산과목, 발주 없음): 2026-08-18 비파괴검사 용역 연간 단가계약 150,000,000원(`PPR-2026-0016`, 이 파일의
+`_ndt_annual`)과 2027-01-12 RT 재검사 용역 6,000,000원(`d86_jan.py`). 위 직접재료비 누계에는 들어가지 않는다.
+
 L1은 5억 원 이상이라 전결 없이 대표(강태호)까지 결재한다(그룹웨어 개요 10.3절의 위임전결 구간). 나머지는 5천만 원 이상 5억 원 미만(본부장 전결)
 또는 5천만 원 미만(구매팀장 전결)이다.
 
@@ -278,6 +281,49 @@ def _headers(s, pjt: PjProject, out: dict) -> None:
     out["B"] = a
 
 
+def _ndt_annual(s, pjt: PjProject) -> PuAppro:
+    """2026-08-18 비파괴검사 용역 연간 단가계약 품의 150,000,000원(검사비 예산과목, 프로젝트 공통 = 호기 없음, 거래처 한결비파괴검사(주)).
+
+    PMS 종합 대시보드의 조기 경보(검사비 예산 초과 6,000,000원)가 ERP의 실제 품의 누계에서 나오게 한다: 검사비 예산 150,000,000원을 이 품의가
+    다 쓰고, 2027-01-12 재검사 용역 품의(6,000,000원, `d86_jan.py`)가 더해져 156,000,000원이 된다. 2026-12 비파괴검사 용역비 50,000,000원은
+    일반전표(`d82_slips.py`)로 원가에 들어간 것이라 이 품의와 따로 센다.
+
+    품의까지만 만든다(발주 없음). 발주를 만들면 조달 현황(IF-PMS-08 `procurement_status_rows`)에 납기가 있는 줄이 생겨 시나리오가 정한 "경고 자재 1건"이
+    흔들리고, 구매/외주 마감 점검의 입고·정산 대상이 된다. 재검사 품의도 품의 확정까지만이라 같은 방식이다.
+    결재: 협조 김도윤 → 승인 노은정 → 전결 배성훈(5천만 원 이상 5억 원 미만). 그룹웨어 문서번호는 같은 해 `PPR-2026-0012`(06-23)와 `0021`(09-15) 사이 번호다.
+    """
+    from ..modules.da.models import DaUnit
+    from ..modules.pj.models import PjBudgetAcct
+    from .d10_master import make_items
+
+    make_items(s, [("SV-NDT-01", "비파괴검사 용역(RT·UT·MT·PT)", "비파괴검사 연간 단가계약 용역(RT·UT·MT·PT)", "부자재", "소모품", "EA", None, False, "구매")],
+               who=BUYER, at="2026-08-18 09:00")
+    it = u.item_by_no(s, "SV-NDT-01")
+    acct = s.scalars(select(PjBudgetAcct).where(PjBudgetAcct.acct_name == "검사비")).one().budget_acct_seq
+    ea = s.scalars(select(DaUnit).where(DaUnit.unit_cd == "EA")).one().unit_seq
+    emp = u.emp_by_no(s, BUYER)
+    with u.as_user(s, BUYER, "2026-08-18 10:00") as p:
+        head = {"biz_unit_seq": pjt.biz_unit_seq, "appro_date": "2026-08-18", "dept_seq": emp.dept_seq, "emp_seq": emp.emp_seq,
+                "remark": "비파괴검사 용역 연간 단가계약(RT·UT·MT·PT, 한결비파괴검사(주))"}
+        row = {"_state": "A", "pjt_seq": pjt.pjt_seq, "item_seq": it.item_seq, "pu_unit": ea, "in_out_kind": code("5003", "내수", session=s),
+               "cust_seq": u.cust_by(s, "C00004").cust_seq, "due_req_date": "2027-03-31", "appro_qty": 1, "cur_code": "KRW", "ex_rate": 1,
+               "price": 150_000_000, "is_vat_incl": False, "vat_rate": 10, "budget_acct_seq": acct}
+        res = u.screen_save(s, p, "FrmWPUPjtAppro", head=head, sheets={"items": [row]})
+    a = s.get(PuAppro, res["key"]["appro_seq"])
+    assert a.appro_no == "PUApproReq202608180001", a.appro_no
+    assert int(a.krw_amt_sum) == 150_000_000 and int(a.krw_vat_sum) == 15_000_000, (a.krw_amt_sum, a.krw_vat_sum)
+    draft = submit_appro(s, a, "2026-08-18 10:15:10")
+    assert draft == "EX20260818-0001", draft
+    approve_flow(s, a, 1, "GW20260818-000001", [
+        ("2026-08-18 10:23:30", "상신", None, None, None, None),
+        ("2026-08-18 15:10:00", "협조", PM, 1, "협조", "동의. 검사비 예산(1.5억) 범위의 연간 단가계약입니다."),
+        ("2026-08-19 10:20:00", "승인", TEAM_LEAD, 2, "결재", "해당 기안을 승인합니다."),
+        ("2026-08-20 09:35:00", "전결", HEAD, 3, "결재", "전결합니다.")], doc_no="PPR-2026-0016", final=HEAD)
+    a = s.get(PuAppro, a.appro_seq)
+    assert a.is_confirmed, "검사비 연간 단가계약 품의가 확정되지 않았습니다"
+    return a
+
+
 def code_name_of(v) -> str | None:
     from plant_common.codes import code_name
 
@@ -310,6 +356,8 @@ def run(s) -> None:
     with gw.date_gw():
         for doc in PAST:
             _do_doc(s, pjt, doc, out)
+            if doc["key"] == "L1":  # 날짜순: 06-23 강판 다음이 08-18 검사 용역 연간 단가계약
+                out["NDT"] = _ndt_annual(s, pjt)
         for doc in NOV:
             _do_doc(s, pjt, doc, out)
         _headers(s, pjt, out)
@@ -330,6 +378,10 @@ def run(s) -> None:
     _procure_job(s, "2027-01-07 23:10")
 
     # 확정된 P1 직접재료비 품의 누계 점검 (06 7.9절 예)
+    from ..modules.pj.models import PjBudgetAcct
+
+    mat = s.scalars(select(PjBudgetAcct).where(PjBudgetAcct.acct_name == "직접재료비", PjBudgetAcct.acct_level == 2)).one().budget_acct_seq
     total = sum(int(r.krw_amt or 0) for r in s.scalars(select(PuApproRow).join(PuAppro, PuAppro.appro_seq == PuApproRow.appro_seq)
-                                                       .where(PuAppro.is_confirmed == True, PuApproRow.pjt_seq == pjt.pjt_seq)))  # noqa: E712
+                                                       .where(PuAppro.is_confirmed == True, PuApproRow.pjt_seq == pjt.pjt_seq,  # noqa: E712
+                                                              PuApproRow.budget_acct_seq == mat)))
     assert total == 1_650_000_000, f"확정된 P1 직접재료비 품의 누계가 {total:,}원입니다"

@@ -40,7 +40,7 @@ class SlipApproveScreen(Screen):
     name = "전표승인"
     kind = "처리"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("acct_date_from", "회계일", "date", required=True, default="today"),
         F("acct_date_to", "회계일(까지)", "date", required=True, default="today"),
         F("slip_type_seq", "전표유형", "help", help="ac_slip_type"),

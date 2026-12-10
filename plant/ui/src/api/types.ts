@@ -166,6 +166,11 @@ export interface UserInfo {
   emp_seq?: number | string;
   emp_no?: string;
   emp_nm?: string;
+  acc_unit_seq?: number | string;
+  acc_unit_cd?: string;
+  acc_unit_nm?: string;
+  /** 서버의 오늘(`YYYY-MM-DD`). 기본값 `today`·`this_month`가 쓴다. 없으면 브라우저 날짜. */
+  today?: string;
   [key: string]: unknown;
 }
 

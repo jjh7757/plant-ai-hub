@@ -59,7 +59,7 @@ class PjtStockListScreen(Screen):
     name = "프로젝트재고금액상세조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm_from", "조회기간(부터)", "yyyymm", required=True),
         F("yyyymm_to", "조회기간(까지)", "yyyymm", required=True),
         F("asset_seq", "품목자산분류", "help", help="item_asset"),

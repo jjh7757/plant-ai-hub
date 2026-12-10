@@ -104,10 +104,13 @@ export function resolveDefault(field: Field, user: UserInfo | null, now = new Da
     }
     return out;
   };
+  // 오늘은 서버가 알려 준 날짜(`user.today`)가 있으면 그것을 쓴다. 서버가 시연 기준일로 날짜를 옮겼을 때 화면의 기본값도 따라가게 한다.
+  const today = typeof user?.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(user.today) ? user.today : todayString(now);
   switch (d) {
-    case "today": return { [field.name]: todayString(now) };
-    case "this_month": return { [field.name]: todayString(now).slice(0, 7).replace("-", "") };
+    case "today": return { [field.name]: today };
+    case "this_month": return { [field.name]: today.slice(0, 7).replace("-", "") };
     case "my_biz_unit": return fromUser("biz_unit");
+    case "my_acc_unit": return fromUser("acc_unit");
     case "my_dept": return fromUser("dept");
     case "my_emp": return fromUser("emp");
     default: return { [field.name]: d };

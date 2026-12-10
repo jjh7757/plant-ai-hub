@@ -44,7 +44,7 @@ class AutoSlipCfgScreen(Screen):
     name = "자동전표환경설정"
     kind = "입력"
     buttons = ["new", "query", "save", "delete_row"]
-    cond = [F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+    cond = [F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
             F("slip_type_seq", "전표유형", "help", help="ac_slip_type")]
     sheets = [Sheet(id="sheet1", label="설정", key=["cfg_seq"], columns=COLS)]
     change_log = ChangeLog(tables=["ac_auto_slip_cfg"], key="cfg_seq")

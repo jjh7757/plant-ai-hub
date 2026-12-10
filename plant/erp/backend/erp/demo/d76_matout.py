@@ -90,9 +90,10 @@ def out(s, at: str, unit: int | None, wbs: str | None, lines: list[tuple]) -> Pj
     return s.get(PjMatOut, res["key"]["out_seq"])
 
 
-def tag_check(s, out_no: str, serl: int, tag_no: str, at: str, heat: str, item_no: str, qty, unit_cd: str, lot_no: str) -> None:
+def tag_check(s, out_no: str, serl: int, tag_no: str, at: str, heat: str, item_no: str, qty, unit_cd: str, lot_no: str, *,
+              emp_no: str = "190027") -> None:
     body = {"tag_no": tag_no, "seq_no": 1, "item_no": item_no, "qty": str(qty), "unit_cd": unit_cd, "lot_no": lot_no, "heat_no": heat,
-            "verify_result": "일치", "cert_heat_no": heat, "verified_emp_no": "190027", "verified_at": at.replace(" ", "T"),
+            "verify_result": "일치", "cert_heat_no": heat, "verified_emp_no": emp_no, "verified_at": at.replace(" ", "T"),
             "out_no": out_no, "out_serl": serl}
     res = u.receive(s, "IF-MES-05", body, account_id=MES, at=u.dt(at) + timedelta(seconds=20))
     assert not res.warnings, res.warnings

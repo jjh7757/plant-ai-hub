@@ -77,7 +77,7 @@ class UnitAllocBasisScreen(Screen):
     kind = "입력"
     buttons = ["query", "save", "delete_row", "delete"]
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("type_seq", "프로젝트유형", "help", help="pj_type"),
         F("pjt_seq", "프로젝트", "help", help="pjt"),
         F("pjt_no", "프로젝트번호"),

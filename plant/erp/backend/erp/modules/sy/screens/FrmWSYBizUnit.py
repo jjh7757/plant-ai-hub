@@ -25,7 +25,7 @@ COLS = [
     F("biz_unit_seq", "사업단위", "int", hidden=True),
     F("biz_unit_cd", "사업단위코드", required=True, key_edit=True, width=90),
     F("biz_unit_name", "사업단위명", required=True, width=140),
-    F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, width=140),
+    F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit", width=140),
     F("biz_reg_seq", "사업자", "help", help="biz_reg", required=True, width=160),
     F("biz_unit_kind", "사업단위구분", "code", major="1023", required=True, width=90),
     F("is_factory", "생산여부", "check", width=70),

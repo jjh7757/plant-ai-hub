@@ -40,7 +40,7 @@ class TrialBalScreen(Screen):
     name = "시산표조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("ym_from", "기간(시작)", "yyyymm", required=True, default="this_month"),
         F("ym_to", "기간(끝)", "yyyymm", required=True, default="this_month"),
         F("approved", "승인구분", "select", default="Y", options=[Option(value="Y", label="승인만"), Option(value="ALL", label="전체")]),

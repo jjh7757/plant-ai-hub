@@ -33,7 +33,7 @@ class CostCloseScreen(Screen):
     name = "프로젝트제조원가마감"
     kind = "처리"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("year", "연도", "int", required=True),
     ]
     actions = [

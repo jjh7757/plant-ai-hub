@@ -196,19 +196,19 @@ def test_january_material_outs_and_if_mes_09(demo_db):
 
 
 def test_rt_reinspection_appro_confirmed(demo_db):
-    """01-13 RT 재검사 용역 품의 6,000,000원(검사비, 한결비파괴검사(주)): 이하늘 입력, 협조 김도윤·전결 노은정, 확정."""
+    """01-12 RT 재검사 용역 품의 6,000,000원(검사비, 한결비파괴검사(주)): 이하늘 입력, 협조 김도윤·전결 노은정, 확정."""
     with demo_db() as s:
-        a = s.scalars(select(PuAppro).where(PuAppro.appro_date == date(2027, 1, 13))).one()
-        assert a.appro_no == "PUApproReq202701130001" and a.is_confirmed and code_name(a.appr_status) == "결재완료"
+        a = s.scalars(select(PuAppro).where(PuAppro.appro_date == date(2027, 1, 12))).one()
+        assert a.appro_no == "PUApproReq202701120001" and a.is_confirmed and code_name(a.appr_status) == "결재완료"
         assert (int(a.krw_amt_sum), int(a.krw_vat_sum)) == (6_000_000, 600_000)
         (row,) = s.scalars(select(PuApproRow).where(PuApproRow.appro_seq == a.appro_seq))
         assert s.get(PjBudgetAcct, row.budget_acct_seq).acct_name == "검사비" and row.unit_seq == _unit(s, f"{P1}-02")
         assert util.cust_by(s, "C00004").cust_seq == row.cust_seq
         link = s.scalars(select(SyApprLink).where(SyApprLink.erp_doc_no == a.appro_no)).one()
         assert (link.appr_doc_id, link.appr_doc_no, link.gw_draft_no, code_name(link.link_status), link.final_approver_emp_no) == (
-            "GW20270113-000002", "PPR-2027-0001", "EX20270113-0002", "결재완료", "100009")
+            "GW20270112-000002", "PPR-2027-0001", "EX20270112-0002", "결재완료", "100009")
         gw04 = [o for o in _outbox(s, "IF-GW-04") if a.appro_no in (o.if_key or "") or a.appro_no in (o.payload or "")]
-        assert len(gw04) == 1 and code_name(gw04[0].state) == "성공" and gw04[0].created_at == datetime(2027, 1, 13, 15, 25, 26)
+        assert len(gw04) == 1 and code_name(gw04[0].state) == "성공" and gw04[0].created_at == datetime(2027, 1, 12, 17, 42, 26)
 
 
 def test_january_provisional_cost_31m_and_inspection_appro(demo_db):
@@ -222,7 +222,9 @@ def test_january_provisional_cost_31m_and_inspection_appro(demo_db):
         assert prov == {"직접재료비": 31_000_000}
         rows = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == "202701", CoPjtBudgetActual.pjt_seq == p1))}
         assert (rows["직접재료비"].cost_amt, rows["직접재료비"].cost_cum, rows["직접재료비"].is_final) == (31_000_000, 793_880_000, False)
-        assert (rows["검사비"].appro_amt, rows["검사비"].appro_cum, rows["검사비"].cost_amt) == (6_000_000, 6_000_000, 0)
+        # 검사비: 예산 150,000,000 = 2026-08-18 연간 단가계약 품의 150,000,000 + 01-12 재검사 품의 6,000,000 → 품의 누계 156,000,000(예산 초과 6,000,000)
+        assert (rows["검사비"].budget_amt, rows["검사비"].appro_amt, rows["검사비"].appro_cum, rows["검사비"].cost_amt, rows["검사비"].cost_cum) == (
+            150_000_000, 6_000_000, 156_000_000, 0, 50_000_000)
         dec = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == "202612", CoPjtBudgetActual.pjt_seq == p1))}
         assert dec["직접재료비"].is_final and dec["직접재료비"].cost_amt == 52_880_000
         (msg,) = [o for o in _outbox(s, "IF-PMS-07", f"{P1}:202701")]
@@ -230,8 +232,16 @@ def test_january_provisional_cost_31m_and_inspection_appro(demo_db):
         assert body["is_confirmed"] is False and (msg.created_at, code_name(msg.state)) == (datetime(2027, 1, 17, 23, 30), "성공")
         amt = {r["acct_name"]: (r["cost_amt"], r["appro_amt"]) for r in body["rows"] if r["cost_amt"] or r["appro_amt"]}
         assert amt == {"직접재료비": (31_000_000, 0), "검사비": (0, 6_000_000)}
+        # 본문에는 당월 품의(appro_amt)만 있고 누계 칸은 없다(PMS가 월을 더한다). 검사비 행: 예산 150,000,000 · 당월 품의 6,000,000
+        insp = [r for r in body["rows"] if r["acct_name"] == "검사비"]
+        assert [(r["budget_amt"], r["appro_amt"], r["cost_amt"]) for r in insp] == [(150_000_000, 6_000_000, 0)]
         (dec_msg,) = _outbox(s, "IF-PMS-07", f"{P1}:202612")  # 12월 확정 통지는 하나 그대로(1월 밤 작업이 덮지 않는다)
         assert json.loads(dec_msg.payload)["is_confirmed"] is True and dec_msg.created_at == datetime(2027, 1, 8, 10, 0)
+        # 12월 확정 본문의 검사비 행: 예산 150,000,000, 당월 품의 0(150,000,000 품의는 8월이라 월 값이 아니다), 당월 원가 50,000,000
+        dec_insp = [r for r in json.loads(dec_msg.payload)["rows"] if r["acct_name"] == "검사비"]
+        assert [(r["budget_amt"], r["appro_amt"], r["cost_amt"]) for r in dec_insp] == [(150_000_000, 0, 50_000_000)]
+        dec_row = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == "202612", CoPjtBudgetActual.pjt_seq == p1))}["검사비"]
+        assert (dec_row.appro_amt, dec_row.appro_cum, dec_row.cost_amt, dec_row.cost_cum) == (0, 150_000_000, 50_000_000, 50_000_000)
 
 
 # ================================================================ PMS로 가는 것(IF-PMS-06·08·10)
@@ -332,7 +342,7 @@ def test_screen_po_due_as_lee(demo_login, demo_db):
 
 
 def test_screen_budget_actual_and_unit1_as_kim(demo_login):
-    """김도윤 프로젝트예산대비실적현황: P1 2026-12 확정, 2027-01 잠정(직접재료비 원가 누계 793,880,000, 검사비 품의 6,000,000). 1호기는 납품 완료."""
+    """김도윤 프로젝트예산대비실적현황: P1 2026-12 확정, 2027-01 잠정(직접재료비 원가 누계 793,880,000, 검사비 품의 누계 156,000,000 = 예산 150,000,000 초과 6,000,000). 1호기는 납품 완료."""
     c = demo_login("150012")
     tot = {}
     for ym in ("202612", "202701"):
@@ -346,7 +356,7 @@ def test_screen_budget_actual_and_unit1_as_kim(demo_login):
         r = c.post("/api/v1/co/FrmWCOPjtBudgetActual/query", json={"cond": {"yyyymm": ym}, "key": {"pjt_seq": 1}})
         detail[ym] = {x["budget_acct_nm"]: (x["budget_amt"], x["appro_cum"], x["cost_cum"]) for x in _rows(r, "detail") if x.get("budget_acct_nm")}
     assert detail["202701"]["직접재료비"] == (1_800_000_000, 1_650_000_000, 793_880_000)
-    assert detail["202701"]["검사비"] == (150_000_000, 6_000_000, 50_000_000) and detail["202612"]["검사비"] == (150_000_000, 0, 50_000_000)
+    assert detail["202701"]["검사비"] == (150_000_000, 156_000_000, 50_000_000) and detail["202612"]["검사비"] == (150_000_000, 150_000_000, 50_000_000)
     pj = c.post("/api/v1/pj/FrmWPJProject/query", json={"cond": {}, "key": {"pjt_seq": 1}})
     assert pj.status_code == 200, pj.text
     units = {x["unit_no"]: x for x in pj.json()["sheets"]["unit"]["rows"]}
@@ -383,3 +393,22 @@ def test_project_permission_hides_p1_workorders(demo_login):
     assert _rows(r) == []
     oh = demo_login("170031").post("/api/v1/pd/FrmWPDWorkOrderList/query", json={"cond": {"work_date_from": "2026-11-01", "work_date_to": "2027-12-31"}})
     assert len(_rows(oh)) > 10
+
+
+def test_workorders_show_mes_receipt(demo_db):
+    """시연 seed가 보낸 것으로 닫은 작업지시 통지(IF-MES-02·08)는 원천 문서에도 반영돼 있다: 작업지시의 MES전송상태가 `수신확인`이다.
+    (대기열만 `성공`이고 작업지시조회의 MES전송상태가 `미전송`으로 남으면 화면이 서로 어긋난다.)"""
+    with demo_db() as s:
+        states = {w.wo_no: code_name(w.mes_status) for w in s.scalars(select(PdWorkorder))}
+        assert states and set(states.values()) == {"수신확인"}, {k: v for k, v in states.items() if v != "수신확인"}
+        assert all(w.mes_sent_at is not None for w in s.scalars(select(PdWorkorder)))
+
+
+def test_jan_results_follow_mes_values(demo_db):
+    """MES가 보내는 값 그대로(원천 MES, `plant-mes` 161b681): 01-14 오전 실적은 정지 30분을 뺀 205분·3.41667, 01-16 오전은 238분·3.96667."""
+    from decimal import Decimal
+
+    with demo_db() as s:
+        got = {r.result_no: (r.work_min, Decimal(str(r.labor_hr)).quantize(Decimal("0.00001")))
+               for r in s.scalars(select(PdWorkResult).where(PdWorkResult.result_no.in_(("WR202701140002", "WR202701160003"))))}
+        assert got == {"WR202701140002": (205, Decimal("3.41667")), "WR202701160003": (238, Decimal("3.96667"))}

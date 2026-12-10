@@ -67,7 +67,7 @@ class PjtAllocBasisScreen(Screen):
     actions = [Action(id="copy_prev", label="전월데이터복사", need="rw", scope="none", send=["cond"],
                       ask="전월에 넣은 값을 이 달 시트에 가져올까요? 저장은 [저장]을 눌러야 됩니다.")]
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True),
         F("basis_seq", "배부기준", "help", help="co_basis", required=True, width=160),
     ]

@@ -55,7 +55,7 @@ class AllocListScreen(Screen):
     name = "배부내역조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True),
     ]
     layout = Layout(left=["tree"], left_width=280)

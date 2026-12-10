@@ -37,7 +37,7 @@ from plant_common.security import (
 from plant_common.settings import env_bool
 from plant_common.web import Principal, SessionAuth
 
-from ..da.models import DaBizUnit, DaDept
+from ..da.models import DaAccUnit, DaBizUnit, DaDept
 from ..hr.models import HrEmp
 from .models import (
     SyCompany, SyIpGroup, SyIpGroupCidr, SyIpGroupUser, SyLoginLog, SyMfaChallenge, SyPwHistory, SySession, SyUser,
@@ -167,11 +167,20 @@ def register_fail(s: Session, u: SyUser) -> bool:
     return False
 
 
+def _my_acc_unit(s: Session, bu: DaBizUnit | None) -> DaAccUnit | None:
+    """사용자의 회계단위: 소속 사업단위의 회계단위. 소속이 없으면(예: `admin`) 쓰는 회계단위가 하나뿐일 때 그 회계단위."""
+    if bu is not None and bu.acc_unit_seq:
+        return s.get(DaAccUnit, bu.acc_unit_seq)
+    units = list(s.scalars(select(DaAccUnit).where(DaAccUnit.use_yn == True).limit(2)))  # noqa: E712
+    return units[0] if len(units) == 1 else None
+
+
 def user_json(s: Session, u: SyUser) -> dict:
     emp = _emp(s, u)
     dept = s.get(DaDept, emp.dept_seq) if emp and emp.dept_seq else None
     bu = s.get(DaBizUnit, emp.biz_unit_seq) if emp and emp.biz_unit_seq else None
     company = s.get(SyCompany, u.company_seq)
+    acc = _my_acc_unit(s, bu)
     return {
         "user_seq": u.user_seq,
         "user_id": u.user_id,
@@ -185,6 +194,12 @@ def user_json(s: Session, u: SyUser) -> dict:
         "biz_unit_seq": bu.biz_unit_seq if bu else None,
         "biz_unit_cd": bu.biz_unit_cd if bu else None,
         "biz_unit_nm": bu.biz_unit_name if bu else None,
+        # 조회조건·새 문서의 기본값 `my_acc_unit`이 쓴다(화면 정의 규격 2.2절)
+        "acc_unit_seq": acc.acc_unit_seq if acc else None,
+        "acc_unit_cd": acc.acc_unit_cd if acc else None,
+        "acc_unit_nm": acc.acc_unit_name if acc else None,
+        # 서버의 오늘. 화면의 기본값 `today`·`this_month`가 브라우저 날짜가 아니라 이 날짜를 쓴다(시연 기준일 `ERP_DEMO_TODAY`를 따르게)
+        "today": clock.today().isoformat(),
         "is_admin": is_admin_user(s, u.user_seq),
         "is_ext": code_name(u.user_kind) == "외부사원",
         "company_seq": u.company_seq,

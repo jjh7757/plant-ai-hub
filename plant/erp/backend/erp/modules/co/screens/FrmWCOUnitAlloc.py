@@ -131,7 +131,7 @@ class UnitAllocScreen(Screen):
     name = "프로젝트장비호기별원가배부"
     kind = "처리"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True, default="this_month"),
         F("type_seq", "프로젝트유형", "help", help="pj_type"),
         F("pjt_seq", "프로젝트", "help", help="pjt", help_params={"allow_done": True}),

@@ -41,7 +41,7 @@ class FsListScreen(Screen):
     name = "재무제표조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("ym_from", "기간(시작)", "yyyymm", required=True, default="this_month"),
         F("ym_to", "기간(끝)", "yyyymm", required=True, default="this_month"),
         F("fs_kind", "재무제표종류", "select", required=True, default=FS_KINDS[0], options=[Option(value=k, label=k) for k in FS_KINDS]),

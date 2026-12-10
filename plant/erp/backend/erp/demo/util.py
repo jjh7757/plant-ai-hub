@@ -34,6 +34,7 @@ from plant_common.codes import code, code_name
 from plant_common.db.engine import bind_session
 from plant_common.errors import Forbidden, NotFound
 from plant_common.integration import accounts, inbound
+from plant_common.integration import outbox as ifoutbox
 from plant_common.integration.iflog import body_for_log, payload_grade, result_value, write_if_log
 from plant_common.numbering import render
 from plant_common.screen import REGISTRY, ScreenApi, ScreenContext
@@ -274,6 +275,12 @@ def set_next_no(s: Session, rule_cd: str, base_date: date, next_serial: int, *, 
     s.flush()
 
 
+class _SentOk:
+    """`mark_outbox_sent`가 응답 처리(`on_response`)에 넘기는 "상대가 200으로 받았다"는 응답."""
+
+    ok, status, retryable, body, request_id, elapsed_ms = True, 200, False, {"result": "ok"}, None, 0
+
+
 def mark_outbox_sent(s: Session, *, delay: timedelta | None = None, only: tuple[str, ...] | None = None) -> int:
     """그때까지 쌓인 송신 대기 건(`대기`)을 과거에 이미 나간 것(`성공`)으로 닫는다. 보낸 시각 = 만든 시각(+`delay`).
     본문(payload)은 그대로 둔다. `only`가 있으면 그 연동 번호만. 닫은 건수를 돌려준다.
@@ -289,6 +296,12 @@ def mark_outbox_sent(s: Session, *, delay: timedelta | None = None, only: tuple[
     for row in s.scalars(q):
         sent = (row.created_at or clock.now()) + (delay or timedelta(0))
         row.state, row.try_count, row.last_try_at, row.done_at, row.last_error = ok, 1, sent, sent, None
+        # 상대가 200으로 받았을 때 송신 작업이 하는 뒤처리도 그대로 한다(예: 작업지시의 MES전송상태 `미전송` → `수신확인`).
+        # 이것을 빼면 대기열은 `성공`인데 원천 문서는 보내기 전 상태로 남는다.
+        route = ifoutbox.ROUTES.get(row.if_no)
+        if route is not None and route.on_response:
+            with clock.freeze(sent):
+                route.on_response(s, row, _SentOk())
         n += 1
     s.flush()
     return n

@@ -41,7 +41,7 @@ class PjtCogsListScreen(Screen):
     name = "프로젝트매출원가조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("ym_from", "원가연월(시작)", "yyyymm", required=True, default="this_month"),
         F("ym_to", "원가연월(끝)", "yyyymm", required=True, default="this_month"),
         F("type_seq", "프로젝트유형", "help", help="pj_type"),

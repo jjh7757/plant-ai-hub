@@ -156,3 +156,27 @@ def test_read_only_group_cannot_save(make_user, login_as):
     assert c.post(f"{P}/save", json={"head": {**_head(c), "pw_min_len": 4}, "sheets": {}}).status_code == 403
     make_user("prod", ["생산"])
     assert login_as("prod").get(f"{P}/def").status_code == 403
+
+
+def test_me_gives_server_today_and_acc_unit(admin, app, make_user, db):
+    """`/auth/me`의 사용자 정보: 서버의 오늘(`today`. 시연 기준일로 날짜를 옮기면 화면의 기본값도 따라가게)과 회계단위(기본값 `my_acc_unit`)."""
+    from datetime import date
+
+    from erp.modules.da.models import DaAccUnit
+
+    u = admin.get("/api/v1/auth/me").json()["user"]
+    assert u["today"] == clock.today().isoformat()
+    with db() as s:
+        units = list(s.scalars(select(DaAccUnit).where(DaAccUnit.use_yn == True)))  # noqa: E712
+    if len(units) == 1:  # 소속이 없는 관리자는 쓰는 회계단위가 하나뿐일 때 그 회계단위
+        assert (u["acc_unit_seq"], u["acc_unit_cd"], u["acc_unit_nm"]) == (units[0].acc_unit_seq, units[0].acc_unit_cd, units[0].acc_unit_name)
+    else:
+        assert u["acc_unit_seq"] is None
+    make_user("today1", ["생산"])
+    clock.set_today(date(2027, 1, 18))  # 날짜를 옮기면 시각도 함께 옮겨지므로(앞서 만든 세션은 만료된다) 옮긴 뒤에 로그인한다
+    try:
+        c = TestClient(app)
+        do_login(c, "today1", PASSWORD)
+        assert c.get("/api/v1/auth/me").json()["user"]["today"] == "2027-01-18"
+    finally:
+        clock.set_today(None)

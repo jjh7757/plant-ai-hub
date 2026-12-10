@@ -35,7 +35,7 @@ class LedgerScreen(Screen):
     name = "계정별원장조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("acct_date_from", "기간(시작)", "date", required=True, default="this_month"),
         F("acct_date_to", "기간(끝)", "date", required=True, default="today"),
         F("acct_seq", "계정과목", "help", help="account", required=True),

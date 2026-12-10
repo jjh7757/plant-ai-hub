@@ -92,7 +92,7 @@ def test_confirmed_direct_material_total_is_1650m(demo_db):
                                 PuApproRow.budget_acct_seq == acct.budget_acct_seq))
         assert int(total) == 1_650_000_000
         assert round(1_650_000_000 / 1_800_000_000 * 100, 1) == 91.7
-        assert s.scalar(select(func.count()).select_from(PuAppro)) == 9  # 8건 + 2027-01-13 RT 재검사 용역 품의(검사비, 시연 3나)
+        assert s.scalar(select(func.count()).select_from(PuAppro)) == 10  # 8건 + 2026-08-18 검사비 연간 단가계약 품의 + 2027-01-12 RT 재검사 용역 품의(검사비, 시연 3나)
         # 06 집계 함수가 같은 값을 낸다(품의일 기준 2026-12까지 누계)
         from erp.modules.co.budget_actual_services import appro_amounts
 
@@ -110,6 +110,25 @@ def test_appro_numbers_amounts_and_approval_docs(demo_db):
             assert (code_name(last.link_status), last.appr_doc_no, last.confirm_result) == ("결재완료", doc_no, "성공"), no
             assert a.dept_seq == util.dept_by_cd(s, "D500").dept_seq and a.emp_seq == util.emp_by_no(s, "200031").emp_seq
         assert [a.appro_no for a in s.scalars(select(PuAppro).where(PuAppro.appro_date == date(2026, 11, 16)))] == [HDR]  # 같은 날 0001은 채번만
+
+
+def test_ndt_annual_contract_appro(demo_db):
+    """2026-08-18 비파괴검사 용역 연간 단가계약 품의 150,000,000원(검사비, 프로젝트 공통, 한결비파괴검사(주)): 협조 김도윤 → 승인 노은정 → 전결 배성훈, 발주 없음."""
+    with demo_db() as s:
+        a = _appro(s, "PUApproReq202608180001")
+        assert a.is_confirmed and code_name(a.appr_status) == "결재완료" and (int(a.krw_amt_sum), int(a.krw_vat_sum)) == (150_000_000, 15_000_000)
+        assert a.dept_seq == util.dept_by_cd(s, "D500").dept_seq and a.emp_seq == util.emp_by_no(s, "200031").emp_seq
+        assert a.confirmed_by == util.user_by_no(s, "070002").user_seq
+        (row,) = s.scalars(select(PuApproRow).where(PuApproRow.appro_seq == a.appro_seq))
+        assert s.get(PjBudgetAcct, row.budget_acct_seq).acct_name == "검사비" and row.unit_seq is None
+        assert row.cust_seq == util.cust_by(s, "C00004").cust_seq and row.item_seq == util.item_by_no(s, "SV-NDT-01").item_seq
+        assert not row.po_qty  # 발주를 만들지 않는다(조달 현황·구매 마감 점검에 걸리지 않게)
+        link = _links(s, a.appro_no)[-1]
+        assert (code_name(link.link_status), link.appr_doc_id, link.appr_doc_no, link.gw_draft_no, link.final_approver_emp_no, link.confirm_result) == (
+            "결재완료", "GW20260818-000001", "PPR-2026-0016", "EX20260818-0001", "070002", "성공")
+        assert [(e.event_kind, e.actor_emp_no) for e in _events(s, link)] == [
+            ("상신", "200031"), ("협조", "150012"), ("승인", "100009"), ("전결", "070002"), ("완료", "070002")]
+        assert [x.appro_no for x in s.scalars(select(PuAppro).where(PuAppro.appro_date == date(2026, 8, 18)))] == [a.appro_no]
 
 
 def test_request_to_appro_to_po_chain_and_bom_progress(demo_db):

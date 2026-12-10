@@ -83,7 +83,7 @@ class PjtCloseScreen(Screen):
     name = "프로젝트제조결산처리(통합)"
     kind = "처리"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True, default="this_month"),
         F("select_all", "전체선택", "check"),
     ]

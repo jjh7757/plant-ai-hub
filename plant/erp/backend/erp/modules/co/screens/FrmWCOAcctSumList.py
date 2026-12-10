@@ -54,7 +54,7 @@ class AcctSumListScreen(Screen):
     name = "회계실적집계조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True),
         F("cc_class", "부서분류", "code", major="8001"),
         F("both_only", "제조비용과 판관비용 함께 입력된 데이터 조회", "check"),

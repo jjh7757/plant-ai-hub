@@ -17,7 +17,7 @@ IF-MES-07은 주소가 둘(검사 `inspections`·부적합 `ncrs`)이라 부적�
 | 01-11 밤 | IF-PMS-08(품질) | |
 | 01-12 14:10 | 부적합 처리유형 보수(R1) 확정, 처리중(IF-MES-07 순번 2) | |
 | 01-12 15:01 | 오세훈이 부적합조회에서 [재작업지시] → 재작업지시생성 → IF-MES-08 (MES 15:02 접수) | `202701120001`(원작업지시 `202612160003`, 작업예정 01-21) |
-| 01-13 | 이하늘 RT 재검사 용역 구매품의(검사비) 6,000,000원 → 결재 → 확정 | 품의번호는 ERP 채번, 문서번호 `PPR-2027-0001` |
+| 01-12 16:10 | 이하늘 RT 재검사 용역 구매품의(검사비) 6,000,000원 → 결재(같은 날 17:42 전결) → 확정 | `PUApproReq202701120001`, 문서번호 `PPR-2027-0001` |
 | 01-14 | 2호기 후속 모듈용 튜브·용접봉 출고 | `202701140001` |
 | 01-15 | 2호기 용접봉 E7018 20 KG 출고(작업지시 없음) → IF-MES-09 | `202701150003`(Lot `HW-7018-2612-031`) |
 | 01-16 17:12 | MES 자주검사 VT(0003 공정완료 직전) → IF-MES-07 | `QI-2027-00131`(합격) |
@@ -35,12 +35,16 @@ IF-MES-07은 주소가 둘(검사 `inspections`·부적합 `ncrs`)이라 부적�
   (잠정값 = 당월 출고 수량 × 전월 기말 단가, `co/budget_actual_services.py`)다. 튜브 T22 1,000 M(16,250,000) + A1 1,500 M(14,250,000) + 용접봉 ER90S-B3 3 KG(114,000)
   + ER70S-2 25 KG(300,000) + E7018 20 KG(86,000) = 31,000,000. 01-14 출고는 2호기 후속 모듈(고압 증기 드럼 등)용 선출고로 보았다(작업지시 없음, MES 시연 seed에는 없는 출고).
   3호기는 튜브 입고(품의 L3, 납기 2027-03-15)가 아직이라 3호기 축 재고가 없어 2호기 축에서 냈다.
-- **검사비 품의 6,000,000원**(PMS 시연 seed가 가정한 값): 구매품의 한 건(품목 `SV-NDT-RT-01` RT 재검사 용역, 2호기, 거래처 한결비파괴검사(주) `C00004`, 부가세 별도,
-  예산과목 검사비). 결재는 협조 김도윤 → 전결 노은정(5천만 원 미만 구간)이다. 그룹웨어 결재 문서 ID는 같은 날 일반전표(`GW20270113-000001`) 다음인 `GW20270113-000002`,
-  작성 건 번호 `EX20270113-0002`다. 그룹웨어 시연 seed에는 이 문서가 없다(ERP만의 문서).
+- **검사비 품의 6,000,000원**(PMS 시연 seed가 가정한 값. PMS 종합 대시보드가 01-13 집계에서 "검사비 예산 초과 6,000,000원"을 보이려면 01-12에 품의가 있어야 한다):
+  구매품의 한 건(품목 `SV-NDT-RT-01` RT 재검사 용역, 2호기, 거래처 한결비파괴검사(주) `C00004`, 부가세 별도, 예산과목 검사비). 결재는 협조 김도윤 → 전결 노은정
+  (5천만 원 미만 구간)이다. 그룹웨어 결재 문서 ID는 같은 날 일반전표(`d68_slip.py`, 16:23 상신)가 먼저 `GW20270112-000001`·`EX20270112-0001`을 쓰므로
+  다음인 `GW20270112-000002`, 작성 건 번호 `EX20270112-0002`다(그래서 이 품의는 그 전표 상신 뒤인 16:26에 [결재상신]한다). 그룹웨어 시연 seed에는 이 문서가 없다(ERP만의 문서).
+  검사비 예산 150,000,000원은 2026-08-18 연간 단가계약 품의(`d60_purchase.py` `_ndt_annual`)가 다 쓰고, 이 품의가 더해 누계 156,000,000원이 된다.
 - 재작업지시는 MES 시연 seed가 받은 한 건(P50 WC150, 순서 10, 작업예정 01-21)만 만든다. 재작업지시 화면의 기본 공정(원작업지시의 공정과 그 뒤 검사 공정)에서 첫 줄만 남겼다.
   납기는 ERP가 정한다: 원작업지시의 납기(2027-01-20)와 작업예정일 중 늦은 날 = 2027-01-21(04 5.4.8절. MES seed의 01-22는 병합 때 고칠 값).
-- IF-MES-05 생산입고 대상(`prod-in-targets`)과 IF-MES-06 자재투입은 MES 시연 seed가 1월분을 만들었는지 확인되지 않아 넣지 않았다.
+- MES가 1월에 실제로 보내는 값(MES 세션 확인, `plant-mes` 161b681): 생산입고 대상(IF-MES-05 `prod-in-targets`)은 `WR202701080003` 한 건, 자재 식별 확인은
+  `MI202701150002` 한 건(출고 `202701150003`), 자재투입(IF-MES-06)은 없다. 정지 시간은 작업시간에서 뺀다. 식별 확인은 01-15 출고 뒤에 받는다. 생산입고 대상 통지는 넣지 않았다
+  (생산입고 대기 목록은 실적에서 만들어진다. 합친 뒤 실제 연동으로 흘려 확인한다).
 """
 
 from __future__ import annotations
@@ -64,6 +68,7 @@ from .d10_master import make_items
 from .d60_purchase import APPR_KIND, BUYER, PM, TEAM_LEAD
 from .d74_production import PROD
 from .d76_matout import out as matout
+from .d76_matout import tag_check
 from .d78_mes import MES, Res, hours, net_minutes, send
 
 ORDER = 86
@@ -74,20 +79,22 @@ P, S, YU, GU = "190027", "X250031", "210044", "X260001"  # 박서준, 송지호,
 
 # ---------------------------------------------------------------- MES 실적
 
-def _res(wo_no: str, result_no: str, day: str, st: str, en: str, people: list, *, done: bool = False) -> Res:
-    """실적 한 건. people의 원소는 사번 또는 (사번, 작업시간(분)) — 중간에 빠진 사람은 분을 직접 준다."""
+def _res(wo_no: str, result_no: str, day: str, st: str, en: str, people: list, *, done: bool = False, stop_min: int = 0) -> Res:
+    """실적 한 건. people의 원소는 사번 또는 (사번, 작업시간(분)) — 중간에 빠진 사람은 분을 직접 준다.
+    `stop_min`은 그 실적의 정지 시간(분)이다. MES는 작업시간 = 전체 − 휴게 − 정지로 보낸다(MES 03 7.4절)."""
     a, b = u.dt(f"{day} {st}"), u.dt(f"{day} {en}")
-    full = net_minutes(a, b)
+    full = net_minutes(a, b) - stop_min
     out = []
     for p in people:
         emp, m = (p, full) if isinstance(p, str) else p
         out.append((emp, m, hours(m)))
-    return Res(wo_no, a, b, out, proc_done=done, result_no=result_no)
+    return Res(wo_no, a, b, out, proc_done=done, result_no=result_no, extra={"work_min": full} if stop_min else {})
 
 
 def _day(wo: str, day: str, sessions: list[tuple]) -> list[Res]:
-    return [_res(wo, f"WR{day.replace('-', '')}{n}", day, st, en, people, done=done) for (n, st, en, people, *rest) in sessions
-            for done in [bool(rest and rest[0])]]
+    """sessions의 원소: (그날 순번, 시작, 끝, 사람들[, 공정완료[, 정지 분]])."""
+    return [_res(wo, f"WR{day.replace('-', '')}{n}", day, st, en, people, done=bool(rest and rest[0]), stop_min=rest[1] if len(rest) > 1 else 0)
+            for (n, st, en, people, *rest) in sessions]
 
 
 def results() -> list[Res]:
@@ -101,8 +108,9 @@ def results() -> list[Res]:
         rs += _day(c3, d, [("0001", *morning, [P]), ("0002", *afternoon, [P])])
     rs += _day(c3, "2027-01-09", [("0001", *morning, [P])])
     rs += _day(c3, "2027-01-11", [("0001", *morning, [P]), ("0007", *afternoon, [P])])
-    rs += _day(c3, "2027-01-14", [("0002", "08:05", "12:00", [P]), ("0005", "13:00", "17:00", [P, (S, 120)])])  # 송지호 15:00 자재 정리로 빠짐
-    rs += _day(c3, "2027-01-16", [("0003", "08:02", "11:58", [P]), ("0007", "13:00", "17:20", [P, (S, 240)], True)])  # 송지호 17:00 퇴근
+    # 01-14 오전: 크레인·운반 대기 09:40 ~ 10:10(30분) 정지를 뺀 205분·3.41667(MES `plant-mes` 161b681이 보내는 값). 오후: 송지호 15:00 자재 정리로 빠짐
+    rs += _day(c3, "2027-01-14", [("0002", "08:05", "12:00", [P], False, 30), ("0005", "13:00", "17:00", [P, (S, 120)])])
+    rs += _day(c3, "2027-01-16", [("0003", "08:02", "12:00", [P]), ("0007", "13:00", "17:20", [P, (S, 240)], True)])  # 오전 238분·3.96667. 송지호 17:00 퇴근
     rs += _day("202612160002", "2027-01-08", [("0003", "13:10", "15:00", [YU], True)])  # 과열기 RT 후 공정완료
     rs += _day("202612160004", "2027-01-11", [("0002", "08:30", "12:00", [GU]), ("0006", "10:30", "11:10", [YU])])  # 증발기 RT 촬영·판독
     return rs
@@ -191,7 +199,7 @@ def rework(s, at: str) -> PdWorkorder:
 
 def _prime_drafts(s, g, day: str) -> None:
     """그 날 이미 상신한 문서(작성 건 번호가 `EX{날짜}-NNNN`인 결재 연동 건)가 있으면 가짜 그룹웨어가 다음 번호를 내도록 채워 둔다
-    (`pu_flow.DateFakeGw`는 자기가 받은 작성 건만 센다. 1월 13일에는 일반전표가 먼저 상신됐다)."""
+    (`pu_flow.DateFakeGw`는 자기가 받은 작성 건만 센다. 1월 12일에는 일반전표가 먼저 상신됐다)."""
     from ..modules.sy.models import SyApprLink
 
     for i, no in enumerate(sorted(x for x in s.scalars(select(SyApprLink.gw_draft_no)) if x and x.startswith(f"EX{day}-"))):
@@ -201,20 +209,20 @@ def _prime_drafts(s, g, day: str) -> None:
 # ---------------------------------------------------------------- 검사비 품의 (RT 재검사 용역)
 
 def rt_appro(s) -> PuAppro:
-    """2027-01-13 구매팀 이하늘: RT 재검사 용역 품의 6,000,000원(검사비) 입력 → 결재상신 → 협조·전결 → 확정."""
+    """2027-01-12 구매팀 이하늘: RT 재검사 용역 품의 6,000,000원(검사비) 입력 → 결재상신 → 협조·전결 → 확정."""
     from ..modules.pj.models import PjBudgetAcct
     from ..modules.da.models import DaUnit
     from .slip_flow import pjt_of, unit_of
 
     make_items(s, [("SV-NDT-RT-01", "RT 비파괴검사 용역(재검사)", "방사선투과검사 RT 재검사 용역", "부자재", "소모품", "EA", None, False, "구매")],
-               who=BUYER, at="2027-01-13 09:00")
+               who=BUYER, at="2027-01-12 16:00")
     it = u.item_by_no(s, "SV-NDT-RT-01")
     pjt, unit = pjt_of(s, P1), unit_of(s, f"{P1}-02")
     acct = s.scalars(select(PjBudgetAcct).where(PjBudgetAcct.acct_name == "검사비")).one().budget_acct_seq
     ea = s.scalars(select(DaUnit).where(DaUnit.unit_cd == "EA")).one().unit_seq
     emp = u.emp_by_no(s, BUYER)
-    with u.as_user(s, BUYER, "2027-01-13 09:20") as p:
-        head = {"biz_unit_seq": pjt.biz_unit_seq, "appro_date": "2027-01-13", "dept_seq": emp.dept_seq, "emp_seq": emp.emp_seq,
+    with u.as_user(s, BUYER, "2027-01-12 16:10") as p:
+        head = {"biz_unit_seq": pjt.biz_unit_seq, "appro_date": "2027-01-12", "dept_seq": emp.dept_seq, "emp_seq": emp.emp_seq,
                 "remark": "2호기 HPEV-CW-017 보수 뒤 RT 재검사(재검사 계획 01-25)"}
         row = {"_state": "A", "pjt_seq": pjt.pjt_seq, "unit_seq": unit.unit_seq, "wbs_key": u.wbs_key(P1, "4.5.3"), "item_seq": it.item_seq,
                "pu_unit": ea, "in_out_kind": code("5003", "내수", session=s), "cust_seq": u.cust_by(s, "C00004").cust_seq,
@@ -224,16 +232,16 @@ def rt_appro(s) -> PuAppro:
     a = s.get(PuAppro, res["key"]["appro_seq"])
     assert int(a.krw_amt_sum) == 6_000_000, a.krw_amt_sum
     with gw.date_gw() as g:
-        _prime_drafts(s, g, "20270113")
-        with u.as_user(s, BUYER, "2027-01-13 09:35:10") as p:
+        _prime_drafts(s, g, "20270112")
+        with u.as_user(s, BUYER, "2027-01-12 16:26:10") as p:
             with u.if_log_in_session():
                 out = appr.submit(APPR_KIND, a.appro_seq, p, session=s)
-        assert out["result"]["draft_no"] == "EX20270113-0002", out["result"]["draft_no"]
-        gw.approve_flow(s, doc_kind=APPR_KIND, erp_doc_no=a.appro_no, rnd=1, doc_id="GW20270113-000002", drafter=BUYER, drafter_dept="D500",
+        assert out["result"]["draft_no"] == "EX20270112-0002", out["result"]["draft_no"]
+        gw.approve_flow(s, doc_kind=APPR_KIND, erp_doc_no=a.appro_no, rnd=1, doc_id="GW20270112-000002", drafter=BUYER, drafter_dept="D500",
                         doc_no="PPR-2027-0001", final=TEAM_LEAD, events=[
-                            ("2027-01-13 09:43:30", "상신", None, None, None, None),
-                            ("2027-01-13 13:40:00", "협조", PM, 1, "협조", "동의. 재검사 일정(01-25)에 맞춥니다."),
-                            ("2027-01-13 15:25:00", "전결", TEAM_LEAD, 2, "결재", "전결합니다.")])
+                            ("2027-01-12 16:34:30", "상신", None, None, None, None),
+                            ("2027-01-12 17:05:00", "협조", PM, 1, "협조", "동의. 재검사 일정(01-25)에 맞춥니다."),
+                            ("2027-01-12 17:42:00", "전결", TEAM_LEAD, 2, "결재", "전결합니다.")])
     s.expire_all()
     a = s.get(PuAppro, a.appro_seq)
     assert a.is_confirmed, "RT 재검사 품의가 확정되지 않았습니다"
@@ -258,6 +266,8 @@ def outs_0115(s) -> PjMatOut:
     o = matout(s, "2027-01-15 10:04", 2, None, [(None, "CM-E7018-32", 20, "HW-7018-2612-031")])
     assert o.out_no == "202701150003", o.out_no
     u.mark_outbox_sent(s, delay=timedelta(seconds=40), only=("IF-MES-09",))
+    # MES 자재 식별 확인(IF-MES-05 `material-ids`): 식별표 `MI202701150002`, 11:30 일치, 확인자 `160022`(MES가 보내는 값)
+    tag_check(s, "202701150003", 1, "MI202701150002", "2027-01-15 11:30:00", "E7-12031", "CM-E7018-32", 20, "KG", "HW-7018-2612-031", emp_no="160022")
     return o
 
 
@@ -317,7 +327,7 @@ def run(s) -> None:
         assert w.wo_no == "202701120001", w.wo_no
         u.mark_outbox_sent(s, delay=timedelta(seconds=20))
     add("2027-01-12 15:01:40", do_rework)
-    add("2027-01-13 09:00", lambda: (rt_appro(s), u.mark_outbox_sent(s, delay=timedelta(seconds=57), only=("IF-GW-04",))))
+    add("2027-01-12 16:10", lambda: (rt_appro(s), u.mark_outbox_sent(s, delay=timedelta(seconds=57), only=("IF-GW-04",))))
     add("2027-01-14 10:30", lambda: outs_0114(s))
     add("2027-01-15 10:04", lambda: outs_0115(s))
     add("2027-01-16 23:10", lambda: night(s, "2027-01-16 23:10", "IF-PMS-08.QC.DAILY"))

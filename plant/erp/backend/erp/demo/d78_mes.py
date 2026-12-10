@@ -161,7 +161,7 @@ def send(s, r: Res, wo: PdWorkorder, proc_cd: str, wc_cd: str) -> None:
     body = {"result_no": r.result_no, "seq_no": 1, "is_canceled": False, "wo_no": r.wo_no, "proc_cd": proc_cd, "wc_cd": wc_cd,
             "work_date": r.start.date().isoformat(), "prod_qty": str(good), "good_qty": str(good), "bad_qty": "0", "defect_type_cd": None,
             "lot_no": None, "rep_emp_no": r.people[0][0], "start_at": r.start.isoformat(), "end_at": r.end.isoformat(),
-            "work_min": net_minutes(r.start, r.end), "worker_cnt": len(r.people), "labor_hr": format(labor.normalize(), "f"),
+            "work_min": r.extra.get("work_min", net_minutes(r.start, r.end)), "worker_cnt": len(r.people), "labor_hr": format(labor.normalize(), "f"),
             "is_proc_done": r.proc_done, "close_kind": "정상"}
     at = r.end + timedelta(seconds=20)
     u.receive(s, "IF-MES-03", body, account_id=MES, at=at)

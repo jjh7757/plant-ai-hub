@@ -103,7 +103,7 @@ class CloseSlipScreen(Screen):
     kind = "처리"
     buttons = ["query", "save"]
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True, default="this_month"),
         F("slip_kind", "전표처리구분", "select", required=True, default=cs.PJT.name, options=[Option(value=k, label=k) for k in _K]),
         F("dept_seq", "부서", "help", help="dept"),

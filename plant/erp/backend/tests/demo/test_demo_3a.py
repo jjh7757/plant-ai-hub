@@ -374,3 +374,32 @@ def test_no_pending_outbox_after_demo_3a(dec_closed):
         assert s.scalar(select(func.count()).select_from(IfLog).where(IfLog.if_no.in_(("IF-MES-03", "IF-MES-04")),
                                                                       IfLog.erp_result == "실패")) == 0
         _ = (LgStockLedger, CoCloseRun)
+
+
+def test_monthly_cost_bodies_sum_to_cumulative(demo_db):
+    """IF-PMS-07은 달마다 그 달의 값을 싣고 PMS가 더해 누계를 만든다. 2026-03부터 달마다 나간 본문을 더하면 ERP의 누계와 같다
+    (P1: 직접재료비 품의 1,650,000,000, 검사비 품의 150,000,000 — 2026-12까지. 원가는 직접재료비 762,880,000, 검사비 50,000,000)."""
+    import json
+
+    from erp.modules.ifm.models import IfOutbox
+
+    with demo_db() as s:
+        rows = list(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-07", IfOutbox.if_key.like(f"{P1}:%")).order_by(IfOutbox.if_key)))
+        by_ym = {}
+        for r in rows:
+            if code_name(r.state) == "성공":
+                by_ym[r.if_key.split(":")[1]] = json.loads(r.payload)  # 같은 달은 뒤에 보낸 것이 남는다(대기열 순서 = 키 순서 안에서 생성 순서)
+        assert [ym for ym in sorted(by_ym) if ym <= "202612"] == ["202603", "202604", "202605", "202606", "202607", "202608", "202609", "202610",
+                                                                  "202611", "202612"]
+        appro, cost = {}, {}
+        for ym, body in by_ym.items():
+            if ym > "202612":
+                continue
+            assert body["is_confirmed"] is (ym >= "202611"), ym  # 원가 재시작월(202611) 이전 달은 잠정으로 남는다
+            for x in body["rows"]:
+                appro[x["acct_name"]] = appro.get(x["acct_name"], 0) + x["appro_amt"]
+                cost[x["acct_name"]] = cost.get(x["acct_name"], 0) + x["cost_amt"]
+        assert (appro["직접재료비"], appro["검사비"]) == (1_650_000_000, 150_000_000)
+        assert (cost["직접재료비"], cost["검사비"]) == (762_880_000, 50_000_000)
+        send_nos = [b["send_seq"] for _ym, b in sorted(by_ym.items())]
+        assert send_nos == sorted(send_nos) and len(set(send_nos)) == len(send_nos)  # 달 순서대로 늘어나는 송신 순번

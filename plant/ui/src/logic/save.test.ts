@@ -67,6 +67,19 @@ describe("기본값과 코드도움", () => {
     const r = resolveDefaults(fields, user, new Date(2026, 11, 9));
     expect(r).toEqual({ d: "2026-12-09", biz_unit_seq: 1, dept_seq: 3, dept_cd: "D3", dept_nm: "영업", flag: false });
   });
+  it("서버가 알려 준 오늘(user.today)이 있으면 today·this_month가 그 날짜를 쓴다", () => {
+    const fields: Field[] = [
+      { name: "d", label: "일자", type: "date", default: "today" },
+      { name: "ym", label: "연월", type: "month", default: "this_month" },
+    ];
+    expect(resolveDefaults(fields, { ...user, today: "2027-01-18" }, new Date(2026, 11, 9))).toEqual({ d: "2027-01-18", ym: "202701" });
+    expect(resolveDefaults(fields, { ...user, today: "엉뚱한 값" }, new Date(2026, 11, 9))).toEqual({ d: "2026-12-09", ym: "202612" });
+  });
+  it("my_acc_unit은 사용자의 회계단위를 코드도움 칸에 채운다", () => {
+    const f: Field[] = [{ name: "acc_unit_seq", label: "회계단위", type: "help", help: "acc_unit", default: "my_acc_unit" }];
+    expect(resolveDefaults(f, { ...user, acc_unit_seq: 7, acc_unit_cd: "A1", acc_unit_nm: "본사" })).toEqual({ acc_unit_seq: 7, acc_unit_cd: "A1", acc_unit_nm: "본사" });
+    expect(resolveDefaults(f, user)).toEqual({});
+  });
   it("help_map이 없으면 코드도움 종류 이름 기준으로 채운다", () => {
     const picked = { dept_seq: 5, dept_cd: "D5", dept_nm: "구매팀", cust_nm: "무관" };
     const f: Field = { name: "charge_dept_seq", label: "c", type: "help", help: "dept" };

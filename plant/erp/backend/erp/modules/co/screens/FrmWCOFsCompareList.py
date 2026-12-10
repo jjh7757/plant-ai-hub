@@ -50,7 +50,7 @@ class FsCompareListScreen(Screen):
     name = "재무/원가계정별금액비교조회"
     kind = "조회"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "원가연월", "yyyymm", required=True, default="this_month"),
         F("acct_seq", "계정과목", "help", help="co_account"),
         F("cost_type", "비용구분", "code", major="3001"),

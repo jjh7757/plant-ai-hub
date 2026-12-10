@@ -59,7 +59,7 @@ class BizCloseScreen(Screen):
     name = "업무마감"
     kind = "처리"
     cond = [
-        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True),
+        F("acc_unit_seq", "회계단위", "help", help="acc_unit", required=True, default="my_acc_unit"),
         F("yyyymm", "마감연월", "yyyymm", required=True, default="this_month"),
     ]
     actions = [
