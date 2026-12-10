@@ -38,6 +38,7 @@ class Settings:
     secure_cookie: bool
     attach_dir: str
     mail_log: str
+    demo_today: str = ""  # `MES_DEMO_TODAY=2027-01-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
     port: int = 8300
     cookie_name: str = "mes_session"
 
@@ -66,4 +67,5 @@ def load_settings() -> Settings:
         secure_cookie=(os.environ.get("MES_SECURE_COOKIE") or "1").strip().lower() not in ("0", "false", "no", "off"),
         attach_dir=os.environ.get("MES_ATTACH_DIR") or str(DATA_DIR / "attach"),
         mail_log=os.environ.get("MES_MAIL_LOG") or str(DATA_DIR / "mail.log"),
+        demo_today=(os.environ.get("MES_DEMO_TODAY") or "").strip(),
     )

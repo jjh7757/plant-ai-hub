@@ -124,8 +124,12 @@ def joint_set_inspected(joint_seq: int, insp: dict, verdict: str, *, session: Se
     stage(기본: PWHT가 반영됐으면 PWHT뒤, 아니면 용접뒤)}`, `verdict` = `합격`·`불합격`·`보류`·`면제`(이름).
 
     출력(정함: `ok`를 더했다): 성공 `{"ok": True, "joint_no", "from_status", "to_status", "repair_rev"}`(상태는 코드값 4504),
-    거절 `{"ok": False, "code": "not_welded" | "void_joint" | "no_such_joint", "message"}`. 거절은 예외가 아니다(05가 확정을 되돌릴지 정한다).
-    성공 출력에 더한 키(2026-12-09): `from_status_name`, `to_status_name`, `nde_seq`. `verdict`가 4개 밖이면 `ValueError`(부른 쪽의 잘못).
+    거절 `{"ok": False, "code": "not_welded" | "void_joint" | "no_such_joint" | "repair_started"(더함), "message"}`. 거절은 예외가 아니다(05가 확정을 되돌릴지 정한다).
+    성공 출력에 더한 키(2026-12-09): `from_status_name`, `to_status_name`, `nde_seq`, 그리고 앞 차수를 정정했고 뒤 차수 보수가 `대기`뿐일 때 `open_repair {repair_seq, repair_rev}`.
+    `repair_rev`를 생략하면 지금 차수다(같은 `insp_seq`를 정정하는데 지금 차수에 그 판정이 없고 앞 차수에 있으면 그 차수).
+    **앞 차수의 정정(정함, 12절)**: 이음 상태는 지금 차수의 판정으로만 정해지므로 앞 차수 정정은 요구 행·이력만 고치고 이음 상태를 바꾸지 않는다.
+    뒤 차수 보수에 기록(결함 제거 확인·패스)이 있으면 `repair_started`로 거절하고 아무것도 바꾸지 않는다. 뒤 차수가 `대기`뿐이면 행을 고치고
+    `open_repair`를 돌려주니, 05가 부적합 취소로 `joint_cancel_repair`를 불러 그 보수를 닫는다(취소가 이음 상태를 그 앞 차수의 판정으로 다시 계산한다). `verdict`가 4개 밖이면 `ValueError`(부른 쪽의 잘못).
     같은 `insp_seq`로 이미 반영된 요구 행이 있으면 그 행을 고친다(정정). 요구에 없던 방법이면 `is_extra` 행을 만든다.
     부른 쪽(05)의 트랜잭션 안에서 돌고 커밋하지 않는다. 이음 이력(`검사반영`)과 `last_insp_no`를 남긴다.
 
@@ -225,8 +229,11 @@ def weld_book_items(item_seq: int | str, *, session: Session | None = None) -> d
     입력: `int` = 품목 키, `str` = 호기번호(`unit_no`).
     출력(설계서 키): `{weld_maps: [{wo, map_file(04-18 PDF, 06이 부를 때 만든다), figure_bundle}], wps: [{wps_no, rev, bundle}],
     pqr: [{pqr_no, bundle}], wpq: [{welder, wpq_no, bundle}](그 품목을 용접한 사람만), repairs: [{joint_no, repair_rev, ncr_no, record}],
-    pwht: [{charge_no, judge, chart_bundle}]}`(항목 이름은 정함). 묶음은 01 `attach_get`으로 열고 06이 `attach_retain`으로 보존을 늘린다.
-    오류 때의 동작: 이음이 없으면 모든 목록이 빈 dict.
+    pwht: [{charge_no, judge, chart_bundle}], missing: [{kind, ref, reason}]}`(항목 이름은 정함, `missing`은 2026-12-09에 더함). 묶음은 01 `attach_get`으로 열고
+    06이 `attach_retain`으로 보존을 늘린다.
+    오류 때의 동작: 이음이 없으면 모든 목록이 빈 dict(`missing`도 빈 목록). 일람표 PDF·PWHT 자료를 못 만들면(설계된 거절 `AppError`) 그 항목을 빈 값으로 두고
+    `missing`에 `{kind: "weld_map" | "pwht", ref: 작업지시번호·호기(품목), reason}`을 담아 06 `book_check`가 미비로 잡게 한다(조용히 누락하지 않는다).
+    그 밖의 예기치 않은 예외는 삼키지 않고 그대로 올린다.
 
     부르는 문서: 06 데이터북 조립(B-4-4의 5·6·8·11).
     """

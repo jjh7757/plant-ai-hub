@@ -286,6 +286,25 @@ def test_load_blocked_by_expired_gauge_with_notice(db, monkeypatch):  # 7.14 장
         msgs = _notes(s, "HT-GAUGE-INVALID")
         assert any(ch.charge_no in m and sc.furnace in m and "교정 만료" in m for m in msgs)
         assert it.loaded_at is None and _st(s, ch) == "계획"
+        assert any(sc.furnace in m for m in _notes(s, "CL-BLOCKED"))  # 05 CL-BLOCKED: 막은 직후 알린다
+
+
+def test_load_blocked_when_gauge_unknown(db, monkeypatch):  # 계측기 유효를 판정하지 못하면(예외·None) 막는다(fail-closed) + CL-BLOCKED
+    with db() as s:
+        sc = scene(s, "G1X", valid=True)
+        ch = plan_charge(s, sc, tcs=2)
+        it = s.scalars(select(HtChargeItem).where(HtChargeItem.charge_seq == ch.charge_seq)).one()
+        fake_open(monkeypatch, {sc.ht.wo_seq: 9104})
+
+        def boom(*a, **k):
+            raise RuntimeError("05 down")
+
+        monkeypatch.setattr(cs, "gauge_valid", boom)
+        assert cs.gauge_state(sc.furnace, T0, session=s)["valid"] is None
+        with pytest.raises(cs.HtGaugeBlocked) as e:
+            cs.charge_load(it.ci_seq, position="대차", load_temp_c=180, worker_seq=1, term_seq=None, crew_seq=sc.ht.crew_seq, now=T0, session=s)
+        assert e.value.code == "HT_GAUGE_INVALID" and it.loaded_at is None
+        assert any(sc.furnace in m for m in _notes(s, "CL-BLOCKED"))
 
 
 def test_gauge_check_setting_off_allows_load(db, monkeypatch):  # 3.2 `ht.gauge_check`를 끄면 막지 않는다

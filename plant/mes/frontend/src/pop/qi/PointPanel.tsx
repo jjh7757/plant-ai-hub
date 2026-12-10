@@ -1,7 +1,7 @@
 // P05-01 품질검사 패널 QI_POINT (05 5.1절) — ⑦ 품질검사 자리, 모든 공정.
 //  머리 줄(작업지시·공정·ITP·H 대기) · 자주·순회 격자 · ITP 포인트 · 검사 항목 · 버튼([검사기준서] [검사 요청] [입회 기록] 자주·순회검사 입력).
 // 틀이 준 `state`(messages·progress·block_codes)는 패널 안에서 그린다. 처리 뒤에는 `reload`로 POP 메인이 다시 읽게 한다.
-// 자주·순회검사 입력(P05-03)은 다른 곳에서 만든다 — 창 id만 연다(등록된 창이 없으면 틀이 "준비 중"을 보인다).
+// 자주·순회검사 입력(P05-03)은 SelfInspDialog가 연다 — 이 패널은 창 id와 ctx({wo_seq, mode, stage})만 넘긴다.
 import { useCallback, useEffect, useState } from "react";
 import { BigButton } from "../BigButton";
 import { usePop } from "../context";

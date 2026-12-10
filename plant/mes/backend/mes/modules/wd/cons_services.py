@@ -468,12 +468,14 @@ def cons_watch(now: datetime | None = None, *, session: Session | None = None) -
 
 
 def cons_pass_check(issue_seq: int | None, welder_worker_seq: int, wo_seq: int, filler_class: str | None = None, *,
-                    now: datetime | None = None, session: Session | None = None) -> dict:
+                    now: datetime | None = None, as_of: datetime | None = None, session: Session | None = None) -> dict:
     """패스 저장 때 재료 Lot(= 불출 행)을 맞춰 본다. 읽기만 한다.
 
     출력 `{ok, code, message, confirm}`. 막는 코드(7.7절·8.4절): `WD_CONS_NOT_ISSUED`(그 용접사에게 `사용중`인 불출이 아님),
     `WD_CONS_EXPOSED`(노출 한도 초과), `WD_WPS_FILLER`(재료 분류가 조합과 다름. `filler_class`를 줄 때만), `WD_CONS_PROJECT`(프로젝트·호기가 다름).
     통과해도 불출의 작업지시와 패스의 작업지시가 다르면(같은 프로젝트·호기 안) `confirm` = True(확인 창 뒤 받는다).
+    `as_of`(패스 정정, 7.15절): 그 시각 기준으로 본다 — 지금은 반납·폐기된 불출이라도 그 시각에 불출 중(불출 시각 ≤ `as_of` ≤ 반납 시각)이었으면 통과하고,
+    노출 한도는 `as_of`가 한도 시각 전이어야 한다. 나머지(용접사·분류·프로젝트·호기)는 같은 판정이다.
     """
     s = _s(session)
     at = _now(now)
@@ -484,15 +486,26 @@ def cons_pass_check(issue_seq: int | None, welder_worker_seq: int, wo_seq: int, 
 
     iss = s.get(WdConsIssue, issue_seq) if issue_seq else None
     welder = _welder_of_worker(s, welder_worker_seq)
-    if iss is None or welder is None or iss.welder_seq != welder.welder_seq or effective_status(s, iss, at) not in OPEN_STATUS:
+    if iss is None or welder is None or iss.welder_seq != welder.welder_seq:
         return no("WD_CONS_NOT_ISSUED", "그 용접사에게 불출된(사용중) 용접재료가 아닙니다.")
-    if effective_status(s, iss, at) == "한도초과":
+    if as_of is None:
+        if effective_status(s, iss, at) not in OPEN_STATUS:
+            return no("WD_CONS_NOT_ISSUED", "그 용접사에게 불출된(사용중) 용접재료가 아닙니다.")
+        exposed = effective_status(s, iss, at) == "한도초과"
+    else:
+        open_now = (_name(iss.status, s) or "") in OPEN_STATUS
+        in_use = iss.issued_at <= as_of and (open_now if iss.returned_at is None and open_now else (iss.returned_at is not None and as_of <= iss.returned_at))
+        if not in_use:
+            return no("WD_CONS_NOT_ISSUED", "그 시각에 그 용접사에게 불출 중이던 용접재료가 아닙니다.")
+        exposed = iss.limit_at is not None and as_of >= iss.limit_at
+    if exposed:
         return no("WD_CONS_EXPOSED", "용접재료 노출 한도를 넘었습니다. 반납·재건조하십시오.")
     cons = s.get(WdConsumable, iss.cons_seq)
     if filler_class and cons and cons.aws_class != filler_class:
         return no("WD_WPS_FILLER", f"재료 분류 {cons.aws_class}이(가) WPS 조합의 {filler_class}와 다릅니다.")
     wo = wo_get(wo_seq, session=s)
-    if wo is None or (iss.pjt_no and iss.pjt_no != wo.get("pjt_no")) or (iss.unit_no and iss.unit_no != wo.get("unit_no")):
+    # 7.7절: 프로젝트·호기가 같아야 한다 — 불출 쪽이 비어 있다고 대조를 건너뛰지 않는다(공용 재료를 허용하는 문장이 없다, 12절)
+    if wo is None or (iss.pjt_no or None) != (wo.get("pjt_no") or None) or (iss.unit_no or None) != (wo.get("unit_no") or None):
         return no("WD_CONS_PROJECT", "불출된 재료의 프로젝트·호기가 작업지시와 다릅니다.")
     return {**ok, "confirm": iss.wo_seq != wo_seq}
 

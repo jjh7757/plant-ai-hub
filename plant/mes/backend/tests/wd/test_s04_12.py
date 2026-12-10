@@ -45,7 +45,7 @@ def test_definition(login_as, sc):  # 5.20 버튼·조회조건·탭
 
 
 def test_query_and_filters(login_as, sc):  # 5.20 탭 [패스]·[취부]·[용접 완료], 조건(04-11 Jump의 erp_wo_no·joint_no 포함)
-    c = login_as("s12_fm")  # FOREMAN R(8.1 예외)
+    c = login_as("s12_eng")
     sh = q(c, sc)
     ps = sh["passes"]["rows"]
     assert {(r["pass_no"], r["layer_kind_name"]) for r in ps} == {(1, "루트"), (2, "캡")}
@@ -57,6 +57,21 @@ def test_query_and_filters(login_as, sc):  # 5.20 탭 [패스]·[취부]·[용�
     assert q(c, sc, joint_no=sc.joint_nos[1])["passes"]["rows"] == []
     assert len(q(c, sc, result_no=r["result_no"], lot_no="T-LOT-W1")["passes"]["rows"]) == 2
     assert q(c, sc, weld_from="2027-01-20")["passes"]["rows"] == []
+
+
+def test_foreman_sees_only_own_crew(login_as, sc, make_user, db):  # 8.1 04-12 `FOREMAN R`: 반장은 자기 작업반의 기록만(12절)
+    from mes.modules.md.models import MdCrew
+
+    lead = make_user("s12_lead", groups=["FOREMAN"], plant="P1")
+    assert all(q(login_as("s12_fm"), sc)[k]["rows"] == [] for k in ("passes", "fitups", "welds", "edits"))  # 반장이지만 이 작업반의 반장이 아니다
+    with db() as s:
+        crew = s.get(MdCrew, sc.crew)
+        before, crew.leader_worker_seq = crew.leader_worker_seq, lead.worker_seq
+    sh = q(login_as("s12_lead"), sc)
+    assert len(sh["passes"]["rows"]) == 2 and sh["fitups"]["rows"] and sh["welds"]["rows"]
+    assert len(q(login_as("s12_eng"), sc)["passes"]["rows"]) == 2  # 용접관리는 제한 없음
+    with db() as s:
+        s.get(MdCrew, sc.crew).leader_worker_seq = before
 
 
 def test_edit_and_cancel_actions(login_as, sc):  # 5.20 ①② [정정]·[패스 취소], 정정 이력 탭, 기능 권한

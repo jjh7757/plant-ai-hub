@@ -14,11 +14,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Response
 
-from plant_common.errors import Forbidden, Invalid
+from plant_common.errors import Forbidden, Invalid, NotFound
 
 from ...md import doc_services
 from ...md.services import md_item, md_proc, md_wc
+from .. import attach_guard as guard
 from .. import attach_services as att
+from ..models import SyAttachGroup
 from ..pop_services import PopCtx, _extract_verifier, pop_api
 
 router = APIRouter(prefix="/api/v1/pop", tags=["pop"])
@@ -76,6 +78,10 @@ def get_doc_page(rev_seq: int, page: int, ctx: PopCtx, kind: str | None = None, 
 @pop_api(program="P01-04")
 def get_attach_page(group_seq: int, serl: int, page: int, ctx: PopCtx,
                     ctx_ref: str | None = Query(None, alias="ctx")):
+    g = ctx.session.get(SyAttachGroup, group_seq)
+    if g is None:
+        raise NotFound("없는 첨부 묶음입니다.")
+    guard.assert_pop_scope(ctx.session, group_seq, g.src_table, ctx.worker_seq, ctx.plant_seq)  # 문서 공장·등급(S3)
     try:
         png, total = att.attach_render(group_seq, serl, page, ctx.worker_seq, att.CH_POP, ctx_ref, term_seq=ctx.term_seq,
                                        session=ctx.session)

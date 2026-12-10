@@ -146,6 +146,8 @@ def save_rows(
             continue
         ident = {**parent, **{k: row.get(k) for k in keys}}
         obj = session.get(model, _ident_tuple(model, ident))
+        if obj is not None and not _belongs(obj, parent):
+            obj = None  # 키는 맞지만 다른 문서(부모)의 행이다. 없는 행과 똑같이 거절한다.
         if obj is None:
             errs.add(block, i, keys[0] if keys else None, "이미 지워졌거나 없는 행입니다. 다시 조회하십시오.")
             continue
@@ -162,6 +164,19 @@ def save_rows(
     errs.raise_if_any()
     session.flush()
     return out
+
+
+def _belongs(obj: Any, parent: dict) -> bool:
+    """고치거나 지울 행이 `parent`가 가리키는 문서의 행인가.
+
+    기본키에 부모 칸이 없는 테이블(일련번호 하나가 키)은 키만으로 행을 찾으므로, 요청이 다른 문서의 행 키를 넣으면
+    그 행이 잡힌다. 부모 칸을 서버 값과 대조해 막는다.
+    """
+    for k, v in parent.items():
+        cur = getattr(obj, k, None)
+        if cur != v and str(cur) != str(v):
+            return False
+    return True
 
 
 def _ident_tuple(model: type, values: dict) -> tuple:

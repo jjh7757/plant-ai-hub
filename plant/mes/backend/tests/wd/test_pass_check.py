@@ -13,7 +13,7 @@ from plant_common.errors import Conflict
 from mes.modules.md.models import MdWorker
 from mes.modules.nt.models import NtItem, NtRule
 from mes.modules.wd import weld_services as ws
-from mes.modules.wd.models import WdConsIssue, WdJoint, WdWeldmap, WdWelder, WdWpq, WdWpsRev
+from mes.modules.wd.models import WdConsIssue, WdJoint, WdWeldmap, WdWelder, WdWpq, WdWpsLayer, WdWpsRev
 from mes.modules.wo.models import WoWorkorder
 
 from ..pp.helpers import FOREMAN, at, freeze, make_leader, set_env, worker_seq
@@ -147,6 +147,21 @@ def test_10_qual_range(db, sc):  # 7.9 10, 7.3: 자격 범위 밖(자세)
     assert blocked(db, sc, position="4G") == "WD_QUAL_RANGE"
 
 
+def test_10_qual_range_empty_is_out_of_range(db, sc):  # 7.3: 자세·F번호 범위가 비면 범위 밖(두께·외경만 NULL이 무제한)
+    assert check(db, sc)["ok"]
+    with db() as s:
+        s.scalars(select(WdWpq).where(WdWpq.wpq_no == "WQ-PC1-GT")).one().rng_positions = ""
+    assert blocked(db, sc) == "WD_QUAL_RANGE"
+    with db() as s:
+        w = s.scalars(select(WdWpq).where(WdWpq.wpq_no == "WQ-PC1-GT")).one()
+        w.rng_positions, w.rng_f_nos = "1G,2G,5G,6G", ""
+    assert blocked(db, sc) == "WD_QUAL_RANGE"
+    with db() as s:
+        w = s.scalars(select(WdWpq).where(WdWpq.wpq_no == "WQ-PC1-GT")).one()
+        w.rng_f_nos, w.rng_thk_max_mm, w.rng_od_min_mm = "6", None, None
+    assert check(db, sc)["ok"]  # 두께·외경 NULL = 제한 없음
+
+
 def test_11_wps_checks(db, sc):  # 7.9 11, 7.2: 자세·층·개정
     with db() as s:
         s.scalars(select(WdWpq).where(WdWpq.wpq_no == "WQ-PC1-GT")).one().rng_positions = "1G,2G,4G,5G,6G"
@@ -201,6 +216,13 @@ def test_12_consumables(db, sc, pop_worker, people):  # 7.9 12, 7.7 패스에서
     assert blocked(db, sc) == "WD_WPS_FILLER"
 
 
+def test_12_issue_without_project_is_not_common_stock(db, sc):  # 7.7: 불출에 프로젝트·호기가 비어 있어도 대조를 건너뛰지 않는다(공용 재료 문장 없음)
+    with db() as s:
+        iss = s.get(WdConsIssue, sc.issue_seq)
+        iss.pjt_no = iss.unit_no = None
+    assert blocked(db, sc) == "WD_CONS_PROJECT"
+
+
 def test_12_tag_lookup_and_other_wo_confirm(db, sc, pop_worker):  # 7.7: 식별표로 고르기, 다른 작업지시 불출은 확인 창 뒤
     assert check(db, sc, cons_issue_seq=None, tag_no=sc.cons_tag_no)["ok"]
     with db() as s:
@@ -213,6 +235,14 @@ def test_12_tag_lookup_and_other_wo_confirm(db, sc, pop_worker):  # 7.7: 식별�
     assert e.value.code == "confirm_required"
     with db() as s:
         assert ws.pass_start(sc.wo, sc.joints[0], pass_body(sc, confirm_other_wo=True), actor(sc), session=s)["pass_seq"]
+
+
+def test_12_lot_required_for_combo_only_layer(db, sc):  # 7.2·7.7: 층의 분류가 비면 조합 분류를 쓰는 층 — 재료 Lot 없이 패스를 시작할 수 없다
+    with db() as s:
+        for x in s.scalars(select(WdWpsLayer).where(WdWpsLayer.wps_rev_seq == sc.wps)):
+            x.filler_class = x.filler_form = None
+    assert blocked(db, sc, cons_issue_seq=None) == "WD_CONS_NOT_ISSUED"
+    assert check(db, sc)["ok"]  # Lot을 주면 조합의 분류로 대조해 통과
 
 
 def test_13_preheat_interpass(db, sc):  # 7.9 13, 7.2 예열·층간, 3.2 필수 입력
@@ -233,6 +263,23 @@ def test_14_pass_open(db, sc):  # 7.9 14: 한 이음에서 한 용접사의 진�
 def test_gauge_invalid(db, sc):  # 온도계(05 gauge_valid): 등록되지 않은 계측기는 교정 무효 — `cl.block_expired`면 막고 아니면 경고
     r = check(db, sc, gauge_no="T-NO-GAUGE")
     assert (not r["ok"] and r["block_code"] == "WD_GAUGE_INVALID") or any("온도계" in w for w in r["warnings"])
+
+
+def test_gauge_invalid_notifies_cl_blocked(db, sc):  # 12: 온도계로 막으면 CL-BLOCKED가 나간다(같은 계측기·날·자리는 수신자마다 한 번)
+    set_env(db, "cl.block_expired", "1")
+    with db() as s:
+        rule = s.scalars(select(NtRule.rule_seq).where(NtRule.rule_cd == "CL-BLOCKED")).one()
+        counts = []
+        for _ in range(2):
+            sc2 = ws.scene(s, sc.wo, sc.joints[0], actor(sc), "pass")
+            ev = ws.evaluate_pass(s, sc2, pass_body(sc, gauge_no="T-NO-GAUGE"), actor(sc))
+            assert ev["block_code"] == "WD_GAUGE_INVALID"
+            with pytest.raises(ws.WdBlocked):
+                ws._raise_eval(s, sc2, ev, actor(sc))
+            items = list(s.scalars(select(NtItem).where(NtItem.rule_seq == rule)))
+            assert items and all("T-NO-GAUGE" in i.message for i in items)
+            counts.append(len(items))
+        assert counts[0] == counts[1]
 
 
 def test_blocked_notice(db, sc, people, make_user):  # 7.9 머리말·7.17: 자격·WPS·재료 막힘 → WD-WELD-BLOCKED(반장, 용접관리), merge JOINT:

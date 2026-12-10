@@ -9,7 +9,7 @@ ITP는 **자동으로 만들지 않는다.** 02가 생산계획의 작업지시�
 지나도 확정된 ITP가 없으면 `QI.DAILY`의 `QI-ITP-MISSING`이 뽑는다(`jobs/daily.py`). 템플릿은 생산계획 공정흐름유형의 유효 템플릿(`tpl_for_routing`)이
 기본이고, 없으면 [기본값 채우기](`tpl_fill_default`, 01 `md_proc_insp_items`)로 활동을 만든다(이때 `tpl_seq` = 0, 정함).
 활동의 공정 코드는 생산계획 공정흐름의 순서(`md_routing_step`)에서 찾아 `proc_seq`·`step_no`를 둔다. 같은 공정이 두 번이면 템플릿 순서대로 앞의
-순서부터 짝짓는다. 흐름에 없는 공정이면 `step_no`를 비우고(그 활동에는 작업지시가 없다) 사람이 고친다.
+순서부터 짝짓는다. 흐름에 없는 공정이면 `step_no`를 비우고 사람이 고친다(실행 행은 `step_no`가 없으면 `proc_seq`가 같은 작업지시로 만든다, `point_services.expected_runs`).
 
 ## 상태 (4.3절, 5501)
 

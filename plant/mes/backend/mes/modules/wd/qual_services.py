@@ -122,8 +122,8 @@ def wpq_match(wpq: WdWpq, cond: dict) -> dict:
     |---|---|---|
     | `thk_mm` | `rng_thk_max_mm`가 NULL이거나 이음 두께 ≤ 상한 | `WD_QUAL_THK` |
     | `od_mm` | `rng_od_min_mm`가 NULL이거나 외경 ≥ 하한 | `WD_QUAL_OD` |
-    | `position`, `weld_position` | 자세가 `rng_positions` 안(범위가 비면 제한 없음) | `WD_QUAL_POSITION` |
-    | `f_no` | `rng_f_nos` 안(범위가 비면 제한 없음) | `WD_QUAL_FNO` |
+    | `position`, `weld_position` | 자세가 `rng_positions` 안(**범위가 비면 범위 밖** — 두께·외경만 NULL이 무제한이다) | `WD_QUAL_POSITION` |
+    | `f_no` | `rng_f_nos` 안(**범위가 비면 범위 밖**) | `WD_QUAL_FNO` |
     | `backing` | `rng_backing`이 비었거나 `있음·없음`이거나 같음 | `WD_QUAL_BACKING` |
 
     모재 P번호 범위(`rng_p_nos`)는 글로만 두고 대조하지 않는다(7.3절). 반환 `{ok, fails: [{field, code, message}]}`.
@@ -140,11 +140,11 @@ def wpq_match(wpq: WdWpq, cond: dict) -> dict:
         fail("od_mm", "WD_QUAL_OD", f"외경 {od}mm가 자격 범위(하한 {wpq.rng_od_min_mm}mm)보다 작습니다.")
     for key in ("position", "weld_position"):
         v = cond.get(key)
-        if v not in (None, "") and _csv(wpq.rng_positions) and str(v).strip().upper() not in _csv(wpq.rng_positions):
-            fail(key, "WD_QUAL_POSITION", f"자세 {str(v).strip().upper()}이(가) 자격 범위({wpq.rng_positions}) 밖입니다.")
+        if v not in (None, "") and str(v).strip().upper() not in _csv(wpq.rng_positions):  # 빈 범위 = 덮는 자세 없음(7.3절)
+            fail(key, "WD_QUAL_POSITION", f"자세 {str(v).strip().upper()}이(가) 자격 범위({wpq.rng_positions or '범위 없음'}) 밖입니다.")
     f = cond.get("f_no")
-    if f not in (None, "") and _csv(wpq.rng_f_nos) and str(f).strip().upper() not in _csv(wpq.rng_f_nos):
-        fail("f_no", "WD_QUAL_FNO", f"F번호 {str(f).strip()}이(가) 자격 범위({wpq.rng_f_nos}) 밖입니다.")
+    if f not in (None, "") and str(f).strip().upper() not in _csv(wpq.rng_f_nos):  # 빈 범위 = 덮는 F번호 없음(7.3절)
+        fail("f_no", "WD_QUAL_FNO", f"F번호 {str(f).strip()}이(가) 자격 범위({wpq.rng_f_nos or '범위 없음'}) 밖입니다.")
     b = cond.get("backing")
     if b not in (None, "") and wpq.rng_backing and wpq.rng_backing.strip() not in ("있음·없음", "있음,없음", "있음/없음", str(b).strip()):
         fail("backing", "WD_QUAL_BACKING", f"백킹 {b}이(가) 자격 범위({wpq.rng_backing}) 밖입니다.")
@@ -812,8 +812,8 @@ def welder_check_impl(worker_seq: int, weld_process: str, wps_no: str | None = N
         ok = False
         for p in _valid_wpqs(s, w.welder_seq, pc, day):
             rf, rp = _csv(p.rng_f_nos), _csv(p.rng_positions)
-            f_ok = not rf or not fs or bool(fs & rf)
-            p_ok = not rp or not positions or bool(positions & rp)
+            f_ok = bool(rf) and (not fs or bool(fs & rf))  # 범위가 빈 WPQ는 덮지 않는다(7.3절)
+            p_ok = bool(rp) and (not positions or bool(positions & rp))
             if f_ok and p_ok:
                 ok = True
                 break

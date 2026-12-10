@@ -620,6 +620,7 @@ def register_witness_confirm(fn: WitnessHook) -> None:
     | `opinion`, `condition` | 의견, 조건(글) |
     | `attach_group_seq` | 서명본 묶음(파일 1개 이상 확인됨) |
     | `proxy_by` | 대리 기록자 사용자 키(관리 화면) 또는 None, `proxy_worker_seq`(작업자 키), `term_seq`, `channel`(`관리화면`·`POP`) |
+    | `proxy_who` | `correct`만: 부른 사람의 권한 판정 값(`Actor.who`). 훅이 7.5절 정정 규칙(본인·기한 안이면 입력 기능, 아니면 `QI.CORRECT`)을 이 사람으로 건다. None이면 시스템 호출 |
 
     반환 dict: `{insp_seq, insp_no, status}`(status = 5509 이름). `confirm`에서 확정했으면 훅 안에서 `point_complete`를 불러도 되고, 부르지 않았으면
     이 처리가 `point_complete(run_seq=…, insp_seq=…)`를 부른다. 거절은 `plant_common.errors` 예외로 낸다(이 트랜잭션 전체가 되돌아간다)."""
@@ -829,7 +830,7 @@ def witness_delete(notice_seq: int, *, actor: Actor | None = None, session: Sess
 
 def witness_correct(notice_seq: int, *, actor: Actor | None = None, session: Session | None = None) -> dict:
     """[정정](05-05): 확정된 입회확인 기록의 정정 시작. 기록의 정정은 검사 기록 에이전트의 훅(`action` = `correct`)이 한다. 훅이 없으면 409
-    `witness_hook_missing`. 기한·권한(`qi.correct_days`, `QI.CORRECT`)은 훅이 본다(7.5절)."""
+    `witness_hook_missing`. 기한·권한(`qi.correct_days`, `QI.CORRECT`)은 훅이 부른 사람(`proxy_who`)으로 본다(7.5절)."""
     s = sess(session)
     need(actor, PROXY_FUNC, s, "입회 기록을 정정할")
     n = _notice(notice_seq, s)
@@ -840,7 +841,9 @@ def witness_correct(notice_seq: int, *, actor: Actor | None = None, session: Ses
     if nm(wi.status, s) != "확정":
         raise Conflict(f"확정된 기록만 정정합니다(지금 {nm(wi.status, s)}).", code="bad_state")
     res = hook({"action": "correct", "insp_seq": wi.insp_seq, "run_seq": n.run_seq, "notice_seq": n.notice_seq,
-                "proxy_by": actor.user_seq if actor else None, "channel": actor.channel if actor else "배치"}, session=s) or {}
+                "proxy_by": actor.user_seq if actor else None, "proxy_who": actor.who if actor else None,
+                "proxy_worker_seq": actor.worker_seq if actor else None, "term_seq": actor.term_seq if actor else None,
+                "channel": actor.channel if actor else "배치"}, session=s) or {}
     return {"notice_seq": n.notice_seq, "insp_seq": wi.insp_seq, "insp_no": wi.insp_no, "insp_status": res.get("status")}
 
 

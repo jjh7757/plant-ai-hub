@@ -20,8 +20,9 @@
 |---|---|
 | `insp_get`, `trv_get` | 구현함(읽기만). `trv_get`의 `missing`에 이동표 서명 칸을 더함(2026-12-09, `trv_services`) |
 | `hold_check`, `insp_points` | 구현함(2026-12-09, 본문은 `point_services.hold_check_impl`·`insp_points_impl`) |
-| `insp_book_items` | 서명만(`NotImplementedError`). 검사 기록 에이전트가 구현한다 |
-| `@pop_panel('QI_POINT')` | `qi/pop/point.py`가 등록(2026-12-09). `QI_NDE`·`QI_HYDRO`는 검사 기록 에이전트 |
+| `insp_book_items` | 구현함(2026-12-09, 검사 기록 에이전트 — 본문은 `report_services.book_items_impl`) |
+| `@pop_panel('QI_POINT')` | `qi/pop/point.py`가 등록(2026-12-09). `QI_NDE`·`QI_HYDRO`는 `qi/pop/nde.py`·`hydro.py`(본문 `nde_panel`·`hydro_panel`) |
+| 검사 기록(작성·확정·정정·취소, 비파괴·수압, 입회확인 훅) | `insp_services`·`nde_services`·`hydro_services`, IF-MES-07(검사) `outbound` (2026-12-09) |
 
 ## 검사 기록·부적합 에이전트가 부르는 자리 (2026-12-09, 계획·흐름 구현)
 
@@ -156,8 +157,15 @@ def insp_book_items(scope: dict, *, session: Session | None = None) -> dict:
     "출력 묶음은 부를 때 없으면 만든다": 없는 출력 파일은 이 처리가 만들어 01 `attach_put`(출처 `시스템생성`)에 두고 묶음 키를 돌려준다.
     그래서 이 처리는 읽기 처리가 아니다(첨부를 만든다). 커밋하지 않는다. 확정된 기록만 넣는다. 범위가 없으면 모든 목록이 빈 dict.
     부르는 문서: 06 데이터북 조립(B-4-4의 6·8·9·11·12·13). 근거: 05 9.4절, 7.16·7.17절.
+
+    구현(2026-12-09, 본문은 `report_services.book_items_impl`): 범위의 **확정** 검사 기록(입회확인 기록은 수압의 `witness_insp_nos`로만)을 05-17 양식별로 나눈다.
+    더 주는 키: `hydro_reports[].signed_attach_group_seqs`(입회확인 기록마다의 서명본 묶음), `ncr_reports[].status_name`, `calib_certs[].cert_no`.
+    출력 묶음은 01 첨부(`src_table` = `qi_insp_report`, 출처 `시스템생성`, 등급 = 기록 등급)에 같은 통지 순번이면 다시 만들지 않는다. 부적합 보고서 묶음은
+    `nc.services.ncr_report_group(ncr_seq)`이 있으면 그것(부적합 에이전트), 없으면 None. `travelers[].print_attach_group_seq`는 이동표 확인 때의 출력본.
     """
-    raise NotImplementedError("05 insp_book_items: 아직 구현 전")
+    from .report_services import book_items_impl
+
+    return book_items_impl(scope or {}, _s(session))
 
 
 # ================================================================ 조회 (구현함)

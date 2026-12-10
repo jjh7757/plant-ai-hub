@@ -9,7 +9,8 @@
 
 ERP 견본(`erp/modules/sy/api.py`)과 모양은 같고 규칙이 MES다: 등급은 코드(1511)이고 목록의 `grade`·`origin`은 이름으로 준다
 (화면 틀은 올리기 때 정수 1~4·1~3을 보내고 서버가 코드로 바꾼다). 묶음이 그 화면의 문서 것인지는 화면의 `attach_source`
-(표, 키 칸)와 그 표에서 이름이 `attach_group_seq`로 끝나는 칸이 이 묶음인 행으로 대조한다.
+(표, 키 칸)와 그 표에서 이름이 `attach_group_seq`로 끝나는 칸이 이 묶음인 행으로 대조하고, 그 문서의 공장·등급은 `attach_guard`가
+본다(읽기는 읽기 공장·열람 상한, 올리기·삭제는 쓰기 공장·열람 상한).
 `ANY_GROUP_SCREENS`의 조회 화면(01-22)은 묶음 대조 없이 읽기만 한다.
 """
 
@@ -19,7 +20,6 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
-from sqlalchemy import or_, select
 
 from plant_common import context as ctxmod
 from plant_common.audit import log_change
@@ -28,7 +28,7 @@ from plant_common.screen import REGISTRY
 from plant_common.screen.values import to_json_value
 from plant_common.web import Principal, SessionAuth
 
-from ...db import Base
+from . import attach_guard as guard
 from . import attach_services as att
 from .models import SyAttachGroup, SyUser
 from .services import _grade_code, code, code_name, grade_level, screen_auth
@@ -37,9 +37,7 @@ ANY_GROUP_SCREENS = {"01-22"}  # 첨부파일조회: 묶음의 문서를 따지�
 HARD_MAX_UPLOAD = 1024 * 1024 * 1024  # 읽기 전 안전 한도. 실제 한도는 `att.max_file_mb`(attach_put)
 
 
-def _file_key_cols(table) -> list:
-    """첨부 묶음 칸: 이름이 `attach_group_seq`로 끝나는 모든 칸(`attach_group_seq`·`extract_attach_group_seq`·`chart_attach_group_seq` …)."""
-    return [c for c in table.c if c.name.endswith("attach_group_seq")]
+_file_key_cols = guard.file_key_cols  # 테스트가 쓰는 이름
 
 
 def build_attach_router(database, sa: SessionAuth) -> APIRouter:
@@ -69,12 +67,11 @@ def build_attach_router(database, sa: SessionAuth) -> APIRouter:
             raise NotFound("없는 첨부 묶음입니다.")
         if g.src_table != table_name:
             raise Forbidden("이 화면의 첨부 묶음이 아닙니다.")
-        t = Base.metadata.tables[table_name]
-        cols = _file_key_cols(t)
-        doc = s.execute(select(t).where(or_(*[c == group_seq for c in cols]))).mappings().first() if cols else None
+        doc = guard.find_doc(s, table_name, group_seq)
         if doc is None and g.created_by != user.user_seq:  # 아직 어느 문서에도 저장되지 않은 새 묶음은 만든 사람만
             raise Forbidden("이 화면의 첨부 묶음이 아닙니다.")
-        return scr, table_name, (dict(doc) if doc else None)
+        guard.assert_admin_scope(s, user, table_name, doc, write=need_rw)  # 그 문서의 공장·등급(S2)
+        return scr, table_name, doc
 
     def _assert_doc_open(s, table_name: str | None, doc: dict | None) -> None:
         """개정은 `작성`일 때만 첨부를 바꾼다. 확정 표시(`is_confirmed`)가 있는 문서도 막는다."""

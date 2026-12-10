@@ -28,7 +28,7 @@
 ## 정한 것 (04 12절 표에도 적었다)
 
 - "고른 이음"(패널 `selection`)은 화면이 `ctx["joint_seq"]`로 넘기면 그것, 없으면 이 실적(없으면 이 단말)이 마지막으로 기록한 이음이다.
-- 재료가 필요한 층: WPS 층에 `filler_class` 또는 `filler_form`이 있는 층. 그 밖의 층은 재료 Lot이 없어도 되고, 주면 대조한다.
+- 재료 Lot: **모든 용접 패스에 필수**(5.3절 재료 Lot★, 7.2·7.7절). 층의 `filler_class`가 비면 조합의 `filler_class`를 쓰는 층이라 역시 필요하다. 용가재 없음을 WPS가 명시하는 칸은 설계서에 없다.
 - 용접 완료는 취소 아닌 패스가 하나 이상 있어야 한다(`WD_NO_PASS`). 진행 중 패스가 있으면 `WD_PASS_OPEN`.
 - 온도계(선택 `gauge_no`): 05 `gauge_valid`가 거짓이고 `block`이면 `WD_GAUGE_INVALID`, 아니면 경고. 번호는 기록의 `note` 앞에 `[온도계 …]`로 남긴다.
 - 정상 종료와 자동·강제 종료의 구분: `on_close(ctx)`의 `ctx["close_kind"]`가 있으면 그것, 없으면 `ctx["worker_seq"]`가 있으면 정상 종료.
@@ -335,9 +335,7 @@ def scene(s: Session, wo_seq: int, joint_seq: int, a: Actor, kind: str, *, need_
             raise block("WD_REPAIR_OVER_LIMIT", f"보수 R{rep.repair_rev}은(는) 차수 한도를 넘어 품질책임자의 승인 전에는 할 수 없습니다(04-13).")
         if kind == "prep":
             allowed = ncr_allowed(s, rep)
-            if allowed is None:
-                sc.warnings.append("05 부적합 보수 허락 판정 미구현 — 공인검사원 동의를 직접 확인하십시오")
-            elif not allowed.get("ok"):
+            if not allowed.get("ok"):
                 raise block("WD_REPAIR_NOT_ALLOWED", allowed.get("message") or "부적합의 보수 허락이 없습니다(05).", ncr=allowed)
         if kind == "pass" and _n(rep.exc_judge, s) != "합격":
             raise block("WD_REPAIR_NOT_PREPARED", "결함 제거 확인(P04-05 보수 준비)이 합격이어야 보수 패스를 저장합니다.")
@@ -347,16 +345,19 @@ def scene(s: Session, wo_seq: int, joint_seq: int, a: Actor, kind: str, *, need_
 _KIND_NAME = {"fitup": "취부", "pass": "패스", "complete": "용접 완료", "prep": "보수 준비"}
 
 
-def ncr_allowed(s: Session, rep: WdRepair) -> dict | None:
-    """05 `ncr_repair_allowed(ncr_seq)`. 05가 아직 없으면(NotImplementedError) None — 이 자리 하나에서만 잡는다(부른 쪽이 경고를 싣는다)."""
+NCR_UNKNOWN_MSG = "부적합의 보수 허락을 확인할 수 없음 — 05 허락 판정이 없거나 실패했습니다"
+
+
+def ncr_allowed(s: Session, rep: WdRepair) -> dict:
+    """05 `ncr_repair_allowed(ncr_seq)`. 05가 아직 없거나(NotImplementedError) 예외가 나면 허락을 확인할 수 없으므로 **막는다**(`ok: False`)."""
     from ..nc import services as nc_s
 
     if rep.ncr_seq is None:
         return {"ok": False, "message": "보수에 부적합이 연결되지 않았습니다.", "ncr_no": rep.ncr_no}
     try:
         return nc_s.ncr_repair_allowed(rep.ncr_seq, session=s)
-    except NotImplementedError:
-        return None
+    except Exception as e:  # 미구현·실패 = 허락 불명 → 닫는다(fail-closed)
+        return {"ok": False, "message": NCR_UNKNOWN_MSG, "ncr_no": rep.ncr_no, "error": type(e).__name__}
 
 
 def passed_fitup(s: Session, joint_seq: int, rev: int = 0) -> WdFitup | None:
@@ -423,19 +424,27 @@ def _issue_for(s: Session, body: dict, welder: WdWelder | None, at: datetime) ->
 
 
 def gauge_check(s: Session, gauge_no: Any, at: datetime) -> tuple[bool, str | None]:
-    """온도계(05 `gauge_valid`). (막음, 문구). 05가 아직 없으면 막지 않고 경고."""
+    """온도계(05 `gauge_valid`). (막음, 문구). 읽기만 한다(알림은 막은 자리에서 `notify_gauge`)."""
     no = str(gauge_no or "").strip()
     if not no:
         return False, None
     from ..cl import services as cl_s
 
-    try:
-        g = cl_s.gauge_valid(no, at, session=s)
-    except NotImplementedError:
-        return False, f"온도계 {no}: 교정 확인(05 gauge_valid) 미구현"
+    g = cl_s.gauge_valid(no, at, session=s)
     if g.get("valid"):
         return False, None
     return bool(g.get("block")), f"온도계 {no}: {g.get('message') or '교정 유효 아님'}"
+
+
+def notify_gauge(s: Session, sc: Scene, gauge_no: Any, at: datetime, a: Actor) -> None:
+    """온도계 때문에 막았을 때 `CL-BLOCKED`(05 `gauge_valid`의 `notify_ctx`, 7.16절). 같은 계측기·날·자리는 05가 한 번만 낸다."""
+    no = str(gauge_no or "").strip()
+    if not no:
+        return
+    from ..cl import services as cl_s
+
+    cl_s.gauge_valid(no, at, session=s, notify_ctx={"where": "용접 온도계", "plant_seq": sc.wo.get("plant_seq"),
+                                                    "crew_seq": a.crew_seq or sc.wo.get("crew_seq")})
 
 
 def evaluate_pass(s: Session, sc: Scene, body: dict, a: Actor, *, tack: bool = False, at: datetime | None = None) -> dict:
@@ -528,15 +537,11 @@ def evaluate_pass(s: Session, sc: Scene, body: dict, a: Actor, *, tack: bool = F
         line("WPS", None, f"{_wps_label(s, sc.wps_rev_seq)} {kname} {proc_name or ''}".strip())
     # 12. 재료
     want = (layer.filler_class if layer is not None and layer.filler_class else None) or (combo.filler_class if combo else None)
-    needs = layer is not None and bool(layer.filler_class or layer.filler_form)
     issue_seq = _issue_for(s, body, welder, at)
     confirm = None
     cons_issue = None
     if issue_seq is None:
-        if needs:
-            line("재료", "WD_CONS_NOT_ISSUED", "재료 Lot(불출된 용접재료)을 고르십시오.")
-        else:
-            line("재료", None, "용가재 없는 층")
+        line("재료", "WD_CONS_NOT_ISSUED", "재료 Lot(불출된 용접재료)을 고르십시오.")
     else:
         r = cs.cons_pass_check(issue_seq or None, worker or 0, sc.wo["wo_seq"], want, now=at, session=s)
         if not r["ok"]:
@@ -618,6 +623,8 @@ def notify_blocked(s: Session, sc: Scene, code: str, message: str, welder: WdWel
 def _raise_eval(s: Session, sc: Scene, ev: dict, a: Actor) -> None:
     if ev["ok"]:
         return
+    if ev["block_code"] == "WD_GAUGE_INVALID":
+        notify_gauge(s, sc, ev["data"]["gauge_no"], now(), a)
     notified = notify_blocked(s, sc, ev["block_code"], ev["message"], ev["data"]["welder"], a)
     raise WdBlocked(ev["block_code"], ev["message"], notified=notified, lines=ev["lines"], joint_no=sc.joint.joint_no)
 
@@ -906,6 +913,7 @@ def fitup_save(wo_seq: int, joint_seq: int, body: dict, a: Actor, *, session: Se
         raise WdBlocked(fails[0]["code"], " / ".join(f["message"] for f in fails), notified=notified, joint_no=j.joint_no)
     gblock, gmsg = gauge_check(s, body.get("gauge_no"), at)
     if gblock:
+        notify_gauge(s, sc, body.get("gauge_no"), at, a)
         raise block("WD_GAUGE_INVALID", gmsg)
     warnings = list(sc.warnings) + ([gmsg] if gmsg else []) + (ev["warnings"] if ev else [])
     # 15. 모재 투입(03 mt_input_add) — 확인 창 뒤 같은 트랜잭션
@@ -1269,8 +1277,8 @@ def _pop_edit_guard(s: Session, rec_worker: int | None, rec_at: datetime, result
     try:
         d0 = shift_of(crew, rec_at, session=s)["work_date"]
         d1 = shift_of(crew, now(), session=s)["work_date"]
-    except Exception:  # noqa: BLE001
-        d0, d1 = rec_at.date(), now().date()
+    except Exception as e:  # noqa: BLE001 — 근무일을 못 정하면 같은 근무일 판정을 달력 날짜로 대신하지 않고 거절한다
+        raise Invalid("근무일을 확인할 수 없어 POP에서 고칠 수 없습니다 — 용접관리에 04-12 정정을 요청하십시오.", code="shift_unknown") from e
     if d0 != d1:
         raise Conflict("같은 근무일의 기록만 POP에서 고칩니다 — 용접관리에 04-12 정정을 요청하십시오.", code="time_over", detail={})
 
@@ -1291,7 +1299,6 @@ def pass_edit(pass_seq: int, changes: dict, reason: Any, a: Actor, *, pop: bool 
     new = {k: v for k, v in changes.items() if k in PASS_EDITABLE}
     if not new:
         raise Invalid("고칠 값을 넣으십시오.", code="need_value")
-    before = {k: getattr(p, k) for k in new}
     vals: dict[str, Any] = {}
     for k, v in new.items():
         if k in ("preheat_c", "interpass_c"):
@@ -1304,31 +1311,50 @@ def pass_edit(pass_seq: int, changes: dict, reason: Any, a: Actor, *, pop: bool 
             vals[k] = int(v) if v not in (None, "") else None
         else:
             vals[k] = (str(v or "").strip()[:200]) or None
+    # 비울 수 없는 칸: 시작·종료 시각, 재료 Lot(모든 패스 필수). 예열·층간은 아래에서 7.9절 13의 필수 판정으로 본다
+    for k in ("start_at", "end_at", "cons_issue_seq"):
+        if k in vals and vals[k] is None and getattr(p, k) is not None:
+            raise Invalid("이 칸은 비울 수 없습니다. 값을 넣으십시오.", code="need_value", detail={"field": k})
     r = s.get(PpResult, p.result_seq)
     st, en = vals.get("start_at", p.start_at), vals.get("end_at", p.end_at)
     if ("start_at" in vals or "end_at" in vals) and r is not None:
         lo, hi = r.start_at, r.end_at or now()
         if st is None or st < lo or st > hi or (en is not None and (en < st or en > hi)):
             raise Invalid(f"시각은 그 실적({r.result_no})의 시작~종료 안이어야 합니다.", code="time_invalid")
-    # 대조 다시(7.2·7.7절)
+    # 대조 다시(7.2·7.7절) — 재료는 패스 시작과 같은 판정(`cons_pass_check`)을 그 패스 시각 기준으로 한다
     welder = s.get(WdWelder, p.welder_seq)
     layer = s.get(WdWpsLayer, p.layer_seq) if p.layer_seq else None
     combo = s.get(WdWpsCombo, p.combo_seq) if p.combo_seq else None
-    if "cons_issue_seq" in vals and vals["cons_issue_seq"] is not None:
+    new_iss = vals.get("cons_issue_seq")
+    if new_iss is not None and (new_iss != p.cons_issue_seq or "start_at" in vals):
         want = (layer.filler_class if layer is not None and layer.filler_class else None) or (combo.filler_class if combo else None)
         old_iss = s.get(WdConsIssue, p.cons_issue_seq) if p.cons_issue_seq else None
-        iss = s.get(WdConsIssue, vals["cons_issue_seq"])
+        iss = s.get(WdConsIssue, new_iss)
         if iss is None or welder is None or iss.welder_seq != welder.welder_seq:
             raise WdBlocked("WD_CONS_NOT_ISSUED", "그 용접사에게 불출된 재료가 아닙니다.")
+        chk = cs.cons_pass_check(new_iss, welder.worker_seq, w.wo_seq, want, as_of=vals.get("start_at", p.start_at), session=s)
+        if not chk["ok"]:
+            raise WdBlocked(chk["code"], chk["message"])
         c_new, c_old = s.get(WdConsumable, iss.cons_seq), (s.get(WdConsumable, old_iss.cons_seq) if old_iss else None)
-        if (want and c_new and c_new.aws_class.upper() != str(want).upper()) or (c_old and c_new and c_old.aws_class != c_new.aws_class):
-            raise WdBlocked("WD_WPS_FILLER", f"재료 분류 {c_new.aws_class if c_new else '?'}이(가) 맞지 않습니다(같은 분류만).")
+        if c_old and c_new and c_old.aws_class != c_new.aws_class:
+            raise WdBlocked("WD_WPS_FILLER", f"재료 분류 {c_new.aws_class}이(가) 맞지 않습니다(같은 분류만).")
+        if chk["confirm"] and new_iss != p.cons_issue_seq and not _truth(changes.get("confirm_other_wo")):
+            raise _need_confirm("other_wo", "다른 작업지시로 불출된 재료입니다(같은 프로젝트·호기). 이 패스에 씁니까?")
         vals["tag_seq"] = iss.tag_seq
     cond = {"combo_seq": p.combo_seq or None, "preheat_c": vals.get("preheat_c", p.preheat_c), "interpass_c": vals.get("interpass_c", p.interpass_c)}
+    kname = _n(p.layer_kind, s)
+    if "preheat_c" in vals or "interpass_c" in vals:
+        live = [x.pass_no for x in passes_of(s, w.weld_seq)]
+        first_repair = w.repair_rev > 0 and bool(live) and p.pass_no == min(live)
+        # 패스 시작과 같은 필수 판정(7.9절 13, 3.2절): 그 층에 필수인 측정값은 정정으로 지울 수 없다
+        cond["preheat_required"] = "preheat_c" in vals and _env_bool("wd.preheat_required", True, s) and (kname in ("가용접", "루트") or first_repair)
+        cond["interpass_required"] = "interpass_c" in vals and _env_bool("wd.interpass_required", True, s) and kname in ("필러", "캡", "이면")
     m = wps_match(p.wps_rev_seq, cond, session=s)
     tf = [f for f in m["fails"] if f["code"].startswith(("WD_PREHEAT", "WD_INTERPASS"))]
     if tf:
         raise WdBlocked(tf[0]["code"], tf[0]["message"])
+    keys = list(new) + (["tag_seq"] if "tag_seq" in vals and "tag_seq" not in new else [])
+    before = {k: getattr(p, k) for k in keys}
     old_day = p.start_at.date()
     for k, v in vals.items():
         setattr(p, k, v)
@@ -1336,7 +1362,7 @@ def pass_edit(pass_seq: int, changes: dict, reason: Any, a: Actor, *, pop: bool 
     if welder is not None and p.start_at.date() != old_day and _n(p.status, s) != "취소":
         qs.continuity_untouch(welder.worker_seq, p.process, old_day, joint_no=j.joint_no, user_seq=a.user_seq(s), session=s)
         qs.continuity_touch(welder.worker_seq, p.process, p.start_at, joint_no=j.joint_no, user_seq=a.user_seq(s), session=s)
-    diff = [{"item": k, "before": before.get(k), "after": getattr(p, k)} for k in new if before.get(k) != getattr(p, k)]
+    diff = [{"item": k, "before": before.get(k), "after": getattr(p, k)} for k in keys if before.get(k) != getattr(p, k)]
     _edit_log(s, "wd_weld_pass", p.pass_seq, "정정", diff, reason, a)
     hist(s, j, "정정", j.status, j.status, a, rev=w.repair_rev, result_seq=p.result_seq, detail=f"패스 {p.pass_no} 정정: {reason}")
     s.flush()

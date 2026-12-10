@@ -85,7 +85,14 @@ def _wo(ctx: PopCtx, wo_seq) -> dict:
         raise NotFound("작업지시가 없습니다.")
     if w["plant_seq"] != ctx.plant_seq:
         raise Forbidden("이 단말의 공장 자료가 아닙니다.")
+    _crew_scope(ctx, w)
     return w
+
+
+def _crew_scope(ctx: PopCtx, w: dict) -> None:
+    """03 POP 실적 API·`wo_list_for_pop`과 같은 범위: 단말의 작업반에 배분된 작업지시만 본다(03 7.9절 `PP.WORK`)."""
+    if w.get("crew_seq") != ctx.crew_seq:
+        raise Forbidden("이 단말의 작업반에 배분된 작업지시가 아닙니다.", code="forbidden")
 
 
 def _n(cd):
@@ -452,7 +459,9 @@ def post_pass_cancel(pass_seq: int, ctx: PopCtx):
 @pop_api(ws.FN_EDIT_POP, program="P04-03", action="저장")
 def post_pass_edit(pass_seq: int, ctx: PopCtx, body: dict = Body(...)):
     ctx.require_worker()
-    changes = {k: v for k, v in body.items() if k != "reason"}
+    # 본문 전체가 아니라 7.15절이 정한 칸(고칠 수 있는 칸 + 고칠 수 없다고 알려 줄 칸 + 확인 창 응답)만 받는다
+    allowed = set(ws.PASS_EDITABLE) | set(ws.PASS_FIXED) | {"confirm_other_wo"}
+    changes = {k: v for k, v in body.items() if k in allowed}
     return to_json_value(ws.pass_edit(pass_seq, changes, body.get("reason"), _actor(ctx), pop=True, session=ctx.session))
 
 
@@ -481,8 +490,11 @@ def get_repair(repair_seq: int, ctx: PopCtx, wo: int | None = Query(None)):
     if j.plant_seq != ctx.plant_seq:
         raise Forbidden("이 단말의 공장 자료가 아닙니다.")
     rw = wo_get(r.rework_wo_seq, session=s)
+    if rw is None or (wo is not None and int(wo) != r.rework_wo_seq):
+        raise NotFound("이 작업지시의 보수가 아닙니다.")
+    _crew_scope(ctx, rw)  # 보수의 재작업지시가 단말의 작업반에 배분된 것이어야 부적합 내용·처분을 본다
     allowed = ws.ncr_allowed(s, r)
-    ncr = allowed if allowed is not None else {"ok": None, "message": "05 부적합 보수 허락 판정 미구현 — 공인검사원 동의를 직접 확인하십시오"}
+    ncr = allowed
     return to_json_value({**rp.repair_view(s, r), "rework_wo_no": rw["erp_wo_no"] if rw else None, "ncr": ncr,
                           "foreman_func": ws.FN_PREP, "foreman_ref": f"repair:{r.repair_seq}"})
 

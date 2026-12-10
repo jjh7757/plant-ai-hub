@@ -151,3 +151,40 @@ def print_traveler(itp_seq: int, request: Request, user: Principal = Depends(_us
         name = quote(f"공정이동표-{itp.itp_no}-Rev{itp.rev_no}.pdf")
         return Response(content=pdf, media_type="application/pdf",
                         headers={"Cache-Control": "no-store", "Content-Disposition": f"inline; filename*=UTF-8''{name}"})
+
+
+# ---------------------------------------------------------------- 05-17 검사성적서 (검사 기록 에이전트, 2026-12-09)
+# `GET /api/v1/mes/qi/reports/{insp_seq}/print` — 05 5.25절, 9.3절 `reports`. 05-17의 읽기·출력 권한, 공장 데이터 권한, 등급(검사 기록 등급이
+# 열람 상한을 넘으면 403), 확정된 기록만(409 `not_confirmed`), 사용 기록 `출력`. 양식은 `report_services.render_report_pdf`.
+
+REPORT_PROGRAM_ID = "05-17"
+
+
+@router.get("/reports/{insp_seq}/print", summary="검사성적서 PDF (05-17)")
+def print_report(insp_seq: int, request: Request, user: Principal = Depends(_user)):
+    from ..sy.services import data_scope, grade_ceiling, grade_level, prog_use_log, program_by_id, screen_auth
+    from .common import user_name
+    from .models import QiInsp
+    from .report_services import render_report_pdf, report_kind
+
+    database = request.app.state.system.database
+    with database.session() as s, ctxmod.use(user_seq=user.user_seq, actor_kind="user"):
+        auth = screen_auth(s, user, REPORT_PROGRAM_ID)
+        if not auth.can_read or not auth.can_print:
+            raise Forbidden("'검사성적서'를 출력할 권한이 없습니다.")
+        i = s.get(QiInsp, insp_seq)
+        if i is None:
+            raise NotFound("검사 기록이 없습니다.")
+        if i.plant_seq not in data_scope(user, "공장", session=s)["read"]:
+            raise Forbidden("이 공장을 볼 수 있는 데이터 권한이 없습니다.")
+        if grade_level(i.sec_grade, session=s) > grade_level(grade_ceiling(user, session=s), session=s):  # 5.25·8.3절: 등급은 검사 기록의 등급
+            raise Forbidden("이 검사 기록의 등급이 열람 상한을 넘어 출력할 수 없습니다.")
+        pdf = render_report_pdf(i.insp_seq, printer=user_name(user.user_seq, s) or user.user_id, session=s)
+        prog = program_by_id(s, REPORT_PROGRAM_ID)
+        if prog is not None:
+            prog_use_log(s, program_seq=prog.program_seq, action="출력", user_seq=user.user_seq, worker_seq=user.emp_seq, row_count=1,
+                         params_summary=f"insp_seq={insp_seq}")
+        s.flush()
+        name = quote(f"{report_kind(i, s)}-{i.insp_no}.pdf")
+        return Response(content=pdf, media_type="application/pdf",
+                        headers={"Cache-Control": "no-store", "Content-Disposition": f"inline; filename*=UTF-8''{name}"})

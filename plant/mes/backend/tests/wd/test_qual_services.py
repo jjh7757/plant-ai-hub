@@ -126,7 +126,9 @@ def test_wpq_match_ranges(db, scene):  # 04 7.3: 두께·외경·자세·F번호
         assert codes({"backing": "있음"}) == ["WD_QUAL_BACKING"]
         p.rng_thk_max_mm = p.rng_od_min_mm = p.rng_backing = None
         p.rng_positions = p.rng_f_nos = ""
-        assert qs.wpq_match(p, {"thk_mm": "99", "od_mm": "1", "position": "9G", "f_no": "9", "backing": "x"})["ok"]
+        assert qs.wpq_match(p, {"thk_mm": "99", "od_mm": "1", "backing": "x"})["ok"]  # 두께·외경·백킹의 빈 범위 = 제한 없음
+        # 자세·F번호는 빈 범위 = 범위 밖(7.3절)
+        assert [f["code"] for f in qs.wpq_match(p, {"position": "9G", "f_no": "9"})["fails"]] == ["WD_QUAL_POSITION", "WD_QUAL_FNO"]
         assert qs.wpq_covers(scene["worker"], "GTAW", {"thk_mm": "99"}, date(2026, 8, 1), session=s).wpq_seq == p.wpq_seq
 
 

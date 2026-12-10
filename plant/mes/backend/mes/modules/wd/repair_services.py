@@ -15,8 +15,8 @@
 - 새 차수 = 그 이음의 가장 큰 보수 차수(취소 포함) + 1. `wd_repair`의 고유 (`joint_seq`, `repair_rev`) 때문에 취소된 차수 번호는 다시 쓰지 않는다.
 - 보수 취소의 "보수 기록": 결함 제거 확인(`exc_at`)이나 그 차수의 용접 기록(취소 아닌 패스)이 있으면 기록이 있다. 한 번에 여러 보수를 취소할 때
   하나라도 기록이 있으면 아무것도 바꾸지 않고 거절한다. 취소한 차수의 요구 행은 지우지 않고 `src_note`를 "보수 취소(무효)"로 둔다.
-- 결함 제거 확인한 사람은 POP 반장 확인 토큰(`/auth/foreman-confirm`, 기능 `WD.REPAIR.PREP`, ref `repair:{보수}`)의 사람이다. 제거한 사람은 본문 `exc_by`
-  (사번·작업자 키, 없으면 로그인한 작업자). 같으면 403 `self_verify`.
+- 결함 제거 확인한 사람은 POP 반장 확인 토큰(`/auth/foreman-confirm`, 기능 `WD.REPAIR.PREP`, ref `repair:{보수}`)의 사람이다. 제거한 사람은 **로그인한 작업자로 고정**한다
+  (본문 `exc_by`는 없어도 되고, 있는데 로그인 작업자와 다르면 422 `exc_by_mismatch`). 확인한 사람이 로그인 작업자와 같으면 403 `self_verify`.
 """
 
 from __future__ import annotations
@@ -114,8 +114,9 @@ def joint_start_repair_impl(joint_seq: int, ncr_seq: int, ncr_no: str, rework_wo
     rev = _valid_rev(s, j.wps_rev_seq)
     combo = _combo_like(s, rev, j.combo_seq) if rev is not None else j.combo_seq
     # 4
+    # 한도는 취소되지 않은 보수 차수의 수로 본다(차수 번호는 취소된 것까지 세어 올라가도 — 유일키 `(이음, 차수)`와 무효 표시한 요구·이력이 그 번호에 걸려 있다)
     limit = _sy.env_int("wd.repair_max", 2, session=s)
-    over = rev_no > limit
+    over = sum(1 for r in reps if r.status != canceled) + 1 > limit
     at = now()
     r = WdRepair(joint_seq=j.joint_seq, repair_rev=rev_no, ncr_seq=ncr_seq, ncr_no=(ncr_no or None) and str(ncr_no)[:20],
                  rework_wo_seq=rework_wo_seq, repair_wps_rev_seq=rev.wps_rev_seq if rev else j.wps_rev_seq, repair_combo_seq=combo or 0,
@@ -198,6 +199,12 @@ def joint_cancel_repair_impl(repair_seq: int | None, reason: str, *, rework_wo_s
         if j.repair_rev == r.repair_rev:
             j.repair_rev = prev
             j.repair_seq = None
+            # 앞 차수의 판정으로 이음 상태를 다시 계산한다(앞 차수 정정 뒤 취소하면 합격으로 돌아가야 한다, 7.10절 4)
+            from .insp_services import recalc_status
+            from .weld_services import nde_rows
+
+            if _n(j.status, s) in ("불합격", "합격", "검사대기") and nde_rows(s, j.joint_seq, prev):
+                j.status = recalc_status(s, j, prev)
         hist(s, j, "변경", j.status, j.status, by, rev=r.repair_rev, src=(by.src if by else "05"), ref_text=r.ncr_no or "",
              detail=f"보수 R{r.repair_rev} 취소: {reason}", at=at)
     s.flush()
@@ -234,7 +241,7 @@ def _worker_of(s: Session, v: Any) -> int | None:
 
 def repair_excavate(repair_seq: int, wo_seq: int, body: dict, a: Actor, checked_by: int | None, *, session: Session | None = None) -> dict:
     """P04-05 [저장](5.5절, 7.11절). `body`: `{exc_method★(가우징·그라인딩·절단), exc_depth_mm?, exc_check★(MT·PT·VT 또는 검사항목 키),
-    exc_judge★(합격·불합격), exc_by?(제거한 사람: 사번·작업자 키, 기본 로그인 작업자), files?}`. `checked_by` = 반장 확인 토큰의 작업자(없으면 None → 403).
+    exc_judge★(합격·불합격), exc_by?(제거한 사람 — 로그인 작업자로 고정, 다른 사람이면 422 `exc_by_mismatch`), files?}`. `checked_by` = 반장 확인 토큰의 작업자(없으면 None → 403).
     ① 05가 허락하지 않으면 `WD_REPAIR_NOT_ALLOWED` ② 한도 초과 미승인 `WD_REPAIR_OVER_LIMIT` ③ 합격 → 이음 `보수`, 보수 `보수중`, 불합격은 기록만 ④ 확인한 사람 ≠ 제거한 사람."""
     s = _s(session)
     r = s.get(WdRepair, int(repair_seq))
@@ -254,7 +261,12 @@ def repair_excavate(repair_seq: int, wo_seq: int, body: dict, a: Actor, checked_
     if item is None or item.insp_item_cd not in EXC_CHECKS:
         raise Invalid("제거 확인 방법은 MT·PT·VT 중에서 고르십시오.", code="need_exc_check")
     judge = _code_of("6034", body.get("exc_judge"), s, "판정")
-    exc_by = _worker_of(s, body.get("exc_by")) or a.worker_seq
+    # 제거한 사람은 로그인 작업자로 고정한다(본문으로 자기 신고하면 "확인한 사람 ≠ 제거한 사람"이 무력해진다). 본문 값은 있으면 같아야 한다
+    exc_by = a.worker_seq
+    if exc_by is None:
+        raise Invalid("제거한 사람(로그인 작업자)을 알 수 없습니다.", code="need_worker")
+    if body.get("exc_by") not in (None, "") and _worker_of(s, body.get("exc_by")) != exc_by:
+        raise Invalid("제거한 사람은 로그인한 작업자입니다. 다른 사람이 제거했다면 그 사람이 로그인해 저장하십시오.", code="exc_by_mismatch")
     if checked_by is None:
         raise Forbidden("확인한 사람(검사원·반장)의 확인이 필요합니다.", code="need_foreman",
                         detail={"func_cd": "WD.REPAIR.PREP", "ref": f"repair:{r.repair_seq}"})

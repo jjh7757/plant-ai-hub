@@ -115,7 +115,7 @@
       "runtimeArgs": [
         "-NoProfile",
         "-Command",
-        "$env:PYTHONIOENCODING='utf-8'; $env:MES_DATABASE_URL='sqlite:///C:/Users/jjh7757/Downloads/부트캠프/final_project/.claude/worktrees/silly-gates-def424/plant/mes/backend/data/smoke.db'; $env:MES_ATTACH_DIR='C:/Users/jjh7757/Downloads/부트캠프/final_project/.claude/worktrees/silly-gates-def424/plant/mes/backend/data/smoke-attach'; uv run --directory plant/mes/backend mes serve --port 8301"
+        "$env:PYTHONIOENCODING='utf-8'; $env:MES_DEMO_TODAY='2027-01-18'; $env:MES_DATABASE_URL='sqlite:///C:/Users/jjh7757/Downloads/부트캠프/final_project/.claude/worktrees/silly-gates-def424/plant/mes/backend/data/smoke.db'; $env:MES_ATTACH_DIR='C:/Users/jjh7757/Downloads/부트캠프/final_project/.claude/worktrees/silly-gates-def424/plant/mes/backend/data/smoke-attach'; uv run --directory plant/mes/backend mes serve --port 8301"
       ],
       "port": 8301
     }

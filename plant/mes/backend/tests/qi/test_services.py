@@ -123,8 +123,10 @@ def test_signature_only_functions_raise_not_implemented(db):  # 서명만 둔 �
         with pytest.raises(qi.QiReject):
             qi.hold_check(987654, session=s)
         assert qi.insp_points(987654, session=s) == []
-        with pytest.raises(NotImplementedError, match="insp_book_items"):
-            qi.insp_book_items({"unit_no": "X"}, session=s)
+        # insp_book_items는 2026-12-09 구현(test_book_items.py). 기록이 없는 범위는 빈 목록들
+        out = qi.insp_book_items({"unit_no": "X"}, session=s)
+        assert set(out) == {"nde_reports", "hydro_reports", "proc_reports", "ncr_reports", "calib_certs", "travelers", "itps"}
+        assert all(v == [] for v in out.values())
 
 
 def test_signatures_match_design():  # 05 9.4: 이름·인자 이름·순서는 설계서 글자 그대로, 끝에 `*, session=None`

@@ -15,7 +15,7 @@ import time
 from plant_common.db import Database
 
 
-def _reset() -> int:
+def _reset(demo: bool = True) -> int:
     from plant_common.screen import autodiscover
 
     from .config import load_settings
@@ -39,7 +39,7 @@ def _reset() -> int:
         Base.metadata.drop_all(db.engine)
     Base.metadata.create_all(db.engine)
     with db.session() as s:
-        done = run_all(s)
+        done = run_all(s, demo=demo)
     print(f"스키마 {len(Base.metadata.tables)}개 테이블을 다시 만들고 seed {len(done)}개 파일을 넣었습니다. ({settings.database_url.split('@')[-1]})")
     return 0
 
@@ -82,7 +82,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(prog="mes")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("reset", help="스키마를 다시 만들고 seed를 넣는다")
+    rp = sub.add_parser("reset", help="스키마를 다시 만들고 seed를 넣는다(시연 자료 포함)")
+    rp.add_argument("--no-demo", action="store_true", help="시연 거래 자료(`DEMO = True` seed)를 넣지 않는다")
     sp = sub.add_parser("serve", help="서버")
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=8300)
@@ -91,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
     wp.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
     if a.cmd == "reset":
-        return _reset()
+        return _reset(demo=not a.no_demo)
     if a.cmd == "serve":
         return _serve(a.host, a.port)
     return _worker(a.interval, a.once)

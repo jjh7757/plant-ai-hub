@@ -36,7 +36,7 @@ RULES = [
     ("WO-CHANGED", "ERP 작업지시 변경·완료 되돌림(배분 뒤)", "즉시", "보통", _S, 0, 1, 0, 0, "생산관리, 반장", None,
      "", "{wo_no} ERP 변경: {changed_cols}", "#/s/02-03?wo_no={wo_no}"),
     ("WO-STOPPED", "작업지시 중단·중단취소", "즉시", "높음", _S, 1, 1, 1, 1, "작업반(POP 띠), 반장, 생산관리", None,
-     "[MES] 작업지시 {wo_no} ERP 중단", "{wo_no} ERP {action}", "#/s/02-03?wo_no={wo_no}"),
+     "[MES] 작업지시 {wo_no} ERP {action}", "{wo_no} ERP {action}", "#/s/02-03?wo_no={wo_no}"),
     ("WO-CANCELED", "작업지시 취소", "즉시", "보통", _S, 0, 1, 1, 0, "생산관리, (배분이었으면) 작업반(POP 띠)·반장", None,
      "", "{wo_no} ERP 취소", "#/s/02-04?erp_wo_no={wo_no}"),
     ("WO-CANCEL-REJECTED", "작업지시 취소 거부(실적 있음)", "즉시", "높음", _S, 1, 1, 0, 1, "생산관리", None,

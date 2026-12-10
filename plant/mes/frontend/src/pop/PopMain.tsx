@@ -105,7 +105,9 @@ export function PopMain() {
         </div>
       )}
 
-      <main className="grid min-h-0 flex-1 grid-rows-[auto_minmax(14rem,1fr)_auto] gap-2 overflow-auto p-2">
+      {/* 가운데 줄(⑤ + ⑥⑦)은 ⑥⑦ 패널이 최소 22rem을 갖는다. 화면이 낮으면(1280x800 태블릿) 메인 전체가 세로로 스크롤된다.
+          앞서는 가운데 줄이 14rem으로 눌려 ⑤가 다 차지하고 ⑥⑦의 높이가 0이 됐다(2026-12-09 띄워 본 확인). */}
+      <main className="grid min-h-0 flex-1 grid-rows-[auto_1fr_auto] gap-2 overflow-auto p-2">
         <div className="grid grid-cols-4 gap-2">
           <Slot title="① 작업반">{slot("PP_CREW", <Empty>{terminal.crew.name}</Empty>)}</Slot>
           <Slot title="② 조업시간">{slot("PP_SHIFT", <Empty>{terminal.shift ? terminal.shift.kind : "-"}</Empty>)}</Slot>
@@ -113,8 +115,8 @@ export function PopMain() {
           <Slot title="④ 열린 작업" className="max-h-44">{slot("PP_OPEN", <Empty>열린 작업이 없습니다.</Empty>)}</Slot>
         </div>
 
-        <div className="grid min-h-0 grid-rows-[auto_1fr] gap-2">
-          <Slot title="⑤ 생산품목">{slot("PP_ITEM", <Empty>생산품목을 고르세요.</Empty>)}</Slot>
+        <div className="grid grid-rows-[auto_minmax(22rem,1fr)] gap-2">
+          <Slot title="⑤ 생산품목" className="max-h-64">{slot("PP_ITEM", <Empty>생산품목을 고르세요.</Empty>)}</Slot>
           <div className="grid min-h-0 grid-cols-2 gap-2">
             <Slot title={`⑥ 작업조건${cdOf("작업조건")}`}><SlotPanel slot="작업조건" ctx={ctx} /></Slot>
             <Slot title={`⑦ 품질검사${cdOf("품질검사")}`}><SlotPanel slot="품질검사" ctx={ctx} /></Slot>

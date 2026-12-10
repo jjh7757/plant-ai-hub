@@ -57,3 +57,23 @@ def test_weld_book_items(db, sc):  # 9.3 weld_book_items(item_seq | unit_no)
         assert b["repairs"] == [] and b["pwht"] == []
         u = wd.weld_book_items("T-U1", session=s)  # str = 호기번호
         assert [w["wpq_no"] for w in u["wpq"]] == ["WQ-PL1-GT"]
+
+
+def test_weld_book_items_reports_missing_and_raises_unexpected(db, sc, monkeypatch):  # 12: 일람표 PDF·PWHT 실패를 삼키지 않는다
+    from plant_common.errors import Conflict
+
+    from mes.modules.ht import charge_services as hcs
+    from mes.modules.wd import print_api
+    from mes.modules.wd.models import WdJoint
+
+    with db() as s:
+        item = s.get(WdJoint, sc.joints[0]).item_seq
+        assert wd.weld_book_items(item, session=s)["missing"] == []
+        monkeypatch.setattr(print_api, "weldmap_pdf", lambda *a, **k: (_ for _ in ()).throw(Conflict("첨부를 읽을 수 없습니다.")))
+        monkeypatch.setattr(hcs, "pwht_book_items", lambda **k: (_ for _ in ()).throw(Conflict("차지 자료 오류")))
+        b = wd.weld_book_items(item, session=s)
+        assert [(m["kind"], m["ref"]) for m in b["missing"]] == [("weld_map", "TWPL10001"), ("pwht", str(item))]
+        assert all(m["reason"] for m in b["missing"]) and b["weld_maps"][0]["map_file"]["content"] is None and b["pwht"] == []
+        monkeypatch.setattr(print_api, "weldmap_pdf", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))  # 예기치 않은 예외는 그대로
+        with pytest.raises(RuntimeError):
+            wd.weld_book_items(item, session=s)

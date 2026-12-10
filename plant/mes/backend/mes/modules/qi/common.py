@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any
@@ -108,6 +109,25 @@ class Actor:
         if self.who is None:
             return True  # 시스템(배치·시험)이 부른 처리
         return _sy.has_func(self.who, func_cd, session=s)
+
+
+FREE_WITNESS_KEY = "입회자:"
+_LEAD_MARKS = re.compile(r"^(\s*\[[^\]]*\]\s*)+")
+
+
+def free_witness_text(i: Any) -> str | None:
+    """명부 밖 입회자의 "이름 (소속)" 글(6.5절 `qi_insp`에 그 칸이 없어 `remark`에 `입회자: 이름 (소속)`으로 둔다 — 12절). **이 글을 읽는 단 하나의 자리**다.
+    `remark`는 " / "로 나뉜 조각이고, 앞에 붙은 `[자체 정정됨 …]` 같은 표시는 건너뛴다. 없으면 None."""
+    for part in (getattr(i, "remark", None) or "").split(" / "):
+        part = _LEAD_MARKS.sub("", part).strip()
+        if part.startswith(FREE_WITNESS_KEY):
+            return part[len(FREE_WITNESS_KEY):].strip() or None
+    return None
+
+
+def free_witness_remark(name: str | None, org: str | None) -> str:
+    """`free_witness_text`가 읽는 글을 만든다."""
+    return f"{FREE_WITNESS_KEY} {name or ''} ({org or ''})"
 
 
 def actor_of_screen(ctx) -> Actor:

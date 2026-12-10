@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from plant_common.codes import code, code_name
-from plant_common.errors import Conflict, Forbidden
+from plant_common.errors import Conflict, Forbidden, Invalid
 
 from mes.modules.nc import services as nc_s
 from mes.modules.nt.models import NtItem, NtRule
@@ -131,6 +131,40 @@ def test_cancel_repair(db, sc):  # 7.11 joint_cancel_repair: 기록이 없을 �
         assert wd.joint_cancel_repair(r2["repair_seq"], "x", session=s)["code"] == "repair_started"
 
 
+def test_limit_counts_only_live_repairs(db, sc):  # 12 보수 차수: 취소된 차수는 한도에 세지 않는다(번호는 다시 쓰지 않는다)
+    set_env(db, "wd.repair_max", "1")
+    with db() as s:
+        r = wd.joint_start_repair(sc.joints[0], 31, "NCR-T-L1", sc.rw, session=s)
+        assert r["over_limit"] is False
+        wd.joint_cancel_repair(r["repair_seq"], "취소", session=s)
+        r2 = wd.joint_start_repair(sc.joints[0], 31, "NCR-T-L1", sc.rw, session=s)
+        assert r2["repair_rev"] == 2 and r2["over_limit"] is False  # 번호는 R2, 한도(1)에는 걸리지 않는다
+        assert s.get(WdRepair, r2["repair_seq"]).over_limit is False
+
+
+def test_correct_previous_rev_judgement(db, sc):  # 12 검사 반영의 세부: 앞 차수(R0) 판정 정정
+    corr = lambda s, v: wd.joint_set_inspected(sc.joints[0], {"insp_seq": 7000, "insp_no": "QI-T-R1", "insp_item_seq": insp_item_seq(s, "RT"),  # noqa: E731
+                                                              "insp_date": date(2027, 1, 19)}, v, session=s)  # repair_rev 생략
+    with db() as s:
+        r = wd.joint_start_repair(sc.joints[0], 31, "NCR-T-C1", sc.rw, session=s)
+        out = corr(s, "합격")  # R1이 열린 채 R0을 불합격 → 합격 정정
+        assert out["ok"] and out["repair_rev"] == 0 and code_name(out["to_status"]) == "불합격"  # 이음 상태는 그대로
+        assert out["open_repair"] == {"repair_seq": r["repair_seq"], "repair_rev": 1}
+        n0 = s.scalars(select(WdJointNde).where(WdJointNde.joint_seq == sc.joints[0], WdJointNde.repair_rev == 0)).one()
+        assert code_name(n0.req_status) == "합격"
+        # 05가 부적합 취소로 보수를 닫으면 이음 상태를 R0 판정으로 다시 계산한다
+        assert wd.joint_cancel_repair(r["repair_seq"], "정정으로 부적합 취소", session=s)["ok"]
+        assert code_name(_j(s, sc).status) == "합격" and _j(s, sc).repair_rev == 0
+    with db() as s:  # 보수에 기록이 생긴 뒤에는 정정 거절, 아무것도 바꾸지 않는다
+        corr(s, "불합격")
+        r = wd.joint_start_repair(sc.joints[0], 31, "NCR-T-C2", sc.rw, session=s)
+        s.get(WdRepair, r["repair_seq"]).exc_at = s.get(WdRepair, r["repair_seq"]).opened_at
+        out = corr(s, "합격")
+        assert out["ok"] is False and out["code"] == "repair_started"
+        n0 = s.scalars(select(WdJointNde).where(WdJointNde.joint_seq == sc.joints[0], WdJointNde.repair_rev == 0)).one()
+        assert code_name(n0.req_status) == "불합격" and code_name(_j(s, sc).status) == "불합격"
+
+
 def test_excavation_rules_and_repair_flow(db, sc, pop_worker, monkeypatch):  # 5.5 ①③④, 7.11 보수 준비·보수 용접·보수 완료·PWHT 다시 요구
     checker = pop_worker("TRP-CHK", groups=("FOREMAN",), name="확인반장")
     with db() as s:
@@ -159,6 +193,9 @@ def test_excavation_rules_and_repair_flow(db, sc, pop_worker, monkeypatch):  # 5
         with pytest.raises(Forbidden) as e:
             rp.repair_excavate(r["repair_seq"], sc.rw, body, a, sc.worker, session=s)
         assert e.value.code == "self_verify"
+        with pytest.raises(Invalid) as e:  # 제거한 사람은 로그인 작업자로 고정: 본문으로 다른 사번을 적어도(확인한 반장 본인이라도) 통과하지 못한다
+            rp.repair_excavate(r["repair_seq"], sc.rw, {**body, "exc_by": "TRP-CHK"}, a, checker, session=s)
+        assert e.value.code == "exc_by_mismatch"
         x = rp.repair_excavate(r["repair_seq"], sc.rw, {**body, "exc_judge": "불합격"}, a, checker, session=s)
         assert x["prepared"] is False and code_name(_j(s, sc).status) == "불합격"
         x = rp.repair_excavate(r["repair_seq"], sc.rw, body, a, checker, session=s)
@@ -212,6 +249,21 @@ def test_repair_uses_effective_rev(db, sc):  # 7.11 3: 이음 WPS 개정이 폐�
         assert rep.repair_wps_rev_seq == new.rev.wps_rev_seq and rep.repair_combo_seq == new.combos[0].combo_seq
 
 
+def test_ncr_unknown_blocks_prep(db, sc, pop_worker, monkeypatch):  # 상-1: 05 허락 판정이 미구현이거나 예외면 막는다(fail-closed)
+    checker = pop_worker("TRP-CHK2", groups=("FOREMAN",), name="확인반장2")
+    with db() as s:
+        r = wd.joint_start_repair(sc.joints[0], 31, "NCR-T-U1", sc.rw, session=s)
+    start_weld_result(db, sc, wo_seq=sc.rw, h=10, m=30)
+    body = {"exc_method": "그라인딩", "exc_depth_mm": "1.5", "exc_check": "PT", "exc_judge": "합격"}
+    for fn in (None, lambda ncr_seq, *, session=None: (_ for _ in ()).throw(RuntimeError("boom"))):
+        if fn is not None:
+            monkeypatch.setattr(nc_s, "ncr_repair_allowed", fn)  # 아니면 지금 05의 NotImplementedError 그대로
+        with pytest.raises(Conflict) as e:
+            with db() as s:
+                rp.repair_excavate(r["repair_seq"], sc.rw, body, actor(sc), checker, session=s)
+        assert e.value.code == "WD_REPAIR_NOT_ALLOWED" and "확인할 수 없음" in e.value.message
+
+
 def test_demo_hpev_cw_017(db, pop_worker, weld_env, monkeypatch):  # 시연(개요 10.3, 04 7.18): 용접 → RT 불합격 → R1 → 만료 용접사 막힘 → 다른 용접사 보수 → 합격
     sc = weld_scene(db, pop_worker, "D7", n_joints=1, stamp="W-T07")
     song = pop_worker("TDEMO-19", groups=("WORKER",), name="송시험", ext=True)
@@ -225,6 +277,7 @@ def test_demo_hpev_cw_017(db, pop_worker, weld_env, monkeypatch):  # 시연(개�
 
         song_issue = cs.cons_issue(sc.cons_tag, song, sc.wo, "1", session=s).issue_seq
     fake_inputs(monkeypatch)
+    monkeypatch.setattr(nc_s, "ncr_repair_allowed", lambda ncr_seq, *, session=None: {"ok": True, "message": ""})  # 05 허락 판정(미구현이면 막힌다)
     # 2027-01-19 08:00 실적(박서준 역할 용접사, 송지호 보조) — 취부·가용접·루트·필러·캡·용접 완료
     r0 = start_weld_result(db, sc, workers=[{"worker_seq": sc.worker, "role": "용접사"}, {"worker_seq": song, "role": "보조"}])
     a = actor(sc)

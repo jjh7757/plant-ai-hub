@@ -66,6 +66,84 @@ def test_pass_edit_rejects(db, sc):  # 7.15: 고칠 수 없는 칸, 사유★, �
         assert e.value.code == "time_invalid"
 
 
+def _extra_issue(db, sc, *, issued="2027-01-19T07:00"):
+    """같은 용접사에게 불출되는 두 번째 Lot(다른 식별표, 작업지시의 프로젝트·호기)."""
+    from mes.modules.wd import cons_services as cs
+    from mes.modules.wo.models import WoWorkorder
+
+    from . import cons_helpers as ch
+
+    with db() as s:
+        wo = s.get(WoWorkorder, sc.wo)
+        tag = ch.make_tag(s, ch.ITEM, qty="5", pjt=wo.pjt_no, unit=wo.unit_no, plant_seq=wo.plant_seq)
+        iss = cs.cons_issue(tag.tag_seq, sc.worker, sc.wo, "1", by_worker=sc.worker, now=datetime.fromisoformat(issued), session=s)
+        return iss.issue_seq, tag.tag_seq
+
+
+def test_pass_edit_lot_change_uses_pass_check(db, sc):  # 7.15·7.7: 정정으로 Lot을 바꿔도 패스 시작과 같은 대조(상태·그 시각 불출·노출·프로젝트·분류), 이력에 tag_seq
+    from mes.modules.wd.models import WdConsIssue
+
+    ok_iss, ok_tag = _extra_issue(db, sc)
+    with db() as s:
+        r = ws.pass_edit(sc.p1, {"cons_issue_seq": ok_iss}, "Lot 잘못 고름", admin_actor(), session=s)
+        assert {c["item"] for c in r["changes"]} == {"cons_issue_seq", "tag_seq"}
+        assert [c["after"] for c in r["changes"] if c["item"] == "tag_seq"] == [ok_tag] and s.get(WdWeldPass, sc.p1).tag_seq == ok_tag
+    bad_pjt, _t = _extra_issue(db, sc)
+    late, _t = _extra_issue(db, sc, issued="2027-01-19T20:00")  # 그 패스 시각에는 아직 불출되지 않았다
+    exposed, _t = _extra_issue(db, sc)
+    returned, _t = _extra_issue(db, sc)
+    with db() as s:
+        s.get(WdConsIssue, bad_pjt).pjt_no = "OTHER-PJT"  # 불출 뒤 프로젝트가 다르게 적힌 경우
+        s.get(WdConsIssue, exposed).limit_at = datetime(2027, 1, 19, 7, 30)  # 패스 전에 한도 지남
+        x = s.get(WdConsIssue, returned)
+        x.status, x.returned_at = code_of("4512", "반납", s), datetime(2027, 1, 19, 7, 45)  # 패스 전에 반납
+    for iss, c in ((bad_pjt, "WD_CONS_PROJECT"), (late, "WD_CONS_NOT_ISSUED"), (exposed, "WD_CONS_EXPOSED"), (returned, "WD_CONS_NOT_ISSUED")):
+        with db() as s, pytest.raises(Conflict) as e:
+            ws.pass_edit(sc.p1, {"cons_issue_seq": iss}, "x", admin_actor(), session=s)
+        assert e.value.code == c, (iss, e.value.code)
+    with db() as s:  # 그 패스 때는 불출 중이었다가 지금은 반납된 것은 맞다
+        x = s.get(WdConsIssue, returned)
+        x.returned_at = datetime(2027, 1, 19, 23, 0)
+    with db() as s:
+        assert ws.pass_edit(sc.p1, {"cons_issue_seq": returned}, "반납 전 Lot", admin_actor(), session=s)["changes"]
+
+
+def code_of(major, name, s):
+    from plant_common.codes import code
+
+    return code(major, name, session=s)
+
+
+def test_pass_edit_cannot_null_required(db, sc):  # 7.9 13·7.15: 그 층에 필수인 예열·층간·시각·Lot은 정정으로 지울 수 없다
+    with db() as s, pytest.raises(Conflict) as e:
+        ws.pass_edit(sc.p1, {"preheat_c": None}, "x", admin_actor(), session=s)  # 루트
+    assert e.value.code == "WD_PREHEAT_MISSING"
+    with db() as s, pytest.raises(Conflict) as e:
+        ws.pass_edit(sc.p2, {"interpass_c": None}, "x", admin_actor(), session=s)  # 캡
+    assert e.value.code == "WD_INTERPASS_MISSING"
+    for k in ("end_at", "start_at", "cons_issue_seq"):
+        with db() as s, pytest.raises(Invalid) as e:
+            ws.pass_edit(sc.p1, {k: None}, "x", admin_actor(), session=s)
+        assert e.value.code == "need_value"
+    from ..pp.helpers import set_env  # 필수가 아니게 설정하면 지울 수 있다(패스 시작과 같은 판정)
+
+    set_env(db, "wd.preheat_required", "0")
+    with db() as s:
+        assert ws.pass_edit(sc.p1, {"preheat_c": None}, "설정 해제", admin_actor(), session=s)["changes"][0]["after"] is None
+
+
+def test_pop_edit_body_filtered(db, sc, pop_login):  # 7.15·5.20: POP 정정 주소는 고칠 수 있는 칸만 받는다(그 밖의 키는 버린다), 고칠 수 없는 칸은 422
+    c = pop_login(sc.emp)
+    B = "/api/v1/pop/wd"
+    r = c.post(f"{B}/passes/{sc.p1}/edit", json={"reason": "x", "note": "메모", "status": "취소", "wpq_seq": 1, "recorded_by": 1})
+    assert r.status_code == 200, r.text
+    assert [x["item"] for x in r.json()["changes"]] == ["note"]
+    with db() as s:
+        assert code_name(s.get(WdWeldPass, sc.p1).status) == "완료"
+    r = c.post(f"{B}/passes/{sc.p1}/edit", json={"reason": "x", "welder_seq": 1})
+    assert r.status_code == 422 and r.json()["code"] == "not_editable"
+
+
 def test_pop_edit_guard(db, sc, pop_worker):  # 7.15 POP: 기록한 사람이나 반장, 같은 근무일
     other = pop_worker("TWE-OTH", groups=("WORKER",))
     with db() as s:

@@ -7,7 +7,7 @@
 
 - 검사 반영의 요구 행 찾기(7.10절 2): ① 같은 차수·같은 `insp_seq`로 반영된 행(정정) ② 같은 차수·검사항목·시점의 `대기`·`보류` 행
   ③ 없으면 `is_extra` 행(범위 100%, 생긴 곳 "추가")을 만든다.
-- 이음 상태는 그 차수가 이음의 **지금 차수**일 때만 다시 계산한다(앞 차수의 정정은 요구 행과 이력만 고친다). 보수 차수의 판정이 `합격`·`불합격`으로
+- 이음 상태는 그 차수가 이음의 **지금 차수**일 때만 다시 계산한다. 앞 차수의 정정(12절): 뒤 차수 보수에 기록(결함 제거·패스)이 있으면 거절 `repair_started`(아무것도 안 바꿈), 뒤 차수가 `대기`뿐이면 요구 행·이력만 고치고 이음 상태는 그대로 두고 결과에 `open_repair`를 실어 05가 `joint_cancel_repair`로 닫게 한다(취소가 이음 상태를 그 차수의 판정으로 다시 계산한다). `repair_rev`를 생략하면 지금 차수이고, 같은 `insp_seq`를 정정하는데 지금 차수에 그 판정이 없고 앞 차수에 있으면 그 차수다. 보수 차수의 판정이 `합격`·`불합격`으로
   닫히면 이음의 `repair_seq`(열린 보수)를 비운다(차수 `repair_rev`는 그대로).
 - 보수 취소로 무효 표시한 요구 행(`src_note`가 "보수 취소(무효)")은 대상·판정에서 뺀다.
 """
@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from plant_common.db import current_session
+from plant_common.errors import AppError
 
 from ..md.models import MdInspItem, MdItem
 from ..sy import services as _sy
@@ -146,10 +147,34 @@ def joint_set_inspected_impl(joint_seq: int, insp: dict, verdict: str, *, sessio
         vname = _n(vname, s) or vname
     if vname not in VERDICTS:
         raise ValueError(f"판정은 {', '.join(VERDICTS)} 중 하나입니다: {verdict}")
-    rev = int(insp["repair_rev"]) if insp.get("repair_rev") not in (None, "") else int(j.repair_rev or 0)
+    cur = int(j.repair_rev or 0)
+    if insp.get("repair_rev") not in (None, ""):
+        rev = int(insp["repair_rev"])
+    else:
+        rev = cur  # 생략 = 지금 차수
+        if insp.get("insp_seq") is not None and not any(n.insp_seq == insp["insp_seq"] for n in nde_rows(s, j.joint_seq, cur)):
+            # 정정 경로(같은 insp_seq): 지금 차수에 그 판정이 없고 앞 차수에 있으면 그 차수의 정정이다
+            hit = next((n for n in s.scalars(select(WdJointNde).where(WdJointNde.joint_seq == j.joint_seq, WdJointNde.insp_seq == insp["insp_seq"])
+                                             .order_by(WdJointNde.repair_rev.desc(), WdJointNde.nde_seq)) if not (n.src_note or "").startswith(VOID_NOTE)),
+                       None)
+            if hit is not None:
+                rev = hit.repair_rev
     w = weld_of(s, j.joint_seq, rev)
     if w is None or _n(w.status, s) != "완료":
         return _no("not_welded", f"{j.joint_no} R{rev}의 용접이 끝나지 않아 검사할 수 없습니다.")
+    # 앞 차수의 정정(rev < 지금 차수): 뒤 차수 보수에 기록이 있으면 거절, 대기뿐이면 행만 고치고 05가 그 보수를 취소하게 한다
+    open_repair = None
+    if rev < cur:
+        from .repair_services import has_records
+
+        canceled = _c("4510", "취소", s)
+        later = [r for r in s.scalars(select(WdRepair).where(WdRepair.joint_seq == j.joint_seq, WdRepair.repair_rev > rev, WdRepair.status != canceled)
+                                      .order_by(WdRepair.repair_rev))]
+        started = [r for r in later if has_records(s, r)]
+        if started:
+            return _no("repair_started", f"{j.joint_no}의 보수 R{started[0].repair_rev}에 결함 제거·패스 기록이 있어 R{rev}의 판정을 정정할 수 없습니다.")
+        if later:
+            open_repair = {"repair_seq": later[-1].repair_seq, "repair_rev": later[-1].repair_rev}
     stage = _code("4508", insp.get("stage"), s) or _c("4508", "PWHT뒤" if j.pwht_done_at is not None else "용접뒤", s)
     item_seq = int(insp["insp_item_seq"]) if insp.get("insp_item_seq") not in (None, "") else None
     rows = nde_rows(s, j.joint_seq, rev)
@@ -169,7 +194,7 @@ def joint_set_inspected_impl(joint_seq: int, insp: dict, verdict: str, *, sessio
     row.req_status, row.insp_seq, row.insp_no, row.judged_at = _c("4509", vname, s), insp.get("insp_seq"), insp.get("insp_no"), at
     s.flush()
     frm = j.status
-    if rev == (j.repair_rev or 0):
+    if rev == cur:
         j.status = recalc_status(s, j, rev)
         rep = s.get(WdRepair, w.repair_seq) if w.repair_seq else None
         if rep is not None:
@@ -183,11 +208,15 @@ def joint_set_inspected_impl(joint_seq: int, insp: dict, verdict: str, *, sessio
                 j.repair_seq = rep.repair_seq
     j.last_insp_no = insp.get("insp_no") or j.last_insp_no
     it = _insp(s, item_seq)
+    tail = f" — 앞 차수 정정, 열린 보수 R{open_repair['repair_rev']} 취소 필요" if open_repair else ""
     hist(s, j, "검사반영", frm, j.status, None, rev=rev, ref_text=str(insp.get("insp_no") or ""), src="05", at=at,
-         detail=f"{it.insp_item_cd if it else ''} {_n(stage, s)} {vname}{' (추가 검사)' if row.is_extra else ''}".strip())
+         detail=f"{it.insp_item_cd if it else ''} {_n(stage, s)} {vname}{' (추가 검사)' if row.is_extra else ''}{tail}".strip())
     s.flush()
-    return {"ok": True, "joint_no": j.joint_no, "from_status": frm, "to_status": j.status, "repair_rev": rev,
-            "from_status_name": _n(frm, s), "to_status_name": _n(j.status, s), "nde_seq": row.nde_seq}
+    out = {"ok": True, "joint_no": j.joint_no, "from_status": frm, "to_status": j.status, "repair_rev": rev,
+           "from_status_name": _n(frm, s), "to_status_name": _n(j.status, s), "nde_seq": row.nde_seq}
+    if open_repair:
+        out["open_repair"] = open_repair
+    return out
 
 
 # ================================================================ joint_lineage (06 계보)
@@ -321,7 +350,8 @@ def weld_book_items_impl(item_seq: int | str, *, session: Session | None = None)
         q = q.where(WdJoint.item_seq == item_seq)
         unit_no, item = None, item_seq
     joints = list(s.scalars(q.order_by(WdJoint.joint_no)))
-    out: dict[str, list] = {"weld_maps": [], "wps": [], "pqr": [], "wpq": [], "repairs": [], "pwht": []}
+    out: dict[str, list] = {"weld_maps": [], "wps": [], "pqr": [], "wpq": [], "repairs": [], "pwht": [], "missing": []}
+    missing = out["missing"]  # 못 만든 항목: [{kind, ref, reason}] — 06 `book_check`가 미비로 잡는다. 예기치 않은 예외는 삼키지 않고 올린다
     if not joints:
         return out
     from ..ht.charge_services import pwht_book_items
@@ -335,9 +365,10 @@ def weld_book_items_impl(item_seq: int | str, *, session: Session | None = None)
         try:
             pdf = weldmap_pdf(s, map_seq, printer="데이터북")
             f = {"name": f"weldmap_{wo.erp_wo_no if wo else map_seq}.pdf", "content": pdf}
-        except Exception as e:  # noqa: BLE001
-            log.warning("일람표 PDF 실패 %s", map_seq, exc_info=True)
-            f = {"name": None, "content": None, "error": str(e)}
+        except AppError as e:  # 설계된 거절(일람표 없음·첨부 못 읽음 등)만 미비로 적는다
+            log.warning("일람표 PDF 실패 %s: %s", map_seq, e.message)
+            f = {"name": None, "content": None, "error": e.message}
+            missing.append({"kind": "weld_map", "ref": wo.erp_wo_no if wo else str(map_seq), "reason": f"일람표 PDF를 만들 수 없음: {e.message}"})
         out["weld_maps"].append({"map_seq": map_seq, "wo_seq": mp.wo_seq, "wo": wo.erp_wo_no if wo else None, "status_name": _n(mp.status, s),
                                  "map_file": f, "figure_bundle": mp.map_attach_group_seq})
     seqs = [j.joint_seq for j in joints]
@@ -371,6 +402,7 @@ def weld_book_items_impl(item_seq: int | str, *, session: Session | None = None)
         out["repairs"].append({"joint_no": j.joint_no, "repair_rev": r.repair_rev, "ncr_no": r.ncr_no, "record": repair_row(s, r)})
     try:
         out["pwht"] = pwht_book_items(item_seq=item, unit_no=unit_no, session=s)
-    except Exception:  # noqa: BLE001
-        log.warning("PWHT 데이터북 자료 실패", exc_info=True)
+    except AppError as e:
+        log.warning("PWHT 데이터북 자료 실패: %s", e.message)
+        missing.append({"kind": "pwht", "ref": str(unit_no or item), "reason": f"PWHT 자료를 읽을 수 없음: {e.message}"})
     return out

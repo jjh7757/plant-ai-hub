@@ -33,8 +33,12 @@ def sc(db, make_user):
             s.scalars(select(WdWeld).where(WdWeld.joint_seq == j.joint_seq)).one().status = code("4522", "완료", session=s)
             out["reps"].append(wd.joint_start_repair(j.joint_seq, 40 + n, f"NCR-TS13-{n}", rw.wo_seq, session=s)["repair_seq"])
             out["nos"].append(j.joint_no)
-        # 두 번째 이음은 R1을 취소하고 R2(한도 1 초과)를 연다
+        # 두 번째 이음은 R1을 취소하고 R2(한도 0 초과)를 연다
         wd.joint_cancel_repair(out["reps"][1], "처리유형 바뀜", session=s)
+        from mes.modules.sy.models import SyEnv
+
+        s.scalars(select(SyEnv).where(SyEnv.env_key == "wd.repair_max")).one().env_value = "0"  # 한도는 취소 아닌 보수 수로 센다 — 한도를 0으로 내려 R2를 초과로
+        s.flush()
         out["over"] = wd.joint_start_repair(s.get(WdRepair, out["reps"][1]).joint_seq, 42, "NCR-TS13-2", rw.wo_seq, session=s)["repair_seq"]
     make_user("s13_eng", groups=["WELDENG"], plant="P1")
     make_user("s13_qa", groups=["QAMGR"], plant="P1")

@@ -185,7 +185,7 @@ def test_all_implemented_and_reject_as_result(db):  # 9.3: 일곱 처리는 구�
         assert wd.joint_cancel_repair(999999, "사유", session=s) == {"ok": True, "canceled": 0}
         assert wd.wo_weld_done(999999, session=s)["message"] == "작업지시 없음"
         assert wd.joint_lineage(999999, session=s) is None
-        assert wd.weld_book_items(999999, session=s) == {"weld_maps": [], "wps": [], "pqr": [], "wpq": [], "repairs": [], "pwht": []}
+        assert wd.weld_book_items(999999, session=s) == {"weld_maps": [], "wps": [], "pqr": [], "wpq": [], "repairs": [], "pwht": [], "missing": []}
         with pytest.raises(ValueError):
             wd.joint_nde_targets(None, session=s)
 

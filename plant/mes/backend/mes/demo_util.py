@@ -1,0 +1,194 @@
+"""시연 거래 자료 seed(`*_demo.py`)가 함께 쓰는 도우미.
+
+시연 자료는 처리(서비스)를 불러 만든다. 그러려면 (1) 그때의 시각으로 시계를 얼리고, (2) 사번으로 사람을 찾고, (3) 설계서가 정한 번호가
+나오도록 채번 순번을 맞추고, (4) ERP가 보낸 것처럼 받는 처리를 부르고, (5) 쌓인 송신 대기 행을 "이미 보낸 것"으로 닫아야 한다.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from contextlib import contextmanager
+from datetime import date, datetime
+
+from sqlalchemy import select
+
+from plant_common import clock
+from plant_common.codes import code
+from plant_common.context import use
+
+
+def at(text: str) -> datetime:
+    """`"2027-01-16 08:10"` -> datetime. 날짜만 주면 00:00."""
+    t = text.strip()
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(t, fmt)
+        except ValueError:
+            continue
+    raise ValueError(text)
+
+
+def freeze_at(text: str) -> datetime:
+    """시계를 그 시각으로 고정한다(이후 `clock.now()`가 이 값). 블록 없이 계속 쓰는 seed용. 끝나면 `unfreeze()`."""
+    t = at(text)
+    clock.set_frozen(t)
+    return t
+
+
+def unfreeze() -> None:
+    clock.set_frozen(None)
+
+
+@contextmanager
+def frozen(text: str):
+    with clock.freeze(at(text)):
+        yield
+
+
+# ---------------------------------------------------------------- 사람
+
+def worker(s, emp_no: str):
+    from mes.modules.md.models import MdWorker
+
+    return s.scalars(select(MdWorker).where(MdWorker.emp_no == emp_no)).one()
+
+
+def worker_seq(s, emp_no: str) -> int:
+    return worker(s, emp_no).worker_seq
+
+
+def user_seq(s, emp_no: str) -> int | None:
+    from mes.modules.sy.models import SyUser
+
+    return s.scalar(select(SyUser.user_seq).where(SyUser.worker_seq == worker_seq(s, emp_no)))
+
+
+def principal(s, emp_no: str):
+    from plant_common.web.principal import Principal
+
+    from mes.modules.sy.models import SyUser
+
+    w = worker(s, emp_no)
+    u = s.scalars(select(SyUser).where(SyUser.worker_seq == w.worker_seq)).one()
+    return Principal(user_seq=u.user_seq, user_id=u.user_id, emp_seq=w.worker_seq, emp_no=emp_no)
+
+
+def term_seq(s, term_no: str) -> int:
+    from mes.modules.sy.models import SyPopTerminal
+
+    return s.scalar(select(SyPopTerminal.term_seq).where(SyPopTerminal.term_no == term_no))
+
+
+def crew_seq(s, crew_cd: str) -> int:
+    from mes.modules.md.models import MdCrew
+
+    return s.scalar(select(MdCrew.crew_seq).where(MdCrew.crew_cd == crew_cd))
+
+
+def wo_seq(s, erp_wo_no: str) -> int:
+    from mes.modules.wo.models import WoWorkorder
+
+    return s.scalar(select(WoWorkorder.wo_seq).where(WoWorkorder.erp_wo_no == erp_wo_no))
+
+
+# ---------------------------------------------------------------- 채번
+
+def set_serial(s, rule_cd: str, base_date: date | None, parent: str | None, next_serial: int) -> None:
+    """그 줄기의 다음 번호가 `next_serial`이 되도록 현재값을 `next_serial - 1`로 맞춘다(설계서의 번호에 맞추는 용도).
+    이미 그보다 큰 값이면 건드리지 않는다."""
+    from mes.modules.sy import services as sy
+    from mes.modules.sy.models import SyExtKeyRule, SyExtKeySeq
+
+    rule = s.scalars(select(SyExtKeyRule).where(SyExtKeyRule.rule_cd == rule_cd)).one()
+    stem, unit_key, _ = sy._render(rule, base_date, parent, None, s)
+    row = s.get(SyExtKeySeq, (rule.rule_seq, stem, unit_key))
+    if row is None:
+        s.add(SyExtKeySeq(rule_seq=rule.rule_seq, stem=stem, unit_key=unit_key, last_serial=next_serial - 1, updated_at=clock.now()))
+    elif row.last_serial < next_serial - 1:
+        row.last_serial = next_serial - 1
+        row.updated_at = clock.now()
+    s.flush()
+
+
+# ---------------------------------------------------------------- 연동
+
+def receive(s, fn, if_no: str, path: str, body, when: str | None = None, *, key: str | None = None):
+    """ERP가 보낸 것처럼 받는 처리 `fn(req)`를 부르고 연동 기록(`if_log`)을 남긴다. 결과(`InboundResult`)를 돌려준다.
+    HTTP 서명·계정 검사는 건너뛴다(같은 트랜잭션 안에서 부르므로). 거절이면 예외를 그대로 낸다(시연 자료는 거절이 없어야 한다)."""
+    from mes.modules.ifm import services as ifs
+
+    if when:
+        freeze_at(when)
+    rid = str(uuid.uuid4())
+    started = clock.now_ms()
+    res = ifs.InboundResult(if_key=key)
+    req = ifs.InboundRequest(session=s, if_no=if_no, path=path, account_id="erp-to-mes", request_id=rid, body=body, if_key=key,
+                             result=res)
+    with use(user_seq=ifs._system_erp_user(s), actor_kind="if", actor_label="연동:erp-to-mes"):
+        out = fn(req)
+    if isinstance(out, ifs.InboundResult) and out is not res:
+        res = out
+    if not res.touched:
+        res.processed = 1
+    if res.errors:
+        raise RuntimeError(f"시연 수신이 거절됐습니다: {if_no} {res.errors}")
+    body_text, summarized = ifs.log_body(if_no, key, body, res.sec_grade, session=s)
+    ifs.write_if_log(session=s, direction=ifs.dir_cd("받음"), if_no=if_no, if_key=key, request_id=rid, account_id="erp-to-mes",
+                     started_at=started, http_status=200, agent_result=ifs.result_cd("성공"), agent_detail="서명 확인",
+                     mes_result=ifs.result_cd("경고" if res.warnings else "성공"), warn_detail="; ".join(res.warnings) or None,
+                     processed_count=res.processed, skipped_count=res.skipped, held_count=res.held, error_count=0,
+                     body=body_text, body_is_summary=summarized)
+    s.flush()
+    return res
+
+
+def close_outbox(s) -> int:
+    """쌓인 송신 대기 행(보냄, 대기·실패)을 "이미 보낸 것"(성공, 보낸 시각 = 쌓은 시각 + 수 초)으로 닫는다. 닫은 행 수."""
+    from datetime import timedelta
+
+    from mes.modules.ifm import services as ifs
+    from mes.modules.ifm.models import IfOutbox
+
+    n = 0
+    send, wait, fail = ifs.dir_cd("보냄"), ifs.state_cd("대기"), ifs.state_cd("실패")
+    rows = s.scalars(select(IfOutbox).where(IfOutbox.direction == send, IfOutbox.state.in_([wait, fail]))
+                     .order_by(IfOutbox.outbox_seq)).all()
+    for r in rows:
+        t = (r.next_try_at or r.created_at or clock.now()) + timedelta(seconds=3)
+        r.state = ifs.state_cd("성공")
+        r.try_count = 1
+        r.last_try_at = t
+        r.done_at = t
+        r.last_error = None
+        ifs.write_if_log(session=s, direction=send, if_no=r.if_no, if_key=r.if_key, outbox_seq=r.outbox_seq,
+                         started_at=t, ended_at=t, http_status=200, agent_result=ifs.result_cd("성공"),
+                         agent_detail="200 ok (시연 자료: 이미 보낸 것)", mes_result=ifs.result_cd("성공"), processed_count=1,
+                         body=r.payload, body_is_summary=False)
+        n += 1
+    s.flush()
+    return n
+
+
+def close_mail(s) -> int:
+    """알림의 메일 대기(`nt_item.mail_status`)와 메일 묶음(`nt_mail`)의 대기를 보낸 것(발송)으로 표시한다. 바꾼 행 수."""
+    from plant_common.codes import code as _code
+
+    from mes.modules.nt.models import NtItem, NtMail
+
+    wait, sent = _code("1525", "대기", session=s), _code("1525", "발송", session=s)
+    n = 0
+    for r in s.scalars(select(NtItem).where(NtItem.mail_status == wait)):
+        r.mail_status = sent
+        n += 1
+    for r in s.scalars(select(NtMail).where(NtMail.status == wait)):
+        r.status, r.sent_at, r.next_try_at = sent, r.queued_at, None
+        n += 1
+    s.flush()
+    return n
+
+
+def pdf() -> bytes:
+    """내용 없는 최소 PDF(첨부 파일 자리를 채우는 용도)."""
+    return (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")

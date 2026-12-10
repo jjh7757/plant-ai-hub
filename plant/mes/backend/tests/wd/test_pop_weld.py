@@ -133,6 +133,17 @@ def test_repair_prep_api(db, sc, pop_login, pop_worker, monkeypatch):  # 5.5 P04
     assert d["head"]["is_rework"] and d["joints"][0]["status_text"] == "보수 대기 R1" and d["joints"][0]["next_action"] == "보수 준비"
     g = c.get(f"{B}/repairs/{rep}").json()
     assert g["repair_rev"] == 1 and g["ncr"]["ok"] is True and g["foreman_ref"] == f"repair:{rep}" and g["wps"]["combo_no"] == 1
+    from mes.modules.wo.models import WoWorkorder
+
+    with db() as s:  # 다른 작업반에 배분된 작업지시·보수는 조회도 403(03 POP 실적 API와 같은 범위)
+        crew0 = s.get(WoWorkorder, rw).crew_seq
+        s.get(WoWorkorder, rw).crew_seq = None
+    assert c.get(f"{B}/repairs/{rep}", params={"wo": rw}).status_code == 403
+    assert c.get(f"{B}/panel", params={"wo": rw}).status_code == 403
+    assert c.get(f"{B}/joints/{sc.joints[0]}", params={"wo": rw}).status_code == 403
+    assert c.get(f"{B}/repairs/{rep}", params={"wo": sc.wo}).status_code == 404  # 다른 작업지시의 보수
+    with db() as s:
+        s.get(WoWorkorder, rw).crew_seq = crew0
     body = {"wo_seq": rw, "exc_method": "그라인딩", "exc_check": "PT", "exc_judge": "합격"}
     r = c.post(f"{B}/repairs/{rep}/excavation", json=body)
     assert r.status_code == 403 and r.json()["code"] == "forbidden"  # 작업자(WORKER)는 기능 없음

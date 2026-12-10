@@ -225,3 +225,119 @@ def make_wo_late(s, plan, no: str, proc_cd: str, step: int, status: str = "배�
 
     c = s.scalars(select(MdCrew).where(MdCrew.crew_cd == "WC150-A")).one()
     return make_wo(s, plan, no, proc_cd, status, step_no=step, crew_seq=c.crew_seq, plan_start=date(2027, 1, 19))
+
+
+# ---------------------------------------------------------------- 검사 기록(검사 기록 에이전트, 2026-12-09): 이음·계측기·판독자가 있는 시험 장면
+# 번호는 `TQ…`(이음 `TQ{tag}-CW-001`), 계측기 `TG-…`. 시각은 부른 쪽이 고정한다(보통 `d0118`).
+
+
+def rec_acts(s, *, rt=("다음 공정 시작", "H", "R", "R"), hydro=False) -> list[dict]:
+    """검사 기록 시험 템플릿: 20 용접부 육안(P50, VT, 자체 H), 30 방사선투과(P70, RT — 개요 견본처럼 자체 H·공인검사원 R·발주처 R).
+    `hydro`면 40 수압시험(P80, HYDRO, 자체 H·공인검사원 H·발주처 W, 최소 유지 30분, 계수 1.5)."""
+    rows = [act(s, 20, "용접부 육안", "공정검사", proc="P50", item="VT", block="이음 단위", self_="H", ai="R"),
+            act(s, 30, "방사선투과검사", "비파괴검사", proc="P70", item="RT", block=rt[0], self_=rt[1], ai=rt[2], owner=rt[3])]
+    if hydro:
+        from decimal import Decimal
+
+        rows.append(act(s, 40, "수압시험", "수압시험", proc="P80", item="HYDRO", block="다음 공정 시작", self_="H", ai="H", owner="W",
+                        hold_min=30, hydro_factor=Decimal("1.5")))
+    return rows
+
+
+def rec_scene(s, tag: str, *, n_joints: int = 3, hydro: bool = False, itp: bool = True):
+    """생산계획 하나(CWELD: P50 용접 → P70 비파괴, `hydro`면 + P80 수압) + 확정 ITP + P50 작업지시의 이음 `n_joints`개(용접 완료, RT 100% 요구 대기).
+    `SimpleNamespace(plan, wos{공정: wo}, itp, joints[WdJoint])`."""
+    from types import SimpleNamespace
+
+    from mes.modules.wd.models import WdWeld
+
+    from ..wd.helpers import _add_nde, make_joint, make_pass, make_wps
+
+    # 순서는 공정흐름의 순서(md_routing_step)와 같게: CWELD P50(10)·P70(20), MODULE P40(10)·P50(20)·P70(30)·P80(40)
+    procs = (("P50", 20), ("P70", 30), ("P80", 40)) if hydro else (("P50", 10), ("P70", 20))
+    routing = "MODULE" if hydro else "CWELD"
+    plan, wos = make_flow_plan(s, f"T-QR-{tag}", routing, procs=procs, wo_prefix=f"Q{tag}")
+    tpl_cd = f"TT-QREC{'H' if hydro else ''}"
+    if itp and s.scalars(select(QiItpTpl).where(QiItpTpl.tpl_cd == tpl_cd)).first() is None:
+        make_valid_tpl(s, tpl_cd, routing, rec_acts(s, hydro=hydro))
+    it = make_flow_itp(s, plan, tpl_cd=tpl_cd) if itp else None
+    w = make_wps(s, f"WPS-TQ-{tag}")
+    joints = []
+    for n in range(1, n_joints + 1):
+        j = make_joint(s, w.rev, w.combos[0], f"TQ{tag}-CW-{n:03d}", wo=wos["P50"], status="검사대기")
+        make_pass(s, j)
+        wd = s.scalars(select(WdWeld).where(WdWeld.joint_seq == j.joint_seq)).one()
+        wd.status = code("4522", "완료", session=s)
+        _add_nde(s, j)
+        joints.append(j)
+    s.flush()
+    return SimpleNamespace(plan=plan, wos=wos, itp=it, joints=joints)
+
+
+def make_reader(s, emp_no: str = "TQREAD1", level: str = "Level II", method: str = "RT", *, plant: str = "TP1") -> int:
+    """판독 자격(7.8절)이 있는 검사원 작업자(그룹 INSPECTOR). 작업자 키."""
+    from ..conftest import _add_worker
+
+    w = _add_worker(s, emp_no, plant=plant, ext=False, groups=("INSPECTOR",), pop=True, work_status="재직", employ_type=None, job=None,
+                    contract_from=None, contract_to=None, name=f"판독{emp_no[-2:]}", email=None)
+    make_cert(s, w, method, level, no=f"TC-{emp_no}-{method}")
+    return w
+
+
+def make_xray(s, plant_seq: int, no: str = "TG-XR-01", *, valid: bool = True):
+    """비파괴검사 장비 계측기(유효하면 2026-07-01 교정·2027-06-30까지, 아니면 2026-01-10까지로 만료)."""
+    from datetime import date
+
+    from ..cl.helpers import make_calib, make_gauge
+
+    make_gauge(s, plant_seq, no, kind="방사선장비", rng=(0, 300), unit="kV")
+    make_calib(s, no, date(2026, 7, 1) if valid else date(2025, 7, 10), due=date(2027, 6, 30) if valid else date(2026, 1, 10))
+    return no
+
+
+def make_pgauge(s, plant_seq: int, no: str, *, top: int = 40, valid: bool = True):
+    from datetime import date
+
+    from ..cl.helpers import make_calib, make_gauge
+
+    make_gauge(s, plant_seq, no, kind="압력계", rng=(0, top), unit="MPa")
+    make_calib(s, no, date(2026, 9, 15) if valid else date(2025, 7, 10), due=date(2027, 3, 14) if valid else date(2026, 1, 10))
+    return no
+
+
+def outbox_rows(s, if_key: str | None = None, *, if_no: str = "IF-MES-07") -> list[dict]:
+    """대기열 행(쌓은 순서): `{if_key, seq_no, state, path, body}`."""
+    import json
+
+    from plant_common.codes import code_name
+
+    from mes.modules.ifm.models import IfOutbox
+
+    q = select(IfOutbox).where(IfOutbox.if_no == if_no).order_by(IfOutbox.outbox_seq)
+    out = []
+    for o in s.scalars(q):
+        if if_key and o.if_key != if_key:
+            continue
+        out.append({"if_key": o.if_key, "seq_no": o.seq_no, "state": code_name(o.state), "path": o.path, "body": json.loads(o.payload or "{}")})
+    return out
+
+
+# ---------------------------------------------------------------- POP 검사 기록 시험 (P05-03·04·06)
+
+
+def pop_env(monkeypatch, db):
+    """POP 검사 기록 시험의 바탕: H 대기 없음(시작 막지 않게), 무입력 로그아웃 늘림, 시각 2027-01-19 08:00(WC150-A 주간)."""
+    from mes.modules.qi import services as qi_s
+
+    from ..pp.helpers import D0, freeze, long_idle
+
+    monkeypatch.setattr(qi_s, "hold_check", lambda wo_seq, *, session=None: {"waiting": False, "points": [], "message": ""})
+    long_idle(db)
+    freeze(D0)
+
+
+def pop_start(db, wo_seq: int, worker: int, client) -> int:
+    """그 단말·작업자로 실적을 시작한다. 실적 키."""
+    from ..pp.helpers import start
+
+    return start(db, wo_seq, worker, term=client.term_seq, crew=client.crew_seq)["result_seq"]

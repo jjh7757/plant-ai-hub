@@ -5,7 +5,7 @@
   넣은 칸만 고친다. 사유★. 고칠 수 없는 칸(이음·차수·용접사·프로세스·실적)은 창에 없다(7.15절). 대조를 다시 해 맞지 않으면 저장하지 않는다.
 - [패스 취소](`actions/cancel_pass`, `WD.WELD.EDIT`): 사유★. 검사가 판정된 이음의 패스는 409 `insp_judged`.
 - Jump [공정실적조회](03-01): 고른 행의 실적 → `{plant_seq(+_cd·_nm), result_no}`.
-- 04-11의 Jump가 `{plant_seq, erp_wo_no, joint_no}`로 연다(조회조건 이름이 같다). 데이터 권한: 공장(읽기 공장 403, 처리는 쓰기 공장). 등급으로 거르지 않는다(8.3절).
+- 04-11의 Jump가 `{plant_seq, erp_wo_no, joint_no}`로 연다(조회조건 이름이 같다). 데이터 권한: 공장(읽기 공장 403, 처리는 쓰기 공장). 등급으로 거르지 않는다(8.3절). 반장 예외 권한으로만 읽는 사람(8.1절 `FOREMAN R`)은 자기가 반장인 작업반의 실적에 묶인 기록만 본다.
 """
 
 from __future__ import annotations
@@ -132,6 +132,20 @@ class WeldRecordScreen(Screen):
     ]
 
     # ---------------------------------------------------------------- 조회
+    def _foreman_crews(self, ctx: ScreenContext) -> set[int] | None:
+        """8.1절 04-12 `FOREMAN R`(반장이 자기 작업반의 기록을 본다): 반장 예외 권한으로만 읽는 사람은 자기가 반장인 작업반의 기록만.
+        용접관리·품질책임자·검사원·생산관리·관리자처럼 폴더 권한이 있는 사람은 제한 없음(None)."""
+        from ...md.models import MdCrew
+        from ...sy import services as _sy
+
+        if _sy.is_super(ctx.user):
+            return None
+        wseq = _sy.worker_seq_of(ctx.user)
+        groups = {g.group_cd for g in _sy.effective_groups(wseq, session=ctx.session)} if wseq is not None else set()
+        if "FOREMAN" not in groups or groups & {"SYSADMIN", "PRODCTL", "WELDENG", "INSPECTOR", "QAMGR"}:
+            return None
+        return set(ctx.session.scalars(select(MdCrew.crew_seq).where(MdCrew.leader_worker_seq == wseq)))
+
     def _joint_q(self, s, cond: dict):
         q = select(WdJoint.joint_seq).where(WdJoint.plant_seq == cond["plant_seq"])
         if cond.get("joint_no"):
@@ -153,6 +167,8 @@ class WeldRecordScreen(Screen):
         if cond.get("result_no"):
             result_seq = s.scalar(select(PpResult.result_seq).where(PpResult.result_no == str(cond["result_no"]).strip())) or -1
         joints = {j.joint_seq: j for j in s.scalars(select(WdJoint).where(WdJoint.joint_seq.in_(jq)))}
+        crews = self._foreman_crews(ctx)  # None = 제한 없음
+        mine = select(PpResult.result_seq).where(PpResult.crew_seq.in_(crews)) if crews is not None else None
         # 패스
         pq = (select(WdWeldPass, WdWeld).join(WdWeld, WdWeld.weld_seq == WdWeldPass.weld_seq).where(WdWeld.joint_seq.in_(jq)))
         if wos is not None:
@@ -169,6 +185,8 @@ class WeldRecordScreen(Screen):
             pq = pq.where(WdWeldPass.result_seq == result_seq)
         if cond.get("lot_no"):
             pq = pq.where(WdWeldPass.tag_seq.in_(select(MtIdtag.tag_seq).where(MtIdtag.lot_no.like(f"%{str(cond['lot_no']).strip()}%"))))
+        if mine is not None:
+            pq = pq.where(WdWeldPass.result_seq.in_(mine))
         passes = []
         for p, w in s.execute(pq.order_by(WdWeldPass.start_at.desc(), WdWeldPass.pass_seq.desc()).limit(3000)):
             j = joints.get(w.joint_seq)
@@ -198,6 +216,8 @@ class WeldRecordScreen(Screen):
             fq = fq.where(WdFitup.at < datetime.combine(d1 + timedelta(days=1), datetime.min.time()))
         if result_seq:
             fq = fq.where(WdFitup.result_seq == result_seq)
+        if mine is not None:
+            fq = fq.where(WdFitup.result_seq.in_(mine))
         fitups = []
         for f in s.scalars(fq.order_by(WdFitup.at.desc()).limit(3000)):
             j = joints.get(f.joint_seq)
@@ -218,6 +238,8 @@ class WeldRecordScreen(Screen):
             wq = wq.where(WdWeld.done_at < datetime.combine(d1 + timedelta(days=1), datetime.min.time()))
         if result_seq:
             wq = wq.where(WdWeld.done_result_seq == result_seq)
+        if mine is not None:
+            wq = wq.where(WdWeld.done_result_seq.in_(mine))
         welds = []
         for w in s.scalars(wq.order_by(WdWeld.done_at.desc()).limit(3000)):
             j = joints.get(w.joint_seq)

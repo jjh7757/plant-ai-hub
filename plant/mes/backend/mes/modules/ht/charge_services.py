@@ -49,6 +49,7 @@ from plant_common.db import current_session
 from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 
 from ..cl.models import ClGauge
+from ..cl.calib_services import cl_notify_blocked
 from ..cl.services import gauge_valid
 from ..md.models import MdItem, MdWorker
 from ..mt import services as mt_services
@@ -256,10 +257,15 @@ def gauge_state(gauge_no: str | None, d: date | datetime, *, session: Session | 
         return {"gauge_no": gauge_no, "valid": None, "due_date": None, "message": ""}
     try:
         r = gauge_valid(gauge_no, d, session=s)
-    except NotImplementedError:
-        return {"gauge_no": gauge_no, "valid": None, "due_date": None, "message": "계측기 유효 확인 전"}
+    except Exception:  # 확인하지 못함(valid None) — 막는 쪽(`gauge_blocks`)은 이것을 막음으로 본다. 화면·패널은 깨지지 않게 한다.
+        return {"gauge_no": gauge_no, "valid": None, "due_date": None, "message": "계측기 유효 확인 실패", "block": True}
     return {"gauge_no": gauge_no, "valid": bool(r["valid"]), "due_date": r.get("due_date"), "message": r.get("message") or "",
             "block": bool(r.get("block"))}
+
+
+def gauge_blocks(st: dict) -> bool:
+    """`gauge_state` 결과가 장입을 막는가: 확인하지 못함(`valid` None)도 막는다(fail-closed). 거짓은 05 `block`(cl.block_expired)을 따른다."""
+    return st["valid"] is None or (st["valid"] is False and st.get("block", True))
 
 
 def _gauge_exists(s: Session, no: str) -> bool:
@@ -839,14 +845,17 @@ def _check_gauges(s: Session, ch: HtCharge, d: date, *, crew_seq: int | None = N
     bad = []
     for no in (ch.furnace_gauge_no, ch.recorder_gauge_no):
         st = gauge_state(no, d, session=s)
-        if st["valid"] is False and st.get("block", True):
-            bad.append((no, st["message"]))
+        if gauge_blocks(st):
+            bad.append((no, st["message"], st))
     if not bad:
         return
     recips = _admin_users(s, ch.plant_seq, "QAMGR", "WELDENG") + ([("C", crew_seq)] if crew_seq else [])
-    for no, msg in bad:
+    for no, msg, st in bad:
         nt_put("HT-GAUGE-INVALID", recips, _target(ch), {"charge_no": ch.charge_no, "gauge_no": no}, f"HT-GAUGE:{ch.charge_seq}:{no}:{d.isoformat()}")
-    raise HtGaugeBlocked("; ".join(f"{no} {msg}" for no, msg in bad) + " — 장입할 수 없습니다.", code="HT_GAUGE_INVALID")
+        # 05 `CL-BLOCKED`(7.16절): 자기 설정으로 막았으므로 막은 직후 직접 알린다(05 gauge_valid의 notify_ctx를 쓰지 않는다)
+        cl_notify_blocked(no, d, {"block": True, "due_date": st.get("due_date"), "message": msg}, where="PWHT 장입", plant_seq=ch.plant_seq,
+                          crew_seq=crew_seq, session=s)
+    raise HtGaugeBlocked("; ".join(f"{no} {msg}" for no, msg, _st in bad) + " — 장입할 수 없습니다.", code="HT_GAUGE_INVALID")
 
 
 def _lock_check(ch: HtCharge, s: Session, allowed: tuple[str, ...], what: str) -> str:
@@ -1192,7 +1201,7 @@ def panel_state(ctx: dict, *, session: Session | None = None, charge_seq: int | 
         msgs.append(f"PWHT 차지 {chosen.charge_no}은(는) {st} 상태입니다.")
     gauges_ok = None
     if st in ("계획", "장입") and _sy.env_bool("ht.gauge_check", True, session=s):
-        bad = [g for g in (view["furnace"], view["recorder"]) if g["valid"] is False and g.get("block", True)]
+        bad = [g for g in (view["furnace"], view["recorder"]) if gauge_blocks(g)]
         gauges_ok = not bad
         if bad:
             codes.append("HT_GAUGE_INVALID")
