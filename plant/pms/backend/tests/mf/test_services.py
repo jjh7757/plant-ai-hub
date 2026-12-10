@@ -194,8 +194,8 @@ def test_7_2_count_refs(db):
             MfNcr(pjt_seq=PJT, ncr_no="N1", task_key="kA", sec_grade=grade, data_origin=origin),
             MfNcr(pjt_seq=PJT, ncr_no="N2", task_key="kA", is_open=False, sec_grade=grade, data_origin=origin),
             MfInsp(pjt_seq=PJT, insp_no="I1", task_key="kB"),
-            MfModule(pjt_seq=PJT, task_seq=11, task_key="kC", unit_seq=u.unit_seq, module_no="MOD-01"),
-            MfModule(pjt_seq=PJT, task_seq=12, task_key="kD", unit_seq=u.unit_seq, module_no="MOD-02", is_deleted=True),
+            MfModule(pjt_seq=PJT, task_seq=70011, task_key="kC", unit_seq=u.unit_seq, module_no="MOD-01"),
+            MfModule(pjt_seq=PJT, task_seq=70012, task_key="kD", unit_seq=u.unit_seq, module_no="MOD-02", is_deleted=True),
         ])
         m = MfMat(pjt_seq=PJT, erp_bom_serl=1, erp_unit_no="", sec_grade=grade)
         s.add(m)
@@ -209,8 +209,8 @@ def test_7_2_count_refs(db):
         assert out["kD"]["is_module"] == 0                                    # 지움 표시 행은 모듈로 세지 않는다
         assert out["kZ"]["removable"] is True and out["kZ"]["ncr_cnt"] == 0   # 넘긴 키는 모두 들어 있다
         # task_seq로도 받는다(모듈 행으로 키를 찾는다). 키는 넘긴 값
-        by_seq = mf.count_refs(s, task_seqs=[11, 999])
-        assert by_seq[11]["task_key"] == "kC" and by_seq[11]["is_module"] == 1 and by_seq[999]["removable"] is True
+        by_seq = mf.count_refs(s, task_seqs=[70011, 999])
+        assert by_seq[70011]["task_key"] == "kC" and by_seq[70011]["is_module"] == 1 and by_seq[999]["removable"] is True
 
 
 # ---------------------------------------------------------------- open_ncr_count · mat_summary
@@ -269,8 +269,8 @@ def test_mat_summary(db):
 def test_9_1_empty_inputs_keep_documented_shapes(db):
     """# 05 9.1: 자료가 없을 때도 독스트링의 출력 모양을 지킨다(부르는 쪽 03·06이 `.get`으로 읽는다)."""
     with db() as s:
-        assert mf.list_mat(s, pjt_seq=1) == [] and mf.list_mat(s, pjt_seqs=[]) == []
-        assert mf.unit_due_status(s, pjt_seqs=[1]) == {"units": [], "projects": []} and mf.unit_due_status(s, pjt_seqs=[]) == {"units": [], "projects": []}
+        assert mf.list_mat(s, pjt_seq=777771) == [] and mf.list_mat(s, pjt_seqs=[]) == []
+        assert mf.unit_due_status(s, pjt_seqs=[777771]) == {"units": [], "projects": []} and mf.unit_due_status(s, pjt_seqs=[]) == {"units": [], "projects": []}
         r = mf.otd_rate(s, date_from=date(2026, 2, 1), date_to=date(2027, 1, 18), pjt_seqs=[], monthly=True)
         assert r == {"target_cnt": 0, "ok_cnt": 0, "late_cnt": 0, "unshipped_late_cnt": 0, "rate": None, "target_rate": 85, "months": r["months"]}
         assert [m["ym"] for m in r["months"]][0] == "202602" and [m["ym"] for m in r["months"]][-1] == "202701" and all(m["rate"] is None for m in r["months"])

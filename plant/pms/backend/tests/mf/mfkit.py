@@ -61,8 +61,8 @@ def build(s, no: str, *, pm: int, pmo: int, dev: int, qa: int, grade: str = "사
             "gates": gates, "no": no}
 
 
-def ncr_row(no="NCR-2027-0031", *, task_key=None, notice=1, status="발행", disp=None, unit_no=None, **kw) -> dict:
-    row = {"row_type": "ncr", "ncr_no": no, "found_insp_no": "INS-2027-0107", "task_key": task_key, "unit_no": unit_no, "proc_name": "비파괴검사(RT)",
+def ncr_row(no="NCR-2027-9931", *, task_key=None, notice=1, status="발행", disp=None, unit_no=None, **kw) -> dict:
+    row = {"row_type": "ncr", "ncr_no": no, "found_insp_no": "INS-T-0107", "task_key": task_key, "unit_no": unit_no, "proc_name": "비파괴검사(RT)",
            "disp_kind": disp, "status": status, "issue_date": "2027-01-11", "content": "원주 용접부 RT 불합격", "target_desc": "원주 용접부",
            "defect_type": "용접결함", "defect_cause": "용접불량", "repair_rev": "R1", "qty": "1", "rework_wo_no": None, "notice_no": notice,
            "sec_grade": 2, "data_origin": 1}
@@ -70,7 +70,7 @@ def ncr_row(no="NCR-2027-0031", *, task_key=None, notice=1, status="발행", dis
     return row
 
 
-def insp_row(no="INS-2027-0107", *, task_key=None, judge="불합격", ncr_no=None, **kw) -> dict:
+def insp_row(no="INS-T-0107", *, task_key=None, judge="불합격", ncr_no=None, **kw) -> dict:
     row = {"row_type": "insp", "insp_no": no, "task_key": task_key, "proc_name": "비파괴검사(RT)", "judge": judge, "insp_date": "2027-01-11",
            "insp_party": "자체", "report_no": "RT-0107", "repair_rev": "R0", "ncr_no": ncr_no}
     row.update(kw)
@@ -98,7 +98,7 @@ BATCH = "PU20270118-17"
 
 def mat_row(bom_serl: int = 7, unit_no: str = "MFW-1-02", **kw) -> dict:
     """ERP `build_payload`가 보내는 행 모양 그대로(키 이름, 수량은 문자열, 조달구분은 `{code, name}`, 등급·출처는 정수). 기본값은 시연의 고압 헤더 가공품."""
-    row = {"bom_serl": bom_serl, "unit_no": unit_no, "item_no": "HDR-HP-01", "item_name": "고압 헤더 가공품", "spec": "SA-516 Gr.70", "unit": "EA",
+    row = {"bom_serl": bom_serl, "unit_no": unit_no, "item_no": "HDR-T-01", "item_name": "고압 헤더 가공품", "spec": "SA-516 Gr.70", "unit": "EA",
            "supply_kind": {"code": "7010003", "name": "전용자재"}, "need_qty": "1", "stage": "발주", "req_qty": "1", "appr_qty": "1", "po_qty": "1",
            "dlv_qty": "0", "in_qty": "0", "last_po_no": "PO-2026-0112", "vendor_name": "대성정밀(주)", "orig_due_date": "2026-12-28",
            "cur_due_date": "2027-01-22", "delay_days": 0, "sec_grade": 2, "data_origin": 1}
@@ -115,7 +115,7 @@ def post_mat(client, raw_key, pjt_no, rows, *, batch_id: str = BATCH, end: bool 
     return client.post(PQ, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(raw_key), raw, request_id=request_id))
 
 
-def ship_row(inv_no: str = "INV-2026-0042", serl: int = 1, seq: int = 1, kind: str = "출고", unit_no: str | None = "MFW-1-01", item_no: str | None = None,
+def ship_row(inv_no: str = "INV-T-0042", serl: int = 1, seq: int = 1, kind: str = "출고", unit_no: str | None = "MFW-1-01", item_no: str | None = None,
              qty: str = "1", deliv_date: str = "2026-12-15", **kw) -> dict:
     row = {"inv_no": inv_no, "inv_serl": serl, "seq_no": seq, "ship_kind": kind, "unit_no": unit_no, "item_no": item_no if item_no is not None else unit_no,
            "item_name": "HRSG 1호기", "deliv_date": deliv_date, "qty": qty}

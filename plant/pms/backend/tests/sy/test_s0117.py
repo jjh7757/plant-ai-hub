@@ -87,13 +87,13 @@ def test_change_tab_filters_and_project_column(db, make_user, login_as):  # 01 5
         audit("프로젝트역할변경", "pj_team", 5, "김팀원 PM → 팀원", before={"role": "PM"}, after={"role": "팀원"}, reason="인사 이동", pjt_seq=p, session=s)
         audit("시스템설정변경", "sy_config", None, "01.login.fail_limit", before=5, after=7, session=s)
     c = login_as("au5")
-    rows = _query(c, event_cd=code("1014", "프로젝트역할변경"))["change"]["rows"]
+    rows = [x for x in _query(c, event_cd=code("1014", "프로젝트역할변경"))["change"]["rows"] if x["pjt_no"] == "AU-P1"]  # 시연 seed의 팀 구성 변경은 거른다
     assert len(rows) == 1
     r = rows[0]
     assert r["pjt_no"] == "AU-P1" and r["reason"] == "인사 이동" and json.loads(r["before_val"]) == {"role": "PM"}
     assert r["event_cd_nm"] == "프로젝트역할변경" and r["target_table"] == "pj_team" and "pjt_seq" not in r
     assert [x["target_label"] for x in _query(c, target="fail_limit")["change"]["rows"] if x["event_cd_nm"] == "시스템설정변경"] == ["01.login.fail_limit"]
-    assert _query(c, target="pj_team")["change"]["rows"][0]["target_label"].startswith("김팀원")
+    assert [x["target_label"] for x in _query(c, target="pj_team")["change"]["rows"] if x["pjt_no"] == "AU-P1"][0].startswith("김팀원")
     labels = {x["actor_label"] for x in _query(c, actor="시스템")["change"]["rows"]}
     assert labels  # 처리자 칸은 당시 이름 또는 `연동:계정ID`·`시스템`
 

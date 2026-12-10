@@ -144,7 +144,7 @@ def test_7_9_gate_missing_reads_this_process(db, world):
         assert gate_missing["kind_name"] == "착수 검토 보고서"
     mkdoc(db, world, by="pm", task="key", title="GR1 보고서", files={"r.pdf": b"x"})
     with db() as s:
-        g = s.scalars(select(GrGate)).one()
+        g = s.scalars(select(GrGate).where(GrGate.pjt_seq == world["pjt"])).one()
         assert gate_review.deliv_missing(s, g) == []
 
 

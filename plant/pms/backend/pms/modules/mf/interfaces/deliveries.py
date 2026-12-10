@@ -16,6 +16,8 @@ def _key(payload) -> str | None:
         return None
     rows = payload.get("rows")
     first = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
+    if not first and payload.get("inv_no"):  # ERP의 모양: 행 하나가 본문이다. 연동 키 = 거래명세서번호-행-구분 순번
+        return f"{payload.get('inv_no')}-{payload.get('inv_serl')}-{payload.get('seq_no')}"
     return f"SHIP:{first.get('inv_no') or payload.get('erp_pjt_no') or payload.get('pjt_no')}"
 
 

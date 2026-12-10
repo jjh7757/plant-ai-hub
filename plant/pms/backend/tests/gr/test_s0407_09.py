@@ -111,7 +111,7 @@ def test_5_6_list_is_filtered_by_visible_projects(db, world, login_as):
 
     with db() as s:  # PMO의 범위는 01 7.2절이 정한다: 보이는 프로젝트 집합과 목록이 같다
         pmo_sees = {s.get(PjProject, x).pjt_name for x in s.scalars(visible_projects(s, world["pmo"]))}
-    assert {r["pjt_name"] for r in rows(q(login_as("gspmo"), P7))} == pmo_sees & {"청솔 시험", "비공개 프로젝트"}
+    assert {r["pjt_name"] for r in rows(q(login_as("gspmo"), P7))} - {"청솔복합 2단계 HRSG 제작"} == pmo_sees & {"청솔 시험", "비공개 프로젝트"}  # 시연 프로젝트는 거른다
     assert {r["pjt_name"] for r in rows(q(login_as("gspm2"), P7))} == {"비공개 프로젝트"}
 
 

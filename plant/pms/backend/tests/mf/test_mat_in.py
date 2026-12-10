@@ -31,7 +31,7 @@ def test_7_4_1_save_erp_body_shape(client, key, db, mfw):
         m = mat(s)
         assert (m.pjt_seq, m.unit_seq) == (mfw["pjt"], mfw["u2"])
         assert m.supply_kind_cd == code("5006", "전용자재") and m.stage_cd == code("5005", "발주")
-        assert (m.item_no, m.item_name, m.spec, m.qty_unit, m.vendor_name, m.last_po_no) == ("HDR-HP-01", "고압 헤더 가공품", "SA-516 Gr.70", "EA", "대성정밀(주)", "PO-2026-0112")
+        assert (m.item_no, m.item_name, m.spec, m.qty_unit, m.vendor_name, m.last_po_no) == ("HDR-T-01", "고압 헤더 가공품", "SA-516 Gr.70", "EA", "대성정밀(주)", "PO-2026-0112")
         assert m.need_qty == Decimal("1") and m.po_qty == Decimal("1") and m.in_qty == Decimal("0")
         assert (m.orig_due_date, m.cur_due_date, m.due_shift_days, m.erp_delay_days) == (D(2026, 12, 28), D(2027, 1, 22), 25, 0)   # 7.9 견본 +25
         assert m.sec_grade == code("1008", "사내")                                                                                 # 정수 2 → 코드
@@ -182,7 +182,7 @@ def test_7_1_project_missing_holds(client, key, db, mfw):
     r = post_mat(client, key, "NOPJT-9", [mat_row()])
     assert r.status_code == 200 and r.json()["held"] == 1 and r.json()["processed"] == 0
     with db() as s:
-        assert s.scalars(select(MfMat).where(MfMat.item_no == "HDR-HP-01")).first() is None
+        assert s.scalars(select(MfMat).where(MfMat.item_no == "HDR-T-01")).first() is None
 
 
 def test_7_4_1_design_names_also_accepted(client, key, db, mfw):

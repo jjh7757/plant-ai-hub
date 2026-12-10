@@ -58,7 +58,8 @@ def test_3_2_minor_codes_numbering_and_values(db):
         assert code("1013", "2단계인증실패", session=s) == "1013006"
         assert [c.code_name for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1014").order_by(SyCode.code_cd))][:3] == [
             "계정생성", "계정상태변경", "비밀번호변경"]
-        assert _count(s, select(SyCode).where(SyCode.major_cd == "1014").subquery()) == 17
+        # 01이 넣는 감사 이벤트는 17개다. 그 뒤 번호는 다른 모듈이 더한 것(04의 산출물 이벤트 4개: gr/seed/s425_audit_codes).
+        assert _count(s, select(SyCode).where(SyCode.major_cd == "1014", SyCode.code_cd <= "1014017").subquery()) == 17
         grades = {c.code_name: c.num_val for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1008"))}
         assert grades == {"공개": 1, "사내": 2, "대외비": 3, "통제기술": 4}
         assert [c.code_name for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1201"))] == ["ERP"]

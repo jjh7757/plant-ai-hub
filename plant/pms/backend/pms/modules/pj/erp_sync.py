@@ -568,6 +568,11 @@ def receive_event(s: Session, pjt_no: str | None, body, if_request_id: str | Non
     rev = _text(body.get("rev"), 2)
     mgmt = code_name(p.mgmt_status_cd, session=s)
     action = {"완료": "완료", "중단": "중단", "확정": {"종료": "완료취소", "홀드": "중단취소"}.get(mgmt, "차수 변경")}[state_name]
+    # ERP가 본문에 동작(`action`)을 실어 보내면(2026-12-09부터) 그것을 따른다. 없거나 모르는 값이면 위처럼 지금 관리 상태로 가른다.
+    given = {"차수변경": "차수 변경", "차수 변경": "차수 변경", "완료": "완료", "완료취소": "완료취소", "중단": "중단",
+             "중단취소": "중단취소"}.get(_text(body.get("action")) or "")
+    if given and (given in ("완료", "중단")) == (state_name in ("완료", "중단")):  # 상태와 동작이 서로 맞을 때만
+        action = given
     labels = _changed_labels(body)
     changed_text = ", ".join(labels)[:500] or None
     sys_erp = _sys(s)

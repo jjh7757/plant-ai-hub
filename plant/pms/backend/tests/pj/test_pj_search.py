@@ -54,7 +54,7 @@ def test_project_search_by_name_or_number_only_visible(db, world):
 def test_task_search_by_name_only_visible_and_not_project_rows(db, world):
     """# 02 9.2 작업명으로 찾는다. 볼 수 없는 프로젝트의 작업은 나오지 않는다. PROJECT 행(프로젝트명)은 작업 검색에 나오지 않는다. STAGE 행은 표준 STAGE 이름으로 찾는다."""
     with db() as s:
-        got = lambda who, q: [(r["title"], r["pjt_seq"]) for r in run_search(s, world[who], q, "작업")["작업"]]  # noqa: E731
+        got = lambda who, q: [(r["title"], r["pjt_seq"]) for r in run_search(s, world[who], q, "작업")["작업"] if r["pjt_seq"] in (world["pa"], world["pb"])]  # noqa: E731  시연 프로젝트는 거른다
         assert got("a", "헤더") == [("청솔 헤더 용접", world["pa"])]
         assert got("exe", "헤더") == [("청솔 헤더 용접", world["pa"]), ("청솔 헤더 검사", world["pb"])]
         assert got("par", "헤더") == [("청솔 헤더 용접", world["pa"])]

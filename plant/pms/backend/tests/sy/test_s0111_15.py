@@ -86,7 +86,7 @@ def test_5_11_one_row_per_run_in_start_order_with_wait_minutes_and_pms_result(ad
     b = res["badges"]
     assert b["경고"] >= 1 and b["실패"] >= 1 and b["성공"] >= 1 and b["all"] == b["성공"] + b["경고"] + b["실패"] + b["보류"]
     assert {r["task_name"] for r in rows11(admin, run_from=day, run_to=day, only_error=True)["sheets"]["sheet1"]["rows"]} == {"PJ.FORECAST"}
-    other = (t + timedelta(days=40)).date().isoformat()
+    other = (t + timedelta(days=400)).date().isoformat()  # 시연 seed의 실행 기록(2026-03 ~ 2027-01)과 겹치지 않는 날
     assert rows11(admin, run_from=other, run_to=other)["sheets"]["sheet1"]["rows"] == []
 
 

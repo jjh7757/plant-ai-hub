@@ -263,8 +263,8 @@ def test_7_6_rk02_overdue_targets_owner(db, world):
         risk.resolve(s, risk_seq=done, user_seq=world["pm"], resolve_text="x")
         conv = mk(s, world, due_date=date(2027, 1, 10))["risk_seq"]
         risk.to_issue(s, risk_seq=conv, user_seq=world["pm"], values=dict(type_cd="일정 지연", severity_cd="중요", title="x", action_user_seq=world["dev"], want_date=date(2027, 2, 1)))
-        assert [r.risk_seq for r in risk.overdue_targets(s, TODAY)] == [late]
-        assert risk.overdue_targets(s, date(2027, 1, 10)) == []  # 기한 당일은 지나지 않았다
+        assert [r.risk_seq for r in risk.overdue_targets(s, TODAY) if r.pjt_seq == world["pjt"]] == [late]  # 시연 seed의 리스크는 거른다
+        assert [r for r in risk.overdue_targets(s, date(2027, 1, 10)) if r.pjt_seq == world["pjt"]] == []  # 기한 당일은 지나지 않았다
 
 
 # ---------------------------------------------------------------- 4.6 시연 사례

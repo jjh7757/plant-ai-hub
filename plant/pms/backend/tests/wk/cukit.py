@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from plant_common import clock
 
-from pms.modules.pj.models import WbTask
+from pms.modules.pj.models import PjProject, WbTask
 from pms.modules.sy.models import NtItem, NtRule
 from tests.pj.pjkit import dep, mk, patch
 from tests.pj.screenkit import join
@@ -35,7 +35,8 @@ DUE = date(2027, 3, 17)  # 가짜 05가 주는 2호기 납품예정일
 
 def items(s, rule_cd: str, user_seq: int | None = None) -> list[NtItem]:
     rid = s.scalar(select(NtRule.rule_seq).where(NtRule.rule_cd == rule_cd))
-    q = select(NtItem).where(NtItem.rule_seq == rid)
+    demo_pjt = select(PjProject.pjt_seq).where(PjProject.erp_pjt_no == "HRS-260302-001")  # 시연 seed의 알림은 거른다
+    q = select(NtItem).where(NtItem.rule_seq == rid, NtItem.pjt_seq.not_in(demo_pjt) | NtItem.pjt_seq.is_(None))
     if user_seq is not None:
         q = q.where(NtItem.recipient_seq == user_seq)
     return list(s.scalars(q.order_by(NtItem.item_seq)))

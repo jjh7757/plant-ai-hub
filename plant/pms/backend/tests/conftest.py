@@ -16,6 +16,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import date
 
@@ -36,6 +37,7 @@ from pms.seed import run_all
 
 from . import testscreens  # noqa: F401  시험용 PmsScreen(화면 등록은 앱을 만들기 전에 끝나야 한다)
 
+os.environ["PMS_DEMO_SHIFT_DAYS"] = "0"  # 시연 seed의 날짜를 시나리오 그대로(D = 2027-01-18)로 둔다. seed를 돌리기 전에 들어가야 한다(pms/demo.py)
 PASSWORD = "Test!pass1"
 _HASHES: dict[str, str] = {}
 

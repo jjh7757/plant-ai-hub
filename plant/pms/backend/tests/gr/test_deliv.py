@@ -114,11 +114,11 @@ def test_5_14_versions_stack_and_old_ones_stay(db, world):
     """# 04 5.14 규칙 1: 파일 하나를 올리면 v1, [새 버전]으로 올리면 v2·v3이 되고 이전 버전은 남는다. 글의 `file_cnt`·`last_ver_at`이 따라 바뀐다."""
     d = mkdoc(db, world, files={"용접.pdf": b"v1"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
         r2 = deliv.add_file(s, user_seq=world["dev"], doc_seq=d, file_name="용접.pdf", data=b"v2", file_seq=f.file_seq, ver_memo="재작성")
         r3 = deliv.add_file(s, user_seq=world["pm"], doc_seq=d, file_name="용접.pdf", data=b"v3", file_seq=f.file_seq)
         assert (r2["ver_no"], r3["ver_no"]) == (2, 3) and f.cur_ver_no == 3
-        vers = s.scalars(select(DvFileVer).where(DvFileVer.file_seq == f.file_seq).order_by(DvFileVer.ver_no)).all()
+        vers = s.scalars(select(DvFileVer).where(DvFileVer.file_seq.in_(select(DvFile.file_seq).where(DvFile.pjt_seq == world["pjt"]))).where(DvFileVer.file_seq == f.file_seq).order_by(DvFileVer.ver_no)).all()
         assert [(v.ver_no, v.ver_memo) for v in vers] == [(1, None), (2, "재작성"), (3, None)] and len({v.store_key for v in vers}) == 3
         assert gr.file_get(s, file_seq=f.file_seq, ver_no=1)["data"] == b"v1"  # 옛 버전도 내려받는다
         assert s.get(DvDoc, d).file_cnt == 1 and s.get(DvDoc, d).last_ver_at is not None
@@ -142,7 +142,7 @@ def test_4_5_new_version_resets_evaluation(db, world):
     with db() as s:
         deliv.evaluate(s, doc_seq=d, eval_cd="적합", evaluator_user_seq=world["pm"], opinion="좋음")
         assert s.get(DvDoc, d).eval_cd == c("4031", "적합")
-        f = s.scalars(select(DvFile)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
         deliv.add_file(s, user_seq=world["dev2"], doc_seq=d, file_name="도면.dwg", data=b"2", file_seq=f.file_seq)
         x = s.get(DvDoc, d)
         assert (x.eval_cd, x.eval_opinion, x.eval_by, x.eval_at) == (c("4031", "미평가"), None, None, None)
@@ -177,7 +177,7 @@ def test_5_15_restore_copies_old_version_as_new(db, world):
     """# 04 5.15: [복원]은 고른 버전을 복사해 새 버전(v1을 복원하면 v4)으로 올린다. 기존 버전은 지우지 않고, 등록자·PM만 한다. 복원은 내려받기 기록을 남기지 않는다."""
     d = mkdoc(db, world, by="dev", files={"w.pdf": b"first"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
         for n in (b"second", b"third"):
             deliv.add_file(s, user_seq=world["dev"], doc_seq=d, file_name="w.pdf", data=n, file_seq=f.file_seq)
         for who in ("dev2", "par", "pmo"):
@@ -185,9 +185,9 @@ def test_5_15_restore_copies_old_version_as_new(db, world):
                 deliv.restore_version(s, user_seq=world[who], file_seq=f.file_seq, ver_no=1)
         r = deliv.restore_version(s, user_seq=world["dev"], file_seq=f.file_seq, ver_no=1)  # 등록자
         assert r["ver_no"] == 4 and f.cur_ver_no == 4
-        new = s.scalars(select(DvFileVer).where(DvFileVer.file_seq == f.file_seq, DvFileVer.ver_no == 4)).one()
+        new = s.scalars(select(DvFileVer).where(DvFileVer.file_seq.in_(select(DvFile.file_seq).where(DvFile.pjt_seq == world["pjt"]))).where(DvFileVer.file_seq == f.file_seq, DvFileVer.ver_no == 4)).one()
         assert (new.restored_from_ver, new.ver_memo) == (1, "v1 복원") and gr.file_get(s, file_seq=f.file_seq)["data"] == b"first"
-        assert s.scalars(select(DvDownloadLog)).all() and len(s.scalars(select(DvFileVer).where(DvFileVer.file_seq == f.file_seq)).all()) == 4
+        assert s.scalars(select(DvDownloadLog)).all() and len(s.scalars(select(DvFileVer).where(DvFileVer.file_seq.in_(select(DvFile.file_seq).where(DvFile.pjt_seq == world["pjt"]))).where(DvFileVer.file_seq == f.file_seq)).all()) == 4
         n_log = len(s.scalars(select(DvDownloadLog)).all())
         assert deliv.restore_version(s, user_seq=world["pm"], file_seq=f.file_seq, ver_no=2)["ver_no"] == 5  # PM
         assert len(s.scalars(select(DvDownloadLog)).all()) == n_log
@@ -201,8 +201,8 @@ def test_7_13_restore_checks_hash(db, world, store):
     """# 04 7.13: 복원할 본문도 저장된 SHA-256과 대조한다. 틀리면 복원하지 않는다."""
     d = mkdoc(db, world, files={"w.pdf": b"first"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
-        ver = s.scalars(select(DvFileVer)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
+        ver = s.scalars(select(DvFileVer).where(DvFileVer.file_seq.in_(select(DvFile.file_seq).where(DvFile.pjt_seq == world["pjt"])))).first()
         (store / ver.store_key).write_bytes(b"tampered")
         with pytest.raises(Conflict) as e:
             deliv.restore_version(s, user_seq=world["pm"], file_seq=f.file_seq, ver_no=1)
@@ -214,7 +214,7 @@ def test_4_5_remove_file_rules(db, world):
     """# 04 4.5·8.3: 파일은 올린 사람·글 등록자·PM이 지운다(`is_deleted`만). 실적이 승인된 작업의 파일은 지울 수 없다. `own_only`(04-18)는 올린 사람만."""
     d = mkdoc(db, world, by="dev", files={"a.pdf": b"1", "b.pdf": b"2", "c.pdf": b"3"})
     with db() as s:
-        a, b, cc = s.scalars(select(DvFile).order_by(DvFile.file_seq)).all()
+        a, b, cc = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"]).order_by(DvFile.file_seq)).all()
         with pytest.raises(Forbidden):
             deliv.remove_file(s, user_seq=world["par"], file_seq=a.file_seq)  # 올린 사람도 등록자도 PM도 아니다
         deliv.remove_file(s, user_seq=world["dev"], file_seq=a.file_seq)  # 올린 사람
@@ -280,7 +280,7 @@ def test_7_10_update_grade_only_up_and_files_follow(db, world):
         with pytest.raises(Invalid):
             deliv.update_doc(s, user_seq=world["dev"], doc_seq=d, values={"sec_grade": "공개"})
         assert deliv.update_doc(s, user_seq=world["dev"], doc_seq=d, values={"sec_grade": "대외비", "title": "새 제목"}) == ["title", "sec_grade"]
-        assert s.scalars(select(DvFile)).first().sec_grade == c("1008", "대외비") and s.get(DvDoc, d).title == "새 제목"
+        assert s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first().sec_grade == c("1008", "대외비") and s.get(DvDoc, d).title == "새 제목"
         assert deliv.update_doc(s, user_seq=world["dev"], doc_seq=d, values={"sec_grade": "대외비"}) == []
         row = s.scalars(select(SyAuditLog).where(SyAuditLog.event_cd == c("1014", "산출물등급변경"))).one()
         assert row.pjt_seq == world["pjt"] and "대외비" in row.after_val
@@ -319,7 +319,7 @@ def test_8_2_controlled_doc_open_by_acl_owner_pm_only(db, world):
     """# 04 8.2: 통제기술 산출물의 파일은 열람 지정자·등록자·PM만 연다. 프로젝트 역할이 있어도 지정되지 않은 팀원은 못 연다(`can` DV_OPEN은 통과해도)."""
     d = mkdoc(db, world, by="dev", sec_grade="통제기술", files={"기준.pdf": b"secret"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
         with pytest.raises(Forbidden):
             gr.file_get(s, file_seq=f.file_seq, user_seq=world["dev2"])
         deliv.set_acl(s, user_seq=world["dev"], doc_seq=d, add=[world["dev2"]])
@@ -333,7 +333,7 @@ def test_8_2_range_reader_cannot_open_files(db, world):
     """# 04 8.2: 역할 없이 조회범위로 들어온 사람(PMO 그룹·프로젝트 밖)은 목록만 보고 파일은 못 연다(01 `can(…, DV_OPEN)` 거짓). 조회 역할은 연다."""
     d = mkdoc(db, world, files={"a.pdf": b"x"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
         for who in ("range", "out"):
             with pytest.raises(Forbidden):
                 gr.file_get(s, file_seq=f.file_seq, user_seq=world[who])
@@ -347,7 +347,7 @@ def test_8_2_partner_opens_own_tasks_only_and_secret_is_view_only(db, world):
     secret = mkdoc(db, world, by="pm", title="대외비", sec_grade="대외비", files={"sec.pdf": b"s"})
     mine = mkdoc(db, world, by="pm", task="draw", title="남의 작업", files={"d.pdf": b"d"})  # 협력업체 담당이 아니다
     with db() as s:
-        fs = {r.owner_key: r for r in s.scalars(select(DvFile))}
+        fs = {r.owner_key: r for r in s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"]))}
         par = world["par"]
         assert gr.file_get(s, file_seq=fs[str(own)].file_seq, user_seq=par)["data"] == b"o"
         with pytest.raises(Forbidden):
@@ -363,7 +363,7 @@ def test_7_13_download_log_records_and_non_deliverable_attachments_are_unchanged
     """# 04 7.13: 산출물의 모든 내려받기·열람은 기록(`dv_download_log`: 사람·버전·방식·등급)을 남긴다. 이슈 등 다른 첨부는 `DV_OPEN`을 걸지 않는다(그 화면이 판정)."""
     d = mkdoc(db, world, files={"a.pdf": b"x"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
         deliv.download(s, user_seq=world["dev"], file_seq=f.file_seq)
         deliv.download(s, user_seq=world["view"], file_seq=f.file_seq, via="PREVIEW")
         logs = s.scalars(select(DvDownloadLog).order_by(DvDownloadLog.log_seq)).all()
@@ -382,7 +382,7 @@ def test_5_12_bulk_download_zip_skips_controlled_and_logs_each(db, world):
     b = mkdoc(db, world, by="pm", task="draw", title="대외비", sec_grade="대외비", files={"b.pdf": b"B1", "c.pdf": b"C1"})
     t = mkdoc(db, world, by="pm", task="free", title="통제", sec_grade="통제기술", files={"t.pdf": b"T1"})
     with db() as s:
-        f = s.scalars(select(DvFile).where(DvFile.owner_key == str(a))).one()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"]).where(DvFile.owner_key == str(a))).one()
         deliv.add_file(s, user_seq=world["pm"], doc_seq=a, file_name="a.pdf", data=b"A2", file_seq=f.file_seq)  # 최신 버전은 v2
         with pytest.raises(Conflict) as e:
             deliv.bulk_download(s, user_seq=world["pm"], doc_seqs=[a, b])
@@ -414,7 +414,7 @@ def test_5_12_bulk_limits_by_count_and_size(db, world):
         assert e.value.code == "bulk_limit"
         set_config("dv.bulk_max_cnt", 3, session=s)
         assert deliv.bulk_download(s, user_seq=world["pm"], doc_seqs=[a])["file_count"] == 3
-        v = s.scalars(select(DvFileVer)).first()
+        v = s.scalars(select(DvFileVer).where(DvFileVer.file_seq.in_(select(DvFile.file_seq).where(DvFile.pjt_seq == world["pjt"])))).first()
         v.size_bytes = 3 * 1024**3  # 합계 3GB로 보이게(설정 기본 2GB)
         with pytest.raises(Conflict):
             deliv.bulk_download(s, user_seq=world["pm"], doc_seqs=[a])
@@ -487,8 +487,8 @@ def test_7_13_download_log_is_purged_after_configured_years(db, world):
     """# 04 7.13·3.2: `dv_download_log`는 01의 `purge`에 등록되어 설정 `dv.download_log_years`(기본 5년)가 지난 행만 지운다(설정은 년이고 01은 일로 읽으므로 년으로 다시 건다)."""
     d = mkdoc(db, world, files={"a.pdf": b"x"})
     with db() as s:
-        f = s.scalars(select(DvFile)).first()
-        ver = s.scalars(select(DvFileVer)).first()
+        f = s.scalars(select(DvFile).where(DvFile.pjt_seq == world["pjt"])).first()
+        ver = s.scalars(select(DvFileVer).where(DvFileVer.file_seq.in_(select(DvFile.file_seq).where(DvFile.pjt_seq == world["pjt"])))).first()
         now = clock.now()
         for age in (365 * 6, 365 * 5 + 2, 365 * 4, 10):
             s.add(DvDownloadLog(file_ver_seq=ver.file_ver_seq, pjt_seq=world["pjt"], user_seq=world["pm"], down_at=now - timedelta(days=age), via="SINGLE",

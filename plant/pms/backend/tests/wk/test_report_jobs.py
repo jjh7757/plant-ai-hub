@@ -35,6 +35,8 @@ def world(db, make_user, monkeypatch):
     with db() as s:
         send = s.scalars(select(IfAccount).where(IfAccount.account_id == "pms-to-erp")).one()
         accounts.input_key(send, "erp-issued-key-0123456789abcdef")
+        demo = s.scalars(select(PjProject).where(PjProject.erp_pjt_no == "HRS-260302-001")).one()
+        demo.mgmt_status_cd = code("2002", "종료", session=s)  # 시연 프로젝트는 배치·마감 대상에서 뺀다(이 시험은 자기 프로젝트만 본다)
         w = build(s, "WKRP-001", pm=u["pm"], member=u["mem"])
         baseline(s, w)
         ids = dict(pjt=w.pjt, a=w.t3.task_seq, akey=w.t3.task_key, b=w.t2.task_seq, bkey=w.t2.task_key, mod=w.mod.task_seq, modkey=w.mod.task_key,
@@ -52,7 +54,7 @@ def approve_a(db, w, rate=40, at=None, user=None):
 def sent(db):
     with db() as s:
         return [(o.outbox_seq, code_name(o.state_cd), o.if_key, json.loads(o.payload)) for o in
-                s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05").order_by(IfOutbox.outbox_seq))]
+                s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05", IfOutbox.if_key.not_like("HRS-260302-001%")).order_by(IfOutbox.outbox_seq))]  # 시연 seed의 통지는 거른다
 
 
 # ---------------------------------------------------------------- 7.14 보고차수
@@ -119,7 +121,7 @@ def test_7_13_erp_rejects_unknown_period_as_failure_without_retry(db, world):
     (_, state, _, _), = sent(db)
     assert state == "실패"
     with db() as s:
-        assert "보고차수 2027-01W가 ERP에 없습니다" in s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05")).one().last_error
+        assert "보고차수 2027-01W가 ERP에 없습니다" in s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05", IfOutbox.if_key.not_like("HRS-260302-001%"))).one().last_error
 
 
 def test_7_13_self_invest_projects_are_not_sent(db, world):
@@ -154,7 +156,7 @@ def test_7_13_period_close_job_sends_full_closing_notice_once(db, world):
         with db() as s:
             actual.pm_input(s, task_seq=world.a, user_seq=world.pm, act_from=date(2026, 12, 21), act_to=None, rate=50)
     with db() as s:
-        assert sorted(r.period_no for r in s.scalars(select(WkProgressReport))) == ["2027-01W", "2027-02W"]
+        assert sorted(r.period_no for r in s.scalars(select(WkProgressReport).where(WkProgressReport.pjt_seq == world.pjt))) == ["2027-01W", "2027-02W"]
 
 
 def test_7_13_period_close_skips_hold_projects(db, world):

@@ -62,8 +62,9 @@ def _post(client, raw, payload, *, path="/if/v1/pms/test-echo", request_id=None,
 
 
 def _logs(db):
+    """시험용 인터페이스(IF-PMS-98)의 기록만(시연 seed의 연동 기록은 거른다)."""
     with db() as s:
-        return s.scalars(select(IfLog).order_by(IfLog.log_seq)).all()
+        return s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-98").order_by(IfLog.log_seq)).all()
 
 
 # ---------------------------------------------------------------- 받음
@@ -134,15 +135,15 @@ def test_inbound_hold_then_release_reprocesses(client, keys, db):
     r = _post(client, keys, {"key": "HRS-1", "hold": True})
     assert r.status_code == 200 and r.json()["held"] == 1
     with db() as s:
-        row = s.scalars(select(IfOutbox)).one()
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one()
         assert code_name(row.direction_cd) == "받음" and code_name(row.state_cd) == "보류"
         assert row.hold_reason == "프로젝트 없음 HRS-1" and row.if_no == "IF-PMS-98" and row.if_key == "HRS-1"
         assert release_hold("프로젝트 없음 HRS-1", session=s) == 1
-        assert code_name(s.scalars(select(IfOutbox)).one().state_cd) == "대기"
+        assert code_name(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one().state_cd) == "대기"
     HOLD["on"] = False
     assert dispatch_due().success == 1
     with db() as s:
-        assert code_name(s.scalars(select(IfOutbox)).one().state_cd) == "성공"
+        assert code_name(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one().state_cd) == "성공"
     assert any(code_name(x.pms_result_cd) == "성공" and x.outbox_seq for x in _logs(db))
 
 
@@ -168,10 +169,10 @@ def test_outbound_success_signed_call_and_log(keys, db):
     assert str(seen[0].url).startswith("http://localhost:8100")  # 보냄 계정 `pms-to-erp`의 상대 주소(ERP)
     assert seen[0].headers["X-IF-Account"] == "pms-to-erp" and seen[0].headers["X-IF-Signature"]
     with db() as s:
-        row = s.scalars(select(IfOutbox)).one()
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one()
         assert code_name(row.state_cd) == "성공" and row.done_at is not None and code_name(row.direction_cd) == "보냄"
         assert row.src_table == "pj_project" and code_name(row.sec_grade_cd) == "사내"
-        lg = s.scalars(select(IfLog)).one()
+        lg = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-98")).one()
         assert code_name(lg.direction_cd) == "보냄" and code_name(lg.peer_result_cd) == "성공" and lg.outbox_seq == row.outbox_seq
 
 
@@ -182,19 +183,19 @@ def test_outbound_retry_uses_seconds_setting(keys, db):
         st = _send(db, lambda r: httpx.Response(503, json={"message": "busy"}))
     assert st.retry == 1
     with db() as s:
-        row = s.scalars(select(IfOutbox)).one()
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one()
         assert code_name(row.state_cd) == "대기" and row.try_count == 1 and row.next_try_at == t0 + timedelta(seconds=60)
         row.next_try_at = t0
     with clock.freeze(t0):
         assert dispatch_due().retry == 1
     with db() as s:
-        assert s.scalars(select(IfOutbox)).one().next_try_at == t0 + timedelta(seconds=120)  # 2배
+        assert s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one().next_try_at == t0 + timedelta(seconds=120)  # 2배
         set_config("01.if.retry_first_sec", 30, session=s)
-        s.scalars(select(IfOutbox)).one().next_try_at = t0
+        s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one().next_try_at = t0
     with clock.freeze(t0):
         dispatch_due()
     with db() as s:
-        assert s.scalars(select(IfOutbox)).one().next_try_at == t0 + timedelta(seconds=30 * 4)  # 세 번째: 30 × 2^2
+        assert s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one().next_try_at == t0 + timedelta(seconds=30 * 4)  # 세 번째: 30 × 2^2
 
 
 def test_outbound_max_retries_then_failed(keys, db):
@@ -204,11 +205,11 @@ def test_outbound_max_retries_then_failed(keys, db):
     with clock.freeze(t0):
         _send(db, lambda r: httpx.Response(503, json={}))
     with db() as s:
-        s.scalars(select(IfOutbox)).one().next_try_at = t0
+        s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one().next_try_at = t0
     with clock.freeze(t0):
         assert dispatch_due().failed == 1
     with db() as s:
-        row = s.scalars(select(IfOutbox)).one()
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one()
         assert code_name(row.state_cd) == "실패" and row.try_count == 2
 
 
@@ -216,7 +217,7 @@ def test_outbound_4xx_is_business_rejection_without_retry(keys, db):
     st = _send(db, lambda r: httpx.Response(422, json={"code": "invalid", "message": "없는 보고차수"}))
     assert st.failed == 1 and st.retry == 0
     with db() as s:
-        row = s.scalars(select(IfOutbox)).one()
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one()
         assert code_name(row.state_cd) == "실패" and "없는 보고차수" in row.last_error and row.try_count == 1
 
 

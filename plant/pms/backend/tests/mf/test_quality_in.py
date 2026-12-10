@@ -13,7 +13,7 @@ from pms.modules.sy.models import IfLog, NtItem
 
 from .mfkit import insp_row, items, ncr_row, post
 
-NO = "NCR-2027-0031"
+NO = "NCR-2027-9931"
 
 
 def ncr(s, no=NO, pjt=None):
@@ -35,7 +35,7 @@ def test_7_9_demo_ncr_2027_0031(client, key, db, mfw):
     assert r.status_code == 200, r.text
     assert r.json()["processed"] == 2 and r.json()["errors"] == []
     with db() as s:
-        i = s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-2027-0107")).one()
+        i = s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one()
         assert i.judge_cd == code("5002", "불합격") and i.task_key == w["keys"][3] and i.unit_seq == w["u2"] and i.ncr_no == NO and i.if_request_id
         n = ncr(s)
         assert (n.link_src, n.task_key, n.unit_seq, n.module_seq) == ("A", w["keys"][3], w["u2"], w["module_seq"])
@@ -237,9 +237,9 @@ def test_7_3_insp_judge_without_ncr_has_no_ncr_row(client, key, db, mfw):
     post(client, key, "MFW-1", [insp_row(task_key=mfw["keys"][4], judge="불합격")])
     with db() as s:
         assert s.scalars(select(MfNcr).where(MfNcr.pjt_seq == mfw["pjt"])).first() is None
-        assert s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-2027-0107")).one().ncr_no is None
+        assert s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one().ncr_no is None
     post(client, key, "MFW-1", [insp_row(task_key=mfw["keys"][4], judge="합격", repair_rev="R1", ncr_no=NO)])
     with db() as s:
-        i = s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-2027-0107")).one()
+        i = s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one()
         assert (i.judge_cd, i.repair_rev, i.ncr_no) == (code("5002", "합격"), "R1", NO)
         assert len(s.scalars(select(MfInsp).where(MfInsp.pjt_seq == mfw["pjt"])).all()) == 1

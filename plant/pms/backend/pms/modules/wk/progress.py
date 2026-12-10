@@ -116,6 +116,13 @@ def baseline_nodes(s: Session, bl: dict, d: date) -> list[Node]:
         leaf = bool(t["is_leaf"]) and t["task_type_cd"] == types["TASK"]
         v = plan_rate_leaf(d, t["plan_from"], t["plan_to"], bool(t["is_milestone"]) or t["plan_days"] == 0) if leaf else None
         nodes.append(Node(t["task_key"], t["parent_key"], leaf, v, int(t["plan_days"] or 0) if leaf else 0))
+    if nodes and not any(t.get("task_type") == "PROJECT" for t in bl["tasks"]):
+        # 02가 저장한 기준선에는 PROJECT 행이 없다(STAGE가 맨 위). 프로젝트 전체 진척률을 구하려면 가상의 뿌리가 맨 앞에 있어야 한다
+        # (호출한 쪽은 `parent`가 없는 첫 줄을 PROJECT 행으로 읽는다). 없으면 첫 STAGE의 진척률이 프로젝트 값으로 나온다.
+        for n in nodes:
+            if n.parent is None:
+                n.parent = "__project__"
+        nodes.insert(0, Node("__project__", None, False))
     return nodes
 
 

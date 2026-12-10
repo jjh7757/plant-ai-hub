@@ -9,7 +9,7 @@ from plant_common.codes import code
 from plant_common.errors import Conflict, Forbidden, Invalid
 
 from pms.modules.pj import edit, lock
-from pms.modules.pj.models import PjHistory, PjPlScope, WbDep, WbSnapshot, WbTask, WbTaskAssign
+from pms.modules.pj.models import PjHistory, PjPlScope, PjTeam, WbDep, WbSnapshot, WbTask, WbTaskAssign
 from pms.modules.pj.wbs import get_wbs
 
 from .pjkit import by_name, edit_project, patch, srow, team, trow
@@ -263,7 +263,7 @@ def test_delete_removes_subtree_deps_assignments_and_scope(db, make_user, monkey
         out = _save(s, p, keep, None)
         assert out["deleted"] == 3  # 제작 STAGE + 모듈 + 모듈 안
         assert s.scalars(select(WbDep).where(WbDep.pjt_seq == p.pjt_seq)).all() == []
-        assert s.scalars(select(PjPlScope)).all() == []
+        assert s.scalars(select(PjPlScope).where(PjPlScope.team_seq.in_(select(PjTeam.team_seq).where(PjTeam.pjt_seq == p.pjt_seq)))).all() == []  # 시연 seed의 맡긴 범위는 거른다
         assert s.scalars(select(WbTaskAssign).where(WbTaskAssign.task_seq == t["모듈 안"].task_seq)).all() == []
         assert ("release", mod.task_key) in calls and calls[-1][0] == "deleted" and mod.task_key in calls[-1][1]
         assert s.scalar(select(WbTask).where(WbTask.task_key == mod.task_key)) is None

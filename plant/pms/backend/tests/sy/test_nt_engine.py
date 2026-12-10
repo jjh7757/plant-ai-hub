@@ -133,15 +133,15 @@ def test_4_10_kim_doyun_daily_mail_matches_the_sample_to_the_letter(app, db):  #
     kim = _kim(db)
     _put_ncr(db, kim)
     st = daily(db)
-    (m,) = mails(db, kim)
+    (m,) = [x for x in mails(db, kim) if x.subject == "[PMS] 2027-01-12 오늘의 알림"]  # 시연 seed가 만든 다른 날의 메일은 거른다
     assert mail_text(m.body_html) == SAMPLE
     assert m.subject == "[PMS] 2027-01-12 오늘의 알림" and code_name(m.mail_group_cd) == "일일 알림 메일"
     assert m.to_addr == "doyun.kim@example.local" and m.item_count == 3 and code_name(m.status_cd) == "발송"
     assert 'href="https://pms.example.local/ncr/NCR-2027-0031">[바로가기]</a>' in m.body_html  # 바로가기 = 시스템 주소 + 링크
     assert st.mails >= 1 and st.sent >= 1
     assert [mm.subject for mm in mailer().sent if mm.to == "doyun.kim@example.local"] == ["[PMS] 2027-01-12 오늘의 알림"]
-    assert {code_name(i.mail_status_cd) for i in items(db, user_seq=kim)} == {"발송"}
-    assert all(i.mail_seq == m.mail_seq for i in items(db, user_seq=kim))
+    assert {code_name(i.mail_status_cd) for i in items(db, user_seq=kim) if i.mail_seq == m.mail_seq} == {"발송"}
+    assert len([i for i in items(db, user_seq=kim) if i.mail_seq == m.mail_seq]) == 3  # 시연 seed가 쌓은 다른 알림은 거른다
 
 
 def test_4_10_sample_in_the_design_doc_is_the_same_text():  # 설계서의 견본이 이 테스트의 견본과 같다

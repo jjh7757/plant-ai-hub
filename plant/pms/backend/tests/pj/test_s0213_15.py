@@ -181,7 +181,7 @@ def test_p14_list_columns_filters_and_actions_by_group(login_as, db, u):
     assert login_as("s13pmo").get(url(P14, "def")).json()["def"]["actions"]
     rows = sa.post(url(P14), json={"cond": {}}).json()["sheets"]["templates"]["rows"]
     t = next(r for r in rows if r["tmpl_name"] == SEED)
-    assert (t["ver"], t["task_count"], t["expand_count"], t["project_cnt"], t["type_nm"]) == (1, 47, 22, 0, "HRSG 제작(납품기준)") and t["status_cd_nm"] == "사용"
+    assert (t["ver"], t["task_count"], t["expand_count"], t["project_cnt"], t["type_nm"]) == (1, 47, 22, 1, "HRSG 제작(납품기준)") and t["status_cd_nm"] == "사용"
     assert sa.post(url(P14), json={"cond": {"status_cd": "2011001"}}).status_code == 200
     assert sa.post(url(P14), json={"cond": {"tmpl_name": "HRSG"}}).json()["sheets"]["templates"]["rows"]
     assert sa.post(url(P14), json={"cond": {"tmpl_name": "없는이름"}}).json()["sheets"]["templates"]["rows"] == []

@@ -52,7 +52,7 @@ def test_5_5_stage_list_then_items_by_stage(db, world, login_as):
     assert r["head"] is None and [x["gate_code"] for x in r["sheets"]["stages"]["rows"]][:6] == ["GR1", "GR2", "GR3", "GR4", "GR5", "GR6"]
     r = q(c, {"stage_seq": world["stage1"]}).json()
     assert r["head"]["gate_text"] == "GR1 착수 검토" and [x["sort_no"] for x in r["sheets"]["items"]["rows"]] == [1, 2, 3, 4, 5]
-    assert r["sheets"]["items"]["rows"][0]["item_name"] == "계약 기술 사양 검토" and r["sheets"]["items"]["rows"][0]["copied"] is False
+    assert r["sheets"]["items"]["rows"][0]["item_name"] == "계약 기술 사양 검토" and r["sheets"]["items"]["rows"][0]["copied"] is True  # 시연 프로젝트의 게이트가 이미 복사했다
     assert q(c, {"stage_seq": 99999}).status_code == 404
 
 

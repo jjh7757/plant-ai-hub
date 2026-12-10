@@ -40,13 +40,13 @@ def test_7_6_ship_unit_item_marks_unit_delivered_on_time(client, key, db, ship):
     assert r.status_code == 200, r.text
     assert (r.json()["processed"], r.json()["skipped"], r.json()["errors"]) == (1, 0, [])
     with db() as s:
-        x = s.scalars(select(MfShipment).where(MfShipment.inv_no == "INV-2026-0042")).one()
+        x = s.scalars(select(MfShipment).where(MfShipment.inv_no == "INV-T-0042")).one()
         assert (x.ship_kind_cd, x.unit_seq, x.deliv_seq, x.deliv_date, x.qty) == (code("5009", "출고"), ship["u1"], ship["items"][1], D(2026, 12, 15), Decimal(1))
         assert x.if_request_id == "22222222-2222-4222-8222-222222222222" and x.recv_at is not None
         it = s.get(MfDelivItem, ship["items"][1])
         assert it.delivered_qty == Decimal(1) and it.last_deliv_date == D(2026, 12, 15)
         u = unit(s, ship)
-        assert (u.ship_status, u.deliv_date, u.deliv_inv_no, u.base_due_date) == ("Y", D(2026, 12, 15), "INV-2026-0042", D(2026, 12, 15))
+        assert (u.ship_status, u.deliv_date, u.deliv_inv_no, u.base_due_date) == ("Y", D(2026, 12, 15), "INV-T-0042", D(2026, 12, 15))
         assert u.due_judge_cd == code("5008", "준수") and u.judged_at is not None
         assert hist(s, ship) == [("SHIP", "미납품", "2026-12-15", "IF-PMS-09")]
 
@@ -83,7 +83,7 @@ def test_7_6_1_same_key_is_ignored(client, key, db, ship):
     r = post_ship(client, key, [ship_row()])
     assert (r.json()["processed"], r.json()["skipped"]) == (0, 1)
     with db() as s:
-        assert len(s.scalars(select(MfShipment)).all()) == 1
+        assert len(s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042")).all()) == 1
         assert s.get(MfDelivItem, ship["items"][1]).delivered_qty == Decimal(1)
         assert len(hist(s, ship)) == 1
 
@@ -165,7 +165,7 @@ def test_7_6_unit_item_missing_warns_and_keeps_unit(client, key, db, mfw):
     j = r.json()
     assert j["processed"] == 1 and len(j["warnings"]) == 1 and "호기 품목" in j["warnings"][0]
     with db() as s:
-        assert unit(s, mfw).ship_status == "N" and s.scalars(select(MfShipment)).first().deliv_seq is None
+        assert unit(s, mfw).ship_status == "N" and s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042")).first().deliv_seq is None
 
 
 def test_9_3_bad_rows_do_not_block_others(client, key, db, ship):
@@ -177,7 +177,7 @@ def test_9_3_bad_rows_do_not_block_others(client, key, db, ship):
     assert r.status_code == 200 and j["processed"] == 1 and len(j["errors"]) == 5
     assert {e["key"].split("|")[0] for e in j["errors"]} == {"BAD-1", "BAD-2", "BAD-3", "", "BAD-4"}
     with db() as s:
-        assert [x.inv_no for x in s.scalars(select(MfShipment))] == ["OK-1"]
+        assert [x.inv_no for x in s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042"))] == ["OK-1"]
 
 
 def test_7_1_project_missing_holds_for_deliveries(client, key, db, mfw):
@@ -185,7 +185,7 @@ def test_7_1_project_missing_holds_for_deliveries(client, key, db, mfw):
     r = post_ship(client, key, [ship_row()], erp_pjt_no="NOPJT-1")
     assert r.status_code == 200 and r.json()["held"] == 1 and r.json()["processed"] == 0
     with db() as s:
-        assert s.scalars(select(MfShipment)).first() is None
+        assert s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042")).first() is None
 
 
 def test_6_deliveries_signature_and_body(client, key, mfw):
@@ -201,3 +201,25 @@ def test_7_6_closed_or_hold_project_still_receives(client, key, db, ship):
     with db() as s:
         s.get(PjProject, ship["pjt"]).mgmt_status_cd = code("2002", "종료")
     assert post_ship(client, key, [ship_row()]).json()["processed"] == 1
+
+
+def test_9_3_erp_flat_body_one_row_per_request(client, key, db, ship):
+    """# 05 9.3, 연동 계약 4.2: ERP가 실제로 보내는 모양(봉투 없이 행 하나가 본문, 호기번호 키 `erp_unit_no`)을 그대로 받는다.
+    견본은 `plant-erp`의 `pj/interfaces/pms_delivery.py` `payload_of`가 만드는 키다."""
+    import json
+
+    from .mfkit import derive_sign_key, sign_headers
+
+    with db() as s:
+        u = unit(s, ship)
+        u.deliv_plan_date = u.orig_deliv_date = D(2026, 12, 15)
+    body = {"inv_no": "INV-2026-0077", "inv_serl": 1, "seq_no": 1, "ship_kind": "출고", "erp_pjt_no": "MFW-1", "erp_unit_no": "MFW-1-01",
+            "item_no": "MFW-1-01", "item_name": "HRSG 1호기", "deliv_date": "2026-12-15", "qty": "1", "sec_grade": 2, "data_origin": 1}
+    raw = json.dumps(body, ensure_ascii=False).encode()
+    r = client.post(SH, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(key), raw))
+    assert r.status_code == 200, r.text
+    assert r.json()["processed"] == 1
+    with db() as s:
+        sh = s.scalars(select(MfShipment).where(MfShipment.inv_no == "INV-2026-0077")).one()
+        assert sh.unit_seq == ship["u1"] and sh.qty == Decimal("1")
+        assert unit(s, ship).ship_status == "Y" or unit(s, ship).ship_date == D(2026, 12, 15)

@@ -41,6 +41,10 @@ def _reset() -> int:
     with db.session() as s:
         done = run_all(s)
     print(f"스키마 {len(Base.metadata.tables)}개 테이블을 다시 만들고 seed {len(done)}개 파일을 넣었습니다. ({settings.database_url.split('@')[-1]})")
+    from . import demo
+
+    print(f"시연의 오늘은 {demo.demo_today()}(시나리오 D 2027-01-18을 {demo.shift_days()}일 옮김). 로그인: 사용자ID = 사번(150012 김도윤 PM, 080003 정민아 PMO), "
+          "비밀번호는 pms/modules/sy/seed/s800_demo_org.py의 DEMO_PASSWORD")
     return 0
 
 

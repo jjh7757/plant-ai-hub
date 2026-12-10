@@ -191,7 +191,7 @@ def test_5_3_module_ncr_tab(mfw, login_as, client, key):
     w = mfw
     post(client, key, "MFW-1", [ncr_row(task_key=w["keys"][3]), ncr_row("NCR-OLD", task_key=w["keys"][1], status="종결")])
     j = q(login_as("mfdev"), P3, key={"module_seq": w["module_seq"]}).json()
-    assert sorted(r["ncr_no"] for r in j["sheets"]["ncr"]["rows"]) == ["NCR-2027-0031", "NCR-OLD"]
+    assert sorted(r["ncr_no"] for r in j["sheets"]["ncr"]["rows"]) == ["NCR-2027-9931", "NCR-OLD"]
     assert login_as("mfdev").post(f"{P3}/jump/open_ncr", json={"rows": [j["sheets"]["ncr"]["rows"][0]]}).json()["program_id"] == "05-05"
 
 

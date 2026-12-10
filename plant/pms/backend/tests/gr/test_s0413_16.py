@@ -88,7 +88,7 @@ def test_8_2_list_is_filtered_by_visible_projects_and_locks(db, world, login_as)
     pm = by("dvpm")
     assert pm[sec]["locked"] is False and set(pm) == {a, sec}
     rng = by("dvrange")  # PMO 그룹, 프로젝트 역할 없음(전사 범위)
-    assert set(rng) == {a, sec, other} and all(r["locked"] for r in rng.values())  # 전사 범위로 목록은 보되 역할이 없어 모두 잠긴다
+    assert {k for k in rng if k in {a, sec, other}} == {a, sec, other} and all(r["locked"] for r in rng.values())  # 전사 범위로 목록은 보되 역할이 없어 모두 잠긴다
     assert q(login_as("dvout"), P13, {"pjt_seq": world["pjt"]}).json()["sheets"]["sheet1"]["rows"] == []  # 프로젝트를 지정해도 새지 않는다
 
 

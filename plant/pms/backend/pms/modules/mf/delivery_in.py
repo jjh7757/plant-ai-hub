@@ -1,7 +1,10 @@
 """IF-PMS-09 납품 실적 수신 (설계서 05 7.6절 "출하 수신 처리", 연동 계약 4.2절): 출하 실적 `mf_shipment`, 납품품목 기납품수량, 호기 납품·납기 판정.
 
-ERP가 아직 구현하지 않아 본문 키는 PMS가 정했다(`plant/pms/연동-요청.md`). 봉투는 IF-PMS-06과 같다:
-`{erp_pjt_no, sec_grade, data_origin, rows: [{inv_no, inv_serl, seq_no, ship_kind, unit_no, item_no, item_name, deliv_date, qty}]}`.
+본문은 두 모양을 모두 받는다.
+- **ERP가 실제로 보내는 모양**(2026-12-09 `plant-erp`의 `pj/interfaces/pms_delivery.py`): 행마다 한 건, 봉투 없이
+  `{inv_no, inv_serl, seq_no, ship_kind, erp_pjt_no, erp_unit_no, item_no, item_name, deliv_date, qty, sec_grade, data_origin}`.
+- PMS가 먼저 정했던 모양(ERP 구현 전): `{erp_pjt_no, sec_grade, data_origin, rows: [{inv_no, inv_serl, seq_no, ship_kind, unit_no, …}]}`.
+호기번호 키는 `erp_unit_no`(ERP)와 `unit_no` 둘 다 읽는다.
 - `inv_no`·`inv_serl`·`seq_no`: 연동 키(거래명세서번호 + 행 + 구분 순번). `ship_kind`: `출고` / `출고취소`(5009 이름). 수량은 출고취소도 양수다.
 - `unit_no`: 호기번호(비면 호기 없는 납품품목). `deliv_date`: `YYYY-MM-DD`. 수량은 문자열(소수 5자리까지).
 
@@ -31,6 +34,8 @@ IF_NO = "IF-PMS-09"
 
 def receive(s: Session, *, project, body: dict, if_request_id: str | None) -> dict:
     rows = [r for r in (body.get("rows") or []) if isinstance(r, dict)]
+    if not rows and body.get("inv_no"):  # ERP는 봉투 없이 행 하나를 본문으로 보낸다
+        rows = [body]
     now = clock.now()
     kinds = {c.code_name: c.code_cd for c in s.scalars(select(SyCode).where(SyCode.major_cd == "5009"))}
     units = {u.erp_unit_no: u for u in s.scalars(select(MfUnit).where(MfUnit.pjt_seq == project.pjt_seq))}
@@ -98,7 +103,7 @@ def _row(s: Session, pjt: int, r: dict, kinds: dict, units: dict, rid: str | Non
     qty = _dec(r.get("qty"))
     if qty is None or qty <= 0:
         raise ValueError("수량(qty)은 0보다 커야 합니다(출고취소도 양수)")
-    unit_no = str(r.get("unit_no") or "").strip()
+    unit_no = str(r.get("erp_unit_no") or r.get("unit_no") or "").strip()
     unit = units.get(unit_no) if unit_no else None
     if unit_no and unit is None:
         raise ValueError(f"호기번호 '{unit_no}'를 찾을 수 없습니다")

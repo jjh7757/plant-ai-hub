@@ -26,6 +26,18 @@
       "port": 8100
     },
     {
+      "name": "pms",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/pms/backend",
+        "pms",
+        "serve"
+      ],
+      "port": 8200
+    },
+    {
       "name": "erp-frontend-mock",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

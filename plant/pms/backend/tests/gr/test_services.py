@@ -172,7 +172,7 @@ def test_9_2_issue_summary(db):
         assert (b["issue_label"], b["gate_code"], b["pjt_seq"], b["gate_seq"]) == ("I-002", "GR4", PJT, g.gate_seq)
         assert set(b) >= {"issue_seq", "issue_no", "title", "pjt_name", "gate_plan_to"}
         # 프로젝트 목록 범위
-        assert gr.issue_summary(s, pjt_seqs=[PJT, 1], as_of=date(2027, 1, 18))["total"] == 6
+        assert gr.issue_summary(s, pjt_seqs=[PJT, 777776], as_of=date(2027, 1, 18))["total"] == 6
         assert gr.issue_summary(s, pjt_seqs=[777777])["total"] == 0
         # 블로커 이슈가 종료되면 미해소가 아니다
         s.query(IsIssue).filter(IsIssue.pjt_seq == PJT, IsIssue.issue_no == 2).update({"status_cd": _c(s, "4011", "종료")})

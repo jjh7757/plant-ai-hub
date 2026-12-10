@@ -197,9 +197,9 @@ def test_unique_ncr_mat_shipment_alert(db):
 
 def test_unique_deliv_item_serl(db):
     with db() as s:
-        s.add(MfDelivItem(pjt_seq=1, erp_serl=1))
+        s.add(MfDelivItem(pjt_seq=777771, erp_serl=1))
         s.flush()
-        s.add(MfDelivItem(pjt_seq=1, erp_serl=1))
+        s.add(MfDelivItem(pjt_seq=777771, erp_serl=1))
         with pytest.raises(IntegrityError):
             s.flush()
         s.rollback()

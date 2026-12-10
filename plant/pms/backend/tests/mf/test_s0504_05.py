@@ -60,11 +60,11 @@ def test_5_4_list_default_open_only_and_columns(seeded, login_as):
     c = login_as("mfpm")
     r = q(c, P4, {"pjt_seq": seeded["pjt"], "open_only": True})
     rs = rows(r)
-    assert sorted(x["ncr_no"] for x in rs) == ["NCR-2027-0031", "NCR-LOOSE"]
+    assert sorted(x["ncr_no"] for x in rs) == ["NCR-2027-9931", "NCR-LOOSE"]
     m = next(x for x in rs if x["ncr_no"] == NO)
     assert (m["pjt_no"], m["erp_unit_no"], m["module_no"], m["task_label"], m["insp_judge"], m["disp_kind"], m["status"], m["issue_label"], m["gate_text"], m["link_src"]) == (
         "MFW-1", "MFW-1-02", "MOD-01", "453 [2호기] 고압 모듈 용접", "불합격", "보수", "처리중", "I-001", "GR4 제작 점검", "A")
-    assert m["repair_rev"] == "R1" and m["target_desc"] == "원주 용접부" and m["found_insp_no"] == "INS-2027-0107"
+    assert m["repair_rev"] == "R1" and m["target_desc"] == "원주 용접부" and m["found_insp_no"] == "INS-T-0107"
     assert r.json()["badges"] == {"open": 2, "all": 3, "unlinked": 1, "issued": 1, "doing": 1, "retest": 0, "closed": 1}
 
 
@@ -72,12 +72,12 @@ def test_5_4_filters(seeded, login_as):
     c = login_as("mfpm")
     w = seeded
     allrows = lambda **cond: sorted(x["ncr_no"] for x in rows(q(c, P4, {"pjt_seq": w["pjt"], "open_only": False, **cond})))
-    assert allrows() == ["NCR-2027-0031", "NCR-LOOSE", "NCR-OLD"]
+    assert allrows() == ["NCR-2027-9931", "NCR-LOOSE", "NCR-OLD"]
     assert allrows(unlinked_only=True) == ["NCR-LOOSE"]
     assert allrows(status_cd=code("5004", "종결")) == ["NCR-OLD"]
-    assert allrows(disp_kind_cd=code("5003", "보수")) == ["NCR-2027-0031"]
-    assert allrows(unit_seq=w["u2"]) == ["NCR-2027-0031", "NCR-OLD"]
-    assert allrows(proc_name="비파괴") == ["NCR-2027-0031", "NCR-LOOSE", "NCR-OLD"] and allrows(proc_name="없는공정") == []
+    assert allrows(disp_kind_cd=code("5003", "보수")) == ["NCR-2027-9931"]
+    assert allrows(unit_seq=w["u2"]) == ["NCR-2027-9931", "NCR-OLD"]
+    assert allrows(proc_name="비파괴") == ["NCR-2027-9931", "NCR-LOOSE", "NCR-OLD"] and allrows(proc_name="없는공정") == []
     assert allrows(issue_from="2027-01-12") == [] and allrows(issue_to="2027-01-11") != []
 
 
@@ -152,7 +152,7 @@ def test_5_5_detail_tabs(seeded, login_as, client, key):
     h = j["head"]
     assert (h["ncr_no"], h["status"], h["disp_kind"], h["erp_unit_no"], h["module_no"], h["link_src_name"], h["can_link"]) == (NO, "처리중", "보수", "MFW-1-02", "MOD-01", "자동", False)
     insp = j["sheets"]["insp"]["rows"]
-    assert [i["insp_no"] for i in insp][0] == "INS-RETEST" and insp[0]["retest_ok"] is True and {i["insp_no"] for i in insp} == {"INS-RETEST", "INS-2027-0107"}
+    assert [i["insp_no"] for i in insp][0] == "INS-RETEST" and insp[0]["retest_ok"] is True and {i["insp_no"] for i in insp} == {"INS-RETEST", "INS-T-0107"}
     assert [g["status"] for g in j["sheets"]["log"]["rows"]] == ["처리중"]
     kinds = [x["kind"] for x in j["sheets"]["impact"]["rows"]]
     assert kinds[0] == "① 연결 작업" and "④ 호기 납기" in kinds

@@ -407,7 +407,7 @@ def test_7_3_reject_requires_text_and_makes_new_draft(db, world):
             nd = s.scalars(select(WkActualReq).where(WkActualReq.task_seq == world.a, WkActualReq.req_status_cd == code("3030", "작성", session=s))).one()
             assert nd.rate == 40 and nd.prev_req_seq == rid and nd.requester_seq == world.mem
             assert s.get(WbTask, world.a).done_rate == 0  # 반영 없음
-            assert s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05")).all() == []
+            assert s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05", IfOutbox.if_key.not_like("HRS-260302-001%"))).all() == []  # 시연 seed의 통지는 거른다
             res = items(s, "WK-APPROVE-RESULT", world.mem)
             assert len(res) == 1 and "반려" in res[0].message
             with pytest.raises(Conflict):  # 이미 처리됨

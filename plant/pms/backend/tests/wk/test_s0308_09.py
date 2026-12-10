@@ -123,7 +123,7 @@ def test_5_8_card_filters_the_tabs(db, world):
     assert len(sheet(q(c, "03-08", {**cond(w), "card": "overrun_2w"}), "overrun")) == 1
     assert sheet(q(c, "03-08", {**cond(w), "card": "catchup"}), "catchup") == []
     with db() as s:
-        overrun.confirm(s, overrun_seq=s.scalars(select(WkOverrun.overrun_seq)).first(), user_seq=w.pm)
+        overrun.confirm(s, overrun_seq=s.scalars(select(WkOverrun.overrun_seq).where(WkOverrun.pjt_seq == w.pjt)).first(), user_seq=w.pm)
     assert sheet(q(c, "03-08", {**cond(w), "card": "overrun_unconf"}), "overrun") == []
 
 
@@ -209,7 +209,7 @@ def test_5_3_refs_are_found_by_number_in_05_and_04(db, world):
     r = act(w.c["mem"], "03-08", "overrun", rows=[{"task_seq": w.a}], params=ov_params(ref_ncr="ncr-2027-0031", ref_mat="HH-01"))
     assert r.status_code == 200, r.text
     with db() as s:
-        refs = s.scalars(select(WkOverrunRef).order_by(WkOverrunRef.serl)).all()
+        refs = s.scalars(select(WkOverrunRef).join(WkOverrun, WkOverrun.overrun_seq == WkOverrunRef.overrun_seq).where(WkOverrun.pjt_seq == w.pjt).order_by(WkOverrunRef.serl)).all()  # 시연 seed의 근거는 거른다
         assert [(x.ref_type, x.ref_seq, x.ref_label) for x in refs] == [("NCR", 9, "NCR-2027-0031 RT 불합격 보수"), ("조달", 4, "고압 헤더 가공품")]
     for field, val in (("ref_ncr", "NCR-없음"), ("ref_mat", "없는 자재"), ("ref_issue", "I-999")):
         r = act(w.c["mem"], "03-08", "overrun", rows=[{"task_seq": w.a}], params=ov_params(**{field: val}))
@@ -223,7 +223,7 @@ def test_4_4_cancel_my_registration_from_the_screen(db, world):
     r = act(w.c["mem"], "03-01", "overrun_cancel", rows=[{"task_seq": w.a}])
     assert r.status_code == 200
     with db() as s:
-        assert code_name(s.scalars(select(WkOverrun)).one().status_cd) == "취소"
+        assert code_name(s.scalars(select(WkOverrun).where(WkOverrun.pjt_seq == w.pjt)).one().status_cd) == "취소"
     assert act(w.c["mem"], "03-01", "overrun_cancel", rows=[{"task_seq": w.a}]).status_code == 422  # 취소할 것이 없다
     assert act(w.c["other"], "03-01", "overrun_cancel", rows=[{"task_seq": w.a}]).status_code == 422
 
@@ -337,7 +337,7 @@ def test_5_9_save_rules_403_409_422(db, world):
     assert r.status_code == 422 and (r.json()["errors"][0]["block"], r.json()["errors"][0]["row"], r.json()["errors"][0]["field"]) == ("sheet1", 1, "task_seq")
     assert save_new(w, head={"title": ""}).status_code == 422
     with db() as s:
-        assert s.scalars(select(WkCatchup)).first() is None  # 실패하면 만들어지지 않는다(저장 한 번은 트랜잭션 하나)
+        assert s.scalars(select(WkCatchup).where(WkCatchup.pjt_seq == w.pjt)).first() is None  # 실패하면 만들어지지 않는다(저장 한 번은 트랜잭션 하나)
 
 
 def test_5_9_edit_after_request_goes_back_to_draft_and_non_pm_can_change_own_action(db, world):
