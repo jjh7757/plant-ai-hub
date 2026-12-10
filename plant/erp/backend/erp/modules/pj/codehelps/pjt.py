@@ -54,14 +54,13 @@ def pjt_help(h: HelpRequest) -> list[dict]:
 
 @codehelp("pj_unit", columns=[("pj_unit_cd", "호기품번"), ("pj_unit_nm", "호기품명")], value="pj_unit_seq")
 def pj_unit_help(h: HelpRequest) -> list[dict]:
-    """`ctx.pjt_seq`를 주면 그 프로젝트의 호기만 낸다(주지 않으면 권한이 있는 모든 프로젝트의 호기)."""
+    """`ctx.pjt_seq`를 주면 그 프로젝트의 호기만 낸다(주지 않으면 권한이 있는 모든 프로젝트의 호기). 권한 없는 프로젝트의 호기는 어느 쪽이든 안 나온다."""
     q = select(PjUnit).order_by(PjUnit.pjt_seq, PjUnit.unit_order)
     if h.ctx.get("pjt_seq"):
         q = q.where(PjUnit.pjt_seq == int(h.ctx["pjt_seq"]))
-    else:
-        allowed = accessible_pjt_seqs(h.session, h.user)
-        if allowed is not None:
-            q = q.where(PjUnit.pjt_seq.in_(allowed or [-1]))
+    allowed = accessible_pjt_seqs(h.session, h.user)  # 프로젝트를 정해 줘도 권한을 본다(8.3절)
+    if allowed is not None:
+        q = q.where(PjUnit.pjt_seq.in_(allowed or [-1]))
     if h.q:
         q = q.where(or_(PjUnit.unit_no.contains(h.q), PjUnit.unit_name.contains(h.q)))
     return [{"pj_unit_seq": u.unit_seq, "pj_unit_cd": u.unit_no, "pj_unit_nm": u.unit_name, "pjt_seq": u.pjt_seq,

@@ -236,3 +236,41 @@ def test_screen_is_not_a_placeholder_in_menu(admin):  # 메뉴에서 준비 중�
 
 
 _ = PjProgressReportRow
+
+
+# 검토 지적 10: 마감 통지가 그 차수의 최종 값이다. 그 뒤에 늦게 온 즉시 통지는 값을 덮지 않고 200으로 받되 경고를 돌려준다
+def test_late_immediate_notice_does_not_overwrite_closed_report(admin, db, pjt, pms_in):
+    from erp.modules.pj.models import PjProgressReport
+
+    serve(db, wbs_body(pjt.pjt_no))
+    do_import(admin, pjt.pjt_seq)
+    make_period(db, (pjt.pjt_seq,), "2026-50W", __import__("datetime").date(2026, 12, 7))
+
+    def rate_of(key):
+        with db() as s:
+            return {r.wbs_key: r.prog_rate for r in s.scalars(select(PjProgressReportRow))}[key]
+
+    assert pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 50, 50)])).status_code == 200  # 즉시 통지
+    r = pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 80, 60)], close=True))  # 마감 통지 = 최종 값
+    assert r.status_code == 200, r.text
+    with db() as s:
+        assert s.scalars(select(PjProgressReport).where(PjProgressReport.pjt_seq == pjt.pjt_seq)).one().is_closed is True
+    assert rate_of(k(3)) == 80
+    r = pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 10, 10)]))  # 늦게 온 즉시 통지
+    assert r.status_code == 200, r.text
+    assert any("마감" in w for w in r.json()["warnings"]), r.text
+    assert rate_of(k(3)) == 80  # 덮이지 않았다
+    r = pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 90, 60)], close=True))  # 마감 통지는 다시 와도 덮는다(재전송)
+    assert r.status_code == 200 and rate_of(k(3)) == 90
+
+
+# 검토 지적 12(IF-PMS-05 범위): 진척률·계획진척률은 0~100이다
+def test_progress_rate_range(admin, db, pjt, pms_in):
+    serve(db, wbs_body(pjt.pjt_no))
+    do_import(admin, pjt.pjt_seq)
+    make_period(db, (pjt.pjt_seq,), "2026-50W", __import__("datetime").date(2026, 12, 7))
+    for bad in (-1, 100.5, 250):
+        assert pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), bad, 50)])).status_code == 422, bad
+    assert pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 50, 120)])).status_code == 422
+    assert pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 50, 50)], pjt_rate=101)).status_code == 422
+    assert pms_in(PROGRESS, progress_body(pjt.pjt_no, "2026-50W", [prow(k(3), 100, 100)])).status_code == 200

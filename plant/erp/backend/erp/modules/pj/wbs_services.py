@@ -73,6 +73,14 @@ def _dec(v, name: str) -> Decimal | None:
         raise Invalid(f"{name} 값이 숫자가 아닙니다: {v}") from None
 
 
+def _rate(v, name: str) -> Decimal | None:
+    """진척률·계획진척률: 0~100."""
+    d = _dec(v, name)
+    if d is not None and not (Decimal(0) <= d <= HUNDRED):
+        raise Invalid(f"{name}은(는) 0~100이어야 합니다: {v}")
+    return d
+
+
 def _int(v, name: str) -> int | None:
     d = _dec(v, name)
     return None if d is None else int(d)
@@ -387,7 +395,10 @@ def receive_progress(s: Session, payload: dict) -> ProgressResult:
     """IF-PMS-05 (9절): (프로젝트, 보고차수)의 머리와 (보고서, 작업 키)별 줄을 덮어쓴다.
 
     보고차수가 `pj_report_period`에 없으면 실패(422)로 응답한다(담당자가 S08로 만든 뒤 PMS가 다시 보낸다). 같은 차수를 다시 받으면 같은 작업 키의 줄을 덮어쓰고
-    이번에 안 온 줄은 그대로 둔다(즉시 통지는 바뀐 줄만 온다. 마감 통지가 그 차수의 최종 값이다).
+    이번에 안 온 줄은 그대로 둔다(즉시 통지는 바뀐 줄만 온다).
+
+    마감 통지(`close_yn` 참)가 그 차수의 최종 값이다(연동 계약 4.2절): 받으면 그 보고차수를 마감으로 표시하고, 그 뒤에 늦게 온 즉시 통지는
+    값을 덮지 않고 200으로 받되 경고를 돌려준다. 마감 통지는 다시 와도(재전송) 덮는다.
     """
     if not isinstance(payload, dict):
         raise Invalid("본문이 올바르지 않습니다.")
@@ -404,7 +415,15 @@ def receive_progress(s: Session, payload: dict) -> ProgressResult:
         raise Invalid("작업 목록(rows)이 올바르지 않습니다.")
     now = clock.now()
     warnings: list[str] = []
+    closing = payload.get("close_yn") is True or str(payload.get("close_yn")).lower() in ("true", "1", "y")
+    for what, v in [("프로젝트 진척률", payload.get("pjt_rate"))] + [
+            (f"{i}번째 줄 {n}", r.get(k)) for i, r in enumerate(rows_in, start=1) if isinstance(r, dict)
+            for n, k in (("계획진척률", "plan_rate"), ("진척률", "rate"))]:
+        _rate(v, what)  # 범위를 먼저 모두 본다(일부만 반영하지 않는다)
     rep = s.scalars(select(PjProgressReport).where(PjProgressReport.pjt_seq == p.pjt_seq, PjProgressReport.period_seq == period.period_seq)).first()
+    if rep is not None and rep.is_closed and not closing:
+        return ProgressResult(report_seq=rep.report_seq, rows=0, warnings=[
+            f"보고차수 {name}는 이미 마감 통지를 받았습니다. 마감 통지가 최종 값이라 이 즉시 통지는 반영하지 않았습니다."])
     if rep is None:
         rep = PjProgressReport(pjt_seq=p.pjt_seq, period_seq=period.period_seq, biz_unit_seq=p.biz_unit_seq)
         s.add(rep)
@@ -418,6 +437,8 @@ def receive_progress(s: Session, payload: dict) -> ProgressResult:
     if payload.get("current_stage") is not None:
         rep.current_stage = str(payload["current_stage"])[:100] or None
     rep.recv_at = now
+    if closing:
+        rep.is_closed = True
     s.flush()
     wbs = {w.wbs_key: w for w in s.scalars(select(PjWbs).where(PjWbs.pjt_seq == p.pjt_seq))}
     have = {r.wbs_key: r for r in s.scalars(select(PjProgressReportRow).where(PjProgressReportRow.report_seq == rep.report_seq))}

@@ -100,7 +100,8 @@ class PjtSettleScreen(Screen):
     actions = [
         Action(id="settle", label="분개전표처리", need="rw", scope="rows", send=["head", "sheets"],
                ask="고른 입고 행을 정산하고 전표를 만드시겠습니까?"),
-        Action(id="cancel", label="정산취소", need="rw", scope="rows", ask="고른 행이 속한 정산을 취소하시겠습니까?"),
+        Action(id="cancel", label="정산취소", need="rw", scope="rows", ask="고른 행이 속한 정산을 취소하시겠습니까?",
+               action_cd="PU.SETTLE.CANCEL"),  # 8.1절 Action권한(seed: 그룹 회계)
     ]
     sheets = [Sheet(id="list", label="입고 정산 대상", key=["in_seq", "serl"], columns=COLS, row_add=False, row_delete=False,
                     total_row=True)]
@@ -238,6 +239,10 @@ class PjtSettleScreen(Screen):
         seqs = list(dict.fromkeys(r.settle_seq for r, _ in picked if r.settle_seq))
         if not seqs:
             raise Conflict("정산된 행이 아닙니다. 정산된 입고 행을 고르십시오.")
+        for q in seqs:  # 정산 전체가 취소되므로 그 정산의 모든 입고 행에 프로젝트 데이터 권한이 있어야 한다(8.1절)
+            for x in s.scalars(select(PuInRow).where(PuInRow.settle_seq == q)):
+                if x.pjt_seq and not pj.has_project_access(s, x.pjt_seq, ctx.user):
+                    raise Forbidden("권한이 없는 프로젝트의 행이 든 정산이라 취소할 수 없습니다.")
         msgs = [ss.cancel_settle(s, s.get(PuSettle, q)) for q in seqs]
         return {"message": " ".join(msgs), "result": {"canceled": len(seqs)}}
 

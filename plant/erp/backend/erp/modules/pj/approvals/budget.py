@@ -17,13 +17,14 @@ from __future__ import annotations
 from sqlalchemy.orm import Session
 
 from plant_common.approval import ApprBody, appr_body, appr_cancel, appr_confirm
+from plant_common.web.principal import Principal
 
 from .. import budget_services as bs
 
 
 @appr_body("PjtBudget.body")
-def budget_body(session: Session, doc_seq: int) -> ApprBody:
-    return bs.build_budget_body(session, doc_seq)
+def budget_body(session: Session, doc_seq: int, user: Principal | None = None) -> ApprBody:
+    return bs.build_budget_body(session, doc_seq, user)
 
 
 @appr_confirm("예산확정")

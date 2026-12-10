@@ -77,8 +77,9 @@ def payload_of(s: Session, inv: SlPjtInvoice, row: SlPjtInvoiceRow, kind: str, s
         "erp_pjt_no": p.pjt_no if p else None, "erp_unit_no": u.unit_no if u else None,
         "item_no": it.item_no if it else None, "item_name": it.item_name if it else None,
         "deliv_date": inv_date.isoformat() if inv_date else None, "qty": _qty(row.qty),
-        "sec_grade": int(getattr(p, "sec_grade", None) or DEFAULT_GRADE),
-        "data_origin": int(getattr(p, "data_origin", None) or DEFAULT_ORIGIN),
+        # 문서와 명세 행은 프로젝트와 품목의 속성 중 높은 쪽을 따른다(00 개요 4.6절)
+        "sec_grade": max(int(getattr(p, "sec_grade", None) or DEFAULT_GRADE), int(getattr(it, "sec_grade", None) or DEFAULT_GRADE)),
+        "data_origin": max(int(getattr(p, "data_origin", None) or DEFAULT_ORIGIN), int(getattr(it, "data_origin", None) or DEFAULT_ORIGIN)),
     }
 
 

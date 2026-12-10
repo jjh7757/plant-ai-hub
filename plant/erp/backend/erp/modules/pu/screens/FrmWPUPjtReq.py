@@ -37,7 +37,8 @@ from .. import appro_services
 from ..doc_common import fmt_dec as fmt
 from ..models import PuApproRow, PuReq, PuReqRow
 from ..req_services import (
-    DOC_PJT, FROM_BOM, bom_key, fill_item_rows, project_visible, recalc_req_row, refresh_bom_keys,
+    DOC_PJT, FROM_BOM, assert_doc_access, bom_key, doc_visible, fill_item_rows, forbid_project, project_visible, recalc_req_row,
+    refresh_bom_keys,
 )
 
 HEAD = [
@@ -102,8 +103,12 @@ class PjtReqScreen(Screen):
         r = None
         if key and key.get("req_seq"):
             r = s.get(PuReq, int(key["req_seq"]))
+            if r is not None:
+                assert_doc_access(s, ctx.user, PuReqRow, "req_seq", r.req_seq)  # 권한 없는 프로젝트의 행이 든 문서는 머리도 막는다(8.1절)
         else:
             q = select(PuReq).where(PuReq.doc_kind == DOC_PJT).order_by(PuReq.req_date.desc(), PuReq.req_seq.desc())
+            if (vis_ := doc_visible(s, ctx.user, PuReq, "req_seq", PuReqRow)) is not None:
+                q = q.where(vis_)
             if cond.get("req_seq"):
                 q = q.where(PuReq.req_seq == cond["req_seq"])
             r = s.scalars(q.limit(1)).first()
@@ -136,6 +141,8 @@ class PjtReqScreen(Screen):
             raise NotFound("구매요청이 없습니다. 다시 조회하십시오.")
         if not is_new and r.doc_kind != DOC_PJT:
             raise Conflict("일반 구매요청은 구매요청입력(2차)에서 고칩니다.")
+        if not is_new:  # 기존 문서의 행 전부(고치지 않는 행 포함)에 프로젝트 데이터 권한을 건다(8.1절)
+            assert_doc_access(s, user, PuReqRow, "req_seq", r.req_seq)
         check_updated_at(r, head.get("updated_at"))
         was_confirmed = bool(r.is_confirmed) if not is_new else False
         used = is_confirm_used("구매요청", session=s)
@@ -177,6 +184,7 @@ class PjtReqScreen(Screen):
             self._validate_row(ctx, r, row, i, errs)
 
         def before_delete(obj: PuReqRow, i: int) -> None:
+            forbid_project(s, user, obj.pjt_seq)
             if (obj.appro_qty or 0) > 0:
                 raise Conflict(f"품의가 진행된 행은 삭제할 수 없습니다(행 {obj.serl}, 품의진행수량 {obj.appro_qty}).")
             if k := bom_key(obj):
@@ -239,6 +247,9 @@ class PjtReqScreen(Screen):
         s = ctx.session
         state = row["_state"]
         old = None if state == "A" else s.get(PuReqRow, (r.req_seq, row.get("serl")))
+        if old is not None:
+            forbid_project(s, ctx.user, old.pjt_seq)  # 바뀌기 전 프로젝트(8.1절)
+        forbid_project(s, ctx.user, row.get("pjt_seq"))  # 바뀐 뒤 프로젝트
         qty = row.get("req_qty")
         if qty is not None and qty <= 0:
             errs.add("items", i, "req_qty", "요청수량은 0보다 커야 합니다.")
@@ -314,6 +325,7 @@ class PjtReqScreen(Screen):
             raise Conflict("일반 구매요청은 구매요청입력(2차)에서 지웁니다.")
         if r.is_confirmed and is_confirm_used("구매요청", session=s):
             raise Conflict("확정된 구매요청은 지울 수 없습니다. 확정을 풀고 지우십시오.")
+        assert_doc_access(s, ctx.user, PuReqRow, "req_seq", r.req_seq)
         rows = list(s.scalars(select(PuReqRow).where(PuReqRow.req_seq == r.req_seq)))
         if any((x.appro_qty or 0) > 0 for x in rows) or s.scalars(
                 select(PuApproRow.serl).where(PuApproRow.from_kind == "PUREQ", PuApproRow.from_seq == r.req_seq).limit(1)).first():

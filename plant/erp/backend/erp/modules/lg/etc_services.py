@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -110,15 +112,68 @@ def get_doc(s: Session, etc_seq: int, io_dir: int) -> LgEtcInout | None:
 def link_ncr(s: Session, etc_seq: int) -> None:
     """부적합(`qc_ncr.scrap_etc_seq`)에 폐기 기타출고번호를 돌려준다(5.5.5절: 두 처리의 번호가 부적합조회에 돌아와 보인다).
 
-    이 문서의 행이 가리키는 부적합에는 이 문서를 적고, 더는 가리키지 않는 부적합의 칸은 비운다(행 삭제·문서 삭제). 부적합은 MES가 원천이라
-    이 칸만 ERP가 채운다. 같은 04 모듈의 테이블이다.
+    이 문서의 행이 가리키는 부적합에는 이 문서를 적고, 더는 가리키지 않는 부적합의 칸은 비운다(행 삭제·문서 삭제). 부적합의 칸을 쓰는 것은
+    04 품질의 처리(`qc.services.link_scrap_etc`)다.
     """
-    from ..qc.models import QcNcr
+    from ..qc import services as qc
 
-    now = {r.ncr_seq for r in doc_rows(s, etc_seq) if r.ncr_seq}
-    for n in s.scalars(select(QcNcr).where((QcNcr.ncr_seq.in_(now or [-1])) | (QcNcr.scrap_etc_seq == etc_seq))):
-        if n.ncr_seq in now:
-            n.scrap_etc_seq = etc_seq
-        elif n.scrap_etc_seq == etc_seq:
-            n.scrap_etc_seq = None
-    s.flush()
+    qc.link_scrap_etc(s, etc_seq=etc_seq, ncr_seqs={r.ncr_seq for r in doc_rows(s, etc_seq) if r.ncr_seq})
+
+
+def check_ncr_row(s: Session, user, e: LgEtcInout, row: dict, i: int, errs: Errors, block: str = "items") -> None:
+    """행의 부적합번호 검사(5.5.5·5.6.7절). `row`는 저장될 값(고치는 행이면 옛 값에 요청 값을 얹은 것)이다.
+
+    부적합의 프로젝트 권한(없으면 `Forbidden`), 처리유형이 `폐기`이고 처리유형확정, 기타출고구분 `불량폐기`, 이미 다른 기타출고에 연결되지 않았는지(자기 문서는 허용),
+    행의 프로젝트·호기·Lot·품목·수량이 부적합과 맞는지(부적합에 그 값이 있을 때만).
+    """
+    from ..pd.models import PdWorkorder
+    from ..pd.req_services import forbid_project
+    from ..qc.models import QcNcr
+    from plant_common.codes import code, code_name
+
+    n = s.get(QcNcr, int(row["ncr_seq"]))
+    if n is None:
+        errs.add(block, i, "ncr_seq", "없는 부적합입니다.")
+        return
+    forbid_project(s, user, n.pjt_seq, "권한이 없는 프로젝트의 부적합입니다.")
+    if code_name(n.disp_kind, session=s) != "폐기":
+        errs.add(block, i, "ncr_seq", f"처리유형이 폐기인 부적합만 기타출고에 연결할 수 있습니다({n.ncr_no}).")
+    elif not n.disp_confirmed:
+        errs.add(block, i, "ncr_seq", f"처리유형확정 전인 부적합입니다. MES 품질책임자가 처리유형을 정한 뒤에 연결하십시오({n.ncr_no}).")
+    if e.etc_kind != code("6023", "불량폐기", session=s):
+        errs.add(block, i, "ncr_seq", "부적합번호가 있는 행은 입출고유형이 불량폐기인 문서에만 둘 수 있습니다.")
+    if n.scrap_etc_seq and n.scrap_etc_seq != e.etc_seq:
+        errs.add(block, i, "ncr_seq", f"부적합 {n.ncr_no}은(는) 이미 다른 기타출고에 연결돼 있습니다.")
+    if n.pjt_seq and row.get("pjt_seq") != n.pjt_seq:
+        errs.add(block, i, "pjt_seq", f"부적합 {n.ncr_no}의 프로젝트와 행의 프로젝트가 다릅니다.")
+    elif n.pjt_seq and n.unit_seq and row.get("unit_seq") != n.unit_seq:
+        errs.add(block, i, "unit_seq", f"부적합 {n.ncr_no}의 호기와 행의 호기가 다릅니다.")
+    lot = s.get(LgLot, n.lot_seq) if n.lot_seq else None
+    wo = s.get(PdWorkorder, n.wo_seq) if n.wo_seq else None
+    want_item = lot.item_seq if lot else (wo.item_seq if wo else None)
+    if want_item is not None and row.get("item_seq") != want_item:
+        errs.add(block, i, "item_seq", f"부적합 {n.ncr_no}의 폐기 품목과 행의 품목이 다릅니다.")
+    if lot is not None and row.get("lot_seq") != lot.lot_seq:
+        errs.add(block, i, "lot_seq", f"부적합 {n.ncr_no}의 대상 Lot과 행의 Lot이 다릅니다.")
+    if n.qty is not None and row.get("qty") is not None and Decimal(str(row["qty"])) != Decimal(str(n.qty)):
+        errs.add(block, i, "qty", f"부적합 {n.ncr_no}의 폐기 수량({n.qty:f})과 행의 수량이 다릅니다.")
+
+
+def check_origin_row(s: Session, user, row: dict, i: int, errs: Errors, block: str = "items") -> None:
+    """새 행의 원천(`from_kind`·`from_seq`·`from_serl`) 검사(5.6.7절): 정해진 종류(05 서비스 처리내역)이고 그 행이 있어야 하며, 그 서비스의 프로젝트 권한이 있어야 한다."""
+    from ..pd.req_services import forbid_project
+    from ..sl.models import SlService, SlServiceHist
+
+    kind = row.get("from_kind")
+    if not kind:
+        return
+    if kind != FROM_SERVICE:
+        errs.add(block, i, "from_kind", f"알 수 없는 원천 종류입니다: {kind}")
+        return
+    hist = s.get(SlServiceHist, (int(row["from_seq"]), int(row["from_serl"]))) if row.get("from_seq") and row.get("from_serl") else None
+    if hist is None:
+        errs.add(block, i, "from_seq", "원천인 서비스 처리내역 행이 없습니다.")
+        return
+    svc = s.get(SlService, hist.service_seq)
+    if svc is not None:
+        forbid_project(s, user, svc.pjt_seq, "권한이 없는 프로젝트의 서비스입니다.")

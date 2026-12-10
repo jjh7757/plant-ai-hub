@@ -90,8 +90,12 @@ class ReqScreen(Screen):
         s = ctx.session
         if key and key.get("req_seq"):
             r = s.get(PdReq, int(key["req_seq"]))
+            if r is not None:  # 권한 없는 프로젝트의 행이 든 문서는 머리째 숨긴다(7.1·8.3절)
+                req_services.assert_doc_access(s, ctx.user, PdReqRow, "req_seq", r.req_seq)
         else:
             q = select(PdReq).order_by(PdReq.req_date.desc(), PdReq.req_seq.desc())
+            if (dv := req_services.doc_visible(s, ctx.user, PdReq, "req_seq", PdReqRow)) is not None:
+                q = q.where(dv)
             if cond.get("biz_unit_seq"):
                 q = q.where(PdReq.biz_unit_seq == cond["biz_unit_seq"])
             if cond.get("req_no"):
@@ -118,6 +122,8 @@ class ReqScreen(Screen):
         r = PdReq() if is_new else s.get(PdReq, int(head["req_seq"]))
         if r is None:
             raise NotFound("생산의뢰가 없습니다. 다시 조회하십시오.")
+        if not is_new:  # 문서에 이미 있는 행 전부의 프로젝트 권한(머리 저장·행 수정·행 삭제 모두, 7.1·8.3절)
+            req_services.assert_doc_access(s, ctx.user, PdReqRow, "req_seq", r.req_seq)
         check_updated_at(r, head.get("updated_at"))
         apply(r, head, HEAD, is_new=is_new)
         errs = Errors()
@@ -243,6 +249,7 @@ class ReqScreen(Screen):
         r = s.get(PdReq, int(key["req_seq"]))
         if r is None:
             raise NotFound("생산의뢰가 없습니다.")
+        req_services.assert_doc_access(s, ctx.user, PdReqRow, "req_seq", r.req_seq)
         rows = list(s.scalars(select(PdReqRow).where(PdReqRow.req_seq == r.req_seq)))
         if any(has_plan(s, x.req_seq, x.serl) for x in rows):
             raise Conflict("계획에 쓰인 행이 있는 생산의뢰는 지울 수 없습니다. 생산계획을 먼저 지우십시오.")

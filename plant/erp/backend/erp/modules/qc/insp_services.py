@@ -11,11 +11,11 @@ from __future__ import annotations
 import json
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from plant_common.codes import code, code_name
-from plant_common.errors import Conflict, Errors, Invalid
+from plant_common.errors import Conflict, Errors, Forbidden, Invalid
 
 from ...lookups import fill_help, register_lookup
 from ..da.models import DaItem
@@ -42,6 +42,39 @@ def next_insp_seq(s: Session, model) -> int:
 
 def rest_qty(req: QcInspReq) -> Decimal:
     return d5(req.req_qty) - d5(req.insp_qty)
+
+
+# ---------------------------------------------------------------- 프로젝트 데이터 권한 (7.1절, 8.3절)
+
+def doc_forbidden_msg() -> str:
+    return "권한이 없는 프로젝트의 행이 있는 문서입니다."
+
+
+def assert_insp_doc_access(s: Session, user, model, insp_seq: int) -> None:
+    """검사 문서(수입검사·최종검사)의 행 전부 중 권한 없는 프로젝트의 검사의뢰가 하나라도 있으면 `Forbidden`(키로 머리를 읽을 때)."""
+    from ..pj import services as pj
+
+    ok = pj.accessible_pjt_seqs(s, user)
+    if ok is None:
+        return
+    n = s.scalar(select(func.count()).select_from(model).join(QcInspReq, QcInspReq.insp_req_seq == model.insp_req_seq).where(
+        model.insp_seq == insp_seq, QcInspReq.pjt_seq.is_not(None), QcInspReq.pjt_seq.not_in(ok or [-1])))
+    if n:
+        raise Forbidden(doc_forbidden_msg())
+
+
+def insp_doc_visible(s: Session, user, model):
+    """키 없는 조회(가장 최근 문서)가 권한 없는 프로젝트의 행이 든 문서를 고르지 않게 하는 조건. 모두 볼 수 있으면 `None`."""
+    from sqlalchemy.orm import aliased
+
+    from ..pj import services as pj
+
+    ok = pj.accessible_pjt_seqs(s, user)
+    if ok is None:
+        return None
+    m2 = aliased(model)
+    return ~exists().where(m2.insp_seq == model.insp_seq, m2.insp_req_seq == QcInspReq.insp_req_seq,
+                           QcInspReq.pjt_seq.is_not(None), QcInspReq.pjt_seq.not_in(ok or [-1]))
 
 
 # ---------------------------------------------------------------- 검사의뢰 → 화면 행

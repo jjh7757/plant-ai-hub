@@ -279,7 +279,7 @@ def test_project_data_permission(make_user, login_as, admin, env, db):  # 8.1 �
     make_user("pu_po_b", ["구매/수입"])
     c = login_as("pu_po_b")
     assert c.get(f"{P}/def").json()["auth"]["can_rw"] is True
-    assert open_doc(c, k["po_seq"])["sheets"]["items"]["rows"] == []  # 프로젝트권한이 없으면 행이 보이지 않는다
+    assert c.post(f"{P}/query", json={"cond": {}, "key": k}).status_code == 403  # 프로젝트권한이 없으면 머리도 막는다
     r = save(c, env, [row_from(env, env["a2"], "5")])
     assert r.status_code == 403
     with ctx(), db() as s:

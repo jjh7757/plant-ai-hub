@@ -22,6 +22,7 @@ from ...pj import services as pj
 from ...pj.models import PjWbs
 from .. import plan_services as ps
 from .. import req_services
+from .. import rework_services as rw
 from ..models import PdPlan, PdWorkorder
 
 COLS = [
@@ -80,6 +81,8 @@ class WorkOrderListScreen(Screen):
     actions = [
         Action(id="stop", label="중단", scope="rows", ask="고른 작업지시를 중단하시겠습니까? MES에서 실적을 등록할 수 없게 됩니다."),
         Action(id="unstop", label="중단취소", scope="rows", ask="고른 작업지시의 중단을 취소하시겠습니까?"),
+        # 설계서에 없는 버튼: MES가 거절한(MES전송상태 오류) 재작업 작업지시를 치우는 길이다. 작업지시취소(계획)는 재작업 작업지시를 가려 지울 수 없다
+        Action(id="cancel_rework", label="재작업지시취소", scope="rows", ask="MES가 거절한 재작업 작업지시를 지우시겠습니까?", action_cd="PD.WO.CANCEL"),
     ]
     jumps = [
         Jump(id="to_result", label="작업실적", target="FrmWPDWorkResult", **{"from": "list"}),
@@ -177,6 +180,26 @@ class WorkOrderListScreen(Screen):
     def action_unstop(self, ctx: ScreenContext, key, rows, params) -> dict:
         return self._stop(ctx, rows, False)
 
+    def action_cancel_rework(self, ctx: ScreenContext, key, rows, params) -> dict:
+        s = ctx.session
+        if not rows:
+            raise Invalid("처리할 작업지시를 고르십시오.")
+        done, failed = [], []
+        for r in rows:
+            wo = s.get(PdWorkorder, int(r["wo_seq"])) if r.get("wo_seq") else None
+            if wo is None:
+                failed.append(f"{r.get('wo_no') or '?'}: 없는 작업지시입니다.")
+                continue
+            try:
+                with s.begin_nested():
+                    done.append(rw.cancel_rejected_rework(s, ctx.user, wo))
+            except AppError as e:
+                failed.append(f"{wo.wo_no}: {e}")
+        msg = f"재작업지시취소: {len(done)}건 처리"
+        if failed:
+            msg += f", {len(failed)}건 못 했습니다(" + "; ".join(failed) + ")"
+        return {"message": msg, "result": {"done": len(done), "wo_nos": done, "failed": failed}}
+
     # ---------- Jump ----------
     def _picked(self, ctx: ScreenContext, rows: list[dict]) -> list[PdWorkorder]:
         out = []
@@ -184,6 +207,7 @@ class WorkOrderListScreen(Screen):
             wo = ctx.session.get(PdWorkorder, int(r["wo_seq"])) if r.get("wo_seq") else None
             if wo is None:
                 raise Conflict("작업지시가 없습니다. 다시 조회하십시오.")
+            req_services.forbid_project(ctx.session, ctx.user, wo.pjt_seq, "이 프로젝트에 대한 권한이 없습니다.")  # Jump init도 권한 없는 프로젝트를 막는다(7.1절)
             out.append(wo)
         if not out:
             raise Conflict("작업지시를 먼저 고르십시오.")

@@ -758,6 +758,32 @@ def test_project_mat_row_needs_out_link(admin, db, pjt_env):  # 4.2 프로젝트
     assert "출고자재가져오기" in r.json()["errors"][0]["message"]
 
 
+def test_project_mat_row_must_match_real_out_row(admin, db, pjt_env):  # 4.2·5.4.1 프로젝트 작업지시 자재는 그 작업지시의 출고 행에서만, 품목·Lot은 출고 행 값, 수량은 출고수량 이하
+    pjt, w1, w2 = pjt_env["pjt"], pjt_env["wos"][0], pjt_env["wos"][1]
+    with sys_ctx(), db() as s:
+        mat = lgh.new_item(s, "TMAT-PX", lot=False, stocked=True, valued=True).item_seq
+        other = lgh.new_item(s, "TMAT-PX2", lot=False, stocked=True, valued=True).item_seq
+    mine = make_out_row(db, pjt, mat, "6", wo_seq=w1["wo_seq"])
+    theirs = make_out_row(db, pjt, other, "4", wo_seq=w2["wo_seq"], serl=2)  # 다른 작업지시 앞으로 나간 출고
+    save(admin, db, [new_row(w1, "2")])
+    res = query(admin, db)["sheets"]["sheet1"]["rows"][0]
+    base = {"_state": "A", "result_seq": res["result_seq"], "mat_item_seq": mat, "unit_cd": unit_of(db, mat), "input_qty": "1", "field_wh_seq": 1}
+    for out_seq, out_serl in ((99999, 1), (mine[0], 99), theirs):  # 없는 출고, 없는 행, 남의 작업지시 출고
+        save(admin, db, [], mat=[{**base, "out_seq": out_seq, "out_serl": out_serl}], status=422)
+    assert inputs_of(db, res["result_seq"]) == []
+    # 수량이 출고수량을 넘으면 거절
+    save(admin, db, [], mat=[{**base, "out_seq": mine[0], "out_serl": mine[1], "input_qty": "7"}], status=422)
+    # 이어진 출고 행의 품목으로 저장된다(요청이 다른 품목을 주어도)
+    save(admin, db, [], mat=[{**base, "mat_item_seq": other, "out_seq": mine[0], "out_serl": mine[1], "input_qty": "5"}])
+    m = inputs_of(db, res["result_seq"])[0]
+    assert (m["mat_item_seq"], m["out_seq"], m["out_serl"], m["input_qty"]) == (mat, mine[0], mine[1], Decimal(5))
+    # 수정에서도 품목을 바꾸지 못하고 수량은 출고수량 이하
+    row = {**base, "_state": "U", "serl": m["serl"], "mat_item_seq": other, "input_qty": "6"}
+    save(admin, db, [], mat=[row])
+    assert inputs_of(db, res["result_seq"])[0]["mat_item_seq"] == mat
+    save(admin, db, [], mat=[{**row, "input_qty": "9"}], status=422)
+
+
 def test_calc_mat_refuses_project_workorder(admin, db, pjt_env):  # 4.2 프로젝트 품목은 소요자재조회를 쓰지 않는다
     save(admin, db, [new_row(pjt_env["wos"][0], "2")])
     res = query(admin, db)["sheets"]["sheet1"]["rows"][0]

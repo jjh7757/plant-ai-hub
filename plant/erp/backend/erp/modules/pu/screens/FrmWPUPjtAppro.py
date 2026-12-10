@@ -41,7 +41,9 @@ from ...sy.services import check_confirm
 from .. import appro_services as svc
 from .. import doc_common as dc
 from ..models import PuAppro, PuApproRow, PuReq, PuReqRow
-from ..req_services import DOC_PJT, fill_item_rows, project_visible, sync_req_appro_qty
+from ..req_services import (
+    DOC_PJT, assert_doc_access, doc_visible, fill_item_rows, forbid_project, project_visible, sync_req_appro_qty,
+)
 from ..services import confirm_appro
 
 HEAD = [
@@ -131,8 +133,12 @@ class PjtApproScreen(Screen):
         a = None
         if key and key.get("appro_seq"):
             a = s.get(PuAppro, int(key["appro_seq"]))
+            if a is not None:
+                assert_doc_access(s, ctx.user, PuApproRow, "appro_seq", a.appro_seq)  # 권한 없는 프로젝트의 행이 든 문서는 머리도 막는다(8.1절)
         else:
             q = select(PuAppro).where(PuAppro.doc_kind == DOC_PJT).order_by(PuAppro.appro_date.desc(), PuAppro.appro_seq.desc())
+            if (vis_ := doc_visible(s, ctx.user, PuAppro, "appro_seq", PuApproRow)) is not None:
+                q = q.where(vis_)
             if cond.get("appro_seq"):
                 q = q.where(PuAppro.appro_seq == cond["appro_seq"])
             a = s.scalars(q.limit(1)).first()
@@ -166,6 +172,7 @@ class PjtApproScreen(Screen):
         if not is_new:
             if a.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매품의는 구매품의입력(2차)에서 고칩니다.")
+            assert_doc_access(s, user, PuApproRow, "appro_seq", a.appro_seq)  # 기존 문서의 행 전부에 프로젝트 데이터 권한(8.1절)
             check_updated_at(a, head.get("updated_at"))
             appr.assert_editable(svc.APPR_DOC, a.appro_seq, a.appr_status, session=s)  # 결재중·보류·결재완료·작성중은 409
         apply(a, head, HEAD, is_new=is_new)
@@ -196,6 +203,7 @@ class PjtApproScreen(Screen):
                 first_row_of.setdefault((int(row["from_seq"]), int(row["from_serl"])), i)
 
         def before_delete(obj: PuApproRow, i: int) -> None:
+            forbid_project(s, user, obj.pjt_seq)
             if (obj.po_qty or 0) > 0:
                 raise Conflict(f"발주로 넘어간 행은 삭제할 수 없습니다(행 {obj.serl}, 발주수량 {obj.po_qty}).")
             if obj.from_kind == "PUREQ":
@@ -257,6 +265,9 @@ class PjtApproScreen(Screen):
         s = ctx.session
         state = row["_state"]
         old = None if state == "A" else s.get(PuApproRow, (a.appro_seq, row.get("serl")))
+        if old is not None:
+            forbid_project(s, ctx.user, old.pjt_seq)  # 바뀌기 전 프로젝트(8.1절)
+        forbid_project(s, ctx.user, row.get("pjt_seq"))  # 바뀐 뒤 프로젝트
         qty = row.get("appro_qty")
         if qty is not None and qty <= 0:
             errs.add("items", i, "appro_qty", "품의수량은 0보다 커야 합니다.")
@@ -320,6 +331,7 @@ class PjtApproScreen(Screen):
             raise NotFound("구매품의가 없습니다.")
         if a.doc_kind != DOC_PJT:
             raise Conflict("일반 구매품의는 구매품의입력(2차)에서 지웁니다.")
+        assert_doc_access(s, ctx.user, PuApproRow, "appro_seq", a.appro_seq)
         appr.assert_editable(svc.APPR_DOC, a.appro_seq, a.appr_status, session=s)
         rows = list(s.scalars(select(PuApproRow).where(PuApproRow.appro_seq == a.appro_seq)))
         if any((x.po_qty or 0) > 0 for x in rows) or svc.po_rows_of_appro(s, a.appro_seq):
@@ -342,6 +354,7 @@ class PjtApproScreen(Screen):
         a = s.get(PuAppro, int(key["appro_seq"]))
         if a is None:
             raise NotFound("구매품의가 없습니다.")
+        assert_doc_access(s, ctx.user, PuApproRow, "appro_seq", a.appro_seq)
         if not a.is_confirmed:
             raise Conflict("확정되지 않은 구매품의입니다.")
         check_confirm(svc.CONFIRM_TARGET, ctx.user, cancel=True, session=s)
@@ -385,6 +398,8 @@ class PjtApproScreen(Screen):
         s = ctx.session
         h = ctx.head or {}
         biz = h.get("biz_unit_seq") or ctx.user.biz_unit_seq
+        for r in rows:
+            forbid_project(s, ctx.user, _int(r.get("pjt_seq")))  # 권한 없는 프로젝트의 재고는 보여 주지 않는다
         out = [{**_row_ref(r), "stock_qty": svc.stock_qty(s, biz, int(r["item_seq"]), _int(r.get("wh_seq")), _int(r.get("pjt_seq")))}
                for r in rows if r.get("item_seq")]
         return {"message": f"{len(out)}건의 현재고를 조회했습니다.", "patch": {"sheets": {"items": out}}}
@@ -408,6 +423,7 @@ class PjtApproScreen(Screen):
         if appro_seq:
             a = s.get(PuAppro, appro_seq)
             if a is not None:
+                assert_doc_access(s, ctx.user, PuApproRow, "appro_seq", a.appro_seq)
                 appr.assert_editable(svc.APPR_DOC, a.appro_seq, a.appr_status, session=s)
         sent = (ctx.sheets or {}).get("items", [])
         by_serl = {int(r["serl"]): r for r in sent if r.get("serl") is not None and r.get("_state") != "A"}

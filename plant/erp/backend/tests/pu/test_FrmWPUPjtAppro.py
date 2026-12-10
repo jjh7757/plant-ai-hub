@@ -16,7 +16,8 @@ from erp.modules.ifm.models import IfAccount, IfOutbox
 from erp.modules.lg.models import LgStock
 from erp.modules.pu.models import PuAppro, PuApproRow, PuPo, PuPoRow, PuReq, PuReqRow
 from erp.modules.sy import appr
-from erp.modules.sy.models import SyApprDocCfg, SyApprLink, SyConfirmAuth, SyConfirmUse, SyEnv
+from erp.modules.pj.models import PjAuth
+from erp.modules.sy.models import SyApprDocCfg, SyApprLink, SyConfirmAuth, SyConfirmUse, SyEnv, SyUser
 
 from .pu_helpers import (
     biz_unit, bom, budget_acct, confirmed_budget, cust, ctx, dept, emp, item, make_request, pj_unit, price_row, project,
@@ -496,6 +497,8 @@ def test_cancel_confirm_flow(client, admin, db, env, gw, login_as):  # 7.9 확�
     _submit_and_complete(client, c, gw, key, a.appro_no)
     ask = lambda cl, **p: cl.post(f"{P}/actions/cancel_confirm", json={"key": key, "params": p})  # noqa: E731
     assert ask(c, reason="x").status_code == 403  # 확정권한(확정취소)이 없으면
+    with ctx(), db() as s:  # 구매팀장도 그 프로젝트의 권한이 있어야 문서를 다룬다(seed에 슈퍼 권한이 없다)
+        s.add(PjAuth(pjt_seq=env["pjt"], emp_seq=s.scalars(select(SyUser).where(SyUser.user_id == ENV_WRITER_USER_ID)).one().emp_seq))
     chief = login_as(ENV_WRITER_USER_ID, DEMO_PASSWORD)
     with ctx(), db() as s:  # 발주로 넘어간 행이 있으면 불가
         po = PuPo(po_no="PUPOT0001", doc_kind="PJT", po_date=date(2026, 12, 9), dept_seq=env["dept"], emp_seq=env["emp"],

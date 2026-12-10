@@ -151,7 +151,7 @@ def test_bulk_po_groups_by_vendor_inout_currency(admin, env, db):  # 5.6 [프로
     with ctx(), db() as s:
         pos = {p.po_no: p for p in s.scalars(select(PuPo).where(PuPo.po_no.in_(nos)))}
         main = [p for p in pos.values() if p.cust_seq == env["c1"] and p.cur_code == "KRW"][0]
-        assert main.is_bulk and main.po_date == date(2026, 12, 9) and main.amd_rev == 0 and main.doc_kind == "PJT"
+        assert main.is_bulk and main.po_date == date.today() and main.amd_rev == 0 and main.doc_kind == "PJT"
         prs = list(s.scalars(select(PuPoRow).where(PuPoRow.po_seq == main.po_seq).order_by(PuPoRow.serl)))
         assert [x.po_qty for x in prs] == [Decimal(100), Decimal(50)]
         assert all(x.due_date == date(2026, 12, 31) == x.orig_due_date and x.from_kind == "PUAPPRO" for x in prs)

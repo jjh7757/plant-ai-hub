@@ -7,7 +7,8 @@
 - `대상`: 그 실적을 생산입고대기(`in_status` = 입고대기)에 올리는 표시만 한다. 이미 입고(자동입고 포함)된 수량이 있으면 무시한다. 최종 공정이 아니거나
   재작업 작업지시의 실적이면 표시하지 않고 경고를 돌려준다. 생산입고는 ERP가 만든다.
 - `대상취소`: 아직 입고되지 않은 실적의 대기 표시를 지운다. 이미 생산입고됐으면 지우지 않고 경고 "생산입고 뒤 대상취소"를 돌려준다.
-- 실적이 아직 없으면 보류한다(IF-MES-03이 들어올 때 풀린다).
+- 실적이 아직 없으면 보류한다(IF-MES-03이 들어올 때 풀린다). 작업일의 달이 `생산실적마감`이어도 보류한다. ERP에서 입력한 실적번호(409 `result_no_conflict`)나
+  실적과 다른 작업지시번호(422 `key_changed`)는 거절한다(IF-MES-03·04와 같은 검증).
 
 ① 자재 식별 확인(`material-ids`)은 `lg_lot`의 용해번호 대조를 남기는 일이라 04의 물류(`lg/`) 몫이다(이 파일은 만들지 않는다).
 """
@@ -19,6 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 
 from plant_common.codes import code
+from plant_common.errors import Conflict, Invalid
 from plant_common.integration.inbound import InboundRequest, InboundResult, accept_seq, hold_inbound, if_endpoint
 
 from .. import result_services as rs
@@ -45,7 +47,14 @@ def receive_prod_in_target(req: InboundRequest):
     res = s.scalars(select(PdWorkResult).where(PdWorkResult.result_no == result_no)).first()
     if res is None:
         return hold_inbound(rs.waiting_reason(result_no), result_no)
+    if not rs.is_mes(s, res):  # IF-MES-03·04와 같은 검증: ERP에서 입력한 실적번호는 MES 통지로 고치지 않는다
+        raise Conflict(f"실적번호 {result_no}는 ERP에서 입력한 실적입니다.", code="result_no_conflict")
     wo = s.get(PdWorkorder, res.wo_seq)
+    wo_no = mc.text(d, "wo_no", maxlen=20)
+    if wo_no and wo is not None and wo.wo_no != wo_no:
+        raise Invalid("실적의 작업지시번호와 다릅니다.", code="key_changed")
+    if rs.production_closed(s, res.biz_unit_seq, res.work_date):  # 7.5절 마감월 실적은 보류한다
+        return hold_inbound(rs.close_reason(res.work_date), result_no)
     if not accept_seq(res.mes_in_seq_no, seq_no):
         return InboundResult(skipped=1, if_key=result_no, sec_grade=wo.sec_grade if wo else None)
     res.mes_in_seq_no = seq_no

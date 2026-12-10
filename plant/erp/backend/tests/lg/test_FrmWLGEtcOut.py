@@ -211,7 +211,8 @@ def test_project_permission_on_save(admin, db, make_user, login_as):  # 02 8.3 �
     c = login_as("lg_etc_user")
     r = save(c, head(db, w1), [row(item, w1, 1, pjt_seq=pjt.pjt_seq)], status=403)
     assert r.status_code == 403
-    assert [x["pjt_seq"] for x in open_doc(c, k["etc_seq"])["sheets"]["items"]["rows"]] == [None]
+    r = c.post(f"{P}/query", json={"cond": {}, "key": {"etc_seq": k["etc_seq"]}})  # 권한 없는 프로젝트의 행이 있는 문서는 머리째 403(04 7.1·02 8.3)
+    assert r.status_code == 403
     assert [x["pjt_seq"] for x in open_doc(admin, k["etc_seq"])["sheets"]["items"]["rows"]] == [pjt.pjt_seq, None]
 
 
@@ -274,7 +275,7 @@ def test_write_back_price_and_slip_are_filled_by_06(admin, db):  # 6.6 06이 단
 def test_ncr_link_follows_rows(admin, db):  # 5.5.5 부적합번호가 있는 행은 부적합의 폐기 기타출고번호를 맞춘다. 없는 부적합은 거절
     item, w1, *_ = make_stock(db, "T-EO-13", [("구매입고", 10, D, {})])
     with db() as s:
-        n = QcNcr(ncr_no="T-NCR-EO13", issue_date=D, biz_unit_seq=biz_of(db, w1))
+        n = QcNcr(ncr_no="T-NCR-EO13", issue_date=D, biz_unit_seq=biz_of(db, w1), qty=2, disp_kind=code("6035", "폐기", session=s), disp_confirmed=True)
         s.add(n)
         s.commit()
         ncr = n.ncr_seq
@@ -292,12 +293,24 @@ def test_ncr_link_follows_rows(admin, db):  # 5.5.5 부적합번호가 있는 �
 
 def test_origin_from_service_is_kept_on_new_rows(admin, db):  # 5.6.7 05 서비스처리에서 넘어온 행의 원천(SLSVC)은 새 행에서만 정해진다
     item, w1, *_ = make_stock(db, "T-EO-14", [("구매입고", 10, D, {})])
-    k = save(admin, head(db, w1, etc_kind=kind(db, "A/S무상출고")), [row(item, w1, 1, from_kind="SLSVC", from_seq=777, from_serl=2)])["key"]
+    from erp.modules.sl.models import SlService, SlServiceHist
+
+    with ctx(), db() as s:  # 원천 서비스 처리내역 행이 실제로 있어야 한다(5.6.7절)
+        svc = SlService(service_no="T-SVC-EO14", rcpt_date=D, biz_unit_seq=biz_of(db, w1))
+        s.add(svc)
+        s.flush()
+        s.add(SlServiceHist(service_seq=svc.service_seq, serl=2, hist_kind=code("4009", "부품", session=s)))
+        s.commit()
+        svc_seq = svc.service_seq
+    h0 = head(db, w1, etc_kind=kind(db, "A/S무상출고"))
+    assert save(admin, h0, [row(item, w1, 1, from_kind="SLSVC", from_seq=svc_seq + 999, from_serl=2)], status=422).json()["errors"][0]["field"] == "from_seq"
+    assert save(admin, h0, [row(item, w1, 1, from_kind="OTHER", from_seq=1, from_serl=1)], status=422).json()["errors"][0]["field"] == "from_kind"
+    k = save(admin, h0, [row(item, w1, 1, from_kind="SLSVC", from_seq=svc_seq, from_serl=2)])["key"]
     r = open_doc(admin, k["etc_seq"])["sheets"]["items"]["rows"][0]
-    assert (r["from_kind"], r["from_seq"], r["from_serl"], r["from_no"]) == ("SLSVC", 777, 2, "SLSVC-777-2")
+    assert (r["from_kind"], r["from_seq"], r["from_serl"], r["from_no"]) == ("SLSVC", svc_seq, 2, f"T-SVC-EO14-2")
     save(admin, open_doc(admin, k["etc_seq"])["head"], [{**r, "_state": "U", "from_seq": 5, "qty": "2"}])
     r = open_doc(admin, k["etc_seq"])["sheets"]["items"]["rows"][0]
-    assert r["from_seq"] == 777 and Decimal(r["qty"]) == 2  # 원천 키는 고치지 못한다
+    assert r["from_seq"] == svc_seq and Decimal(r["qty"]) == 2  # 원천 키는 고치지 못한다
 
 
 def test_in_direction_documents_are_not_opened_here(admin, db):  # 기타입고(2차)는 이 화면의 문서가 아니다

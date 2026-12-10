@@ -15,16 +15,19 @@ from sqlalchemy.orm import Session
 from .. import clock
 from .. import context as ctxmod
 
-_INSTALLED: set[int] = set()
+_MARK = "_plant_hooks_installed"
 _SKIP_ALWAYS = {"created_by", "created_at", "updated_by", "updated_at"}
 
 
 def install_hooks(session_factory) -> None:
-    if id(session_factory) in _INSTALLED:
+    # 이미 달았는지는 세션 공장 자신에게 표시해 둔다. `id()` 집합으로 기억하면, 버려진
+    # 공장의 id가 새 공장에 다시 쓰일 때(테스트마다 DB를 새로 만드는 경우) 훅이 달리지
+    # 않는다. `event.contains`도 안에서 id로 찾기 때문에 같은 거짓 양성을 낸다.
+    if getattr(session_factory, _MARK, False):
         return
-    _INSTALLED.add(id(session_factory))
     event.listen(session_factory, "before_flush", _before_flush)
     event.listen(session_factory, "after_flush", _after_flush)
+    setattr(session_factory, _MARK, True)
 
 
 def _before_flush(session: Session, _flush_context, _instances) -> None:

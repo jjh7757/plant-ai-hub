@@ -224,3 +224,17 @@ def test_menu_implemented(admin):  # 맡은 네 화면은 메뉴에서 "준비 �
     for pid in ("FrmWACSlip", "FrmWACSlipList", "FrmWACSlipApprove"):
         assert nodes[pid].get("implemented", True) is True, pid
     assert admin.get("/api/v1/ac/FrmWACSlipAuto/def").status_code == 200
+
+
+def test_slip_no_follows_changed_acct_date(acc, base):  # 4.6 전표번호는 회계일 기준: 승인 전 전표의 회계일을 바꾸면 새 회계일로 다시 채번한다
+    key = _save(acc, _head(base), _sample_rows(base)).json()["key"]
+    h = acc.post(f"{P}/query", json={"cond": {}, "key": key}).json()["head"]
+    assert h["slip_no"].startswith("20261210-")
+    same = _save(acc, {**h, "_state": "U", "remark": "메모만 바꿈"}, [])
+    assert same.status_code == 200, same.text
+    h2 = acc.post(f"{P}/query", json={"cond": {}, "key": key}).json()["head"]
+    assert h2["slip_no"] == h["slip_no"]  # 회계일이 그대로면 번호도 그대로
+    moved = _save(acc, {**h2, "_state": "U", "acct_date": "2026-12-11"}, [])
+    assert moved.status_code == 200, moved.text
+    h3 = acc.post(f"{P}/query", json={"cond": {}, "key": key}).json()["head"]
+    assert h3["acct_date"] == "2026-12-11" and h3["slip_no"].startswith("20261211-") and len(h3["slip_no"]) == 13

@@ -121,9 +121,10 @@ class InvoiceScreen(Screen):
             q = select(SlPjtInvoice).order_by(SlPjtInvoice.inv_date.desc(), SlPjtInvoice.inv_seq.desc())
             if cond.get("inv_no"):
                 q = q.where(SlPjtInvoice.inv_no == cond["inv_no"].strip())
-            o = s.scalars(q.limit(1)).first()
+            o = next((x for x in s.scalars(q.limit(200)) if ss.can_open(ss.assert_invoice_access, s, ctx.user, x.inv_seq)), None)
         if o is None:
             return {"head": None, "sheets": {"items": {"rows": []}}}
+        ss.assert_invoice_access(s, ctx.user, o.inv_seq)  # 권한 없는 프로젝트의 행이 하나라도 있으면 머리(총액)도 막는다
         head = {f.name: getattr(o, f.name, None) for f in HEAD}
         for f, k in (("biz_unit_seq", "biz_unit"), ("emp_seq", "emp"), ("dept_seq", "dept"), ("cust_seq", "cust"),
                      ("vat_account_seq", "account"), ("ar_account_seq", "account")):
@@ -148,6 +149,8 @@ class InvoiceScreen(Screen):
         o = SlPjtInvoice() if is_new else s.get(SlPjtInvoice, int(head["inv_seq"]))
         if o is None:
             raise NotFound("거래명세서가 없습니다. 다시 조회하십시오.")
+        if not is_new:
+            ss.assert_invoice_access(s, ctx.user, o.inv_seq)
         check_updated_at(o, head.get("updated_at"))
         if not is_new and (why := ss.invoice_edit_reason(s, o)):
             raise Conflict(why)
@@ -214,6 +217,8 @@ class InvoiceScreen(Screen):
         state = row["_state"]
         if row.get("qty") is not None and Decimal(row["qty"]) <= 0:
             errs.add("items", i, "qty", "수량은 0보다 커야 합니다.")
+        if row.get("price") is not None and Decimal(row["price"]) < 0:
+            errs.add("items", i, "price", "판매단가는 0 이상입니다.")
         if state == "A":
             if row.get("from_kind") != ss.FROM_DELIV or not row.get("from_seq") or not row.get("from_serl"):
                 errs.add("items", i, "from_kind", "거래명세서의 행은 프로젝트납품예정내역조회에서 넘어온 납품품목이어야 합니다.")
@@ -286,6 +291,7 @@ class InvoiceScreen(Screen):
         o = s.get(SlPjtInvoice, int(key["inv_seq"]))
         if o is None:
             raise NotFound("거래명세서가 없습니다.")
+        ss.assert_invoice_access(s, ctx.user, o.inv_seq)
         if why := ss.invoice_edit_reason(s, o):
             raise Conflict(why)
         ss.assert_sales_open(s, o.inv_date, o.biz_unit_seq)
@@ -303,6 +309,7 @@ class InvoiceScreen(Screen):
         o = ctx.session.get(SlPjtInvoice, int(key["inv_seq"]))
         if o is None:
             raise NotFound("거래명세서가 없습니다. 다시 조회하십시오.")
+        ss.assert_invoice_access(ctx.session, ctx.user, o.inv_seq)
         return o
 
     def action_ship(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:

@@ -13,7 +13,7 @@ from erp.modules.da.models import DaItem
 from erp.modules.pj.models import PjAuth, PjBillCond, PjContractItem, PjDelivItem, PjProject, PjUnit
 
 from .projectkit import (
-    P, confirm, create_project, head_values, info_of, make_confirmed_project, ok, open_doc, save, setup_pms,
+    LIST, P, confirm, create_project, head_values, info_of, make_confirmed_project, ok, open_doc, save, setup_pms,
 )
 
 
@@ -178,6 +178,7 @@ def test_bill_condition_amount_from_rate_and_dangling(admin, db):  # 02 S15 규�
     b = open_doc(admin, info.pjt_seq)["sheets"]["bill"]["rows"][0]
     assert b["bill_amt"] == "600" and b["bill_vat"] == "60" and b["bill_total"] == "660" and b["progress_cd_nm"] == "작성"
     assert b["item_nm"] == info.pjt_name
+    h = open_doc(admin, info.pjt_seq)["head"]  # 앞 저장으로 최종작업일시가 바뀌었다(낙관적 잠금)
     r = save(admin, h, {"bill": [{"_state": "A", "contract_serl": 99, "bill_kind_cd": code("7004", "잔금"),
                                   "bill_plan_date": "2027-02-10", "bill_rate": "70"}]}, status=422)
     assert r.json()["errors"][0]["field"] == "contract_serl"
@@ -401,3 +402,119 @@ def test_history_tab_and_change_log(admin, db):  # S15 진행구분 탭
     confirm(admin, info.pjt_seq)
     hist = open_doc(admin, info.pjt_seq)["sheets"]["history"]["rows"]
     assert [h["status_cd_nm"] for h in hist] == ["작성", "확정"]
+
+
+# 검토 지적 1: 호기 시트로 남의 프로젝트 호기를 고치거나 지울 수 없다(공용 save_rows가 부모 칸을 대조한다)
+def test_unit_sheet_rejects_other_projects_unit(admin, db):
+    a = create_project(admin, db, units=2, price="900")
+    b = create_project(admin, db, units=2, price="900")
+    other = open_doc(admin, b.pjt_seq)["sheets"]["unit"]["rows"][0]
+    h = open_doc(admin, a.pjt_seq)["head"]
+    for state, extra in (("U", {"note": "해킹"}), ("D", {})):
+        r = admin.post(f"{P}/save", json={"head": h, "sheets": {"unit": [other | extra | {"_state": state}]}})
+        assert r.status_code == 422, (state, r.text)
+    with db() as s:
+        u = s.get(PjUnit, other["unit_seq"])
+        assert u is not None and u.pjt_seq == b.pjt_seq and u.note != "해킹"
+
+
+# 검토 지적 4: 프로젝트 첨부도 프로젝트 권한이 없으면 목록·내려받기·추가·삭제를 할 수 없다
+def test_attach_needs_project_access(admin, db, make_user, login_as):
+    from erp.modules.sy.models import SyAttachGroup, SyUser
+
+    info = make_confirmed_project(admin, db, units=1)
+    up = admin.post("/api/v1/sy/attach?program_id=FrmWPJProject", files={"file": ("a.txt", b"hello", "text/plain")}, data={"sec_grade": "2"})
+    assert up.status_code == 200, up.text
+    g = up.json()["group_seq"]
+    h = open_doc(admin, info.pjt_seq)["head"]
+    with db() as s:  # 확정된 프로젝트는 저장이 막히므로 묶음을 직접 건다(첨부는 이미 만들어 둔 파일)
+        for p in s.scalars(select(PjProject).where(PjProject.pjt_seq == info.pjt_seq)):
+            p.attach_group_seq = g
+        s.get(SyAttachGroup, g).src_table = "pj_project"
+    make_user("attnoproj", ["영업/수출"])  # 화면 권한은 있으나 프로젝트 권한이 없다
+    c = login_as("attnoproj")
+    q = {"program_id": "FrmWPJProject"}
+    assert admin.get(f"/api/v1/sy/attach/{g}", params=q).status_code == 200
+    assert c.get(f"/api/v1/sy/attach/{g}", params=q).status_code == 403
+    assert c.get(f"/api/v1/sy/attach/{g}/1", params=q).status_code == 403
+    r = c.post(f"/api/v1/sy/attach?program_id=FrmWPJProject", files={"file": ("b.txt", b"x", "text/plain")}, data={"group_seq": str(g)})
+    assert r.status_code == 403
+    assert c.delete(f"/api/v1/sy/attach/{g}/1", params=q).status_code == 403
+    with db() as s:
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "attnoproj")).one()
+        s.add(PjAuth(pjt_seq=info.pjt_seq, emp_seq=u.emp_seq, grant_kind="수동"))
+    assert c.get(f"/api/v1/sy/attach/{g}", params=q).status_code == 200  # 권한을 주면 읽는다
+    assert c.get(f"/api/v1/sy/attach/{g}/1", params=q).content == b"hello"
+
+
+# 검토 지적 7: 작성자·책임자·PM의 예외는 작성 상태뿐이다. 확정 뒤에는 권한 사원(확정 때 책임자·PM이 자동으로 들어간다)만 본다
+def test_creator_exception_ends_at_confirm(admin, db, make_user, login_as):
+    from erp.modules.hr.models import HrEmp
+    from erp.modules.sy.models import SyUser
+
+    make_user("pjresp", ["프로젝트"])
+    make_user("pjmaker2", ["프로젝트"])
+    with db() as s:
+        resp = s.scalars(select(SyUser).where(SyUser.user_id == "pjresp")).one().emp_seq
+        dept = s.scalars(select(HrEmp.dept_seq).where(HrEmp.dept_seq.is_not(None))).first()
+    mk, resp_c = login_as("pjmaker2"), login_as("pjresp")
+    info = create_project(mk, db, units=1, resp_emp_seq=resp, pm_emp_seq=resp, resp_dept_seq=dept)
+    q = {"cond": {}, "key": {"pjt_seq": info.pjt_seq}}
+    assert mk.post(f"{P}/query", json=q).status_code == 200 and resp_c.post(f"{P}/query", json=q).status_code == 200  # 작성 상태
+    confirm(admin, info.pjt_seq)
+    with db() as s:
+        autos = {a.emp_seq for a in s.scalars(select(PjAuth).where(PjAuth.pjt_seq == info.pjt_seq, PjAuth.grant_kind == "자동"))}
+    assert autos == {resp}  # 확정 때 책임자·PM이 권한 사원으로 들어간다
+    assert resp_c.post(f"{P}/query", json=q).status_code == 200
+    assert mk.post(f"{P}/query", json=q).status_code == 403  # 작성자는 확정 뒤에 권한 사원이 아니면 못 본다
+    r = mk.post(f"{LIST}/query", json={"cond": {}})
+    assert info.pjt_no not in str(r.json()) if r.status_code == 200 else r.status_code == 403
+    with db() as s:  # 권한 사원에서 빼면 책임자도 못 본다
+        for a in s.scalars(select(PjAuth).where(PjAuth.pjt_seq == info.pjt_seq, PjAuth.emp_seq == resp)):
+            s.delete(a)
+    assert resp_c.post(f"{P}/query", json=q).status_code == 403
+
+
+# 검토 지적 12: 확정 뒤 차수등록은 호기 추가만이다(호기 삭제는 막는다, 4.3절)
+def test_rev_register_cannot_delete_unit(admin, db):
+    setup_pms(db)
+    info = make_confirmed_project(admin, db, units=2, price="2000")
+    doc = open_doc(admin, info.pjt_seq)
+    u = doc["sheets"]["unit"]["rows"][1]
+    with db() as s:  # 계약·납품 행이 가리키지 않는 호기(예: 탭을 안 쓰는 유형)는 사용 중 검사에 걸리지 않는다
+        for model in (PjContractItem, PjDelivItem):
+            for x in s.scalars(select(model).where(model.unit_seq == u["unit_seq"])):
+                s.delete(x)
+    r = new_rev(admin, doc["head"], {"unit": [u | {"_state": "D"}]}, status=409)
+    assert r.status_code == 409 and "호기" in r.json()["message"]
+    assert info_of(db, info.pjt_seq).unit_seqs == info.unit_seqs
+
+
+# 검토 지적 12: 차수등록 뒤에도 7.3절 확정 점검(청구비율 합 100 등)을 다시 돈다
+def test_rev_register_rechecks_bill_rate_sum(admin, db):
+    from .salekit import make_issue_project
+
+    setup_pms(db)
+    info = make_issue_project(admin, db, units=1)  # 계약기준: 계약품목마다 청구비율 100
+    doc = open_doc(admin, info.pjt_seq)
+    b = doc["sheets"]["bill"]["rows"][0]
+    r = new_rev(admin, doc["head"], {"bill": [b | {"_state": "U", "bill_rate": "60"}]}, status=422)
+    assert "청구비율" in r.json()["message"] or any("청구비율" in e["message"] for e in r.json().get("errors", []))
+    assert open_doc(admin, info.pjt_seq)["head"]["rev"] == "00"
+    new_rev(admin, doc["head"], {"bill": [b | {"_state": "U", "bill_rate": "100"}]})  # 100이면 된다
+
+
+# 검토 지적 12: 중지 품목은 계약·납품품목에 새로 넣거나 품목을 바꿀 수 없다(서버 검사)
+def test_stopped_item_is_rejected_in_contract_and_deliv(admin, db):
+    from erp.modules.da.models import DaItem
+    from .bomkit import new_std_item
+
+    info = create_project(admin, db, units=0, price="1000")
+    item = new_std_item(db)
+    with db() as s:
+        s.get(DaItem, item).item_status = code("1105", "중지", session=s)
+    h = open_doc(admin, info.pjt_seq)["head"]
+    r = save(admin, h, {"contract": [{"_state": "A", "line_kind": "품목", "item_seq": item, "qty": "1", "price": "1"}]}, status=422)
+    assert r.json()["errors"][0]["field"] == "item_seq" and "중지" in r.json()["errors"][0]["message"]
+    r = save(admin, h, {"deliv": [{"_state": "A", "deliv_plan_date": "2027-06-30", "item_seq": item, "qty": "1", "price": "1"}]}, status=422)
+    assert r.json()["errors"][0]["field"] == "item_seq" and "중지" in r.json()["errors"][0]["message"]

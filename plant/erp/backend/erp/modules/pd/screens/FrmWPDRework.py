@@ -71,14 +71,15 @@ class ReworkScreen(Screen):
         s = ctx.session
         if not key or not key.get("orig_wo_seq"):
             return {"head": None, "sheets": {"steps": {"rows": []}}}
-        head = rw.build_head(s, orig_wo_seq=int(key["orig_wo_seq"]), ncr_seq=key.get("ncr_seq"), src_result_seq=key.get("src_result_seq"))
+        head = rw.build_head(s, orig_wo_seq=int(key["orig_wo_seq"]), ncr_seq=key.get("ncr_seq"), src_result_seq=key.get("src_result_seq"),
+                             user=ctx.user)
         return {"head": head, "sheets": {"steps": {"rows": []}}}
 
     # ---------- 버튼 ----------
     @staticmethod
     def _origin(ctx: ScreenContext):
         h = ctx.head or {}
-        return rw.check_origin(ctx.session, h.get("orig_wo_seq"), ncr_seq=h.get("ncr_seq"), src_result_seq=h.get("src_result_seq"))
+        return rw.check_origin(ctx.session, h.get("orig_wo_seq"), ncr_seq=h.get("ncr_seq"), src_result_seq=h.get("src_result_seq"), user=ctx.user)
 
     def action_load_default(self, ctx: ScreenContext, key, rows, params) -> dict:
         s = ctx.session

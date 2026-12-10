@@ -44,7 +44,7 @@ def test_definition_matches_design(admin):  # 5.3.4 버튼, 조회조건, 시트
         "작업지시일(부터)", "작업지시일(까지)"]
     assert [c["label"] for c in d["cond_more"]] == ["프로젝트", "호기", "WBS", "MES전송상태"]
     assert d["buttons"] == ["query"]
-    assert [a["label"] for a in d["actions"]] == ["중단", "중단취소"]
+    assert [a["label"] for a in d["actions"]] == ["중단", "중단취소", "재작업지시취소"]  # 마지막은 설계서에 없는 버튼(MES가 거절한 재작업 작업지시 치우기)
     assert [(j["label"], j["target"]) for j in d["jumps"]] == [("작업실적", "FrmWPDWorkResult"), ("자재출고요청", "FrmWPJMatOutReq")]
 
 

@@ -73,7 +73,8 @@ def notice_row(s: Session, out: PjMatOut, row: PjMatOutRow, kind: str, seq: int)
         "lot_no": lot.lot_no if lot else None, "heat_no": lot.heat_no if lot else None,
         "mill_cert_no": lot.mill_cert_no if lot else None, "qty": row.base_qty, "unit_cd": base.unit_cd if base else None,
         "wh_cd": wh.wh_cd if wh else None, "sec_grade": grade,
-        "data_origin": int(getattr(p, "data_origin", None) or DEFAULT_ORIGIN), "files": files}
+        "data_origin": max(int(getattr(p, "data_origin", None) or DEFAULT_ORIGIN), int(getattr(item, "data_origin", None) or DEFAULT_ORIGIN)),
+        "files": files}
 
 
 def is_project_out(s: Session, out: PjMatOut) -> bool:

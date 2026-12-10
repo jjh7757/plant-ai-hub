@@ -261,7 +261,7 @@ def test_permissions(admin, db, bill, make_user, login_as):
     assert login_as("rcptnoauth").post(f"{RCPT}/save", json={"head": doc["head"], "sheets": {}}).status_code == 403
     make_user("rcptnoproj", ["영업/수출"])
     c = login_as("rcptnoproj")
-    assert open_receipt(c, doc["head"]["rcpt_seq"])["sheets"]["bills"]["rows"] == []
+    assert c.post(f"{RCPT}/query", json={"cond": {}, "key": {"rcpt_seq": doc["head"]["rcpt_seq"]}}).status_code == 403  # 머리(총액)도 막는다
     emp, dept = emp_dept(db)
     init = receipt_init(admin, [bill])
     pays = [{"_state": "A", "rcpt_kind_cd": code("3005", "보통예금"), "amt": "450000"}]
@@ -278,3 +278,20 @@ def test_head_edit_must_match_allocations(admin, db, bill):
     r = admin.post(f"{RCPT}/save", json={"head": doc["head"] | {"payer_cust_seq": other}, "sheets": {}})
     assert r.status_code == 422 and "수금처" in r.json()["errors"][0]["message"]
     assert bill_state(db, bill).received_amt == 100000
+
+
+# 검토 지적 3: 프로젝트 권한이 없으면 문서 키만으로 입금을 지우거나 머리를 고치거나 전표 처리를 할 수 없다
+def test_doc_actions_need_project_access(admin, db, bill, make_user, login_as):
+    doc = new_receipt(admin, db, bill, amt="100000", this_amt="100000")
+    rcpt = doc["head"]["rcpt_seq"]
+    make_user("rcptnoproj2", ["영업/수출"])
+    c = login_as("rcptnoproj2")
+    assert c.post(f"{RCPT}/delete", json={"key": {"rcpt_seq": rcpt}}).status_code == 403
+    assert c.post(f"{RCPT}/save", json={"head": doc["head"] | {"note": "침입"}, "sheets": {}}).status_code == 403
+    row = doc["sheets"]["bills"]["rows"][0]
+    assert c.post(f"{RCPT}/save", json={"head": doc["head"], "sheets": {"bills": [row | {"_state": "D"}]}}).status_code == 403
+    for a in ("slip", "slip_cancel"):
+        assert c.post(f"{RCPT}/actions/{a}", json={"key": {"rcpt_seq": rcpt}}).status_code == 403, a
+    with db() as s:
+        assert s.get(SlPjtReceipt, rcpt) is not None
+    assert len(open_receipt(admin, rcpt)["sheets"]["bills"]["rows"]) == 1

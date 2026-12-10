@@ -211,6 +211,20 @@ class QcProcInsp(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     recv_at: Mapped[datetime | None] = mapped_column(DT)
 
 
+class QcProcInspSeq(Base, CompanyMixin, AuditMixin):
+    """검사번호별 마지막으로 받은 통지 순번(IF-MES-07). 줄이 없는 검사번호의 취소(항목 0줄)도 순번을 남겨, 뒤늦게 온 더 작은 순번의 정정이 취소를 되살리지 못하게 한다.
+
+    판정·차단 조건·PMS 본문은 이 테이블을 세지 않는다(검사 줄 `qc_proc_insp`만 센다).
+    """
+
+    __tablename__ = "qc_proc_insp_seq"
+    __table_args__ = (UniqueConstraint("company_seq", "mes_insp_no"),)
+    seq_id: Mapped[int] = _pk(True)
+    mes_insp_no: Mapped[str] = mapped_column(_NO)
+    mes_seq_no: Mapped[int] = mapped_column(Int)
+    is_canceled: Mapped[bool] = mapped_column(Bit, default=False)
+
+
 class QcNcr(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     """부적합(MES 수신, IF-MES-07). 내용·처리유형·상태는 MES가 원천이고 ERP는 고치지 않는다."""
 

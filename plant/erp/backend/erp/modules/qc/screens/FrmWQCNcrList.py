@@ -24,7 +24,7 @@ from plant_common.screen import F, Jump, Screen, ScreenContext, Sheet, screen
 from ....lookups import fill_help
 from ...lg.models import LgEtcInout, LgLot
 from ...pd.models import PdWorkorder
-from ...pd.req_services import fill_project_cols, project_visible
+from ...pd.req_services import fill_project_cols, forbid_project, project_visible
 from ..models import QcNcr
 
 COLS = [
@@ -116,6 +116,7 @@ class NcrListScreen(Screen):
         n = ctx.session.get(QcNcr, rows[0].get("ncr_seq"))
         if n is None:
             raise Conflict("부적합이 없습니다. 다시 조회하십시오.")
+        forbid_project(ctx.session, ctx.user, n.pjt_seq, "권한이 없는 프로젝트의 부적합입니다.")  # 8.3절
         return n
 
     def jump_to_rework(self, ctx: ScreenContext, rows: list[dict]) -> dict:

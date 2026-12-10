@@ -328,6 +328,9 @@ class BomScreen(Screen):
                 if it is None:
                     errs.add("bom", i, "item_seq", "없는 품목입니다.")
                     errs.raise_if_any()
+                if why := pj.stopped_item_message(s, it.item_seq):
+                    errs.add("bom", i, "item_seq", why)
+                    errs.raise_if_any()
                 obj.item_seq = it.item_seq
             else:
                 d = bs.item_default_of(s, p.biz_unit_seq, row.get("asset_seq"), row.get("class_s_seq"))

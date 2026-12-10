@@ -1,9 +1,9 @@
 """작업실적불량수량조회 (ERP 04 5.4.7절, 7.8절, 5.4.8절) — 조회 화면. 불량수량이 있는 작업실적과 재작업지시 현황을 보인다.
 
 - 불량수량 > 0인 취소되지 않은 실적이 나온다(MES가 불량으로 공정을 끝낸 실적 포함, 7.8절).
-- **재작업지시수량·잔량**(설계서가 계산식을 정하지 않아 정했다): 같은 원작업지시(`pd_workorder.orig_wo_seq`)로 부른 재작업 작업지시 가운데 부적합 없이 불량 실적에서 만든 것
-  (`ncr_seq`가 비어 있는 것)의 지시수량을 그 작업지시의 불량 실적에 작업일·실적번호 순으로 채워 준다. 재작업은 공정마다 작업지시가 하나씩 생기고 수량이 같으므로
-  그 가운데 가장 큰 지시수량을 한 번의 재작업 수량으로 본다. 잔량 = 불량수량 − 배정된 재작업지시수량.
+- **재작업지시수량·잔량**(설계서가 계산식을 정하지 않아 정했다): 불량 실적에서 만든 재작업 작업지시는 원 불량 실적(`pd_workorder.src_result_seq`, 재작업 한 번의
+  첫 공정 작업지시에만 적는다)을 가진다. 재작업지시수량 = 그 실적에 이어진 재작업 작업지시수량의 합(취소로 지워진 것은 없다), 잔량 = 불량수량 − 재작업지시수량.
+  같은 날 반복해서 만들어도 합산한다.
 - 관련 부적합번호: 그 실적의 작업지시(결함을 만든 작업지시)에 걸린 부적합(`qc_ncr.wo_seq`). 둘 이상이면 쉼표로 잇는다.
 - ☐재작업지시 미생성만: 잔량이 남은 행만.
 - Jump [재작업지시]: 고른 실적(작업지시 하나의 것만)으로 재작업지시(`FrmWPDRework`, 5.4.8절 — 다음 묶음)를 연다. 잔량이 없는 행은 막는다.
@@ -18,7 +18,6 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from plant_common.codes import code
 from plant_common.errors import Conflict
 from plant_common.screen import F, Jump, Screen, ScreenContext, Sheet, screen
 
@@ -26,6 +25,7 @@ from ....lookups import fill_help
 from ...da.models import DaItem
 from ...qc.models import QcNcr
 from .. import req_services
+from .. import rework_services as rw
 from ..models import PdWorkorder, PdWorkResult
 
 COLS = [
@@ -83,28 +83,14 @@ class BadQtyListScreen(Screen):
             q = q.where(vis)
         picked = list(s.execute(q))
         wo_seqs = {wo.wo_seq for _r, wo, _i in picked}
-        rework = self._rework_qty(s, wo_seqs)
+        rework = rw.rework_qty_by_result(s, {r.result_seq for r, _w, _i in picked})
         ncrs: dict[int, list[str]] = defaultdict(list)
         if wo_seqs:
             for n in s.scalars(select(QcNcr).where(QcNcr.wo_seq.in_(wo_seqs)).order_by(QcNcr.ncr_no)):
                 ncrs[n.wo_seq].append(n.ncr_no)
-        left = dict(rework)  # 작업지시마다 아직 배정하지 않은 재작업지시수량
         rows = []
-        # 배정은 그 작업지시의 모든 불량 실적을 작업일 순으로 채우므로 조건에 걸러진 행이 있어도 앞 순서를 먼저 센다
-        allres = defaultdict(list)
-        if wo_seqs:
-            for r in s.scalars(select(PdWorkResult).where(PdWorkResult.wo_seq.in_(wo_seqs), PdWorkResult.is_canceled == False,  # noqa: E712
-                                                          PdWorkResult.bad_qty > 0).order_by(PdWorkResult.work_date, PdWorkResult.result_no)):
-                allres[r.wo_seq].append(r)
-        assigned: dict[int, Decimal] = {}
-        for wo_seq, lst in allres.items():
-            rest = left.get(wo_seq, Decimal(0))
-            for r in lst:
-                take = min(rest, Decimal(str(r.bad_qty)))
-                assigned[r.result_seq] = take
-                rest -= take
         for res, wo, item in picked:
-            done = assigned.get(res.result_seq, Decimal(0))
+            done = rework.get(res.result_seq, Decimal(0))
             rest_qty = Decimal(str(res.bad_qty)) - done
             if cond.get("no_rework_only") and rest_qty <= 0:
                 continue
@@ -118,22 +104,6 @@ class BadQtyListScreen(Screen):
         req_services.fill_project_cols(s, rows)
         return {"head": None, "sheets": {"list": {"rows": rows}}}
 
-    @staticmethod
-    def _rework_qty(s, wo_seqs: set[int]) -> dict[int, Decimal]:
-        """원작업지시마다 불량 실적에서 만든 재작업지시(부적합 없이)의 한 번 수량 합: 같은 생산계획의 공정별 작업지시는 가장 큰 지시수량을 쓴다는 뜻이다(머리말)."""
-        if not wo_seqs:
-            return {}
-        rw = code("6011", "재작업", session=s)
-        out: dict[int, Decimal] = defaultdict(Decimal)
-        by_plan: dict[tuple, Decimal] = {}
-        for w in s.scalars(select(PdWorkorder).where(PdWorkorder.work_kind == rw, PdWorkorder.orig_wo_seq.in_(wo_seqs),
-                                                     PdWorkorder.ncr_seq.is_(None))):
-            k = (w.orig_wo_seq, w.plan_seq, w.wo_date)
-            by_plan[k] = max(by_plan.get(k, Decimal(0)), Decimal(str(w.wo_qty or 0)))
-        for (orig, _plan, _d), q in by_plan.items():
-            out[orig] += q
-        return dict(out)
-
     def jump_to_rework(self, ctx: ScreenContext, rows: list[dict]) -> dict:
         s = ctx.session
         if not rows:
@@ -144,10 +114,12 @@ class BadQtyListScreen(Screen):
         res = s.get(PdWorkResult, r.get("result_seq")) if r.get("result_seq") else None
         if res is None or res.is_canceled:
             raise Conflict("실적이 없습니다. 다시 조회하십시오.")
-        rest = Decimal(str(r.get("rest_qty") or 0))
+        rest = rw.bad_rest(s, res)  # 화면이 보낸 잔량이 아니라 서버가 다시 센다
         if rest <= 0:
             raise Conflict("재작업지시할 잔량이 없는 실적입니다.")
         wo = s.get(PdWorkorder, res.wo_seq)
+        for pjt in (res.pjt_seq, wo.pjt_seq):  # Jump init도 권한 없는 프로젝트를 막는다(7.1절)
+            req_services.forbid_project(s, ctx.user, pjt, "이 프로젝트에 대한 권한이 없습니다.")
         head = {"orig_wo_seq": wo.wo_seq, "orig_wo_no": wo.wo_no, "src_result_seq": res.result_seq, "item_seq": res.item_seq,
                 "pjt_seq": res.pjt_seq, "unit_seq": res.unit_seq, "wbs_key": res.wbs_key, "bad_qty": res.bad_qty, "rest_qty": rest}
         return {"init": {"head": head, "sheets": {}}}

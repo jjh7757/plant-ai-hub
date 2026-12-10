@@ -69,6 +69,7 @@ EXCEPTS = [
     ("회계", "FrmWPUSettle", True),  # 회계팀은 정산만 쓴다
     ("프로젝트", "FrmWPUPjtReq", True),  # 설계·PM은 요청입력 쓰기와 진행조회 읽기
     ("회계", "FrmWPUPjtSettle", True),
+    ("구매/수입", "FrmWPUPjtSettle", False),  # 입고정산처리의 쓰기는 회계팀만(8.1절). 구매/수입은 읽기
 ]
 ENV_WRITER_USER_ID = "100009"  # 구매팀장(노은정). 사용자ID = 사원번호(01 3.1절 견본)
 

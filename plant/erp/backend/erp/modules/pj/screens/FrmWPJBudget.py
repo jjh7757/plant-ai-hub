@@ -161,7 +161,7 @@ class BudgetScreen(Screen):
             if b.is_confirmed:
                 raise Conflict("확정된 실행예산은 [저장]할 수 없습니다. 금액을 고친 뒤 [차수등록]으로 새 차수를 만드십시오.")
             appr.assert_editable(bs.APPR_DOC, b.budget_seq, b.appr_status, session=s)  # 결재중·보류·결재완료·작성중은 409
-            p = bs.check_project_open(s, b.pjt_seq, user, new_input=False)
+            p = bs.check_project_open(s, b.pjt_seq, user, new_input=False, edit=True)
             if head.get("pjt_seq") not in (None, "") and int(head["pjt_seq"]) != b.pjt_seq:
                 errs.add("head", None, "pjt_seq", "저장한 실행예산의 프로젝트는 바꿀 수 없습니다.")
                 errs.raise_if_any()
@@ -186,7 +186,7 @@ class BudgetScreen(Screen):
         b = s.get(PjBudget, int(key["budget_seq"]))
         if b is None:
             raise NotFound("실행예산이 없습니다.")
-        bs.check_project_open(s, b.pjt_seq, ctx.user, new_input=False)
+        bs.check_project_open(s, b.pjt_seq, ctx.user, new_input=False, edit=True)
         if not b.is_current:
             raise Conflict(f"차수 {b.rev}는 앞 차수라 지울 수 없습니다.")
         if b.is_confirmed:

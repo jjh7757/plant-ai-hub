@@ -226,7 +226,7 @@ def record_ledger(
     pjt_seq: int | None = None, unit_seq: int | None = None, wbs_key: str | None = None,
     unit_price: Decimal | None = None,
     wo_seq: int | None = None, cust_seq: int | None = None, dept_seq: int | None = None, cc_seq: int | None = None,
-    remark: str | None = None,
+    remark: str | None = None, amt: int | None = None,
 ) -> LedgerResult:
     """수불 기록 처리 (ERP 04 6.6절, 7.10·7.11절). 02·03·04가 원장(`lg_stock_ledger`)을 쓰는 유일한 길이다.
 
@@ -246,11 +246,14 @@ def record_ledger(
             `write_back_prices`로 채운다). 평가대상이 아닌 행(`is_valued = 0`)은 단가·금액을 채우지 않는다.
         wo_seq, cust_seq, dept_seq, cc_seq: 생산 관련·구매판매·사용부서·코스트센터. 모두 참고 칸이다.
         remark: 비고(200자).
+        amt: (선택) 원천 금액(원화 정수). 주면 평가대상 입고 행의 금액을 `round(qty × unit_price)` 대신 이 값으로 쓴다. 03 구매입고가 정산 금액과
+            1원도 다르지 않게 하려고 넘긴다. `unit_price`를 비우면 단가는 `amt ÷ qty`로 낸다. 출고·평가대상이 아닌 행에서는 무시한다.
 
     반환: `LedgerResult`. `amount` = 평가대상 입고 행이면 `round(qty × unit_price)`(원 단위 반올림), 아니면 `None`.
 
     던지는 오류:
-        Invalid(422): 수량이 0 이하, 창고·품목이 없음, `io_kind`·`src_kind` 불일치, Lot 관리 품목인데 `lot_seq`가 없음.
+        Invalid(422): 수량이 0 이하, 창고·품목이 없음, `io_kind`·`src_kind` 불일치, Lot 관리 품목인데 `lot_seq`가 없음,
+            넘긴 `biz_unit_seq`가 창고(`da_wh.biz_unit_seq`)의 사업단위와 다름(창고에 사업단위가 없으면 넘긴 값을 쓴다).
         LedgerClosedError(409): `io_date`의 달이 그 사업단위·마감구분(품목 자산분류가 자재면 `자재`, 아니면 `제상품`)으로 마감됨.
             같은 원천 키의 기존 행이 마감된 달의 것이어도 막는다(수정으로 마감된 달의 수불을 바꾸지 못하게).
         LotHoldError(409): 출고 방향인데 `lot_seq`의 Lot이 보류.
@@ -276,6 +279,8 @@ def record_ledger(
     item = s.get(DaItem, item_seq) if item_seq else None
     if item is None:
         raise Invalid(f"품목을 찾을 수 없습니다: {item_seq}")
+    if biz_unit_seq and wh.biz_unit_seq and biz_unit_seq != wh.biz_unit_seq:
+        raise Invalid(f"창고 {wh.wh_name}의 사업단위가 이 문서의 사업단위와 다릅니다. 같은 사업단위의 창고를 고르십시오.")
     biz = biz_unit_seq or wh.biz_unit_seq
     if not biz:
         raise Invalid("사업단위를 알 수 없습니다. 창고에 사업단위가 없으면 사업단위를 넘기십시오.")
@@ -294,11 +299,11 @@ def record_ledger(
     is_valued, is_stocked = bool(item.is_valued), bool(item.is_stock)
     price: Decimal | None = None
     amount: int | None = None
-    if is_valued and ik.io_dir > 0 and unit_price is not None:
-        price = _price(unit_price)
+    if is_valued and ik.io_dir > 0 and (unit_price is not None or amt is not None):
+        price = _price(unit_price if unit_price is not None else Decimal(amt) / qty)
         if price < 0:
             raise Invalid("단가는 0 이상이어야 합니다.")
-        amount = _amount(qty, price)
+        amount = int(amt) if amt is not None else _amount(qty, price)  # `amt`를 주면 수량 × 단가 대신 그 금액을 그대로 쓴다(원 단위 끝수 차이 방지)
 
     ym = io_date.strftime("%Y%m")
     close_kind = item_close_kind(s, item_seq)
@@ -607,8 +612,9 @@ def reopen_ledger(s: Session, *, acc_unit_seq: int | None = None, biz_unit_seq: 
     accs = set()
     for r in rows:
         bu = s.get(DaBizUnit, r.biz_unit_seq)
-        if bu is not None and bu.acc_unit_seq:
-            accs.add(bu.acc_unit_seq)
+        if bu is None or not bu.acc_unit_seq:  # 원가 마감 상태는 회계단위로 확인한다. 못 찾으면 확인을 건너뛰지 않고 막는다
+            raise Conflict("회계단위가 없어 원가 마감 상태를 확인할 수 없습니다.")
+        accs.add(bu.acc_unit_seq)
     for acc in sorted(accs):
         if co_services.is_cost_closed(s, yyyymm=ym, acc_unit_seq=acc):
             raise Conflict(f"{ym[:4]}년 {int(ym[4:])}월 프로젝트 제조원가가 마감되어 있어 수불마감을 취소할 수 없습니다.")

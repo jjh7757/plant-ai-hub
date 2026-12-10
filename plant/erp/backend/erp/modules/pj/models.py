@@ -487,6 +487,7 @@ class PjProgressReport(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     summary_text: Mapped[str | None] = mapped_column(NText)  # ERP에서 적는다
     attach_group_seq: Mapped[int | None] = mapped_column(Int)  # 01의 첨부 묶음(주간보고서첨부)
     recv_at: Mapped[datetime | None] = mapped_column(DT)
+    is_closed: Mapped[bool] = _flag()  # IF-PMS-05 마감 통지를 받았다. 마감 통지가 그 차수의 최종 값이다(연동 계약 4.2절)
 
 
 class PjProgressReportRow(Base, CompanyMixin, AuditMixin):

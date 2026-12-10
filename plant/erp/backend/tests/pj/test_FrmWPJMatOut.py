@@ -12,7 +12,7 @@ from plant_common.integration.outbox import dispatch_due
 from erp.modules.da.models import DaItem, DaItemUnit, DaUnit
 from erp.modules.lg.models import LgClose, LgLot, LgStockLedger
 from erp.modules.pj import services as pj
-from erp.modules.pj.models import PjClose, PjMatOut, PjMatOutReqRow, PjMatOutRow, PjProject
+from erp.modules.pj.models import PjAuth, PjClose, PjMatOut, PjMatOutReqRow, PjMatOutRow, PjProject
 
 from .bomkit import new_std_item
 from .matkit import (
@@ -349,3 +349,78 @@ def test_unissued_out_requests(admin, db, pjt):
 
 
 _ = (DaItem,)
+
+
+# 검토 지적 2: 프로젝트 권한 없는 사람은 남의 출고 문서를 지우거나 고치거나 머리만 저장할 수 없다
+def test_out_doc_needs_project_access_for_every_write(admin, db, pjt, make_user, login_as):
+    item = new_std_item(db)
+    wh = stock_in(db, pjt.pjt_seq, item, 10)
+    mine = make_confirmed_project(admin, db, units=1)
+    wh2 = stock_in(db, mine.pjt_seq, item, 10)
+    k = save_out(admin, out_head(db, pjt.pjt_seq), [out_row(db, pjt.pjt_seq, item, 1, wh_seq=wh)])["key"]
+    make_user("outnoauth2", ["구매/수입"])
+    with db() as s:
+        from erp.modules.sy.models import SyUser
+
+        emp = s.scalars(select(SyUser).where(SyUser.user_id == "outnoauth2")).one().emp_seq
+        s.add(PjAuth(pjt_seq=mine.pjt_seq, emp_seq=emp, grant_kind="수동"))  # 내 프로젝트(mine)에만 권한
+    c = login_as("outnoauth2")
+    doc = open_doc(admin, OUT, k)
+    # 문서 삭제
+    assert c.post(f"{OUT}/delete", json={"key": k}).status_code == 403
+    # 머리만 저장
+    r = c.post(f"{OUT}/save", json={"head": doc["head"] | {"note": "침입"}, "sheets": {}})
+    assert r.status_code == 403
+    # 남의 행을 D로 지움
+    r = c.post(f"{OUT}/save", json={"head": doc["head"], "sheets": {"items": [doc["sheets"]["items"]["rows"][0] | {"_state": "D"}]}})
+    assert r.status_code == 403
+    # 남의 행을 내 프로젝트로 옮김(새 프로젝트만 보던 허점)
+    moved = doc["sheets"]["items"]["rows"][0] | {"_state": "U", "pjt_seq": mine.pjt_seq, "unit_seq": None, "wh_seq": wh2}
+    r = c.post(f"{OUT}/save", json={"head": doc["head"], "sheets": {"items": [moved]}})
+    assert r.status_code == 403
+    with db() as s:
+        assert s.get(PjMatOut, k["out_seq"]) is not None
+        assert s.get(PjMatOutRow, (k["out_seq"], 1)).pjt_seq == pjt.pjt_seq
+    assert len(ledger_of(db, k["out_seq"])) == 1
+
+
+# 검토 지적 9: 머리의 출고일만 고쳐도 수불 원장이 새 날짜로 다시 쓰이고, MES에는 행이 다시 통지된다(S39 규칙 1·10)
+def test_header_date_change_rewrites_ledger_and_renotifies(admin, db, pjt):
+    calls = setup_mes(db)
+    item = new_std_item(db)
+    wh = stock_in(db, pjt.pjt_seq, item, 10)
+    k = save_out(admin, out_head(db, pjt.pjt_seq), [out_row(db, pjt.pjt_seq, item, 2, wh_seq=wh)])["key"]
+    doc = open_doc(admin, OUT, k)
+    r = admin.post(f"{OUT}/save", json={"head": doc["head"] | {"out_date": "2026-12-07"}, "sheets": {}})
+    assert r.status_code == 200, r.text
+    led = ledger_of(db, k["out_seq"])
+    assert len(led) == 1 and led[0].io_date.isoformat() == "2026-12-07" and led[0].ym == "202612"
+    ob = outbox(db)
+    assert len(ob) == 2 or (len(ob) == 1 and ob[0][2]["out_date"] == "2026-12-07")  # 못 보낸 옛 건은 새 건으로 바뀐다
+    last = ob[-1][2]
+    assert last["out_date"] == "2026-12-07" and last["rows"][0]["out_kind"] == "출고" and last["rows"][0]["seq_no"] == 2
+    assert out_of(db, k["out_seq"])[1][0].mes_notice_seq == 2
+    _ = calls
+
+
+# 검토 지적 12: IF-MES-09의 출처도 프로젝트와 품목 중 높은 쪽이다(00 개요 4.6절, 등급은 이미 그렇다)
+def test_if_mes_09_origin_takes_higher_of_project_and_item(admin, db, pjt):
+    setup_mes(db)
+    item = new_std_item(db)
+    with db() as s:
+        it = s.get(DaItem, item)
+        it.sec_grade, it.data_origin = 3, 3
+    wh = stock_in(db, pjt.pjt_seq, item, 5)
+    save_out(admin, out_head(db, pjt.pjt_seq), [out_row(db, pjt.pjt_seq, item, 1, wh_seq=wh)])
+    r = outbox(db)[0][2]["rows"][0]
+    assert (r["sec_grade"], r["data_origin"]) == (3, 3)
+
+
+# 검토 지적 12: 중지 품목은 서버도 막는다(새 행)
+def test_stopped_item_is_rejected_by_server(admin, db, pjt):
+    item = new_std_item(db)
+    wh = stock_in(db, pjt.pjt_seq, item, 5)
+    with db() as s:
+        s.get(DaItem, item).item_status = code("1105", "중지", session=s)
+    r = save_out(admin, out_head(db, pjt.pjt_seq), [out_row(db, pjt.pjt_seq, item, 1, wh_seq=wh)], status=422)
+    assert r.json()["errors"][0]["field"] == "item_seq" and "중지" in r.json()["errors"][0]["message"]

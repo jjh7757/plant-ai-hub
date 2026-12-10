@@ -271,6 +271,8 @@ class PdWorkorder(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     is_proc_done: Mapped[bool] = mapped_column(Bit, default=False)
     orig_wo_seq: Mapped[int | None] = mapped_column(Int)
     ncr_seq: Mapped[int | None] = mapped_column(Int)  # qc_ncr
+    # 불량 실적에서 만든 재작업 작업지시의 원 불량 실적(재작업 잔량 계산용, 설계서 6절 표에 없는 칸). 재작업 한 번(공정마다 작업지시 하나)에서 첫 공정의 작업지시에만 적는다
+    src_result_seq: Mapped[int | None] = mapped_column(Int)
     pjt_seq: Mapped[int | None] = mapped_column(Int)
     unit_seq: Mapped[int | None] = mapped_column(Int)
     wbs_key: Mapped[str | None] = mapped_column(Str(36))

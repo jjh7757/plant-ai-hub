@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from plant_common.screen import HelpRequest, codehelp
@@ -24,6 +24,7 @@ from ....lookups import register_lookup
 from ...ac.services import register_slip_origin
 from ...da.models import DaCust
 from ...da.services import register_in_use_check, register_item_unit_use_check
+from ...pj import services as pj
 from ...pj.services import register_bom_progress_source
 from ..models import (
     PuAppro, PuApproRow, PuDelv, PuDelvRow, PuIn, PuInRow, PuPo, PuPoRow, PuPrice, PuReq, PuReqRow, PuSettle,
@@ -33,17 +34,17 @@ from ..services import SRC_SETTLE, bom_progress_total, receive_slip_deleted
 from ..settle_services import build_request as settle_build_request
 from ..settle_services import on_posted as settle_on_posted
 
-# (종류, 머리 모델, 키 칸, 번호 칸, 날짜 칸, 거래처 칸 또는 None, 이름)
+# (종류, 머리 모델, 키 칸, 번호 칸, 날짜 칸, 거래처 칸 또는 None, 이름, 명세 모델)
 DOCS = [
-    ("pu_req", PuReq, "req_seq", "req_no", "req_date", None, "구매요청"),
-    ("pu_appro", PuAppro, "appro_seq", "appro_no", "appro_date", None, "구매품의"),
-    ("pu_po", PuPo, "po_seq", "po_no", "po_date", "cust_seq", "구매발주"),
-    ("pu_delv", PuDelv, "delv_seq", "delv_no", "delv_date", "cust_seq", "구매납품"),
-    ("pu_in", PuIn, "in_seq", "in_no", "in_date", "cust_seq", "구매입고"),
+    ("pu_req", PuReq, "req_seq", "req_no", "req_date", None, "구매요청", PuReqRow),
+    ("pu_appro", PuAppro, "appro_seq", "appro_no", "appro_date", None, "구매품의", PuApproRow),
+    ("pu_po", PuPo, "po_seq", "po_no", "po_date", "cust_seq", "구매발주", PuPoRow),
+    ("pu_delv", PuDelv, "delv_seq", "delv_no", "delv_date", "cust_seq", "구매납품", PuDelvRow),
+    ("pu_in", PuIn, "in_seq", "in_no", "in_date", "cust_seq", "구매입고", PuInRow),
 ]
 
 
-def _make_help(kind, model, seq, no, date_col, cust_col, label):
+def _make_help(kind, model, seq, no, date_col, cust_col, label, row_model):
     columns = [(f"{kind}_cd", f"{label}번호"), (f"{kind}_date", "일자"), (f"{kind}_nm", "거래처" if cust_col else "번호")]
 
     @codehelp(kind, columns=columns, value=f"{kind}_seq")
@@ -57,6 +58,11 @@ def _make_help(kind, model, seq, no, date_col, cust_col, label):
             q = q.where(getattr(model, cust_col) == int(h.ctx["cust_seq"]))
         if h.q:
             q = q.where(getattr(model, no).contains(h.q))
+        ok = pj.accessible_pjt_seqs(h.session, h.user) if h.user is not None else None
+        if ok is not None:  # 프로젝트 행이 있는데 권한 있는 프로젝트의 행이 하나도 없는 문서는 번호도 내지 않는다(8.1절). 프로젝트 없는 문서는 낸다
+            rk, rp = getattr(row_model, seq), row_model.pjt_seq
+            q = q.where(or_(~exists().where(rk == getattr(model, seq), rp.is_not(None)),
+                            exists().where(rk == getattr(model, seq), rp.in_(ok or [-1]))))
         rows = list(h.session.scalars(q.limit(h.limit)))
         names = {}
         if cust_col and rows:

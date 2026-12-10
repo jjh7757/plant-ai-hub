@@ -128,8 +128,11 @@ class MatOutScreen(Screen):
         o = PjMatOut() if is_new else s.get(PjMatOut, int(head["out_seq"]))
         if o is None:
             raise NotFound("출고가 없습니다. 다시 조회하십시오.")
+        if not is_new:
+            self._assert_doc_access(ctx, o)
         check_updated_at(o, head.get("updated_at"))
         old_date, old_kind = (None, None) if is_new else (o.out_date, o.out_kind_cd)
+        old_ledger_head = None if is_new else (o.out_date, o.biz_unit_seq, o.dept_seq, o.outsrc_cust_seq)  # 수불 원장에 실리는 머리 값
         apply(o, head, HEAD, is_new=is_new)
         errs = Errors()
         o.out_kind_cd = head.get("out_kind_cd") or old_kind or code("7011", IO_KIND, session=s)
@@ -189,6 +192,11 @@ class MatOutScreen(Screen):
         saved = save_rows(s, PjMatOutRow, rows, parent={"out_seq": o.out_seq}, fields=ITEM_COLS, block="items", validate=validate,
                           before_delete=before_delete, after_apply=after_apply)
         s.flush()
+        if old_ledger_head is not None and old_ledger_head != (o.out_date, o.biz_unit_seq, o.dept_seq, o.outsrc_cust_seq):
+            # 머리의 출고일·사업단위·부서·외주처가 바뀌면 손대지 않은 행의 수불도 새 값으로 다시 쓰고 MES에 다시 알린다(S39 규칙 1·10)
+            done = {x.serl for x in saved}
+            saved = list(saved) + [x for x in s.scalars(select(PjMatOutRow).where(PjMatOutRow.out_seq == o.out_seq).order_by(PjMatOutRow.serl))
+                                   if x.serl not in done]
         for obj in saved:  # 수불 기록: 새 행은 쓰고, 고친 행은 같은 원천 키로 고쳐 쓴다
             res = record_ledger(
                 s, src_kind=SRC_KIND, src_seq=o.out_seq, src_serl=obj.serl, io_kind=IO_KIND, io_date=o.out_date, wh_seq=obj.wh_seq,
@@ -204,6 +212,12 @@ class MatOutScreen(Screen):
         if notify:
             mes.enqueue_issue(s, o, notices)
         return {"key": {"out_seq": o.out_seq}, "message": f"저장했습니다. 출고번호 {o.out_no}"}
+
+    @staticmethod
+    def _assert_doc_access(ctx: ScreenContext, o: PjMatOut) -> None:
+        """문서에 이미 있는 행의 프로젝트 전부에 권한이 있어야 고치거나 지운다(8.3절)."""
+        s = ctx.session
+        pj.assert_projects_access(s, ctx.user, s.scalars(select(PjMatOutRow.pjt_seq).where(PjMatOutRow.out_seq == o.out_seq)))
 
     def _validate_row(self, ctx: ScreenContext, o: PjMatOut, kind: str, row: dict, i: int, errs: Errors) -> None:
         s = ctx.session
@@ -221,6 +235,8 @@ class MatOutScreen(Screen):
         if it is None:
             errs.add("items", i, "item_seq", "없는 자재입니다.")
         else:
+            if (old is None or old.item_seq != it.item_seq) and (why := pj.stopped_item_message(s, it.item_seq)):
+                errs.add("items", i, "item_seq", why)
             if it.is_lot:
                 lot = s.get(LgLot, int(row["lot_seq"])) if row.get("lot_seq") else None
                 if lot is None:
@@ -257,6 +273,7 @@ class MatOutScreen(Screen):
         o = s.get(PjMatOut, int(key["out_seq"]))
         if o is None:
             raise NotFound("출고가 없습니다.")
+        self._assert_doc_access(ctx, o)
         rows = list(s.scalars(select(PjMatOutRow).where(PjMatOutRow.out_seq == o.out_seq).order_by(PjMatOutRow.serl)))
         ms.assert_open_dates(s, o.biz_unit_seq, [o.out_date], [x.item_seq for x in rows])
         notify = mes.is_project_out(s, o)

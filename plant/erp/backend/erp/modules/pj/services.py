@@ -149,6 +149,32 @@ def has_project_access(s: Session, pjt_seq: int, user: Principal) -> bool:
     return ok is None or pjt_seq in ok
 
 
+def assert_projects_access(s: Session, user: Principal | None, pjt_seqs) -> None:
+    """문서가 걸린 프로젝트 전부에 권한이 있어야 한다(8.3절). 하나라도 없으면 `Forbidden`. `user`가 `None`이면(연동 계정) 보지 않는다.
+
+    문서를 고치거나 지우는 쪽은 새 값이 아니라 **문서에 이미 있는 행**의 프로젝트로 부른다.
+    """
+    if user is None:
+        return
+    ok = accessible_pjt_seqs(s, user)
+    if ok is None:
+        return
+    bad = sorted({x for x in pjt_seqs if x is not None and x not in ok})
+    if bad:
+        p = current_project(s, bad[0])
+        raise Forbidden(f"프로젝트 {p.pjt_no if p else bad[0]}에 대한 권한이 없습니다.")
+
+
+def stopped_item_message(s: Session, item_seq: int | None) -> str | None:
+    """중지된 품목이면 거절 문구(없으면 `None`). 코드도움에서만 거르면 API 호출이 우회하므로 새 행·품목이 바뀐 행은 서버도 본다."""
+    from ..da.models import DaItem
+
+    it = s.get(DaItem, item_seq) if item_seq else None
+    if it is not None and code_name(it.item_status) == "중지":
+        return f"중지된 품목입니다({it.item_no}). 새로 쓸 수 없습니다."
+    return None
+
+
 def is_period_closed(s: Session, biz_unit_seq: int | None, ref: date | str, *, mh: bool = False) -> bool:
     """사업단위 × 연월의 프로젝트마감(`mh=True`면 공수마감)이 켜져 있는가(3.8절). `ref`는 날짜 또는 `YYYYMM`."""
     ym = ref if isinstance(ref, str) else ref.strftime("%Y%m")

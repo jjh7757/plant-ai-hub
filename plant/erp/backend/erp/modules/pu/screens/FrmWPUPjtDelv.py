@@ -40,7 +40,7 @@ from .. import doc_common as dc
 from .. import in_services as ins
 from .. import po_services as pos
 from ..models import PuDelv, PuDelvRow, PuPo, PuPoRow
-from ..req_services import DOC_PJT, fill_item_rows, project_visible
+from ..req_services import DOC_PJT, assert_doc_access, doc_visible, fill_item_rows, forbid_project, project_visible
 
 HEAD = [
     F("delv_seq", "구매납품", "int", hidden=True),
@@ -129,8 +129,12 @@ class PjtDelvScreen(Screen):
             dv = s.get(PuDelv, int(key["delv_seq"]))
             if dv is not None and dv.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매납품은 구매납품입력(2차)에서 봅니다.")
+            if dv is not None:
+                assert_doc_access(s, ctx.user, PuDelvRow, "delv_seq", dv.delv_seq)  # 권한 없는 프로젝트의 행이 든 문서는 머리도 막는다(8.1절)
         else:
             q = select(PuDelv).where(PuDelv.doc_kind == DOC_PJT).order_by(PuDelv.delv_date.desc(), PuDelv.delv_seq.desc())
+            if (vis_ := doc_visible(s, ctx.user, PuDelv, "delv_seq", PuDelvRow)) is not None:
+                q = q.where(vis_)
             if cond.get("delv_seq"):
                 q = q.where(PuDelv.delv_seq == cond["delv_seq"])
             dv = s.scalars(q.limit(1)).first()
@@ -168,12 +172,15 @@ class PjtDelvScreen(Screen):
         if not is_new:
             if dv.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매납품은 구매납품입력(2차)에서 고칩니다.")
+            assert_doc_access(s, ctx.user, PuDelvRow, "delv_seq", dv.delv_seq)  # 기존 문서의 행 전부에 프로젝트 데이터 권한(8.1절)
             check_updated_at(dv, head.get("updated_at"))
         self._check_head(s, dv, head, is_new)
+        old_head = None if is_new else (dv.cust_seq, dv.in_out_kind, (dv.cur_code or "").upper(), Decimal(dv.ex_rate or 1))
         apply(dv, head, HEAD, is_new=is_new)
         dv.cur_code = (dv.cur_code or "").upper()
         if dv.cur_code == "KRW" or dv.ex_rate in (None, 0):
             dv.ex_rate = Decimal(1)
+        head_changed = old_head is not None and old_head != (dv.cust_seq, dv.in_out_kind, dv.cur_code, Decimal(dv.ex_rate))
         if is_new:
             dv.doc_kind = DOC_PJT
             errs = Errors()
@@ -236,6 +243,8 @@ class PjtDelvScreen(Screen):
         save_rows(s, PuDelvRow, rows, parent={"delv_seq": dv.delv_seq}, fields=ITEM_COLS, block="items",
                   validate=validate, before_delete=before_delete, after_apply=after_apply)
         s.flush()
+        if head_changed:  # 화면이 보내지 않은 행도 원천 일치를 다시 보고 금액을 다시 계산한다(7.2·7.3절)
+            self._recheck_all_rows(s, dv, mode)
         all_rows = list(s.scalars(select(PuDelvRow).where(PuDelvRow.delv_seq == dv.delv_seq).order_by(PuDelvRow.serl)))
         if not all_rows:
             e = Errors()
@@ -267,6 +276,22 @@ class PjtDelvScreen(Screen):
                           for f in ("biz_unit_seq", "cust_seq", "in_out_kind", "cur_code", "ex_rate"))
             if changed and any(dsv.row_lock_reason(s, r) for r in s.scalars(select(PuDelvRow).where(PuDelvRow.delv_seq == dv.delv_seq))):
                 raise Conflict("입고나 검사의뢰가 만들어진 납품은 사업단위·구매거래처·내외자구분·통화·환율을 바꿀 수 없습니다.")
+
+    @staticmethod
+    def _recheck_all_rows(s, dv: PuDelv, mode: str) -> None:
+        """머리의 구매거래처·내외자구분·통화·환율이 바뀐 납품: 모든 행이 발주의 거래처·내외자구분·통화와 같은지 다시 보고(7.2절),
+        모든 행의 금액을 새 환율로 다시 계산한다(7.3절)."""
+        errs = Errors()
+        for x in s.scalars(select(PuDelvRow).where(PuDelvRow.delv_seq == dv.delv_seq).order_by(PuDelvRow.serl)):
+            po = s.get(PuPo, x.from_seq) if x.from_kind == FROM_PO and x.from_seq else None
+            if po is not None and (po.cust_seq, po.in_out_kind, po.cur_code) != (dv.cust_seq, dv.in_out_kind, dv.cur_code):
+                errs.add("head", None, "cust_seq", f"행 {x.serl}: 원천 발주 {po.po_no}의 구매거래처·내외자구분·통화와 달라 머리를 바꿀 수 없습니다.")
+                continue
+            for k, v in dc.calc_row(qty=x.delv_qty, price=x.price or 0, ex_rate=dv.ex_rate, vat_rate=x.vat_rate or 0,
+                                    is_vat_incl=bool(x.is_vat_incl), mode=mode).items():
+                setattr(x, k, v)
+        errs.raise_if_any()
+        s.flush()
 
     # ---------- 행 검사 ----------
     def _validate_row(self, ctx: ScreenContext, dv: PuDelv, row: dict, i: int, errs: Errors) -> None:
@@ -371,8 +396,10 @@ class PjtDelvScreen(Screen):
             raise Conflict("분할 수는 2 이상이어야 합니다.")
         serl = r.get("serl")
         old = s.get(PuDelvRow, (int(r["delv_seq"]), int(serl))) if r.get("delv_seq") and serl else None
-        if old is not None and (why := dsv.row_lock_reason(s, old)):
-            raise Conflict(why)
+        if old is not None:
+            forbid_project(s, ctx.user, old.pjt_seq)
+            if why := dsv.row_lock_reason(s, old):
+                raise Conflict(why)
         total = Decimal(r.get("delv_qty") or 0)
         step = (total / parts).quantize(Decimal("0.00001"), rounding=ROUND_DOWN)
         if step <= 0:

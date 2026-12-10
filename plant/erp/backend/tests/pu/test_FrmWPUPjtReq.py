@@ -242,6 +242,9 @@ def test_confirm_feature_on(admin, make_user, login_as, db, env):  # 5.3·3.3 �
     assert q["head"]["is_confirmed"] is False
     # 확정권한 없는 사람은 확정할 수 없다
     make_user("pu_noauth", ["구매/수입"])
+    with ctx(), db() as s:  # 프로젝트 권한은 있고 확정권한만 없는 사람(프로젝트 권한이 없으면 그 앞에서 403이다)
+        u = s.scalars(select(SyUser).where(SyUser.user_id == "pu_noauth")).one()
+        s.add(PjAuth(pjt_seq=env["pjt"], emp_seq=u.emp_seq))
     c = login_as("pu_noauth")
     r = save(c, env, [], h={**q["head"], "_state": "U", "is_confirmed": True})
     assert r.status_code == 403 and "확정" in r.json()["message"]
@@ -249,6 +252,9 @@ def test_confirm_feature_on(admin, make_user, login_as, db, env):  # 5.3·3.3 �
     from erp.modules.hr.seed.s400_people import DEMO_PASSWORD
     from erp.modules.pu.programs import ENV_WRITER_USER_ID
 
+    with ctx(), db() as s:  # 구매팀장도 그 프로젝트의 권한이 있어야 문서를 고친다(seed에 슈퍼 권한이 없다)
+        u = s.scalars(select(SyUser).where(SyUser.user_id == ENV_WRITER_USER_ID)).one()
+        s.add(PjAuth(pjt_seq=env["pjt"], emp_seq=u.emp_seq))
     chief = login_as(ENV_WRITER_USER_ID, DEMO_PASSWORD)
     r = save(chief, env, [], h={**q["head"], "_state": "U", "is_confirmed": True})
     assert r.status_code == 200, r.text
@@ -301,12 +307,11 @@ def test_jump_to_appro_requires_confirmed_open_rows(admin, db, env):  # 5.3 Jump
     assert r.status_code == 409 and "중단" in r.json()["message"]
 
 
-def test_query_hides_rows_of_projects_without_permission(login_as, make_user, admin, db, env):  # 8.1
+def test_query_denies_doc_with_rows_of_projects_without_permission(login_as, make_user, admin, db, env):  # 8.1 머리(번호)도 숨긴다
     key = save(admin, env, [bom_row(env, "10")]).json()["key"]
     make_user("pu_pm2", ["프로젝트"])
     c = login_as("pu_pm2")
-    q = c.post(f"{P}/query", json={"cond": {}, "key": key}).json()
-    assert q["head"]["req_no"] and q["sheets"]["items"]["rows"] == []
+    assert c.post(f"{P}/query", json={"cond": {}, "key": key}).status_code == 403
 
 
 def test_query_without_key_returns_latest(admin, env):  # 규격 2.0 키 없는 조회는 첫 한 건

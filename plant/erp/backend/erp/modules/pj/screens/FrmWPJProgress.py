@@ -92,6 +92,10 @@ class ProgressScreen(Screen):
     attach = True
     attach_source = ("pj_progress_report", "report_seq")
 
+    def attach_check(self, s, user, doc: dict, need_rw: bool) -> None:
+        """첨부는 문서 화면과 같은 프로젝트 데이터 권한을 따른다(8.3절)."""
+        ps.get_current(s, int(doc["pjt_seq"]), user)  # 권한이 없으면 `Forbidden`
+
     # ------------------------------------------------------------ 조회
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         s = ctx.session

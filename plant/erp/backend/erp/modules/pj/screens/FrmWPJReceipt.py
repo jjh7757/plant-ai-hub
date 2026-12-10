@@ -132,9 +132,10 @@ class ReceiptScreen(Screen):
             q = select(SlPjtReceipt).order_by(SlPjtReceipt.rcpt_date.desc(), SlPjtReceipt.rcpt_seq.desc())
             if cond.get("rcpt_no"):
                 q = q.where(SlPjtReceipt.rcpt_no == cond["rcpt_no"].strip())
-            o = s.scalars(q.limit(1)).first()
+            o = next((x for x in s.scalars(q.limit(200)) if ss.can_open(ss.assert_receipt_access, s, ctx.user, x.rcpt_seq)), None)
         if o is None:
             return empty
+        ss.assert_receipt_access(s, ctx.user, o.rcpt_seq)  # 권한 없는 프로젝트의 배분이 하나라도 있으면 머리(총액)도 막는다
         head = {f.name: getattr(o, f.name, None) for f in HEAD}
         for f, k in (("biz_unit_seq", "biz_unit"), ("emp_seq", "emp"), ("dept_seq", "dept"), ("payer_cust_seq", "cust"),
                      ("contra_account_seq", "account")):
@@ -168,6 +169,8 @@ class ReceiptScreen(Screen):
         o = SlPjtReceipt() if is_new else s.get(SlPjtReceipt, int(head["rcpt_seq"]))
         if o is None:
             raise NotFound("입금이 없습니다. 다시 조회하십시오.")
+        if not is_new:
+            ss.assert_receipt_access(s, ctx.user, o.rcpt_seq)
         check_updated_at(o, head.get("updated_at"))
         if not is_new and (why := ss.receipt_edit_reason(s, o)):
             raise Conflict(why)
@@ -248,6 +251,7 @@ class ReceiptScreen(Screen):
         if b.curr_cd != o.curr_cd:
             errs.add("bills", i, "bill_seq", f"세금계산서 {b.bill_no}의 통화({b.curr_cd})가 입금의 통화({o.curr_cd})와 다릅니다.")
         try:
+            ss.assert_bill_access(s, ctx.user, b.bill_seq)  # 세금계산서의 행 프로젝트 전부
             pjt = ss.bill_rep_project(s, b.bill_seq)
             if pjt:
                 pj.validate_project_ref(s, pjt, user=ctx.user, ref_date=o.rcpt_date, new_input=False, check_close=True)
@@ -299,6 +303,7 @@ class ReceiptScreen(Screen):
         o = s.get(SlPjtReceipt, int(key["rcpt_seq"]))
         if o is None:
             raise NotFound("입금이 없습니다.")
+        ss.assert_receipt_access(s, ctx.user, o.rcpt_seq)
         if why := ss.receipt_edit_reason(s, o):
             raise Conflict(why)
         ss.assert_sales_open(s, o.rcpt_date, o.biz_unit_seq)
@@ -322,6 +327,7 @@ class ReceiptScreen(Screen):
         o = ctx.session.get(SlPjtReceipt, int(key["rcpt_seq"]))
         if o is None:
             raise NotFound("입금이 없습니다. 다시 조회하십시오.")
+        ss.assert_receipt_access(ctx.session, ctx.user, o.rcpt_seq)
         return o
 
     def action_bill_query(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:

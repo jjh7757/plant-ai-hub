@@ -16,7 +16,7 @@ from plant_common.screen import F, Jump, Screen, ScreenContext, Sheet, screen
 
 from ....lookups import fill_help
 from ...da.models import DaItem
-from ...pd.req_services import project_visible
+from ...pd.req_services import forbid_project, project_visible
 from ..codehelps.insp_req import final_extras
 from ..insp_services import proc_rows, req_rows
 from ..models import QcInspReq
@@ -92,6 +92,8 @@ class InspReqListScreen(Screen):
         reqs = [s.get(QcInspReq, r.get("insp_req_seq")) for r in rows]
         if any(r is None for r in reqs):
             raise Conflict("검사의뢰가 없습니다. 다시 조회하십시오.")
+        for r in reqs:  # 7.1 요청 본문의 의뢰번호를 믿지 않고 의뢰마다 프로젝트 권한을 건다
+            forbid_project(s, ctx.user, r.pjt_seq, "권한이 없는 프로젝트의 검사의뢰입니다.")
         bad = [r.insp_req_no for r in reqs if r.insp_kind != want]
         if bad:
             raise Conflict(f"{kind} 의뢰가 아닙니다: {', '.join(bad)}")

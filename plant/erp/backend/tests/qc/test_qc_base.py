@@ -21,6 +21,7 @@ from erp.modules.sy.models import (
 
 QC_TABLES_62 = {"qc_insp_item", "qc_proc_insp_item", "qc_defect_type", "qc_defect_cause"}
 QC_TABLES_65 = {"qc_insp_req", "qc_incoming_insp", "qc_final_insp", "qc_proc_insp", "qc_ncr"}
+QC_TABLES_EXTRA = {"qc_proc_insp_seq"}  # IF-MES-07 검사번호별 마지막 통지 순번(설계서 6.5절 밖, 취소 순번 보관용)
 
 
 def _ctx():
@@ -29,7 +30,7 @@ def _ctx():
 
 def test_qc_tables_exist_and_mssql_ddl_compiles(app):  # 04 6.2(4개)·6.5(5개)
     names = {t for t in Base.metadata.tables if t.startswith("qc_")}
-    assert names == QC_TABLES_62 | QC_TABLES_65 and (len(QC_TABLES_62), len(QC_TABLES_65)) == (4, 5)
+    assert names == QC_TABLES_62 | QC_TABLES_65 | QC_TABLES_EXTRA and (len(QC_TABLES_62), len(QC_TABLES_65)) == (4, 5)
     for n in sorted(names):
         assert n in str(CreateTable(Base.metadata.tables[n]).compile(dialect=mssql.dialect()))
     t = Base.metadata.tables

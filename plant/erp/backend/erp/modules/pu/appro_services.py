@@ -85,7 +85,7 @@ def init_from_requests(s: Session, user: Principal, keys: list[tuple[int, int]])
     biz: set[int | None] = set()
     default_acct = dc.default_budget_acct(s)
     mode = dc.krw_mode(s)
-    for req_seq, serl in keys:
+    for req_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         r = s.get(PuReqRow, (req_seq, serl))
         req = s.get(PuReq, req_seq)
         if r is None or req is None:

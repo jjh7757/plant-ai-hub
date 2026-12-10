@@ -174,9 +174,12 @@ def try_auto_in(s: Session, res: PdWorkResult, wo: PdWorkorder, site: PdSiteItem
 
 
 def recompute_labor(s: Session, res: PdWorkResult) -> None:
-    """작업공수(7.5절): 작업자 행이 있으면 그 합, 없으면 작업시간(분) × 작업인원 ÷ 60. 이미 값이 있고(MES가 보낸 값) 계산할 수 없으면 그대로 둔다."""
+    """작업공수(7.5절)와 공수 행의 작업일·워크센터·프로젝트 칸 맞춤: 작업자 행이 있으면 그 합, 없으면 작업시간(분) × 작업인원 ÷ 60. 이미 값이 있고(MES가 보낸 값) 계산할 수 없으면 그대로 둔다."""
     s.flush()
     rows = list(s.scalars(select(PdWorkLabor).where(PdWorkLabor.result_seq == res.result_seq)))
+    for r in rows:  # 공수 행의 작업일·워크센터·프로젝트 칸은 실적을 따라간다(06 원가가 작업일로 월을, 프로젝트·호기로 배부기준을 가른다)
+        r.wo_seq, r.wc_seq, r.work_date, r.biz_unit_seq = res.wo_seq, res.wc_seq, res.work_date, res.biz_unit_seq
+        r.pjt_seq, r.unit_seq, r.wbs_key = res.pjt_seq, res.unit_seq, res.wbs_key
     if rows:
         res.labor_hr = sum((d5(r.labor_hr) for r in rows), Decimal(0))
     elif res.work_min is not None and res.worker_cnt is not None:

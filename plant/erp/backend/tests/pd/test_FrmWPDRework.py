@@ -306,3 +306,45 @@ def test_ncr_without_qty_defaults_to_original_quantity(admin, db, env):  # 5.4.8
         s.get(QcNcr, ncr).qty = None
     head = ncr_head(admin, ncr)
     assert act(admin, "load_default", head)["rows"]["steps"][0]["wo_qty"] == "10"
+
+
+def test_same_day_repeated_creation_cannot_exceed_bad_qty(admin, db, bad):  # 5.4.8 잔량 = 불량수량 − 그 실적에 이어진 재작업지시수량 합(같은 날 반복 생성도 합산)
+    w1 = bad["w1"]
+    head = init_from_bad(admin, w1, "WR202701120001")["head"]
+    assert head["rest_qty"] == "2"
+    act(admin, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "1", 1)])
+    head2 = init_from_bad(admin, w1, "WR202701120001")["head"]
+    assert head2["rest_qty"] == "1"
+    act(admin, "create", head2, [step(w1["proc_seq"], w1["wc_seq"], "1", 1)])  # 같은 날 두 번째: 수량이 앞과 같아도 합산한다
+    r = admin.post(f"{BAD_LIST}/jump/to_rework", json={"rows": [bad_row(admin, w1, "WR202701120001")]})
+    assert r.status_code == 409  # 잔량 0
+    act(admin, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "1", 1)], status=409)  # 서버가 다시 읽어 막는다
+    assert len(reworks_of(db, w1["wo_seq"])) == 2
+
+
+def test_rejected_rework_can_be_canceled_and_ncr_reopened(admin, db, env):  # 9.1 IF-MES-08 거절(오류)된 재작업지시는 취소하고 부적합을 다시 연다
+    import httpx
+
+    w1 = env["w1"]
+    ncr = make_ncr(db, w1, "TNCR-RJ1")
+    head = ncr_head(admin, ncr)
+    setup_mes(db, lambda req: httpx.Response(422, json={"code": "ncr_state"}))
+    out = act(admin, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "2", 1)])
+    with sys_ctx():
+        dispatch_due()
+    wo_seq = out["result"]["wo_seqs"][0]
+    assert wo_obj(db, wo_seq)["mes_status"] == code_of(db, "6014", "오류")
+    wol = "/api/v1/pd/FrmWPDWorkOrderList"
+    r = admin.post(f"{wol}/actions/cancel_rework", json={"rows": [{"wo_seq": w1["wo_seq"]}]})  # 재작업이 아닌 작업지시는 못 지운다
+    assert r.json()["result"]["done"] == 0 and "재작업 작업지시가 아닙니다" in r.json()["result"]["failed"][0]
+    r = admin.post(f"{wol}/actions/cancel_rework", json={"rows": [{"wo_seq": wo_seq}]})
+    assert r.status_code == 200 and r.json()["result"]["done"] == 1, r.text
+    assert wo_obj(db, wo_seq) is None
+    # 부적합이 다시 열린다: 서버(`check_origin`)는 지워진 작업지시를 가리키는 연결을 이미 있는 재작업지시로 보지 않는다. 04 품질에 `rework_wo_seq`를 비우는 처리가
+    # 없어(qc는 이 일에서 고치지 않는다) 부적합조회의 Jump는 아직 그 칸이 남아 막는다 — 보고에 적었다.
+    act(admin, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "2", 1)])
+    assert len(reworks_of(db, w1["wo_seq"])) == 1
+    # MES가 받아들인(수신확인) 재작업 작업지시는 이 길로 지우지 못한다
+    ok_wo = reworks_of(db, w1["wo_seq"])[0]["wo_seq"]
+    r = admin.post(f"{wol}/actions/cancel_rework", json={"rows": [{"wo_seq": ok_wo}]})
+    assert r.json()["result"]["done"] == 0 and "오류" in r.json()["result"]["failed"][0]

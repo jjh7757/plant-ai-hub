@@ -7,6 +7,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select
 
+from plant_common import clock
 from plant_common.codes import code, code_name
 from plant_common.errors import Conflict
 from plant_common.web import Principal
@@ -59,7 +60,7 @@ def test_save_from_bom_updates_02_progress(admin, db, env):  # 5.3.1 규칙, 7.2
     assert r.status_code == 200, r.text
     q = open_req(admin, r.json()["key"]["req_seq"])
     h, row = q["head"], q["sheets"]["items"]["rows"][0]
-    assert re.fullmatch(r"\d{8}\d{4}", h["req_no"]) and h["req_no"].startswith("20261209")
+    assert re.fullmatch(r"\d{8}\d{4}", h["req_no"]) and h["req_no"].startswith(clock.today().strftime("%Y%m%d"))
     assert row["from_kind"] == "PJBOM" and row["from_seq"] == env["pjt"].pjt_seq and row["from_serl"] == 1
     assert row["bom_level"] == "1.1" and row["progress_nm"] == "작성" and row["plan_qty"] == "0"
     assert row["pjt_cd"] == env["pjt"].pjt_no and row["pj_unit_no"].endswith("-01") and row["item_no"] == "TRQ-001"
@@ -79,7 +80,7 @@ def test_init_from_bom_is_the_receiving_side_of_02_jump(admin, db, env):  # 5.3.
         assert rows[0]["req_qty"] == Decimal(70) and rows[1]["req_qty"] == Decimal("12.5")  # 잔량
         assert rows[1]["unit_seq"] == env["pjt"].unit_seqs[1] and rows[0]["bom_level"] == "1.1"
         assert rows[0]["due_date"] == date(2027, 1, 31) and rows[0]["item_no"] == "TRQ-001" and rows[0]["unit_cd_cd"] == "EA"
-        assert init["head"]["req_date"] == date(2026, 12, 9) or init["head"]["req_date"]  # 오늘
+        assert init["head"]["req_date"] == clock.today()  # 오늘
         b2 = s.get(PjBom, (env["pjt"].pjt_seq, 2))
         b2.check_yn = True  # 확인필요가 켜진 행은 넘기지 않는다
         with pytest.raises(Conflict):
@@ -211,8 +212,8 @@ def test_project_data_permission_hides_rows(admin, db, env, make_user, login_as)
     key = save_req(admin, db, [bom_row(env, db, "10"), req_row(db, env["item"], "3")]).json()["key"]
     make_user("pd_req_user", ["생산"])
     c = login_as("pd_req_user")
-    rows = open_req(c, key["req_seq"])["sheets"]["items"]["rows"]
-    assert [r["pjt_seq"] for r in rows] == [None]  # 권한 없는 프로젝트의 행은 뺀다
+    r = c.post(f"{REQ}/query", json={"cond": {}, "key": {"req_seq": key["req_seq"]}})
+    assert r.status_code == 403  # 권한 없는 프로젝트의 행이 든 문서는 머리째 숨긴다(행만 빼면 머리의 번호·특이사항이 새므로)
     with sys_ctx(), db() as s:
         from erp.modules.sy.models import SyUser
 

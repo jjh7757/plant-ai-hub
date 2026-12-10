@@ -188,5 +188,5 @@ class PjtApproListScreen(Screen):
                 "result": {"po_nos": [p.po_no for p in made]}}
 
     def action_delete_po(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:
-        gone = po_bulk.delete_bulk_po(ctx.session, _keys(rows))
+        gone = po_bulk.delete_bulk_po(ctx.session, _keys(rows), ctx.user)
         return {"message": f"발주 {len(gone)}건을 지웠습니다: " + ", ".join(gone), "result": {"po_nos": gone}}

@@ -183,6 +183,7 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
 
         대조: 화면 클래스의 `attach_source`(머리 테이블, 키 칸) ↔ 묶음의 `src_table`, 그리고 그 테이블에서
         `attach_group_seq`가 이 묶음인 문서. 아직 어느 문서에도 저장되지 않은 새 묶음은 만든 사람만 쓴다.
+        화면이 `attach_check(session, user, doc, need_rw)`를 두면 문서를 찾은 뒤 부른다(문서 단위 권한, 거절은 `Forbidden`).
         """
         scr = REGISTRY.get(program_id)
         if scr is None or not scr.attach or scr.attach_source is None:
@@ -202,6 +203,9 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
         doc = s.execute(select(t).where(t.c.attach_group_seq == group_seq)).mappings().first()
         if doc is None and g.created_by != user.user_seq:
             raise Forbidden("이 화면의 첨부 묶음이 아닙니다.")
+        check = getattr(scr, "attach_check", None)  # 화면이 문서 단위 권한(예: 프로젝트 데이터 권한)을 더 건다
+        if check is not None and doc is not None:
+            check(s, user, dict(doc), need_rw)
         return scr, table_name, (dict(doc) if doc else None)
 
     def _assert_doc_open(doc: dict | None) -> None:

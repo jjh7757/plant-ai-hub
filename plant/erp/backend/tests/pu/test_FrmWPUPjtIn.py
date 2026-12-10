@@ -9,6 +9,7 @@ from sqlalchemy import select
 from plant_common.codes import code
 from plant_common.errors import Conflict, Invalid, NotFound
 
+from erp.modules.da.models import DaBizUnit
 from erp.modules.lg.models import LgClose, LgStock, LgStockLedger
 from erp.modules.pj.models import PjClose
 from erp.modules.pu import services as pu_services
@@ -336,3 +337,31 @@ def test_pending_list_no_create_purchase_in():  # create_purchase_in은 구현�
 
 
 _ = LgStockLedger
+
+
+def _close_purchase(db, env):
+    from erp.modules.ac.models import AcBizClose
+
+    with ctx(), db() as s:
+        acc_unit = s.scalars(select(DaBizUnit).where(DaBizUnit.biz_unit_seq == env["bu"])).one().acc_unit_seq
+        s.add(AcBizClose(acc_unit_seq=acc_unit, yyyymm="202612", biz_kind="PURCHASE", is_closed=True))
+
+
+def test_acc_purchase_close_blocks_save_edit_delete(admin, env, db, manual):  # 7.4 05 업무마감(구매/외주)이 걸린 달의 입고는 신규·수정·삭제 불가(05 7.5)
+    dk = make_delv(admin, env, "po_plain", "20")
+    in_seq = save(admin, env, [in_row(dk, "10", wh_seq=env["wh"])]).json()["key"]["in_seq"]
+    _close_purchase(db, env)
+    new = save(admin, env, [in_row(dk, "5", wh_seq=env["wh"])])
+    assert new.status_code == 409 and "구매/외주마감" in new.json()["message"]
+    doc = open_doc(admin, in_seq)
+    row = {**doc["sheets"]["items"]["rows"][0], "_state": "U", "in_qty": "9"}
+    assert admin.post(f"{P}/save", json={"head": doc["head"], "sheets": {"items": [row]}}).status_code == 409
+    assert admin.post(f"{P}/delete", json={"key": {"in_seq": in_seq}}).status_code == 409
+    with ctx(), db() as s:
+        assert [x.qty for x in ledger_rows(s, in_seq)] == [10]
+
+
+def test_acc_purchase_close_blocks_auto_in_and_inspection_in(admin, env, db):  # 자동입고(납품자동)·수입검사 자동입고도 같은 검사를 지난다
+    _close_purchase(db, env)
+    r = admin.post(f"{D}/save", json={"head": delv_head(env), "sheets": {"items": [delv_row(env, env["po_plain"], "10")]}})  # 무검사 + 자동입고
+    assert r.status_code == 409 and "구매/외주마감" in r.json()["message"], r.text

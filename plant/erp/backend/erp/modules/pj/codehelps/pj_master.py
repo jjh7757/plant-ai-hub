@@ -26,6 +26,7 @@ from plant_common.screen import HelpRequest, codehelp
 from erp.modules.da.models import DaItemAsset, DaItemClass
 
 from ....lookups import register_lookup
+from ..services import accessible_pjt_seqs
 from ..models import (
     PjBudgetAcct, PjGrade, PjItemDefault, PjMhUnit, PjPosition, PjReportPeriod, PjResource, PjType, PjWbs,
 )
@@ -142,6 +143,9 @@ def wbs_help(h: HelpRequest) -> list[dict]:
     q = select(PjWbs).order_by(PjWbs.pjt_seq, PjWbs.wbs_order)
     if h.ctx.get("pjt_seq"):
         q = q.where(PjWbs.pjt_seq == int(h.ctx["pjt_seq"]))
+    allowed = accessible_pjt_seqs(h.session, h.user)  # 8.3절: 권한 있는 프로젝트의 WBS만
+    if allowed is not None:
+        q = q.where(PjWbs.pjt_seq.in_(allowed or [-1]))
     if not h.ctx.get("include_unused"):
         q = q.where(PjWbs.is_deleted == False)  # noqa: E712
     if h.q:

@@ -363,7 +363,7 @@ def test_permissions(admin, db, pjt, make_user, login_as):
     assert c.post(f"{INV}/save", json={"head": doc["head"], "sheets": {}}).status_code == 403
     make_user("invsales", ["영업/수출"])  # 화면 권한은 있으나 프로젝트 권한이 없다
     c = login_as("invsales")
-    assert c.post(f"{INV}/query", json={"cond": {}, "key": {"inv_seq": doc["head"]["inv_seq"]}}).json()["sheets"]["items"]["rows"] == []
+    assert c.post(f"{INV}/query", json={"cond": {}, "key": {"inv_seq": doc["head"]["inv_seq"]}}).status_code == 403  # 머리(총액)도 막는다
     r = c.post(f"{DELIV}/jump/to_invoice", json={"rows": deliv_query(admin, pjt.pjt_seq)[:1]})
     assert r.status_code == 403
     assert c.post(f"{INV}/actions/ship", json={"key": {"inv_seq": doc["head"]["inv_seq"]}}).status_code == 403
@@ -401,3 +401,54 @@ def test_head_edit_must_match_saved_rows(admin, db, pjt):
     r = admin.post(f"{INV}/save", json={"head": doc["head"], "sheets": {"items": [x | {"_state": "D"} for x in rows]}})
     assert r.status_code == 422 and "행이 없습니다" in r.json()["errors"][0]["message"]
     assert len(open_invoice(admin, doc["head"]["inv_seq"])["sheets"]["items"]["rows"]) == 2  # 롤백됐다
+
+
+# 검토 지적 3: 프로젝트 권한이 없으면 문서 키만으로 삭제·머리 저장·전표 액션·세금계산서 넘기기를 할 수 없다
+def test_doc_actions_need_project_access(admin, db, pjt, make_user, login_as):
+    from erp.modules.pj.models import SlPjtInvoice
+
+    doc = new_invoice(admin, db, pjt)
+    inv = doc["head"]["inv_seq"]
+    make_user("invnoproj2", ["영업/수출"])
+    c = login_as("invnoproj2")
+    assert c.post(f"{INV}/delete", json={"key": {"inv_seq": inv}}).status_code == 403
+    assert c.post(f"{INV}/save", json={"head": doc["head"] | {"note": "침입"}, "sheets": {}}).status_code == 403
+    row = doc["sheets"]["items"]["rows"][0]
+    assert c.post(f"{INV}/save", json={"head": doc["head"], "sheets": {"items": [row | {"_state": "D"}]}}).status_code == 403
+    for a in ("slip", "slip_cancel", "ship"):
+        assert c.post(f"{INV}/actions/{a}", json={"key": {"inv_seq": inv}}).status_code == 403, a
+    assert c.post(f"{INV}/jump/to_tax_bill", json={"rows": [{"inv_seq": inv}]}).status_code == 403
+    with db() as s:
+        o = s.get(SlPjtInvoice, inv)
+        assert o is not None and o.note != "침입" and not o.is_shipped
+    assert len(open_invoice(admin, inv)["sheets"]["items"]["rows"]) == len(doc["sheets"]["items"]["rows"])
+
+
+# 검토 지적 11: 판매단가는 0 이상이다
+def test_price_must_not_be_negative(admin, db, pjt):
+    doc = new_invoice(admin, db, pjt, units=[0])
+    row = doc["sheets"]["items"]["rows"][0]
+    r = admin.post(f"{INV}/save", json={"head": doc["head"], "sheets": {"items": [row | {"_state": "U", "price": "-5"}]}})
+    assert r.status_code == 422 and any(e["field"] == "price" for e in r.json()["errors"]), r.text
+    init = invoice_init(admin, [x for x in deliv_query(admin, pjt.pjt_seq) if x["unit_seq"] == pjt.unit_seqs[1]])
+    item = dict(init["sheets"]["items"][0]) | {"price": "-1", "wh_seq": row["wh_seq"]}
+    from .matkit import emp_dept
+
+    emp, dept = emp_dept(db)
+    r = admin.post(f"{INV}/save", json={"head": init["head"] | {"emp_seq": emp, "dept_seq": dept}, "sheets": {"items": [item]}})
+    assert r.status_code == 422 and any(e["field"] == "price" for e in r.json()["errors"]), r.text
+    assert open_invoice(admin, doc["head"]["inv_seq"])["sheets"]["items"]["rows"][0]["price"] == row["price"]
+
+
+# 검토 지적 12: IF-PMS-09의 등급·출처는 프로젝트와 품목 중 높은 쪽이다(00 개요 4.6절)
+def test_if_pms_09_grade_and_origin_take_higher_of_project_and_item(admin, db, pjt):
+    from erp.modules.da.models import DaItem
+
+    setup_pms(db)
+    doc = new_invoice(admin, db, pjt, units=[0])
+    with db() as s:
+        it = s.get(DaItem, pjt.item_seq)
+        it.sec_grade, it.data_origin = 4, 3
+    ship(admin, doc["head"]["inv_seq"])
+    body = outbox(db, "IF-PMS-09")[0][2]
+    assert (body["sec_grade"], body["data_origin"]) == (4, 3)

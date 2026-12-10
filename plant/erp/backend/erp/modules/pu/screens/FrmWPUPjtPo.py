@@ -39,7 +39,7 @@ from .. import appro_services as svc
 from .. import doc_common as dc
 from .. import po_bulk, po_services as pos
 from ..models import PuAppro, PuApproRow, PuPo, PuPoRow
-from ..req_services import DOC_PJT, fill_item_rows, project_visible
+from ..req_services import DOC_PJT, assert_doc_access, doc_visible, fill_item_rows, forbid_project, project_visible
 
 HEAD = [
     F("po_seq", "구매발주", "int", hidden=True),
@@ -129,8 +129,12 @@ class PjtPoScreen(Screen):
             po = s.get(PuPo, int(key["po_seq"]))
             if po is not None and po.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매발주는 구매발주입력(2차)에서 봅니다.")
+            if po is not None:
+                assert_doc_access(s, ctx.user, PuPoRow, "po_seq", po.po_seq)  # 권한 없는 프로젝트의 행이 든 문서는 머리도 막는다(8.1절)
         else:
             q = select(PuPo).where(PuPo.doc_kind == DOC_PJT).order_by(PuPo.po_date.desc(), PuPo.po_seq.desc())
+            if (vis_ := doc_visible(s, ctx.user, PuPo, "po_seq", PuPoRow)) is not None:
+                q = q.where(vis_)
             if cond.get("po_seq"):
                 q = q.where(PuPo.po_seq == cond["po_seq"])
             po = s.scalars(q.limit(1)).first()
@@ -164,12 +168,15 @@ class PjtPoScreen(Screen):
         if not is_new:
             if po.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매발주는 구매발주입력(2차)에서 고칩니다.")
+            assert_doc_access(s, ctx.user, PuPoRow, "po_seq", po.po_seq)  # 기존 문서의 행 전부에 프로젝트 데이터 권한(8.1절)
             check_updated_at(po, head.get("updated_at"))
         self._check_head(s, po, head, is_new)
+        old_head = None if is_new else (po.cust_seq, po.in_out_kind, (po.cur_code or "").upper(), Decimal(po.ex_rate or 1))
         apply(po, head, HEAD, is_new=is_new)
         po.cur_code = (po.cur_code or "").upper()
         if po.cur_code == "KRW" or po.ex_rate in (None, 0):
             po.ex_rate = Decimal(1)
+        head_changed = old_head is not None and old_head != (po.cust_seq, po.in_out_kind, po.cur_code, Decimal(po.ex_rate))
         if is_new:
             po.doc_kind = DOC_PJT
             po.amd_rev = 0
@@ -242,6 +249,8 @@ class PjtPoScreen(Screen):
                           validate=validate, before_delete=before_delete, after_apply=after_apply)
         s.flush()
         self._check_appro_totals(s, keys, first_row_of)
+        if head_changed:  # 화면이 보내지 않은 행도 원천 일치를 다시 보고 금액을 다시 계산한다(7.2·7.3절)
+            self._recheck_all_rows(s, po, mode)
         all_rows = list(s.scalars(select(PuPoRow).where(PuPoRow.po_seq == po.po_seq)))
         if not all_rows:
             e = Errors()
@@ -272,6 +281,23 @@ class PjtPoScreen(Screen):
                           for f in ("cust_seq", "in_out_kind", "cur_code"))
             if changed and any(pos.delivered_qty(s, r) > 0 for r in s.scalars(select(PuPoRow).where(PuPoRow.po_seq == po.po_seq))):
                 raise Conflict("납품이 진행된 발주는 구매거래처·내외자구분·통화를 바꿀 수 없습니다.")
+
+    @staticmethod
+    def _recheck_all_rows(s, po: PuPo, mode: str) -> None:
+        """머리의 구매거래처·내외자구분·통화·환율이 바뀐 발주: 모든 행이 품의 행과 같은 거래처·내외자구분·통화인지 다시 보고(7.2절),
+        모든 행의 금액을 새 환율로 다시 계산한다(7.3절). 머리 합계는 저장 끝에서 행 합계로 다시 낸다."""
+        errs = Errors()
+        for x in s.scalars(select(PuPoRow).where(PuPoRow.po_seq == po.po_seq).order_by(PuPoRow.serl)):
+            if x.from_kind == FROM_APPRO:
+                ar = s.get(PuApproRow, (x.from_seq, x.from_serl))
+                if ar is not None and (ar.cust_seq, ar.in_out_kind, ar.cur_code) != (po.cust_seq, po.in_out_kind, po.cur_code):
+                    errs.add("head", None, "cust_seq", f"행 {x.serl}: 원천 품의 행의 구매거래처·내외자구분·통화와 달라 머리를 바꿀 수 없습니다.")
+                    continue
+            for k, v in dc.calc_row(qty=x.po_qty, price=x.price or 0, ex_rate=po.ex_rate, vat_rate=x.vat_rate or 0,
+                                    is_vat_incl=bool(x.is_vat_incl), mode=mode).items():
+                setattr(x, k, v)
+        errs.raise_if_any()
+        s.flush()
 
     # ---------- 행 검사 ----------
     def _validate_row(self, ctx: ScreenContext, po: PuPo, row: dict, i: int, errs: Errors) -> None:
@@ -436,6 +462,9 @@ class PjtPoScreen(Screen):
         s = ctx.session
         h = self._doc_head(ctx, key)
         biz = h.get("biz_unit_seq") or ctx.user.biz_unit_seq
+        for r in rows:
+            if r.get("pjt_seq"):
+                forbid_project(s, ctx.user, int(r["pjt_seq"]))  # 권한 없는 프로젝트의 재고는 보여 주지 않는다
         out = [{"po_seq": r.get("po_seq"), "serl": r.get("serl"), "item_seq": r["item_seq"],
                 "stock_qty": svc.stock_qty(s, biz, int(r["item_seq"]), r.get("wh_seq"), r.get("pjt_seq"))}
                for r in rows if r.get("item_seq")]
@@ -453,6 +482,7 @@ class PjtPoScreen(Screen):
         old = s.get(PuPoRow, (int(r["po_seq"]), int(r["serl"])))
         if old is None:
             raise NotFound("발주 행이 없습니다. 다시 조회하십시오.")
+        forbid_project(s, ctx.user, old.pjt_seq)
         parts = int(params.get("parts") or 0)
         if parts < 2:
             raise Conflict("분할 수는 2 이상이어야 합니다.")

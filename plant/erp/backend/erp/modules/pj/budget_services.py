@@ -27,6 +27,7 @@ from plant_common.approval import ApprBody
 from plant_common.audit import log_change
 from plant_common.codes import code, code_name
 from plant_common.errors import Conflict, Errors, NotFound
+from plant_common.web.principal import Principal
 
 from ..da.models import DaDept
 from ..hr.models import HrEmp
@@ -195,9 +196,15 @@ def refresh_totals(s: Session, b: PjBudget) -> None:
     s.flush()
 
 
-def check_project_open(s: Session, pjt_seq: int, user=None, *, new_input: bool) -> PjProject:
-    """프로젝트 확정 상태와 데이터 권한(8.3절). 새 실행예산·새 차수는 확정 프로젝트만, 이미 있는 문서의 저장은 완료·중단도 허용한다(4.2절)."""
-    return pj.validate_project_ref(s, pjt_seq, user=user, new_input=new_input)
+def check_project_open(s: Session, pjt_seq: int, user=None, *, new_input: bool, edit: bool = False) -> PjProject:
+    """프로젝트 확정 상태와 데이터 권한(8.3절). 새 실행예산·새 차수는 확정 프로젝트만 쓴다(4.2절).
+
+    `edit`: 작성 차수를 고치거나 지울 때. 완료·중단 프로젝트는 "수정 불가"라 막는다(4.2절 표). 확정취소·확정 처리는 `edit`를 켜지 않는다."""
+    p = pj.validate_project_ref(s, pjt_seq, user=user, new_input=new_input)
+    st = code_name(p.status_cd)
+    if edit and st in ("완료", "중단"):
+        raise Conflict(f"{st}된 프로젝트({p.pjt_no})의 실행예산은 고치거나 지울 수 없습니다. 먼저 {st}취소하십시오.")
+    return p
 
 
 # ---------------------------------------------------------------- 차수 (S27 규칙 5)
@@ -303,11 +310,12 @@ def cancel_confirm(s: Session, budget_seq: int, user_seq: int | None) -> None:
 
 # ---------------------------------------------------------------- 결재 본문 (IF-GW-02, S27 규칙 4)
 
-def build_budget_body(s: Session, budget_seq: int) -> ApprBody:
+def build_budget_body(s: Session, budget_seq: int, user: Principal | None = None) -> ApprBody:
     """실행예산 품의서(연동)의 본문. 머리표 키 `pjt`·`rev`·`contract_amt`·`total_amt`, 명세표 열 `upper_class`·`budget_acct`·`req_amt`·`remark`(계산구분은 싣지 않는다).
 
     결재 금액 `amount`는 실행예산 합계(`total_amt`)이고 머리표 `total_amt`와 같다. 프로젝트번호는 이 실행예산의 프로젝트, PM 사번은 그 프로젝트의 PM이다.
     제목은 `실행예산_{작성부서}_{실행예산번호}`(자리표시자 문서명·부서를 덮는다). 이미 확정됐거나 행이 없으면 상신할 수 없다.
+    `user`(상신하는 사람)가 있으면 그 프로젝트의 데이터 권한을 보고(8.3절), 완료·중단된 프로젝트는 상신할 수 없다(4.2절).
     """
     b = s.get(PjBudget, budget_seq)
     if b is None:
@@ -317,6 +325,9 @@ def build_budget_body(s: Session, budget_seq: int) -> ApprBody:
     p = pj.current_project(s, b.pjt_seq)
     if p is None:
         raise NotFound("프로젝트가 없습니다.")
+    pj.assert_projects_access(s, user, [b.pjt_seq])
+    if code_name(p.status_cd) in ("완료", "중단"):
+        raise Conflict(f"{code_name(p.status_cd)}된 프로젝트({p.pjt_no})의 실행예산은 상신할 수 없습니다.")
     if not b.is_current:
         raise Conflict("앞 차수는 상신할 수 없습니다. 최종 차수를 여십시오.")
     rows = rows_of(s, b.budget_seq)

@@ -121,3 +121,27 @@ def test_type_help_and_report_period_help(db):
         per = search("pj_report_period", _req(s, None, "2026-53W", period_kind="주차"))["rows"]
         assert per and all(r["pj_report_period_cd"] == "2026-53W" for r in per)
         s.rollback()
+
+
+# 검토 지적 6: 코드도움 pj_unit·pj_wbs도 `ctx.pjt_seq`를 줘도 프로젝트 데이터 권한을 본다(8.3절)
+def test_unit_and_wbs_help_respect_project_auth(db):
+    import uuid
+
+    from plant_common.web.principal import Principal
+
+    from erp.modules.pj.models import PjWbs
+
+    with _ctx(), db() as s:
+        a, b = _project(s, no="W-1"), _project(s, no="W-2")
+        s.add_all([PjUnit(pjt_seq=p.pjt_seq, unit_order=1, unit_no=f"{p.pjt_no}-01", unit_name="1호기") for p in (a, b)]
+                  + [PjWbs(pjt_seq=p.pjt_seq, wbs_key=str(uuid.uuid4()), wbs_order="1", wbs_name=f"작업{p.pjt_no}") for p in (a, b)]
+                  + [PjAuth(pjt_seq=a.pjt_seq, emp_seq=611)])
+        s.flush()
+        who = Principal(user_seq=9, user_id="u", emp_seq=611)
+        for ctx_of in (lambda p: {"pjt_seq": p.pjt_seq}, lambda p: {}):  # 프로젝트를 정해 주든 안 주든
+            units = {r["pj_unit_cd"] for r in search("pj_unit", _req(s, who, **ctx_of(b)))["rows"]}
+            wbs = {r["pj_wbs_nm"] for r in search("pj_wbs", _req(s, who, **ctx_of(b)))["rows"]}
+            assert "W-2-01" not in units and "작업W-2" not in wbs
+        assert {r["pj_unit_cd"] for r in search("pj_unit", _req(s, who, pjt_seq=a.pjt_seq))["rows"]} == {"W-1-01"}
+        assert {r["pj_wbs_nm"] for r in search("pj_wbs", _req(s, who, pjt_seq=a.pjt_seq))["rows"]} == {"작업W-1"}
+        s.rollback()

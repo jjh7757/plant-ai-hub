@@ -55,7 +55,7 @@ COLS = [
     F("wbs_key", "WBS키", hidden=True),
     F("wbs_name", "WBS", readonly=True, width=140),
     F("mes_status", "MES전송상태", "code", major="6014", readonly=True, width=90),
-    F("src_kind", "원천구분", "code", major="6017", hidden=True),
+    F("src_kind", "원천구분", "code", major="6017", hidden=True, readonly=True),
     F("req_seq", "생산의뢰", "int", hidden=True, key_edit=True),
     F("req_serl", "생산의뢰 행", "int", hidden=True, key_edit=True),
     F("src_changed", "재료자원변경", "check", hidden=True, readonly=True),
@@ -140,6 +140,7 @@ class PlanScreen(Screen):
             self._validate_row(ctx, row, i, errs, planned_new, old_stop)
 
         def before_delete(obj: PdPlan, i: int) -> None:
+            req_services.forbid_project(s, ctx.user, obj.pjt_seq)  # 지우는 쪽도 기존 행의 프로젝트 권한(7.1·8.3절)
             if obj.is_confirmed:
                 raise Conflict(f"확정된 계획은 지울 수 없습니다(계획 {obj.plan_no}). 확정취소를 먼저 하십시오.")
             if obj.is_wo_created or ps.workorders_of(s, obj.plan_seq):
@@ -178,6 +179,7 @@ class PlanScreen(Screen):
             old = s.get(PdPlan, row.get("plan_seq"))
             if old is None:
                 return
+            req_services.forbid_project(s, ctx.user, old.pjt_seq)  # 기존 행의 프로젝트(7.1·8.3절): 중단·수정도 권한이 있어야 한다
             old_stop[old.plan_seq] = bool(old.is_stopped)
             if old.is_confirmed:  # 확정 잠금: 중단·특이사항만
                 for f in LOCKED_WHEN_CONFIRMED:
@@ -192,6 +194,12 @@ class PlanScreen(Screen):
                 self._check_over_plan(s, old.req_seq, old.req_serl, qty, i, errs, planned_new, exclude_plan=old.plan_seq)
             if (old.pjt_seq, old.unit_seq) != (row.get("pjt_seq") or None, row.get("unit_seq") or None) and row.get("pjt_seq"):
                 pj.validate_project_ref(s, int(row["pjt_seq"]), unit_seq=row.get("unit_seq"), user=ctx.user, new_input=True)
+            pjt_after = row["pjt_seq"] if "pjt_seq" in row else old.pjt_seq  # 바뀐 뒤 프로젝트에도 권한이 있어야 하고 WBS가 그 프로젝트의 것이어야 한다
+            req_services.forbid_project(s, ctx.user, pjt_after)
+            wbs_after = row["wbs_key"] if "wbs_key" in row else old.wbs_key
+            if wbs_after and pjt_after and s.scalars(select(PjWbs.wbs_seq).where(
+                    PjWbs.pjt_seq == pjt_after, PjWbs.wbs_key == wbs_after)).first() is None:
+                errs.add("sheet1", i, "wbs_key", "이 프로젝트의 WBS가 아닙니다.")
             return
         # ---- 새 행
         if row.get("req_seq"):

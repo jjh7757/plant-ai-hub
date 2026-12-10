@@ -9,7 +9,9 @@ from plant_common.codes import code
 from erp.modules.pd.models import PdWorkorder
 from erp.modules.qc.models import QcDefectType, QcNcr
 
-from .plankit import BAD_LIST, RESULT_PATH, make_plan, make_producible_item, make_workorders, mes_in, ok, result_body, sys_ctx  # noqa: F401
+from .plankit import (  # noqa: F401
+    BAD_LIST, RESULT_PATH, make_plan, make_producible_item, make_workorders, mes_in, ok, result_body, result_of, sys_ctx,
+)
 
 
 def labels(cols):
@@ -32,12 +34,12 @@ def query(c, **cond):
     return ok(c.post(f"{BAD_LIST}/query", json={"cond": cond}))["sheets"]["list"]["rows"]
 
 
-def add_rework(db, wo, qty, *, ncr_seq=None, wo_no="TRW0001"):
+def add_rework(db, wo, qty, *, ncr_seq=None, wo_no="TRW0001", src_result_seq=None):
     with sys_ctx(), db() as s:
         base = s.get(PdWorkorder, wo["wo_seq"])
         s.add(PdWorkorder(wo_no=wo_no, plan_seq=base.plan_seq, step_no=10, proc_seq=base.proc_seq, work_kind=code("6011", "재작업", session=s),
                           item_seq=base.item_seq, wo_qty=Decimal(qty), status=code("6012", "작성", session=s), orig_wo_seq=base.wo_seq,
-                          ncr_seq=ncr_seq, biz_unit_seq=base.biz_unit_seq, good_qty_sum=Decimal(0), wo_date=base.wo_date))
+                          ncr_seq=ncr_seq, src_result_seq=src_result_seq, biz_unit_seq=base.biz_unit_seq, good_qty_sum=Decimal(0), wo_date=base.wo_date))
 
 
 def test_definition_matches_design(admin):  # 5.4.7 버튼·조회조건·시트 열
@@ -76,8 +78,9 @@ def test_rework_qty_and_rest_allocated_by_work_date(admin, db, env, mes_in):  # 
     wo = env["wo"]
     recv(mes_in, wo, "WR202701050405", "8", "2", work_date="2027-01-05")
     recv(mes_in, wo, "WR202701060405", "9", "1", work_date="2027-01-06")
-    add_rework(db, wo, "2")
-    add_rework(db, wo, "2", wo_no="TRW0002")  # 같은 날 같은 계획의 두 번째 공정 작업지시: 수량이 같은 한 번의 재작업이다
+    first = result_of(db, "WR202701050405")["result_seq"]
+    add_rework(db, wo, "2", src_result_seq=first)  # 재작업 한 번의 첫 공정 작업지시에만 원 불량 실적이 적힌다
+    add_rework(db, wo, "2", wo_no="TRW0002")  # 두 번째 공정 작업지시: 수량이 같은 한 번의 재작업이라 세지 않는다
     rows = query(admin, wc_seq=wo["wc_seq"])
     by = {r["result_no"]: r for r in rows}
     assert by["WR202701050405"]["rework_qty"] == "2" and by["WR202701050405"]["rest_qty"] == "0"
@@ -105,7 +108,7 @@ def test_jump_rework_gives_original_workorder_and_rest(admin, db, env, mes_in): 
     assert h["orig_wo_seq"] == wo["wo_seq"] and h["orig_wo_no"] == wo["wo_no"] and h["src_result_seq"] == row["result_seq"]
     assert h["rest_qty"] == "2" and h["bad_qty"] == "2" and h["item_seq"] == env["item"]
     # 잔량이 없으면 막고, 작업지시가 다른 행을 함께 고르면 막는다
-    add_rework(db, wo, "2")
+    add_rework(db, wo, "2", src_result_seq=row["result_seq"])
     row2 = query(admin, wc_seq=wo["wc_seq"])[0]
     assert row2["rest_qty"] == "0"
     assert admin.post(f"{BAD_LIST}/jump/to_rework", json={"rows": [row2]}).status_code == 409

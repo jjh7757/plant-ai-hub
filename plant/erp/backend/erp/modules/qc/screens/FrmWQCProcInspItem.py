@@ -106,7 +106,11 @@ class ProcInspItemScreen(Screen):
                 if pair in seen or s.get(QcProcInspItem, (p.proc_seq, *pair)) is not None:
                     errs.add("item", i, "insp_party", "같은 공정·검사항목·검사주체가 이미 있습니다.")
                 seen.add(pair)
-            if row.get("is_required") and row.get("insp_party") and row["insp_party"] != own and row.get("witness_kind") in waivable:
+            # 저장될 값으로 본다: 고치는 행은 요청에 없는 칸을 기존 값으로 채운다
+            req = row.get("is_required") if (st != "U" or "is_required" in row) else (cur.is_required if cur else None)
+            party = row.get("insp_party") or (cur.insp_party if cur else None)
+            wk = row.get("witness_kind") if (st != "U" or "witness_kind" in row) else (cur.witness_kind if cur else None)
+            if req and party and party != own and wk in waivable:
                 errs.add("item", i, "is_required",
                          "입회가 포기될 수 있는 외부 주체(입회구분 W·SW)는 필수 검사항목으로 둘 수 없습니다. 필수로 두려면 H 점으로 하십시오.")
 

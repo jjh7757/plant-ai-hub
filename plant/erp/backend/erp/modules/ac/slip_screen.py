@@ -237,7 +237,10 @@ class SlipScreenBase(Screen):
             raise Conflict("전표유형은 사용 중인 수기분개 유형끼리만 바꿀 수 있습니다.")
         if t_old.ctl_no_date_change and head.get("acct_date") and head["acct_date"] != slip.acct_date:
             raise Conflict(f"전표유형 {t_old.slip_type_name}은 회계일 변경불가라 회계일을 고칠 수 없습니다.")
+        old_date = slip.acct_date
         apply(slip, head, HEAD_FIELDS, is_new=False)
+        if slip.acct_date != old_date:  # 4.6절 전표번호는 회계일 기준. 승인 전 전표(위 잠금 검사를 지났다)만 여기까지 온다
+            slip.slip_no = ss.new_slip_no(s, slip.acct_date, slip.acc_unit_seq, slip.slip_unit_seq)
         self.fix_appr_status(s, slip, t)
         rows, notices = self.save_rows(ctx, slip, t, rows_req, extra_req, mgmt_req)
         if t.ctl_no_amt_change and ss.amount_signature(rows) != old_sig:

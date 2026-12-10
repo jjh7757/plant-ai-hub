@@ -103,7 +103,7 @@
 
 1. **MES 수신(`pd/interfaces/`)**: IF-MES-03 `POST /if/v1/erp/mes/work-results`(`mes_result.py`), IF-MES-04 `…/labor`(`mes_labor.py`), IF-MES-06 `…/material-inputs`(`mes_input.py`),
    IF-MES-05 ② `…/prod-in-targets`(`mes_prod_in.py`). 본문 키는 MES 03 설계서 9.3~9.6절 그대로. IF-MES-05 ① 자재 식별 확인(`…/material-ids`)은 `lg_lot`에 닿아 **`lg/` 몫이다**
-   (7.5절 "입고등록 수신 ①": `heat_checked`·`mes_tag_no` 등을 남기는 `lg.services` 처리가 아직 없다. 그 처리를 만들면 `@if_endpoint("IF-MES-05", "/erp/mes/material-ids")`를 `lg/interfaces/`에).
+   (7.5절 "입고등록 수신 ①": `heat_checked`·`mes_tag_no` 등을 남기는 `lg.services` 처리가 아직 없다. 그 처리를 만들면 `@if_endpoint("IF-MES-05", "/erp/mes/material-ids")`를 `lg/interfaces/`에). **구현됨(`lg/interfaces/mes_material_id.py`).**
 2. **IF-PMS-06 송신**: `pd/interfaces/pms_actual.py` `enqueue_actual(s, wo)` → `POST /if/v1/pms/actuals`. 본문 키는 PMS 03 `wk_erp_actual` 칸 이름을 따랐다(`erp_pjt_no`, `rows[{task_key, notice_no,
    act_from, act_to, rate_raw, wo_done, wo_total, wo_rework, last_result_at}]`, `sec_grade`, `data_origin`). **실적·입고를 저장·삭제하는 쪽은 `result_services.refresh_workorder(s, wo)`를 부른다**
    (양품 누계·공정 완료 다시 세기 + `plan_services.refresh_completion` + IF-PMS-06). 생산입고 저장·삭제(다음 묶음)도 입고 뒤에 이것을 부른다.

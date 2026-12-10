@@ -429,3 +429,24 @@ def test_check_source_changes(admin, db, env):  # 5.3.3 재료자원변경확인
 def test_actions_need_rows(admin):  # 처리 버튼은 고른 행이 있어야 한다
     assert admin.post(f"{PLAN}/actions/confirm", json={"rows": []}).status_code == 422
 
+
+
+def test_cancel_accepted_keeps_workorder_with_canceled_results_as_canceled(admin, db, env):  # 7.4 취소된 실적이 붙은 작업지시는 지우지 않고 취소 상태로 남긴다(고아 행 방지)
+    from erp.modules.pd.models import PdWorkResult
+
+    plan = make_plan(admin, db, env["item"], "3")
+    wos = make_workorders(admin, db, plan)
+    rid = add_result(db, wos[1]["wo_seq"], good="1", canceled=True, no="WR202701050077")  # 취소된 실적만 있다
+    setup_mes(db)
+    dispatch_mes(db)
+    assert action(admin, "FrmWPDPlan", "cancel_wo", [plan_by_no(admin, plan["plan_no"])])["result"]["done"] == 1
+    setup_mes(db)
+    dispatch_mes(db)
+    assert wo_obj(db, wos[0]["wo_seq"]) is None  # 실적이 없던 작업지시는 지운다
+    kept = wo_obj(db, wos[1]["wo_seq"])
+    assert kept is not None and code_name(kept["status"]) == "취소"  # 취소된 실적이 붙은 것은 남긴다
+    with sys_ctx(), db() as s:
+        assert s.get(PdWorkResult, rid).wo_seq == wos[1]["wo_seq"]  # 실적이 가리키는 작업지시가 있다
+    assert plan_obj(db, plan["plan_seq"])["is_wo_created"] is False  # 살아 있는 작업지시가 없으니 다시 만들 수 있다
+    assert action(admin, "FrmWPDPlan", "create_wo", [plan_by_no(admin, plan["plan_no"])])["result"]["done"] == 1
+    assert len([w for w in workorders(db, plan["plan_seq"]) if code_name(w["status"]) != "취소"]) == 2

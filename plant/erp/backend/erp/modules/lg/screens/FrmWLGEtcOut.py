@@ -26,6 +26,7 @@ from plant_common.screen import F, Head, Screen, ScreenContext, Sheet, apply, ch
 from ....lookups import fill_help
 from ...ac.models import AcSlip
 from ...da.models import DaItem
+from ...pd.req_services import assert_doc_access, doc_visible
 from ...pj import services as pj
 from .. import etc_services as es
 from .. import stock_services as ss
@@ -88,10 +89,14 @@ class EtcOutScreen(Screen):
             e = s.get(LgEtcInout, int(key["etc_seq"]))
             if e is not None and e.io_dir != es.DIR_OUT:
                 raise Conflict("기타입고 문서입니다. 기타입고입력에서 여십시오.")
+            if e is not None:  # 02 8.3 권한 없는 프로젝트의 행이 있는 문서는 머리째 막는다
+                assert_doc_access(s, ctx.user, LgEtcInoutRow, "etc_seq", e.etc_seq)
         else:
             q = select(LgEtcInout).where(LgEtcInout.io_dir == es.DIR_OUT).order_by(LgEtcInout.io_date.desc(), LgEtcInout.etc_seq.desc())
             if cond.get("etc_no"):
                 q = q.where(LgEtcInout.etc_no == str(cond["etc_no"]).strip())
+            if (dv := doc_visible(s, ctx.user, LgEtcInout, "etc_seq", LgEtcInoutRow)) is not None:
+                q = q.where(dv)
             e = s.scalars(q.limit(1)).first()
         if e is None:
             return {"head": None, "sheets": {"items": {"rows": []}}}
@@ -117,6 +122,8 @@ class EtcOutScreen(Screen):
         e = LgEtcInout() if is_new else es.get_doc(s, int(head["etc_seq"]), es.DIR_OUT)
         if e is None:
             raise NotFound("기타출고가 없습니다. 다시 조회하십시오.")
+        if not is_new:
+            self._assert_doc_access(ctx, e)
         check_updated_at(e, head.get("updated_at"))
         old = None if is_new else (e.io_date, e.biz_unit_seq, e.use_dept_seq, e.cc_seq)
         apply(e, head, HEAD, is_new=is_new)
@@ -168,6 +175,10 @@ class EtcOutScreen(Screen):
                 s, src_kind=es.SRC_KIND, src_seq=e.etc_seq, src_serl=obj.serl, io_kind=IO_KIND, io_date=e.io_date, wh_seq=obj.wh_seq,
                 item_seq=obj.item_seq, qty=Decimal(str(obj.qty)), biz_unit_seq=e.biz_unit_seq, lot_seq=obj.lot_seq, pjt_seq=obj.pjt_seq,
                 unit_seq=obj.unit_seq, dept_seq=e.use_dept_seq, cc_seq=e.cc_seq, remark=obj.remark)
+        ncrs = [x.ncr_seq for x in es.doc_rows(s, e.etc_seq) if x.ncr_seq]
+        if len(ncrs) != len(set(ncrs)):  # 한 부적합은 한 행에만 연결된다
+            errs.add("items", 0, "ncr_seq", "같은 부적합번호가 이 문서에 두 번 있습니다.")
+            errs.raise_if_any()
         es.link_ncr(s, e.etc_seq)
         return {"key": {"etc_seq": e.etc_seq}, "message": f"저장했습니다. 기타입출고번호 {e.etc_no}"}
 
@@ -194,11 +205,17 @@ class EtcOutScreen(Screen):
                                     new_input=changed, allow_done=True)
         elif row.get("unit_seq"):
             errs.add("items", i, "unit_seq", "프로젝트 없이 호기만 지정할 수 없습니다.")
-        if row.get("ncr_seq"):
-            from ...qc.models import QcNcr
+        eff = row if old is None else {**{c: getattr(old, c, None) for c in ("item_seq", "qty", "lot_seq", "pjt_seq", "unit_seq", "ncr_seq")}, **row}
+        if eff.get("ncr_seq"):
+            es.check_ncr_row(s, ctx.user, e, eff, i, errs)
+        if state == "A":
+            es.check_origin_row(s, ctx.user, row, i, errs)
 
-            if s.get(QcNcr, int(row["ncr_seq"])) is None:
-                errs.add("items", i, "ncr_seq", "없는 부적합입니다.")
+    @staticmethod
+    def _assert_doc_access(ctx: ScreenContext, e: LgEtcInout) -> None:
+        """문서에 이미 있는 행의 프로젝트 전부에 권한이 있어야 고치거나 지운다(02 8.3절). 새 값이 아니라 저장돼 있는 행으로 본다."""
+        s = ctx.session
+        pj.assert_projects_access(s, ctx.user, [x.pjt_seq for x in es.doc_rows(s, e.etc_seq)])
 
     # ------------------------------------------------------------ 삭제
     def delete(self, ctx: ScreenContext, key: dict) -> dict:
@@ -206,6 +223,7 @@ class EtcOutScreen(Screen):
         e = es.get_doc(s, int(key["etc_seq"]), es.DIR_OUT)
         if e is None:
             raise NotFound("기타출고가 없습니다.")
+        self._assert_doc_access(ctx, e)
         rows = es.doc_rows(s, e.etc_seq)
         self._assert_open(s, e.biz_unit_seq, [e.io_date], [x.item_seq for x in rows])
         for x in rows:

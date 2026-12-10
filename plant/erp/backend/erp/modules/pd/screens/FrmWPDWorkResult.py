@@ -77,10 +77,10 @@ RES_COLS = [
     F("unit_nm", "호기품명", readonly=True, width=120),
     F("wbs_name", "WBS", readonly=True, width=120),
     F("in_status", "입고상태", "code", major="6015", readonly=True, width=80),
-    F("pjt_seq", "프로젝트", "int", hidden=True),
-    F("unit_seq", "호기", "int", hidden=True),
-    F("wbs_key", "WBS키", hidden=True),
-    F("item_seq", "제품", "int", hidden=True),
+    F("pjt_seq", "프로젝트", "int", hidden=True, readonly=True),
+    F("unit_seq", "호기", "int", hidden=True, readonly=True),
+    F("wbs_key", "WBS키", hidden=True, readonly=True),
+    F("item_seq", "제품", "int", hidden=True, readonly=True),
     F("result_dept_seq", "생산부서", "int", hidden=True, readonly=True),
     F("work_date", "작업일", "date", hidden=True, readonly=True),
     F("updated_at", "최종작업일시", "datetime", hidden=True, readonly=True),
@@ -399,16 +399,25 @@ class WorkResultScreen(Screen):
             return
         state = row["_state"]
         if state == "A":
-            if wo is not None and wo.pjt_seq and not (row.get("out_seq") and row.get("out_serl")):
-                errs.add("mat", i, "mat_item_seq", "프로젝트 작업지시의 자재는 [출고자재가져오기]로만 더합니다(4.2절).")
-                return
+            out = None
+            if wo is not None and wo.pjt_seq:
+                if not (row.get("out_seq") and row.get("out_serl")):
+                    errs.add("mat", i, "mat_item_seq", "프로젝트 작업지시의 자재는 [출고자재가져오기]로만 더합니다(4.2절).")
+                    return
+                out = self._out_row(s, wo, row.get("out_seq"), row.get("out_serl"))  # 서버가 그 작업지시의 출고 행에서 다시 찾는다
+                if out is None:
+                    errs.add("mat", i, "mat_item_seq", "이 작업지시의 출고 행이 아닙니다. [출고자재가져오기]로 가져온 행만 저장할 수 있습니다(4.2절).")
+                    return
             if not self._check_mat(row, i, errs):
                 return
             m = PdMatInput(result_seq=res.result_seq, serl=rs.next_input_serl(s, res.result_seq), source=code("6013", "ERP", session=s),
                            ledger_yn=False, biz_unit_seq=res.biz_unit_seq, input_qty=Decimal(0))
             apply(m, row, [f for f in MAT_COLS if f.name in MAT_EDIT], is_new=True)
-            if row.get("out_seq") and row.get("out_serl"):
-                m.out_kind, m.out_seq, m.out_serl = "PJOUT", row["out_seq"], row["out_serl"]
+            if out is not None:  # 품목·단위·Lot은 출고 행의 값이고 수량은 출고수량을 넘지 못한다
+                self._take_out_values(m, out)
+                if not self._check_out_qty(m, out, i, errs):
+                    return
+                m.out_kind, m.out_seq, m.out_serl = "PJOUT", out.out_seq, out.serl
             s.add(m)
             s.flush()
             return
@@ -427,7 +436,37 @@ class WorkResultScreen(Screen):
         if not self._check_mat(row, i, errs):
             return
         apply(m, row, [f for f in MAT_COLS if f.name in MAT_EDIT], is_new=False)
+        if wo is not None and wo.pjt_seq and m.out_seq and m.out_serl:  # 출고에 이어진 행은 품목·단위·Lot을 바꾸지 못하고 수량은 출고수량 이하
+            out = self._out_row(s, wo, m.out_seq, m.out_serl)
+            if out is None:
+                errs.add("mat", i, "mat_item_seq", "이어진 출고 행이 이 작업지시의 것이 아닙니다.")
+                return
+            self._take_out_values(m, out)
+            if not self._check_out_qty(m, out, i, errs):
+                return
         s.flush()
+
+    @staticmethod
+    def _out_row(s, wo: PdWorkorder, out_seq, out_serl):
+        """그 작업지시에 출고된 자재 행(`out_rows_for_workorder`) 가운데 (출고, 행)이 같은 것. 없으면 `None`."""
+        for _head, r in rs.out_rows_for_workorder(s, wo):
+            if r.out_seq == int(out_seq) and r.serl == int(out_serl):
+                return r
+        return None
+
+    @staticmethod
+    def _take_out_values(m: PdMatInput, out) -> None:
+        m.mat_item_seq, m.lot_seq = out.item_seq, out.lot_seq
+        m.unit_cd = out.base_unit_seq or out.qty_unit_seq
+        m.field_wh_seq = m.field_wh_seq or out.wh_seq
+
+    @staticmethod
+    def _check_out_qty(m: PdMatInput, out, i: int, errs: Errors) -> bool:
+        cap = rs.d5(out.base_qty if out.base_qty is not None else out.qty)
+        if m.input_qty is not None and rs.d5(m.input_qty) > cap:
+            errs.add("mat", i, "input_qty", f"투입수량이 출고수량({rs.qstr(cap)})을 넘습니다.")
+            return False
+        return True
 
     @staticmethod
     def _check_mat(row: dict, i: int, errs: Errors) -> bool:

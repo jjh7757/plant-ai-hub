@@ -275,6 +275,48 @@ def bill_rows(s: Session, bill_seq: int) -> list[SlPjtTaxBillRow]:
     return list(s.scalars(select(SlPjtTaxBillRow).where(SlPjtTaxBillRow.bill_seq == bill_seq).order_by(SlPjtTaxBillRow.serl)))
 
 
+def invoice_projects(s: Session, inv_seq: int) -> set[int]:
+    return {r.pjt_seq for r in invoice_rows(s, inv_seq) if r.pjt_seq}
+
+
+def bill_projects(s: Session, bill_seq: int) -> set[int]:
+    return {r.pjt_seq for r in bill_rows(s, bill_seq) if r.pjt_seq}
+
+
+def receipt_projects(s: Session, rcpt_seq: int) -> set[int]:
+    """입금이 걸린 프로젝트: 배분한 세금계산서 행들의 프로젝트와 배분 행에 적힌 프로젝트."""
+    out: set[int] = set()
+    for a in s.scalars(select(SlPjtReceiptAlloc).where(SlPjtReceiptAlloc.rcpt_seq == rcpt_seq)):
+        if a.pjt_seq:
+            out.add(a.pjt_seq)
+        out |= bill_projects(s, a.bill_seq)
+    return out
+
+
+def assert_invoice_access(s: Session, user: Principal | None, inv_seq: int) -> None:
+    """문서의 행 프로젝트 전부에 권한이 있어야 읽고 고치고 지우고 전표 처리한다(8.3절). 하나라도 없으면 `Forbidden`."""
+    pj.assert_projects_access(s, user, invoice_projects(s, inv_seq))
+
+
+def assert_bill_access(s: Session, user: Principal | None, bill_seq: int) -> None:
+    pj.assert_projects_access(s, user, bill_projects(s, bill_seq))
+
+
+def assert_receipt_access(s: Session, user: Principal | None, rcpt_seq: int) -> None:
+    pj.assert_projects_access(s, user, receipt_projects(s, rcpt_seq))
+
+
+def can_open(check, *args) -> bool:
+    """`assert_*_access`가 거절하지 않으면 참(목록에서 권한 없는 문서를 건너뛸 때)."""
+    from plant_common.errors import Forbidden
+
+    try:
+        check(*args)
+    except Forbidden:
+        return False
+    return True
+
+
 def bill_rep_project(s: Session, bill_seq: int) -> int | None:
     """세금계산서의 대표 프로젝트(첫 행의 프로젝트)."""
     rows = bill_rows(s, bill_seq)
@@ -527,6 +569,7 @@ def init_bill_from_invoice(s: Session, user: Principal, inv_seq: int) -> dict:
     inv = s.get(SlPjtInvoice, inv_seq)
     if inv is None:
         raise NotFound("거래명세서가 없습니다. 먼저 저장하십시오.")
+    assert_invoice_access(s, user, inv_seq)
     if not inv.is_shipped:
         raise Conflict("출고 처리된 거래명세서만 세금계산서로 넘길 수 있습니다. [출고/취소]를 먼저 하십시오.")
     if code_name(inv.sales_point_cd, session=s) != SALES_POINT_BILL:
@@ -590,6 +633,8 @@ def init_receipt_from_bills(s: Session, user: Principal, bill_seqs: list[int]) -
     bills = [b for b in bills if b is not None]
     if not bills:
         raise NotFound("세금계산서가 없습니다. 먼저 저장하십시오.")
+    for b in bills:
+        assert_bill_access(s, user, b.bill_seq)
     if len({(b.bill_cust_seq, b.curr_cd) for b in bills}) > 1:
         raise Conflict("같은 수금처·통화의 세금계산서끼리만 한 입금으로 묶을 수 있습니다.")
     rows = []

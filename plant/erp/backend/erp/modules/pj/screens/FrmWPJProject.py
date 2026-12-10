@@ -293,6 +293,14 @@ class ProjectScreen(Screen):
     attach = True
     attach_source = ("pj_project", "pjt_seq")
 
+    def attach_check(self, s, user, doc: dict, need_rw: bool) -> None:
+        """첨부는 문서 화면과 같은 프로젝트 데이터 권한을 따른다(8.3절). 대외비 이상도 같은 검사다(7.10절)."""
+        p = pj.current_project(s, int(doc["pjt_seq"]))
+        if p is not None and not ps.can_see(s, p, user):
+            from plant_common.errors import Forbidden
+
+            raise Forbidden(f"프로젝트 {p.pjt_no}에 대한 권한이 없습니다.")
+
     # ------------------------------------------------------------ 조회
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
         s = ctx.session
@@ -517,8 +525,12 @@ class ProjectScreen(Screen):
         if dangling:
             _err("bill", None, "contract_serl", f"계약품목 순번 {dangling[0].contract_serl}이(가) 없습니다. 청구조건이 가리키는 계약품목을 확인하십시오.")
         if sheets.get("unit"):
-            self._units(s, p, sheets["unit"])
+            self._units(s, p, sheets["unit"], revised)
         s.flush()
+        if revised:  # 확정 뒤 차수등록도 7.3절 확정 점검(청구비율 합 100 등)을 다시 돈다
+            why = ps.confirm_check(s, p)
+            if why:
+                raise Invalid("확정 점검에 걸려 차수등록을 할 수 없습니다: " + " ".join(why), [FieldError("head", None, "pjt_name", " ".join(why))])
 
     def _contract(self, s, p, rows, parent, revised, set_serl) -> None:
         def validate(row, i, errs):
@@ -533,6 +545,8 @@ class ProjectScreen(Screen):
                 it = s.get(DaItem, obj.item_seq) if obj.item_seq else None
                 if it is None:
                     _err("contract", i, "item_seq", "품목 행은 품명을 고르십시오.")
+                if (row.get("_state") == "A" or _hist_changed(obj, "item_seq")) and (why := pj.stopped_item_message(s, obj.item_seq)):
+                    _err("contract", i, "item_seq", why)
                 obj.item_text = None
                 obj.spec = obj.spec or it.spec
                 obj.qty_unit_seq = obj.qty_unit_seq or it.base_unit_seq
@@ -582,6 +596,8 @@ class ProjectScreen(Screen):
             it = s.get(DaItem, obj.item_seq) if obj.item_seq else None
             if it is None:
                 _err("deliv", i, "item_seq", "납품품목은 품명을 고르십시오.")
+            if (row.get("_state") == "A" or _hist_changed(obj, "item_seq")) and (why := pj.stopped_item_message(s, obj.item_seq)):
+                _err("deliv", i, "item_seq", why)
             obj.spec = obj.spec or it.spec
             obj.qty_unit_seq = obj.qty_unit_seq or it.base_unit_seq
             if row.get("_state") == "A":
@@ -606,12 +622,14 @@ class ProjectScreen(Screen):
         save_rows(s, PjDelivItem, rows, parent=parent, fields=DELIV_COLS, block="deliv", before_delete=before_delete,
                   after_apply=after)
 
-    def _units(self, s, p, rows) -> None:
+    def _units(self, s, p, rows, revised: bool = False) -> None:
         def validate(row, i, errs):
             if row.get("_state") == "A":
                 errs.add("unit", i, "unit_no", "호기는 [호기생성]으로만 더할 수 있습니다.")
 
         def before_delete(obj, i):
+            if revised:
+                raise Conflict(f"확정된 프로젝트는 차수등록으로 호기를 지울 수 없습니다(호기 {obj.unit_no}). 호기는 더하기만 할 수 있습니다.")
             reason = ps.unit_use_reason(s, obj.unit_seq)
             if obj.is_delivered or reason:
                 raise Conflict(f"호기 {obj.unit_no}는 지울 수 없습니다: {reason or '납품한 호기입니다'}.")

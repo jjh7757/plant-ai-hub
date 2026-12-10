@@ -211,3 +211,50 @@ def test_init_req_from_wo(admin, db, pjt, monkeypatch):
     assert calls == [(pjt.pjt_seq, pjt.unit_seqs[1])]
     assert init["head"]["req_date"] and [r["item_seq"] for r in init["sheets"]["items"]] == [a]
     assert init["sheets"]["items"][0]["wo_no"] == "TWO-0002"
+
+
+# 검토 지적 2: 프로젝트 권한 없는 사람은 남의 출고요청 문서를 고치거나(프로젝트·호기가 그대로여도) 지울 수 없다
+def test_req_doc_needs_project_access_for_every_write(admin, db, pjt, make_user, login_as):
+    from erp.modules.pj.models import PjAuth
+    from erp.modules.sy.models import SyUser
+
+    item = new_std_item(db)
+    mine = make_confirmed_project(admin, db, units=1)
+    k = save_req(admin, req_head(db, pjt.pjt_seq), [req_row(db, pjt.pjt_seq, item, 5)])["key"]
+    make_user("reqnoauth2", ["구매/수입"])
+    with db() as s:
+        emp = s.scalars(select(SyUser).where(SyUser.user_id == "reqnoauth2")).one().emp_seq
+        s.add(PjAuth(pjt_seq=mine.pjt_seq, emp_seq=emp, grant_kind="수동"))
+    c = login_as("reqnoauth2")
+    doc = open_doc(admin, REQ, k)
+    row = doc["sheets"]["items"]["rows"][0]
+    assert c.post(f"{REQ}/delete", json={"key": k}).status_code == 403
+    assert c.post(f"{REQ}/save", json={"head": doc["head"] | {"note": "침입"}, "sheets": {}}).status_code == 403
+    r = c.post(f"{REQ}/save", json={"head": doc["head"], "sheets": {"items": [row | {"_state": "U", "req_qty": "9"}]}})
+    assert r.status_code == 403  # 프로젝트·호기가 그대로인 U 행
+    r = c.post(f"{REQ}/save", json={"head": doc["head"], "sheets": {"items": [row | {"_state": "D"}]}})
+    assert r.status_code == 403
+    r = c.post(f"{REQ}/save", json={"head": doc["head"], "sheets": {"items": [row | {"_state": "U", "pjt_seq": mine.pjt_seq, "unit_seq": None}]}})
+    assert r.status_code == 403  # 옛 프로젝트에 권한이 없다
+    assert row_of(db, k["req_seq"]).req_qty == Decimal(5) and row_of(db, k["req_seq"]).pjt_seq == pjt.pjt_seq
+
+
+# 검토 지적 12: 중지 품목은 서버도 막는다(새 행·품목이 바뀐 행). 이미 있던 행은 그대로 둔다
+def test_stopped_item_is_rejected_by_server(admin, db, pjt):
+    from plant_common.codes import code
+
+    from erp.modules.da.models import DaItem
+
+    item, other = new_std_item(db), new_std_item(db)
+    k = save_req(admin, req_head(db, pjt.pjt_seq), [req_row(db, pjt.pjt_seq, item, 3)])["key"]
+    with db() as s:
+        for x in (item, other):
+            s.get(DaItem, x).item_status = code("1105", "중지", session=s)
+    r = save_req(admin, req_head(db, pjt.pjt_seq), [req_row(db, pjt.pjt_seq, other, 1)], status=422)
+    assert r.json()["errors"][0]["field"] == "item_seq" and "중지" in r.json()["errors"][0]["message"]
+    doc = open_doc(admin, REQ, k)
+    row = doc["sheets"]["items"]["rows"][0]
+    save_req(admin, doc["head"], [row | {"_state": "U", "req_qty": "4"}])  # 품목이 그대로인 행은 고칠 수 있다
+    doc = open_doc(admin, REQ, k)
+    r = admin.post(f"{REQ}/save", json={"head": doc["head"], "sheets": {"items": [doc["sheets"]["items"]["rows"][0] | {"_state": "U", "item_seq": other}]}})
+    assert r.status_code == 422 and r.json()["errors"][0]["field"] == "item_seq"

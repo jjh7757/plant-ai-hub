@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, inspect, or_, select
+from sqlalchemy import and_, func, inspect, or_, select
 from sqlalchemy.orm import Session
 
 from plant_common import clock
@@ -75,10 +75,13 @@ def status_of(p: PjProject) -> str | None:
 
 
 def can_see(s: Session, p: PjProject, user: Principal) -> bool:
-    """8.3절 프로젝트 데이터 권한. 작성 상태에는 권한 사원 목록이 아직 없어(확정 때 책임자·PM을 넣는다) 작성자·책임자·PM도 본다."""
+    """8.3절 프로젝트 데이터 권한. 작성 상태에는 권한 사원 목록이 아직 없어(확정 때 책임자·PM을 넣는다) 작성자·책임자·PM도 본다.
+    이 예외는 작성 상태뿐이다. 확정 뒤에는 권한 사원(확정 때 책임자·PM이 자동으로 들어간다)과 슈퍼 권한자만 본다."""
     ok = pj.accessible_pjt_seqs(s, user)
     if ok is None or p.pjt_seq in ok:
         return True
+    if status_of(p) != "작성":
+        return False
     if user.emp_seq and user.emp_seq in (p.resp_emp_seq, p.pm_emp_seq):
         return True
     return bool(user.user_seq and p.created_by == user.user_seq)
@@ -90,10 +93,13 @@ def visible_filter(s: Session, user: Principal):
     if ok is None:
         return None
     conds = [PjProject.pjt_seq.in_(ok or [-1])]
+    own = []  # 작성 상태 프로젝트에만 쓰는 예외
     if user.emp_seq:
-        conds += [PjProject.resp_emp_seq == user.emp_seq, PjProject.pm_emp_seq == user.emp_seq]
+        own += [PjProject.resp_emp_seq == user.emp_seq, PjProject.pm_emp_seq == user.emp_seq]
     if user.user_seq:
-        conds.append(PjProject.created_by == user.user_seq)
+        own.append(PjProject.created_by == user.user_seq)
+    if own:
+        conds.append(and_(PjProject.status_cd == code("7003", "작성", session=s), or_(*own)))
     return or_(*conds)
 
 

@@ -59,7 +59,7 @@ def sync_po_progress(s: Session, keys: set[tuple[int, int]]) -> None:
 
     납품·입고 화면이 저장·삭제와 같은 트랜잭션에서 부른다. `keys`는 (`po_seq`, `serl`)."""
     s.flush()
-    for po_seq, serl in keys:
+    for po_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         r = s.get(PuPoRow, (po_seq, serl))
         if r is None:
             continue
@@ -137,7 +137,7 @@ def init_delv_from_po(s: Session, user: Principal, keys: list[tuple[int, int]]) 
     if not keys:
         raise Conflict("납품으로 넘길 발주 행을 고르십시오.")
     pairs: list[tuple[PuPo, PuPoRow]] = []
-    for po_seq, serl in keys:
+    for po_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         r = s.get(PuPoRow, (po_seq, serl))
         po = s.get(PuPo, po_seq)
         if r is None or po is None:

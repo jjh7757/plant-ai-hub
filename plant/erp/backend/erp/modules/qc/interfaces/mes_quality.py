@@ -15,6 +15,8 @@ MES 05 9.2절은 항목과 ERP 칸의 대응만 적고 JSON 키 이름을 정하
 처리:
 - 통지 순번이 같은 키의 저장된 값보다 작거나 같으면 무시한다(`skipped`).
 - 검사: 같은 검사번호의 줄을 모두 지우고 받은 항목으로 다시 쓴다(검사 기록 하나 = 검사주체 하나). 항목 줄이 0개면 그 검사번호의 취소라 줄을 모두 지우고 다시 쓰지 않는다(7.6절).
+  마지막 통지 순번은 `qc_proc_insp_seq`에 검사번호마다 남긴다(줄이 없던 검사번호의 취소도 순번이 남아, 뒤늦게 온 작은 순번의 정정이 취소를 되살리지 못한다).
+  검사주체가 비어 온 줄은 그 공정·검사항목의 필수 검사주체가 하나뿐일 때만 그 주체의 결과로 센다(둘 이상이면 저장하되 세지 않고 응답에 경고, 7.6절).
   판정이 불합격이거나(취소로 불합격 줄이 사라지는 경우도) 그 프로젝트의 품질 현황이 바뀌면 IF-PMS-08(즉시)을 쌓는다.
 - 부적합: 처음 오면 만들고 다시 오면 MES가 원천인 칸만 덮어쓴다(`rework_wo_seq`·`scrap_etc_seq`는 ERP가 채우므로 건드리지 않는다). 대상이 자재 Lot이면 미결(`종결`이 아님) 동안
   `lg_lot.is_hold`를 켜고, 종결되면(그 Lot에 다른 미결 부적합이 없을 때) 끈다(7.11절). 부적합을 발견한 검사번호의 `qc_proc_insp.ncr_seq`를 잇고 IF-PMS-08(즉시)을 쌓는다.
@@ -26,7 +28,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from plant_common import clock
@@ -41,7 +43,7 @@ from ...lg.models import LgLot
 from ...pd.models import PdProc, PdWorkorder
 from ...pd.interfaces import mes_common as mc
 from ...pj.models import PjProject, PjUnit
-from ..models import QcDefectCause, QcDefectType, QcInspItem, QcNcr, QcProcInsp
+from ..models import QcDefectCause, QcDefectType, QcInspItem, QcNcr, QcProcInsp, QcProcInspItem, QcProcInspSeq
 from . import pms_quality
 
 IF_NO = "IF-MES-07"
@@ -137,9 +139,12 @@ def handle_inspection(s: Session, payload) -> InboundResult:
     wo = _workorder(s, mc.text(d, "wo_no", required=True, maxlen=20))
 
     old = list(s.scalars(select(QcProcInsp).where(QcProcInsp.mes_insp_no == insp_no)))
-    cur_seq = max((r.mes_seq_no or 0) for r in old) if old else None
-    if old and not accept_seq(cur_seq, seq_no):
-        return InboundResult(skipped=1, if_key=insp_no, sec_grade=wo.sec_grade)
+    mark = s.scalars(select(QcProcInspSeq).where(QcProcInspSeq.mes_insp_no == insp_no)).first()
+    # 줄이 없는 검사번호의 취소도 순번을 남기므로(`qc_proc_insp_seq`) 취소보다 늦게 온 더 작은 순번의 정정은 무시된다
+    cur_seq = max([(r.mes_seq_no or 0) for r in old] + ([mark.mes_seq_no] if mark else [])) if (old or mark) else None
+    body_grade = _grade(d, "sec_grade", 1, 4) or 0
+    if cur_seq is not None and not accept_seq(cur_seq, seq_no):
+        return InboundResult(skipped=1, if_key=insp_no, sec_grade=max(body_grade, wo.sec_grade or 0) or None)
     fail = code("6034", "불합격", session=s)
     was_fail = any(r.insp_judge == fail for r in old)
     pjt_before = {r.pjt_seq for r in old if r.pjt_seq}
@@ -158,7 +163,7 @@ def handle_inspection(s: Session, payload) -> InboundResult:
         ncr_no = mc.text(d, "ncr_no", maxlen=20)
         ncr = s.scalars(select(QcNcr).where(QcNcr.ncr_no == ncr_no)).first() if ncr_no else None
         rev = mc.text(d, "repair_rev", maxlen=5)
-        grade = max([_grade(d, "sec_grade", 1, 4) or 0] + [r.sec_grade or 0 for r in old]) or None
+        grade = max([body_grade] + [r.sec_grade or 0 for r in old]) or None
         origin = _grade(d, "data_origin", 1, 3)
         proc_seq = _proc_seq(s, d, wo)
         seen: set[str] = set()
@@ -184,9 +189,15 @@ def handle_inspection(s: Session, payload) -> InboundResult:
         s.delete(r)
     s.flush()  # 같은 검사번호의 옛 줄을 지운 뒤에 새 줄을 넣는다(고유 키 (회사, 검사번호, 검사항목))
     s.add_all(new_rows)
+    if mark is None:
+        s.add(QcProcInspSeq(mes_insp_no=insp_no, mes_seq_no=seq_no, is_canceled=not items))
+    else:
+        mark.mes_seq_no, mark.is_canceled = seq_no, not items
     s.flush()
 
     warnings: list[str] = []
+    for nm in _blank_party_items(s, new_rows):
+        warnings.append(f"검사항목 {nm}의 필수 검사주체가 둘 이상인데 검사주체가 비어 있어 공정검사 최종판정에 세지 않습니다. 검사주체를 보내십시오.")
     if items and not new_rows[0].proc_seq:
         warnings.append(f"검사 {insp_no}의 공정을 알 수 없습니다(작업지시에 공정이 없음). 공정검사 최종판정에 반영되지 않습니다.")
     pjts = pjt_before | {r.pjt_seq for r in new_rows if r.pjt_seq}
@@ -194,7 +205,21 @@ def handle_inspection(s: Session, payload) -> InboundResult:
     if was_fail or now_fail:  # 판정 불합격(또는 불합격이던 검사의 정정·취소)은 PMS에 즉시 알린다
         for pjt_seq in sorted(pjts):
             pms_quality.enqueue_quality(s, pjt_seq)
-    return InboundResult(processed=1, warnings=warnings, if_key=insp_no, sec_grade=wo.sec_grade)
+    return InboundResult(processed=1, warnings=warnings, if_key=insp_no, sec_grade=max(body_grade, wo.sec_grade or 0, *[r.sec_grade or 0 for r in old]) or None)
+
+
+def _blank_party_items(s: Session, rows: list[QcProcInsp]) -> list[str]:
+    """검사주체가 비어 온 줄 가운데 그 공정·검사항목의 필수 검사주체가 둘 이상이라 판정에 세지 못하는 줄의 검사항목 코드(7.6절)."""
+    out: list[str] = []
+    for r in rows:
+        if r.insp_party is not None or r.proc_seq is None:
+            continue
+        n = s.scalar(select(func.count()).select_from(QcProcInspItem).where(
+            QcProcInspItem.proc_seq == r.proc_seq, QcProcInspItem.insp_item_seq == r.insp_item_seq, QcProcInspItem.is_required == True))  # noqa: E712
+        if n and n > 1:
+            item = s.get(QcInspItem, r.insp_item_seq)
+            out.append(item.insp_item_cd if item else str(r.insp_item_seq))
+    return out
 
 
 # ---------------------------------------------------------------- 부적합 (연동 키 부적합번호)

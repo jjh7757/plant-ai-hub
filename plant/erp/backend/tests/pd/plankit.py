@@ -23,7 +23,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from plant_common import context as ctxmod
+from plant_common import clock, context as ctxmod
 from plant_common.codes import code
 from plant_common.integration import accounts, client as ifclient
 from plant_common.integration.outbox import dispatch_due
@@ -108,7 +108,7 @@ def make_bom_row(db, pjt_seq: int, item_seq: int, *, serl: int = 1, total: str =
 
 def req_head(db, **kw) -> dict:
     with db() as s:
-        return {"biz_unit_seq": biz_unit(s).biz_unit_seq, "req_date": "2026-12-09", "req_dept_seq": dept_seq(s),
+        return {"biz_unit_seq": biz_unit(s).biz_unit_seq, "req_date": clock.today().isoformat(), "req_dept_seq": dept_seq(s),
                 "req_emp_seq": emp_seq(s), **kw}
 
 

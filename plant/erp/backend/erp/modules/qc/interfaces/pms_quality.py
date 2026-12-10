@@ -95,10 +95,11 @@ def build_payload(s: Session, pjt_seq: int) -> dict | None:
             "content": n.content, "target_desc": n.target_desc, "defect_type": dtype.get(n.defect_type_seq), "defect_cause": dcause.get(n.defect_cause_seq),
             "repair_rev": n.repair_rev, "qty": _qstr(n.qty), "rework_wo_no": wo_no.get(n.rework_wo_seq) or _wo_no(s, n.rework_wo_seq),
             "closed_date": _iso(n.closed_date), "notice_no": n.mes_seq_no, "sec_grade": n.sec_grade, "data_origin": n.data_origin})
-    grades = [x["sec_grade"] for x in rows if x["sec_grade"] is not None]
-    origins = [x["data_origin"] for x in rows if x["data_origin"] is not None]
-    return {"kind": "quality", "pjt_no": p.pjt_no, "sec_grade": max(grades) if grades else p.sec_grade,
-            "data_origin": max(origins) if origins else p.data_origin, "rows": rows}
+    # 본문의 자료 속성은 프로젝트와 줄들 가운데 가장 높은 값이다(10-ERP 00 개요 4.6절)
+    grades = [x["sec_grade"] for x in rows if x["sec_grade"] is not None] + ([p.sec_grade] if p.sec_grade is not None else [])
+    origins = [x["data_origin"] for x in rows if x["data_origin"] is not None] + ([p.data_origin] if p.data_origin is not None else [])
+    return {"kind": "quality", "pjt_no": p.pjt_no, "sec_grade": max(grades) if grades else None,
+            "data_origin": max(origins) if origins else None, "rows": rows}
 
 
 def _wo_no(s: Session, wo_seq: int | None) -> str | None:
@@ -108,12 +109,28 @@ def _wo_no(s: Session, wo_seq: int | None) -> str | None:
     return w.wo_no if w else None
 
 
+def _was_queued(s: Session, pjt_no: str) -> bool:
+    """그 프로젝트의 품질 현황 건(`QC:{프로젝트번호}`)이 취소되지 않은 채 대기열에 있는가(대기·보냄·실패 모두)."""
+    from plant_common.codes import code
+
+    from ...ifm.models import IfOutbox
+
+    cancel = code("1010", "취소", session=s)
+    return s.scalars(select(IfOutbox.outbox_seq).where(IfOutbox.if_no == IF_NO, IfOutbox.if_key == if_key(pjt_no), IfOutbox.state != cancel).limit(1)).first() is not None
+
+
 def enqueue_quality(s: Session, pjt_seq: int | None, *, job_run_seq: int | None = None) -> bool:
-    """프로젝트의 품질 현황을 대기열에 쌓는다(저장·수신과 같은 트랜잭션). 프로젝트가 없거나 보낼 줄이 없으면 쌓지 않고 `False`."""
+    """프로젝트의 품질 현황을 대기열에 쌓는다(저장·수신과 같은 트랜잭션). 프로젝트가 없으면 쌓지 않고 `False`.
+
+    보낼 줄이 없어도(마지막 검사·부적합이 사라진 취소) 그 프로젝트의 품질 현황을 **이미 쌓은 적이 있으면** 빈 `rows` 본문을 쌓는다. 같은 연동 키 `QC:{프로젝트번호}`의
+    아직 보내지 않은 옛 건은 `enqueue`가 새 건으로 바꾼다. 쌓은 적이 없는 프로젝트는 빈 본문을 쌓지 않는다.
+    """
     if not pjt_seq:
         return False
     body = build_payload(s, pjt_seq)
-    if body is None or not body["rows"]:
+    if body is None:
+        return False
+    if not body["rows"] and not _was_queued(s, body["pjt_no"]):
         return False
     enqueue(IF_NO, if_key(body["pjt_no"]), body, src=("pj_project", pjt_seq), sec_grade=body["sec_grade"], session=s, job_run_seq=job_run_seq)
     return True

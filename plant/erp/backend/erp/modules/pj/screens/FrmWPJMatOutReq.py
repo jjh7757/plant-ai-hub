@@ -118,6 +118,8 @@ class MatOutReqScreen(Screen):
             raise NotFound("출고요청이 없습니다. 다시 조회하십시오.")
         if not is_new and r.req_kind != ms.REQ_KIND_OUT:
             raise Conflict("반품요청은 프로젝트자재반품요청(2차)에서 고칩니다.")
+        if not is_new:
+            self._assert_doc_access(ctx, r)
         check_updated_at(r, head.get("updated_at"))
         apply(r, head, HEAD, is_new=is_new)
         r.req_kind = ms.REQ_KIND_OUT
@@ -159,6 +161,12 @@ class MatOutReqScreen(Screen):
                   before_delete=before_delete, after_apply=after_apply)
         return {"key": {"req_seq": r.req_seq}, "message": f"저장했습니다. 요청번호 {r.req_no}"}
 
+    @staticmethod
+    def _assert_doc_access(ctx: ScreenContext, r: PjMatOutReq) -> None:
+        """문서에 이미 있는 행의 프로젝트 전부에 권한이 있어야 고치거나 지운다(8.3절)."""
+        s = ctx.session
+        pj.assert_projects_access(s, ctx.user, s.scalars(select(PjMatOutReqRow.pjt_seq).where(PjMatOutReqRow.req_seq == r.req_seq)))
+
     def _validate_row(self, ctx: ScreenContext, r: PjMatOutReq, row: dict, i: int, errs: Errors) -> None:
         s = ctx.session
         state = row["_state"]
@@ -171,8 +179,11 @@ class MatOutReqScreen(Screen):
                 errs.add("items", i, "item_seq", "출고가 있는 행은 프로젝트·호기·자재·창고를 바꿀 수 없습니다.")
             if qty is not None and Decimal(qty) < Decimal(old.done_qty):
                 errs.add("items", i, "req_qty", f"요청수량은 출고수량({old.done_qty}) 밑으로 줄일 수 없습니다.")
+        if row.get("item_seq") and (old is None or old.item_seq != row["item_seq"]) and (why := pj.stopped_item_message(s, int(row["item_seq"]))):
+            errs.add("items", i, "item_seq", why)
         pjt = row.get("pjt_seq")
         if pjt:
+            pj.assert_projects_access(s, ctx.user, [int(pjt)])  # 권한은 늘 본다
             changed = old is None or (old.pjt_seq, old.unit_seq) != (pjt, row.get("unit_seq"))
             if changed:  # 새 행·바꾼 행은 확정 프로젝트만. 그대로인 행은 진행 중인 문서라 완료·중단 프로젝트도 진행한다(4.2절)
                 pj.validate_project_ref(s, int(pjt), unit_seq=row.get("unit_seq"), user=ctx.user, new_input=True)
@@ -206,6 +217,7 @@ class MatOutReqScreen(Screen):
         r = s.get(PjMatOutReq, int(key["req_seq"]))
         if r is None:
             raise NotFound("출고요청이 없습니다.")
+        self._assert_doc_access(ctx, r)
         rows = list(s.scalars(select(PjMatOutReqRow).where(PjMatOutReqRow.req_seq == r.req_seq)))
         if any(Decimal(x.done_qty or 0) > 0 for x in rows):
             raise Conflict("출고가 있는 출고요청은 지울 수 없습니다. 중단하십시오.")

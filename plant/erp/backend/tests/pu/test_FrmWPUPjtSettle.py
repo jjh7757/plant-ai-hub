@@ -322,3 +322,50 @@ def test_permissions(admin, env, db, make_user, login_as):  # 읽기 그룹은 �
 
 
 _ = (PuIn, DaBizUnit, set_env)
+
+
+def test_settle_write_is_accounting_only_and_cancel_needs_action_auth(admin, env, db, make_user, login_as):  # 8.1 구매/수입은 읽기, [정산취소]는 Action권한 PU.SETTLE.CANCEL
+    from sqlalchemy import delete
+
+    from erp.modules.sy.models import SyAction, SyActionAuth
+
+    keys = in_of(db, deliver(admin, env, ["po_t1"], ["10"]))
+    uid = make_user("buyer_st", ["구매/수입"])
+    with db() as s:
+        s.add(PjSuperAuth(emp_seq=s.get(SyUser, uid).emp_seq))
+    buyer = login_as("buyer_st")
+    assert buyer.get(f"{P}/def").json()["auth"]["can_rw"] is False
+    assert buyer.post(f"{P}/query", json={"cond": {**COND, "biz_unit_seq": env["bu"]}}).status_code == 200  # 읽기는 된다
+    assert buyer.post(f"{P}/actions/settle", json={"rows": sel(keys), "head": head(env), "sheets": {}}).status_code == 403
+    assert buyer.post(f"{P}/actions/cancel", json={"rows": sel(keys)}).status_code == 403
+    # 회계 그룹이라도 Action권한을 빼면 [정산취소]는 거절된다(화면 쓰기 권한만으로는 안 된다)
+    uid2 = make_user("acc_st2", ["회계"])
+    with db() as s:
+        s.add(PjSuperAuth(emp_seq=s.get(SyUser, uid2).emp_seq))
+    acc = login_as("acc_st2")
+    assert acc.post(f"{P}/actions/cancel", json={"rows": sel([(999999, 1)])}).status_code == 404  # 권한은 통과(없는 행이라 404)
+    with db() as s:
+        a = s.scalars(select(SyAction).where(SyAction.action_cd == "PU.SETTLE.CANCEL")).one()
+        s.execute(delete(SyActionAuth).where(SyActionAuth.action_seq == a.action_seq))
+    r = acc.post(f"{P}/actions/cancel", json={"rows": sel([(999999, 1)])})
+    assert r.status_code == 403, r.text
+    assert settle(acc, env, keys).status_code == 200  # 정산 자체는 회계 그룹이 쓴다
+
+
+def test_cancel_needs_access_to_every_row_of_the_settle(admin, env, db, make_user, login_as):  # 8.1 정산 전체를 취소하므로 그 정산의 모든 행에 프로젝트 권한
+    from erp.modules.pj.models import PjAuth
+
+    with ctx(), db() as s:
+        p2 = project(s)
+        env["po_x"] = make_po(s, pjt_seq=p2.pjt_seq, item_seq=env["tube"], unit_code=env["unit"], cust_seq=env["c1"], qty="1000")
+    delv = deliver(admin, env, ["po_t1", "po_x"], ["10", "10"])  # 한 입고 문서에 두 프로젝트의 행
+    keys = in_of(db, delv)
+    assert len(keys) == 2
+    seq = settle(admin, env, keys).json()["result"]["settle_seq"]
+    uid = make_user("acc_part", ["회계"])
+    with db() as s:
+        s.add(PjAuth(pjt_seq=env["pjt"], emp_seq=s.get(SyUser, uid).emp_seq))
+    c = login_as("acc_part")
+    r = c.post(f"{P}/actions/cancel", json={"rows": sel(keys[:1])})  # 자기 프로젝트의 행만 골라도 정산 전체가 취소된다
+    assert r.status_code == 403, r.text
+    assert settle_of(db, seq)["canceled"] is False

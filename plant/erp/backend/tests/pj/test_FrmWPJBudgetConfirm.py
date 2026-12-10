@@ -193,8 +193,15 @@ def test_unconfirm_blocked_when_progress_sales_used_it(admin, db, pjt, A, draft)
     assert budget_row(db, draft["budget_seq"]).is_confirmed
 
 
+def _grant(db, user_id: str, pjt_seq: int) -> None:
+    with db() as s:
+        emp = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).one().emp_seq
+        s.add(PjAuth(pjt_seq=pjt_seq, emp_seq=emp, grant_kind="수동"))
+
+
 def test_unconfirm_approved_document_goes_through_approval_engine(client, admin, db, pjt, A, draft, make_user, login_as):  # 결재완료 문서의 확정취소
     make_user("cf_drafter", ["프로젝트"])
+    _grant(db, "cf_drafter", pjt.pjt_seq)  # 결재상신도 프로젝트 데이터 권한을 본다(8.3절)
     sk = gw_key(db)
     b = budget_row(db, draft["budget_seq"])
     submit_and_complete(client, login_as("cf_drafter"), sk, b.budget_seq, b.budget_no, actor="Ecf_drafter")
@@ -214,6 +221,7 @@ def test_unconfirm_approved_document_goes_through_approval_engine(client, admin,
 
 def test_unconfirm_approved_document_blocked_by_progress_sales(client, admin, db, pjt, A, draft, make_user, login_as):
     make_user("cf_drafter2", ["프로젝트"])
+    _grant(db, "cf_drafter2", pjt.pjt_seq)  # 결재상신도 프로젝트 데이터 권한을 본다(8.3절)
     b = budget_row(db, draft["budget_seq"])
     submit_and_complete(client, login_as("cf_drafter2"), gw_key(db), b.budget_seq, b.budget_no, actor="Ecf_drafter2")
     with db() as s:

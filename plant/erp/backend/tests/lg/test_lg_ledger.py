@@ -296,3 +296,17 @@ def test_ledger_sum_matches_stock_total(db):  # 6.6 lg_stock.qty = is_stocked �
             LgStockLedger.item_seq == item.item_seq, LgStockLedger.is_stocked.is_(True))))
         assert total == stock(s, w1, item) == Decimal("6")
         s.rollback()
+
+
+def test_amt_argument_overrides_qty_times_price(db):  # 6.6 선택 인자 `amt`: 03 구매입고가 정산 금액과 1원도 다르지 않게 금액을 그대로 넘긴다
+    with ctx(), db() as s:
+        item, (w1, _) = new_item(s, "T-L-A3"), whs(s)
+        r = rec(s, item, w1, "30000", unit_price=Decimal("3.3333"))
+        assert r.amount == 99_999  # 인자가 없으면 수량 × 단가
+        r = rec(s, item, w1, "30000", unit_price=Decimal("3.3333"), amt=100_000)  # 같은 원천 키로 고쳐 쓴다
+        assert r.amount == 100_000 and ledger(s, "PUIN", 1, 1)[0].amount == 100_000
+        r = rec(s, item, w1, "30000", src=("PUIN", 2, 1), amt=100_000)  # 단가를 비우면 금액 ÷ 수량
+        assert r.amount == 100_000 and r.unit_price == Decimal("3.3333")
+        o = rec(s, item, w1, "4", kind="프로젝트출고", src=("PJOUT", 7, 1), amt=500)  # 출고는 무시한다
+        assert o.amount is None
+        s.rollback()

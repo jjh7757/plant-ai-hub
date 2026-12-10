@@ -133,9 +133,10 @@ class TaxBillSalesScreen(Screen):
             q = select(SlPjtTaxBill).where(SlPjtTaxBill.bill_kind == KIND).order_by(SlPjtTaxBill.bill_date.desc(), SlPjtTaxBill.bill_seq.desc())
             if cond.get("bill_no"):
                 q = q.where(SlPjtTaxBill.bill_no == cond["bill_no"].strip())
-            o = s.scalars(q.limit(1)).first()
+            o = next((x for x in s.scalars(q.limit(200)) if ss.can_open(ss.assert_bill_access, s, ctx.user, x.bill_seq)), None)
         if o is None or o.bill_kind != KIND:
             return {"head": None, "sheets": {"items": {"rows": []}}}
+        ss.assert_bill_access(s, ctx.user, o.bill_seq)  # 권한 없는 프로젝트의 행이 하나라도 있으면 머리(총액)도 막는다
         head = {f.name: getattr(o, f.name, None) for f in HEAD}
         for f, k in (("biz_unit_seq", "biz_unit"), ("emp_seq", "emp"), ("dept_seq", "dept"), ("bill_cust_seq", "cust"),
                      ("contra_account_seq", "account"), ("vat_account_seq", "account")):
@@ -161,6 +162,8 @@ class TaxBillSalesScreen(Screen):
         o = SlPjtTaxBill() if is_new else s.get(SlPjtTaxBill, int(head["bill_seq"]))
         if o is None or (not is_new and o.bill_kind != KIND):
             raise NotFound("세금계산서가 없습니다. 다시 조회하십시오.")
+        if not is_new:
+            ss.assert_bill_access(s, ctx.user, o.bill_seq)
         check_updated_at(o, head.get("updated_at"))
         if not is_new and (why := ss.bill_edit_reason(s, o)):
             raise Conflict(why)
@@ -282,6 +285,7 @@ class TaxBillSalesScreen(Screen):
         o = s.get(SlPjtTaxBill, int(key["bill_seq"]))
         if o is None or o.bill_kind != KIND:
             raise NotFound("세금계산서가 없습니다.")
+        ss.assert_bill_access(s, ctx.user, o.bill_seq)
         if why := ss.bill_edit_reason(s, o):
             raise Conflict(why)
         ss.assert_sales_open(s, o.bill_date, o.biz_unit_seq)
@@ -302,6 +306,7 @@ class TaxBillSalesScreen(Screen):
         o = ctx.session.get(SlPjtTaxBill, int(key["bill_seq"]))
         if o is None or o.bill_kind != KIND:
             raise NotFound("세금계산서가 없습니다. 다시 조회하십시오.")
+        ss.assert_bill_access(ctx.session, ctx.user, o.bill_seq)
         return o
 
     def action_slip(self, ctx: ScreenContext, key: dict | None, rows: list[dict], params: dict) -> dict:

@@ -1,7 +1,7 @@
 """프로젝트공정검사결과조회 (ERP 04 5.5.4절, 6.5절 `qc_proc_insp`, 7.6절) — 위 시트(공정 단위) + 아래 시트(검사번호 × 검사항목) 조회 화면.
 
 - 모든 줄은 MES에서 IF-MES-07로 받은 것이다. 이 화면에서 고치지 않는다.
-- 조회조건 프로젝트*는 필수다. 프로젝트 데이터 권한이 없는 프로젝트는 403이다(7.1절). 호기·WBS·공정은 위 시트를, 검사일(기간)·검사주체·판정은 아래 시트의 줄을 좁힌다.
+- 조회조건 프로젝트*는 필수다. 프로젝트 데이터 권한이 없는 프로젝트는 403이다(7.1절). 호기·WBS·공정은 두 시트를, 검사일(기간)·검사주체·판정은 아래 시트의 줄을 좁힌다.
   ☐불합격만은 공정검사 최종판정이 불합격인 공정(위)과 항목판정이나 검사판정이 불합격인 줄(아래)만 남긴다.
 - 위 시트: 그 프로젝트의 생산계획 × 공정검사여부가 켜진 공정 하나가 한 줄이다(결과가 아직 없는 공정도 `미완료`로 나온다). 필수검사항목수·합격항목수는 필수 (검사항목, 검사주체) 수와
   그중 가장 최근 결과가 합격인 수, 공정검사최종판정은 `qc.services.proc_insp_final_judge`와 같은 판정(`합격`·`불합격`·`미완료`, 미결 부적합 포함)이다.
@@ -97,6 +97,8 @@ class ProcInspListScreen(Screen):
                        ("judge", QcProcInsp.insp_judge)):
             if cond.get(f) and not (key and f == "proc_seq"):
                 q = q.where(col == cond[f])
+        if cond.get("wbs_name"):  # 위 시트와 같은 조건: 그 이름이 든 WBS의 줄만
+            q = q.where(QcProcInsp.wbs_key.in_(select(PjWbs.wbs_key).where(PjWbs.pjt_seq == pjt_seq, PjWbs.wbs_name.contains(cond["wbs_name"]))))
         if cond.get("insp_date_from"):
             q = q.where(QcProcInsp.insp_date >= cond["insp_date_from"])
         if cond.get("insp_date_to"):

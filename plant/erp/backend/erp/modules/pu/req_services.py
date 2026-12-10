@@ -9,12 +9,12 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from plant_common import clock
 from plant_common.codes import code
-from plant_common.errors import Conflict, NotFound
+from plant_common.errors import Conflict, Forbidden, NotFound
 from plant_common.web.principal import Principal
 
 from ...lookups import fill_help
@@ -74,6 +74,34 @@ def project_visible(s: Session, user: Principal, col):
     if ok is None:
         return None
     return or_(col.is_(None), col.in_(ok or [-1]))
+
+
+def forbid_project(s: Session, user: Principal, pjt_seq: int | None, msg: str = "권한이 없는 프로젝트의 행입니다.") -> None:
+    """프로젝트 데이터 권한이 없으면 `Forbidden`. 프로젝트가 없는 행은 통과한다(8.1절)."""
+    if pjt_seq and not pj.has_project_access(s, int(pjt_seq), user):
+        raise Forbidden(msg)
+
+
+def assert_doc_access(s: Session, user: Principal, row_model, doc_col: str, doc_seq: int,
+                      msg: str = "권한이 없는 프로젝트의 행이 있는 문서입니다.") -> None:
+    """문서의 행 전부 중 권한 없는 프로젝트의 행이 하나라도 있으면 `Forbidden`(머리 조회·문서 삭제·일괄 처리, 8.1절)."""
+    ok = pj.accessible_pjt_seqs(s, user)
+    if ok is None:
+        return
+    pcol = row_model.pjt_seq
+    n = s.scalar(select(func.count()).select_from(row_model).where(
+        getattr(row_model, doc_col) == doc_seq, pcol.is_not(None), pcol.not_in(ok or [-1])))
+    if n:
+        raise Forbidden(msg)
+
+
+def doc_visible(s: Session, user: Principal, head_model, doc_col: str, row_model):
+    """키 없는 조회(가장 최근 문서)가 권한 없는 프로젝트의 행이 든 문서를 고르지 않게 하는 조건. 모두 볼 수 있으면 `None`."""
+    ok = pj.accessible_pjt_seqs(s, user)
+    if ok is None:
+        return None
+    pcol = row_model.pjt_seq
+    return ~exists().where(getattr(row_model, doc_col) == getattr(head_model, doc_col), pcol.is_not(None), pcol.not_in(ok or [-1]))
 
 
 # ---------------------------------------------------------------- 표시 칸 채우기

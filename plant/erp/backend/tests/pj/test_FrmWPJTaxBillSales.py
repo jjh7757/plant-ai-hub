@@ -236,7 +236,7 @@ def test_permissions(admin, db, pjt, make_user, login_as):
     assert login_as("billnoauth").post(f"{BILL}/save", json={"head": doc["head"], "sheets": {}}).status_code == 403
     make_user("billnoproj", ["영업/수출"])
     c = login_as("billnoproj")
-    assert open_bill(c, doc["head"]["bill_seq"])["sheets"]["items"]["rows"] == []
+    assert c.post(f"{BILL}/query", json={"cond": {}, "key": {"bill_seq": doc["head"]["bill_seq"]}}).status_code == 403  # 머리(총액)도 막는다
     assert c.post(f"{INV}/jump/to_tax_bill", json={"rows": [{"inv_seq": inv}]}).status_code in (403, 409)
     init = bill_init(admin, shipped_invoice(admin, db, make_confirmed_project(admin, db, units=1)))
     emp, dept = emp_dept(db)
@@ -266,3 +266,21 @@ def test_head_edit_must_match_saved_rows(admin, db, pjt):
     r = admin.post(f"{BILL}/save", json={"head": doc["head"], "sheets": {"items": [x | {"_state": "D"} for x in rows]}})
     assert r.status_code == 422 and "매출내역이 없습니다" in r.json()["message"]
     assert billed(db, inv) == [Decimal(1)]  # 롤백됐다
+
+
+# 검토 지적 3: 프로젝트 권한이 없으면 문서 키만으로 삭제·머리 저장·전표 액션·입금 넘기기를 할 수 없다
+def test_doc_actions_need_project_access(admin, db, pjt, make_user, login_as):
+    from erp.modules.pj.models import SlPjtTaxBill
+
+    inv = shipped_invoice(admin, db, pjt)
+    doc = new_bill(admin, db, inv)
+    bill = doc["head"]["bill_seq"]
+    make_user("billnoproj2", ["영업/수출"])
+    c = login_as("billnoproj2")
+    assert c.post(f"{BILL}/delete", json={"key": {"bill_seq": bill}}).status_code == 403
+    assert c.post(f"{BILL}/save", json={"head": doc["head"] | {"note": "침입"}, "sheets": {}}).status_code == 403
+    for a in ("slip", "slip_cancel"):
+        assert c.post(f"{BILL}/actions/{a}", json={"key": {"bill_seq": bill}}).status_code == 403, a
+    assert c.post(f"{BILL}/jump/to_receipt", json={"rows": [{"bill_seq": bill}]}).status_code == 403
+    with db() as s:
+        assert s.get(SlPjtTaxBill, bill) is not None

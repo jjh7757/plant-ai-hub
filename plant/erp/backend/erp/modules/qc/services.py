@@ -28,6 +28,7 @@ from plant_common.errors import Conflict, Invalid, NotFound
 from plant_common.numbering import next_no
 
 from ..da.models import DaItem
+from ..pd.models import PdProc
 from .models import QcInspReq, QcNcr, QcProcInsp, QcProcInspItem
 
 PENDING: list[str] = []
@@ -223,9 +224,14 @@ def _judge_proc(s: Session, plan_seq: int, proc_seq: int, pc: _ProcCtx) -> tuple
     ok, fail = code("6034", "합격", session=s), code("6034", "불합격", session=s)
     required = list(s.scalars(select(QcProcInspItem).where(QcProcInspItem.proc_seq == proc_seq, QcProcInspItem.is_required == True)))  # noqa: E712
     n_fail = n_missing = n_ok = 0
+    parties_of_item: dict[int, int] = {}  # 검사항목 → 필수 검사주체 수
     for e in required:
+        parties_of_item[e.insp_item_seq] = parties_of_item.get(e.insp_item_seq, 0) + 1
+    for e in required:
+        # 검사주체가 비어 온 결과는 그 검사항목의 필수 주체가 하나뿐일 때만 그 주체의 결과로 센다(둘 이상이면 어느 주체의 것인지 알 수 없다)
+        single = parties_of_item[e.insp_item_seq] == 1
         mine = [r for r in pc.results if r.proc_seq == proc_seq and r.insp_item_seq == e.insp_item_seq
-                and (r.insp_party in (None, e.insp_party))]
+                and (r.insp_party == e.insp_party or (r.insp_party is None and single))]
         if not mine:
             n_missing += 1
             continue
@@ -248,6 +254,11 @@ def _judge_proc(s: Session, plan_seq: int, proc_seq: int, pc: _ProcCtx) -> tuple
     pc.counts[proc_seq] = (len(required), n_ok)
     if n_fail or ncrs:
         return JUDGE_FAIL, ", ".join(why)
+    if not required:
+        # 공정검사여부가 켜진 공정에 필수 검사항목이 하나도 없으면 검사 없이 합격으로 지나가지 않게 미완료로 본다(7.6절)
+        proc = s.get(PdProc, proc_seq)
+        if proc is not None and proc.is_proc_insp:
+            return JUDGE_INCOMPLETE, "필수 검사항목이 등록되지 않았습니다."
     if n_missing:
         return JUDGE_INCOMPLETE, ", ".join(why)
     return JUDGE_PASS, ""
@@ -260,12 +271,14 @@ def proc_insp_final_judge(s: Session, *, plan_seq: int, proc_seq: int) -> str:
     반환: `"합격"` / `"불합격"` / `"미완료"`.
         - 그 공정의 필수 검사항목(`qc_proc_insp_item.is_required`)마다 가장 최근 결과(보수차수가 가장 큰 것, 같으면 검사일이 늦은 것)의
           항목판정을 본다. 모두 합격이면 `합격`, 하나라도 불합격이면 `불합격`, 결과가 없는 항목이 있으면 `미완료`.
-        - 공정별검사항목에 정한 검사주체가 둘 이상이면 주체별 최근 결과가 모두 합격이어야 그 항목이 합격이다.
+        - 공정별검사항목에 정한 검사주체가 둘 이상이면 주체별 최근 결과가 모두 합격이어야 그 항목이 합격이다. 검사주체가 비어 온 결과는 그 검사항목의
+          필수 주체가 하나뿐일 때만 그 주체의 결과로 센다.
+        - 공정검사여부가 켜진 공정에 필수 검사항목이 하나도 없으면 `미완료`다(검사 없이 합격으로 지나가지 않게).
         - 그 공정(생산계획 × 공정)의 작업지시에 미결 부적합(상태가 `종결`이 아닌 `qc_ncr`)이 있으면 `합격`이 아니고 `불합격`이다.
           미결 부적합은 부적합의 작업지시가 그 공정의 것이거나 발견 검사번호(`found_insp_no`)가 그 공정의 검사인 것을 센다.
     던지는 오류: NotFound(404) — 계획이나 공정이 없음.
     """
-    from ..pd.models import PdPlan, PdProc
+    from ..pd.models import PdPlan
 
     if s.get(PdPlan, plan_seq) is None:
         raise NotFound(f"생산계획을 찾을 수 없습니다: {plan_seq}")
@@ -293,7 +306,7 @@ def open_ncr_blockers(s: Session, *, wo_seq: int) -> ProdInBlockers:
         2. 그 작업지시들에 걸린 부적합 중 상태가 `종결`이 아닌 것이 있음.
     던지는 오류: NotFound(404) — 작업지시가 없음.
     """
-    from ..pd.models import PdPlan, PdProc, PdWorkorder
+    from ..pd.models import PdPlan, PdWorkorder
 
     wo = s.get(PdWorkorder, wo_seq)
     if wo is None:
@@ -317,6 +330,24 @@ def open_ncr_blockers(s: Session, *, wo_seq: int) -> ProdInBlockers:
     if ncrs:
         reasons.append("미결 부적합이 있습니다: " + ", ".join(n.ncr_no for n in ncrs))
     return ProdInBlockers(blocked=bool(reasons), reasons=reasons, proc_judges=judges, open_ncr_cnt=len(ncrs))
+
+
+# ============================================================================ 폐기 기타출고 연결 (5.5.5절)
+
+def link_scrap_etc(s: Session, *, etc_seq: int, ncr_seqs: set[int]) -> None:
+    """기타출고 문서(`etc_seq`)가 가리키는 부적합들에 폐기 기타출고번호(`qc_ncr.scrap_etc_seq`)를 적고, 더는 가리키지 않는 부적합의 칸은 비운다.
+
+    부적합의 칸은 04 품질이 쓴다(부적합은 MES가 원천이고 ERP가 채우는 칸은 이것과 `rework_wo_seq`뿐이다). 기타출고입력(`lg.etc_services.link_ncr`)이 부른다.
+    던지는 오류: `Conflict`(409) — 그 부적합이 이미 다른 기타출고에 연결돼 있다(다른 문서의 연결을 덮어쓰지 않는다).
+    """
+    for n in s.scalars(select(QcNcr).where((QcNcr.ncr_seq.in_(ncr_seqs or [-1])) | (QcNcr.scrap_etc_seq == etc_seq))):
+        if n.ncr_seq in ncr_seqs:
+            if n.scrap_etc_seq not in (None, etc_seq):
+                raise Conflict(f"부적합 {n.ncr_no}은(는) 이미 다른 기타출고에 연결돼 있습니다.")
+            n.scrap_etc_seq = etc_seq
+        elif n.scrap_etc_seq == etc_seq:
+            n.scrap_etc_seq = None
+    s.flush()
 
 
 # ============================================================================ 검사의뢰 취소 (6.5절)

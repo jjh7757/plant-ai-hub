@@ -96,3 +96,23 @@ def test_visibility(admin, db, pjt, make_user, login_as):
     c = login_as("billlistuser")
     assert [r for r in query(c)["rows"] if r["bill_seq"] == b] == []
 
+
+
+# 검토 지적 12: 첫 행의 프로젝트만이 아니라 행의 프로젝트 전부에 권한이 있어야 나온다
+def test_visibility_checks_every_row_project(admin, db, pjt, make_user, login_as):
+    from erp.modules.pj.models import PjAuth, SlPjtTaxBillRow
+    from erp.modules.sy.models import SyUser
+
+    other = make_confirmed_project(admin, db, units=1)
+    b = new_bill(admin, db, shipped_invoice(admin, db, pjt))["head"]["bill_seq"]
+    make_user("billlistuser2", ["영업/수출"])
+    with db() as s:
+        first = s.scalars(select(SlPjtTaxBillRow).where(SlPjtTaxBillRow.bill_seq == b)).first()
+        s.add(SlPjtTaxBillRow(bill_seq=b, serl=99, pjt_seq=other.pjt_seq, item_seq=first.item_seq, qty=first.qty))  # 둘째 행은 다른 프로젝트
+        emp = s.scalars(select(SyUser).where(SyUser.user_id == "billlistuser2")).one().emp_seq
+        s.add(PjAuth(pjt_seq=pjt.pjt_seq, emp_seq=emp, grant_kind="수동"))  # 첫 행의 프로젝트에만 권한
+    c = login_as("billlistuser2")
+    assert [r for r in query(c)["rows"] if r["bill_seq"] == b] == []
+    with db() as s:
+        s.add(PjAuth(pjt_seq=other.pjt_seq, emp_seq=emp, grant_kind="수동"))
+    assert [r["bill_seq"] for r in query(c)["rows"] if r["bill_seq"] == b] == [b]

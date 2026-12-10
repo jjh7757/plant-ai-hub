@@ -119,10 +119,13 @@ def calc_in(s: Session, head: PuIn, row: PuInRow, d: PuDelvRow | None, *, mode: 
 
 
 def check_period(s: Session, biz_unit_seq: int, on_date: date, rows: Iterable[PuInRow]) -> None:
-    """입고일이 든 달이 수불마감(04)이거나, 프로젝트 행이 있고 그 달이 프로젝트마감(02)이면 저장·수정·삭제를 막는다(7.4절)."""
+    """입고일이 든 달이 05 업무마감(구매/외주)이거나 수불마감(04)이거나, 프로젝트 행이 있고 그 달이 프로젝트마감(02)이면 저장·수정·삭제를 막는다(7.4절).
+    자동입고(`delv_services.auto_in`)·수입검사 자동입고(`create_in_doc`)도 이 검사를 지난다."""
+    from ..ac import services as ac
     from ..lg import services as lg
 
     rows = list(rows)
+    ac.assert_open(s, on_date, "PURCHASE", biz_unit_seq=biz_unit_seq)  # 05 7.5절: 마감연월 날짜의 구매입고 신규·수정·삭제
     ym = on_date.strftime("%Y%m")
     for kind in sorted({lg.item_close_kind(s, r.item_seq) for r in rows}):
         if lg.is_ledger_closed(s, biz_unit_seq=biz_unit_seq, ym=ym, close_kind=kind):
@@ -149,7 +152,7 @@ def post_ledger(s: Session, head: PuIn, row: PuInRow) -> None:
     lg.record_ledger(s, src_kind=SRC_IN, src_seq=row.in_seq, src_serl=row.serl, io_kind="구매입고", io_date=head.in_date,
                      wh_seq=row.wh_seq, item_seq=row.item_seq, qty=qty, biz_unit_seq=head.biz_unit_seq, lot_seq=row.lot_seq,
                      pjt_seq=row.pjt_seq, unit_seq=row.unit_seq, wbs_key=row.wbs_key, unit_price=price, cust_seq=head.cust_seq,
-                     dept_seq=head.dept_seq)
+                     dept_seq=head.dept_seq, amt=int(row.krw_amt or 0))  # 수불 금액 = 입고 원화금액 = 정산 금액(7.6절)
 
 
 def cancel_ledger_row(s: Session, row: PuInRow) -> None:
@@ -253,7 +256,7 @@ def init_in_from_delv(s: Session, user: Principal, keys: list[tuple[int, int]]) 
         raise Conflict("입고로 넘길 납품 행을 고르십시오.")
     pairs: list[tuple[PuDelv, PuDelvRow, Decimal]] = []
     uninspected = code("6030", "미검사", session=s)
-    for delv_seq, serl in keys:
+    for delv_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         d = s.get(PuDelvRow, (delv_seq, serl))
         dv = s.get(PuDelv, delv_seq)
         if d is None or dv is None:

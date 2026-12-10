@@ -87,7 +87,7 @@ class TaxBillListScreen(Screen):
         rows: list[dict] = []
         for b in s.scalars(q):
             pjt = ss.bill_rep_project(s, b.bill_seq)
-            if vis is not None and pjt is not None and pjt not in vis:
+            if vis is not None and not ss.bill_projects(s, b.bill_seq) <= vis:  # 행의 프로젝트 전부에 권한이 있어야 한다
                 continue
             unreceived = int(b.krw_total_amt or 0) - int(b.received_amt or 0)
             if (cond.get("state") == "미수" and unreceived <= 0) or (cond.get("state") == "완료" and unreceived > 0):

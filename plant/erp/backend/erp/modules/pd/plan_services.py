@@ -34,7 +34,7 @@ from ..pj.models import PjBom
 from . import req_services
 from .interfaces.workorder import STATUS_CANCEL, STATUS_CREATE, STATUS_DONE, enqueue_workorder
 from .models import (
-    PdItemProcWc, PdItemRouting, PdPlan, PdReq, PdReqRow, PdRoutingStep, PdSiteItem, PdWorkcenter, PdWorkorder, PdWorkResult,
+    PdItemProcWc, PdItemRouting, PdPlan, PdReq, PdReqRow, PdRoutingStep, PdSiteItem, PdWorkcenter, PdWorkLabor, PdWorkorder, PdWorkResult,
 )
 
 
@@ -278,6 +278,12 @@ def workorders_of(s: Session, plan_seq: int) -> list[PdWorkorder]:
     return list(s.scalars(select(PdWorkorder).where(PdWorkorder.plan_seq == plan_seq).order_by(PdWorkorder.step_no, PdWorkorder.wo_seq)))
 
 
+def alive_workorders_of(s: Session, plan_seq: int) -> list[PdWorkorder]:
+    """취소 상태(MES가 취소를 받아들였고 취소된 실적 때문에 남겨 둔 것)가 아닌 계획의 작업지시."""
+    cancel = code("6012", "취소")
+    return [w for w in workorders_of(s, plan_seq) if w.status != cancel]
+
+
 def result_exists(s: Session, wo_seq: int) -> str | None:
     """그 작업지시에 취소되지 않은 작업실적이 있으면 그 실적번호(없으면 `None`). 실적 화면은 다음 묶음이 만든다."""
     return s.scalars(select(PdWorkResult.result_no).where(
@@ -288,7 +294,7 @@ def cancel_workorders(s: Session, user: Principal, p: PdPlan) -> list[PdWorkorde
     """작업지시취소(7.4절). 그 계획의 작업지시에 실적이 하나도 없을 때만 된다. 취소 통지(IF-MES-02, `취소`)를 쌓을 뿐이고
     MES가 받아들이면(`remove_canceled_workorder`) 작업지시를 지우고 계획의 작업지시생성을 끈다. MES가 409 `result_exists`로 거부하면
     작업지시는 그대로 둔다(`mes_status`가 `오류`가 되고 사유는 연동 대기열에 남는다)."""
-    wos = workorders_of(s, p.plan_seq)
+    wos = alive_workorders_of(s, p.plan_seq)
     if not p.is_wo_created or not wos:
         raise Conflict("작업지시가 없는 계획입니다.")
     for wo in wos:
@@ -301,12 +307,19 @@ def cancel_workorders(s: Session, user: Principal, p: PdPlan) -> list[PdWorkorde
 
 
 def remove_canceled_workorder(s: Session, wo: PdWorkorder) -> None:
-    """MES가 취소를 받아들였다: 작업지시를 지우고, 그 계획에 작업지시가 더 없으면 `작업지시생성`을 끈다(7.4절)."""
+    """MES가 취소를 받아들였다: 작업지시를 지우고, 그 계획에 작업지시가 더 없으면 `작업지시생성`을 끈다(7.4절).
+    취소된 실적·공수가 붙은 작업지시는 지우면 고아 행이 남으므로 지우지 않고 진행상태를 `취소`로 둔다(살아 있는 작업지시로 세지 않는다)."""
     plan_seq = wo.plan_seq
-    s.delete(wo)
+    has_history = (s.scalars(select(PdWorkResult.result_seq).where(PdWorkResult.wo_seq == wo.wo_seq).limit(1)).first() is not None
+                   or s.scalars(select(PdWorkLabor.result_seq).where(PdWorkLabor.wo_seq == wo.wo_seq).limit(1)).first() is not None)
+    if has_history:
+        wo.status = code("6012", "취소", session=s)
+        log_change("pd_workorder", wo.wo_seq, "작업지시취소", {"status": [None, STATUS_CANCEL]}, session=s)
+    else:
+        s.delete(wo)
     s.flush()
     p = s.get(PdPlan, plan_seq) if plan_seq else None
-    if p is not None and s.scalar(select(func.count()).select_from(PdWorkorder).where(PdWorkorder.plan_seq == plan_seq)) == 0:
+    if p is not None and not alive_workorders_of(s, plan_seq):
         p.is_wo_created = False
         log_change("pd_plan", p.plan_seq, "작업지시취소", {"is_wo_created": [True, False]}, session=s)
 
@@ -356,6 +369,8 @@ def refresh_completion(s: Session, wo: PdWorkorder) -> str | None:
     """실적·입고가 바뀐 뒤 부른다(7.8절). `작성`인데 조건을 채우면 `완료`로 바꾸고 IF-MES-02(완료)를, `완료`인데 조건이 깨졌으면
     `작성`으로 되돌리고 IF-MES-02(작성)를 쌓는다. 바꿨으면 새 진행상태 이름, 아니면 `None`.
     (WBS가 있는 작업지시의 IF-PMS-06 재송신은 실적 저장 쪽 몫이다 — 7.12절)"""
+    if wo.status == code("6012", "취소", session=s):
+        return None  # 취소 상태는 실적·입고가 바뀌어도 되살리지 않는다
     done = code("6012", "완료", session=s)
     met = completion_met(s, wo)
     if wo.status != done and met:

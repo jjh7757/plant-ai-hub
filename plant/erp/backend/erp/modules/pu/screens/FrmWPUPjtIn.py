@@ -29,7 +29,7 @@ from ...pj import services as pj
 from .. import doc_common as dc
 from .. import in_services as ins
 from ..models import PuDelv, PuDelvRow, PuIn, PuInRow
-from ..req_services import DOC_PJT, fill_item_rows, project_visible
+from ..req_services import DOC_PJT, assert_doc_access, doc_visible, fill_item_rows, forbid_project, project_visible
 
 HEAD = [
     F("in_seq", "구매입고", "int", hidden=True),
@@ -98,8 +98,12 @@ class PjtInScreen(Screen):
             pin = s.get(PuIn, int(key["in_seq"]))
             if pin is not None and pin.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매입고는 구매입고입력(2차)에서 봅니다.")
+            if pin is not None:
+                assert_doc_access(s, ctx.user, PuInRow, "in_seq", pin.in_seq)  # 권한 없는 프로젝트의 행이 든 문서는 머리도 막는다(8.1절)
         else:
             q = select(PuIn).where(PuIn.doc_kind == DOC_PJT).order_by(PuIn.in_date.desc(), PuIn.in_seq.desc())
+            if (vis_ := doc_visible(s, ctx.user, PuIn, "in_seq", PuInRow)) is not None:
+                q = q.where(vis_)
             if cond.get("in_seq"):
                 q = q.where(PuIn.in_seq == cond["in_seq"])
             pin = s.scalars(q.limit(1)).first()
@@ -135,13 +139,16 @@ class PjtInScreen(Screen):
         if not is_new:
             if pin.doc_kind != DOC_PJT:
                 raise Conflict("일반 구매입고는 구매입고입력(2차)에서 고칩니다.")
+            assert_doc_access(s, ctx.user, PuInRow, "in_seq", pin.in_seq)  # 기존 문서의 행 전부에 프로젝트 데이터 권한(8.1절)
             check_updated_at(pin, head.get("updated_at"))
             old_date, old_biz = pin.in_date, pin.biz_unit_seq
         self._check_head(s, pin, head, is_new)
+        old_head = None if is_new else (pin.cust_seq, (pin.cur_code or "KRW").upper(), Decimal(pin.ex_rate or 1))
         apply(pin, head, HEAD, is_new=is_new)
         pin.cur_code = (pin.cur_code or "KRW").upper()
         if pin.cur_code == "KRW" or pin.ex_rate in (None, 0):
             pin.ex_rate = Decimal(1)
+        head_changed = old_head is not None and old_head != (pin.cust_seq, pin.cur_code, Decimal(pin.ex_rate))
         if is_new:
             pin.doc_kind = DOC_PJT
             pin.in_kind = code("5012", "일반", session=s)
@@ -202,6 +209,8 @@ class PjtInScreen(Screen):
         save_rows(s, PuInRow, rows, parent={"in_seq": pin.in_seq}, fields=ITEM_COLS, block="items",
                   validate=validate, before_delete=before_delete, after_apply=after_apply)
         s.flush()
+        if head_changed:  # 화면이 보내지 않은 행도 원천 일치를 다시 보고 금액을 다시 계산한다(7.2·7.3절). 수불은 아래에서 모든 행을 다시 쓴다
+            self._recheck_all_rows(s, pin, mode)
         all_rows = list(s.scalars(select(PuInRow).where(PuInRow.in_seq == pin.in_seq).order_by(PuInRow.serl)))
         if not all_rows:
             e = Errors()
@@ -229,6 +238,20 @@ class PjtInScreen(Screen):
                           for f in ("biz_unit_seq", "in_date", "cust_seq", "cur_code", "ex_rate"))
             if changed and any(ins.lock_reason(s, r) for r in s.scalars(select(PuInRow).where(PuInRow.in_seq == pin.in_seq))):
                 raise Conflict("정산된 행이 있는 입고는 사업단위·입고일·구매거래처·통화·환율을 바꿀 수 없습니다.")
+
+    @staticmethod
+    def _recheck_all_rows(s, pin: PuIn, mode: str) -> None:
+        """머리의 구매거래처·통화·환율이 바뀐 입고: 모든 행이 납품의 거래처·통화와 같은지 다시 보고(7.2절), 모든 행의 금액을 다시 계산한다(7.3절)."""
+        errs = Errors()
+        for x in s.scalars(select(PuInRow).where(PuInRow.in_seq == pin.in_seq).order_by(PuInRow.serl)):
+            d = s.get(PuDelvRow, (x.delv_seq, x.delv_serl)) if x.delv_seq else None
+            dv = s.get(PuDelv, x.delv_seq) if d is not None else None
+            if dv is not None and (dv.cust_seq != pin.cust_seq or (dv.cur_code or "KRW").upper() != pin.cur_code):
+                errs.add("head", None, "cust_seq", f"행 {x.serl}: 원천 납품 {dv.delv_no}의 구매거래처·통화와 달라 머리를 바꿀 수 없습니다.")
+                continue
+            ins.calc_in(s, pin, x, d, mode=mode)
+        errs.raise_if_any()
+        s.flush()
 
     # ---------- 행 검사 ----------
     def _validate_row(self, ctx: ScreenContext, pin: PuIn, row: dict, i: int, errs: Errors) -> None:

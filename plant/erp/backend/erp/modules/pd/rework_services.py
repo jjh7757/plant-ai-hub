@@ -45,30 +45,39 @@ D0 = Decimal(0)
 
 # ---------------------------------------------------------------- 불량 실적의 잔량
 
-def bad_rest(s: Session, res: PdWorkResult) -> Decimal:
-    """불량 실적의 재작업 잔량 = 불량수량 − 배정된 재작업지시수량. 작업실적불량수량조회와 같은 계산이다(그 화면이 정한 식: 같은 원작업지시의 불량 실적에
-    작업일·실적번호 순으로 부적합 없이 만든 재작업지시수량을 채워 준다)."""
-    from .screens.FrmWPDBadQtyList import BadQtyListScreen
+def rework_qty_by_result(s: Session, result_seqs: set[int]) -> dict[int, Decimal]:
+    """불량 실적마다 이어진 재작업 작업지시수량의 합(취소로 지워진 작업지시는 없으니 세지 않는다). 재작업 한 번은 공정마다 작업지시가 하나씩 생기지만
+    원 불량 실적(`src_result_seq`)은 첫 공정의 작업지시에만 적으므로 그 합이 곧 재작업을 지시한 수량이다."""
+    if not result_seqs:
+        return {}
+    out: dict[int, Decimal] = {}
+    for src, qty in s.execute(select(PdWorkorder.src_result_seq, PdWorkorder.wo_qty).where(PdWorkorder.src_result_seq.in_(result_seqs))):
+        out[src] = out.get(src, D0) + Decimal(str(qty or 0))
+    return out
 
-    left = BadQtyListScreen._rework_qty(s, {res.wo_seq}).get(res.wo_seq, D0)
-    for r in s.scalars(select(PdWorkResult).where(PdWorkResult.wo_seq == res.wo_seq, PdWorkResult.is_canceled == False,  # noqa: E712
-                                                  PdWorkResult.bad_qty > 0).order_by(PdWorkResult.work_date, PdWorkResult.result_no)):
-        take = min(left, rs.d5(r.bad_qty))
-        left -= take
-        if r.result_seq == res.result_seq:
-            return rs.d5(r.bad_qty) - take
-    return rs.d5(res.bad_qty)
+
+def bad_rest(s: Session, res: PdWorkResult) -> Decimal:
+    """불량 실적의 재작업 잔량 = 불량수량 − 그 실적에 이어진 재작업지시수량의 합. 작업실적불량수량조회와 같은 계산이다."""
+    return rs.d5(res.bad_qty) - rework_qty_by_result(s, {res.result_seq}).get(res.result_seq, D0)
 
 
 # ---------------------------------------------------------------- 연 곳 검사 (5.4.8절 규칙)
 
-def check_origin(s: Session, orig_wo_seq: int | None, *, ncr_seq: int | None = None, src_result_seq: int | None = None):
-    """(원작업지시, 불량 실적 또는 None, 부적합 또는 None, 재작업 가능 수량 또는 None). 못 열면 `Conflict`·`Invalid`·`NotFound`."""
+def check_origin(s: Session, orig_wo_seq: int | None, *, ncr_seq: int | None = None, src_result_seq: int | None = None,
+                 user: Principal | None = None):
+    """(원작업지시, 불량 실적 또는 None, 부적합 또는 None, 재작업 가능 수량 또는 None). 못 열면 `Conflict`·`Invalid`·`NotFound`.
+
+    `user`를 주면 원작업지시의 프로젝트 데이터 권한도 본다(없으면 `Forbidden`, 7.1절).
+    """
     if not orig_wo_seq:
         raise Invalid("원작업지시가 없습니다. 작업실적불량수량조회나 부적합조회에서 재작업지시를 여십시오.")
     wo = s.get(PdWorkorder, int(orig_wo_seq))
     if wo is None:
         raise NotFound("원작업지시가 없습니다. 다시 조회하십시오.")
+    if user is not None:
+        from . import req_services
+
+        req_services.forbid_project(s, user, wo.pjt_seq, "이 프로젝트에 대한 권한이 없습니다.")
     if ncr_seq and src_result_seq:
         raise Invalid("재작업지시는 부적합과 불량 실적 중 한 곳에서만 엽니다.")
     if ncr_seq:
@@ -168,7 +177,7 @@ def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> 
     if ncr is not None and ncr.sec_grade:
         grade, origin = max((grade, origin), (int(ncr.sec_grade), int(ncr.data_origin or 1)))
     out: list[PdWorkorder] = []
-    for r in sorted(rows, key=lambda x: x["step_no"]):
+    for n, r in enumerate(sorted(rows, key=lambda x: x["step_no"])):
         no = next_no("PD_WO", today, session=s)
         if no is None:
             raise Conflict("작업지시번호 자동생성이 꺼져 있어 작업지시를 만들 수 없습니다.")
@@ -178,6 +187,7 @@ def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> 
             is_last_proc=False, wc_seq=r["wc_seq"], prod_dept_seq=wc.prod_dept_seq or wo.prod_dept_seq, work_kind=code("6011", "재작업", session=s),
             item_seq=wo.item_seq, wo_qty=rs.d5(r["wo_qty"]), work_date=r["work_date"], due_date=wo.due_date, status=code("6012", "작성", session=s),
             is_stopped=False, good_qty_sum=D0, is_proc_done=False, orig_wo_seq=wo.wo_seq, ncr_seq=ncr.ncr_seq if ncr is not None else None,
+            src_result_seq=res.result_seq if (res is not None and n == 0) else None,
             pjt_seq=wo.pjt_seq, unit_seq=wo.unit_seq, wbs_key=wo.wbs_key, sec_grade=grade, data_origin=origin,
             mes_status=code("6014", "미전송", session=s), mes_notice_seq=0, biz_unit_seq=wo.biz_unit_seq)
         s.add(new)
@@ -192,14 +202,40 @@ def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> 
     return out
 
 
+# ---------------------------------------------------------------- 거절된 재작업지시 취소
+
+def cancel_rejected_rework(s: Session, user: Principal, wo: PdWorkorder) -> str:
+    """MES가 거절한(`MES전송상태 = 오류`) 재작업 작업지시를 지운다. MES에는 없는 작업지시라 취소 통지 없이 ERP에서만 지운다.
+    부적합에서 연 재작업이면 부적합이 다시 열리게 된다(`check_origin`은 지워진 작업지시를 가리키는 `rework_wo_seq`를 이미 있는 재작업지시로 보지 않는다).
+    `qc_ncr.rework_wo_seq`를 비우는 04 품질의 처리는 아직 없어 그 칸은 그대로 둔다(보고). 지운 작업지시번호를 돌려준다.
+    """
+    from . import req_services
+
+    req_services.forbid_project(s, user, wo.pjt_seq, "이 프로젝트에 대한 권한이 없습니다.")
+    if wo.work_kind != code("6011", "재작업", session=s):
+        raise Conflict(f"재작업 작업지시가 아닙니다({wo.wo_no}).")
+    if wo.mes_status != code("6014", "오류", session=s):
+        raise Conflict(f"MES가 거절한(MES전송상태 오류) 재작업 작업지시만 취소할 수 있습니다({wo.wo_no}).")
+    if (no := ps.result_exists(s, wo.wo_seq)) or s.scalars(select(PdWorkResult.result_seq).where(PdWorkResult.wo_seq == wo.wo_seq).limit(1)).first():
+        raise Conflict(f"실적이 붙은 작업지시는 지울 수 없습니다({wo.wo_no}{', 실적 ' + no if no else ''}).")
+    wo_no = wo.wo_no
+    log_change("pd_workorder", wo.wo_seq, "재작업지시취소", {"wo_no": [wo_no, None]}, session=s)
+    s.delete(wo)
+    s.flush()
+    return wo_no
+
+
 # ---------------------------------------------------------------- 머리 표시
 
-def build_head(s: Session, *, orig_wo_seq: int | None, ncr_seq: int | None = None, src_result_seq: int | None = None) -> dict:
-    """머리 값(표시용). 연 곳을 검사하지 않는다(검사는 `check_origin`). 모르는 값은 비운다."""
+def build_head(s: Session, *, orig_wo_seq: int | None, ncr_seq: int | None = None, src_result_seq: int | None = None,
+               user: Principal | None = None) -> dict:
+    """머리 값(표시용). 연 곳을 검사하지 않는다(검사는 `check_origin`). 모르는 값은 비운다. `user`를 주면 프로젝트 데이터 권한만 본다(7.1절)."""
     from ..qc.models import QcNcr
     from . import req_services
 
     wo = s.get(PdWorkorder, orig_wo_seq) if orig_wo_seq else None
+    if wo is not None and user is not None:
+        req_services.forbid_project(s, user, wo.pjt_seq, "이 프로젝트에 대한 권한이 없습니다.")
     ncr = s.get(QcNcr, ncr_seq) if ncr_seq else None
     res = s.get(PdWorkResult, src_result_seq) if src_result_seq else None
     item = s.get(DaItem, wo.item_seq) if wo else None

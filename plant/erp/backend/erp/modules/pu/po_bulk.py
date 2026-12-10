@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from plant_common import clock
 from plant_common.codes import code
-from plant_common.errors import Conflict, NotFound
+from plant_common.errors import Conflict, Forbidden, NotFound
 from plant_common.numbering import next_no
 from plant_common.web.principal import Principal
 
@@ -34,7 +34,7 @@ NOT_SAME = "구매거래처·내외자구분·통화가 같은 행끼리만 한 
 def sync_appro_po_qty(s: Session, keys: set[tuple[int, int]]) -> None:
     """품의 행의 발주수량을 발주 행(`from_kind = 'PUAPPRO'`)의 발주수량 합으로 다시 넣고 진행상태를 맞춘다(7.1절 "발주수량 ≥ 품의수량 → 완료")."""
     s.flush()
-    for appro_seq, serl in keys:
+    for appro_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         r = s.get(PuApproRow, (appro_seq, serl))
         if r is None:
             continue
@@ -65,7 +65,7 @@ def load_rows(s: Session, user: Principal, keys: list[tuple[int, int]]) -> list[
     if not keys:
         raise Conflict("발주로 넘길 품의 행을 고르십시오.")
     out: list[tuple[PuAppro, PuApproRow]] = []
-    for appro_seq, serl in keys:
+    for appro_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         r = s.get(PuApproRow, (appro_seq, serl))
         a = s.get(PuAppro, appro_seq)
         if r is None or a is None:
@@ -123,17 +123,30 @@ def create_bulk_po(s: Session, user: Principal, keys: list[tuple[int, int]]) -> 
         po.supply_qty = sum((x.po_qty for x in rows), Decimal(0))
         made.append(po)
     sync_appro_po_qty(s, touched)
+    check_appro_totals(s, touched)
     return made
 
 
-def delete_bulk_po(s: Session, keys: list[tuple[int, int]]) -> list[str]:
+def check_appro_totals(s: Session, keys: set[tuple[int, int]]) -> None:
+    """품의 행별 발주수량 합이 품의수량을 넘지 않는가(7.2절 "수량은 원천 잔량을 넘을 수 없다"). 일반 발주입력의 `_check_appro_totals`와 같은 검사."""
+    for appro_seq, serl in sorted(keys):
+        ar = s.get(PuApproRow, (appro_seq, serl))
+        if ar is None:
+            continue
+        total = Decimal(s.scalar(select(func.coalesce(func.sum(PuPoRow.po_qty), 0)).where(
+            PuPoRow.from_kind == "PUAPPRO", PuPoRow.from_seq == appro_seq, PuPoRow.from_serl == serl)) or 0)
+        if total > Decimal(ar.appro_qty):
+            raise Conflict(f"품의 행의 미발주수량을 넘는 발주입니다(품의수량 {dc.fmt_dec(ar.appro_qty)}, 발주 합계 {dc.fmt_dec(total)}).")
+
+
+def delete_bulk_po(s: Session, keys: list[tuple[int, int]], user: Principal | None = None) -> list[str]:
     """고른 품의 행에서 일괄 생성된 발주를 지운다. 지운 발주번호 목록을 돌려준다.
 
     일괄 생성이 아닌 발주(발주입력에서 만든 것)·납품이 진행된 발주·납기 변경 이력이 있는 발주는 `Conflict`로 막는다(5.6절)."""
     if not keys:
         raise Conflict("지울 발주의 품의 행을 고르십시오.")
     po_seqs: set[int] = set()
-    for appro_seq, serl in keys:
+    for appro_seq, serl in dict.fromkeys(keys):  # 같은 행 키를 두 번 보내도 한 행으로 센다
         for pr in s.scalars(select(PuPoRow).where(PuPoRow.from_kind == "PUAPPRO", PuPoRow.from_seq == appro_seq,
                                                   PuPoRow.from_serl == serl)):
             po_seqs.add(pr.po_seq)
@@ -144,6 +157,10 @@ def delete_bulk_po(s: Session, keys: list[tuple[int, int]]) -> list[str]:
     for po_seq in sorted(po_seqs):
         po = s.get(PuPo, po_seq)
         rows = list(s.scalars(select(PuPoRow).where(PuPoRow.po_seq == po_seq)))
+        if user is not None:  # 지우는 발주의 행 전부에 프로젝트 데이터 권한(8.1절)
+            for x in rows:
+                if x.pjt_seq and not pj.has_project_access(s, x.pjt_seq, user):
+                    raise Forbidden(f"발주 {po.po_no}에 권한이 없는 프로젝트의 행이 있어 지울 수 없습니다.")
         if not po.is_bulk:
             raise Conflict(f"발주 {po.po_no}은(는) 일괄 생성된 발주가 아니라 여기서 지울 수 없습니다. 구매발주입력에서 지우십시오.")
         if any((x.delv_qty or 0) > 0 or (x.in_qty or 0) > 0 for x in rows):

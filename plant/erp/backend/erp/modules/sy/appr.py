@@ -23,6 +23,7 @@
 
 from __future__ import annotations
 
+import inspect
 import json
 import uuid
 from datetime import datetime, timedelta
@@ -248,7 +249,10 @@ def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session 
     body_fn = reg.BODY.get(c.print_service or "")  # 4
     if body_fn is None:
         raise Conflict(f"'{c.doc_kind_name}'의 본문 만들기 처리({c.print_service})가 등록되지 않았습니다.")
-    b = body_fn(s, doc_seq)
+    if "user" in inspect.signature(body_fn).parameters:  # 본문 처리가 요청한 사람을 받으면 넘긴다(그 사람의 데이터 권한 검사)
+        b = body_fn(s, doc_seq, user=user)
+    else:
+        b = body_fn(s, doc_seq)
     title_vals = {"문서명": c.doc_kind_name, "부서": dept.dept_name if dept else "", "문서번호": doc.doc_no,
                   **b.title_values}
     files = []

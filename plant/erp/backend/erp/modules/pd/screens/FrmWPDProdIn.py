@@ -89,8 +89,12 @@ class ProdInScreen(Screen):
         s = ctx.session
         if key and key.get("prod_in_seq"):
             doc = s.get(PdProdIn, int(key["prod_in_seq"]))
+            if doc is not None:  # 권한 없는 프로젝트의 행이 든 문서는 머리째 숨긴다(7.1·8.3절)
+                req_services.assert_doc_access(s, ctx.user, PdProdInRow, "prod_in_seq", doc.prod_in_seq)
         else:
             q = select(PdProdIn).order_by(PdProdIn.in_date.desc(), PdProdIn.prod_in_seq.desc())
+            if (dv := req_services.doc_visible(s, ctx.user, PdProdIn, "prod_in_seq", PdProdInRow)) is not None:
+                q = q.where(dv)
             if cond.get("prod_in_no"):
                 q = q.where(PdProdIn.prod_in_no == str(cond["prod_in_no"]).strip())
             doc = s.scalars(q.limit(1)).first()

@@ -97,6 +97,8 @@ class IncomingInspScreen(Screen):
         first = None
         if key and key.get("insp_seq"):
             first = s.scalars(select(QcIncomingInsp).where(QcIncomingInsp.insp_seq == int(key["insp_seq"]))).first()
+            if first is not None:
+                isv.assert_insp_doc_access(s, ctx.user, QcIncomingInsp, first.insp_seq)  # 7.1 권한 없는 행이 있으면 머리째 막는다
         else:
             q = select(QcIncomingInsp).order_by(QcIncomingInsp.insp_date.desc(), QcIncomingInsp.insp_seq.desc(), QcIncomingInsp.serl)
             if cond.get("insp_no"):
@@ -107,6 +109,8 @@ class IncomingInspScreen(Screen):
                 q = q.where(QcIncomingInsp.insp_date <= cond["insp_date_to"])
             if cond.get("insp_req_no"):
                 q = q.where(QcIncomingInsp.insp_req_seq.in_(select(QcInspReq.insp_req_seq).where(QcInspReq.insp_req_no == cond["insp_req_no"].strip())))
+            if (dv := isv.insp_doc_visible(s, ctx.user, QcIncomingInsp)) is not None:
+                q = q.where(dv)
             first = s.scalars(q.limit(1)).first()
         if first is None:
             return {"head": None, "sheets": {"items": {"rows": []}, "results": {"rows": []}}}

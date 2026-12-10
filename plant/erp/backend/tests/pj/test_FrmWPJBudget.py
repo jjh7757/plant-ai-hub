@@ -222,8 +222,11 @@ def test_calc_rejected_for_confirmed_or_locked_budget(admin, db, pjt, A):
 
 
 @pytest.fixture()
-def gw(db, make_user):
+def gw(db, make_user, pjt):
     make_user("bgt_drafter", ["프로젝트"])
+    with db() as s:  # 기안자는 이 프로젝트의 권한 사원이다(결재상신도 프로젝트 데이터 권한을 본다, 8.3절)
+        emp = s.scalars(select(HrEmp).where(HrEmp.emp_no == "Ebgt_drafter")).one()
+        s.add(PjAuth(pjt_seq=pjt.pjt_seq, emp_seq=emp.emp_seq, grant_kind="수동"))
     return {"sk": gw_key(db), "actor": "Ebgt_drafter"}
 
 
@@ -295,10 +298,14 @@ def test_editing_lock_by_approval_state(admin, db, pjt, A):  # 규칙 4 결재�
 def test_confirm_failure_in_flow_keeps_it_in_approval(client, admin, db, pjt, A, gw, login_as):  # 연동 계약 5.1 확정 실패는 결재중에 머문다
     k = save_budget(admin, pjt, [row(A["운반비"], 5)])["key"]
     b = budget_row(db, k["budget_seq"])
-    with db() as s:  # 상신 뒤 프로젝트가 완료됐다
+    assert login_as("bgt_drafter").post(f"/api/v1/sy/appr/{DOC}/{b.budget_seq}/submit").status_code == 200
+    base = {"appr_doc_id": f"GW-{b.budget_no}-1", "doc_kind_cd": DOC, "erp_doc_no": b.budget_no, "appr_round": 1}
+    assert gw_event(client, gw["sk"], base, 1, "상신", actor_emp_no=gw["actor"], drafter_emp_no=gw["actor"]).status_code == 200
+    with db() as s:  # 상신 뒤 프로젝트가 완료됐다(상신 때는 열려 있어야 한다)
         p = s.scalars(select(PjProject).where(PjProject.pjt_seq == pjt.pjt_seq, PjProject.is_current == True)).one()  # noqa: E712
         p.status_cd = code("7003", "완료")
-    _, done = submit_and_complete(client, login_as("bgt_drafter"), gw["sk"], b.budget_seq, b.budget_no, actor=gw["actor"])
+    done = gw_event(client, gw["sk"], base, 2, "완료", appr_doc_no="BGT-0001", final_approver_emp_no=gw["actor"],
+                    final_actor_emp_no=gw["actor"])
     assert done.status_code == 200, done.text
     b = budget_row(db, k["budget_seq"])
     assert not b.is_confirmed and b.appr_status == code("1008", "결재중")
@@ -466,3 +473,37 @@ def test_amounts_hidden_without_amount_auth_are_not_saved(admin, db, pjt, A):  #
 
 
 _ = (SyApprDocCfg, Decimal, gw_event)
+
+
+# 검토 지적 5: 프로젝트 권한이 없는 사람은 실행예산을 결재상신할 수 없고, 완료·중단 프로젝트의 실행예산은 상신할 수 없다
+def test_submit_needs_project_access_and_open_project(client, admin, db, pjt, A, gw, login_as):
+    k = save_budget(admin, pjt, [row(A["운반비"], 5)])["key"]
+    url = f"/api/v1/sy/appr/{DOC}/{k['budget_seq']}/submit"
+    with db() as s:  # 기안자(프로젝트 그룹)의 프로젝트 권한을 뺀다
+        for a in s.scalars(select(PjAuth).where(PjAuth.pjt_seq == pjt.pjt_seq)):
+            s.delete(a)
+    drafter = login_as("bgt_drafter")
+    r = drafter.post(url)
+    assert r.status_code == 403 and pjt.pjt_no in r.json()["message"]
+    assert budget_row(db, k["budget_seq"]).appr_status == code("1008", "상신전")
+    with db() as s:
+        emp = s.scalars(select(HrEmp).where(HrEmp.emp_no == "Ebgt_drafter")).one()
+        s.add(PjAuth(pjt_seq=pjt.pjt_seq, emp_seq=emp.emp_seq, grant_kind="수동"))
+        for p in s.scalars(select(PjProject).where(PjProject.pjt_seq == pjt.pjt_seq)):
+            p.status_cd = code("7003", "완료")
+    r = drafter.post(url)
+    assert r.status_code == 409 and "완료" in r.json()["message"]
+
+
+# 검토 지적 8: 완료·중단된 프로젝트의 작성 차수 실행예산은 고치거나 지울 수 없다(4.2절)
+def test_budget_of_done_project_is_locked(admin, db, pjt, A):
+    k = save_budget(admin, pjt, [row(A["운반비"], 5)])["key"]
+    for state in ("완료", "중단"):
+        with db() as s:
+            for p in s.scalars(select(PjProject).where(PjProject.pjt_seq == pjt.pjt_seq)):
+                p.status_cd = code("7003", state)
+        q = open_budget(admin, **k)
+        r = admin.post(f"{P}/save", json={"head": q["head"], "sheets": {"rows": [q["sheets"]["rows"]["rows"][0] | {"_state": "U", "req_amt": 99}]}})
+        assert r.status_code == 409 and state in r.json()["message"], state
+        assert admin.post(f"{P}/delete", json={"key": k}).status_code == 409
+        assert budget_rows(db, k["budget_seq"])[A["운반비"]].req_amt == 5
