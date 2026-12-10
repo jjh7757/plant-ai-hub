@@ -5,6 +5,10 @@
 - `ncr`: `ncr_no`(필수), `found_insp_no`, `task_key`, `unit_no`, `proc_name`, `disp_kind`(처리유형 이름), `status`(상태 이름), `issue_date`, `content`, `target_desc`,
   `defect_type`, `defect_cause`, `repair_rev`, `qty`, `rework_wo_no`, `closed_date`, `notice_no`(통지 순번), `sec_grade`·`data_origin`(정수 1~4·1~3).
 검사 줄을 먼저, 부적합 줄을 나중에 처리한다. 수신 한 건이 한 트랜잭션이고 행 하나가 틀려도 나머지는 처리한다(행마다 세이브포인트).
+
+본문의 `rows`는 그 프로젝트의 **지금 살아 있는 검사·부적합 줄 전부**다(ERP `qc/interfaces/pms_quality.py` `build_payload`. 바뀐 줄만 오지 않는다).
+그래서 본문에 없는 그 프로젝트의 검사·부적합 줄은 ERP에서 취소된 것이다: `is_gone`을 켠다(7.3절 6, 자재 7.4절 4와 같은 방식. 지우지 않는다).
+빈 `rows`면 전부 켠다. 줄 하나라도 처리하지 못했으면(오류) 그 수신에서는 켜지 않는다 — 어느 줄이 빠진 것인지 믿을 수 없다.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from .services import _by_num, _d, _dec, _level
 
 ISSUE_CLOSE_REASON = "NCR 종결로 자동 종료"
 ISSUE_REOPEN_REASON = "MES에서 NCR 다시 열림"
+ISSUE_GONE_REASON = "ERP에서 NCR이 없어져 자동 종료"
 NO_DISP_TITLE = "처리 검토"
 
 
@@ -78,7 +83,49 @@ def receive(s: Session, *, project, body: dict, if_request_id: str | None) -> di
                     raise ValueError("row_type은 insp 또는 ncr이어야 합니다")
         except Exception as e:  # noqa: BLE001  행 하나의 실패가 나머지를 막지 않는다(9.3절)
             errors.append({"key": key, "message": str(e)})
-    return {"result": "partial" if errors else "ok", "processed": processed, "skipped": skipped, "errors": errors, "warnings": codes.warnings}
+    gone = 0
+    if isinstance(body.get("rows"), list):
+        if errors:
+            codes.warnings.append("처리하지 못한 줄이 있어 본문에 없는 줄을 'ERP에서 없어짐'으로 바꾸지 않았습니다")
+        else:
+            gone = _hide_gone(ctx, rows)
+    return {"result": "partial" if errors else "ok", "processed": processed, "skipped": skipped, "errors": errors, "warnings": codes.warnings,
+            "gone_cnt": gone}
+
+
+def _hide_gone(ctx: dict, rows: list[dict]) -> int:
+    """7.3절 6: 본문에 없는 그 프로젝트의 검사·부적합 줄을 `ERP에서 없어짐`으로 바꾼다(빈 본문이면 전부). 바꾼 줄 수를 돌려준다.
+
+    부적합은 미결을 끄고(종결일 = 오늘) 이력 한 줄을 남기며 원천 이슈를 닫는다. 다시 오면 `_insp`·`_ncr`이 표시를 끄고 보통대로 처리한다
+    (미결로 다시 오면 이슈가 다시 열린다).
+    """
+    s, p = ctx["s"], ctx["p"]
+    insp_nos = {str(r.get("insp_no") or "").strip() for r in rows if r.get("row_type") == "insp"}
+    ncr_nos = {str(r.get("ncr_no") or "").strip() for r in rows if r.get("row_type") == "ncr"}
+    n_gone = 0
+    for m in s.scalars(select(MfInsp).where(MfInsp.pjt_seq == p.pjt_seq, MfInsp.is_gone.is_(False))):
+        if m.insp_no not in insp_nos:
+            m.is_gone, m.if_request_id, m.recv_at = True, ctx["rid"], ctx["now"]
+            n_gone += 1
+    for n in list(s.scalars(select(MfNcr).where(MfNcr.pjt_seq == p.pjt_seq, MfNcr.is_gone.is_(False)))):
+        if n.ncr_no in ncr_nos:
+            continue
+        was_open = bool(n.is_open)
+        n.is_gone, n.if_request_id, n.recv_at = True, ctx["rid"], ctx["now"]
+        action = None
+        if was_open:
+            n.is_open = False
+            n.closed_date = n.closed_date or clock.today()
+            if config("MF_NCR_ISSUE_AUTO", True, session=s):
+                from pms.modules.gr import services as gr
+
+                gr.issue_close(s, src_cd="NCR", src_key=str(n.ncr_seq), reason=ISSUE_GONE_REASON)
+                action = "CLOSE"
+        s.add(MfNcrLog(ncr_seq=n.ncr_seq, status_cd=n.status_cd, disp_kind_cd=n.disp_kind_cd, issue_action=action, if_request_id=ctx["rid"],
+                       recv_at=ctx["now"]))
+        n_gone += 1
+    s.flush()
+    return n_gone
 
 
 # ---------------------------------------------------------------- 검사 줄 (7.3절 1, 4)
@@ -117,6 +164,7 @@ def _insp(ctx: dict, row: dict) -> None:
     m.report_no = row.get("report_no")
     m.repair_rev = row.get("repair_rev")
     m.ncr_no = row.get("ncr_no") or None
+    m.is_gone = False  # 다시 오면 끈다(7.3절 6)
     m.if_request_id = ctx["rid"]
     m.recv_at = ctx["now"]
     s.flush()
@@ -145,6 +193,8 @@ def _ncr(ctx: dict, row: dict) -> bool:
         return False  # 이미 처리한 순번보다 작다: 무시(7.1절 "같은 건 다시 받기")
     created = n is None
     was_open = bool(n.is_open) if n else False
+    if n is not None and n.is_gone:
+        n.is_gone = False  # 없어졌던 부적합이 다시 왔다(7.3절 6). 미결이면 아래에서 이슈가 다시 열린다
     old_status, old_disp = (n.status_raw, n.disp_kind_cd) if n else (None, None)
     old_task = n.task_key if n else None
     if created:

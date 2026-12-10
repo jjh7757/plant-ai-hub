@@ -144,7 +144,10 @@ def test_5_4_manual_link_survives_new_notice(seeded, client, key, login_as, db):
 def test_5_5_detail_tabs(seeded, login_as, client, key):
     """# 05 5.5: 머리와 탭 자료(검사 결과·상태 이력·일정 영향·이슈·첨부). 받은 값은 읽기 전용. 미결 NCR의 연결 작업·후속 작업·호기 납기가 일정 영향에 든다."""
     w = seeded
-    post(client, key, "MFW-1", [insp_row("INS-RETEST", task_key=w["keys"][3], judge="합격", insp_date="2027-01-25", repair_rev="R1")])
+    # ERP의 품질 본문은 그 프로젝트의 살아 있는 줄 전부다(7.3절 6). 재검사 줄만 보내면 나머지가 `ERP에서 없어짐`이 되므로 받은 줄을 다시 다 싣는다
+    post(client, key, "MFW-1", [insp_row(task_key=w["keys"][3], ncr_no=NO), ncr_row(task_key=w["keys"][3], status="처리중", disp="보수"),
+                                ncr_row("NCR-OLD", task_key=w["keys"][1], status="종결", disp="재작업"), ncr_row("NCR-LOOSE", task_key=None),
+                                insp_row("INS-RETEST", task_key=w["keys"][3], judge="합격", insp_date="2027-01-25", repair_rev="R1")])
     c = login_as("mfdev")
     r = q(c, P5, key={"ncr_seq": w["n_main"]})
     assert r.status_code == 200, r.text

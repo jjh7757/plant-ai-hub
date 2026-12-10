@@ -42,7 +42,7 @@ def select_ncrs(s: Session, *, pjt_seq=None, pjt_seqs=None, status: str = "open"
     ids = _scope(pjt_seq, pjt_seqs)
     if not ids:
         return []
-    q = select(MfNcr).where(MfNcr.pjt_seq.in_(ids))
+    q = select(MfNcr).where(MfNcr.pjt_seq.in_(ids), MfNcr.is_gone.is_(False))  # ERP에서 없어진 부적합은 목록에 없다(7.3절 6)
     if status == "open":
         q = q.where(MfNcr.is_open.is_(True))
     elif status not in ("all", "", None):
@@ -90,7 +90,7 @@ def build_rows(s: Session, ncrs: list[MfNcr], *, stage_seq: int | None = None) -
     idx = TaskIndex(s, list(pjts))
     units = {u.unit_seq: u for u in s.scalars(select(MfUnit).where(MfUnit.unit_seq.in_({n.unit_seq for n in ncrs if n.unit_seq} or [-1])))}
     mods = {m.module_seq: m for m in s.scalars(select(MfModule).where(MfModule.module_seq.in_({n.module_seq for n in ncrs if n.module_seq} or [-1])))}
-    insp = {(i.pjt_seq, i.insp_no): i for i in s.scalars(select(MfInsp).where(MfInsp.pjt_seq.in_(list(pjts))))}
+    insp = {(i.pjt_seq, i.insp_no): i for i in s.scalars(select(MfInsp).where(MfInsp.pjt_seq.in_(list(pjts)), MfInsp.is_gone.is_(False)))}
     issues, gates = {}, {}
     try:
         from ..gr.models import GrGate, IsIssue

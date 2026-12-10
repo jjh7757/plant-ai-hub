@@ -243,3 +243,80 @@ def test_7_3_insp_judge_without_ncr_has_no_ncr_row(client, key, db, mfw):
         i = s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one()
         assert (i.judge_cd, i.repair_rev, i.ncr_no) == (code("5002", "합격"), "R1", NO)
         assert len(s.scalars(select(MfInsp).where(MfInsp.pjt_seq == mfw["pjt"])).all()) == 1
+
+
+# ---------------------------------------------------------------- 7.3절 6: 본문에 없는 줄 = ERP에서 없어짐
+
+
+def test_7_3_rows_missing_from_body_become_gone(client, key, db, mfw):
+    """# 05 7.3 규칙 6: 본문은 그 프로젝트의 살아 있는 줄 전부다. 빠진 검사·부적합은 `is_gone`, 미결 NCR은 닫히고 이슈도 닫힌다. 지우지 않는다."""
+    w = mfw
+    k = w["keys"][3]
+    post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), insp_row("INS-T-0200", task_key=k, judge="합격"), ncr_row(task_key=k),
+                                 ncr_row("NCR-2027-9932", task_key=k, found_insp_no="INS-T-0200")])
+    with db() as s:
+        issue_seq = ncr(s, "NCR-2027-9932").issue_seq
+        assert mf.open_ncr_count(s, pjt_seq=w["pjt"])["total"] == 2
+    r = post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)])   # 검사 0200과 NCR 9932가 ERP에서 취소됐다
+    assert r.status_code == 200 and r.json()["errors"] == []
+    with db() as s:
+        gone = ncr(s, "NCR-2027-9932")
+        assert gone.is_gone and not gone.is_open and gone.closed_date == clock.today()
+        assert logs(s, gone.ncr_seq)[-1] == ("발행", None, "CLOSE")
+        iss = s.get(IsIssue, issue_seq)
+        assert code_name(iss.status_cd) == "종료" and not iss.is_src_open and "없어져" in (iss.close_reason or "")
+        assert s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0200")).one().is_gone
+        kept = ncr(s)
+        assert not kept.is_gone and kept.is_open and not s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one().is_gone
+        assert mf.open_ncr_count(s, pjt_seq=w["pjt"])["total"] == 1
+        assert [x["ncr_no"] for x in mf.list_ncr(s, pjt_seq=w["pjt"], status="all")] == [NO]   # 없어진 부적합은 목록에 없다
+        assert mf.task_blockers(s, task_keys=[k])[k]["block_100"]                                        # 남은 미결 NCR이 여전히 막는다
+
+
+def test_7_3_empty_rows_hide_everything_and_rows_come_back(client, key, db, mfw):
+    """# 05 7.3 규칙 6: 빈 `rows`면 전부 없어짐. 다시 오면 표시가 꺼지고, 미결로 오면 같은 이슈가 다시 열린다."""
+    w = mfw
+    k = w["keys"][3]
+    post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)])
+    with db() as s:
+        issue_seq = ncr(s).issue_seq
+    r = post(client, key, "MFW-1", [])
+    assert r.status_code == 200 and r.json()["errors"] == []
+    with db() as s:
+        n = ncr(s)
+        assert n.is_gone and not n.is_open and mf.open_ncr_count(s, pjt_seq=w["pjt"])["total"] == 0
+        assert not mf.task_blockers(s, task_keys=[k])[k]["block_100"]
+        n_logs = len(logs(s, n.ncr_seq))
+    post(client, key, "MFW-1", [])                                                                 # 같은 빈 본문을 또 받아도 이력이 늘지 않는다
+    with db() as s:
+        assert len(logs(s, ncr(s).ncr_seq)) == n_logs
+    r = post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="처리중", disp="보수", notice=2)])
+    assert r.json()["processed"] == 2
+    with db() as s:
+        n = ncr(s)
+        assert not n.is_gone and n.is_open and n.closed_date is None and n.issue_seq == issue_seq
+        assert code_name(s.get(IsIssue, issue_seq).status_cd) == "오픈" and logs(s, n.ncr_seq)[-1] == ("처리중", "보수", "REOPEN")
+        assert not s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one().is_gone
+
+
+def test_7_3_gone_is_skipped_when_a_row_failed_and_other_projects_are_untouched(client, key, db, mfw, make_user):
+    """# 05 7.3 규칙 6: 처리하지 못한 줄이 있으면 그 수신에서는 없어짐으로 바꾸지 않는다(경고). 다른 프로젝트의 줄은 건드리지 않는다."""
+    from .mfkit import build
+
+    w = mfw
+    k = w["keys"][3]
+    with db() as s:
+        other = build(s, "MFW-9", pm=w["pm"], pmo=w["pmo"], dev=w["dev"], qa=w["qa"])
+        other_key = other["tasks"][3].task_key
+    post(client, key, "MFW-9", [ncr_row("NCR-2027-9940", task_key=other_key)])
+    post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)])
+    r = post(client, key, "MFW-1", [{"row_type": "ncr"}])                                         # 부적합번호가 없는 줄: 오류
+    body = r.json()
+    assert len(body["errors"]) == 1 and any("없어짐" in x for x in body["warnings"])
+    with db() as s:
+        assert not ncr(s).is_gone and ncr(s).is_open
+    post(client, key, "MFW-1", [])
+    with db() as s:
+        assert ncr(s, NO, w["pjt"]).is_gone
+        o = ncr(s, "NCR-2027-9940")
+        assert not o.is_gone and o.is_open                                                         # MFW-9의 부적합은 그대로다

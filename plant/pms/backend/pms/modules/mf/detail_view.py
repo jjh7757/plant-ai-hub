@@ -158,7 +158,7 @@ def ncr_head(s: Session, n: MfNcr) -> dict:
 
 def ncr_insp_rows(s: Session, n: MfNcr) -> list[dict]:
     """이 NCR의 발견 검사와 같은 작업의 다른 검사. 보수 뒤 재검사가 합격이면 그 줄이 맨 위(초록)."""
-    q = select(MfInsp).where(MfInsp.pjt_seq == n.pjt_seq)
+    q = select(MfInsp).where(MfInsp.pjt_seq == n.pjt_seq, MfInsp.is_gone.is_(False))
     cond = [MfInsp.insp_no == n.found_insp_no]
     if n.task_key:
         cond.append(MfInsp.task_key == n.task_key)

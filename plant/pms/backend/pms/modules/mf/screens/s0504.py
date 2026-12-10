@@ -75,7 +75,7 @@ def _pending_rows(s, ids: list[int], cond: dict) -> list[dict]:
         return []
     fail = cd(s, "5002", "불합격")
     have = {(n.pjt_seq, n.ncr_no) for n in s.scalars(select(MfNcr).where(MfNcr.pjt_seq.in_(ids)))}
-    insps = [i for i in s.scalars(select(MfInsp).where(MfInsp.pjt_seq.in_(ids), MfInsp.judge_cd == fail).order_by(MfInsp.insp_date.desc()))
+    insps = [i for i in s.scalars(select(MfInsp).where(MfInsp.pjt_seq.in_(ids), MfInsp.judge_cd == fail, MfInsp.is_gone.is_(False)).order_by(MfInsp.insp_date.desc()))
              if not i.ncr_no or (i.pjt_seq, i.ncr_no) not in have]
     if cond.get("unit_seq"):
         insps = [i for i in insps if i.unit_seq == int(cond["unit_seq"])]
