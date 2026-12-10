@@ -38,6 +38,24 @@ from gw.db import Base
 from gw.main import create_app
 from gw.seed import run_all
 
+from plant_common.db import hooks as _db_hooks
+
+
+class _NeverInstalled(set):
+    """공용 세션 훅(`install_hooks`)은 "이 세션 공장에 이미 달았는가"를 공장의 `id()`로 기억한다.
+
+    테스트는 DB를 테스트마다 새로 만들고 버리므로, 버려진 공장의 `id()`가 새 공장에 다시 쓰이면 훅이 달리지 않은 DB가 가끔 나온다.
+    그러면 `created_at`·`updated_at`이 비어 시각을 보는 테스트가 돌릴 때마다 다른 곳에서 깨진다. `Database`는 공장마다 한 번만
+    `install_hooks`를 부르므로 테스트에서는 "달았다"는 기억을 쓰지 않게 한다. 공용 쪽 수정은 ERP 세션이 맡았고(`공용-변경-기록.md`의 요청),
+    그 수정이 병합되면 이 우회는 아무 일도 하지 않으므로 지워도 된다.
+    """
+
+    def __contains__(self, item) -> bool:
+        return False
+
+
+_db_hooks._INSTALLED = _NeverInstalled()
+
 ADMIN_ID = "gwadmin"
 ADMIN_PASSWORD = "Gw!Admin2026"
 PASSWORD = "Test!pass1"
