@@ -266,8 +266,10 @@ class ScreenApi:
                 ctx.require_rw()
                 head, sheets = self.parse_save(scr, body.get("head"), body.get("sheets"), ctx.auth)
                 res = scr.save(ctx, head, sheets) or {}
-                return to_json_value(_strip_password(scr, {"key": res.get("key"),
-                                                           "message": res.get("message", "저장했습니다.")}))
+                out = {"key": res.get("key"), "message": res.get("message", "저장했습니다.")}
+                if res.get("show"):
+                    out["show"] = res["show"]  # 한 번만 보여 줄 값(액션 응답의 show와 같은 모양, 규격 2.6절)
+                return to_json_value(_strip_password(scr, out))
 
             return self._run(user, scr, fn, event="저장")
 

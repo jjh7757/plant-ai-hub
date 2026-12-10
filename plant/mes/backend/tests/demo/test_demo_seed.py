@@ -1,0 +1,146 @@
+"""시연 거래 자료 seed 1단계(02 작업지시 · 03 실적·자재 · 04 용접, 검사 전까지)가 설계서(개요 10절)의 번호·상태·수를 그대로 만드는가.
+
+seed를 두 번 돌려도 안전한지는 보지 않는다(`uv run mes reset` 전용).
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from sqlalchemy import func, select
+
+from plant_common.codes import code_name
+
+from mes.modules.ifm.models import IfOutbox
+from mes.modules.md.models import MdItem
+from mes.modules.mt.models import MtIdtag, MtPiece
+from mes.modules.pp.models import PpResult
+from mes.modules.wd.models import WdJoint, WdWeldPass, WdWelderLog
+from mes.modules.wd.models import WdQualState
+from mes.modules.wo.models import WoPlan, WoRecvLog, WoWorkorder
+
+
+def _status(s, wo_no):
+    return code_name(s.scalar(select(WoWorkorder.status).where(WoWorkorder.erp_wo_no == wo_no)), session=s)
+
+
+def test_plans_and_work_orders(demo):  # 개요 10.2 번호
+    with demo() as s:
+        plans = set(s.scalars(select(WoPlan.erp_plan_no)))
+        assert {"202612150001", "202612150002", "202612150003", "202701060001"} <= plans
+        got = {w: _status(s, w) for w in ("202612160001", "202612160002", "202612160003", "202612160004", "202612160005",
+                                          "202701070001", "202701070002", "202701120001")}
+        assert got == {"202612160001": "완료", "202612160002": "완료", "202612160003": "완료", "202612160004": "진행",
+                       "202612160005": "배분", "202701070001": "배분", "202701070002": "접수", "202701120001": "배분"}
+        # 수신 기록: 0001·0003의 완료 통지(순번 2)가 반영됨
+        n = s.scalar(select(func.count()).select_from(WoRecvLog).where(WoRecvLog.erp_wo_no.in_(["202612160001", "202612160003"]),
+                                                                           WoRecvLog.seq_no == 2))
+        assert n == 2
+
+
+def test_results_numbers(demo):  # 03 7.22 실적번호
+    with demo() as s:
+        nos = set(s.scalars(select(PpResult.result_no)))
+        assert {"WR202612310001", "WR202701050003", "WR202701140002", "WR202701140005", "WR202701160003", "WR202701160007"} <= nos
+        last = s.scalars(select(PpResult).where(PpResult.result_no == "WR202701160007")).one()
+        assert last.is_proc_done and str(last.start_at) == "2027-01-16 13:00:00" and str(last.end_at) == "2027-01-16 17:20:00"
+        assert float(last.labor_hr) == 8.33333 and last.worker_cnt == 2
+        assert float(s.scalars(select(PpResult).where(PpResult.result_no == "WR202701140005")).one().labor_hr) == 6.0
+        # 열린 실적이 남아 있지 않다(시연 기준일에 POP에서 바로 시작해 볼 수 있다)
+        assert s.scalar(select(func.count()).select_from(PpResult).where(PpResult.status == "3501001")) == 0
+
+
+def test_results_stop_and_foreman_confirm(demo):  # 03 7.22 "0003의 실적" 표: 01-14 정지 30분, 01-16 오전 실적, 반장 확인
+    import json
+
+    from mes.modules.md.models import MdWorker
+    from mes.modules.pp.models import PpStop
+
+    with demo() as s:
+        by_no = {r.result_no: r for r in s.scalars(select(PpResult).where(PpResult.result_no.like("WR2027011%")))}
+        r = by_no["WR202701140002"]
+        # 08:05 ~ 12:00(235분)에서 크레인·운반 대기 09:40 ~ 10:10을 뺀다(7.4절: 작업시간 = 전체 - 휴게 - 정지)
+        assert (r.stop_min, r.work_min, float(r.labor_hr)) == (30, 205, 3.41667)
+        st = s.scalars(select(PpStop).where(PpStop.result_seq == r.result_seq)).one()
+        assert (str(st.from_at), str(st.to_at), st.stop_min, st.end_kind) == ("2027-01-14 09:40:00", "2027-01-14 10:10:00", 30, "해제")
+        assert code_name(st.stop_reason, session=s) == "크레인·운반 대기"
+        # ERP로 나간 값도 정지를 뺀 값이다(IF-MES-03 작업시간·공수, IF-MES-04 사람별 공수)
+        sent = json.loads(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-MES-03", IfOutbox.if_key == "WR202701140002")).one().payload)
+        assert (sent["work_min"], sent["labor_hr"]) == (205, "3.41667")
+        labor = json.loads(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-MES-04", IfOutbox.if_key == "WR202701140002|190027")).one().payload)
+        assert (labor["work_min"], labor["labor_hr"]) == (205, "3.41667")
+        am = by_no["WR202701160003"]
+        assert str(am.end_at) == "2027-01-16 12:00:00" and (am.work_min, float(am.labor_hr)) == (238, 3.96667)
+        # 반장 확인: 01-14의 두 실적은 17:10, 01-16의 두 실적은 17:35에 박서준
+        foreman = s.scalar(select(MdWorker.worker_seq).where(MdWorker.emp_no == "190027"))
+        for no, when in (("WR202701140002", "2027-01-14 17:10:00"), ("WR202701140005", "2027-01-14 17:10:00"),
+                         ("WR202701160003", "2027-01-16 17:35:00"), ("WR202701160007", "2027-01-16 17:35:00")):
+            assert (by_no[no].confirmed_by, str(by_no[no].confirmed_at)) == (foreman, when), no
+
+
+def test_tags_and_pieces(demo):  # 03 7.22 식별표·피스
+    with demo() as s:
+        tags = {t.tag_no: t for t in s.scalars(select(MtIdtag))}
+        assert {"MI202612170004", "MI202612170005", "MI202612180002", "MI202612180003", "MI202701150002"} <= set(tags)
+        a1 = tags["MI202612180003"]
+        assert a1.heat_no == "6A2107K" and a1.lot_no == "HB2611-A1-0457" and float(a1.remain_qty) == 468
+        assert code_name(a1.status, session=s) == "대조완료"
+        pcs = {p.piece_no: p for p in s.scalars(select(MtPiece))}
+        assert {"MI202612180003-01", "MI202612180003-02", "MI202612180003-03"} <= set(pcs)
+        assert code_name(pcs["MI202612180003-03"].status, session=s) == "사용가능"
+
+
+def test_joints(demo):  # 개요 10.3, 04 7.18: 이음 번호·상태
+    with demo() as s:
+        rows = list(s.execute(select(WdJoint.joint_no, WdJoint.status)))
+        by_prefix = Counter()
+        for no, st in rows:
+            by_prefix[(no.rsplit("-", 1)[0], code_name(st, session=s))] += 1
+        # 2단계(05 검사): 증발기 1차 RT 001~030 중 29 합격·017 불합격(보수 대기), 031~060 검사대기. 과열기 48 모두 합격
+        assert by_prefix[("HPEV-CW", "합격")] == 29 and by_prefix[("HPEV-CW", "불합격")] == 1 and by_prefix[("HPEV-CW", "검사대기")] == 30
+        assert by_prefix[("HPSH-CW", "합격")] == 48
+        assert by_prefix[("HPSH3-CW", "미착수")] == 48
+        assert sum(v for (p, _), v in by_prefix.items() if p.startswith("HPHD")) == 10
+        nos = {no for no, _ in rows}
+        assert "HPEV-CW-001" in nos and "HPEV-CW-060" in nos and "HPHD-EP-001" in nos and "HPHD-NZ-004" in nos and "HPHD-FL-002" in nos
+        # HPEV-CW-017: 박서준 W-07, 모재 A = -02 · B = -01
+        j = s.scalars(select(WdJoint).where(WdJoint.joint_no == "HPEV-CW-017")).one()
+        assert j.base_a_no == "MI202612180003-02" and j.base_b_no == "MI202612180003-01"
+        passes = s.scalar(select(func.count()).select_from(WdWeldPass))
+        assert passes >= 3 * 108
+
+
+def test_welder_quals(demo):  # 04 7.18 자격 상태(시연 기준일 기준 판정)
+    with demo() as s:
+        from mes.modules.wd.models import WdWelder
+
+        stamp = {w.welder_seq: w.stamp_no for w in s.scalars(select(WdWelder))}
+        st = {(stamp[r.welder_seq], code_name(r.process, session=s)): (code_name(r.qual_state, session=s), str(r.expire_date))
+              for r in s.scalars(select(WdQualState))}
+        assert st[("W-19", "GTAW")] == ("만료", "2027-01-08")
+        assert st[("W-07", "GTAW")] == ("유효", "2027-07-16")
+        assert st[("W-03", "GTAW")][0] == "유효" and st[("W-11", "SMAW")][0] == "유효"
+
+
+def test_outbox_all_sent(demo):  # 시연 자료가 만든 송신 대기 행은 이미 보낸 것으로 닫혀 있다
+    with demo() as s:
+        pending = s.scalar(select(func.count()).select_from(IfOutbox).where(
+            IfOutbox.direction == "1517001", IfOutbox.state.in_(["1516001", "1516004"])))
+        assert pending == 0
+        assert s.scalar(select(func.count()).select_from(IfOutbox).where(IfOutbox.if_no.in_(["IF-MES-03", "IF-MES-04"]))) > 0
+
+
+def test_consumable_available(demo):  # 03 7.22: D 기준 MI202612170005 불출 가능 3.4 KG
+    with demo() as s:
+        from mes.modules.wd import cons_services as cs
+
+        t = s.scalars(select(MtIdtag).where(MtIdtag.tag_no == "MI202612170005")).one()
+        assert float(cs.cons_available(t.tag_seq, session=s)["qty"]) == 3.4
+
+
+def test_no_demo_without_flag(app, db):  # 기본 `run_all(s)`(= `mes reset --no-demo`)에는 거래 자료가 없다
+    with db() as s:
+        assert s.scalar(select(func.count()).select_from(WoWorkorder)) == 0
+        assert s.scalar(select(func.count()).select_from(PpResult)) == 0
+        assert s.scalar(select(func.count()).select_from(WdJoint)) == 0
+        assert s.scalar(select(func.count()).select_from(MtIdtag)) == 0

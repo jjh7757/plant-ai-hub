@@ -110,6 +110,18 @@
         "approval_watch.server"
       ],
       "port": 9400
+    },
+    {
+      "name": "mes",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/mes/backend",
+        "mes",
+        "serve"
+      ],
+      "port": 8300
     }
   ]
 }

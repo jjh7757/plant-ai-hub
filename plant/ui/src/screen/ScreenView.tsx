@@ -55,7 +55,7 @@ export function ScreenView(props: ScreenViewProps) {
   if (loaded.def.kind === "custom") {
     const C = getRegisteredScreen(loaded.def.component);
     return C
-      ? <C def={loaded.def} auth={loaded.auth} apiPrefix={props.apiPrefix} docId={props.docId} />
+      ? <C def={loaded.def} auth={loaded.auth} apiPrefix={props.apiPrefix} docId={props.docId} openCond={props.openCond} openKey={props.openKey} />
       : <div className="p-6 text-danger">등록되지 않은 화면 컴포넌트입니다: {String(loaded.def.component)}</div>;
   }
   return <ScreenBody {...props} def={loaded.def} auth={loaded.auth} />;
@@ -226,6 +226,7 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
     try {
       const res = await post<SaveResponse>(`${apiPrefix}/save`, built.request);
       notify(res.message ?? "저장했습니다.");
+      if (res.show?.length) setShowOnce(res.show);
       if (hasSelect) {
         // 저장 뒤에는 {cond}로 왼쪽을 다시 채우고, 고르고 있던 행이 있으면 다시 골라 오른쪽을 채운다.
         const res1 = await post<QueryResponse>(`${apiPrefix}/query`, { cond: withFixed(cond, fixedCond) });

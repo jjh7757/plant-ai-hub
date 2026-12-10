@@ -109,7 +109,7 @@ export interface QueryResponse {
   sheets: Record<string, { rows: Json[]; total?: Json; columns?: Field[] }>;
 }
 
-export interface SaveResponse { key: Json; message?: string }
+export interface SaveResponse { key: Json; message?: string; show?: ShowValue[] }
 
 export interface ShowValue { label: string; value: string; copy?: boolean }
 

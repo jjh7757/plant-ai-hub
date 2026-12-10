@@ -10,6 +10,8 @@
     "build:erp": "npm run build -w erp-frontend",
     "dev:gw": "npm run dev -w gw-frontend",
     "build:gw": "npm run build -w gw-frontend",
+    "dev:mes": "npm run dev -w mes-frontend",
+    "build:mes": "npm run build -w mes-frontend",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test -w @plant/ui"
   },
