@@ -26,7 +26,7 @@ from .. import itp_services as its
 from ..common import actor_of_screen, nm, user_name
 from ..models import QiItp, QiItpTpl
 from ._common import plant_cond, require_func
-from ._flow_common import cond_plant, write_plant
+from ._flow_common import cond_plant, need_grade, write_plant
 
 PID = "05-02"
 
@@ -170,6 +170,9 @@ class ItpScreen(Screen):
             if plan is None:
                 raise NotFound("생산계획이 없습니다. 다시 조회하십시오.")
             cond_plant(ctx, {"plant_seq": plan.plant_seq})
+            itp0 = its.itp_of_plan(plan.plan_seq, s)
+            if itp0 is not None:
+                need_grade(ctx, itp0.sec_grade, "이 ITP")  # 목록 행은 등급으로 거르지 않지만(8.3절) 여는 것은 열람 상한 안만(7.1절)
             return self._doc(s, plan)
         plants = cond_plant(ctx, cond)
         rows = []
@@ -263,6 +266,7 @@ class ItpScreen(Screen):
             if ops:
                 its.itp_save(itp.itp_seq, None, ops, actor=actor, session=s)
             return {"key": {"plan_seq": plan.plan_seq}, "message": f"ITP를 만들었습니다. {itp.itp_no} (작성)"}
+        need_grade(ctx, itp.sec_grade, "이 ITP")
         check_updated_at(itp, head.get("updated_at"))
         its.itp_save(itp.itp_seq, {k: head.get(k) for k in ("remark", "sec_grade") if k in head}, ops, actor=actor, session=s)
         g = head.get("attach_group_seq")
@@ -298,6 +302,7 @@ class ItpScreen(Screen):
         if itp is None:
             raise NotFound("ITP를 먼저 만들거나 고르십시오.")
         write_plant(ctx, itp.plant_seq, "처리")
+        need_grade(ctx, itp.sec_grade, "이 ITP")
         return itp
 
     def _done(self, itp: QiItp, ctx, msg: str) -> dict:

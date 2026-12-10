@@ -52,6 +52,7 @@ class NcNcr(Base, AuditMixin):
     decided_by = opt(Int)
     decided_at = opt(DT)
     repair_rev = opt(Int)
+    decide_rev = opt(Int)  # 처리유형 결정 회차(결정이 새로 내려질 때마다 +1) — 동의는 그 회차에 묶는다(구현에서 더함, 7.12절 "동의를 다시 받는다")
     lot_no = opt(Str(30))
     qty = req(Qty)
     rework_wo_seq = opt(Int)
@@ -110,6 +111,7 @@ class NcConsent(Base, AuditMixin):
     witness_seq = req(Int)
     disp_kind = req(Code)  # ERP 6035
     repair_rev = opt(Int)
+    decide_rev = opt(Int)  # 이 동의가 걸린 처리유형 결정 회차(`nc_ncr.decide_rev`)
     asked_at = req(DT)
     ask_method = req(Code)  # 5507
     answer = req(Code)  # 5519

@@ -484,3 +484,106 @@ def test_12_gauge_reject_leaves_no_partial_write(db, d0118):
         assert e.value.code == "QI_GAUGE_INVALID"
         s.expire_all()
         assert code_name(s.get(QiInsp, k).judge, session=s) == "합격"  # `keep_writes`로 이어 커밋돼도 확정 중간 값은 없다
+
+
+# ---------------------------------------------------------------- 13. 8.2절 행 조건: QI.HYDRO(FOREMAN)·QI.NDE.SHOOT
+
+
+def _crew(s, cd):
+    from mes.modules.md.models import MdCrew
+
+    return s.scalars(select(MdCrew).where(MdCrew.crew_cd == cd)).one()
+
+
+def test_13_hydro_foreman_workcenter_crew(db, d0118, make_user):
+    from mes.modules.qi import hydro_services as hy
+
+    fm = make_user("tqrv131", ["FOREMAN"])
+    qa = make_user("tqrv132", ["INSPECTOR"])
+    with db() as s:
+        sc = rec_scene(s, "Y1", n_joints=0, hydro=True)
+        mine, other = _crew(s, "WC150-A"), _crew(s, "WC170-A")  # 수압 작업지시의 작업반 = WC150-A
+        from .helpers import make_pgauge
+
+        pl = sc.wos["P80"].plant_seq
+        body = {"wo_seq": sc.wos["P80"].wo_seq, "mawp_mpa": "13.2", "medium": "물", "water_temp_c": 18,
+                "gauges": [{"gauge_no": make_pgauge(s, pl, "TG-PY-1")}, {"gauge_no": make_pgauge(s, pl, "TG-PY-2")}]}
+        a_bad = Actor(who=fm.worker_seq, user_seq=fm.user_seq, worker_seq=fm.worker_seq, crew_seq=other.crew_seq, channel="POP")
+        with pytest.raises(Forbidden) as e:
+            hy.hydro_save(body, actor=a_bad, session=s)
+        assert e.value.code == "other_crew"
+        a_ok = Actor(who=fm.worker_seq, user_seq=fm.user_seq, worker_seq=fm.worker_seq, crew_seq=mine.crew_seq, channel="POP")
+        r = hy.hydro_save(body, actor=a_ok, session=s)
+        with pytest.raises(Forbidden):  # 단계·유지도 같다
+            hy.hydro_hold(r["head"]["insp_seq"], {"action": "start"}, actor=a_bad, session=s)
+        # 검사원은 조건이 없다
+        a_q = Actor(who=qa.worker_seq, user_seq=qa.user_seq, worker_seq=qa.worker_seq, crew_seq=other.crew_seq, channel="POP")
+        hy.hydro_hold(r["head"]["insp_seq"], {"action": "start"}, actor=a_q, session=s)
+
+
+def test_13_nde_shoot_roster(db, d0118, make_user):
+    from datetime import date
+
+    from mes.modules.md.models import MdCrewMember
+
+    sh = make_user("tqrv133", ["WORKER"])
+    with db() as s:
+        sc = rec_scene(s, "Y2", n_joints=1)
+        reader = make_reader(s, "TQY2R")
+        b = _batch(s, sc, reader)
+        k = b["head"]["insp_seq"]
+        rows = [{"joint_seq": sc.joints[0].joint_seq, "media_no": "A-1"}]
+        a = Actor(who=sh.worker_seq, user_seq=sh.user_seq, worker_seq=sh.worker_seq, crew_seq=_crew(s, "WC150-A").crew_seq, channel="POP")
+        with pytest.raises(Forbidden) as e:  # 비파괴검사 작업지시의 워크센터 작업반 명단에 없다
+            nde.nde_shots(k, rows, actor=a, session=s)
+        assert e.value.code == "other_crew"
+        s.add(MdCrewMember(crew_seq=_crew(s, "WC150-A").crew_seq, worker_seq=sh.worker_seq, from_date=date(2026, 1, 1), is_primary=True))
+        s.flush()
+        nde.nde_shots(k, rows, actor=a, session=s)
+
+
+# ---------------------------------------------------------------- 14. 부적합이 붙은 검사의 취소·정정
+
+
+def _with_ncr(monkeypatch, state: dict):
+    from mes.modules.nc import services as nc_s
+
+    monkeypatch.setattr(nc_s, "ncr_create", lambda ctx, data, act, *, session=None: {"ncr_seq": 7003, "ncr_no": None, "status": None, "detail_step": "초안"})
+
+    def get(ncr_seq, *, session=None):
+        if state.get("raise"):
+            raise NotImplementedError("미구현")
+        return state.get("row")
+
+    monkeypatch.setattr(nc_s, "ncr_get", get)
+
+
+def test_14_cancel_blocked_by_open_ncr(db, d0118, monkeypatch):
+    state = {"row": {"ncr_seq": 7003, "ncr_no": "NCR-T-1", "status": "9", "status_name": "발행", "detail_step_name": "결정대기"}}
+    _with_ncr(monkeypatch, state)
+    with db() as s:
+        sc, reader, rq, k = _nde_done(s, "Z1", n=1, judges=["불합격"])
+        assert s.get(QiInsp, k).ncr_seq == 7003
+        qa = Actor(who=None, user_seq=1)
+        with pytest.raises(Conflict) as e:
+            ins.insp_cancel(k, "대상 잘못", actor=qa, session=s)
+        assert e.value.code == "ncr_open"
+        state["raise"] = True  # 부적합 상태를 확인할 수 없으면 막는다
+        with pytest.raises(Conflict) as e:
+            ins.insp_cancel(k, "대상 잘못", actor=qa, session=s)
+        assert e.value.code == "ncr_unknown"
+        state["raise"] = False
+        state["row"] = {**state["row"], "status_name": "종결", "detail_step_name": "종결"}
+        assert ins.insp_cancel(k, "대상 잘못", actor=qa, session=s)["status_name"] == "취소"
+
+
+def test_14_correct_fail_to_pass_flags_ncr_review(db, d0118, monkeypatch):
+    _with_ncr(monkeypatch, {"row": {"ncr_seq": 7003, "ncr_no": None, "status": None, "status_name": None, "detail_step_name": "초안"}})
+    with db() as s:
+        sc, reader, rq, k = _nde_done(s, "Z2", n=1, judges=["불합격"])
+        j = sc.joints[0]
+        ins.insp_correct(k, "오판독", actor=_sys(reader), session=s)
+        nde.nde_reads(k, [{"joint_seq": j.joint_seq, "judge": "합격"}], actor=_sys(reader), session=s)
+        out = ins.insp_confirm(k, actor=_sys(reader), session=s)
+        assert {k: out["ncr_review"][k] for k in ("ncr_seq", "reason")} == {"ncr_seq": 7003, "reason": "불합격 → 합격 정정"}  # 05 부적합이 `result`를 더함
+        assert any("부적합" in w for w in out["warnings"])

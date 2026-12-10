@@ -413,22 +413,35 @@ def test_docs_need_login(docs_world, pop_terminal):  # 8.5 인쇄·내려받기:
     assert c.get(f"{P}/docs/{docs_world['rev']}/pages/1?kind=작업표준서").status_code == 401
 
 
-def test_attach_pop_page(pop_login, db):  # 01 7.11 attach_get의 POP 주소 → 쪽 이미지
+def _issue_group(erp_call, db, out_no: str, files, grade: str) -> tuple[int, int]:
+    """POP이 첨부 쪽 이미지를 내주는 문서(출고 통지 `mt_issue`)에 묶음을 단다. 문서를 풀 수 없는 묶음은 POP이 닫는다(attach_guard)."""
+    from mes.modules.mt.models import MtIssue
+
+    from ..mt.util import get_issue, row, send
+
+    send(erp_call, db, out_no, [row(1, 1)])
+    iss = get_issue(db, out_no).issue_seq
+    with db() as s:
+        g, serls = att.attach_put(None, files, grade, "자사", "03", "mt_issue", iss, session=s)
+        i = s.get(MtIssue, iss)
+        i.attach_group_seq = g
+        i.sec_grade = code("1511", grade, session=s)
+    return g, serls[0]
+
+
+def test_attach_pop_page(pop_login, db, erp_call):  # 01 7.11 attach_get의 POP 주소 → 쪽 이미지
     c = pop_login("190027", crew="WC150-A")
     w = _w(db, "190027")
+    g, serl = _issue_group(erp_call, db, "TO2026PA01", [("a.pdf", pdf(pages=2))], "사내")
     with db() as s:
-        g, serls = att.attach_put(None, [("a.pdf", pdf(pages=2))], "사내", "자사", "03", "pp_test", 1, session=s)
-        url = att.attach_get(g, serls[0], w, att.CH_POP, session=s)["url"]
-    assert url == f"{P}/attach/{g}/{serls[0]}/pages/1"
+        url = att.attach_get(g, serl, w, att.CH_POP, session=s)["url"]
+    assert url == f"{P}/attach/{g}/{serl}/pages/1"
     r = c.get(url)
     assert r.status_code == 200 and r.content[:4] == b"\x89PNG" and r.headers["cache-control"] == "no-store"
     assert r.headers["x-page-count"] == "2"
-    with db() as s:
-        g2, s2 = att.attach_put(None, [("b.pdf", pdf())], "통제기술", "자사", "03", "pp_test", 2, session=s)
-    r = c.get(f"{P}/attach/{g2}/{s2[0]}/pages/1")
-    assert r.status_code == 403
-    with db() as s:
-        assert any(code_name(l.result) == "거부" and l.attach_group_seq == g2 for l in s.scalars(select(SyDocViewLog)))
+    g2, s2 = _issue_group(erp_call, db, "TO2026PA02", [("b.pdf", pdf())], "통제기술")
+    r = c.get(f"{P}/attach/{g2}/{s2}/pages/1")
+    assert r.status_code == 403  # 문서 등급이 작업자 열람 상한을 넘어 문서 쪽에서 막힌다(열람 기록은 파일 판정이 남기므로 이 경우는 없음)
 
 
 # ---------------------------------------------------------------- 작업반 알림 띠 (9.4절, 7.12절)

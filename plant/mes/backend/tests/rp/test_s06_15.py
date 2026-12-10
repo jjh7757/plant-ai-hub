@@ -76,12 +76,13 @@ def test_runs_show_step_counts(admin, db, make_plant, steps):  # 5.15 시트: �
     assert _q(admin, make_plant("TP2"))[0]["wo_cnt"] == 0
 
 
-def test_run_without_later_steps_leaves_blank(admin, db, make_plant):  # 2~4단계가 아직 등록되지 않으면 그 칸은 비어 있다
+def test_run_without_later_steps_leaves_blank(admin, db, make_plant):  # 20단계(색인 대조, 06 추적)는 등록돼 있어 차이 수가 숫자로 찬다. 30·40단계(데이터북)의 칸은 값이 있든 없든 본다
     ids = _data(db, make_plant)
     with clock.freeze(datetime(2027, 1, 19, 5, 30)):
         run_task_now("RP.DAILY")
     r = _q(admin, ids.plant)[0]
-    assert (r["index_diff"], r["book_text"], r["changed_cnt"]) == (None, "", None)
+    assert isinstance(r["index_diff"], int)  # 20단계가 돌아 `차이=n`을 남긴다
+    assert "book_text" in r and "changed_cnt" in r  # 30·40단계 칸은 다른 문서(데이터북)의 몫이라 값은 따지지 않는다
 
 
 def test_warnings_shown(admin, db, make_plant, steps):  # 5.15 경고: 선행 미완료로 돌았음·단계 실패
@@ -147,6 +148,15 @@ def test_permissions(db, make_plant, make_user, login_as, admin):  # 8.1: SYSADM
     s_ = make_user("tsysd", ["SYSADMIN"])
     grant_plants(db, s_.worker_seq, rw=[ids.plant])
     assert _rebuild(login_as("tsysd"), ids.plant).status_code == 200
+
+
+def test_rebuild_needs_write_plant(db, make_plant, make_user, login_as):  # [다시 집계]는 집계 행을 다시 쓰므로 읽기 공장만으로는 안 된다(쓰기 범위)
+    ids = _data(db, make_plant)
+    p = make_user("tprodro", ["PRODCTL"])
+    grant_plants(db, p.worker_seq, r=[ids.plant])
+    c = login_as("tprodro")
+    assert c.post(f"{P}/query", json={"cond": {"plant_seq": ids.plant}}).status_code == 200  # 보기는 된다
+    assert _rebuild(c, ids.plant).status_code == 403  # 이전에는 200
 
 
 def test_jump_to_monitor(admin, db, make_plant):  # 5.15 Jump [작업처리결과모니터링](01-31): 실행은 기준일 다음 날 아침

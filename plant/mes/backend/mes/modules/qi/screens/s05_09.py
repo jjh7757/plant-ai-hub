@@ -70,13 +70,10 @@ def insp_list_row(i: QiInsp, s) -> dict:
 
 
 def _open_ncr_cnt(plan_seq: int, proc_seq: int, insp_seqs: list[int], s) -> int | None:
-    """그 공정(생산계획 × 공정)의 작업지시에 걸렸거나 발견 검사번호가 그 공정의 검사인 미결 부적합 수. `open_ncr` 미구현이면 None."""
-    try:
-        from ...nc.services import open_ncr
+    """그 공정(생산계획 × 공정)의 작업지시에 걸렸거나 발견 검사번호가 그 공정의 검사인 미결 부적합 수."""
+    from ...nc.services import open_ncr
 
-        rows = open_ncr({"plan_seq": plan_seq}, session=s)
-    except NotImplementedError:
-        return None
+    rows = open_ncr({"plan_seq": plan_seq}, session=s)
     from ...nc.models import NcNcr
 
     n = 0

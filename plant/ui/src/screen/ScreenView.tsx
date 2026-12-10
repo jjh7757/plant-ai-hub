@@ -54,7 +54,7 @@ export function ScreenView(props: ScreenViewProps) {
   if (loaded.def.kind === "custom") {
     const C = getRegisteredScreen(loaded.def.component);
     return C
-      ? <C def={loaded.def} auth={loaded.auth} apiPrefix={props.apiPrefix} docId={props.docId} />
+      ? <C def={loaded.def} auth={loaded.auth} apiPrefix={props.apiPrefix} docId={props.docId} openCond={props.openCond} openKey={props.openKey} />
       : <div className="p-6 text-danger">등록되지 않은 화면 컴포넌트입니다: {String(loaded.def.component)}</div>;
   }
   return <ScreenBody {...props} def={loaded.def} auth={loaded.auth} />;

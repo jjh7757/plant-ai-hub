@@ -302,6 +302,8 @@ class CrewScreen(Screen):
                     continue
                 if code_name(w.work_status, session=s) != "재직":
                     errs.add("member", i, "worker_seq", "재직 중인 작업자만 명단에 넣을 수 있습니다.")
+                if w.plant_seq != crew.plant_seq:  # 작업반 명단은 그 작업반의 공장 작업자만(쓰기 범위는 작업반 기준으로만 확인하므로 여기서 대조)
+                    errs.add("member", i, "worker_seq", "작업반과 같은 공장의 작업자만 명단에 넣을 수 있습니다.")
                 if s.get(MdCrewMember, (crew.crew_seq, wseq, frm)) is not None:
                     errs.add("member", i, "from_date", "같은 작업자·시작일의 행이 이미 있습니다.")
                 ops.append(("A", i, r, None))

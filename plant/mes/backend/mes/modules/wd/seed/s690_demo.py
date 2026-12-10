@@ -139,6 +139,7 @@ class Env:
         self.crew = crew_seq(s, crew_cd)
         self.term = term_seq(s, TERM)
         self.pieces: tuple[int, int] | None = None
+        self.qi_serial: int | None = None  # 공정완료 직전 자주검사의 설계서 번호(05 7.20절: QI-2026-01568, QI-2027-00131)
         self.joint_seq = {j.joint_no: j.joint_seq for j in s.scalars(select(_Joint()).where(_Joint().wo_seq == self.wo))}
 
     def ctx(self, emp):
@@ -187,7 +188,7 @@ def close_result(env, emp, result_seq, end, *, proc_done=False):
     return pp.pp_save_result("종료", env.ctx(emp), data, session=env.s)
 
 
-def cut_and_input(env, tag_no, *, cut_emp, verify_emp, when_cut, when_verify, result_seq, lengths=(3250, 2900)):
+def cut_and_input(env, tag_no, *, cut_emp, verify_emp, when_cut, when_verify, result_seq, lengths=(3250, 2900), remnant_location=None):
     """절단(이기) -> 이기 확인(다른 사람) -> 투입. 피스 번호 두 개를 돌려준다(잔재는 투입하지 않는다)."""
     from mes.modules.mt import cut_services as cs
     from mes.modules.mt import services as mt
@@ -196,7 +197,7 @@ def cut_and_input(env, tag_no, *, cut_emp, verify_emp, when_cut, when_verify, re
     T(when_cut)
     out = cs.mt_cut_save(result_seq, {"tag_seq": tag_seq_of(s, tag_no)},
                          [{"length_mm": n, "transfer_method": "마커"} for n in lengths], {"worker_seq": worker_seq(s, cut_emp), "term_seq": env.term},
-                         stock_length_mm=12000, kerf_mm=3, session=s)
+                         stock_length_mm=12000, kerf_mm=3, remnant={"location": remnant_location} if remnant_location else None, session=s)
     T(when_verify)
     seqs = [p["piece_seq"] for p in out["pieces"] if not p["is_remnant"]]
     for p in out["pieces"]:
@@ -293,11 +294,19 @@ def self_check(env, emp, result_seq, when):
     from mes.modules.qi import insp_services as ins
     from mes.modules.qi.common import Actor
 
+    from mes.modules.qi import itp_services as its
+    from mes.modules.qi.models import QiItpAct
+    from mes.modules.wo.models import WoWorkorder
+
     s = env.s
     w = worker_seq(s, emp)
     a = Actor(who=w, user_seq=user_seq(s, emp), worker_seq=w, term_seq=env.term, crew_seq=env.crew, channel="POP")
     T(when)
-    r = ins.self_check_save({"wo_seq": env.wo, "mode": "자주", "stage": "종물", "result_seq": result_seq}, actor=a, session=s)
+    if env.qi_serial:  # 05 7.20절의 검사번호(그 해의 순번)에 맞춘다
+        set_serial(s, "QI_INSP", when.date(), None, env.qi_serial, force=True)
+    itp = its.itp_of_plan(s.get(WoWorkorder, env.wo).plan_seq, s)
+    act = s.scalars(select(QiItpAct).where(QiItpAct.itp_seq == itp.itp_seq, QiItpAct.sort_no == 50)).one()  # 활동 50 용접부 육안(자체 H)
+    r = ins.self_check_save({"wo_seq": env.wo, "mode": "자주", "stage": "종물", "result_seq": result_seq, "act_seq": act.act_seq}, actor=a, session=s)
     ins.insp_confirm(r["insp_seq"], actor=a, session=s)
 
 
@@ -313,6 +322,7 @@ def flow_0001(s):
     from mes.modules.wo.seed.s490_demo import ROWS, body
 
     env = Env(s, "202612160001", "HPSH")
+    env.qi_serial = 1568  # QI-2026-01568
     J = lambda a, b=None: jn("HPSH", a, b)  # noqa: E731
     days = [("2026-12-18", [J(1, 2)]), ("2026-12-21", [J(3, 5), J(6, 8)]), ("2026-12-22", [J(9, 11), J(12, 14)]),
             ("2026-12-23", [J(15, 17), J(18, 20)]), ("2026-12-24", [J(21, 23), J(24, 26)]), ("2026-12-25", [J(27, 29), J(30, 32)]),
@@ -355,11 +365,12 @@ def flow_0003(s):
     from mes.modules.wo.seed.s490_demo import ROWS, body
 
     env = Env(s, "202612160003", "HPEV")
+    env.qi_serial = 131  # QI-2027-00131
     J = lambda a, b=None: jn("HPEV", a, b)  # noqa: E731
     # 12-31 절단·투입(WR202612310001)
     r = start_result(env, at("2026-12-31 08:10"), [("190027", "용접사"), ("X250031", "보조")])
     cut_and_input(env, "MI202612180003", cut_emp="X250031", verify_emp="190027", when_cut=at("2026-12-31 09:05"), when_verify=at("2026-12-31 09:15"),
-                  result_seq=r["result_seq"])
+                  result_seq=r["result_seq"], remnant_location="용접 1작업장 잔재 랙 R-2")  # 03 7.22절: 잔재 -03의 보관 위치
     close_result(env, "190027", r["result_seq"], at("2026-12-31 12:00"))
     P, S = ("190027", "용접사"), ("X250031", "보조")
     TAG = "MI202612170005"
@@ -372,7 +383,7 @@ def flow_0003(s):
         ("2027-01-07", [("08:05", "11:58", J(12, 14), {}), ("13:05", "16:55", J(21, 23), {})], 1.1, 0.6),
         ("2027-01-08", [("08:05", "11:58", J(24, 26), {}), ("13:05", "16:55", J(27, 29), {})], 1.1, 0.6),
         ("2027-01-09", [("08:05", "11:58", J(30, 32), {})], 0.8, 0.2),
-        ("2027-01-11", [("08:05", "11:58", J(33, 35), {}), ("13:05", "16:55", J(36, 38), {})], 1.1, 0.6),
+        ("2027-01-11", [("08:05", "11:58", J(33, 35), {}), ("13:05", "16:55", J(36, 38), dict(serial=7))], 1.1, 0.6),  # 0002·0006은 0004 RT(05 시연 seed)
         ("2027-01-12", [("08:05", "11:58", J(39, 41), {}), ("13:05", "16:55", J(42, 44), {})], 1.1, 0.6),
         ("2027-01-13", [("08:05", "11:58", J(45, 47), {}), ("13:05", "16:55", J(48, 50), {})], 1.1, 0.6),
         ("2027-01-14", [("08:05", "12:00", J(51, 52), dict(serial=2, stop=[at("2027-01-14 09:40"), at("2027-01-14 10:10"), False, "크레인·운반 대기"])),

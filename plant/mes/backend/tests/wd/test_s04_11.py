@@ -137,3 +137,13 @@ def test_jumps(login_as, users, scene):  # 5.19 Jump [이음일람표](04-10)·[
 def test_excel(login_as, users, scene):  # 엑셀 권한(용접관리 RW는 있음)
     r = login_as("s11_edit").get(f"{BASE}/excel", params={"plant_seq": scene["plant"]})
     assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats")
+
+
+def test_jump_does_not_give_wo_outside_read_scope(login_as, db, make_plant, users, scene):  # Jump 조건에 읽기 범위 밖 공장의 작업지시번호를 돌려주지 않는다
+    from ..md.helpers import grant_plants
+
+    grant_plants(db, users["edit"].worker_seq, rw=[make_plant("TP1")])  # 작업자 행: TP1만(P1 읽기 없음)
+    c = login_as("s11_edit")
+    assert c.post(f"{BASE}/jump/to_weldmap", json={"rows": [{"wo_seq": scene["wo_a_seq"]}]}).status_code == 403  # 이전에는 200으로 번호를 줬다
+    assert c.post(f"{BASE}/jump/to_print", json={"rows": [{"erp_wo_no": scene["wo_a"]}]}).status_code == 403
+    assert login_as("s11_view").post(f"{BASE}/jump/to_weldmap", json={"rows": [{"wo_seq": scene["wo_a_seq"]}]}).status_code == 200

@@ -61,3 +61,11 @@ let reloader: ((wo?: number | null) => Promise<void>) | null = null;
 export const registerReloader = (fn: ((wo?: number | null) => Promise<void>) | null) => { reloader = fn; };
 /** `GET main`을 다시 읽는다. 처리(시작·종료·정지·투입 …) 뒤에 부른다. PopMain이 없으면 아무것도 안 한다 */
 export const reloadMain = (wo?: number | null) => (reloader ? reloader(wo) : Promise.resolve());
+
+// ---------------------------------------------------------------- 용접 패널이 고른 이음 (작업지시별)
+// [부적합관리]가 대상으로 넘긴다. 패널이 이미 가진 값만 알린다. 누를 때 읽으므로 구독은 없다.
+export interface PickedJoint { joint_seq: number; joint_no: string; defect_rev: number }
+const pickedJoints = new Map<number, PickedJoint>();
+export const setPickedJoint = (woSeq: number, j: PickedJoint) => { pickedJoints.set(woSeq, j); };
+export const clearPickedJoint = (woSeq: number) => { pickedJoints.delete(woSeq); };
+export const getPickedJoint = (woSeq: number | null | undefined): PickedJoint | null => (woSeq ? pickedJoints.get(woSeq) ?? null : null);

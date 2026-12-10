@@ -337,3 +337,17 @@ def test_71_permissions(make_user, login_as, db, make_plant):  # 01 7.1: 읽기�
     assert c.post(f"{P}/query", json={"cond": {"plant_seq": tp1}}).status_code == 200
     assert "save" not in c.get(f"{P}/def").json()["def"]["buttons"]
     assert _save(c, [_new_crew(tp1, 1, "TC-V")]).status_code == 403
+
+
+def test_member_add_requires_same_plant_worker(make_user, login_as, db, make_plant, make_worker):  # 작업반 명단에는 그 작업반의 공장 작업자만(쓰기 범위는 작업반 기준이라 여기서 대조)
+    c, _, tp1, wc = _env(make_user, login_as, db, make_plant)
+    assert _save(c, [_new_crew(tp1, wc, "TC-M9")]).status_code == 200
+    k = _crew(c, tp1, "TC-M9")["crew_seq"]
+    head = {"crew_seq": k, "plant_seq": tp1}
+    make_plant("TP2")
+    far = make_worker("TW0390", plant="TP2")
+    resp = _save(c, members=[{"_state": "A", "worker_seq": far, "from_date": "2027-01-01", "is_primary": False}], head=head)
+    assert resp.status_code == 422 and ("member", 0, "worker_seq") in err_fields(resp), resp.text  # 이전에는 200
+    assert _open(c, tp1, k)["sheets"]["member"]["rows"] == []
+    near = make_worker("TW0391", plant="TP1")
+    assert _save(c, members=[{"_state": "A", "worker_seq": near, "from_date": "2027-01-01", "is_primary": False}], head=head).status_code == 200

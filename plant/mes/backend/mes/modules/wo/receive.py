@@ -329,13 +329,10 @@ def _cancel_repair(w: WoWorkorder, s: Session) -> dict | None:
 
 
 def _link_ncr(ncr_no: str, w: WoWorkorder, s: Session) -> dict | None:
-    """05 `ncr_rework_linked(ncr_no, wo_seq)` → `{ncr_seq}`. 거절은 05의 `NcReject`(not_found·bad_state). 05가 없으면 None."""
+    """05 `ncr_rework_linked(ncr_no, wo_seq)` → `{ncr_seq, repair, warnings}`. 거절은 05의 `NcReject`(not_found·bad_state)."""
     from ..nc import services as nc_s
 
-    try:
-        return nc_s.ncr_rework_linked(ncr_no, w.wo_seq, session=s)
-    except NotImplementedError:
-        return None
+    return nc_s.ncr_rework_linked(ncr_no, w.wo_seq, session=s)
 
 
 # ================================================================ 받는 처리
@@ -545,6 +542,8 @@ def _rework_link(s: Session, b: Body, w: WoWorkorder, orig: WoWorkorder, lg: Log
             lg.warn("부적합 연결 미구현(05)")
         else:
             w.ncr_seq = r.get("ncr_seq")
+            for x in r.get("warnings") or []:  # 05가 알려 준 경고(보수 한도 초과·ITP 보수 활동 행 실패 등)를 수신 로그에 남긴다
+                lg.warn(x)
     else:
         lg.warn("원부적합 없음")
     params = wo_params(w, session=s, ncr_no=b.ncr_no or "", orig_wo_no=orig.erp_wo_no)

@@ -88,6 +88,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(importlib.import_module("mes.modules.wo.print_api").router)  # 02-08 작업지시목록 PDF(02 5.8절)
     app.include_router(importlib.import_module("mes.modules.qi.print_api").router)  # 05-03 공정이동표 PDF(05 5.11절)
     app.include_router(importlib.import_module("mes.modules.wd.print_api").router)  # 04-18 이음 일람표·꼬리표 PDF(04 5.26절)
+    app.include_router(importlib.import_module("mes.modules.nc.print_api").router)  # 05-12 부적합보고서 PDF(05 5.20절)
+    app.include_router(importlib.import_module("mes.modules.tr.print_api").router)  # 06-05 추적결과 PDF(06 5.5절)
+    app.include_router(importlib.import_module("mes.modules.tr.graph_api").router)  # 06-03 계보도 REST(06 9.2절)
+    app.include_router(importlib.import_module("mes.modules.book.print_api").router)  # 06-10 목차 PDF·06-08 파일·반출(06 9.2절)
     app.include_router(api.common_router("/api/v1/mes/sy"))
     app.include_router(api.router())
     for r in pop_routers():

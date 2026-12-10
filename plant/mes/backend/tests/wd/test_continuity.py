@@ -13,6 +13,7 @@ from plant_common.errors import Conflict, Forbidden, Invalid
 
 from mes.modules.md.services import crew_members
 from mes.modules.nt.models import NtItem
+from mes.modules.sy.models import SyAttachGroup
 from mes.modules.wd import qual_services as qs
 from mes.modules.wd.models import WdQualHist, WdWelder, WdWelderLog
 
@@ -125,3 +126,19 @@ def test_permissions_and_foreman_scope(db, scene, make_worker, make_user):  # 8.
         with pytest.raises(Forbidden):
             qs.manual_log_add(mw.welder_seq, data(s), nobody, session=s)
         assert outsider
+
+
+def test_manual_log_refuses_group_of_another_document(db, scene):  # 요청이 준 묶음 키: 다른 문서에 붙은 묶음은 받지 않는다(소유 확인)
+    with db() as s, clock.freeze(TODAY):
+        lg = qs.manual_log_add(scene["welder"], data(s), scene["a"], session=s)
+        used = lg.evidence_attach_group_seq
+        assert s.get(SyAttachGroup, used).src_seq == lg.log_seq
+        with pytest.raises(Invalid, match="다른 문서"):  # 이미 다른 기록이 쓰는 묶음
+            qs.manual_log_add(scene["welder"], data(s, used_date=date(2026, 12, 26), evidence_attach_group_seq=used), scene["a"], session=s)
+        from mes.modules.sy import attach_services as att
+
+        other = att.attach_put(None, [("x.pdf", b"%PDF-1.4 x")], "사내", "자사", "04", "wd_wpq", None, session=s)[0]
+        with pytest.raises(Invalid, match="다른 문서"):  # 다른 표(WPQ)의 묶음
+            qs.manual_log_add(scene["welder"], data(s, used_date=date(2026, 12, 27), evidence_attach_group_seq=other), scene["a"], session=s)
+        ok = qs.manual_log_add(scene["welder"], data(s, used_date=date(2026, 12, 28)), scene["a"], session=s)  # 새 묶음은 된다
+        assert ok.log_seq != lg.log_seq

@@ -112,6 +112,7 @@ def hydro_save(data: dict, *, actor: Actor | None = None, session: Session | Non
         if wo is None:
             raise Invalid("작업지시를 고르십시오.", [FieldError("head", None, "wo_seq", "필수 항목입니다.")], code="need_wo")
         h = None
+    ins.need_row(actor, ins.FUNC_HYDRO, wo, s)
     act = ins._act_of(wo, data.get("act_seq"), s) if data.get("act_seq") else (s.get(QiItpAct, cur.act_seq) if cur and cur.act_seq else hydro_act(wo, s))
     mawp = _dec(data.get("mawp_mpa"), "설계압력", "mawp_mpa", errs) if "mawp_mpa" in data else (h.mawp_mpa if h else None)
     if mawp is None or mawp <= 0:
@@ -208,6 +209,7 @@ def hydro_step(insp_seq: int, data: dict, *, actor: Actor | None = None, session
     s = sess(session)
     ins.need(actor, ins.FUNC_HYDRO, s, "수압시험을 기록할")
     i, h = _rec(insp_seq, s)
+    ins.need_row(actor, ins.FUNC_HYDRO, s.get(WoWorkorder, i.wo_seq), s)
     warnings: list[str] = []
     _gauges(i, s, warnings, actor=actor)
     p = _dec(data.get("pressure_mpa"), "압력", "pressure_mpa")
@@ -230,6 +232,7 @@ def hydro_hold(insp_seq: int, data: dict, *, actor: Actor | None = None, session
     s = sess(session)
     ins.need(actor, ins.FUNC_HYDRO, s, "수압시험을 기록할")
     i, h = _rec(insp_seq, s)
+    ins.need_row(actor, ins.FUNC_HYDRO, s.get(WoWorkorder, i.wo_seq), s)
     warnings: list[str] = []
     _gauges(i, s, warnings, actor=actor)
     at = _when(data.get("at"), actor, s)
@@ -258,6 +261,7 @@ def hydro_leak(insp_seq: int, data: dict, *, actor: Actor | None = None, session
     s = sess(session)
     ins.need(actor, ins.FUNC_HYDRO, s, "수압시험을 기록할")
     i, h = _rec(insp_seq, s)
+    ins.need_row(actor, ins.FUNC_HYDRO, s.get(WoWorkorder, i.wo_seq), s)
     if data.get("leak_yn") is None:
         raise Invalid("누설 유무는 필수 항목입니다.", [FieldError("head", None, "leak_yn", "필수 항목입니다.")], code="need_value")
     h.leak_yn = bool(data["leak_yn"])

@@ -739,9 +739,14 @@ def oot_record_rows(gauge_seq: int, rows: list[dict], action: str, finding: str,
     g = s.get(ClGauge, gauge_seq)
     if g is None:
         raise NotFound("없는 계측기입니다.")
+    days = [_d(r["use_date"]) if not isinstance(r["use_date"], str) else date.fromisoformat(r["use_date"][:10]) for r in rows]
+    # 요청 행은 그대로 믿지 않는다: 그 계측기를 실제로 쓴 기록(영향 조회 결과)에 있는 행만 받고, 값은 서버가 찾은 것을 쓴다
+    real = {_item_key(x): x for x in oot_impact(g.gauge_no, min(days), max(days), session=s)}
+    for r in rows:
+        if _item_key(r) not in real:
+            raise Invalid("그 계측기를 쓴 기록이 아닌 행이 있습니다. 영향 조회를 다시 하십시오.")
     o = oot_open_for(gauge_seq, session=s)
     if o is None:
-        days = [_d(r["use_date"]) if not isinstance(r["use_date"], str) else date.fromisoformat(r["use_date"][:10]) for r in rows]
         o = oot_create(gauge_seq, "만료사용", min(days), max(days), session=s)
         if code_name(o.status, session=s) != "조사중":
             raise Conflict("그 기간에 쓴 기록이 없습니다.")
@@ -753,9 +758,9 @@ def oot_record_rows(gauge_seq: int, rows: list[dict], action: str, finding: str,
         k = _item_key(r)
         if k not in serl_of:
             nxt += 1
-            ud = r["use_date"] if not isinstance(r["use_date"], str) else date.fromisoformat(r["use_date"][:10])
-            s.add(ClOotItem(oot_seq=o.oot_seq, serl=nxt, src_kind=r["src_kind"], insp_seq=r.get("insp_seq"), charge_seq=r.get("charge_seq"),
-                            use_date=ud, wo_seq=r.get("wo_seq"), item_seq=r.get("item_seq"), unit_no=r.get("unit_no"), action=UNDECIDED))
+            x = real[k]
+            s.add(ClOotItem(oot_seq=o.oot_seq, serl=nxt, src_kind=x["src_kind"], insp_seq=x.get("insp_seq"), charge_seq=x.get("charge_seq"),
+                            use_date=x["use_date"], wo_seq=x.get("wo_seq"), item_seq=x.get("item_seq"), unit_no=x.get("unit_no"), action=UNDECIDED))
             serl_of[k] = nxt
         decisions.append({"serl": serl_of[k], "action": action})
     s.flush()

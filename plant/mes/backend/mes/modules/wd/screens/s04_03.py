@@ -111,6 +111,7 @@ class WpsUsageScreen(Screen):
         j = ctx.session.get(WdJoint, int(r["joint_seq"])) if r.get("joint_seq") else None
         cond: dict = {}
         if j is not None:
+            need_read_plant(ctx, j.plant_seq)  # 읽기 범위 밖 공장의 이음이면 작업지시번호·공장을 돌려주지 않는다
             p = ctx.session.get(MdPlant, j.plant_seq)
             cond = {"plant_seq": j.plant_seq, "plant_cd": p.biz_unit_cd, "plant_nm": p.plant_name, "erp_wo_no": r.get("erp_wo_no")}
         return {"cond": cond}

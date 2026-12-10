@@ -1,5 +1,4 @@
-"""06 데이터북(`book`)이 다른 문서에 주는 처리 검사(9.3절). `book_of_unit`은 읽기 처리라 구현했고, `book_check`는 서명만 있다
-(뒤 에이전트가 구현하며 이 시험을 바꾼다)."""
+"""06 데이터북(`book`)이 다른 문서에 주는 처리 검사(9.3절). `book_of_unit`은 읽기 처리, `book_check`는 `check_services`가 구현한다(자세한 시험은 `test_check.py`)."""
 
 from __future__ import annotations
 
@@ -84,9 +83,14 @@ def test_book_of_unit_ignores_void_and_filters_plant(db):  # 06 7.8: 호기 하�
         assert book.book_of_unit("T-BK-U3", 1, session=s) is None
 
 
-def test_book_check_not_implemented(db):  # 06 7.11
-    with db() as s, pytest.raises(NotImplementedError, match="06 book_check"):
-        book.book_check("DB-HRS-260302-001-01", "수동", session=s)
+def test_book_check_implemented(db):  # 06 7.11: 구현됨(점검 본문은 `test_check.py`). 없는 데이터북은 BookReject(not_found)
+    with db() as s:
+        with pytest.raises(book.BookReject) as e:
+            book.book_check("DB-HRS-260302-001-01", "수동", session=s)
+        assert e.value.code == "not_found"
+        b = _book(s, "T-BK-C1")
+        c = book.book_check(b.book_no, "수동", session=s)
+        assert [i["check_name"] for i in c["items"]][:2] == ["미결부적합", "이동표확인"] and c["check_seq"] and b.last_check_seq == c["check_seq"]
 
 
 def test_book_reject_and_kinds():  # 06 7.11 kind

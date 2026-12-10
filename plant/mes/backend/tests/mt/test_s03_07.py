@@ -190,8 +190,9 @@ def test_ncr_button(erp_call, db, make_user, login_as, monkeypatch):  # 03 7.14 
     qa = user_as(make_user, login_as, "t_qa_j7", ["QAMGR"])
     key = {"tag_seq": tag_seq}
     params = {"defect_type_cd": dcd, "content": "성적서와 각인이 다름"}
-    # 05가 아직 연결되지 않았으면(NotImplementedError) 409
-    assert qa.post(f"{P}/actions/ncr", json={"key": key, "params": params}).status_code == 409
+    # 05 구현 뒤(2026-12-10): 작업지시가 없는 구매 자재 식별표는 결함·발견 작업지시가 없어 05가 422 missing_field로 거절한다(보고함)
+    r = qa.post(f"{P}/actions/ncr", json={"key": key, "params": params})
+    assert r.status_code == 422 and r.json()["code"] == "missing_field" and "ERP 수입검사" in r.json()["message"]  # 분명한 문구(05 NO_WO_MSG)
     seen = {}
 
     def fake(ctx, data, act, *, session=None):

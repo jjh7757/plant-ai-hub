@@ -338,3 +338,16 @@ def test_attach_blocked_after_review(login_as, users, ids, pqr):  # 04 머리말
                files={"file": ("x.pdf", pdf())})
     assert r.status_code == 409
     assert e.get(f"/api/v1/mes/sy/attach/{grp}?program_id=04-01").status_code == 200  # 목록은 읽는다
+
+
+def test_new_rev_checks_grade_ceiling(login_as, db, users, ids):  # [새 개정]은 가장 나중 개정을 복사하므로 그 개정 등급이 열람 상한 이하여야 한다
+    with db() as s:
+        hi = make_wps(s, "WPS-S01-NRH", grade="대외비", status="유효")
+        lo = make_wps(s, "WPS-S01-NRL", grade="사내", status="유효")
+        hi_seq, lo_seq = hi.wps.wps_seq, lo.wps.wps_seq
+        add_data_auth(s, "등급", worker_seq=users["edit"].worker_seq, max_grade="사내")
+    c = login_as("s01_edit")
+    assert act(c, "new_rev", {"wps_seq": hi_seq}).status_code == 403  # 이전에는 200으로 복제됐다
+    with db() as s:
+        assert len(s.scalars(select(WdWpsRev).where(WdWpsRev.wps_seq == hi_seq)).all()) == 1
+    assert act(c, "new_rev", {"wps_seq": lo_seq}).status_code == 200

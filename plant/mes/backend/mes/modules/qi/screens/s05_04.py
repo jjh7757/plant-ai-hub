@@ -15,7 +15,7 @@ from datetime import datetime, time
 
 from sqlalchemy import select
 
-from plant_common.errors import FieldError, Invalid, NotFound
+from plant_common.errors import FieldError, Forbidden, Invalid, NotFound
 from plant_common.screen import Action, F, Head, Jump, Layout, Screen, ScreenContext, Sheet, screen
 
 from ...wo.models import WoWorkorder
@@ -195,9 +195,15 @@ class ReqScreen(Screen):
         run = s.get(QiItpPointRun, int(key["run_seq"])) if key.get("run_seq") else (s.get(QiItpPointRun, n.run_seq) if n else None)
         if n is None and run is None:
             raise NotFound("통지를 고르십시오.")
+        if n is not None and run is not None and run.run_seq != n.run_seq:
+            raise Forbidden("이 통지의 포인트가 아닙니다.", code="bad_key")  # 키가 둘일 때 서로의 소속을 대조한다
         rq = s.get(QiReq, n.req_seq) if n else s.get(QiReq, run.req_seq) if run and run.req_seq else None
         if rq is not None:
             cond_plant(ctx, {"plant_seq": rq.plant_seq})
+        if run is not None and run.wo_seq:
+            w = s.get(WoWorkorder, run.wo_seq)
+            if w is not None:
+                cond_plant(ctx, {"plant_seq": w.plant_seq})
         a = s.get(QiItpAct, run.act_seq) if run else None
         return {"notice_seq": n.notice_seq if n else None, "run_seq": run.run_seq if run else None, "req_no": rq.req_no if rq else None,
                 "act_name": a.act_name if a else None, "insp_party": (n.insp_party if n else run.insp_party),
@@ -226,9 +232,15 @@ class ReqScreen(Screen):
         run = s.get(QiItpPointRun, int(k["run_seq"])) if k.get("run_seq") else (s.get(QiItpPointRun, n.run_seq) if n else None)
         if run is None:
             raise NotFound("통지(외부 포인트)를 먼저 고르십시오.")
+        if n is not None and run.run_seq != n.run_seq:
+            raise Forbidden("이 통지의 포인트가 아닙니다.", code="bad_key")  # `notice_seq`와 `run_seq`를 따로 받으므로 서로의 소속을 대조한다
         rq = s.get(QiReq, n.req_seq if n else run.req_seq) if (n or run.req_seq) else None
         if rq is not None:
             write_plant(ctx, rq.plant_seq, "처리")
+        if run.wo_seq:  # 포인트의 작업지시 공장도 쓰기 범위여야 한다
+            w = s.get(WoWorkorder, run.wo_seq)
+            if w is not None:
+                write_plant(ctx, w.plant_seq, "처리")
         return n, run
 
     def _doc_group(self, ctx, n: QiNotice | None) -> int | None:

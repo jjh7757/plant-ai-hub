@@ -11,10 +11,11 @@
 
 from __future__ import annotations
 
-from sqlalchemy import Index, UniqueConstraint
+from sqlalchemy import Index, LargeBinary, UniqueConstraint
+from sqlalchemy.dialects import mssql
 
 from plant_common.db import AuditMixin
-from plant_common.db.types import BigId, Char, Code, D, DT, Int, NStr, Str
+from plant_common.db.types import BigId, Char, Code, D, DT, Int, NStr, NText, Str
 
 from ...db import Base
 from ..cols import flag, opt, pk, req
@@ -199,6 +200,7 @@ class DbIssue(Base, AuditMixin):
     toc_attach_group_seq = req(Int)
     rev_reason = opt(NStr(500))
     sec_grade = req(Code)  # 1511
+    toc_snapshot = opt(NText)  # JSON: 발행 때의 목차 줄(요구·수록 상태·수록 수·해당없음 사유). 발행 Rev 목차 출력이 이 값으로 그린다(5.10절 규칙 ①, 12절)
 
 
 class DbIssueFile(Base, AuditMixin):
@@ -235,6 +237,12 @@ class DbSubmit(Base, AuditMixin):
     export_cnt = req(Int, default=0)
     export_at = opt(DT)
     export_by = opt(Int)
+    # 내려받기 표(12절): [반출](POST)이 반출 묶음 zip을 만들어 두고 한 번만 쓰는 짧은 표를 남긴다. GET export.zip은 표로 이 zip을 내주고 표를 지운다
+    export_ticket = opt(Str(64))
+    export_ticket_user = opt(Int)  # 표를 받은 사용자(user_seq)
+    export_ticket_until = opt(DT)
+    export_zip = opt(LargeBinary().with_variant(mssql.VARBINARY("max"), "mssql"))
+    export_zip_name = opt(NStr(200))
     remark = opt(NStr(200))
 
 

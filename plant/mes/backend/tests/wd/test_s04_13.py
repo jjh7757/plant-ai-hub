@@ -106,3 +106,22 @@ def test_jump_to_joints(login_as, sc):  # Jump [이음현황조회](04-11) {plan
     assert r.status_code == 200, r.text
     c = r.json()["cond"]
     assert c["plant_seq"] == sc["plant"] and c["erp_wo_no"] == "TS130000001" and c["joint_no"] == "TS13-CW-001"
+
+
+def test_change_wps_checks_rev_grade_ceiling(login_as, db, sc, make_user):  # 열람 상한을 넘는 WPS 개정은 보수에 걸 수 없다
+    from mes.modules.sy.models import SyUser
+    from mes.modules.sy.seed.s120_groups import add_data_auth
+    from mes.modules.wd.models import WdWps, WdWpsRev
+
+    with db() as s:
+        rev = s.get(WdWpsRev, s.get(WdWps, sc["wps2"]).current_rev_seq)
+        rev.sec_grade = code("1511", "통제기술", session=s)
+        wseq = s.scalars(select(SyUser.worker_seq).where(SyUser.user_id == "s13_eng")).one()
+        add_data_auth(s, "등급", worker_seq=wseq, max_grade="사내")
+    eng = login_as("s13_eng")
+    body = {"rows": [{"repair_seq": sc["reps"][0]}], "params": {"wps_seq": sc["wps2"], "reason": "보수 WPS 지정"}}
+    assert eng.post(f"{BASE}/actions/change_wps", json=body).status_code == 403  # 이전에는 200
+    with db() as s:
+        rev = s.get(WdWpsRev, s.get(WdWps, sc["wps2"]).current_rev_seq)
+        rev.sec_grade = code("1511", "사내", session=s)
+    assert eng.post(f"{BASE}/actions/change_wps", json=body).status_code == 200

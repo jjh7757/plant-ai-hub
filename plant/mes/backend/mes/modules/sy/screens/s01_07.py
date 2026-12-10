@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from plant_common import clock
 from plant_common.codes import code, code_name
-from plant_common.errors import Conflict, Errors, Invalid
+from plant_common.errors import Conflict, Errors, Forbidden, Invalid
 from plant_common.screen import Action, F, Screen, ScreenContext, Sheet, check_updated_at, screen
 from plant_common.security import hash_password, new_token
 
@@ -30,7 +30,7 @@ from ..admin_services import (
     require_sysadmin,
 )
 from ..models import SyUser, SyUserGroup, SyUserGroupMember
-from ..services import account_log
+from ..services import account_log, is_super
 from ._common import audit_cols, fill_audit
 
 PID = "01-07"
@@ -179,6 +179,8 @@ class UserScreen(Screen):
                 raise Conflict("이미 지워졌거나 없는 사용자입니다. 다시 조회하십시오.")
             if not u.can_login:
                 raise Conflict(f"{u.user_id}은(는) 로그인할 수 없는 시스템 계정이라 초기화할 수 없습니다.")
+            if u.is_super and not is_super(ctx.user):  # 설치 관리자 계정의 임시 비밀번호를 SYSADMIN이 받으면 권한이 한 단계 올라간다
+                raise Forbidden("설치 관리자 계정은 설치 관리자만 초기화할 수 있습니다.")
             if is_retired(s.get(MdWorker, u.worker_seq) if u.worker_seq else None):
                 raise Conflict(f"{u.user_id}의 작업자는 퇴직자라 초기화할 수 없습니다.")
             users.append(u)

@@ -24,7 +24,7 @@ from .. import cut_services as cs
 from .. import tag_services as ts
 from ..models import MtCut, MtIdtag, MtInput, MtPiece
 from ..view import worker_name_map
-from ._common import like, my_worker, need_read_plant, need_rows, need_write_plant, plant_cond, run, scope_of, truth
+from ._common import like, my_worker, need_grade, need_read_plant, need_rows, need_write_plant, plant_cond, run, scope_of, truth
 
 LIMIT = 2000
 
@@ -155,6 +155,7 @@ class CutPieceScreen(Screen):
             if p is None:
                 raise NotFound("없는 피스입니다. 다시 조회하십시오.")
             need_read_plant(ctx, p.plant_seq)
+            self._need_grade(ctx, p)
             return {"head": None, "sheets": {"cuts": {"rows": self._cut_rows(ctx, p.tag_seq)}}}
         plant = cond.get("plant_seq")
         if plant is None:
@@ -195,6 +196,11 @@ class CutPieceScreen(Screen):
         return {"head": None, "sheets": {"piece": {"rows": piece_rows(s, pieces)}, "cuts": {"rows": []}}}
 
     # ------------------------------------------------------------ 버튼
+    def _need_grade(self, ctx: ScreenContext, p: MtPiece) -> None:
+        """피스의 등급 = 그 피스가 나온 식별표의 등급."""
+        tag = ctx.session.get(MtIdtag, p.tag_seq)
+        need_grade(ctx, tag.sec_grade if tag else None, "이 피스의 식별표")
+
     def _pieces(self, ctx: ScreenContext, rows: list[dict], *, write: bool) -> list[MtPiece]:
         out = []
         for seq in need_rows(rows, "piece_seq", "피스"):
@@ -202,6 +208,7 @@ class CutPieceScreen(Screen):
             if p is None:
                 raise NotFound("없는 피스입니다. 다시 조회하십시오.")
             (need_write_plant if write else need_read_plant)(ctx, p.plant_seq)
+            self._need_grade(ctx, p)
             out.append(p)
         return out
 

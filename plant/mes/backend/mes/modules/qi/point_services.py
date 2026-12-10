@@ -43,7 +43,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from plant_common.errors import Conflict, FieldError, Invalid, NotFound
+from plant_common.errors import Conflict, FieldError, Forbidden, Invalid, NotFound
 
 from ..md.models import MdInspItem, MdProc
 from ..sy.services import env_int
@@ -447,6 +447,30 @@ def _ctx_of(r: QiItpPointRun, s: Session) -> tuple[QiItpAct, QiItp, WoWorkorder 
     return a, itp, (s.get(WoWorkorder, r.wo_seq) if r.wo_seq else None)
 
 
+def _need_run_plant(actor: Actor | None, r: QiItpPointRun, s: Session) -> None:
+    """포기·면제는 부르는 사람의 **쓰기 공장**이 그 포인트(작업지시, 없으면 요청·ITP)의 공장이어야 한다(403). 시스템 호출(`who` 없음)·설치 관리자는 건너뛴다.
+    화면 말고 다른 경로로 불려도 닫히게 처리 입구에서 본다."""
+    if actor is None or actor.who is None:
+        return
+    from ..sy.services import data_scope, is_super
+
+    if is_super(actor.who):
+        return
+    plant = None
+    if r.wo_seq:
+        w = s.get(WoWorkorder, r.wo_seq)
+        plant = w.plant_seq if w else None
+    if plant is None and r.req_seq:
+        rq = s.get(QiReq, r.req_seq)
+        plant = rq.plant_seq if rq else None
+    if plant is None:
+        a = s.get(QiItpAct, r.act_seq)
+        itp = s.get(QiItp, a.itp_seq) if a else None
+        plant = itp.plant_seq if itp else None
+    if plant is None or plant not in data_scope(actor.who, "공장", session=s)["write"]:
+        raise Forbidden("이 공장의 처리 데이터 권한이 없습니다.", code="forbidden")
+
+
 def point_waive(run_seq: int, reason: str, *, actor: Actor | None = None, at: datetime | None = None,
                 session: Session | None = None) -> dict:
     """[입회 없이 진행](7.3절 "W·SW 포기", 5.12절 규칙 ③): W·SW만(H는 409 `hold_no_waive`), 약속 시각(없으면 요청의 희망 일시) +
@@ -455,6 +479,7 @@ def point_waive(run_seq: int, reason: str, *, actor: Actor | None = None, at: da
     s = sess(session)
     need(actor, "QI.WAIVE", s, "입회 없이 진행할")
     r = _run(run_seq, s)
+    _need_run_plant(actor, r, s)
     kind = nm(r.point_kind, s)
     if kind == "H":
         raise Conflict("H 포인트는 입회 없이 진행할 수 없습니다(7.2절). 발주처 서면 면제만 받을 수 있습니다.", code="hold_no_waive")
@@ -526,6 +551,7 @@ def point_exempt(run_seq: int, reason: str, attach_group_seq: int | None = None,
     s = sess(session)
     need(actor, "QI.NOTICE", s, "면제를 기록할")
     r = _run(run_seq, s)
+    _need_run_plant(actor, r, s)
     if nm(r.insp_party, s) == "자체":
         raise Conflict("자체 포인트는 면제 대상이 아닙니다(발주처의 서면 면제).", code="not_external")
     if nm(r.status, s) in RUN_DONE:
@@ -560,10 +586,10 @@ def point_exempt(run_seq: int, reason: str, attach_group_seq: int | None = None,
 
 
 def point_add_rework(plan_seq: int, wo_seq: int, *, consent_at: datetime | None = None, consent_basis: str | None = None,
-                     session: Session | None = None) -> list[dict]:
+                     cond_note: str | None = None, session: Session | None = None) -> list[dict]:
     """재작업지시의 `보수(발생 시)` 실행 행을 주체마다 만든다(7.1절 "재작업지시", 7.13절 7). **부적합 에이전트의 `ncr_rework_linked`가 부른다.**
     이미 있으면 그대로 둔다. `consent_at`이 있으면(공인검사원 동의 `동의`) 공인검사원 H 행을 바로 `완료`(`insp_seq` 없이, `done_at` = 동의 일시,
-    근거 글 `consent_basis`)로 한다. 그 활동이 ITP에 없거나 ITP가 유효하지 않으면 빈 목록(부른 쪽이 경고만 남긴다). 반환: 행 dict들."""
+    근거 글 `consent_basis`)로 한다. `cond_note`(조건부동의의 조건)가 있으면 공인검사원 행의 `cond_note`에 덧붙인다(7.12절). 그 활동이 ITP에 없거나 ITP가 유효하지 않으면 빈 목록(부른 쪽이 경고만 남긴다). 반환: 행 dict들."""
     from .itp_services import itp_effective, itp_of_plan
 
     s = sess(session)
@@ -575,6 +601,8 @@ def point_add_rework(plan_seq: int, wo_seq: int, *, consent_at: datetime | None 
         if e.wo_seq != wo_seq or nm(e.act.act_kind, s) != "보수(발생 시)":
             continue
         r = e.run or _new_run(e, s)
+        if cond_note and e.party_name == "공인검사원":
+            r.cond_note = cond_note[:500]
         if consent_at is not None and e.party_name == "공인검사원" and e.kind_name == "H" and nm(r.status, s) not in RUN_DONE:
             point_complete(run_seq=r.run_seq, done_at=consent_at, basis=consent_basis or "공인검사원 동의", session=s)
         out.append({**row(r), "status_name": nm(r.status, s)})

@@ -148,6 +148,7 @@ class QiItpPointRun(Base, AuditMixin):
     waive_reason = opt(NStr(200))
     waive_attach_group_seq = opt(Int)
     waived_by = opt(Int)
+    cond_note = opt(NStr(500))  # 부적합 조건부동의의 조건(예 "보수 뒤 RT 영상 공인검사원 R") — 재작업지시의 보수 활동 공인검사원 행에 덧붙인다(05 7.12절)
 
 
 class QiItpRev(Base, AuditMixin):

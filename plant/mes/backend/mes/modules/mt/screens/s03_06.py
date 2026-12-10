@@ -26,7 +26,7 @@ from ...sy.attach_services import attach_fetch_reset, attach_list
 from .. import tag_services as ts
 from ..models import MtIdtag, MtIssue, MtIssueLog
 from ..view import issue_rows, tag_rows
-from ._common import like, my_worker, need_read_plant, need_rows, need_write_plant, plant_cond, run, scope_of
+from ._common import like, my_worker, need_grade, need_read_plant, need_rows, need_write_plant, plant_cond, run, scope_of
 
 LIMIT = 2000
 DEFAULT_STATUS = "3509001,3509002"  # 수령대기·수령(3.1절 순서)
@@ -151,6 +151,7 @@ class MaterialReceiveScreen(Screen):
             if iss is None:
                 raise NotFound("없는 출고 통지입니다. 다시 조회하십시오.")
             need_read_plant(ctx, iss.plant_seq)
+            need_grade(ctx, iss.sec_grade, "이 출고 통지")
             tags, logs = tag_log_rows(ctx, iss)
             return {"head": {"held_count": held_count(ctx), "hidden_rows": 0, "attach_group_seq": iss.attach_group_seq},
                     "sheets": {"tags": {"rows": tags}, "log": {"rows": logs}}}
@@ -194,6 +195,7 @@ class MaterialReceiveScreen(Screen):
             if iss is None:
                 raise NotFound("없는 출고 통지입니다. 다시 조회하십시오.")
             (need_write_plant if write else need_read_plant)(ctx, iss.plant_seq)
+            need_grade(ctx, iss.sec_grade, "이 출고 통지")
             out.append(iss)
         return out
 

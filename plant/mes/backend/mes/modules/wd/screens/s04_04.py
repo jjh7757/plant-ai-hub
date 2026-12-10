@@ -265,10 +265,16 @@ class WelderScreen(Screen):
             raise Invalid("용접사를 먼저 고르십시오.")
         return w, need_welder_plant(ctx, w)
 
-    def _wpq_seqs(self, rows: list[dict]) -> list[int]:
+    def _wpq_seqs(self, ctx: ScreenContext, w: WdWelder, rows: list[dict]) -> list[int]:
+        """고른 WPQ 행의 키. 요청 행의 키라서 키가 고른 용접사의 WPQ인지, 열람 상한 이하인지 처리 입구에서 대조한다(저장 `U`와 같게)."""
         out = [int(r["wpq_seq"]) for r in rows if r.get("wpq_seq")]
         if not out:
             raise Invalid("[자격(WPQ)] 탭에서 WPQ 행을 고르십시오.")
+        for seq in out:
+            p = ctx.session.get(WdWpq, seq)
+            if p is None or p.welder_seq != w.welder_seq:
+                raise Invalid("이미 지워졌거나 이 용접사의 WPQ가 아닙니다. 다시 조회하십시오.")
+            need_grade(ctx, p.sec_grade, "WPQ")
         return out
 
     def action_wpq_add(self, ctx: ScreenContext, key, rows, params) -> dict:
@@ -279,14 +285,14 @@ class WelderScreen(Screen):
     def action_cancel(self, ctx: ScreenContext, key, rows, params) -> dict:
         w, wk = self._welder(ctx, key)
         need_write_plant(ctx, wk.plant_seq, "자격 취소")
-        res = qs.wpq_cancel(self._wpq_seqs(rows), params["reason"], ctx.user, session=ctx.session)
+        res = qs.wpq_cancel(self._wpq_seqs(ctx, w, rows), params["reason"], ctx.user, session=ctx.session)
         return {"message": f"자격을 취소했습니다({len(res)}개 프로세스). [영향 이음 보기]로 이미 용접한 이음을 확인하십시오.",
                 "result": {"states": [{**r, "state": r["state"]} for r in res]}}
 
     def action_release(self, ctx: ScreenContext, key, rows, params) -> dict:
         w, wk = self._welder(ctx, key)
         need_write_plant(ctx, wk.plant_seq, "취소 해제")
-        res = qs.wpq_release_cancel(self._wpq_seqs(rows), params["reason"], ctx.user, session=ctx.session)
+        res = qs.wpq_release_cancel(self._wpq_seqs(ctx, w, rows), params["reason"], ctx.user, session=ctx.session)
         return {"message": f"취소를 해제했습니다({len(res)}개 프로세스).", "result": {"states": res}}
 
     def action_stop(self, ctx: ScreenContext, key, rows, params) -> dict:

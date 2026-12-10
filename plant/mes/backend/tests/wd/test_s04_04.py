@@ -232,3 +232,34 @@ def test_wpq_sheet_grade_release_columns_and_head(login_as, users, worker, db): 
     assert open_(c, key)["sheets"]["wpq"]["rows"] == []
     w = c.post(f"{BASE}/save", json={"head": open_(c, key)["head"], "sheets": {"wpq": [wpq_row(wpq_no="WQ-S44-GT-09", sec_grade=core.code("1511", "사내"))]}})
     assert w.status_code == 403
+
+
+def test_cancel_release_only_this_welders_wpq(login_as, users, worker, make_worker, admin, db):  # 처리 입구 대조: 요청 행의 WPQ가 고른 용접사의 것인지, 열람 상한 이하인지
+    from mes.modules.sy.seed.s120_groups import add_data_auth
+
+    c, qa = login_as("s44_edit"), login_as("s44_qa")
+    key = new_welder(c, worker)
+    add_wpq(c, key)
+    mine = open_(c, key)["sheets"]["wpq"]["rows"][0]["wpq_seq"]
+    other_key = new_welder(admin, make_worker("TS44-2", plant="TP1"), stamp="T-S44B")  # 쓰기 범위 밖(다른 공장) 용접사
+    add_wpq(admin, other_key, wpq_no="WQ-S44-GT-77")
+    theirs = open_(admin, other_key)["sheets"]["wpq"]["rows"][0]["wpq_seq"]
+    # 내 공장 용접사를 키로 대고 남의 WPQ를 행으로 보내면 거절(이전에는 200으로 남의 자격이 취소됐다)
+    r = act(qa, "cancel", key, [{"wpq_seq": theirs}], {"reason": "x"})
+    assert r.status_code == 422, r.text
+    with db() as s:
+        assert core.code_name(s.get(WdWpq, theirs).status, session=s) == "유효"
+    assert act(admin, "cancel", other_key, [{"wpq_seq": theirs}], {"reason": "정상"}).status_code == 200
+    assert act(qa, "release", key, [{"wpq_seq": theirs}], {"reason": "x"}).status_code == 422
+    with db() as s:
+        assert core.code_name(s.get(WdWpq, theirs).status, session=s) == "취소"
+    # 열람 상한을 넘는 WPQ는 취소·해제할 수 없다
+    with db() as s:
+        add_data_auth(s, "등급", worker_seq=users["qa"].worker_seq, max_grade="공개")
+    assert act(qa, "cancel", key, [{"wpq_seq": mine}], {"reason": "x"}).status_code == 403
+    with db() as s:
+        assert core.code_name(s.get(WdWpq, mine).status, session=s) == "유효"
+    # 정상 요청(상한 이내, 내 용접사의 WPQ)은 그대로 된다
+    with db() as s:
+        add_data_auth(s, "등급", worker_seq=users["qa"].worker_seq, max_grade="대외비")
+    assert act(qa, "cancel", key, [{"wpq_seq": mine}], {"reason": "정상"}).status_code == 200

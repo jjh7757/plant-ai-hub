@@ -123,3 +123,33 @@ def test_other_plant_forbidden(db, make_user, login_as, make_plant):  # 03 8.3
     other = make_plant("TP1")
     c = user_as(make_user, login_as, "t_fm_g8", ["FOREMAN"])
     assert c.post(f"{P}/query", json={"cond": {"plant_seq": other}}).status_code == 403
+
+
+def test_actions_check_tag_grade_ceiling(db, make_user, login_as):  # 03 8.3: 목록뿐 아니라 처리 버튼(03-06·03-07·03-08)도 열람 상한을 서버가 건다
+    from mes.modules.mt.models import MtIdtag, MtIssue
+    from mes.modules.sy.seed.s120_groups import add_data_auth
+
+    tag_seq, tag_no, wo, res, ps = _cut(db, "TO20260591", "TL90000591", "TL-PLAN-9791")
+    with db() as s:
+        t = s.get(MtIdtag, tag_seq)
+        t.sec_grade = code("1511", "통제기술", session=s)
+        iss = s.get(MtIssue, t.issue_seq)
+        iss.sec_grade = code("1511", "통제기술", session=s)
+        issue_seq = iss.issue_seq
+    fm = user_as(make_user, login_as, "t_fm_g8", ["FOREMAN"])
+    with db() as s:
+        add_data_auth(s, "등급", worker_seq=fm.worker_seq, max_grade="사내")
+    low = _q(fm, db, tag_no=tag_no).json()["sheets"]["piece"]["rows"]
+    assert low == []  # 목록은 이미 가려진다
+    # 가려진 행의 키를 직접 대는 처리: 03-08 [이기 확인]·03-07 [인쇄]·03-06 [수령 확인]·키 조회 모두 403 (고치기 전에는 200)
+    assert fm.post(f"{P}/actions/verify", json={"rows": [{"piece_seq": ps[0]}]}).status_code == 403
+    assert fm.post(f"{P}/query", json={"cond": {"plant_seq": p1_seq(db)}, "key": {"piece_seq": ps[0]}}).status_code == 403
+    assert fm.post("/api/v1/mes/mt/03-07/actions/print", json={"key": {"tag_seq": tag_seq}}).status_code == 403
+    assert fm.post("/api/v1/mes/mt/03-06/actions/view_cert", json={"rows": [{"issue_seq": issue_seq}]}).status_code == 403
+    with db() as s:
+        assert s.get(MtPiece, ps[0]).verified_at is None
+    # 상한 이하의 같은 처리는 된다
+    with db() as s:
+        s.get(MtIdtag, tag_seq).sec_grade = code("1511", "사내", session=s)
+    assert fm.post(f"{P}/actions/verify", json={"rows": [{"piece_seq": ps[0]}]}).status_code == 200
+    assert fm.post("/api/v1/mes/mt/03-07/actions/print", json={"key": {"tag_seq": tag_seq}}).status_code == 200

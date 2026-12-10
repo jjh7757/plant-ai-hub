@@ -29,9 +29,9 @@ def test_plans_and_work_orders(demo):  # 개요 10.2 번호
         plans = set(s.scalars(select(WoPlan.erp_plan_no)))
         assert {"202612150001", "202612150002", "202612150003", "202701060001"} <= plans
         got = {w: _status(s, w) for w in ("202612160001", "202612160002", "202612160003", "202612160004", "202612160005",
-                                          "202701070001", "202701070002")}
-        assert got == {"202612160001": "완료", "202612160002": "배분", "202612160003": "완료", "202612160004": "배분",
-                       "202612160005": "배분", "202701070001": "배분", "202701070002": "접수"}
+                                          "202701070001", "202701070002", "202701120001")}
+        assert got == {"202612160001": "완료", "202612160002": "완료", "202612160003": "완료", "202612160004": "진행",
+                       "202612160005": "배분", "202701070001": "배분", "202701070002": "접수", "202701120001": "배분"}
         # 수신 기록: 0001·0003의 완료 통지(순번 2)가 반영됨
         n = s.scalar(select(func.count()).select_from(WoRecvLog).where(WoRecvLog.erp_wo_no.in_(["202612160001", "202612160003"]),
                                                                            WoRecvLog.seq_no == 2))
@@ -68,8 +68,9 @@ def test_joints(demo):  # 개요 10.3, 04 7.18: 이음 번호·상태
         by_prefix = Counter()
         for no, st in rows:
             by_prefix[(no.rsplit("-", 1)[0], code_name(st, session=s))] += 1
-        assert by_prefix[("HPEV-CW", "검사대기")] == 60
-        assert by_prefix[("HPSH-CW", "검사대기")] == 48
+        # 2단계(05 검사): 증발기 1차 RT 001~030 중 29 합격·017 불합격(보수 대기), 031~060 검사대기. 과열기 48 모두 합격
+        assert by_prefix[("HPEV-CW", "합격")] == 29 and by_prefix[("HPEV-CW", "불합격")] == 1 and by_prefix[("HPEV-CW", "검사대기")] == 30
+        assert by_prefix[("HPSH-CW", "합격")] == 48
         assert by_prefix[("HPSH3-CW", "미착수")] == 48
         assert sum(v for (p, _), v in by_prefix.items() if p.startswith("HPHD")) == 10
         nos = {no for no, _ in rows}

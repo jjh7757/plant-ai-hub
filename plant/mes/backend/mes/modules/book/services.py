@@ -16,7 +16,7 @@
 | 처리 | 상태 |
 |---|---|
 | `book_of_unit` | 구현함(읽기만) |
-| `book_check` | 서명만(`NotImplementedError`). 뒤 에이전트가 구현하며 이 파일의 테스트를 바꾼다 |
+| `book_check` | 구현함(2026-12-10, 본문은 `check_services.run_check`). 점검항목 18개, **확인할 수 없는 항목(05 `open_ncr` 구현 전)은 통과가 아니라 막음** |
 
 ## 06이 부르는 다른 문서의 처리(`book_check` 구현 때 이 모듈에서 부른다, 7.11절)
 
@@ -37,7 +37,7 @@ from plant_common.db import current_session
 from ..sy import services as _sy
 from .models import DbBook, DbCheckRun, DbIssue
 
-__all__ = ["BookReject", "CHECK_KINDS", "book_check", "book_of_unit"]
+__all__ = ["BookReject", "CHECK_KINDS", "book_check", "book_flag_changed", "book_of_unit"]
 
 CHECK_KINDS = ("수동", "자동", "발행전")  # 코드 6516
 
@@ -96,7 +96,35 @@ def book_of_unit(unit_no: str, plant_seq: int | None = None, *, session: Session
     }
 
 
-# ================================================================ 서명만 (뒤 에이전트가 구현)
+def book_flag_changed(book: int | str, note: str, *, source: str, plant_seq: int | None = None, session: Session | None = None) -> dict:
+    """발행 뒤 변경 표시(7.13절): 다른 문서(추적조사 `tr`)가 "발행된 데이터북에 영향이 있다"를 알릴 때 부른다. 표시·이력·알림 규칙이 감시와 같은 한 곳이다.
+
+    입력: `book` = `book_seq`(int) 또는 호기번호(str, `plant_seq`를 함께 주면 그 공장). `note` = 변경 내용 한 줄(예 "추적조사 TC-2027-0001").
+    `source` = 이력에 남는 출처(예 "추적조사"). 상태가 `발행`인 데이터북만 표시한다(조립중·개정중·무효는 건드리지 않는다).
+    같은 사유는 한 번만 센다. 이력 `원본변경감지`가 남고 알림 `DB-ISSUED-CHANGED`는 일일 추출(`RP.DAILY`)이 그 이력으로 내보낸다.
+    출력 `{flagged: [book_seq…](표시 대상이던 발행 데이터북), new: [book_seq…](새로 켜지거나 새 사유가 더해진 것)}`. 없으면 둘 다 빈 목록.
+    """
+    from .watch_services import flag_changed
+
+    s = _s(session)
+    if not (note or "").strip():
+        return {"flagged": [], "new": []}
+    q = select(DbBook).where(DbBook.status == code("6510", "발행", session=s))
+    if isinstance(book, int) and not isinstance(book, bool):
+        q = q.where(DbBook.book_seq == book)
+    else:
+        q = q.where(DbBook.unit_no == str(book).strip())
+        if plant_seq is not None:
+            q = q.where(DbBook.plant_seq == plant_seq)
+    flagged, new = [], []
+    for b in s.scalars(q.order_by(DbBook.book_seq)):
+        flagged.append(b.book_seq)
+        if flag_changed(s, b, [note.strip()], source=source):
+            new.append(b.book_seq)
+    return {"flagged": flagged, "new": new}
+
+
+# ================================================================ 점검 (본문은 check_services)
 
 
 def book_check(book: int | str, kind: str, *, session: Session | None = None) -> dict:
@@ -115,5 +143,6 @@ def book_check(book: int | str, kind: str, *, session: Session | None = None) ->
     오류: `BookReject` — `not_found`, `bad_kind`, `void_book`.
     부르는 문서: 06-08, `RP.DAILY`(`자동`), 발행(`발행전`, 7.12절 3). 근거: 06 7.11절, 9.3절.
     """
-    _s(session)
-    raise NotImplementedError("06 book_check: 아직 구현 전")
+    from .check_services import run_check
+
+    return run_check(book, kind, session=_s(session))

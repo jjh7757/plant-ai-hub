@@ -105,7 +105,7 @@ class HydroScreen(Screen):
         data = {k: h.get(k) for k in ("insp_date", "target_item_seq", "prod_lot_no", "mawp_mpa", "factor", "test_mpa", "test_mpa_reason", "medium",
                                       "water_temp_c", "inspector_seq", "remark") if k in h}
         if h.get("insp_seq"):
-            i = load_doc(ctx, h, form=FORM)
+            i = load_doc(ctx, h, form=FORM, write=True)
             data["insp_seq"] = i.insp_seq
             cur = {g["gauge_no"]: g for g in hy.hydro_view(i.insp_seq, session=s)["gauges"]}
         else:
@@ -136,17 +136,17 @@ class HydroScreen(Screen):
         return {"key": {"insp_seq": k}, "message": "저장했습니다." + (" " + " ".join(warns) if warns else "")}
 
     def delete(self, ctx: ScreenContext, key: dict) -> dict:
-        i = load_doc(ctx, key, form=FORM)
+        i = load_doc(ctx, key, form=FORM, write=True)
         ins.insp_delete(i.insp_seq, actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no}을(를) 지웠습니다."}
 
     def action_confirm(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key, form=FORM)
+        i = load_doc(ctx, key, form=FORM, write=True)
         out = ins.insp_confirm(i.insp_seq, actor=actor(ctx), session=ctx.session)
         return {"message": confirm_message(out), "open": {"program_id": PID, "key": {"insp_seq": i.insp_seq}}}
 
     def action_correct(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key, form=FORM)
+        i = load_doc(ctx, key, form=FORM, write=True)
         ins.insp_correct(i.insp_seq, (params or {}).get("reason"), actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no} 정정을 시작했습니다.", "open": {"program_id": PID, "key": {"insp_seq": i.insp_seq}}}
 

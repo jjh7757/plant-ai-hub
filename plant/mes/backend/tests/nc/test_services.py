@@ -76,16 +76,22 @@ def test_ncr_get_draft_by_seq_only(db):  # 05 6.6: 초안은 번호가 없다 �
         assert a["targets"] == [] and a["consents"] == [] and a["hist"] == []
 
 
-def test_signature_only_functions_raise_not_implemented(db):  # 서명만 둔 처리 (뒤 에이전트가 구현하며 이 시험을 바꾼다)
+def test_implemented_functions_basic_rejections(db):  # 서명만 있던 처리가 구현됨(2026-12-10): 없는 것·틀린 입력의 답
     with db() as s:
-        with pytest.raises(NotImplementedError, match="open_ncr"):
-            nc.open_ncr({"unit_no": "X"}, session=s)
-        with pytest.raises(NotImplementedError, match="ncr_create"):
+        assert nc.open_ncr({"unit_no": "X"}, session=s) == []
+        with pytest.raises(nc.NcReject) as e:
+            nc.open_ncr({}, session=s)
+        assert e.value.code == "bad_scope"
+        with pytest.raises(nc.NcReject) as e:
             nc.ncr_create({}, {}, "초안", session=s)
-        with pytest.raises(NotImplementedError, match="ncr_rework_linked"):
+        assert e.value.code == "no_target"
+        with pytest.raises(nc.NcReject) as e:
+            nc.ncr_create({}, {}, "임시", session=s)
+        assert e.value.code == "bad_act"
+        with pytest.raises(nc.NcReject) as e:
             nc.ncr_rework_linked("NCR-2027-0031", 1, session=s)
-        with pytest.raises(NotImplementedError, match="ncr_repair_allowed"):
-            nc.ncr_repair_allowed(1, session=s)
+        assert e.value.code == "not_found"
+        assert nc.ncr_repair_allowed(1, session=s)["ok"] is False and nc.ncr_repair_allowed(1, session=s)["message"] == "부적합 없음"
 
 
 def test_signatures_match_design():  # 05 9.4: 이름·인자 이름·순서는 설계서 글자 그대로, 끝에 `*, session=None`

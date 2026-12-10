@@ -66,6 +66,7 @@ class TrEdge(Base, AuditMixin):
     qty = opt(Qty)
     unit_cd = opt(Str(10))
     at = opt(DT)
+    at_end = opt(DT)  # 묶은 간선(같은 이음·차수·용접사의 패스)의 마지막 패스 시작. 기간 거르기가 묶음 안의 어느 패스든 보게 한다(2026-12-10)
     src_table = req(Str(30))
     src_seq = req(BigId)
     src_sub = req(Str(10), default="-")

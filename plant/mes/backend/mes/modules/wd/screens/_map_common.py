@@ -10,12 +10,14 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from plant_common.errors import Forbidden
 from plant_common.screen import F, HelpRequest, ScreenContext, codehelp
 
 from .... import lookups
 from ...md.models import MdPlant
 from ...wo.models import WoWorkorder
 from ..models import WdJointType, WdWps
+from ...md.screens._common import read_plants
 from ._common import MM, PCT  # noqa: F401  (다른 화면이 같이 쓴다)
 
 if "wd_wps" not in lookups.LOOKUPS:
@@ -181,6 +183,8 @@ def wo_cond(ctx: ScreenContext, row: dict, **extra) -> dict:
     elif wo_no:
         wo = s.scalars(select(WoWorkorder).where(WoWorkorder.erp_wo_no == str(wo_no).strip())).first()
     if wo is not None:
+        if wo.plant_seq not in read_plants(ctx):  # 읽기 범위 밖 공장의 작업지시번호·공장은 돌려주지 않는다
+            raise Forbidden("이 작업지시를 볼 수 있는 데이터 권한이 없습니다.")
         plant, wo_no = wo.plant_seq, wo.erp_wo_no
     cond = {**plant_cond_values(s, plant)}
     if wo_no:

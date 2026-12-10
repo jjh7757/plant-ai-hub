@@ -21,7 +21,7 @@ from .. import insp_services as ins
 from ..common import actor_of_screen, cd, nm, worker_name
 from ..models import QiInsp, QiItp, QiItpAct, QiReq
 from ._common import plant_cond
-from ._flow_common import cond_plant, write_plant
+from ._flow_common import cond_plant, need_grade, write_plant
 
 __all__ = ["base_cond", "filter_insps", "list_row", "wo_by_no", "act_by_no", "req_by_no", "load_doc", "report_url", "actor", "LIST_COLS"]
 
@@ -72,10 +72,12 @@ def act_by_no(ctx: ScreenContext, w: WoWorkorder, act_no: Any) -> int | None:
     return a.act_seq
 
 
-def req_by_no(ctx: ScreenContext, req_no: Any) -> int | None:
+def req_by_no(ctx: ScreenContext, req_no: Any, plant_seq: int | None = None) -> int | None:
     if not req_no:
         return None
     r = ctx.session.scalars(select(QiReq).where(QiReq.req_no == str(req_no).strip())).first()
+    if r is not None and plant_seq is not None and r.plant_seq != plant_seq:
+        raise Invalid("다른 공장의 검사요청입니다.", [FieldError("head", None, "req_no", "이 작업지시의 공장 요청이 아닙니다.")], code="bad_value")
     if r is None:
         raise Invalid("없는 검사요청번호입니다.", [FieldError("head", None, "req_no", "없는 요청입니다.")], code="bad_value")
     return r.req_seq
@@ -126,13 +128,17 @@ def list_row(i: QiInsp, s) -> dict:
             "judge": i.judge, "status": i.status, "inspector_nm": worker_name(i.inspector_seq, s)}
 
 
-def load_doc(ctx: ScreenContext, key: dict | None, *, form: tuple[str, ...] | None = None) -> QiInsp:
+def load_doc(ctx: ScreenContext, key: dict | None, *, form: tuple[str, ...] | None = None, write: bool = False) -> QiInsp:
+    """검사 기록 하나를 키로 연다. 읽기 공장·열람 등급(`grade_ceiling`)을 늘 보고, `write=True`(저장·삭제·확정·정정·취소)면 쓰기 공장도 본다(403)."""
     i = ctx.session.get(QiInsp, int((key or {}).get("insp_seq") or 0))
     if i is None:
         raise NotFound("검사 기록을 먼저 고르십시오.")
     if form and nm(i.insp_form, ctx.session) not in form:
         raise NotFound("이 화면의 검사 기록이 아닙니다.")
     cond_plant(ctx, {"plant_seq": i.plant_seq})
+    if write:
+        write_plant(ctx, i.plant_seq)
+    need_grade(ctx, i.sec_grade, "이 검사 기록")
     return i
 
 

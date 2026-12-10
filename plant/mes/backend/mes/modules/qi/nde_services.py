@@ -15,6 +15,7 @@
 - 판독 자격(7.8절): `cert_services.inspector_qualified(판독자, 방법, 검사일)`. 거짓이면 403 `QI_READER_NOT_QUALIFIED`("판독 자격 없음 — {사유}").
   확정 때의 판독 근거 자격·레벨을 `qi_nde.reader_cert_seq`·`reader_level`에 남긴다.
 - `qi.nde_media_required`(기본 사용)면 RT·UT 이음은 필름·영상 번호가 있어야 판독을 저장하고, 기록매체가 디지털이면 영상 첨부도 있어야 한다.
+- 일부 검사(7.7절): 묶음 `extent_pct`는 서버가 04 요구 범위에서 넣는다. 면제는 그 이음의 요구 범위가 100% 미만일 때만, 확정은 판독한 이음 ≥ 1과 무리별 수(`_check_extent`).
 - 항목 줄(검사항목 = 방법) 하나: 항목판정 = 불합격 이음이 있으면 불합격, 아니고 보류면 보류, 아니면 합격. 이음 합격·불합격·면제 수를 요약 칸에(7.7절 ②).
 - 정정: 정정중이면 이음의 판독을 다시 넣고 [정정 확정] — 04에 같은 `insp_seq`로 다시 반영(04 7.10절 2의 정정 경로).
 - 취소: `insp_cancel`이 `unapply_joints`로 이음마다 `보류`로 다시 넣어 04의 판정을 뺀다(정함).
@@ -256,6 +257,7 @@ def nde_shots(insp_seq: int, rows: list[dict], *, actor: Actor | None = None, re
     s = sess(session)
     i, n = _batch(insp_seq, s)
     ins.need(actor, ins.FUNC_SHOOT, s, "촬영을 기록할")
+    ins.need_row(actor, ins.FUNC_SHOOT, s.get(WoWorkorder, i.wo_seq), s)
     warnings: list[str] = []
     g = s.scalars(select(QiInspGauge).where(QiInspGauge.insp_seq == i.insp_seq)).first()
     if g is not None:

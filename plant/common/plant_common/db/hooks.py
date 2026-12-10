@@ -15,16 +15,16 @@ from sqlalchemy.orm import Session
 from .. import clock
 from .. import context as ctxmod
 
-_INSTALLED: set[int] = set()
+_MARK = "_plant_hooks_installed"
 _SKIP_ALWAYS = {"created_by", "created_at", "updated_by", "updated_at"}
 
 
 def install_hooks(session_factory) -> None:
-    if id(session_factory) in _INSTALLED:
+    if getattr(session_factory, _MARK, False):
         return
-    _INSTALLED.add(id(session_factory))
     event.listen(session_factory, "before_flush", _before_flush)
     event.listen(session_factory, "after_flush", _after_flush)
+    setattr(session_factory, _MARK, True)
 
 
 def _before_flush(session: Session, _flush_context, _instances) -> None:

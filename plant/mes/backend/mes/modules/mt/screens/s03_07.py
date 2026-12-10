@@ -27,7 +27,7 @@ from ...nc import services as nc
 from .. import tag_services as ts
 from ..models import MtIdtag, MtInput, MtIssue, MtPiece
 from ..view import tag_rows, worker_name_map
-from ._common import like, my_worker, need_func, need_read_plant, need_write_plant, plant_cond, run, scope_of
+from ._common import like, my_worker, need_func, need_grade, need_read_plant, need_write_plant, plant_cond, run, scope_of
 
 PIECE_COLS = [
     F("piece_seq", "피스", "int", hidden=True),
@@ -267,6 +267,7 @@ class IdTagScreen(Screen):
             if iss is None:
                 raise NotFound("없는 출고 통지입니다.")
             need_write_plant(ctx, iss.plant_seq)
+            need_grade(ctx, iss.sec_grade, "이 출고 통지")
             split = [x.strip() for x in str(head.get("split_qtys") or "").split(",") if x.strip()]
             qtys = split or [head.get("qty")]
             made = run(ts.mt_tag_issue, iss.issue_seq, qtys, worker_seq=my_worker(ctx), location=head.get("location"), session=s)
@@ -276,6 +277,7 @@ class IdTagScreen(Screen):
         if t is None:
             raise NotFound("없는 식별표입니다.")
         need_write_plant(ctx, t.plant_seq)
+        need_grade(ctx, t.sec_grade, "이 식별표")
         run(ts.mt_set_location, "식별표", t.tag_seq, head.get("location"), session=s)
         return {"key": {"tag_seq": t.tag_seq}, "message": "저장했습니다."}
 
@@ -287,6 +289,7 @@ class IdTagScreen(Screen):
         if t is None:
             raise NotFound("없는 식별표입니다.")
         (need_write_plant if write else need_read_plant)(ctx, t.plant_seq)
+        need_grade(ctx, t.sec_grade, "이 식별표")
         return t
 
     def action_print(self, ctx, key, rows, params) -> dict:
@@ -312,15 +315,12 @@ class IdTagScreen(Screen):
         dt = md_defect_type(params["defect_type_cd"], session=s)
         if dt is None:
             raise Invalid(f"알 수 없는 불량유형 코드입니다: {params['defect_type_cd']}")
-        try:
-            res = nc.ncr_create(
+        res = nc.ncr_create(
                 {"channel": "관리화면", "wo_seq": t.wo_seq, "result_seq": None, "worker_seq": my_worker(ctx), "term_seq": None,
-                 "user_seq": ctx.user.user_seq, "src": "MT_TAG", "src_seq": t.tag_seq, "found_insp_seq": None,
+                 "user_seq": ctx.user.user_seq, "who": ctx.user, "src": "MT_TAG", "src_seq": t.tag_seq, "found_insp_seq": None,
                  "targets": [{"target_kind": "식별표", "tag_seq": t.tag_seq, "target_no": t.tag_no, "qty": t.qty}]},
                 {"defect_type_seq": dt.defect_type_seq, "content": params["content"], "found_via": "자재대조", "lot_no": t.lot_no, "qty": t.qty},
                 "발행", session=s)
-        except NotImplementedError:
-            raise Conflict("05 부적합 발행 처리가 아직 연결되지 않았습니다.") from None
         if res.get("ncr_no"):
             ts.mt_tag_set_ncr(t.tag_seq, res["ncr_no"], session=s)
         return {"message": f"부적합 {res.get('ncr_no') or ''}을(를) 발행했습니다."}

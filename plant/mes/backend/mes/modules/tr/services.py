@@ -22,13 +22,13 @@
 
 | 처리 | 상태 |
 |---|---|
-| `trace_forward`, `trace_backward` | 서명만(`NotImplementedError`). 뒤 에이전트가 구현하며 이 파일의 테스트를 바꾼다 |
+| `trace_forward`, `trace_backward` | 구현함(2026-12-10, 본문은 `trace_services`). 색인(`index_services`, `jobs/sync.py`)이 만든 `tr_node`·`tr_edge`를 읽는다 |
 
-## 06이 부르는 다른 문서의 처리(구현할 때 이 모듈에서 부른다)
+## 06이 부르는 다른 문서의 처리
 
-색인 갱신(`TR.INDEX.SYNC`, 7.1절 원천): 02 `wo_plan_get`·`wo_get`, 03 `mt_tag_get`·`mt_piece_get`·`mt_lineage_input`·`prod_lot_of`, 04 `joint_lineage`,
-05 `insp_get`·`ncr_get`. 추적 결과에 붙이는 것: 04 `joint_get`·`joint_list`, 05 `open_ncr`, 06 `book_of_unit`, 03 `mt_tag_get`·`mt_piece_get`(남은 수량·위치와
-역추적의 성적서 묶음), 04 `joint_lineage`(패스 상세).
+색인 갱신(`TR.INDEX.SYNC`, 7.1절 원천)은 원천 **테이블**을 읽는다(9.4절 "읽기" 목록, `index_services.py` 머리말). 추적 결과에 붙이는 것: 05 `open_ncr`(범위 키가 하나뿐이라 공장을 못 넘겨
+`trace_services._open_ncr_count`가 돌려받은 부적합 중 이 공장의 것만 센다), 06 `book_of_unit`, 03 `mt_tag_get`·`mt_piece_get`
+(남은 수량·위치와 역추적의 성적서 묶음), 04 `joint_lineage`(패스 상세), 05 `ncr_get`.
 """
 
 from __future__ import annotations
@@ -91,10 +91,13 @@ def trace_forward(start: dict, opts: dict | None = None, *, session: Session | N
       이거나 남은 수량이 0보다 큰 것. 남은 수량·위치는 03 `mt_tag_get`·`mt_piece_get`으로 원본에서 읽는다.
 
     오류: `TrReject` — `bad_kind`, `missing_key`, `bad_opts`.
-    부르는 문서: 06-01·06-03·06-04(영향 범위 저장·다시 계산). 근거: 06 7.4절, 9.3절.
+    더한 키(정함): 결과의 `warnings`(색인이 비었거나 뒤처짐, 깊이 제한에 걸림), 노드의 `path_text`·`plant_seq`·`ref_table`·`ref_seq`·`is_void`, `joints[].node_seq`·
+    `unit_no`·`pjt_no`, `units[].pjt_no`·`plant_seq`·`node_seq`·`joint_states`, `remains[].node_seq`·`issue_no`·`issue_line`.
+    부르는 문서: 06-01·06-03·06-04(영향 범위 저장·다시 계산). 근거: 06 7.4절, 9.3절. 본문은 `trace_services.forward`.
     """
-    _s(session)
-    raise NotImplementedError("06 trace_forward: 아직 구현 전")
+    from .trace_services import forward
+
+    return forward(start, opts, session=session)
 
 
 def trace_backward(target: dict, opts: dict | None = None, *, session: Session | None = None) -> dict:
@@ -120,7 +123,10 @@ def trace_backward(target: dict, opts: dict | None = None, *, session: Session |
     - `nodes`·`edges`: `trace_forward`와 같은 모양(계보도 06-03이 그린다).
 
     오류: `TrReject` — `bad_kind`, `missing_key`.
-    부르는 문서: 06-02·06-03. 05-10 [역추적]은 처리를 부르지 않고 Jump 인자로 06-02를 연다(7.6절). 근거: 06 7.5절, 9.3절.
+    더한 키(정함): `warnings`, `materials[].prod_lot_no·joint_no·wo_no·input_at·node_seq·state`, `welds[].pass_no·layer·pqr_no·end_at·status`, `ncrs[].open·detail_step_name`,
+    `inspections[].state·at·stage·party·inspector·witness_no`, `welds[].qual_state·qual_expire`(저장 때 용접사 자격 상태·만료일), `pwht[].state·ht_kind·furnace·recorder·chart_bundle·joint_nos`, `sub_lots[].node_seq`, 노드의 `sec_grade`(출력 등급 계산용). 부르는 문서: 06-02·06-03. 05-10 [역추적]은 처리를 부르지 않고 Jump 인자로 06-02를 연다(7.6절).
+    근거: 06 7.5절, 9.3절. 본문은 `trace_services.backward`.
     """
-    _s(session)
-    raise NotImplementedError("06 trace_backward: 아직 구현 전")
+    from .trace_services import backward
+
+    return backward(target, opts, session=session)

@@ -206,3 +206,23 @@ def test_excel(make_user, login_as, db, make_plant):  # 5.23 버튼 [엑셀]: �
     ins, _ = _users(make_user, login_as, db, make_plant)
     r = ins.get(f"{P}/excel", params={"plant_seq": p})
     assert r.status_code in (200, 403)
+
+
+def test_record_needs_write_plant_and_real_usage_rows(make_user, login_as, db, make_plant):  # 쓰기 범위 + 요청 행은 그 계측기를 쓴 기록이어야 한다
+    p, g = _world(db, make_plant)
+    _, qa = _users(make_user, login_as, db, make_plant)
+    with db() as s:
+        other_use = add_use(s, "TG-S1", date(2026, 12, 10), n=9).insp_seq  # 다른 계측기(TG-S1)를 쓴 검사
+    rows = _q(qa, p, key={"gauge_seq": g["TG-S2"]})["impact"]["rows"]
+    # 읽기 공장만 있는 품질책임자는 조사를 만들 수 없다(이전에는 200)
+    ro, _ = actor(make_user, login_as, db, make_plant, "tg15qr", ["QAMGR"], rw=(), r=("TP1",))
+    r = ro.post(f"{P}/actions/record", json={"rows": rows, "params": {"action": "영향없음", "finding": "x"}})
+    assert r.status_code == 403, r.text
+    # 이 계측기를 쓰지 않은 검사 키를 넣은 행은 조사 대상에 들어가지 못한다(이전에는 200으로 대상에 더해졌다)
+    fake = [{**rows[0], "insp_seq": other_use}]
+    r = qa.post(f"{P}/actions/record", json={"rows": fake, "params": {"action": "재검사", "finding": "x"}})
+    assert r.status_code == 422, r.text
+    with db() as s:
+        assert s.scalars(select(ClOot).where(ClOot.gauge_seq == g["TG-S2"])).first() is None
+    # 정상 행은 그대로 된다
+    assert qa.post(f"{P}/actions/record", json={"rows": rows, "params": {"action": "영향없음", "finding": "x"}}).status_code == 200

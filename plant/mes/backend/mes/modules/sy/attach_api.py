@@ -70,7 +70,7 @@ def build_attach_router(database, sa: SessionAuth) -> APIRouter:
         doc = guard.find_doc(s, table_name, group_seq)
         if doc is None and g.created_by != user.user_seq:  # 아직 어느 문서에도 저장되지 않은 새 묶음은 만든 사람만
             raise Forbidden("이 화면의 첨부 묶음이 아닙니다.")
-        guard.assert_admin_scope(s, user, table_name, doc, write=need_rw)  # 그 문서의 공장·등급(S2)
+        guard.assert_admin_scope(s, user, table_name, doc, write=need_rw, group_seq=group_seq)  # 그 문서의 공장·등급(S2)
         return scr, table_name, doc
 
     def _assert_doc_open(s, table_name: str | None, doc: dict | None) -> None:
@@ -147,6 +147,9 @@ def build_attach_router(database, sa: SessionAuth) -> APIRouter:
         with database.session() as s, ctxmod.use(user_seq=user.user_seq, actor_kind="user"):
             _, table_name, doc = _attach_doc(s, user, program_id, group_seq, need_rw=True)
             _assert_doc_open(s, table_name, doc)
+            why = guard.delete_blocked(s, group_seq, serl)  # 파일 단위 가드(발행본이 가리키는 파일 등)
+            if why:
+                raise Conflict(why)
             att.attach_delete(group_seq, serl, f"업무 화면({program_id})에서 삭제", session=s)
             log_change("sy_attach_file", f"{group_seq},{serl}", "삭제", None, session=s)
             return {"message": "삭제했습니다. 파일은 보존 기한이 지난 뒤 정리됩니다."}

@@ -11,7 +11,7 @@ import { Modal } from "../Modal";
 import { usePop } from "../context";
 import type { PopPanelProps } from "../panels";
 import { errCode, errMsg } from "../pp/ppApi";
-import { useMainPoll, usePpMain } from "../pp/ppStore";
+import { clearPickedJoint, setPickedJoint, useMainPoll, usePpMain } from "../pp/ppStore";
 import { ErrorLine, InfoLine, Td, Th } from "../pp/ui";
 import { popQs } from "../api";
 import {
@@ -57,6 +57,15 @@ export function WeldPanel({ wo, state: frameState }: PopPanelProps) {
   }, [woSeq]);
   // 틀이 메인을 다시 읽어 state 객체가 바뀌면(창에서 처리한 뒤·30초 타이머 포함) 패널도 다시 읽는다. 타이머 읽기였으면 poll로 부른다
   useEffect(() => { void load(mainPoll()); }, [load, frameState]);  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 고른 이음을 [부적합관리]에 알린다(패널이 가진 값만). 고름이 풀리거나 작업지시가 바뀌면 지운다
+  const vj = view?.selected?.joint;
+  const vrev = view?.selected?.rev;
+  useEffect(() => {
+    if (!woSeq) return;
+    if (joint && vj && vj.joint_seq === joint) setPickedJoint(woSeq, { joint_seq: vj.joint_seq, joint_no: vj.joint_no, defect_rev: vrev ?? vj.repair_rev ?? 0 });
+    else if (!joint) clearPickedJoint(woSeq);  // 패널이 새로 만들어져 아직 못 읽은 동안은 앞서 알린 값을 둔다
+  }, [woSeq, joint, vj?.joint_seq, vj?.joint_no, vrev]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const pick = (seq: number | null) => {
     if (woSeq) { if (seq) pickedByWo.set(woSeq, seq); else pickedByWo.delete(woSeq); }

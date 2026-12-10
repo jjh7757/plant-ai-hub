@@ -85,12 +85,12 @@ def test_no_ncr_no_warns(erp_call, db, ncr):  # 02 7.4 원부적합 없음(불�
         assert all(i.merge_key is None for i in nt_items(s, "WO-REWORK"))
 
 
-def test_ncr_link_not_implemented_warns(erp_call, db):  # 05 ncr_rework_linked 미구현 → 경고(자리만)
+def test_ncr_link_real_not_found(erp_call, db):  # 05 ncr_rework_linked 구현(2026-12-10): 없는 원부적합이면 진짜 처리가 not_found → 422 ncr_not_found
     _orig(erp_call, db)
-    r = recv(erp_call, "T00000091", rework=True)
-    assert "부적합 연결 미구현(05)" in r.json()["warnings"]
+    r = send_wo(erp_call, rework_body("T00000091"), rework=True)
+    assert r.status_code == 422 and r.json()["code"] == "ncr_not_found"
     with db() as s:
-        assert wo_by_no(s, "T00000091").ncr_seq is None
+        assert wo_by_no(s, "T00000091") is None
 
 
 def test_invalid_rework_kind_and_orig(erp_call, db, ncr):  # 02 7.4 형식: 작업구분 재작업, 원작업지시번호 필수

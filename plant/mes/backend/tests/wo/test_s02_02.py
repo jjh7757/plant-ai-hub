@@ -264,3 +264,30 @@ def test_grade_ceiling_blocks_writes(admin, erp_call, db, login_as):  # 02 8.3: 
         wk = worker_of(s, "190027")
     _save(sehun, head_ok, assign=[{"_state": "A", "worker_seq": wk, "role": "작업자"}], status=422)
     assert _save(admin, head_ok, wo_rows=[{"wo_seq": seq, "sel": True, "_state": "U"}])["message"]  # 상한이 높은 관리자는 된다
+
+
+def test_save_assign_delete_must_belong_to_head_wo(admin, erp_call, db, monkeypatch):  # 저장의 배정 D 행: 지울 배정이 머리 작업지시의 것이어야 한다([해제] 버튼과 같게)
+    joints_fake(monkeypatch)
+    welder_fake(monkeypatch)
+    recv(erp_call, "T00000001")
+    recv(erp_call, "T00000002")
+    with db() as s:
+        w1, w2 = wo_by_no(s, "T00000001"), wo_by_no(s, "T00000002")
+        park = worker_of(s, "190027")
+        s1, s2 = w1.wo_seq, w2.wo_seq
+    welder = code("2506", "용접사")
+    for seq in (s1, s2):
+        h = _head(admin, seq)["head"]
+        h.update(plan_start="2027-01-21", plan_end="2027-01-22")
+        _save(admin, h, assign=[{"_state": "A", "worker_seq": park, "role": welder}])
+    with db() as s:
+        a1 = s.scalars(select(WoAssign).where(WoAssign.wo_seq == s1)).one().assign_seq
+        a2 = s.scalars(select(WoAssign).where(WoAssign.wo_seq == s2)).one().assign_seq
+    # 작업지시 1을 머리로 두고 작업지시 2의 배정을 지우려 하면 거절(이전에는 200으로 해제됐다)
+    _save(admin, _head(admin, s1)["head"], assign=[{"_state": "D", "assign_seq": a2}], status=422)
+    with db() as s:
+        assert code_name(s.get(WoAssign, a2).assign_status, session=s) == "배정"
+    # 정상: 자기 작업지시의 배정은 지워진다
+    _save(admin, _head(admin, s1)["head"], assign=[{"_state": "D", "assign_seq": a1}])
+    with db() as s:
+        assert code_name(s.get(WoAssign, a1).assign_status, session=s) == "해제"

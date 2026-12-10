@@ -185,7 +185,7 @@ class ProcInspScreen(Screen):
         h = head or {}
         cur = s.get(QiInsp, int(h["insp_seq"])) if h.get("insp_seq") else None
         if cur is not None:
-            load_doc(ctx, {"insp_seq": cur.insp_seq})
+            load_doc(ctx, {"insp_seq": cur.insp_seq}, write=True)
             w = s.get(WoWorkorder, cur.wo_seq)
         else:
             w = wo_by_no(ctx, h.get("wo_no"))
@@ -193,7 +193,7 @@ class ProcInspScreen(Screen):
                 "insp_party": h.get("insp_party"), "act_seq": act_by_no(ctx, w, h.get("act_no")), "inspector_seq": h.get("inspector_seq"),
                 "report_no": h.get("report_no"), "repair_rev": h.get("repair_rev"), "remark": h.get("remark"), "sec_grade": h.get("sec_grade")}
         if h.get("req_no"):
-            data["req_seq"] = req_by_no(ctx, h.get("req_no"))
+            data["req_seq"] = req_by_no(ctx, h.get("req_no"), w.plant_seq)
         if h.get("result_seq") not in (None, ""):
             data["result_seq"] = h.get("result_seq")
         if h.get("attach_group_seq"):
@@ -209,7 +209,7 @@ class ProcInspScreen(Screen):
         return {"key": {"insp_seq": out["insp_seq"]}, "message": msg}
 
     def delete(self, ctx: ScreenContext, key: dict) -> dict:
-        i = load_doc(ctx, key)
+        i = load_doc(ctx, key, write=True)
         ins.insp_delete(i.insp_seq, actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no}을(를) 지웠습니다."}
 
@@ -217,23 +217,23 @@ class ProcInspScreen(Screen):
         return {"program_id": PID, "key": {"insp_seq": i.insp_seq}}
 
     def action_confirm(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key)
+        i = load_doc(ctx, key, write=True)
         out = ins.insp_confirm(i.insp_seq, actor=actor(ctx), judge=(params or {}).get("judge"), session=ctx.session)
         return {"message": confirm_message(out), "open": self._open(i), "result": {"ncr_drafts": out["ncr_drafts"]}}
 
     def action_correct(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key)
+        i = load_doc(ctx, key, write=True)
         ins.insp_correct(i.insp_seq, (params or {}).get("reason"), actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no} 정정을 시작했습니다. 고친 뒤 [정정 확정]을 누르십시오.", "open": self._open(i)}
 
     def action_correct_confirm(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key)
+        i = load_doc(ctx, key, write=True)
         if nm(i.status, ctx.session) != "정정중":
             raise Invalid("정정중인 기록만 [정정 확정]합니다.", [FieldError("head", None, "status", "정정중이 아닙니다.")], code="bad_state")
         return self.action_confirm(ctx, key, rows, params)
 
     def action_cancel(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key)
+        i = load_doc(ctx, key, write=True)
         out = ins.insp_cancel(i.insp_seq, (params or {}).get("reason") or "", actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no}을(를) 취소했습니다." + (" " + " ".join(out["warnings"]) if out["warnings"] else ""), "open": self._open(i)}
 
@@ -245,7 +245,7 @@ class ProcInspScreen(Screen):
         i = load_doc(ctx, key)
         ctx_ = {"channel": "관리화면", "wo_seq": i.wo_seq, "result_seq": i.result_seq, "targets": [], "found_insp_seq": i.insp_seq, "src": "QI",
                 "src_seq": i.insp_seq}
-        return {"message": "부적합 발행 창을 엽니다.", "open": {"program_id": "05-10", "key": {}}, "result": {"ncr_ctx": ctx_}}
+        return {"message": "부적합 발행 창을 엽니다.", "open": {"program_id": "05-10", "key": {"ncr_ctx": ctx_}}, "result": {"ncr_ctx": ctx_}}
 
     def action_witness(self, ctx, key, rows, params) -> dict:
         i = load_doc(ctx, key)

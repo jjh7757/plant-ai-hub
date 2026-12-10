@@ -261,7 +261,8 @@ def test_ncr_unknown_blocks_prep(db, sc, pop_worker, monkeypatch):  # 상-1: 05 
         with pytest.raises(Conflict) as e:
             with db() as s:
                 rp.repair_excavate(r["repair_seq"], sc.rw, body, actor(sc), checker, session=s)
-        assert e.value.code == "WD_REPAIR_NOT_ALLOWED" and "확인할 수 없음" in e.value.message
+        # 05 구현 뒤(2026-12-10): 진짜 판정은 없는 부적합(31)을 "부적합 없음"으로 막고, 예외는 "확인할 수 없음"으로 막는다
+        assert e.value.code == "WD_REPAIR_NOT_ALLOWED" and ("확인할 수 없음" in e.value.message if fn else "부적합 없음" in e.value.message)
 
 
 def test_demo_hpev_cw_017(db, pop_worker, weld_env, monkeypatch):  # 시연(개요 10.3, 04 7.18): 용접 → RT 불합격 → R1 → 만료 용접사 막힘 → 다른 용접사 보수 → 합격

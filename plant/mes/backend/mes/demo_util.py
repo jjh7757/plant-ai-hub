@@ -94,9 +94,10 @@ def wo_seq(s, erp_wo_no: str) -> int:
 
 # ---------------------------------------------------------------- 채번
 
-def set_serial(s, rule_cd: str, base_date: date | None, parent: str | None, next_serial: int) -> None:
+def set_serial(s, rule_cd: str, base_date: date | None, parent: str | None, next_serial: int, *, force: bool = False) -> None:
     """그 줄기의 다음 번호가 `next_serial`이 되도록 현재값을 `next_serial - 1`로 맞춘다(설계서의 번호에 맞추는 용도).
-    이미 그보다 큰 값이면 건드리지 않는다."""
+    이미 그보다 큰 값이면 건드리지 않는다. `force`면 낮추기도 한다(시각 순서가 아닌 파일 순서로 만든 자료의 번호를 맞출 때 — 이미 쓴 번호와
+    겹치지 않는 것은 부르는 쪽이 책임진다)."""
     from mes.modules.sy import services as sy
     from mes.modules.sy.models import SyExtKeyRule, SyExtKeySeq
 
@@ -105,7 +106,7 @@ def set_serial(s, rule_cd: str, base_date: date | None, parent: str | None, next
     row = s.get(SyExtKeySeq, (rule.rule_seq, stem, unit_key))
     if row is None:
         s.add(SyExtKeySeq(rule_seq=rule.rule_seq, stem=stem, unit_key=unit_key, last_serial=next_serial - 1, updated_at=clock.now()))
-    elif row.last_serial < next_serial - 1:
+    elif row.last_serial < next_serial - 1 or force:
         row.last_serial = next_serial - 1
         row.updated_at = clock.now()
     s.flush()
@@ -188,7 +189,70 @@ def close_mail(s) -> int:
     return n
 
 
-def pdf() -> bytes:
-    """내용 없는 최소 PDF(첨부 파일 자리를 채우는 용도)."""
+def pdf(note: str = "") -> bytes:
+    """내용 없는 최소 PDF(첨부 파일 자리를 채우는 용도). `note`를 주면 파일마다 내용이 달라진다(해시가 다름)."""
+    tail = (b"%" + note.encode("utf-8") + b"\n") if note else b""
     return (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
-            b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n")
+            b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n" + tail + b"%%EOF\n")
+
+
+# ---------------------------------------------------------------- ERP 파일(성적서) 받기
+
+_ERP_BLOBS: dict[str, bytes] = {}
+
+
+def erp_file_ref(name: str, data: bytes | None = None) -> dict:
+    """IF-MES-09 `rows[].files[]`의 한 줄: ERP가 알려 주는 파일 목록 항목. 실제 바이트는 `erp_files()` 안에서 `attach_fetch_pending`이 받는다."""
+    import hashlib
+
+    data = data if data is not None else pdf(name)
+    h = hashlib.sha256(data).hexdigest()
+    key = f"demo-{h[:16]}"
+    _ERP_BLOBS[key] = data
+    return {"file_name": name, "file_size": len(data), "file_hash": h, "url": f"/if/v1/erp/files/{key}"}
+
+
+@contextmanager
+def erp_files():
+    """ERP 파일 조회(`GET /if/v1/erp/files/{키}`)를 `erp_file_ref`로 알린 바이트로 답하게 한다(진짜 `attach_fetch_pending`이 서명 GET을 보낸다).
+    seed 연동 계정(`mes-to-erp`)에는 인증키가 없으므로(비밀값은 seed가 만들지 않는다) 이 블록 안에서만 계정을 "쓸 수 있는 것"으로 보고
+    서명용 값은 저장하지 않는 자리표시를 쓴다."""
+    import httpx
+    from sqlalchemy import select as _select
+
+    from plant_common.integration import accounts as ifaccounts
+    from plant_common.integration import client as ifclient
+
+    from mes.modules.ifm.models import IfAccount
+    from mes.modules.sy import attach_services as att
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        data = _ERP_BLOBS.get(req.url.path.rsplit("/", 1)[-1])
+        return httpx.Response(200 if data is not None else 404, content=data or b"")
+
+    def send_account(s, peer_name):
+        return s.scalars(_select(IfAccount).where(IfAccount.account_id == "mes-to-erp")).one()
+
+    real_send, real_key = ifaccounts.send_account_for, ifaccounts.sign_key_for_send
+    ifaccounts.send_account_for = send_account
+    ifaccounts.sign_key_for_send = lambda account: bytes(32)
+    ifclient.set_transport(httpx.MockTransport(handler))
+    try:
+        yield
+    finally:
+        ifclient.set_transport(None)
+        ifaccounts.send_account_for, ifaccounts.sign_key_for_send = real_send, real_key
+
+
+def fetch_erp_files(s, when: str | None = None) -> dict:
+    """대기 중인 ERP 파일을 모두 받는다(그 시각으로)."""
+    from mes.modules.sy import attach_services as att
+
+    if when:
+        freeze_at(when)
+    with erp_files():
+        out = att.attach_fetch_pending(now=clock.now(), session=s)
+    s.flush()
+    if out["failed"] or out["retry"] or out["waiting"]:
+        raise RuntimeError(f"시연 ERP 파일 받기가 끝나지 않았습니다: {out}")
+    return out

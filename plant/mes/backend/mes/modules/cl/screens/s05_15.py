@@ -25,7 +25,7 @@ from ....lookups import fill_help
 from ...sy.services import code, env_int
 from .. import calib_services as cs
 from ..models import ClCalib, ClGauge, ClOot, ClOotItem
-from ._common import gauge_cond, need_read_plant, plant_cond, truth
+from ._common import gauge_cond, need_read_plant, need_write_plant, plant_cond, truth
 
 PID = "05-15"
 FUNC = "CL.OOT"
@@ -193,12 +193,15 @@ class GaugeStatusScreen(Screen):
         return None, None
 
     # ---------- 처리 버튼 ----------
-    def _gauge(self, ctx: ScreenContext, key: dict | None, rows: list[dict] | None = None) -> ClGauge:
+    def _gauge(self, ctx: ScreenContext, key: dict | None, rows: list[dict] | None = None, *, write: bool = False) -> ClGauge:
         seq = (key or {}).get("gauge_seq") or ((rows or [{}])[0].get("gauge_seq"))
         g = ctx.session.get(ClGauge, int(seq)) if seq else None
         if g is None:
             raise Invalid("계측기를 먼저 고르십시오.")
-        need_read_plant(ctx, g.plant_seq)
+        if write:
+            need_write_plant(ctx, g.plant_seq, "영향 조사 기록")  # 조사를 만들고 후속 요청·부적합을 낳는 처리는 쓰기 범위
+        else:
+            need_read_plant(ctx, g.plant_seq)
         return g
 
     def action_impact(self, ctx, key, rows, params) -> dict:
@@ -217,7 +220,7 @@ class GaugeStatusScreen(Screen):
     def _record(self, ctx: ScreenContext, rows: list[dict], action: str, finding: str) -> dict:
         if not rows:
             raise Invalid("조사할 행을 고르십시오.")
-        g = self._gauge(ctx, None, rows)
+        g = self._gauge(ctx, None, rows, write=True)
         res = cs.oot_record_rows(g.gauge_seq, rows, action, finding, session=ctx.session)
         msg = f"{len(rows)}건의 조치를 '{action}'(으)로 기록했습니다. 조사 상태 {res['status']}"
         if res["undecided"]:

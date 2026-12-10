@@ -133,7 +133,7 @@ class NdeResultScreen(Screen):
             data.update(wo_seq=w.wo_seq, joints=joints, all=not joints)
             out = nde.nde_batch_create(data, actor=actor(ctx), session=s)
             return {"key": {"insp_seq": out["head"]["insp_seq"]}, "message": "검사 묶음을 만들었습니다. " + " ".join(out.get("warnings") or [])}
-        i = load_doc(ctx, h, form=FORM)
+        i = load_doc(ctx, h, form=FORM, write=True)
         ins.load(i.insp_seq, s)
         upd = {k: h.get(k) for k in ("std_text", "technique", "media_kind", "extent_pct", "shoot_cust_seq", "insp_date", "remark") if k in h}
         if "gauge_no" in h:
@@ -151,17 +151,17 @@ class NdeResultScreen(Screen):
         return {"key": {"insp_seq": i.insp_seq}, "message": "저장했습니다." + (" " + " ".join(warnings) if warnings else "")}
 
     def delete(self, ctx: ScreenContext, key: dict) -> dict:
-        i = load_doc(ctx, key, form=FORM)
+        i = load_doc(ctx, key, form=FORM, write=True)
         ins.insp_delete(i.insp_seq, actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no}을(를) 지웠습니다."}
 
     def action_confirm(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key, form=FORM)
+        i = load_doc(ctx, key, form=FORM, write=True)
         out = ins.insp_confirm(i.insp_seq, actor=actor(ctx), session=ctx.session)
         return {"message": confirm_message(out), "open": {"program_id": PID, "key": {"insp_seq": i.insp_seq}}, "result": {"ncr_drafts": out["ncr_drafts"]}}
 
     def action_correct(self, ctx, key, rows, params) -> dict:
-        i = load_doc(ctx, key, form=FORM)
+        i = load_doc(ctx, key, form=FORM, write=True)
         ins.insp_correct(i.insp_seq, (params or {}).get("reason"), actor=actor(ctx), session=ctx.session)
         return {"message": f"{i.insp_no} 정정을 시작했습니다.", "open": {"program_id": PID, "key": {"insp_seq": i.insp_seq}}}
 
@@ -179,9 +179,9 @@ class NdeResultScreen(Screen):
                         for j in s.scalars(select(QiNdeJoint).where(QiNdeJoint.insp_seq == i.insp_seq, QiNdeJoint.judge == cd("5514", "불합격", s)))]
         targets = [{"target_kind": "이음", "joint_seq": r["joint_seq"], "target_no": r.get("joint_no"), "defect_rev": r.get("repair_rev"), "qty": 1}
                    for r in pick]
-        return {"message": "부적합 발행 창을 엽니다.", "open": {"program_id": "05-10", "key": {}},
-                "result": {"ncr_ctx": {"channel": "관리화면", "wo_seq": i.wo_seq, "targets": targets, "found_insp_seq": i.insp_seq, "src": "QI",
-                                       "src_seq": i.insp_seq}}}
+        ncr_ctx = {"channel": "관리화면", "wo_seq": i.wo_seq, "targets": targets, "found_insp_seq": i.insp_seq, "src": "QI", "src_seq": i.insp_seq}
+        return {"message": "부적합 발행 창을 엽니다.", "open": {"program_id": "05-10", "key": {"ncr_ctx": ncr_ctx}},
+                "result": {"ncr_ctx": ncr_ctx}}
 
     def jump_to_joints(self, ctx, rows) -> dict:
         r = (rows or [{}])[0]

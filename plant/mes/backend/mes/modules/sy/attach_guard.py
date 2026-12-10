@@ -22,6 +22,10 @@ def _gauge_doc(s, doc):                       # doc: 문서 행 dict. 추가 조
 register_attach_guard("cl_calib", _gauge_doc)
 ```
 
+`DocScope`의 선택 칸(2026-12-10 더함, 추가만): `locked`(바꿀 수 없는 이유 문구. 있으면 올리기·삭제가 409로 이 문구를 돌려준다. 읽기는 그대로. None이면 열림),
+`need_func`(올리기·삭제에 필요한 기능코드. 없으면 403. 화면 권한과 별개로 그 문서가 속한 모듈의 기능 권한을 본다).
+파일 하나 단위로 삭제 표시를 막아야 하면(발행본이 가리키는 파일 등) `register_delete_guard(fn)`을 등록한다: `fn(s, group_seq, serl)`이 문구를 돌려주면 그 파일은 삭제 표시할 수 없다(409).
+
 등록이 없는 표는 그 표의 칸으로 자동 판정한다: `plant_seq`·`sec_grade` 칸이 있으면 그것으로, 둘 다 없으면 닫는다(403).
 """
 
@@ -33,10 +37,10 @@ from typing import Callable, Mapping
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from plant_common.errors import Forbidden
+from plant_common.errors import Conflict, Forbidden
 
 from ...db import Base
-from .services import can_view_doc, data_scope
+from .services import can_view_doc, data_scope, has_func
 
 
 @dataclass(frozen=True)
@@ -45,10 +49,31 @@ class DocScope:
 
     plant_seq: int | None = None
     sec_grade: str | None = None
+    locked: str | None = None  # 닫힌 문서(발행·무효 등): 이유 문구. 올리기·삭제를 409로 막는다
+    need_func: str | None = None  # 올리기·삭제에 필요한 기능코드
 
 
 Resolver = Callable[[Session, Mapping], "DocScope | None"]
 _GUARDS: dict[str, tuple[Resolver | None, bool]] = {}
+
+
+DeleteGuard = Callable[[Session, int, int], "str | None"]
+_DELETE_GUARDS: list[DeleteGuard] = []
+
+
+def register_delete_guard(fn: DeleteGuard) -> None:
+    """파일 단위 삭제 가드 등록(중복 등록은 한 번만). `fn(s, group_seq, serl)`이 문구를 돌려주면 그 파일은 삭제 표시를 할 수 없다."""
+    if fn not in _DELETE_GUARDS:
+        _DELETE_GUARDS.append(fn)
+
+
+def delete_blocked(s: Session, group_seq: int, serl: int) -> str | None:
+    """등록된 삭제 가드 중 하나라도 막으면 그 문구, 아니면 None."""
+    for fn in _DELETE_GUARDS:
+        why = fn(s, group_seq, serl)
+        if why:
+            return why
+    return None
 
 
 def register_attach_guard(src_table: str, fn: Resolver | None = None, *, pop: bool = False) -> None:
@@ -74,11 +99,11 @@ def find_doc(s: Session, table_name: str, group_seq: int) -> dict | None:
     return dict(row) if row else None
 
 
-def doc_scope(s: Session, table_name: str, doc: Mapping) -> DocScope:
-    """문서의 범위. 풀 수 없으면 403(닫는 쪽)."""
+def doc_scope(s: Session, table_name: str, doc: Mapping, group_seq: int | None = None) -> DocScope:
+    """문서의 범위. 풀 수 없으면 403(닫는 쪽). 한 문서에 묶음이 여럿이면(본문·발췌본) 풀이 함수가 `doc["_group_seq"]`로 어느 묶음인지 안다."""
     fn = _GUARDS.get(table_name, (None, False))[0]
     if fn is not None:
-        sc = fn(s, doc)
+        sc = fn(s, {**doc, "_group_seq": group_seq})
     elif "plant_seq" in doc or "sec_grade" in doc:
         sc = DocScope(plant_seq=doc.get("plant_seq"), sec_grade=doc.get("sec_grade"))
     else:
@@ -88,17 +113,22 @@ def doc_scope(s: Session, table_name: str, doc: Mapping) -> DocScope:
     return sc
 
 
-def assert_admin_scope(s: Session, user, table_name: str, doc: Mapping | None, *, write: bool) -> None:
+def assert_admin_scope(s: Session, user, table_name: str, doc: Mapping | None, *, write: bool, group_seq: int | None = None) -> None:
     """관리 화면: 문서 공장이 데이터 범위(읽기 또는 쓰기) 안, 문서 등급이 열람 상한 이하. 문서가 없으면(새 묶음) 통과."""
     if not doc:
         return
-    sc = doc_scope(s, table_name, doc)
+    sc = doc_scope(s, table_name, doc, group_seq)
     if sc.plant_seq is not None:
         allowed = data_scope(user, "공장", session=s)["write" if write else "read"]
         if sc.plant_seq not in allowed:
             raise Forbidden(f"이 문서 공장의 첨부를 {'바꿀' if write else '볼'} 데이터 권한이 없습니다.")
     if sc.sec_grade and can_view_doc(user, sc.sec_grade, "관리화면", session=s).result == "거부":
         raise Forbidden("문서 등급이 열람 상한을 넘습니다.")
+    if write:
+        if sc.locked:
+            raise Conflict(sc.locked)
+        if sc.need_func and not has_func(user, sc.need_func, session=s):
+            raise Forbidden(f"기능 권한({sc.need_func})이 없어 이 문서의 첨부를 바꿀 수 없습니다.")
 
 
 def assert_pop_scope(s: Session, group_seq: int, src_table: str | None, worker_seq: int, term_plant_seq: int) -> None:
@@ -112,7 +142,7 @@ def assert_pop_scope(s: Session, group_seq: int, src_table: str | None, worker_s
         doc = find_doc(s, tn, group_seq)
         if doc is None:
             continue
-        sc = doc_scope(s, tn, doc)
+        sc = doc_scope(s, tn, doc, group_seq)
         if sc.plant_seq is not None and sc.plant_seq != term_plant_seq:
             raise Forbidden("이 단말 공장의 문서가 아닙니다.")
         if sc.sec_grade and can_view_doc(worker_seq, sc.sec_grade, "POP", session=s).result == "거부":

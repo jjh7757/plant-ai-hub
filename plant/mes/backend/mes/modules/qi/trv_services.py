@@ -294,11 +294,7 @@ def trv_confirm(itp_seq: int, *, actor: Actor | None = None, session: Session | 
     open_h = [e for e in ps.expected_runs(itp, s) if e.kind_name == "H" and e.status_name not in ("완료", "면제")]
     if open_h:
         reasons.append("H 포인트 미완료: " + ", ".join(f"{e.act.sort_no} {e.act.act_name}({e.party_name})" for e in open_h[:5]))
-    try:
-        n_open = len(nc_s.open_ncr({"plan_seq": itp.plan_seq}, session=s))
-    except NotImplementedError:
-        n_open = 0
-        log.warning("open_ncr 미구현 — 미결 부적합 0으로 봄")
+    n_open = len(nc_s.open_ncr({"plan_seq": itp.plan_seq}, session=s))
     if n_open:
         reasons.append(f"미결 부적합 {n_open}건")
     cancel = cd("2501", "취소", s)

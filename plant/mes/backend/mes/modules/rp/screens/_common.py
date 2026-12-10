@@ -15,13 +15,13 @@ from sqlalchemy.orm import Session
 from plant_common import clock
 
 from ...md.models import MdCrew, MdItem, MdProc, MdWorker
-from ...md.screens._common import need_read_plant, plant_cond, truth
+from ...md.screens._common import need_read_plant, need_write_plant, plant_cond, truth
 from ...sy import services as _sy
 from ...wo.models import WoPlan, WoWorkorder
 from ...wo.screens._common import flag, to_date
 from ..models import RpCrewDay, RpPlanDay, RpQiDay, RpUnitDay, RpWoDay
 
-__all__ = ["need_read_plant", "plant_cond", "truth", "flag", "to_date", "base_day", "is_live", "calc_mode", "stored_wo_rows",
+__all__ = ["need_read_plant", "need_write_plant", "plant_cond", "truth", "flag", "to_date", "base_day", "is_live", "calc_mode", "stored_wo_rows",
            "stored_crew_rows", "stored_plan_rows", "stored_unit_rows", "stored_qi_counts", "name_of"]
 
 

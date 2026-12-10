@@ -321,11 +321,7 @@ def _plans(scope: dict, s: Session) -> list[int]:
 
 
 def _ncr_print(n, s: Session) -> int | None:
-    """부적합 보고서(05-12) 출력 묶음 — 부적합 에이전트가 `nc.services.ncr_report_group(ncr_seq)`을 두면 그것을 부른다(없으면 None)."""
-    try:
-        from ..nc import services as nc_s
+    """부적합 보고서(05-12) 출력 묶음 — `nc.services.ncr_report_group(ncr_seq)`."""
+    from ..nc import services as nc_s
 
-        fn = getattr(nc_s, "ncr_report_group", None)
-        return fn(n.ncr_seq, session=s) if fn else None
-    except NotImplementedError:
-        return None
+    return nc_s.ncr_report_group(n.ncr_seq, session=s)

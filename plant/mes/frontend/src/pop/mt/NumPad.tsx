@@ -32,8 +32,8 @@ export function HeatKeys({ onKey, onBack, onClear }: { onKey: (c: string) => voi
           ))}
           {i === ROWS.length - 1 && (
             <>
-              <BigButton tone="ghost" className="h-14 px-4 text-lg" onClick={onBack}>지움</BigButton>
-              <BigButton tone="ghost" className="h-14 px-4 text-lg" onClick={onClear}>전부 지움</BigButton>
+              <BigButton tone="ghost" className="h-14 shrink-0 whitespace-nowrap px-4 text-lg" onClick={onBack}>지움</BigButton>
+              <BigButton tone="ghost" className="h-14 shrink-0 whitespace-nowrap px-4 text-lg" onClick={onClear}>전부 지움</BigButton>
             </>
           )}
         </div>

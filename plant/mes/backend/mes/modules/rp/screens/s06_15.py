@@ -23,7 +23,7 @@ from plant_common.screen import Action, F, Jump, Screen, ScreenContext, Sheet, s
 from ...sy.models import SyJob, SyJobRun
 from ..calc_services import rp_build
 from ..models import RpCrewDay, RpPlanDay, RpQiDay, RpUnitDay, RpWoDay
-from ._common import need_read_plant, plant_cond, to_date
+from ._common import need_read_plant, need_write_plant, plant_cond, to_date
 from ...sy import services as _sy
 
 PID = "06-15"
@@ -142,7 +142,7 @@ class RebuildLogScreen(Screen):
     # ---------- [다시 집계] (규칙 ①) ----------
     def action_rebuild(self, ctx: ScreenContext, key, rows, params: dict) -> dict:
         plant, day = params.get("plant_seq"), to_date(params.get("base_date"))
-        need_read_plant(ctx, plant)
+        need_write_plant(ctx, plant, "다시 집계")  # 집계 행을 다시 쓰는 처리는 쓰기 범위
         if day is None or day >= clock.today():
             raise Invalid("오늘 이후의 날은 집계하지 않습니다(오늘 값은 저장하지 않고 화면을 열 때 계산합니다). 지난 날을 고르십시오.")
         r = rp_build(day, plant_seq=plant, session=ctx.session, rebuilt=True)

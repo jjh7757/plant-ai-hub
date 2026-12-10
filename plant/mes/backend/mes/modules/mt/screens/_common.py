@@ -68,6 +68,12 @@ def need_rows(rows: list[dict], key: str, what: str = "행") -> list[int]:
     return ids
 
 
+def need_grade(ctx: ScreenContext, sec_grade: str | None, what: str = "이 자료") -> None:
+    """대상의 등급이 사용자의 열람 상한을 넘으면 403(03 8.3절: 조회뿐 아니라 처리도 등급을 서버가 건다)."""
+    if _sy.grade_level(sec_grade, session=ctx.session) > scope_of(ctx).level:
+        raise Forbidden(f"{what}의 등급이 열람 상한을 넘습니다.")
+
+
 def need_func(ctx: ScreenContext, func_cd: str, what: str) -> None:
     if not _sy.has_func(ctx.user, func_cd, session=ctx.session):
         raise Forbidden(f"{what} 권한이 없습니다.")

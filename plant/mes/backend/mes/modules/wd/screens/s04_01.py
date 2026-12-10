@@ -324,6 +324,9 @@ class WpsScreen(Screen):
 
     def action_new_rev(self, ctx: ScreenContext, key, rows, params) -> dict:
         w = ws.wps_get(int((key or {}).get("wps_seq") or 0), session=ctx.session)
+        last = ctx.session.scalars(select(WdWpsRev).where(WdWpsRev.wps_seq == w.wps_seq).order_by(WdWpsRev.wps_rev_seq.desc()).limit(1)).first()
+        if last is not None:  # 가장 나중 개정을 복사하므로 그 개정의 등급이 열람 상한 이하여야 한다
+            need_grade(ctx, last.sec_grade, "WPS 개정")
         rev = ws.rev_new(w.wps_seq, session=ctx.session)
         return self._open(rev, f"Rev.{rev.rev_no} 개정을 만들었습니다(작성).")
 

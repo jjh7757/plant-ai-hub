@@ -486,7 +486,10 @@ class WoDispatchScreen(Screen):
         for r in rows:
             st = r["_state"]
             if st == "D" and r.get("assign_seq"):
-                wo_assign_release(int(r["assign_seq"]), "해제", ctx.user, session=s)
+                a = s.get(WoAssign, int(r["assign_seq"]))
+                if a is None or a.wo_seq != w.wo_seq:  # 행의 키가 머리 작업지시의 배정인지 대조한다([해제] 버튼과 같게)
+                    raise Invalid("이 작업지시의 배정이 아닙니다. 다시 조회하십시오.")
+                wo_assign_release(a.assign_seq, "해제", ctx.user, session=s)
                 released += 1
             elif st == "A":
                 res = wo_assign_add(w.wo_seq, int(r["worker_seq"]), r["role"], ctx.user, is_lead=truth(r.get("is_lead")),

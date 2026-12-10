@@ -19,13 +19,14 @@ def _reset(demo: bool = True) -> int:
     from plant_common.screen import autodiscover
 
     from .config import load_settings
+    from .main import MES_SUBPACKAGES
     from .db import Base
     from .seed import run_all
     from .system import build_system
 
     settings = load_settings()
     cfg = build_system(settings)
-    autodiscover("mes.modules")
+    autodiscover("mes.modules", MES_SUBPACKAGES)  # 서버와 같은 범위(POP 패널이 거는 공정완료 조건 등)를 등록한다
     db: Database = cfg.database
     if db.is_sqlite:
         # 부서 ↔ 사원(부서장)처럼 서로 가리키는 행이 있으면 SQLite는 외래 키를 켠 채로 테이블을 지울 수 없다.
@@ -57,11 +58,12 @@ def _worker(interval: int, once: bool) -> int:
     from plant_common.screen import autodiscover
 
     from .config import load_settings
+    from .main import MES_SUBPACKAGES
     from .modules.sy.job_services import run_due  # MES 실행기: 선행 대기·한도·경고(01 7.14절)
     from .system import build_system
 
     build_system(load_settings())
-    autodiscover("mes.modules")
+    autodiscover("mes.modules", MES_SUBPACKAGES)  # 서버와 같은 범위(POP 패널이 거는 공정완료 조건 등)를 등록한다
     log = logging.getLogger("mes.worker")
     log.info("예약 작업 실행기를 시작합니다(%s초 간격).", interval)
     while True:

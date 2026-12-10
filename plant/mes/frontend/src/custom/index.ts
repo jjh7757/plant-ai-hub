@@ -5,5 +5,8 @@
 //   import { WorkOrderBoard } from "./WorkOrderBoard";
 //   registerScreen("WorkOrderBoard", (p: CustomScreenProps) => <WorkOrderBoard {...p} />);
 //
-// 지금은 비어 있다. 화면을 만드는 쪽이 이 폴더에 파일을 더하고 아래에 import 한 줄을 더한다.
-export {};
+// 화면을 만드는 쪽이 이 폴더에 파일을 더하고 아래에 등록 한 줄을 더한다.
+import { registerScreen } from "@plant/ui";
+import { TrGraph } from "./TrGraph";
+
+registerScreen("TrGraph", TrGraph); // 06-03 계보도

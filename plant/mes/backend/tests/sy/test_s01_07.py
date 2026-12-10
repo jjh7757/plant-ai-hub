@@ -396,3 +396,13 @@ def test_read_only_sysadmin_cannot_save(make_user, login_as, db):  # 01 7.1 읽�
 
 
 _ = (PASSWORD, date)
+
+
+def test_sysadmin_cannot_reset_installer_admin(make_user, login_as, admin, db):  # 01 8.6: SYSADMIN이 설치 관리자(mesadmin) 비밀번호를 받아 권한을 올리지 못한다
+    c = _sysadmin(make_user, login_as)
+    r = c.post(f"{P}/actions/reset", json={"rows": [_row(c, "mesadmin")]})
+    assert r.status_code == 403 and "설치 관리자" in r.json()["message"]
+    with db() as s:
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "mesadmin")).one().fail_count == 0
+        assert not [l for l in s.scalars(select(SyAccountChangeLog).where(SyAccountChangeLog.target_kind == "사용자")) if code_name(l.work_kind) == "초기화"]
+    assert admin.post(f"{P}/actions/reset", json={"rows": [_row(admin, "mesadmin")]}).status_code == 200  # 설치 관리자 본인은 된다

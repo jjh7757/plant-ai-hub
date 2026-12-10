@@ -113,6 +113,13 @@ class _Src:
             self.issue = (ok or live or [None])[0]
 
     @property
+    def plant_seq(self) -> int:
+        """원천(피스·식별표·생산 Lot)이 놓인 공장."""
+        if self.lot is not None:
+            return self.lot.plant_seq
+        return self.piece.plant_seq if self.piece is not None else self.tag.plant_seq
+
+    @property
     def item_seq(self) -> int:
         return self.lot.item_seq if self.lot is not None else self.tag.item_seq
 
@@ -185,6 +192,8 @@ def input_add(result_seq: int, src: dict, qty: Any, ctx: dict, *, session: Sessi
     r = target_result(s, result_seq)
     wo = s.get(WoWorkorder, r.wo_seq)
     source = _Src(s, src)
+    if source.plant_seq != r.plant_seq:  # 투입 대상의 공장은 실적의 공장이어야 한다(절단 `_src_check`와 같은 대조)
+        raise MtForbidden("forbidden", "이 실적의 공장 자료가 아닙니다.")
     why = block_of(s, source, wo)
     other_wo = False
     if why is not None:
@@ -417,7 +426,11 @@ def scan_block(code: str, wo_seq: int, *, session: Session | None = None) -> dic
         return None
     key = {"피스": "piece_seq", "식별표": "tag_seq", "생산Lot": "prod_lot_seq"}[hit["kind"]]
     src = {key: hit["seq"]}
-    why = block_of(s, _Src(s, src), s.get(WoWorkorder, wo_seq))
+    source = _Src(s, src)
+    wo = s.get(WoWorkorder, wo_seq)
+    if wo is not None and source.plant_seq != wo.plant_seq:  # 다른 공장의 식별표·피스·Lot 정보는 돌려주지 않는다(없는 것과 같다)
+        return None
+    why = block_of(s, source, wo)
     return {**hit, "src": src, "can_input": why is None or (why[0] == "other_wo" and why[2].get("confirmable")),
             "block_code": why[0] if why else None, "block_message": why[1] if why else None, "confirmable": bool(why and why[2].get("confirmable"))}
 

@@ -4,7 +4,8 @@ import { BigButton } from "../BigButton";
 import { usePop } from "../context";
 import { errMsg, selectWo } from "./ppApi";
 import { lateText, openCardLine, pausedText, pctText, progressText, repText, showQty } from "./logic";
-import { reloadMain, usePpMain } from "./ppStore";
+import { ctxWithPicked } from "../nc/ncLogic";
+import { getPickedJoint, reloadMain, usePpMain } from "./ppStore";
 import { ErrorLine } from "./ui";
 
 const Muted = ({ children }: { children: React.ReactNode }) => <div className="text-base text-slate-500">{children}</div>;
@@ -136,7 +137,7 @@ export function ItemPanel() {
       {!wo.start_ok && !sel.result && wo.start_message && <div className="text-base text-amber-800">시작할 수 없음: {wo.start_message}</div>}
       {msg && <div className="text-base text-amber-800">{msg}</div>}
       <div className="flex flex-wrap gap-2 pt-1">
-        <BigButton onClick={() => openDialog("P05-07", sel.ncr_ctx)}>부적합관리</BigButton>
+        <BigButton onClick={() => openDialog("P05-07", ctxWithPicked(sel.ncr_ctx, getPickedJoint(sel.wo.wo_seq)))}>부적합관리</BigButton>
         <BigButton disabled={!stopEnabled} title={stopEnabled ? "" : buttons.stop.reason ?? ""} onClick={() => openDialog("P03-04")}>작업정지</BigButton>
         <BigButton onClick={openStd}>작업표준서</BigButton>
         {selectBtn}

@@ -20,7 +20,7 @@ from ...wo.models import WoWorkorder
 from .. import repair_services as rp
 from .. import weld_services as ws
 from ..models import WdJoint, WdRepair, WdWps, WdWpsRev
-from ._common import need_read_plant, need_write_plant, plant_cond, truth
+from ._common import need_grade, need_read_plant, need_write_plant, plant_cond, truth
 from ._map_common import wo_cond
 
 PID = "04-13"
@@ -104,6 +104,7 @@ class RepairStatusScreen(Screen):
                else (s.get(WdWpsRev, wps.current_rev_seq) if wps.current_rev_seq else None))
         if rev is None:
             raise Invalid("그 WPS의 개정이 없습니다(유효 개정만).")
+        need_grade(ctx, rev.sec_grade, "WPS 개정")  # 열람 상한을 넘는 개정은 보수에 걸 수 없다
         reps = self._repairs(ctx, rows)
         for r in reps:
             rp.repair_wps_change(r.repair_seq, rev.wps_rev_seq, params.get("combo_no"), params.get("reason"), ctx.user, session=s)

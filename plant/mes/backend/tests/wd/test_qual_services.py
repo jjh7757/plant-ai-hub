@@ -259,3 +259,20 @@ def test_welder_log_shape(db, scene):  # 04 9.3 welder_log: {stamp, states, logs
         assert [(x["used_date"], x["src_kind"], x["joint_nos"], x["wo_nos"]) for x in r["logs"]] == [
             (date(2026, 8, 1), "용접기록", ["J-1", "J-3"], ["W1", "W2"]), (date(2026, 7, 8), "자격시험", [], [])]
         assert wd.welder_log(10**7, session=s) == {"stamp": None, "states": [], "logs": []}
+
+
+def test_wpq_create_refuses_group_of_another_welder(db, scene, make_user, make_worker):  # 요청이 준 묶음 키: 다른 용접사의 WPQ가 쓰는 묶음은 받지 않는다(소유 확인)
+    wk2 = make_worker("TQ-S2", plant="P1")
+    with db() as s:
+        u = principal(make_user("tq_edit_g", groups=["WELDENG"], plant="P1"))
+        w2 = make_welder(s, wk2, "T-S2")
+        grp = qual_file(s)
+        with clock.freeze(datetime(2026, 7, 8, 9, 0)):
+            mine = qs.wpq_create(scene["welder"], _wpq_data(), u, attach_group_seq=grp, session=s)
+            # 같은 용접사의 둘째 WPQ는 그 묶음을 함께 쓴다(용접사마다 묶음 하나, 12절)
+            second = qs.wpq_create(scene["welder"], _wpq_data(wpq_no="WQ-T-NEW-02", process="SMAW"), u, attach_group_seq=grp, session=s)
+            assert second.attach_group_seq == grp
+            # 다른 용접사가 그 묶음 키를 대면 거절
+            with pytest.raises(Invalid, match="다른"):
+                qs.wpq_create(w2.welder_seq, _wpq_data(wpq_no="WQ-T-NEW-03"), u, attach_group_seq=grp, session=s)
+        assert mine.attach_group_seq == grp

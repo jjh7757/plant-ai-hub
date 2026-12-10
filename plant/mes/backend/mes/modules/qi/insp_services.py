@@ -16,11 +16,14 @@
 요청 갱신(`req_mark_done`) → IF-MES-07(`outbound.enqueue_insp`) → `qi_insp_log` → 불합격이면 `QI-REJECT`와 부적합 자동 초안(`ncr_create(…, "초안")`).
 
 - 조건: 항목 하나 이상(서류검토는 항목 없이 머리 판정으로 — 정함), 모든 항목판정, 검사자(자체) 또는 입회자(외부), 쓴 계측기가 모두 검사일에 유효
-  (`gauge_valid`, 막음은 `cl.block_expired`), 자주·순회는 그 공정의 필수 검사항목(공정별검사항목의 **그 검사주체 줄**)이 모두 있다(7.6절).
+  (`gauge_valid`, 막음은 `cl.block_expired`), 자주·순회·검사원 공정검사·수압은 그 공정의 필수 검사항목(공정별검사항목의 **그 검사주체 줄**)이 모두 있다(7.6절, 비파괴 묶음은 그 방법만 — 12절).
+  입회확인 기록은 이음·수압 처리를 다시 하지 않는다(원 기록의 것). 확정은 저장점 안에서 돌아 거절이면 중간 쓰기가 남지 않는다.
 - 판정: 항목 중 하나라도 불합격 → 불합격, 아니고 보류 → 보류, 모두 합격 → 합격.
 - 정정 확정: `trv_reopen_for_insp`(7.17절), 이 기록을 가리키는 확정 입회확인 기록에 "자체 정정됨 — 입회자 재확인 필요" 표시와 `QI-WITNESS-RECHECK`(7.4절).
-- 부적합 자동 초안은 `nc.services.ncr_create`를 **`_ncr_draft` 한 곳에서만** 부른다. 아직 미구현(`NotImplementedError`)이거나 거절(`NcReject`)이면
-  경고만 남기고 확정은 그대로다(부적합 에이전트가 구현하면 그대로 이어진다).
+- 검사일(`resolve_date`)·행 조건(`need_row`)·부적합이 붙은 검사의 취소(`ncr_state`)는 12절 2026-12-10 행.
+- 부적합 자동 초안은 `nc.services.ncr_create`를 **`_ncr_draft` 한 곳에서만** 부른다. 거절(`NcReject`)이면 경고와 품질책임자 알림(`NC-DRAFT`)을 남기고
+  확정은 그대로다(검사 기록은 사실이다). 확정 뒤 `nc.services.ncr_on_inspected`(재검사 판정 반영), 정정 확정·취소 뒤 `ncr_on_insp_corrected`
+  (불합격이 아니게 된 부적합을 `부적합아님`으로 닫음)를 부른다 — 05 부적합 구현(2026-12-10).
 
 ## 기능 권한 (8.2절)
 
@@ -126,6 +129,46 @@ def input_func(i: QiInsp, s: Session) -> str:
 def need(actor: Actor | None, func_cd: str, s: Session, what: str) -> None:
     if actor is not None and not actor.can(func_cd, s):
         raise Forbidden(f"{what} 권한({func_cd})이 없습니다.", func_cd=func_cd)
+
+
+def _wc_of(wo: WoWorkorder, s: Session) -> int | None:
+    """그 작업지시의 워크센터: 작업반이 있으면 그 작업반의 워크센터, 없으면 배분 워크센터."""
+    from ..md.models import MdCrew
+
+    c = s.get(MdCrew, wo.crew_seq) if wo.crew_seq else None
+    return c.wc_seq if c is not None else wo.disp_wc_seq
+
+
+def need_row(actor: Actor | None, func_cd: str, wo: WoWorkorder, s: Session) -> None:
+    """8.2절 기능 권한의 **행 조건**(2026-12-10). 시스템 호출(`who` 없음)·설치 관리자는 건너뛴다. 위반은 403 `other_crew`.
+
+    - `QI.HYDRO`: 수압시험 기록은 `FOREMAN`이면 그 작업지시의 워크센터 작업반이어야 한다(POP은 단말의 작업반, 관리 화면은 자기가 반장인 작업반).
+      `INSPECTOR`·`QAMGR` 그룹에도 들어 있으면 조건이 없다(8.2절 "FOREMAN은 …").
+    - `QI.NDE.SHOOT`: 촬영하는 사람은 그 작업지시의 워크센터 작업반 명단(오늘 기준)에 들어 있어야 한다."""
+    if actor is None or actor.who is None or func_cd not in (FUNC_HYDRO, FUNC_SHOOT):
+        return
+    from ..md.models import MdCrew
+    from ..md.services import crew_members
+    from ..sy.services import effective_groups, is_super
+
+    if is_super(actor.who):
+        return
+    wc = _wc_of(wo, s)
+    if func_cd == FUNC_HYDRO:
+        if {g.group_cd for g in effective_groups(actor.worker_seq, session=s)} & {"INSPECTOR", "QAMGR"}:
+            return
+        mine = {actor.crew_seq} if actor.channel == "POP" else (
+            set(s.scalars(select(MdCrew.crew_seq).where(MdCrew.leader_worker_seq == actor.worker_seq))) if actor.worker_seq else set())
+        mine.discard(None)
+        ok = any((c := s.get(MdCrew, x)) is not None and c.wc_seq == wc for x in mine)
+        what = "수압시험 워크센터 작업반(반장)이어야 합니다"
+    else:
+        today = now().date()
+        ok = bool(actor.worker_seq) and any(actor.worker_seq in {m["worker_seq"] for m in crew_members(c, today, session=s)}
+                                            for c in s.scalars(select(MdCrew.crew_seq).where(MdCrew.wc_seq == wc)))
+        what = "비파괴검사 워크센터 작업반 명단에 있어야 합니다"
+    if not ok:
+        raise Forbidden(f"{func_cd}: {what}(8.2절 행 조건).", func_cd=func_cd, code="other_crew")
 
 
 def _log(i: QiInsp, event: str, s: Session, actor: Actor | None, *, changes: Any = None, reason: str | None = None,
@@ -556,6 +599,8 @@ def _confirm(insp_seq: int, actor: Actor | None, judge: Any, s: Session) -> dict
     if st not in EDITABLE:
         raise Conflict(f"{st} 기록은 확정할 수 없습니다.", code="bad_state")
     need(actor, input_func(i, s), s, "검사 기록을 확정할")
+    if input_func(i, s) == FUNC_HYDRO:
+        need_row(actor, FUNC_HYDRO, s.get(WoWorkorder, i.wo_seq), s)
     was_correct = st == "정정중"
     form = nm(i.insp_form, s)
     if actor is not None and actor.channel == "POP" and st == "작성" and nm(i.mode, s) != "입회확인":
@@ -631,7 +676,18 @@ def _confirm(insp_seq: int, actor: Actor | None, judge: Any, s: Session) -> dict
         _witness_recheck(i, s)
     s.flush()
     out = insp_row(i, s)
-    out.update(warnings=warnings, ncr_drafts=drafts, seq_no=seq, open_repair=open_repair)
+    out.update(warnings=warnings, ncr_drafts=drafts, seq_no=seq, open_repair=open_repair, ncr_review=None)
+    from ..nc import services as nc_s
+
+    out["ncr_retest"] = nc_s.ncr_on_inspected(i.insp_seq, session=s)  # 7.14절 재검사 판정(NC.WATCH도 한다)
+    if was_correct and i.ncr_seq and (before_fail - _now_fail_keys(i, s)):
+        # 불합격이던 것이 합격·보류로 바뀌었다 — 이미 낸 부적합은 부적합 쪽이 `부적합아님`으로 닫는다(7.14절 "지우지 않음")
+        out["ncr_review"] = {"ncr_seq": i.ncr_seq, "reason": "불합격 → 합격 정정", "result": nc_s.ncr_on_insp_corrected(i.insp_seq, session=s, who=actor)}
+        for r in out["ncr_review"]["result"]:
+            if r["result"] != "closed":
+                warnings.append(f"불합격이 바뀌었습니다. 부적합 {r['ncr_no'] or r['ncr_seq']}을(를) 닫지 못했습니다: {r['message']}")
+        if not out["ncr_review"]["result"]:
+            warnings.append(f"불합격이 바뀌었습니다. 이 검사의 부적합(키 {i.ncr_seq})을 부적합관리에서 확인하십시오.")
     if open_repair:
         from .nde_services import open_repair_warnings
 
@@ -792,13 +848,42 @@ def _ncr_draft(i: QiInsp, s: Session, actor: Actor | None, targets: list[dict], 
     try:
         with s.begin_nested():
             res = nc_s.ncr_create(ctx, data, "초안", session=s)
-    except NotImplementedError:
-        warnings.append(f"부적합 자동 초안 미구현 — {joint_no or i.insp_no}은(는) P05-07·05-10에서 발행하십시오.")
-        return {"ncr_seq": None, "joint_no": joint_no, "pending": True}
     except nc_s.NcReject as e:
-        warnings.append(f"부적합 자동 초안을 만들지 못했습니다({e.code}): {e.message}")
+        warnings.append(f"부적합 자동 초안을 만들지 못했습니다({e.code}): {e.message} — {joint_no or i.insp_no}은(는) P05-07·05-10에서 발행하십시오.")
+        w = s.get(WoWorkorder, i.wo_seq)
+        notify("NC-DRAFT", group_users("QAMGR", i.plant_seq, s), {"plant_seq": i.plant_seq, "ref_table": "qi_insp", "ref_seq": i.insp_seq,
+                                                                  "sec_grade": i.sec_grade},
+               {"wo_no": w.erp_wo_no if w else "", "target_text": f"{joint_no or i.insp_no} 자동 초안 실패({e.code}) — 05-10에서 발행"},
+               f"NC-DRAFT-FAIL:{i.insp_no}:{joint_no or ''}:{i.correct_cnt}", s=s)
         return None
     return {**(res or {}), "joint_no": joint_no}
+
+
+def ncr_state(i: QiInsp, s: Session) -> dict | None:
+    """이 검사가 낸 부적합(`ncr_seq`)의 상태: `{ncr_seq, ncr_no, status_name, detail_step_name, draft, open}`, 부적합이 없으면 None.
+    `nc.services.ncr_get`로 읽는다(`nc_ncr` 행을 직접 읽지 않는다). **읽을 수 없으면(미구현·없는 행) 409 `ncr_unknown`** — 닫는 쪽.
+    미결 = 발행됐고(번호 있음) 종결이 아닌 것, 초안(번호 없음)은 미결이 아니다(7.11절 6 "ERP로 보내지 않는다")."""
+    if not i.ncr_seq:
+        return None
+    from ..nc import services as nc_s
+
+    try:
+        n = nc_s.ncr_get(i.ncr_seq, session=s)
+    except Exception:  # noqa: BLE001  읽기 실패 = 상태 불명 → 닫는다(fail-closed)
+        n = None
+    if n is None:
+        raise Conflict(f"{i.insp_no}에 붙은 부적합(키 {i.ncr_seq})의 상태를 확인할 수 없습니다.", code="ncr_unknown", ncr_seq=i.ncr_seq)
+    draft = not n.get("ncr_no")
+    return {"ncr_seq": i.ncr_seq, "ncr_no": n.get("ncr_no"), "status_name": n.get("status_name"), "detail_step_name": n.get("detail_step_name"),
+            "draft": draft, "open": (not draft) and n.get("status_name") != "종결"}
+
+
+def _now_fail_keys(i: QiInsp, s: Session) -> set:
+    keys = {(j.joint_seq, j.repair_rev) for j in s.scalars(select(QiNdeJoint).where(QiNdeJoint.insp_seq == i.insp_seq,
+                                                                                 QiNdeJoint.judge == cd("5514", "불합격", s)))}
+    if not keys and nm(i.judge, s) == "불합격":
+        keys = {("insp", i.insp_seq)}
+    return keys
 
 
 def _witness_recheck(i: QiInsp, s: Session) -> None:
@@ -848,6 +933,15 @@ def insp_cancel(insp_seq: int, reason: str, *, actor: Actor | None = None, sessi
         raise Conflict(f"확정된 기록만 취소합니다(작성 중이면 삭제, 지금 {nm(i.status, s)}).", code="bad_state")
     warnings: list[str] = []
     open_repair: list[dict] = []
+    ncr = ncr_state(i, s)
+    if ncr is not None and ncr["open"]:
+        raise Conflict(f"이 검사에서 난 부적합 {ncr['ncr_no']}({ncr['status_name']} · {ncr['detail_step_name']})이 미결입니다. 부적합을 먼저 종결하십시오.",
+                       code="ncr_open", ncr_seq=ncr["ncr_seq"], ncr_no=ncr["ncr_no"])
+    from ..nc import services as nc_guard
+
+    for o in nc_guard.ncr_open_for_insp(i.insp_seq, session=s):  # 이 검사를 발견 검사로 가진 모든 발행된 미결 부적합(검사 기록의 `ncr_seq`는 첫 번째뿐이다)
+        raise Conflict(f"이 검사에서 난 부적합 {o['ncr_no']}({o['status_name']} · {o['detail_step_name']})이 미결입니다. 부적합을 먼저 종결하십시오.",
+                       code="ncr_open", ncr_seq=o["ncr_seq"], ncr_no=o["ncr_no"])
     if nm(i.insp_form, s) == "비파괴검사" and nm(i.mode, s) != "입회확인":
         from .nde_services import open_repair_warnings, unapply_joints
 
@@ -868,8 +962,11 @@ def insp_cancel(insp_seq: int, reason: str, *, actor: Actor | None = None, sessi
     if linked:
         warnings.append("이 기록에 연결된 입회확인 기록이 있습니다: " + ", ".join(w.insp_no for w in linked) + " — 따로 취소하십시오.")
     s.flush()
+    from ..nc import services as nc_s
+
+    closed = nc_s.ncr_on_insp_corrected(i.insp_seq, session=s, who=actor)  # 이 검사의 부적합 초안은 `부적합아님`으로 닫는다(7.14절)
     out = insp_row(i, s)
-    out.update(warnings=warnings, seq_no=seq, open_repair=open_repair)
+    out.update(warnings=warnings, seq_no=seq, open_repair=open_repair, ncr_closed=closed)
     return out
 
 

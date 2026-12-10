@@ -398,6 +398,14 @@ def _new_group(s: Session, wpq: WdWpq, group: int | None) -> int:
         attg = att._group_row(s, group)
         if attg.src_table not in (None, "wd_wpq"):
             raise Invalid("이 WPQ에 붙일 수 없는 첨부 묶음입니다.")
+        # 요청이 준 묶음 키의 소유 확인(M1): 용접사마다 묶음 하나를 WPQ들이 함께 쓰므로(12절) 그 용접사의 WPQ가 쓰는 묶음이거나
+        # 아직 어느 문서에도 붙지 않은 묶음만 받는다. 다른 용접사의 WPQ나 다른 문서가 쓰는 묶음이면 거절한다.
+        if s.scalars(select(WdWpq.wpq_seq).where(WdWpq.attach_group_seq == group, WdWpq.welder_seq != wpq.welder_seq)).first():
+            raise Invalid("다른 용접사의 WPQ에 붙은 첨부 묶음입니다.")
+        if attg.src_seq is not None:
+            owner = s.get(WdWpq, attg.src_seq)
+            if owner is None or owner.welder_seq != wpq.welder_seq:
+                raise Invalid("다른 문서에 붙은 첨부 묶음입니다.")
         attg.src_table = "wd_wpq"
         if attg.src_seq is None:
             attg.src_seq = wpq.wpq_seq
@@ -645,6 +653,10 @@ def manual_log_add(welder_seq: int, data: dict, who: Who, *, session: Session | 
     if not group or not att.attach_list(group, session=s):
         errs.add("head", None, "attach_group_seq", "증빙 파일(작업 기록·사진)을 첨부하십시오.")
     errs.raise_if_any()
+    g = att._group_row(s, group)  # 요청이 준 묶음 키의 소유 확인(M1): 이 표의 것이고 어느 문서에도 붙지 않은 새 묶음만 받는다
+    if g.src_table not in (None, "wd_welder_log") or g.src_seq is not None or s.scalars(
+            select(WdWelderLog.log_seq).where(WdWelderLog.evidence_attach_group_seq == group)).first():
+        raise Invalid("다른 문서에 붙은 첨부 묶음입니다.")
     today = clock.today()
     limit = env_int("wd.manual_log_days", 30, session=s)
     if used > today:
@@ -663,11 +675,8 @@ def manual_log_add(welder_seq: int, data: dict, who: Who, *, session: Session | 
                      entered_at=clock.now().replace(microsecond=0), is_corrected=False)
     s.add(lg)
     s.flush()
-    g = att._group_row(s, group)
-    if g.src_table in (None, "wd_welder_log"):
-        g.src_table = "wd_welder_log"
-        if g.src_seq is None:
-            g.src_seq = lg.log_seq
+    g.src_table = "wd_welder_log"
+    g.src_seq = lg.log_seq
     wk = s.get(MdWorker, w.worker_seq)
     nt_put("WD-LOG-APPROVE", [("U", u) for u in group_members("WELDENG", wk.plant_seq, session=s)],
            {"plant_seq": wk.plant_seq, "ref_table": "wd_welder_log", "ref_seq": lg.log_seq},
