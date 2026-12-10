@@ -9,9 +9,9 @@ import { BodyView } from "../approval/BodyView";
 import { fieldErrors, isConflict, send, type FieldErr } from "../approval/http";
 import { LinePicker, suggestToLines, type PickerCtx } from "../approval/LinePicker";
 import { LineTable } from "../approval/LineTable";
-import { OpinionDialog } from "../approval/OpinionDialog";
+import { OpinionDialog, type CommentDefaults } from "../approval/OpinionDialog";
 import { REF_MAX, RefPicker } from "../approval/RefPicker";
-import type { Attach, Body, BoxRow, LineSet, SuggestResp } from "../approval/types";
+import type { Attach, Body, LineSet, SuggestResp } from "../approval/types";
 import { toLinesPayload } from "../approval/types";
 import { errMsg, fmtDateTime, qs } from "../lib/format";
 import { EmpSearchBox } from "../parts/EmpSearchBox";
@@ -26,9 +26,18 @@ interface Draft {
   pjt_no: string | null; pjt_pm_emp_no: string | null; amount: number | null; attach_group_seq: number | null; saved_at: string; body: Body;
   lines: { approvals: { order: number; line_kind: string; emp_no: string; fixed_yn?: boolean; final_auth_yn?: boolean; added_yn?: boolean }[]; receivers: { kind: string; emp_no?: string | null; dept_cd?: string | null }[]; viewers: { emp_no: string }[] };
   refs: number[]; attach: Attach[]; usable: boolean; unusable_reason: string | null; submit_deadline?: string | null;
+  /** `refs`와 같은 순서. 못 보는 문서는 `viewable:false`, `label`은 "참조문서 (열람 권한 없음)"(제목은 없다) */
+  ref_docs: { doc_seq: number; viewable: boolean; doc_id: string | null; doc_no: string | null; form_name: string; title: string | null; status: string | null; drafter_label: string | null; label: string }[];
+  /** 연동 임시저장의 ERP 문서 정보(연동 띠). 일반 문서는 null */
+  erp: ErpStrip | null;
+  comment_defaults?: CommentDefaults;
+}
+interface ErpStrip {
+  draft_no: string; status: string; doc_kind_cd: string | null; doc_kind_name: string | null; erp_doc_no: string | null; appr_round: number | null;
+  amount: number | string | null; expires_at: string | null; submit_deadline: string | null;
 }
 interface Code { code: string; name: string }
-type RefItem = { doc_seq: number; label: string; form_name?: string; doc_id?: string | null; status?: string };
+type RefItem = { doc_seq: number; label: string; form_name?: string; doc_id?: string | null; status?: string | null; locked?: boolean };
 
 const EMPTY_LINES: LineSet = { steps: [], receivers: [], viewers: [] };
 const gradeLevel = (codes: Code[], code: string) => codes.findIndex((c) => c.code === code);
@@ -65,6 +74,8 @@ export default function Compose() {
   const [usable, setUsable] = useState(true);
   const [whyNot, setWhyNot] = useState<string | null>(null);
   const [deadline, setDeadline] = useState<string | null>(null);
+  const [erpInfo, setErpInfo] = useState<ErpStrip | null>(null);
+  const [cmtDef, setCmtDef] = useState<CommentDefaults | undefined>(undefined);
   const [errors, setErrors] = useState<FieldErr[]>([]);
   const [banner, setBanner] = useState("");
   const [loading, setLoading] = useState(!!docSeqParam);
@@ -84,7 +95,7 @@ export default function Compose() {
 
   // ---------------------------------------------------------------- 처음 읽기
   useEffect(() => {
-    get<{ forms: typeof forms }>("ap/forms").then((r) => setForms(r.forms)).catch((e) => setBanner(errMsg(e)));
+    get<{ forms: typeof forms; comment_defaults?: CommentDefaults }>("ap/forms").then((r) => { setForms(r.forms); setCmtDef((c) => c ?? r.comment_defaults); }).catch((e) => setBanner(errMsg(e)));
     get<Code[]>("sy/codes/1508").then(setGrades).catch(() => {});
     get<Code[]>("sy/codes/1509").then(setOrigins).catch(() => {});
   }, []);
@@ -144,30 +155,25 @@ export default function Compose() {
           setFormSeq(d.form_seq); setFormName(d.form_name); setTitle(d.title); setGrade(d.sec_grade); setDataOrigin(d.data_origin);
           setPjtNo(d.pjt_no ?? ""); setPjtPm(d.pjt_pm_emp_no ? { emp_no: d.pjt_pm_emp_no, label: d.pjt_pm_emp_no } : null);
           setAttach(d.attach ?? []); setDraftAmount(d.amount); setUsable(d.usable); setWhyNot(d.unusable_reason); setDeadline(d.submit_deadline ?? null);
+          setErpInfo(d.erp ?? null); if (d.comment_defaults) setCmtDef(d.comment_defaults);
           setBody(d.body); setBodyKey((k) => k + 1);
           setLines(await hydrateLines(d.lines)); setTouched(true);
-          setRefs(d.refs.map((s) => ({ doc_seq: s, label: `참조문서 (문서 ${s})` })));
+          // 제목·이름표는 서버가 `ref_docs`로 준다. 못 보는 문서는 잠금 문구와 양식 이름표만 온다.
+          const info = new Map((d.ref_docs ?? []).map((x) => [x.doc_seq, x]));
+          setRefs(d.refs.map((s) => { const x = info.get(s); return x ? { doc_seq: s, label: x.label, form_name: x.form_name, doc_id: x.doc_id, status: x.status, locked: !x.viewable } : { doc_seq: s, label: `참조문서 (문서 ${s})`, locked: true }; }));
           if (d.origin_kind !== "연동") {
             try {
               const f = await get<FormDef>(`ap/forms/${d.form_seq}`);
               setDef(f); setBody(fitBody(f.tpl, d.body));
             } catch (e) { setUsable(false); setWhyNot(errMsg(e)); }
           } else setDef(null);
-          // 참조문서의 이름표: 서버가 번호만 주므로 내 완료·진행 상신함에서 찾아본다(찾지 못하면 번호로 보인다).
-          if (d.refs.length) {
-            const found = new Map<number, BoxRow>();
-            for (const box of ["완료상신", "진행상신"]) {
-              try { const r = await get<{ items: BoxRow[] }>(`ap/ref-candidates${qs({ box, size: 100 })}`); r.items.forEach((x) => found.set(x.doc_seq, x)); } catch { /* */ }
-            }
-            setRefs(d.refs.map((s) => { const x = found.get(s); return x ? { doc_seq: s, label: x.title, form_name: x.form_name, doc_id: x.doc_id, status: x.status } : { doc_seq: s, label: `참조문서 (문서 ${s})` }; }));
-          }
         } catch (e) { setBanner(errMsg(e)); } finally { setLoading(false); }
       })();
       return;
     }
     // 새 작성: 앞 문서의 내용을 모두 비운다(같은 화면 안에서 `새 결재 작성`을 다시 눌렀을 때).
     setDef(null); setFormSeq(null); setDocSeq(null); setRowVer(null); setKind("일반"); setFormName(""); setTitle(""); setGrade(""); setPjtNo(""); setPjtPm(null);
-    setBody(null); setLines(EMPTY_LINES); setTouched(false); setRefs([]); setAttach([]); setDraftAmount(null); setUsable(true); setWhyNot(null); setDeadline(null);
+    setBody(null); setLines(EMPTY_LINES); setTouched(false); setRefs([]); setAttach([]); setDraftAmount(null); setUsable(true); setWhyNot(null); setDeadline(null); setErpInfo(null);
     setErrors([]); setBanner("");
     const f = sp.get("form");
     if (f && Number(f)) void selectForm(Number(f));
@@ -313,7 +319,10 @@ export default function Compose() {
       {erp && (
         <div className={`mb-2 border px-3 py-2 ${expired ? "border-danger bg-danger-soft text-danger" : "border-[#ecd9a0] bg-warn-soft"}`} role={expired ? "alert" : "status"}>
           {expired ? <>상신할 수 없습니다. ERP에서 다시 [결재상신]하십시오{whyNot ? ` (${whyNot})` : ""}</> : (
-            <>ERP 문서 · 연동 양식 {formName}{deadline ? ` · 상신 마감 ${fmtDateTime(deadline)}까지${left !== null ? ` (남은 시간 ${left}분)` : ""}` : ""}
+            <>ERP 문서 · 연동 양식 {formName}
+              {erpInfo?.doc_kind_name ? ` · ${erpInfo.doc_kind_name}` : ""}{erpInfo?.erp_doc_no ? ` · ERP 문서번호 ${erpInfo.erp_doc_no}` : ""}
+              {erpInfo?.appr_round ? ` · 상신 ${erpInfo.appr_round}회차` : ""}{erpInfo?.amount != null && erpInfo.amount !== "" ? ` · 금액 ${Number(erpInfo.amount).toLocaleString("ko-KR")}원` : ""}
+              {deadline ? ` · 상신 마감 ${fmtDateTime(deadline)}까지${left !== null ? ` (남은 시간 ${left}분)` : ""}` : ""}
               {left !== null && left < 5 && <b className="ml-2">곧 상신할 수 없게 됩니다</b>}</>
           )}
         </div>
@@ -360,7 +369,7 @@ export default function Compose() {
                     {refs.map((r) => (
                       <li key={r.doc_seq} className="flex flex-wrap items-center gap-2 border-b border-line-soft px-2 py-1 last:border-b-0">
                         {r.form_name && <span className="whitespace-nowrap rounded-sm border border-line px-1 text-[11px] text-ink-2">{r.form_name}</span>}
-                        <span className="min-w-0 flex-1 break-all">{r.label}</span>
+                        <span className={`min-w-0 flex-1 break-all ${r.locked ? "text-ink-2" : ""}`}>{r.locked && <span aria-hidden="true">🔒 </span>}{r.label}</span>
                         <span className="text-[12px] text-ink-2">{[r.doc_id, r.status].filter(Boolean).join(" · ")}</span>
                         <button className="btn" onClick={() => setRefs((x) => x.filter((y) => y.doc_seq !== r.doc_seq))} aria-label={`${r.label} 빼기`}>✕</button>
                       </li>
@@ -408,7 +417,7 @@ export default function Compose() {
       )}
       {dlg === "ref" && <RefPicker chosen={refs.map((r) => r.doc_seq)} onClose={() => setDlg(null)}
         onPick={(rows) => setRefs((x) => [...x, ...rows.map((r) => ({ doc_seq: r.doc_seq, label: r.title, form_name: r.form_name, doc_id: r.doc_id, status: r.status }))])} />}
-      {dlg === "submit" && <OpinionDialog kind="상신" info={submitInfo} onSubmit={(c) => submit(c)} onClose={() => setDlg(null)} />}
+      {dlg === "submit" && <OpinionDialog kind="상신" defaults={cmtDef} info={submitInfo} onSubmit={(c) => submit(c)} onClose={() => setDlg(null)} />}
       {dlg === "preview" && body && (
         <Modal title="미리보기" onClose={() => setDlg(null)} width={820} footer={<button className="btn" onClick={() => setDlg(null)}>닫기</button>}>
           <h2 className="mb-1 text-[16px] font-semibold">{title}</h2>

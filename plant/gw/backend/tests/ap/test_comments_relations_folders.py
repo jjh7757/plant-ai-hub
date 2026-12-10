@@ -152,6 +152,30 @@ def test_72_submit_drops_refs_that_became_invisible(db, demo):  # 7.1·7.2 + `re
             draft_save(uid(s, LEE), {"refs": [demo["seq"]["A"]]}, r["doc_seq"], session=s)
 
 
+def test_53_draft_get_ref_docs_show_title_only_when_viewable(db, demo):  # 5.3·5.9 ②: 작성 화면의 `ref_docs`는 볼 수 있는 문서만 제목·문서 ID를 싣고, 못 보는 문서는 잠금 문구와 양식 이름표만
+    from gw.modules.ap.drafts import draft_get
+
+    with clock.freeze(D_DAY), db() as s:
+        a = demo["seq"]["A"]
+        k = gen_draft(s, KIM, title="참조 보이는 문서")
+        draft_save(uid(s, KIM), {"refs": [a]}, k["doc_seq"], session=s)  # 김도윤은 A를 볼 수 있다
+        d = draft_get(k["doc_seq"], uid(s, KIM), session=s)
+        assert d["refs"] == [a]  # 있던 필드는 그대로
+        assert d["ref_docs"] == [{"doc_seq": a, "viewable": True, "doc_id": demo["A"], "doc_no": d["ref_docs"][0]["doc_no"],
+                                  "form_name": "실행예산 품의서(연동)", "title": "실행예산_PM팀_202603090001", "status": "완료",
+                                  "drafter_label": s.get(ApDoc, a).drafter_label, "label": "실행예산_PM팀_202603090001"}]
+        assert d["ref_docs"][0]["drafter_label"]
+        # 이하늘은 A를 볼 수 없다. 저장 때는 막히므로(위 test_72) 관계 행을 직접 넣어, 보던 문서를 못 보게 된 경우를 만든다
+        r = gen_draft(s, LEE, title="못 보는 문서 참조")
+        s.add(ApDocRel(from_doc_seq=r["doc_seq"], to_doc_seq=a, rel_kind=code("3509", "참조문서", session=s)))
+        s.flush()
+        e = draft_get(r["doc_seq"], uid(s, LEE), session=s)
+        assert e["refs"] == [a]
+        assert e["ref_docs"] == [{"doc_seq": a, "viewable": False, "doc_id": None, "doc_no": None, "form_name": "실행예산 품의서(연동)",
+                                  "title": None, "status": None, "drafter_label": None, "label": REF_LOCK_TEXT}]
+        assert "실행예산_PM팀" not in str(e["ref_docs"]) and demo["A"] not in str(e["ref_docs"])  # 제목·문서 ID가 새지 않는다
+
+
 # ---------------------------------------------------------------- 문서연동맵 03-07
 
 

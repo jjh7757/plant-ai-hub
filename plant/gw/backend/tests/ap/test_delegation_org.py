@@ -139,6 +139,8 @@ def test_75_line_change_rules(db, ex):  # 7.5 결재선 변경: 결재관리자�
         assert titles(s, JUNG) == [True] and titles(s, NOH) == [False]  # 앞 사람 요청 닫고 새 사람에게
         assert logs(s, seq)[-1][0] == "결재선변경" and events(ex) == ["상신"]  # ERP에는 보내지 않는다
         assert any("결재선 변경" in i.card_json[:40] for i in s.scalars(select(NtItem)) if i.recipient_user_seq == uid(s, YUN))  # 보안감사
+        chg = next(i.card_json for i in s.scalars(select(NtItem)) if i.recipient_user_seq == uid(s, YUN) and "결재선 변경" in i.card_json[:40])
+        assert "정민아 부장 (PM팀) → 노은정 차장 (구매팀)" in chg and "임수빈 부장 (재무팀)" in chg  # 사람 표기 `이름 직급 (부서)`
         assert "body" not in out
     with clock.freeze(T), db() as s:  # 처리한 칸·보류 칸은 못 바꾼다
         act(s, did, "보류", NOH, "보류")

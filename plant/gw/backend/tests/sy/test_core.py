@@ -193,7 +193,7 @@ def test_next_no_concurrent_requests_get_distinct_numbers(tmp_path):  # 01 7.10 
     from gw.seed import run_all
 
     with database.session() as s:
-        run_all(s)
+        run_all(s, demo_docs=False)  # 시연 결재 문서가 같은 날짜의 번호를 먼저 쓰지 않게 한다
     got: list[str] = []
     errors: list[BaseException] = []
     lock = threading.Lock()

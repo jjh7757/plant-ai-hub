@@ -12,6 +12,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from ..og.services import emp_get
 from .util import label_of
 
 DASH = "-"
@@ -21,8 +22,19 @@ def _period(p: dict) -> str:
     return f"{p.get('from_date') or DASH} ~ {p.get('to_date') or DASH}"
 
 
-def _lab(s: Session, emp_no: Any, style: str = "full") -> str:
-    return (label_of(s, str(emp_no), style) or DASH) if emp_no else DASH
+def _lab(s: Session, emp_no: Any, style: str = "dept_paren") -> str:
+    """카드의 사람 표기. 기본은 02 7.13절 견본의 `임수빈 부장(재무팀)`(이름 직급(부서)). 부서가 없으면 `이름 직급`."""
+    if not emp_no:
+        return DASH
+    if style == "dept_paren":
+        base = label_of(s, str(emp_no), "short") or DASH
+        e = emp_get(str(emp_no), session=s)
+        dept = (e or {}).get("dept_name")
+        return f"{base}({dept})" if dept else base
+    if style == "name":
+        e = emp_get(str(emp_no), session=s)
+        return (e or {}).get("name") or DASH
+    return label_of(s, str(emp_no), style) or DASH
 
 
 def _form_name(s: Session, form_seq: Any) -> str:
@@ -41,7 +53,7 @@ def _delegate_set(s: Session, p: dict) -> dict:
 def _absence_end(s: Session, p: dict) -> dict:
     by = p.get("delegated_by_action") or {}
     text = ", ".join(f"{k or '처리'} {v}건" for k, v in sorted(by.items(), key=lambda kv: str(kv[0]))) or "없음"
-    return {"period": _period(p), "delegate_label": _lab(s, p.get("delegate_emp_no")),
+    return {"period": _period(p), "delegate_label": _lab(s, p.get("delegate_emp_no"), "name"),  # 견본: "대결자 조현우"(02 7.13절 D 뒤)
             "delegated_count": p.get("delegated_count") or 0, "delegated_text": text, "returned": p.get("returned") or 0}
 
 

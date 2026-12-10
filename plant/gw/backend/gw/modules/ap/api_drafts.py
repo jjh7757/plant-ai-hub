@@ -33,7 +33,7 @@ from gw.modules.fm.services import form_get, form_list_for_draft, form_quick_lis
 from . import services as ap
 from .api_common import Api, etag, need_if_match, no_store, whitelist
 from .draft_files import draft_file_delete, draft_file_put, draft_guard
-from .util import today
+from .util import comment_defaults, today
 
 DRAFT_KEYS = ("form_seq", "title", "body", "sec_grade", "data_origin", "pjt_no", "pjt_pm_emp_no", "lines", "refs")
 FORM_FIELDS = ("form_seq", "form_cd", "form_name", "doc_type", "phase", "default_grade", "default_grade_name", "title_editable",
@@ -58,7 +58,8 @@ def build_drafts_router(database, sa: SessionAuth) -> APIRouter:
     def forms(response: Response, user: Principal = Depends(user_dep)):
         no_store(response)
         return api.run(user, "03-03", lambda s: {"forms": form_list_for_draft(user.user_seq, session=s),
-                                                 "quick": form_quick_list(user.user_seq, session=s)}, summary="양식 목록")
+                                                 "quick": form_quick_list(user.user_seq, session=s),
+                                                 "comment_defaults": comment_defaults(s)}, summary="양식 목록")
 
     @r.get("/forms/{form}", summary="양식 한 건: 본문 틀·기본 등급·처음 제목 (03-03)")
     def form_one(form: int, response: Response, user: Principal = Depends(user_dep)):

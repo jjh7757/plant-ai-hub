@@ -17,7 +17,7 @@ from plant_common import context as ctxmod
 from plant_common.db.engine import current_session
 from plant_common.errors import NotFound
 
-from gw.core import code, code_name, emp_get, emp_label, env_int
+from gw.core import code, code_name, emp_get, emp_label, env, env_int
 
 from .models import ApActionLog, ApDoc, ApLine, ApRecv
 
@@ -189,3 +189,12 @@ def log_action(s: Session, doc: ApDoc, action: str, *, actor_emp_no: str, line: 
 
 def comment_max(s: Session) -> int:
     return env_int("ap.comment_max_len", 1000, session=s)
+
+
+# 환경설정 `ap.*_comment_default`(3.2절)가 비었을 때의 값. seed 값과 같다.
+_COMMENT_DEFAULTS = {"submit": "상신합니다. 재가 바랍니다.", "approve": "해당 기안을 승인합니다.", "final": "전결합니다.", "coop": "검토하였습니다."}
+
+
+def comment_defaults(s: Session) -> dict:
+    """03-05 의견 창의 처음 문구 `{submit, approve, final, coop}`(환경설정 `ap.submit_comment_default` 등, 3.2절). 화면이 그대로 쓴다."""
+    return {k: env(f"ap.{k}_comment_default", d, session=s) or d for k, d in _COMMENT_DEFAULTS.items()}

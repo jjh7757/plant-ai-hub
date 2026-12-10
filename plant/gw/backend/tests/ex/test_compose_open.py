@@ -85,6 +85,27 @@ def test_74_7_success_creates_03_draft_and_uses_token(post, db, demo_client):  #
     assert emp == sm.LEE and seq == d["draft_seq"] and ip == "testclient" and len(shash) == 12 and req_no == no
 
 
+def test_53_draft_get_has_erp_strip_and_comment_defaults(post, db, demo_client, put_env):  # 03 5.3 연동 띠: 연 작성 화면의 `GET ap/drafts/{doc_seq}`에 `erp`(ERP 문서 정보, 본문·토큰 없음)와 `comment_defaults`
+    clock.set_frozen(NOW)
+    no, tok = make_draft(post)
+    c = demo_client(sm.LEE)
+    doc_seq = opn(c, no, tok).json()["doc_seq"]
+    put_env("ap.submit_comment_default", "상신 문구 시험")
+    r = c.get(f"/api/v1/gw/ap/drafts/{doc_seq}")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    d = draft(db, no)
+    assert b["origin_kind"] == "연동" and b["usable"] is True and b["submit_deadline"]
+    e = b["erp"]
+    assert set(e) == {"draft_no", "status", "doc_kind_cd", "doc_kind_name", "erp_doc_no", "appr_round", "amount", "expires_at", "submit_deadline"}
+    assert e["draft_no"] == no and e["status"] == "작성중" and e["erp_doc_no"] == "PUApproReq202611160002" and e["appr_round"] == 2
+    assert e["doc_kind_name"] and e["doc_kind_cd"] == d["doc_kind_cd"] and float(e["amount"]) == 168300000
+    assert e["submit_deadline"] == b["submit_deadline"] and e["expires_at"]
+    assert "body" not in e and "token" not in str(e) and "title" not in e  # 띠에 필요한 것만
+    assert b["ref_docs"] == [] and b["refs"] == []
+    assert b["comment_defaults"] == {"submit": "상신 문구 시험", "approve": "해당 기안을 승인합니다.", "final": "전결합니다.", "coop": "검토하였습니다."}
+
+
 def test_74_7_then_03_submit_passes_with_real_ex_hooks(post, db, demo_client):  # 7.4 #7 뒤 7.5 상신 직전 검사: 가짜 없이 실제 ex_draft_get·ex_draft_check로 03 ap_submit까지 통과(뒤 묶음 이후에는 ex_emit도 실제로 불려 작성 건이 닫힌다)
     clock.set_frozen(NOW)
     no, tok = make_draft(post)

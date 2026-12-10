@@ -35,7 +35,7 @@ from gw.modules.fm.services import form_body_check, form_get, form_list_for_draf
 from . import hooks
 from .models import ApDoc, ApDocBody, ApDocRel, ApFolderDoc, ApLine, ApRecv
 from .util import (
-    C, KIND_APPR, KIND_COOP, KIND_RECV, KIND_VIEW, LS_WAIT, N, S, ST_DONE, ST_DRAFT, ST_RECALL, ST_REJECT, drafter_label, get_doc,
+    C, KIND_APPR, KIND_COOP, KIND_RECV, KIND_VIEW, LS_WAIT, N, S, ST_DONE, ST_DRAFT, ST_RECALL, ST_REJECT, drafter_label, comment_defaults, get_doc,
     get_doc_by_id, lines_of, now, recv_of, snap_of, today,
 )
 
@@ -332,6 +332,36 @@ def _erp_reason_text(reason: str | None) -> str:
             "첨부 실패": "첨부를 받지 못했습니다. ERP에서 다시 [결재상신]하십시오."}.get(reason or "", f"작성 건을 쓸 수 없습니다({reason}).")
 
 
+def ref_docs_of(s: Session, doc: ApDoc, emp: str | None) -> list[dict]:
+    """작성 화면의 참조문서 목록(03 5.3절 `참조문서`, 5.9절 ②). `refs`와 같은 순서. 지금 `emp`가 볼 수 있는 문서(7.6절 `ap_can_view`)만 제목·문서 ID를 싣고,
+    볼 수 없는 문서는 `참조문서 (열람 권한 없음)`과 양식 이름표만 싣는다(제목·문서 ID·상태는 `None`). 없어진 문서는 건너뛴다.
+    `{doc_seq, viewable, doc_id, doc_no, form_name, title, status, drafter_label, label}`."""
+    from .relations import REF_LOCK_TEXT
+    from .view import ap_can_view
+
+    out = []
+    for seq in refs_of(s, doc.doc_seq):
+        t = s.get(ApDoc, seq)
+        if t is None:
+            continue
+        if emp is not None and ap_can_view(t, emp, session=s)["ok"]:
+            out.append({"doc_seq": seq, "viewable": True, "doc_id": t.doc_id, "doc_no": t.doc_no, "form_name": t.form_name,
+                        "title": t.title, "status": N(t.status, s), "drafter_label": t.drafter_label, "label": t.title})
+        else:
+            out.append({"doc_seq": seq, "viewable": False, "doc_id": None, "doc_no": None, "form_name": t.form_name, "title": None,
+                        "status": None, "drafter_label": None, "label": REF_LOCK_TEXT})
+    return out
+
+
+def _erp_strip(d: dict | None, deadline: Any) -> dict | None:
+    """작성 화면 연동 띠가 보일 ERP 정보(03 5.3절·9.4절 `ex_draft_get`의 출력 중 본문·토큰을 뺀 것). 작성 건이 없으면 None."""
+    if d is None:
+        return None
+    return {"draft_no": d.get("draft_no"), "status": d.get("status"), "doc_kind_cd": d.get("doc_kind_cd"),
+            "doc_kind_name": d.get("doc_kind_name"), "erp_doc_no": d.get("erp_doc_no"), "appr_round": d.get("appr_round"),
+            "amount": d.get("amount"), "expires_at": d.get("expires_at"), "submit_deadline": deadline or d.get("submit_deadline")}
+
+
 def draft_get(doc_seq: int, user_seq: int, *, session: Session | None = None) -> dict:
     """임시저장 문서 한 건(이어 쓰기). 기안자 본인만(7.6절 2번과 같은 막음). 없는 문서와 남의 문서에 같은 NotFound."""
     s = S(session)
@@ -345,11 +375,13 @@ def draft_get(doc_seq: int, user_seq: int, *, session: Session | None = None) ->
            "data_origin": doc.data_origin, "pjt_no": doc.pjt_no, "pjt_pm_emp_no": doc.pjt_pm_emp_no, "amount": doc.amount,
            "attach_group_seq": doc.attach_group_seq, "saved_at": doc.saved_at, "body": json.loads(b.body_json),
            "lines": lines_dict(s, doc_seq), "refs": refs_of(s, doc_seq), "attach": attach_list(doc.attach_group_seq, session=s),
-           "usable": True, "unusable_reason": None}
+           "usable": True, "unusable_reason": None, "erp": None, "comment_defaults": comment_defaults(s)}
+    out["ref_docs"] = ref_docs_of(s, doc, emp)
     if out["origin_kind"] == "연동":
         c = hooks.call_ex("ex_draft_check", doc.draft_seq, user_seq)
         out["usable"], out["unusable_reason"] = bool(c.get("ok")), c.get("reason")
         out["submit_deadline"] = c.get("submit_deadline")
+        out["erp"] = _erp_strip(hooks.call_ex("ex_draft_get", doc.draft_seq), c.get("submit_deadline"))
     else:
         f = form_get(doc.form_seq, session=s)
         ok = f is not None and f["use_yn"] and doc.form_seq in {x["form_seq"] for x in form_list_for_draft(user_seq, session=s)}

@@ -24,7 +24,7 @@ PARAM_DESC = {
     "drafter_name": "기안자 이름", "drafter_label": "기안자 이름 직급(부서)", "doc_title": "문서 제목", "form_name": "양식 이름",
     "doc_id": "결재 문서 ID", "doc_no": "문서번호(없으면 미부여)", "drafted_at": "기안일", "orig_line": "원 결재자(대결일 때)",
     "coop_note": "협조 반대 의견 건수", "final_approver": "최종 결재자", "ended_at": "끝난 날", "comment": "의견", "actor_label": "처리한 사람",
-    "reason": "사유", "line_text": "칸", "change_text": "앞 사람 → 새 사람", "kind": "구분", "slip_text": "전표번호·ERP 상태",
+    "actor_name": "처리한 사람 이름(머리 줄)", "reason": "사유", "line_text": "칸", "change_text": "앞 사람 → 새 사람", "kind": "구분", "slip_text": "전표번호·ERP 상태",
     "erp_reason": "실패 사유", "replied_at": "회신일", "count": "건수", "items_text": "문서 목록", "hold_days": "보류 영업일",
     "hold_since": "보류일", "ip": "접속 IP", "user_label": "이름(사번)", "deny_count": "10분 동안 거부 건수",
     "doc_count": "요청한 결재 문서 ID 수", "done_at": "완료 일시", "elapsed": "지난 시간",
@@ -39,7 +39,7 @@ def base_params(s: Session, doc: ApDoc, **extra: Any) -> dict[str, Any]:
     p: dict[str, Any] = {k: "" for k in PARAM_DESC}
     p.update(drafter_name=snap_of(s, doc.drafter_emp_no)["name"], drafter_label=doc.drafter_label, doc_title=doc.title,
              form_name=doc.form_name, doc_id=doc.doc_id or "", doc_no=doc.doc_no or "미부여",
-             drafted_at=(doc.submitted_at.date() if doc.submitted_at else ""))
+             drafted_at=(doc.submitted_at if doc.submitted_at else ""))  # 견본: 기안일 2027-01-15 14:20
     p.update(extra)
     return p
 
@@ -122,8 +122,10 @@ def notify_done(s: Session, doc: ApDoc, lines: list[ApLine], final: ApLine) -> i
 
 
 def _name_title(s: Session, emp_no: str) -> str:
+    """카드의 사람 표기 `노은정 차장 (구매팀)`(01 7.17절 견본). 부서가 없으면 괄호를 뺀다."""
     sn = snap_of(s, emp_no)
-    return f"{sn['name']} {sn['grade']}".strip()
+    base = f"{sn['name']} {sn['grade']}".strip()
+    return f"{base} ({sn['dept_name']})" if sn["dept_name"] else base
 
 
 def notify_receive(s: Session, doc: ApDoc, members: list[ApRecvMember]) -> int:
@@ -140,13 +142,13 @@ def notify_reject(s: Session, doc: ApDoc, lines: list[ApLine], line: ApLine) -> 
     rec: list[tuple[int | None, str]] = [(uid(s, doc.drafter_emp_no), "기안자")]
     for ln in _handled(s, lines, before=line.line_no):
         rec += _people(s, ln)
-    p = base_params(s, doc, actor_label=_name_title(s, line.actor_emp_no or line.emp_no), ended_at=doc.ended_at.date(),
-                    comment=line.comment or "")
+    p = base_params(s, doc, actor_label=_name_title(s, line.actor_emp_no or line.emp_no), ended_at=doc.ended_at,
+                    comment=line.comment or "")  # 견본: 반려일 2026-11-17 10:20
     return put(s, "AP-REJECT", rec, doc, p, doc_key(doc))
 
 
 def notify_hold(s: Session, doc: ApDoc, line: ApLine) -> int:
-    p = base_params(s, doc, actor_label=_name_title(s, line.actor_emp_no or line.emp_no), hold_since=doc.hold_since.date(),
+    p = base_params(s, doc, actor_label=_name_title(s, line.actor_emp_no or line.emp_no), hold_since=doc.hold_since,
                     comment=line.comment or "")
     return put(s, "AP-HOLD", [(uid(s, doc.drafter_emp_no), "기안자")], doc, p, doc_key(doc))
 

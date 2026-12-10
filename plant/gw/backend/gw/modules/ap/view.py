@@ -33,7 +33,7 @@ from . import hooks
 from .models import ApActionLog, ApComment, ApDoc, ApDocBody, ApLine, ApRecv, ApRecvMember, ApViewLog
 from .util import (
     C, KIND_APPR, KIND_COOP, KIND_RECV, KIND_VIEW, LS_COOP_TURN, LS_END, LS_FINAL, LS_HOLD, LS_OK, LS_SKIP, LS_TURN, N, S, ST_DONE,
-    ST_DRAFT, ST_RECALL, ST_REJECT, ST_RUN, current_line, doc_key, lines_of, log_action, now, recv_of, today,
+    ST_DRAFT, ST_RECALL, ST_REJECT, ST_RUN, comment_defaults, current_line, doc_key, lines_of, log_action, now, recv_of, today,
 )
 
 DENY_MESSAGE = "문서를 볼 수 없습니다."
@@ -266,7 +266,7 @@ def doc_open(doc_key_: Any, user_seq: int, path: str | None = "주소직접", cl
 
     거부: `{ok: False, reason, relation, message: DENY_MESSAGE}`(**예외가 아니다**, 모듈 머리 주석). 라우터가 커밋하고 404를 만든다.
     보기: `{ok: True, doc_seq, doc_id, relation, watermark_yn, watermark_text, head, tools, buttons, can_final_approve, final_approve, acting_notice,
-    lines, recv, viewers, opinions, body, attachments, refs, erp, comments, row_ver, history_allowed}`.
+    lines, recv, viewers, opinions, body, attachments, refs, erp, comments, row_ver, history_allowed, comment_defaults}`.
     `path`는 `from` 값 또는 열람경로 이름(`view_path`)."""
     s = S(session)
     emp, _ = _who(s, user_seq)
@@ -387,6 +387,7 @@ def _model(s: Session, doc: ApDoc, emp: str, user_seq: int, r: dict, day: date) 
         "body_hash": body_row.body_hash if body_row is not None else None, "attachments": atts,
         "refs": relations.refs_of_doc(s, doc, emp, day), "erp": _erp(s, doc, st),
         "comments": comments.comment_rows(s, doc, user_seq), "row_ver": doc.row_ver, "history_allowed": r["can_history"],
+        "comment_defaults": comment_defaults(s),
     }
 
 

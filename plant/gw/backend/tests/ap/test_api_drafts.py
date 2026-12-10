@@ -119,3 +119,21 @@ def test_93_program_use_log(login_as, db):  # 9.3 모든 주소가 프로그램 
         acts = [code_name(x.action, session=s) for x in s.scalars(select(SyProgUseLog).where(SyProgUseLog.program_seq == p.program_seq)
                                                                   .order_by(SyProgUseLog.log_seq))]
         assert acts[-4:] == ["조회", "조회", "저장", "삭제"]  # 양식 목록, 추천, 저장, 삭제
+
+
+def test_53_general_draft_has_no_erp_and_comment_defaults_follow_env(login_as, db):  # 일반 임시저장의 `erp`는 null, 의견 기본 문구는 환경설정 값(3.2절)을 `forms`·`drafts`·`docs`가 같이 준다
+    from gw.modules.sy.services import env_set
+
+    c = as_emp(login_as, KIM)
+    base = {"submit": "상신합니다. 재가 바랍니다.", "approve": "해당 기안을 승인합니다.", "final": "전결합니다.", "coop": "검토하였습니다."}
+    assert ok(c.get(f"{API}/forms"))["comment_defaults"] == base
+    d = api_draft(c)
+    g = ok(c.get(f"{API}/drafts/{d['doc_seq']}"))
+    assert g["erp"] is None and g["ref_docs"] == [] and g["comment_defaults"] == base
+    with db() as s:
+        env_set("ap.approve_comment_default", "승인 시험 문구", session=s)
+        env_set("ap.coop_comment_default", "", session=s)  # 비우면 처음 값
+    assert ok(c.get(f"{API}/forms"))["comment_defaults"] == {**base, "approve": "승인 시험 문구"}
+    assert ok(c.get(f"{API}/drafts/{d['doc_seq']}"))["comment_defaults"]["approve"] == "승인 시험 문구"
+    r = api_submit(c, d)
+    assert ok(c.get(f"{API}/docs/{r['doc_id']}"))["comment_defaults"]["approve"] == "승인 시험 문구"

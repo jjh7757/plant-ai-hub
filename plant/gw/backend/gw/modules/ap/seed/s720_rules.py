@@ -58,7 +58,7 @@ def rules() -> list[dict]:
              lines=[TYPE, TITLE, ("구분", "{kind}"), ("전표번호·ERP 상태", "{slip_text}"), ("실패 사유", "{erp_reason}"),
                     ("회신일", "{replied_at}")], subject="[{kind}] {doc_title}", recipient_desc="기안자, 최종 결재자", sort_no=10),
         dict(rule_cd="AP-COMMENT", name="결재 댓글", mail=False, roles=["기안자"],
-             title="(전자결재) 결재 댓글", head="[댓글] {actor_label} - {doc_title}",
+             title="(전자결재) 결재 댓글", head="[댓글] {actor_name} - {doc_title}",
              lines=[TITLE, ("작성자", "{actor_label}"), ("작성일", "{ended_at}")], subject="[댓글] {doc_title}",
              recipient_desc="기안자", sort_no=11),
         dict(rule_cd="AP-HOLD-AGED", name="오래된 보류", timing="일일", mail=True, mail_group="일일 알림 메일", roles=["결재자", "기안자"],

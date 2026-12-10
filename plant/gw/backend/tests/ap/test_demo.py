@@ -76,6 +76,9 @@ def test_doc_b1_reject_and_b2_final(db, ex):  # 7.13 문서 B-1 반려(배성훈
         assert events(ex)[-1] == "반려"
         assert {i.recipient_user_seq for i in s.scalars(select(NtItem)) if i.card_json.startswith('{"title":"(전자결재) 반려"')} == {
             uid(s, LEE), uid(s, KIM)}
+        # 01 7.17절 견본: 머리 줄 `[반려] 이하늘 - …`, 반려자 `노은정 차장 (구매팀)`, 반려일 `2026-11-17 10:20`
+        card = next(i.card_json for i in s.scalars(select(NtItem)) if i.recipient_user_seq == uid(s, LEE) and '"(전자결재) 반려"' in i.card_json)
+        assert "[반려] 이하늘 - 구매품의_구매팀_PU1" in card and "노은정 차장 (구매팀)" in card and "2026-11-17 10:20" in card
     # B-2
     with clock.freeze(T(2026, 11, 18, 9, 20)):
         with db() as s:

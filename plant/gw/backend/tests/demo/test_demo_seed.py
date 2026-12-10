@@ -298,11 +298,13 @@ def test_cards_and_mails(demo_db):  # 01 7.17 알림함 카드: 이하늘·김�
         for emp in (LEE, KIM):
             (at, card), = cards(emp, "(전자결재) 반려")
             assert at == T(2026, 11, 17, 10, 20, 30)
-            assert "견적 비교표가 첨부되지 않음" in card and "노은정 차장" in card  # 설계서 견본은 `노은정 차장 (구매팀)`: 03 알림 처리가 부서를 붙이지 않는다(보고)
+            # 견본(01 7.17절): 반려자 `노은정 차장 (구매팀)`, 반려일 `2026-11-17 10:20`
+            assert "견적 비교표가 첨부되지 않음" in card and "노은정 차장 (구매팀)" in card and "2026-11-17 10:20" in card
         jo, = cards(JO, "(전자결재) 결재요청")
         assert jo[0] == T(2027, 1, 15, 14, 20, 8) and "임수빈 부장 (부재 2027-01-15 ~ 01-19)" in jo[1]
+        assert "황지민 사원 (재무팀)" in jo[1] and "2027-01-15 14:20" in jo[1]  # 기안자·기안일 견본
         hold, = cards(KIM, "(전자결재) 보류")
-        assert hold[0] == T(2027, 1, 15, 16, 40) and "야간 안전관리 계획을 붙여 주십시오" in hold[1] and "배성훈 상무" in hold[1]
+        assert hold[0] == T(2027, 1, 15, 16, 40) and "야간 안전관리 계획을 붙여 주십시오" in hold[1] and "배성훈 상무 (사업관리본부)" in hold[1]             and "2027-01-15 16:40" in hold[1]
 
 
 def test_nothing_left_to_send(demo_db):  # 시연 첫 실행에 옛 이벤트가 ERP로 가지 않고 옛 메일이 나가지 않는다

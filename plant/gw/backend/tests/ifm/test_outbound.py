@@ -21,9 +21,16 @@ from gw.modules.ifm.services import (
 )
 from gw.modules.sy.models import SyDataChangeLog
 
-from tests.ifhelp import ERP_KEY, ERP_URL, peer_erp
+from tests.ifhelp import ERP_KEY, ERP_URL
+from tests.ifhelp import peer_erp as _peer_erp
 
 T0 = datetime(2026, 12, 9, 9, 0, 0)
+
+
+def peer_erp(app, handler=None, **kw):
+    """ERP 키를 넣는 시각도 T0으로 고정한다. 실제 오늘에 넣으면 키의 유효 시작일이 T0보다 뒤가 되어, 고정 시각으로 보내는 요청이 '유효하지 않은 키'로 막힌다."""
+    with clock.freeze(T0):
+        return _peer_erp(app, handler, **kw)
 
 
 def _enq(db, key="DOC1", payload=None, *, at=None, **kw):

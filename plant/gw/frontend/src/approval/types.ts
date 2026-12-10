@@ -143,6 +143,7 @@ export interface DocOpen {
   comments: DocComment[];
   row_ver: number;
   history_allowed: boolean;
+  comment_defaults?: { submit: string; approve: string; final: string; coop: string };
   print: { allowed: boolean; blocked_message: string | null; seal_available: boolean };
 }
 

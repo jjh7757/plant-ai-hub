@@ -64,7 +64,7 @@ def hold_aged_rows(s: Session, day: date) -> list[tuple]:
             rec.append((uid(s, actor), "결재자"))
         rec.append((uid(s, d.drafter_emp_no), "기안자"))
         rec = [(u, r) for u, r in rec if u is not None]
-        params = base_params(s, d, hold_days=days, actor_label=_name_title(s, actor), hold_since=d.hold_since.date(),
+        params = base_params(s, d, hold_days=days, actor_label=_name_title(s, actor), hold_since=d.hold_since,
                              comment=ln.comment or "")
         rows.append((rec, {"ref_table": "ap_doc", "ref_seq": d.doc_seq, "sec_grade": d.sec_grade}, params, key, None, doc_key(d)))
     return rows

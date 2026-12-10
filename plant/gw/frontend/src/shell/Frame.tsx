@@ -85,7 +85,7 @@ function NameMenu() {
         <span className="max-w-[9em] truncate">{label}</span><AbsenceBadgeSlot /><span aria-hidden="true">▾</span>
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-full z-50 min-w-[140px] border border-line bg-panel shadow-md">
+        <div role="menu" className="absolute right-0 top-full z-50 min-w-[140px] border border-line bg-panel text-ink shadow-md">
           <button role="menuitem" className={item} onClick={() => navigate("/me")}>내 정보</button>
           <button role="menuitem" className={item} onClick={() => navigate("/approval/settings/absence")}>부재설정</button>
           <button role="menuitem" className={item} onClick={() => void logout().then(() => navigate("/login", { replace: true }))}>로그아웃</button>

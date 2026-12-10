@@ -15,8 +15,8 @@ from plant_common.errors import Forbidden, Invalid, NotFound
 from gw.core import attach_list, attach_put, emp_label
 
 from .models import ApComment, ApDoc
-from .notify import base_params, put, uid
-from .util import C, ST_DRAFT, N, S, comment_max, now, today
+from .notify import _name_title, base_params, put, uid
+from .util import C, ST_DRAFT, N, S, comment_max, now, snap_of, today
 from .view import DENY_MESSAGE, require_view
 
 DELETED_TEXT = "삭제된 댓글입니다"
@@ -66,7 +66,8 @@ def ap_comment_add(doc_id: str, user_seq: int, body: str, files: list[dict] | No
         c.attach_group_seq = gseq
         s.flush()
     if emp != doc.drafter_emp_no:
-        p = base_params(s, doc, actor_label=emp_label(emp, "short", session=s), ended_at=today())
+        p = base_params(s, doc, actor_name=snap_of(s, emp)["name"],
+                        actor_label=_name_title(s, emp), ended_at=today())
         put(s, "AP-COMMENT", [(uid(s, doc.drafter_emp_no), "기안자")], doc, p, f"DOC:{doc.doc_id}:C{c.cmt_seq}")
     return {"cmt_seq": c.cmt_seq, "written_at": c.written_at}
 

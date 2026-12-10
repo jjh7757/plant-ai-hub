@@ -251,7 +251,7 @@ export default function DocView() {
       {/* 좁은 화면: 처리 버튼은 화면 아래 띠에 늘 보인다 */}
       <ActionBar cls="fixed inset-x-0 bottom-0 z-40 flex justify-around gap-1 border-t border-line bg-panel px-2 py-2 md:hidden" />
 
-      {dlg?.t === "act" && <OpinionDialog kind={dlg.kind} actingNotice={dlg.kind !== "회수" ? doc.acting_notice?.text : null} info={info}
+      {dlg?.t === "act" && <OpinionDialog kind={dlg.kind} defaults={doc.comment_defaults} actingNotice={dlg.kind !== "회수" ? doc.acting_notice?.text : null} info={info}
         onSubmit={(c, o) => act(dlg.kind, c, o)} onClose={() => setDlg(null)} />}
       {dlg?.t === "print" && <PrintDialog doc={doc} onClose={() => setDlg(null)} />}
       {dlg?.t === "log" && <ViewLogDialog docId={doc.doc_id} onClose={() => setDlg(null)} />}

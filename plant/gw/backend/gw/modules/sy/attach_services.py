@@ -33,7 +33,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 from fastapi import Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from plant_common import clock
@@ -51,7 +51,7 @@ from ..ifm.notify import _notify
 from ..ifm.outbound import send_account
 from ..og.models import OgEmp
 from ..og.services import emp_get, emp_of_user
-from .models import SyAttachFile, SyAttachGroup, SyAttachViewLog, SyUser
+from .models import SyAttachFile, SyAttachGroup, SyAttachViewLog, SyRetention, SyUser
 from .services import env, env_code, env_int, grade_cleared, grade_level, grade_max, system_user
 
 GRADE_MAJOR = "1508"
@@ -818,4 +818,70 @@ def attach_fetch_due(*, limit: int = 50, job_run_seq: int | None = None, session
                     receivers=["SYSADMIN"])
         s.add(IfLog(**lg))
         s.flush()
+    return st
+
+
+# ================================================================ 첨부 정리 (`SY.ATTACH.PURGE`)
+
+
+@dataclass
+class AttachPurgeStats:
+    purged: int = 0  # 저장소 키를 비운(파일을 지운) 행 수
+    missing: int = 0  # 그중 저장소에 파일이 이미 없던 건(키만 비움)
+    kept_shared: int = 0  # 같은 저장소 키를 쓰는 다른 행이 남아 있어 파일은 두고 키만 비운 건
+    skipped: str | None = None  # 작업 자체를 건너뛴 까닭
+
+
+def attach_purge_due(*, today: date | None = None, session: Session | None = None) -> AttachPurgeStats:
+    """`SY.ATTACH.PURGE`의 본체(7.11절). **삭제 표시된** 파일 가운데 묶음의 보존 기한(`retain_until`)이 오늘보다 앞선 것의 저장소 파일을 지운다.
+
+    - 삭제 표시가 없는 파일, 보존 기한이 오늘이거나 이후인 묶음, 보존 기한이 비어 있는 묶음은 지우지 않는다(덜 지우는 쪽, 12절).
+    - 행은 남기고 `storage_key`만 비운다(열람 기록·01-18 목록이 이 행을 가리킨다). 비운 행은 다시 세지 않으므로 되풀이해 돌려도 같다.
+    - 보관대상 `첨부 파일`의 정리방식이 `파일 삭제`가 아니거나 행이 없으면 건너뛴다. 끝나면 `last_purge_at`·`last_purge_count`를 SQL로 남긴다
+      (데이터 변경 기록에 쌓지 않는다, `purge_services`와 같다).
+    """
+    s = _s(session)
+    today = today or clock.today()
+    st = AttachPurgeStats()
+    try:
+        tcd = code("1528", "첨부 파일", session=s)
+    except Exception:
+        st.skipped = "보관대상 첨부 파일이 없음"
+        return st
+    ret = s.scalars(select(SyRetention).where(SyRetention.target_cd == tcd)).first()
+    if ret is None:
+        st.skipped = "sy_retention에 첨부 파일 보관대상이 없음"
+        return st
+    if code_name(ret.purge_kind, session=s) != "파일 삭제":
+        st.skipped = f"정리방식 {code_name(ret.purge_kind, session=s)}"
+        return st
+    rows = list(s.scalars(select(SyAttachFile).join(
+        SyAttachGroup, SyAttachGroup.attach_group_seq == SyAttachFile.attach_group_seq)
+        .where(SyAttachFile.is_deleted == True, SyAttachFile.storage_key.is_not(None),  # noqa: E712
+               SyAttachGroup.retain_until.is_not(None), SyAttachGroup.retain_until < today)
+        .order_by(SyAttachFile.attach_group_seq, SyAttachFile.serl)))
+    base = _attach_dir()
+    for f in rows:
+        key = f.storage_key
+        in_use = s.scalar(select(func.count()).select_from(SyAttachFile).where(
+            SyAttachFile.storage_key == key,
+            ~((SyAttachFile.attach_group_seq == f.attach_group_seq) & (SyAttachFile.serl == f.serl)),
+            SyAttachFile.is_deleted == False)) or 0  # noqa: E712
+        if in_use:
+            st.kept_shared += 1  # 쓰는 행이 있는 파일은 지우지 않는다
+        elif not _KEY_RE.match(key or ""):
+            st.missing += 1  # 모양이 틀린 키는 경로로 쓰지 않는다
+        else:
+            p = base / key
+            if p.is_file():
+                p.unlink()
+            else:
+                st.missing += 1
+        s.execute(update(SyAttachFile).where(SyAttachFile.attach_group_seq == f.attach_group_seq, SyAttachFile.serl == f.serl)
+                  .values(storage_key=None))
+        st.purged += 1
+    s.execute(update(SyRetention).where(SyRetention.ret_seq == ret.ret_seq)
+              .values(last_purge_at=clock.now(), last_purge_count=st.purged))
+    s.flush()
+    s.expire_all()
     return st

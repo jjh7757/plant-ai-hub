@@ -232,8 +232,9 @@ def test_jobs_4_7(db):  # 01 4.7: 예약 작업 표(01 12개 + 02~04 4개)와 �
         assert all(j.timeout_action == "실행" for j in jobs_.values())
 
 
-def test_unregistered_job_does_not_crash_runner(app, db):  # 01 4.7: 처리가 등록되지 않은 작업을 만나도 실행기는 죽지 않는다
-    assert "SY.ATTACH.PURGE" not in jobs.JOBS  # 이 단계에는 작업 함수가 없다(`SY.USER.EXPIRE`는 01 계정 작업이 등록했다)
+def test_unregistered_job_does_not_crash_runner(app, db, monkeypatch):  # 01 4.7: 처리가 등록되지 않은 작업을 만나도 실행기는 죽지 않는다
+    assert "SY.ATTACH.PURGE" in jobs.JOBS
+    monkeypatch.delitem(jobs.JOBS, "SY.ATTACH.PURGE")  # 작업 함수가 없는 상태를 만든다
     run_seq = jobs.run_task_now("SY.ATTACH.PURGE")
     with db() as s:
         run = s.get(SyJobRun, run_seq)
