@@ -143,3 +143,26 @@ def test_r2_needs_project_permission_and_rw(admin, db, env, mes_in, make_user, l
     head = {"orig_wo_seq": w1["wo_seq"], "ncr_seq": ncr}
     assert act(c, "create", head, [step(w1["proc_seq"], w1["wc_seq"], "1", 1)], status=403)
     assert history(db, ncr) == [(1, r1)]
+
+
+def test_rework_due_date_is_not_before_work_date(admin, db, env, mes_in):
+    """5.4.8 재작업 작업지시의 납기: 원작업지시의 납기를 잇되, 작업예정일이 그보다 늦으면 작업예정일이다(납기가 작업예정일보다 앞서지 않는다)."""
+    from datetime import date, timedelta
+
+    w1 = env["w1"]
+    with db() as s:
+        orig_due = s.get(PdWorkorder, w1["wo_seq"]).due_date
+    assert orig_due is not None
+    late, early = orig_due + timedelta(days=3), orig_due - timedelta(days=2)
+    mes_ncr(mes_in, w1, "NCR-DUE-A", 1, rev="R1", confirmed=True)
+    with db() as s:
+        ncr = s.scalars(select(QcNcr).where(QcNcr.ncr_no == "NCR-DUE-A")).one().ncr_seq
+    out = act(admin, "create", ncr_head(admin, ncr), [step(w1["proc_seq"], w1["wc_seq"], "1", 1, work_date=late.isoformat())])
+    with db() as s:
+        assert s.get(PdWorkorder, out["result"]["wo_seqs"][0]).due_date == late
+    mes_ncr(mes_in, w1, "NCR-DUE-B", 1, rev="R1", confirmed=True)
+    with db() as s:
+        ncr2 = s.scalars(select(QcNcr).where(QcNcr.ncr_no == "NCR-DUE-B")).one().ncr_seq
+    out = act(admin, "create", ncr_head(admin, ncr2), [step(w1["proc_seq"], w1["wc_seq"], "1", 1, work_date=early.isoformat())])
+    with db() as s:
+        assert s.get(PdWorkorder, out["result"]["wo_seqs"][0]).due_date == orig_due

@@ -120,12 +120,21 @@ def _check_purchase(s: Session, acc: int, ym: str) -> list[CheckItem]:
 
 
 def _check_sales(s: Session, acc: int, ym: str) -> list[CheckItem]:
-    from ..pj.models import SlPjtInvoice, SlPjtProgressSales, SlPjtReceipt, SlPjtTaxBill
+    from ..pj.models import SlPjtInvoice, SlPjtProgressSales, SlPjtReceipt, SlPjtTaxBill, SlPjtTaxBillRow
 
     units, first, nxt = _units(s, acc), ym_start(ym), ym_next_start(ym)
-    inv = s.execute(select(SlPjtInvoice.inv_no, SlPjtInvoice.inv_seq).where(
+    # 거래명세서매출시점(7006)이 `세금계산서매출`인 거래명세서는 전표를 갖지 않는다. 매출은 세금계산서(매출)의 전표가 잡는다(02 S47·S48).
+    # 그런 거래명세서를 "전표 없는 출고 거래명세서"로 세면 마감이 영원히 막히므로 따로 본다: 세금계산서가 아직 없으면 경고만 한다
+    # (세금계산서가 다음 달에 나가는 경우가 있다. 06 7.7절). 발행된 세금계산서에 전표가 없는 것은 아래 "전표 없는 세금계산서"가 막는다.
+    by_bill = code("7006", "세금계산서매출", session=s)
+    shipped = s.execute(select(SlPjtInvoice.inv_no, SlPjtInvoice.inv_seq, SlPjtInvoice.sales_point_cd).where(
         SlPjtInvoice.biz_unit_seq.in_(units), SlPjtInvoice.is_shipped.is_(True), SlPjtInvoice.inv_date >= first, SlPjtInvoice.inv_date < nxt,
         SlPjtInvoice.slip_seq.is_(None)).order_by(SlPjtInvoice.inv_date, SlPjtInvoice.inv_seq)).all()
+    inv = [(n, q) for n, q, pt in shipped if pt != by_bill]
+    bill_inv = [(n, q) for n, q, pt in shipped if pt == by_bill]
+    billed = set(s.scalars(select(SlPjtTaxBillRow.from_seq).where(SlPjtTaxBillRow.from_kind == "SLINV",
+                                                                  SlPjtTaxBillRow.from_seq.in_([q for _, q in bill_inv] or [-1]))))
+    no_bill = [(n, q) for n, q in bill_inv if q not in billed]
     bill = s.scalars(select(SlPjtTaxBill.bill_no).where(SlPjtTaxBill.biz_unit_seq.in_(units), SlPjtTaxBill.bill_date >= first,
                                                         SlPjtTaxBill.bill_date < nxt, SlPjtTaxBill.slip_seq.is_(None))).all()
     rcpt = s.execute(select(SlPjtReceipt.rcpt_no, SlPjtReceipt.rcpt_seq).where(
@@ -137,6 +146,8 @@ def _check_sales(s: Session, acc: int, ym: str) -> list[CheckItem]:
     bill_cond = {"biz_unit_seq": units[0] if units else None, "bill_date_from": _iso(first), "bill_date_to": _iso(_last_day(ym))}
     return [CheckItem("전표 없는 출고 거래명세서", "차단", len(inv), _list(n for n, _ in inv),
                       "FrmWPJInvoice", jump_key={"inv_seq": inv[0][1]} if inv else None),
+            CheckItem("세금계산서가 없는 출고 거래명세서(세금계산서매출)", "경고", len(no_bill), _list(n for n, _ in no_bill),
+                      "FrmWPJInvoice", jump_key={"inv_seq": no_bill[0][1]} if no_bill else None),
             CheckItem("전표 없는 세금계산서", "차단", len(bill), _list(bill), "FrmWPJTaxBillList", bill_cond),
             CheckItem("전표 없는 입금", "차단", len(rcpt), _list(n for n, _ in rcpt),
                       "FrmWPJReceipt", jump_key={"rcpt_seq": rcpt[0][1]} if rcpt else None),

@@ -87,6 +87,9 @@ def test_qc_master_seed(db):  # 04 3.6 검사 기준정보 견본, 3.3 공정별
         hydro = by_proc[procs["P80"]][0]
         assert hydro.insp_party == code("6032", "공인검사원", session=s) and hydro.witness_kind == code("6033", "H", session=s) and hydro.is_required
         assert {i.insp_item_cd for i in items.values() if i.insp_item_seq in {r.insp_item_seq for r in by_proc[procs["P70"]]}} == {"RT", "UT", "MT", "PT"}
+        # 비파괴검사는 이음에 따라 방법이 갈린다. RT만 필수고 나머지는 필요할 때 한다(넷 다 필수면 RT만 하는 물건의 최종판정이 영원히 미완료다)
+        assert {next(i.insp_item_cd for i in items.values() if i.insp_item_seq == r.insp_item_seq)
+                for r in by_proc[procs["P70"]] if r.is_required} == {"RT"}
         # 5.2.2 운영 규칙: 포기될 수 있는 외부 주체(발주처 W·SW)는 필수 검사항목의 검사주체로 두지 않는다
         pass_by_party = [r for rs in by_proc.values() for r in rs if r.insp_party == code("6032", "발주처", session=s)]
         assert all(not r.is_required for r in pass_by_party)

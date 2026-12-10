@@ -188,8 +188,8 @@ def screen_save(s: Session, p: Principal, program_id: str, head: dict | None = N
 
 def screen_action(s: Session, p: Principal, program_id: str, action_id: str, *, key: dict | None = None,
                   rows: list[dict] | None = None, params: dict | None = None, head: dict | None = None,
-                  sheets: dict | None = None) -> dict:
-    """처리 버튼. `send`가 있는 버튼은 `head`·`sheets`를 같이 보낸다(라우터와 같은 값 변환)."""
+                  sheets: dict | None = None, cond: dict | None = None) -> dict:
+    """처리 버튼. `send`가 있는 버튼은 `cond`·`head`·`sheets`를 같이 보낸다(라우터와 같은 값 변환)."""
     def fn(scr, ctx):
         act = next((a for a in scr.actions if a.id == action_id), None)
         handler = scr.action(action_id)
@@ -209,7 +209,7 @@ def screen_action(s: Session, p: Principal, program_id: str, action_id: str, *, 
             required_errors(act.params, prm, "params", None, errs)
             errs.raise_if_any()
         if act.send:
-            body = {"head": head, "sheets": sheets}
+            body = {"cond": cond, "head": head, "sheets": sheets}
             ctx.cond, ctx.head, ctx.sheets = _API.parse_sent(scr, act.send, body, ctx.auth)
         return handler(ctx, key or None, list(rows or []), prm) or {}
 

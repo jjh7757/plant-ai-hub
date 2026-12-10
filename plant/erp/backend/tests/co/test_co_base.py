@@ -179,6 +179,10 @@ def test_group_permissions_match_section_8(db):
         budget_menu = s.scalars(select(SyProcMenu).where(SyProcMenu.proc_menu_name == "[PJT] 실행예산/ISSUE")).one()
         lv = _levels(s, budget_menu.proc_menu_id)
         assert lv["원가"] == R and lv["프로젝트"][1] is True
+        # 이 메뉴의 프로젝트예산대비실적현황(5.26)은 금액이 본문이다. 02가 먼저 만든 행이어도 금액 권한은 켠다(없으면 PM·원가 담당에게 금액이 가려진다)
+        for gname in ("프로젝트", "원가"):
+            gg = s.scalars(select(SyUserGroup).where(SyUserGroup.group_name == gname)).one()
+            assert s.get(SyGroupDetailAuth, (gg.group_seq, budget_menu.proc_menu_seq)).can_amount is True, gname
         # 금액 열: 권한을 준 그룹은 금액 권한도 있다
         d = s.get(SyGroupDetailAuth, (pm.group_seq, s.scalars(select(SyProcMenu).where(SyProcMenu.proc_menu_id == "COS-002")).one().proc_menu_seq))
         assert d.can_amount is True

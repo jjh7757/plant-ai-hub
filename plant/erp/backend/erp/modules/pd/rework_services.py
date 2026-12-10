@@ -143,6 +143,14 @@ def default_rows(s: Session, wo: PdWorkorder, qty: Decimal, *, work_date: date |
 
 # ---------------------------------------------------------------- 생성 (5.4.8절, 9.1절 IF-MES-08)
 
+def _due(orig_due, work_date):
+    """재작업 작업지시의 납기: 원작업지시의 납기를 잇되, 작업예정일이 그보다 늦으면 작업예정일(납기가 작업예정일보다 앞설 수 없다).
+    재작업은 흔히 원작업지시 납기 뒤에 열린다. 화면에는 납기 칸이 없다(5.4.8절)."""
+    if orig_due is None or work_date is None:
+        return orig_due or work_date
+    return max(orig_due, work_date)
+
+
 def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> list[PdWorkorder]:
     """재작업 작업지시를 만들고 작업지시마다 IF-MES-08을 쌓는다(같은 트랜잭션). 못 만들면 `Invalid`(행 오류)·`Conflict`."""
     wo, res, ncr, rest = check_origin(s, head.get("orig_wo_seq"), ncr_seq=head.get("ncr_seq"), src_result_seq=head.get("src_result_seq"))
@@ -189,7 +197,7 @@ def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> 
         new = PdWorkorder(
             wo_no=no, wo_date=today, plan_seq=wo.plan_seq, step_no=r["step_no"], proc_seq=r["proc_seq"], routing_seq=wo.routing_seq,
             is_last_proc=False, wc_seq=r["wc_seq"], prod_dept_seq=wc.prod_dept_seq or wo.prod_dept_seq, work_kind=code("6011", "재작업", session=s),
-            item_seq=wo.item_seq, wo_qty=rs.d5(r["wo_qty"]), work_date=r["work_date"], due_date=wo.due_date, status=code("6012", "작성", session=s),
+            item_seq=wo.item_seq, wo_qty=rs.d5(r["wo_qty"]), work_date=r["work_date"], due_date=_due(wo.due_date, r["work_date"]), status=code("6012", "작성", session=s),
             is_stopped=False, good_qty_sum=D0, is_proc_done=False, orig_wo_seq=wo.wo_seq, ncr_seq=ncr.ncr_seq if ncr is not None else None,
             src_result_seq=res.result_seq if (res is not None and n == 0) else None,
             pjt_seq=wo.pjt_seq, unit_seq=wo.unit_seq, wbs_key=wo.wbs_key, sec_grade=grade, data_origin=origin,

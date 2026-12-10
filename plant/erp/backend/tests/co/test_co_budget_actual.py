@@ -77,7 +77,7 @@ def test_79_cost_stage_and_cumulative(db):  # 7.9 원가 단계: 결산 결과, 
         n = bas.fill_closing(s, run)
         rows = {r.budget_acct_seq: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM, CoPjtBudgetActual.pjt_seq == p.pjt_seq))}
         assert n >= 2 and (rows[a2.budget_acct_seq].cost_amt, rows[a2.budget_acct_seq].cost_cum) == (200, 500)
-        assert rows[a2.budget_acct_seq].budget_amt == 9000 and rows[a2.budget_acct_seq].budget_rev == "1" and not rows[a2.budget_acct_seq].is_final
+        assert rows[a2.budget_acct_seq].budget_amt == 9000 and rows[a2.budget_acct_seq].budget_rev == "01" and not rows[a2.budget_acct_seq].is_final
         assert rows[0].cost_cum == 50 and rows[0].budget_amt == 0  # 기타금액
         bas.fill_closing(s, run, final=True)
         assert all(r.is_final for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM, CoPjtBudgetActual.pjt_seq == p.pjt_seq)))

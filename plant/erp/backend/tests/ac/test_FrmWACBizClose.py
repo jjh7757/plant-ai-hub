@@ -162,7 +162,8 @@ def test_sales_check_shipped_invoice_tax_bill_receipt_5_19(acc, db):  # 5.19 영
         s.flush()
         ids = (inv.inv_seq, bill.bill_seq, rc.rcpt_seq)
     det = _detail(acc, unit, "203105", "SALES")
-    assert [(k, v["count"]) for k, v in det.items()] == [("전표 없는 출고 거래명세서", 1), ("전표 없는 세금계산서", 1), ("전표 없는 입금", 1), ("전표 없는 진행률 매출", 0)]
+    assert [(k, v["count"]) for k, v in det.items()] == [("전표 없는 출고 거래명세서", 1), ("세금계산서가 없는 출고 거래명세서(세금계산서매출)", 0),
+                                                         ("전표 없는 세금계산서", 1), ("전표 없는 입금", 1), ("전표 없는 진행률 매출", 0)]
     assert _act(acc, unit, "203105", "close", "SALES").status_code == 409
     # 점검내역 Jump: 열 화면이 있으면 그 화면(문서 하나는 key, 조회는 cond), 건이 0이면 거절
     r = acc.post(f"{P}/jump/to_detail", json={"rows": [det["전표 없는 출고 거래명세서"]]})
@@ -178,6 +179,33 @@ def test_sales_check_shipped_invoice_tax_bill_receipt_5_19(acc, db):  # 5.19 영
     with ph.ctx(), db() as s:
         with pytest.raises(Conflict, match="영업매출마감"):
             services.assert_open(s, date(2031, 5, 31), "SALES", acc_unit_seq=unit)
+
+
+def test_sales_check_tax_bill_sales_invoice_is_not_blocked_5_19(acc, db):
+    """5.19 영업매출: 거래명세서매출시점이 세금계산서매출인 거래명세서는 전표를 가질 수 없다(매출은 세금계산서(매출)의 전표가 잡는다).
+    그런 거래명세서를 '전표 없는 출고 거래명세서'로 세면 영업매출마감이 영원히 막힌다. 세금계산서가 아직 없으면 경고로만 알린다."""
+    with ph.ctx(), db() as s:
+        biz = _biz_unit(s)
+        unit = biz.acc_unit_seq
+        by_bill = code("7006", "세금계산서매출", session=s)
+        inv = SlPjtInvoice(inv_no="TINV-B1", inv_date=date(2031, 6, 8), is_shipped=True, biz_unit_seq=biz.biz_unit_seq, sales_point_cd=by_bill)
+        s.add(inv)
+        s.flush()
+        inv_seq = inv.inv_seq
+    det = _detail(acc, unit, "203106", "SALES")
+    assert det["전표 없는 출고 거래명세서"]["count"] == 0
+    warn = det["세금계산서가 없는 출고 거래명세서(세금계산서매출)"]
+    assert warn["count"] == 1 and warn["level"] == "경고" and "TINV-B1" in (warn.get("docs") or warn.get("detail") or str(warn))
+    with ph.ctx(), db() as s:  # 세금계산서(전표 있음)가 그 거래명세서 행에서 만들어지면 경고도 사라진다
+        from erp.modules.pj.models import SlPjtTaxBillRow
+
+        bill = SlPjtTaxBill(bill_kind="매출", bill_no="TBILL-B1", bill_date=date(2031, 6, 8), biz_unit_seq=_biz_unit(s).biz_unit_seq, slip_seq=9101)
+        s.add(bill)
+        s.flush()
+        s.add(SlPjtTaxBillRow(bill_seq=bill.bill_seq, serl=1, from_kind="SLINV", from_seq=inv_seq, from_serl=1))
+    det = _detail(acc, unit, "203106", "SALES")
+    assert det["세금계산서가 없는 출고 거래명세서(세금계산서매출)"]["count"] == 0
+    assert _act(acc, unit, "203106", "close", "SALES").status_code == 200
 
 
 def test_production_check_cancel_releases_hold_5_19_5(acc, db):  # 5.19 생산실적: MES 수신 오류·생산입고 대기, ⑤ 취소하면 보류된 수신을 푼다

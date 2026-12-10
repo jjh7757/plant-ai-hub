@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from plant_common.codes import code
 
-from .qckit import add_insp, add_ncr, proj_wos
+from .qckit import add_insp, add_ncr, proj_wos, require_all
 
 P = "/api/v1/qc/FrmWQCProcInspList"
 
@@ -15,6 +15,7 @@ P = "/api/v1/qc/FrmWQCProcInspList"
 @pytest.fixture()
 def env(admin, db):
     e = proj_wos(admin, db, "TP1")
+    require_all(db, "P70")  # 필수 항목이 여럿인 공정의 판정·항목 수를 본다
     add_insp(db, e, "P50", "VT", "합격", no="QI-L-001", d=date(2027, 1, 5))
     add_insp(db, e, "P70", "RT", "합격", no="QI-L-010", d=date(2027, 1, 6))
     add_insp(db, e, "P70", "UT", "불합격", no="QI-L-011", d=date(2027, 1, 8), insp_judge="불합격")

@@ -35,6 +35,12 @@ from .models import CoCloseRun, CoPjtBudgetActual, CoPjtCost, CoPjtStockPrice
 Key = tuple[int, int]  # (프로젝트, 예산과목(0 = 기타금액))
 
 
+def _rev2(rev) -> str:
+    """예산 차수를 2자리 글자로(`0` → `00`). 02의 실행예산 차수는 정수이고, IF-PMS-07의 `budget_degree`와 프로젝트 차수는 2자리 글자다."""
+    t = str(rev).strip()
+    return t.zfill(2)[:2] if t.isdigit() else t[:2]
+
+
 def _first(ym: str) -> date:
     return date(int(ym[:4]), int(ym[4:]), 1)
 
@@ -111,7 +117,7 @@ def write_rows(s: Session, ym: str, pjt_seqs: set[int], *, appro: tuple[dict, di
                 r = CoPjtBudgetActual(yyyymm=ym, pjt_seq=pjt, budget_acct_seq=ba)
                 s.add(r)
             k = (pjt, ba)
-            r.budget_rev = str(conf["rev"])[:2] if conf else None
+            r.budget_rev = _rev2(conf["rev"]) if conf else None
             r.budget_amt = int(budget.get(ba, 0) or 0) if ba else 0
             r.appro_amt, r.appro_cum = appro[0].get(k, 0), appro[1].get(k, 0)
             r.cost_amt, r.cost_cum = cost[0].get(k, 0), cost[1].get(k, 0)

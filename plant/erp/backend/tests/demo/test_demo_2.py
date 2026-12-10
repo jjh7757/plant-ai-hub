@@ -58,26 +58,26 @@ def test_bom_rows_match_pms_assumptions(demo_db):
         assert no_of[4] == "RM-TB-210A1-3832"
         assert (no_of[7], no_of[8]) == ("PH-HPHDR-A01", "PH-HPHDR-B01") and units[bom[7].unit_seq] == f"{P1}-02"
         assert {no_of[i] for i in (5, 6, 9)} == {"CM-ER90SB3-24", "CM-ER70S2-24", "CM-E7018-32"}
-        assert no_of[1] == "PL-SA516G70-P1" and bom[1].unit_seq is None and int(bom[1].total_qty) == 200  # 공용: 50 × 호기수 4
-        assert no_of[2] == "SP-PIPE-SUPPORT-01" and bom[2].unit_seq is None and int(bom[2].total_qty) == 400
+        assert no_of[1] == "PL-SA516G70-P1" and bom[1].unit_seq is None and int(bom[1].total_qty) == 768  # 공용: 192 × 호기수 4
+        assert no_of[2] == "SP-PIPE-SUPPORT-01" and bom[2].unit_seq is None and int(bom[2].total_qty) == 160
         assert code_name(bom[1].proc_cd) == "공용자재" and code_name(bom[3].proc_cd) == "전용자재"
         acct = s.scalars(select(PjBudgetAcct).where(PjBudgetAcct.acct_name == "직접재료비", PjBudgetAcct.acct_level == 2)).one()
         assert {b.budget_acct_seq for b in bom.values()} == {acct.budget_acct_seq}
         assert int(bom[7].amt) == 102_000_000 and int(bom[8].amt) == 66_300_000
-        assert (int(bom[3].total_qty), int(bom[3].unit_price)) == (1800, 82_000)
+        assert (int(bom[3].total_qty), int(bom[3].unit_price)) == (1800, 16_250)
         assert s.get(SyUser, bom[3].created_by).user_id == "150012"  # 등록한 사람 김도윤
 
 
 # ---------------------------------------------------------------- 구매품의: 누계와 번호
 
 PAST_DOCS = [  # (품의번호, 금액(부가세 제외), 결재 문서번호, 발주번호)
-    ("PUApproReq202606230001", 420_000_000, "PPR-2026-0012", "PUPO202606260001"),
-    ("PUApproReq202609150001", 357_200_000, "PPR-2026-0021", "PUPO202609180001"),
-    ("PUApproReq202610130001", 357_200_000, "PPR-2026-0025", "PUPO202610160001"),
-    ("PUApproReq202610200001", 61_000_000, "PPR-2026-0026", "PUPO202610230001"),
-    ("PUApproReq202610270001", 12_700_000, "PPR-2026-0027", "PUPO202610290001"),
-    ("PUApproReq202611120001", 262_800_000, "PPR-2026-0029", "PUPO202611200001"),
-    ("PUApproReq202611130001", 10_800_000, "PPR-2026-0030", "PUPO202611200002"),
+    ("PUApproReq202606230001", 1_236_480_000, "PPR-2026-0012", "PUPO202606260001"),
+    ("PUApproReq202609150001", 70_750_000, "PPR-2026-0021", "PUPO202609180001"),
+    ("PUApproReq202610130001", 70_750_000, "PPR-2026-0025", "PUPO202610160001"),
+    ("PUApproReq202610200001", 32_000_000, "PPR-2026-0026", "PUPO202610230001"),
+    ("PUApproReq202610270001", 10_550_000, "PPR-2026-0027", "PUPO202610290001"),
+    ("PUApproReq202611120001", 52_050_000, "PPR-2026-0029", "PUPO202611200001"),
+    ("PUApproReq202611130001", 9_120_000, "PPR-2026-0030", "PUPO202611200002"),
     (HDR, 168_300_000, "PPR-2026-0031", "PUPO202611200003"),
 ]
 
@@ -92,7 +92,7 @@ def test_confirmed_direct_material_total_is_1650m(demo_db):
                                 PuApproRow.budget_acct_seq == acct.budget_acct_seq))
         assert int(total) == 1_650_000_000
         assert round(1_650_000_000 / 1_800_000_000 * 100, 1) == 91.7
-        assert s.scalar(select(func.count()).select_from(PuAppro)) == 8
+        assert s.scalar(select(func.count()).select_from(PuAppro)) == 9  # 8건 + 2027-01-13 RT 재검사 용역 품의(검사비, 시연 3나)
         # 06 집계 함수가 같은 값을 낸다(품의일 기준 2026-12까지 누계)
         from erp.modules.co.budget_actual_services import appro_amounts
 
@@ -194,14 +194,14 @@ def test_purchase_orders(demo_db):
                s.scalars(select(PuPo).where(PuPo.po_date == date(2026, 11, 20)).order_by(PuPo.po_no))]
         assert nov == [("PUPO202611200001", date(2026, 11, 20), "한빛강관(주)"), ("PUPO202611200002", date(2026, 11, 20), "한빛강관(주)"),
                        ("PUPO202611200003", date(2026, 11, 20), "대성정밀(주)")]
-        # 튜브 발주: 12월 출고(360 M, 480 M)보다 넉넉히, 단가는 82,000·48,000
+        # 튜브 발주: 12월 출고(360 M, 480 M)보다 넉넉히, 단가는 16,250·9,500(시연 3가가 06 7.5절의 호기별 재료비에 맞춰 고침)
         tube = list(s.scalars(select(PuPoRow).where(PuPoRow.po_seq == _po(s, "PUPO202611200001").po_seq).order_by(PuPoRow.serl)))
         assert [(util.item_by_no(s, n).item_seq == r.item_seq, int(r.po_qty), int(r.price), r.due_date) for n, r in
-                zip(("RM-TB-213T22-3840", "RM-TB-210A1-3832"), tube)] == [(True, 1800, 82_000, date(2026, 11, 30)), (True, 2400, 48_000, date(2026, 11, 30))]
-        assert all(r.po_qty > 480 for r in tube) and all(r.delv_qty == 0 and r.in_qty == 0 for r in tube)  # 입고·정산은 시연 3의 몫
+                zip(("RM-TB-213T22-3840", "RM-TB-210A1-3832"), tube)] == [(True, 1800, 16_250, date(2026, 11, 30)), (True, 2400, 9_500, date(2026, 11, 30))]
+        assert all(r.po_qty > 480 for r in tube) and all(r.delv_qty == r.po_qty and r.in_qty == r.po_qty for r in tube)  # 2026-11-30 전량 입고(시연 3가)
         weld = list(s.scalars(select(PuPoRow).where(PuPoRow.po_seq == _po(s, "PUPO202611200002").po_seq).order_by(PuPoRow.serl)))
         assert [util.item_by_no(s, n).item_seq == r.item_seq for n, r in zip(("CM-ER90SB3-24", "CM-ER70S2-24", "CM-E7018-32"), weld)] == [True] * 3
-        assert [int(r.price) for r in weld] == [40_000, 12_000, 8_000]
+        assert [int(r.price) for r in weld] == [38_000, 12_000, 4_300]
 
 
 def test_header_po_due_changes_and_history(demo_db):
@@ -224,8 +224,10 @@ def test_if_pms_08_nightly_batches(demo_db):
     """2026-11-20·12-21·2027-01-07 밤 IF-PMS-08이 대기열에 쌓였다가 보낸 것으로 닫혔다. 헤더 가공품 줄의 값이 PMS seed가 가정한 값과 같다."""
     with demo_db() as s:
         rows = list(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-08", IfOutbox.if_key == f"MAT:{P1}").order_by(IfOutbox.outbox_seq)))
+        # 01-07 23:11은 시연 3가가 입고를 넣은 뒤 같은 밤 작업을 다시 돌린 것(같은 키, PMS가 덮어쓴다)
         assert [(o.created_at, code_name(o.state)) for o in rows] == [
-            (datetime(2026, 11, 20, 23, 10), "성공"), (datetime(2026, 12, 21, 23, 10), "성공"), (datetime(2027, 1, 7, 23, 10), "성공")]
+            (datetime(2026, 11, 20, 23, 10), "성공"), (datetime(2026, 12, 21, 23, 10), "성공"), (datetime(2027, 1, 7, 23, 10), "성공"),
+            (datetime(2027, 1, 7, 23, 11), "성공"), (datetime(2027, 1, 17, 23, 10), "성공")]  # 01-17 밤은 시연 3나(시연 기준일 전날 밤)
         cur = []
         for o in rows:
             b = json.loads(o.payload)
@@ -240,7 +242,7 @@ def test_if_pms_08_nightly_batches(demo_db):
             tube = [r for r in b["rows"] if r["bom_serl"] == 3][0]
             assert (tube["unit_no"], tube["item_no"], tube["last_po_no"], tube["vendor_name"], tube["orig_due_date"]) == (
                 f"{P1}-02", "RM-TB-213T22-3840", "PUPO202611200001", "한빛강관(주)", "2026-11-30")
-        assert cur == ["2026-12-28", "2027-01-08", "2027-01-22"]  # 납품예정일이 바뀐 그날 밤 본문에 새 값이 실렸다
+        assert cur == ["2026-12-28", "2027-01-08", "2027-01-22", "2027-01-22", "2027-01-22"]  # 납품예정일이 바뀐 그날 밤 본문에 새 값이 실렸다
         # 2027-01-22로 늦춰진 가공품의 납품 지연은 아직 없다(납기 전이다)
         last = json.loads(rows[-1].payload)
         assert [r["delay_days"] for r in last["rows"] if r["bom_serl"] in (7, 8)] == [0, 0]
@@ -278,7 +280,8 @@ def test_january_slips_and_numbering(demo_db):
         assert [x.slip_no for x in jan] == ["20270104-0001", "20270106-0001", "20270108-0001", "20270111-0001", "20270112-0001",
                                             "20270113-0001", "20270115-0012"]
         assert all(x.is_approved and code_name(x.appr_status) == "결재완료" for x in jan[:-1])
-        assert not any(r.pjt_seq for r in s.scalars(select(AcSlipRow)))  # 프로젝트 직접 전표는 만들지 않았다(1월 잠정 원가는 시연 3이 정한다)
+        # 1월 전표에는 프로젝트 직접 전표가 없다(1월 잠정 원가는 시연 3이 정한다). 12월 전표는 시연 3가가 만든다
+        assert not any(r.pjt_seq for r in s.scalars(select(AcSlipRow).where(AcSlipRow.slip_seq.in_([x.slip_seq for x in jan]))))
 
 
 # ---------------------------------------------------------------- 화면으로 읽기

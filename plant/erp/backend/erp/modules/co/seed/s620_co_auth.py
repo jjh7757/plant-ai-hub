@@ -64,12 +64,15 @@ def _amount_on(s, group_name: str, proc_menu_id: str) -> None:
 
 
 def grant_if_absent(s, group_name: str, menu: SyProcMenu, level: str) -> None:
+    """02가 먼저 준 권한 행이 있으면 그 수준은 그대로 두고(낮추지 않는다), 없으면 `level`로 준다. 금액 권한은 어느 쪽이든 켠다:
+    이 메뉴의 프로젝트예산대비실적현황(5.26)은 금액이 본문이라 금액 권한이 없으면 PM·원가 담당에게도 모든 금액 열이 가려진다(8절)."""
     g = group(s, group_name)
-    if s.get(SyGroupMenuAuth, (g.group_seq, menu.proc_menu_seq)) is not None:
-        return
-    grant(s, group_name, menu.proc_menu_id, level)
+    if s.get(SyGroupMenuAuth, (g.group_seq, menu.proc_menu_seq)) is None:
+        grant(s, group_name, menu.proc_menu_id, level)
     s.flush()
-    s.get(SyGroupDetailAuth, (g.group_seq, menu.proc_menu_seq)).can_amount = True
+    d = s.get(SyGroupDetailAuth, (g.group_seq, menu.proc_menu_seq))
+    if d is not None:
+        d.can_amount = True
 
 
 def run(s):

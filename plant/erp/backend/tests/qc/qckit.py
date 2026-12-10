@@ -127,6 +127,16 @@ def final_req(db, env: dict, proc_cd: str = "P70", good: str = "2", *, no: str =
     return {"result_seq": rs, "req_seq": req, "wo": wo}
 
 
+def require_all(db, proc_cd: str = "P70") -> None:
+    """그 공정의 검사항목을 모두 필수로 켠다. 기준 seed는 P70에서 RT만 필수다(04 3.3절). 필수 항목이 여럿일 때의 판정 규칙(7.6절)을 보는 테스트가 쓴다."""
+    from erp.modules.qc.models import QcProcInspItem
+
+    with sysc(), db() as s:
+        proc = s.scalars(select(PdProc).where(PdProc.proc_cd == proc_cd)).one()
+        for r in s.scalars(select(QcProcInspItem).where(QcProcInspItem.proc_seq == proc.proc_seq)):
+            r.is_required = True
+
+
 def pass_all_proc_inspections(db, env: dict, prefix: str = "QI-F") -> None:
     """P50·P70의 필수 검사항목을 모두 합격으로 넣는다(공정검사 최종판정 합격)."""
     add_insp(db, env, "P50", "VT", "합격", no=f"{prefix}-001")

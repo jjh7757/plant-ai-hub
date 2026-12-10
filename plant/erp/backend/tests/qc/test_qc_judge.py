@@ -12,13 +12,14 @@ from plant_common.errors import Conflict, NotFound
 from erp.modules.qc import services
 from erp.modules.qc.models import QcInspReq, QcNcr, QcProcInsp
 
-from .qckit import add_insp, add_ncr, make_plan, make_producible_item, make_workorders, proj_wos, sysc
+from .qckit import add_insp, add_ncr, make_plan, make_producible_item, make_workorders, proj_wos, require_all, sysc
 
 P70_ITEMS = ("RT", "UT", "MT", "PT")
 
 
 @pytest.fixture()
 def env(admin, db):
+    require_all(db, "P70")  # 필수 항목이 여럿인 공정의 판정 규칙을 본다(기준 seed는 RT만 필수)
     return proj_wos(admin, db, "TJ")
 
 

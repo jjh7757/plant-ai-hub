@@ -55,8 +55,10 @@ PROC_ITEMS = {
     "P40": [("FIT", "자체", None, True)],
     "P50": [("VT", "자체", None, True)],
     "P60": [("PWHT", "자체", None, True), ("HARD", "자체", None, True)],
-    "P70": [("RT", "자체", None, True), ("UT", "자체", None, True), ("MT", "자체", None, True),
-            ("PT", "자체", None, True)],
+    # 비파괴검사는 이음 종류에 따라 방법이 갈린다(맞대기 용접은 RT, 필릿·부착물은 MT·PT, UT는 RT의 대체). 네 가지를 모두 필수로 두면
+    # 한 가지만 하는 물건은 공정검사 최종판정이 영원히 `미완료`라 생산입고가 막힌다(04 7.6·7.7절). RT만 필수, 나머지는 필요할 때 한다.
+    "P70": [("RT", "자체", None, True), ("UT", "자체", None, False), ("MT", "자체", None, False),
+            ("PT", "자체", None, False)],
     "P80": [("HYDRO", "공인검사원", "H", True)],
     "P90": [("COAT", "자체", None, True), ("NPLT", "자체", None, True)],
 }
