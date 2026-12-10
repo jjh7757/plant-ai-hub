@@ -77,3 +77,20 @@ def test_jump_to_appr_doc_cfg(admin):
     node = next(n for n in _nodes(admin) if n["node_path"] == "그룹웨어/전자결재문서설정")
     r = admin.post(f"{P}/jump/to_appr_doc_cfg", json={"rows": [node]})
     assert r.status_code == 200 and r.json()["program_id"] == "FrmWSYApprDocCfg"
+
+
+def test_if_max_body_bytes_is_registered_and_range_checked(admin, db):
+    # 연동 수신 본문 상한(공용 수신이 읽는 `if_max_body_bytes`): 환경설정(개발자)에서 보이고 고치며, 1KB~50MB 밖은 거절한다
+    from plant_common.settings import logical_env_int
+
+    row = next(r for r in _open(admin, "연동") if r["env_name"] == "연동 수신 본문 상한(바이트)")
+    assert row["env_value"] == "1048576" and row["is_developer"]
+    with db() as s:
+        assert logical_env_int("if_max_body_bytes", -1, session=s) == 1_048_576
+    for bad in ("100", "1023", "52428801", "1.5", "큰값"):
+        r = admin.post(f"{P}/save", json={"head": None, "sheets": {"env": [{**row, "_state": "U", "env_value": bad}]}})
+        assert r.status_code == 422, bad
+    ok = admin.post(f"{P}/save", json={"head": None, "sheets": {"env": [{**row, "_state": "U", "env_value": "2048"}]}})
+    assert ok.status_code == 200, ok.text
+    with db() as s:
+        assert logical_env_int("if_max_body_bytes", -1, session=s) == 2048

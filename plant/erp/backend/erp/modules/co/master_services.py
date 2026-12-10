@@ -202,6 +202,12 @@ def cost_acct_name(acct_name: str, cost_type: str | None) -> str:
     return f"{acct_name}({code_name(cost_type) or '제조'})"
 
 
+def default_is_outsource(acct_name: str) -> bool:
+    """원가계정을 새로 만들 때 `외주가공비` 구분 칸(`co_cost_acct.is_outsource`)의 처음 값: 재무 계정 이름이 `외주가공비`인 계정(05 seed `(제)외주가공비`).
+    처음 값을 정할 때만 이름을 보고, 조회는 늘 이 칸을 읽는다(원가계정 이름을 바꿔도 조회 결과가 같다)."""
+    return "외주가공비" in (acct_name or "")
+
+
 def next_struct_row(s: Session, struct_seq: int) -> int:
     return int(s.scalar(select(func.max(CoProfitStructRow.row_seq)).where(CoProfitStructRow.struct_seq == struct_seq)) or 0) + 1
 

@@ -82,7 +82,8 @@ ORIGIN_KINDS = {
     "OSSETTLE": "외주정산 (03 os_settle)",
     "PDOSWORK": "사내외주 용역비 (04 워크센터 실적)",
     "SLSERVICE": "서비스처리 (05 sl_service)",
-    "COCLOSE": "원가 결산 (06 co_close_run)",
+    "COCLOSE": "원가 결산 (06 co_close_run, 원천 키 = 결산실행 × 10 + 전표처리구분 1·2·3)",
+    "COETC": "기타입출고 전표 (04 lg_etc_inout, 06 결산)",
 }
 
 # ---------------------------------------------------------------- 6.16 업무마감 `biz_kind` (varchar(10))

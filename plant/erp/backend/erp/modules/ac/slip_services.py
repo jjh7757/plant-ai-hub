@@ -66,8 +66,9 @@ ORIGIN_DOCS: dict[str, tuple[str, str, str | None]] = {
     "PUSETTLE": ("pu_settle", "settle_seq", "settle_no"),
     "OSSETTLE": ("os_settle", "settle_seq", "settle_no"),
     "SLSERVICE": ("sl_service", "service_seq", "service_no"),
-    "COCLOSE": ("co_close_run", "run_seq", None),
+    "COETC": ("lg_etc_inout", "etc_seq", "etc_no"),  # 06 결산의 기타입출고전표(원천 키 = 04 기타입출고 머리)
 }
+# `COCLOSE`는 위 표로 풀 수 없다: 원천 키가 `결산실행 × 10 + 구분번호`라 `origin_view`가 따로 푼다.
 
 
 # ---------------------------------------------------------------- 조회 도우미
@@ -124,10 +125,33 @@ def user_name(s: Session, user_seq: int | None) -> str | None:
     return e.emp_name if e else u.user_id
 
 
+def origin_view(s: Session, origin_kind: str | None, origin_seq: int | None) -> dict | None:
+    """원천 키가 문서 키 그대로가 아닌 원천의 표시와 Jump: `{"no": 원천번호, "open": {"program_id", "key"}}`. 그런 원천이 아니면 `None`.
+
+    - `COCLOSE`(06 결산 전표, 5.14절): `origin_seq // 10`이 결산 실행, 끝자리가 전표처리구분이다. 원천번호는 "원가연월 + 전표유형"
+      (예 `2026-12 프로젝트원가전표`), Jump는 프로젝트원가결산전표처리(`FrmWCOCloseSlip`)를 그 회계단위·원가연월·전표처리구분으로 연다
+      (조회조건만 있는 화면이라 `key`가 조회조건이 된다). 맞는 결산 실행이 없으면 `open`이 `None`이고 번호는 키 그대로다.
+    """
+    if origin_kind != "COCLOSE" or origin_seq is None:
+        return None
+    from ..co import close_slip as cs
+
+    try:
+        run, kind = cs.decode(s, int(origin_seq))
+    except Conflict:  # 맞는 결산 실행이 없다
+        return {"no": str(origin_seq), "open": None}
+    ym = run.yyyymm
+    return {"no": f"{ym[:4]}-{ym[4:]} {kind.slip_type}",
+            "open": {"program_id": "FrmWCOCloseSlip", "key": {"acc_unit_seq": run.acc_unit_seq, "yyyymm": ym, "slip_kind": kind.name}}}
+
+
 def origin_no(s: Session, origin_kind: str | None, origin_seq: int | None) -> str | None:
     """원천 문서의 번호(읽기만). 번호 칸을 모르면 키를 그대로 보인다."""
     if not origin_kind or origin_seq is None:
         return None
+    view = origin_view(s, origin_kind, origin_seq)
+    if view is not None:
+        return view["no"]
     spec = ORIGIN_DOCS.get(origin_kind)
     if spec is None or spec[2] is None:
         return str(origin_seq)

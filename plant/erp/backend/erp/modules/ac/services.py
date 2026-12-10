@@ -578,6 +578,10 @@ def delete_auto_slip(s: Session, slip_seq: int, *, origin_kind: str | None = Non
     if (origin_kind is not None or origin_seq is not None) and (slip.origin_kind, slip.origin_seq) != (origin_kind, origin_seq):
         return SlipDeleteResult(False, "원천 문서가 다른 전표입니다.", slip.slip_no)
     t = ss.slip_type_of(s, slip)
+    if notify_origin and t is not None and t.ctl_no_delete:
+        # 05 쪽에서 온 삭제(`notify_origin=True`)는 "전표에서 삭제불가" 유형을 지우지 못한다(4.4절). 화면(`slip_screen.delete`)이
+        # 먼저 막지만, 이 함수를 직접 부르는 길이 새로 생겨도 통제가 빠지지 않게 여기서도 본다.
+        return SlipDeleteResult(False, "전표에서 삭제불가 유형입니다. 원천 화면에서 전표취소하십시오.", slip.slip_no)
     reason = ss.delete_reason(s, slip, t, super_user=ss.is_super_user(s, user_seq))
     if reason:
         return SlipDeleteResult(False, reason, slip.slip_no)

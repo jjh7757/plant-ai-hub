@@ -401,6 +401,11 @@ class SlipScreenBase(Screen):
         s = ctx.session
         slip = self.get_slip(ctx, key)
         t = ss.slip_type_of(s, slip)
+        view = ss.origin_view(s, slip.origin_kind, slip.origin_seq)
+        if view is not None:  # 결산 전표(COCLOSE): 원천 키를 풀어 그 달·구분의 결산전표처리 화면을 연다
+            if view["open"] is None:
+                raise Conflict("원천 결산 실행이 없는 전표입니다.")
+            return {"message": "원천 문서를 엽니다.", "open": view["open"]}
         spec = ss.ORIGIN_DOCS.get(slip.origin_kind or "")
         if not slip.origin_kind or slip.origin_seq is None or not t.origin_program or spec is None:
             raise Conflict("원천 문서가 없는 전표입니다.")

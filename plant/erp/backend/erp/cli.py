@@ -1,6 +1,6 @@
 """`uv run erp reset | serve | worker | unlock <사용자ID>`.
 
-- reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다(구현 공통 지시 3절).
+- reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다(구현 공통 지시 3절). `ERP_ENV=prod`에서는 `--yes-i-know`가 없으면, 또 `ERP_ADMIN_PASSWORD`가 없거나 약하면 데이터를 건드리기 전에 멈춘다.
 - serve: http://127.0.0.1:8100 (`--host`, `--port`).
 - unlock: 잠긴 사용자를 풀고 실패 횟수를 0으로 한다. 유일한 Administrator가 잠겼을 때 쓴다(서버에 들어갈 수 있는 사람만).
 - worker: 예약 작업 실행기. 연동 대기열 송신(IF.OUTBOX.DISPATCH, 1분 간격)과 그 밖의 예약 작업을 돈다.
@@ -16,15 +16,20 @@ import time
 from plant_common.db import Database
 
 
-def _reset() -> int:
+def _reset(confirmed: bool = False, demo: bool = True) -> int:
     from plant_common.screen import autodiscover
 
-    from .config import load_settings
+    from .config import load_settings, resolve_admin_password
     from .db import Base
     from .seed import run_all
     from .system import build_system
 
     settings = load_settings()
+    if settings.is_prod:
+        # 데이터를 지우기 전에 막는다: 확인 인자와 관리자 비밀번호가 없으면 아무것도 건드리지 않는다
+        if not confirmed:
+            raise SystemExit("ERP_ENV=prod에서 reset은 모든 데이터를 지웁니다. 정말 지우려면 `erp reset --yes-i-know`로 다시 실행하십시오.")
+        resolve_admin_password("prod")
     cfg = build_system(settings)
     autodiscover("erp.modules")
     db: Database = cfg.database
@@ -42,6 +47,12 @@ def _reset() -> int:
     with db.session() as s:
         done = run_all(s)
     print(f"스키마 {len(Base.metadata.tables)}개 테이블을 다시 만들고 seed {len(done)}개 파일을 넣었습니다. ({settings.database_url.split('@')[-1]})")
+    if demo:
+        from . import demo as demo_seed
+
+        with db.session() as s:
+            steps = demo_seed.run_all(s)
+        print(f"시연 seed {len(steps)}단계를 넣었습니다(끄려면 `erp reset --no-demo`).")
     return 0
 
 
@@ -126,7 +137,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(prog="erp")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("reset", help="스키마를 다시 만들고 seed를 넣는다")
+    rp = sub.add_parser("reset", help="스키마를 다시 만들고 seed를 넣는다")
+    rp.add_argument("--yes-i-know", action="store_true", dest="confirmed",
+                    help="ERP_ENV=prod에서 모든 데이터를 지우는 것을 확인한다(운영에서는 이 인자가 없으면 멈춘다)")
+    rp.add_argument("--no-demo", action="store_true", dest="no_demo", help="시연 seed(erp/demo)를 넣지 않는다(기준 seed만)")
     sp = sub.add_parser("serve", help="서버")
     sp.add_argument("--host", default="127.0.0.1")
     sp.add_argument("--port", type=int, default=8100)
@@ -137,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     wp.add_argument("--once", action="store_true")
     a = p.parse_args(argv)
     if a.cmd == "reset":
-        return _reset()
+        return _reset(a.confirmed, demo=not a.no_demo)
     if a.cmd == "unlock":
         return _unlock(a.user_id)
     if a.cmd == "serve":

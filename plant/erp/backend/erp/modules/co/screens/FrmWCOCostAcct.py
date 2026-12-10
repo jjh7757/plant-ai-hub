@@ -21,7 +21,7 @@ from plant_common.screen import Action, ChangeLog, F, Screen, ScreenContext, She
 
 from ....lookups import fill_help
 from ...ac.models import AcAccount
-from ..master_services import cost_acct_in_use, cost_acct_name, cost_scope_accounts
+from ..master_services import cost_acct_in_use, cost_acct_name, cost_scope_accounts, default_is_outsource
 from ..models import CoCostAcct
 
 REG_COLS = [
@@ -33,6 +33,7 @@ REG_COLS = [
     F("acct_seq", "계정과목", "help", help="co_account", readonly=True, width=180),
     F("cost_type", "비용구분", "code", major="3001", readonly=True, width=70),
     F("cost_elem", "원가요소", "code", major="8003", readonly=True, width=80),
+    F("is_outsource", "외주가공비", "check", readonly=True, width=80),
 ]
 UNREG_COLS = [
     F("sel", "선택", "check", width=50),
@@ -88,7 +89,7 @@ class CostAcctScreen(Screen):
                 continue
             reg.append({"sel": False, "cost_acct_seq": ca.cost_acct_seq, "cost_acct_name": ca.cost_acct_name,
                         "new_name": new if changed else None, "reg_date": ca.reg_date, "acct_seq": ca.acct_seq,
-                        "cost_type": ca.cost_type, "cost_elem": ca.cost_elem})
+                        "cost_type": ca.cost_type, "cost_elem": ca.cost_elem, "is_outsource": bool(ca.is_outsource)})
         unreg = []
         if not cond.get("only_changed"):
             for acct_seq, kind in sorted(cost_scope_accounts(s).items(), key=lambda kv: accts[kv[0]].acct_code if kv[0] in accts else ""):
@@ -120,7 +121,8 @@ class CostAcctScreen(Screen):
             if s.scalars(select(CoCostAcct).where(CoCostAcct.acct_seq == a.acct_seq)).first() is not None:
                 continue
             s.add(CoCostAcct(cost_acct_name=cost_acct_name(a.acct_name, a.cost_type), acct_seq=a.acct_seq, cost_type=a.cost_type,
-                             cost_elem=code("8003", scope[a.acct_seq], session=s), name_changed=False, reg_date=clock.today()))
+                             cost_elem=code("8003", scope[a.acct_seq], session=s), name_changed=False, reg_date=clock.today(),
+                             is_outsource=default_is_outsource(a.acct_name)))
             done += 1
         s.flush()
         return {"message": f"원가계정으로 등록했습니다({done}건)."}

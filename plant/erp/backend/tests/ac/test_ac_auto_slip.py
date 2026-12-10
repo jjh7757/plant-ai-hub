@@ -311,6 +311,14 @@ def test_7_5_cost_close_blocks_close_slip(db, monkeypatch):  # 7.5 원가마감(
 # ---------------------------------------------------------------- 4.4 지우기, 5.18·7.4 승인·승인취소
 
 
+def _allow_delete_on_05(s, slip) -> None:
+    """그 전표의 유형에서 "전표에서 삭제불가" 통제를 끈다(05 화면에서 지울 수 있는 유형으로 본다). 테스트는 끝에 롤백한다."""
+    from erp.modules.ac import slip_services as ss
+
+    ss.slip_type_of(s, slip).ctl_no_delete = False
+    s.flush()
+
+
 def test_delete_auto_slip_4_4(db, origin_calls):
     with system_ctx(), db() as s:
         c1 = cust(s).cust_seq
@@ -321,6 +329,10 @@ def test_delete_auto_slip_4_4(db, origin_calls):
         services.cancel_slip_approval(s, r.slip_seq, user_seq=None)
         slip = s.get(AcSlip, r.slip_seq)
         assert not slip.is_approved and slip.acct_slip_no is None
+        # 입금 전표유형은 "전표에서 삭제불가"다: 05 쪽에서 온 삭제(notify_origin=True)는 거절되고 전표가 남는다(4.4절)
+        res = services.delete_auto_slip(s, r.slip_seq, origin_kind="TSTORG", origin_seq=1, notify_origin=True)
+        assert not res.ok and "삭제불가" in res.reason and s.get(AcSlip, r.slip_seq) is not None
+        _allow_delete_on_05(s, slip)  # 삭제 가능 유형(구매매입정산처리·외주정산처리처럼 통제가 꺼진 유형)이면 05가 지우고 원천에 알린다
         res = services.delete_auto_slip(s, r.slip_seq, origin_kind="TSTORG", origin_seq=1, notify_origin=True)
         assert res.ok and res.slip_no == r.slip_no and s.get(AcSlip, r.slip_seq) is None
         assert ("deleted", 1, r.slip_seq) in origin_calls
@@ -335,6 +347,7 @@ def test_delete_notify_failure_raises(db):  # 4.4 2번: 통지가 실패하면 �
         with system_ctx(), db() as s:
             r = services.create_auto_slip(s, req(s, "입금", [L({"RECEIPT": 10}, cust_seq=cust(s).cust_seq, recv_kind=code("3005", "현금"))]))
             services.cancel_slip_approval(s, r.slip_seq, user_seq=None)
+            _allow_delete_on_05(s, s.get(AcSlip, r.slip_seq))
             with pytest.raises(Conflict, match="비우지 못해"):
                 services.delete_auto_slip(s, r.slip_seq, notify_origin=True)
             s.rollback()

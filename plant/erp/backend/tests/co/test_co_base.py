@@ -29,6 +29,7 @@ TABLES_BY_SECTION = {
     "6.18": ["co_cogs_slip"], "6.19": ["co_pjt_budget_actual"], "6.20": ["co_profit_struct"], "6.21": ["co_profit_struct_row"],
     "6.22": ["co_close"],
 }
+EXTRA_TABLES = ["co_pjt_budget_send"]  # [자체] IF-PMS-07의 프로젝트 × 연월별 마지막 송신(설계서 6.19절 보충)
 ALL_TABLES = sorted(t for ts in TABLES_BY_SECTION.values() for t in ts)
 
 SYS = dict(user_seq=None, actor_kind="system", actor_label="t")
@@ -43,7 +44,7 @@ def _co_tables():
 
 def test_all_22_tables_of_section_6_exist():  # 06 6절: 소절마다 테이블 하나
     assert len(TABLES_BY_SECTION) == 22 and len(ALL_TABLES) == 22
-    assert _co_tables() == ALL_TABLES
+    assert _co_tables() == sorted(ALL_TABLES + EXTRA_TABLES)
 
 
 def test_tables_are_created_in_sqlite(db):  # create_all (conftest)이 만든 SQLite

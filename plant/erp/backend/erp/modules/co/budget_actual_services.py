@@ -243,16 +243,47 @@ def daily(s: Session, today: date) -> tuple[int, int, list[str]]:
         run = get_run(s, acc, ym)
         if run is not None and run_status(s, run) in ("완료", "마감"):
             continue  # 결산 결과가 있는 달은 잠정값으로 덮지 않는다
-        with_cost, n, w = provisional_costs(s, acc, today)
+        pjts, n, w = write_provisional(s, acc, today)
         rows += n
         warns += w
-        scope = projects_of(s, acc)
-        active = {p for p, x in scope.items() if code_name(x.status_cd, session=s) not in ("완료", "중단", "작성")}
-        pjts = (active & {p for p in scope if pj.confirmed_budget_amounts(s, p) is not None}) | with_cost
-        _m, cum = appro_amounts(s, set(scope), ym)
-        pjts |= {k[0] for k, v in _m.items() if v}
-        write_rows(s, ym, pjts, appro=appro_amounts(s, pjts, ym), cost=cost_amounts(s, pjts, ym, run_seq=None, provisional=True), final=False)
         for p in sorted(pjts):
             if send(s, p, ym):
                 sent += 1
     return sent, rows, warns
+
+
+def write_provisional(s: Session, acc_unit_seq: int, today: date, extra: set[int] | None = None) -> tuple[set[int], int, list[str]]:
+    """그 달(오늘이 든 달)의 잠정 원가를 만들고 예산 대비 실적의 그 달 행을 잠정값으로 다시 쓴다(`is_final = 0`). 보내지는 않는다.
+    `extra`는 잠정 대상이 아니어도 행을 다시 써야 하는 프로젝트(결산 값이 남아 있는 프로젝트). (행을 쓴 프로젝트, 잠정 원가 행 수, 경고)."""
+    ym = today.strftime("%Y%m")
+    with_cost, n, warns = provisional_costs(s, acc_unit_seq, today)
+    scope = projects_of(s, acc_unit_seq)
+    active = {p for p, x in scope.items() if code_name(x.status_cd, session=s) not in ("완료", "중단", "작성")}
+    pjts = (active & {p for p in scope if pj.confirmed_budget_amounts(s, p) is not None}) | with_cost
+    _m, cum = appro_amounts(s, set(scope), ym)
+    pjts |= {k[0] for k, v in _m.items() if v}
+    pjts |= (extra or set()) & set(scope)
+    write_rows(s, ym, pjts, appro=appro_amounts(s, pjts, ym), cost=cost_amounts(s, pjts, ym, run_seq=None, provisional=True), final=False)
+    return pjts, n, warns
+
+
+def _snapshot(s: Session, ym: str, pjts: set[int]) -> dict[tuple[int, int], tuple]:
+    return {(r.pjt_seq, r.budget_acct_seq): (r.budget_amt, r.appro_amt, r.appro_cum, r.cost_amt, r.cost_cum, bool(r.is_final))
+            for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == ym, CoPjtBudgetActual.pjt_seq.in_(pjts or {-1})))}
+
+
+def restore_provisional(s: Session, run: CoCloseRun) -> tuple[int, int]:
+    """결산 후 데이터 체크를 취소할 때(7.9절): 그 달 행에 남은 결산 값을 일일 잠정 계산으로 다시 쓰고, 값이 바뀐 프로젝트만 IF-PMS-07(잠정)으로 다시 쌓는다.
+    (다시 쓴 프로젝트 수, 보낸 프로젝트 수). 오늘이 그 달이 아니면 그 달 말일 기준으로 계산한다."""
+    from .interfaces.pms_budget import send
+
+    ym = run.yyyymm
+    last = month_end(ym)
+    today = clock.today() if _first(ym) <= clock.today() <= last else last
+    old_pjts = {r.pjt_seq for r in month_rows(s, run.acc_unit_seq, ym)}
+    before = _snapshot(s, ym, old_pjts)
+    pjts, _n, _w = write_provisional(s, run.acc_unit_seq, today, extra=old_pjts)
+    after = _snapshot(s, ym, old_pjts | pjts)
+    changed = {k[0] for k in set(before) | set(after) if before.get(k) != after.get(k)}
+    sent = sum(1 for p in sorted(changed) if send(s, p, ym))
+    return len(old_pjts | pjts), sent

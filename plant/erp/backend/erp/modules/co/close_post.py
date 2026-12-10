@@ -306,4 +306,12 @@ def run_postcheck(ctx: StepContext) -> StepResult:
                       + f". 예산 대비 실적 {n}행. 결산 실행을 완료로 두었습니다.")
 
 
-register_step("T2_4_1_POSTCHECK", run_postcheck)
+def cancel_postcheck(ctx: StepContext) -> None:
+    """[결산처리취소]: 이 단계가 쓴 그 달 예산 대비 실적(결산 값)을 일일 잠정 계산으로 다시 쓰고 PMS로 잠정 재전송한다(7.9절).
+    남겨 두면 취소된 결산 값이 다음 `IF-PMS-07.DAILY`까지 조회·PMS에 보인다."""
+    from .budget_actual_services import restore_provisional
+
+    restore_provisional(ctx.s, ctx.run)
+
+
+register_step("T2_4_1_POSTCHECK", run_postcheck, cancel_postcheck)

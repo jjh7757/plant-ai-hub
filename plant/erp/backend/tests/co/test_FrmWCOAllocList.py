@@ -194,3 +194,14 @@ def test_unit_node_amounts_follow_project_authority(admin, make_user, login_as, 
     assert _top(c, env, "N3") == []
     assert _detail(c, env, "N3", env["act"], env["pjt"].pjt_seq)["detail"]["rows"] == []
     assert _detail(admin, env, "N3", env["act"], env["pjt"].pjt_seq)["detail"]["rows"] != []
+
+
+def test_detail_of_project_activity_center_follows_project_authority(admin, make_user, login_as, env):  # 02 8.3: 프로젝트 활동센터를 키로 직접 불러도 권한 없는 프로젝트의 금액은 안 나온다
+    make_user("co_cost5", ["원가"])
+    c = login_as("co_cost5")
+    for node in ("N1", "N2", "N4"):
+        assert _detail(c, env, node, env["act"])["detail"]["rows"] == []
+    assert _detail(admin, env, "N2", env["act"])["detail"]["rows"] != []  # 권한이 있으면 보인다
+    # 코스트센터 단위 합계는 원가 화면 권한만으로 본다(프로젝트를 식별하지 않는 행)
+    assert [r["alloc_amt"] for r in _top(c, env, "N1")] == [r["alloc_amt"] for r in _top(admin, env, "N1")] == [13000]
+    assert all(r["pjt_seq"] is None for r in _top(c, env, "N1") + _top(c, env, "N2") + _top(c, env, "N4"))

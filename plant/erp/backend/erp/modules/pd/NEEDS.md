@@ -157,3 +157,11 @@
 `qc.services.cancel_insp_req`를 `pd/result_services.py`의 `revert_result`에 이었다(`cancel_final_insp`). 실적을 지우거나 MES 취소가 오면 최종검사 의뢰(`PDRES`)를 지우고 `pd_work_result.final_insp_yn`을 끈다(이 실적에는 `insp_req_seq` 칸이 없다).
 - 화면의 삭제: 검사가 시작된 의뢰면 `Conflict`(04의 사유)로 막는다. 이전의 "최종검사 의뢰가 있는 ERP 실적은 삭제를 막는다"는 없어졌다.
 - MES 취소(IF-MES-03): 검사가 시작된 의뢰가 있어도 취소는 반영하고(`final_insp_yn`·의뢰는 그대로) 수신 경고 "검사가 시작된 검사의뢰가 남아 있습니다"를 돌려준다.
+
+## 8. 같은 부적합의 2차 재작업지시(R2) (2026-12-10)
+
+MES가 재검사 불합격 뒤 부적합을 `처리중`·처리유형확정 0으로 돌리고, 다시 확정하면서 새 보수차수(`repair_rev`)로 통지하는 흐름에 맞춰 같은 부적합에 재작업지시를 다시 열 수 있다. 6절 6번("이미 있으면 다시 열지 못한다")은 아래로 바뀌었다.
+- 열 수 있는 때(`qc.services.rework_block_reason`): ① 앞 재작업지시가 없다, 또는 ② 앞 재작업지시(그 차수에 만든 작업지시 모두)가 `완료`·`취소`이고, 부적합의 지금 `repair_rev`가 앞 재작업지시를 만들 때보다 크며 처리유형확정이다. 그 밖에는 막고 사유를 돌려준다. 같은 규칙을 `rework_services.check_origin`(서버)과 부적합조회 [재작업지시] Jump가 쓴다.
+- 이력 테이블 `qc_ncr_rework`(`ncr_seq`, `repair_rev`(정수, `R2`→2, 비면 0), `wo_seq`(그 차수의 첫 작업지시), 고유 (`ncr_seq`, `repair_rev`)). `qc_ncr.rework_wo_seq`는 가장 최근 재작업지시를 가리킨다(IF-PMS-08 `rework_wo_no`).
+- 재작업지시 저장이 이력 한 줄을 더하고 `rework_wo_seq`를 새 것으로 바꾼다(`qc.services.record_ncr_rework`). 재작업지시를 지우거나(재작업지시취소, MES가 받아들인 취소) 이력의 그 줄을 지우고 `rework_wo_seq`를 앞 차수의 남은 재작업지시로 되돌린다(없으면 비운다, `qc.services.clear_rework_link`).
+- 이력이 없는 옛 연결(`rework_wo_seq`만 있음)은 앞 차수를 알 수 없어 지금처럼 막는다. 재작업지시를 만들 때 부적합의 `repair_rev`가 비어 있으면 0차로 본다. IF-MES-07 수신이 `repair_rev`·`disp_confirmed`를 덮어쓰는 방식은 그대로다.

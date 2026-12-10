@@ -21,6 +21,13 @@ def peer_of_if(if_no: str) -> str:
 
 def build_system(settings: Settings, database: Database | None = None) -> SystemConfig:
     load_models()
+    if getattr(settings, "demo_today", ""):
+        # 시연 기준일(시나리오 1절, 2027-01-18)로 "오늘"을 옮긴다. 시연 seed의 날짜와 화면의 오늘이 맞물린다.
+        from datetime import date as _date
+
+        from plant_common import clock
+
+        clock.set_today(_date.fromisoformat(settings.demo_today))
     from .modules.da import models as da  # noqa: F401
     from .modules.ifm.models import IfAccount, IfLog, IfOutbox
     from .modules.sy.models import (
@@ -65,6 +72,7 @@ def build_system(settings: Settings, database: Database | None = None) -> System
             "if_retry_first_min": "IF_RETRY_FIRST_MIN",
             "if_sign_skew_sec": "IF_SIGN_SKEW_SEC",
             "if_secret_body_mode": "IF_SECRET_BODY_MODE",
+            "if_max_body_bytes": "IF_MAX_BODY_BYTES",
         },
         extra={"settings": settings},
     )

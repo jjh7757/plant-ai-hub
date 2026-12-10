@@ -83,7 +83,8 @@ def run(s):
             continue
         suffix = code_name(a["cost_type"], session=s) or "제조"
         s.add(CoCostAcct(cost_acct_name=f"{a['acct_name']}({suffix})", acct_seq=a["acct_seq"], cost_type=a["cost_type"],
-                         cost_elem=code("8003", a["kind"], session=s), name_changed=False, reg_date=clock.today()))
+                         cost_elem=code("8003", a["kind"], session=s), name_changed=False, reg_date=clock.today(),
+                         is_outsource="외주가공비" in a["acct_name"]))  # 외주가공비 구분 칸의 처음 값(조회는 이 칸을 읽는다)
         _hang(s, cost_form, COST_ROW[a["kind"]], a)
         if a["kind"] == "재료비":
             s.add(CoAcctScope(fs_kind="제조원가명세서", struct_seq=cost_form.struct_seq, scope_kind="재료비", fs_row_seq=None,

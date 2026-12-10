@@ -259,3 +259,15 @@ class QcNcr(Base, CompanyMixin, BizUnitMixin, AuditMixin):
     mes_seq_no: Mapped[int | None] = mapped_column(Int)
     recv_at: Mapped[datetime | None] = mapped_column(DT)
 
+
+class QcNcrRework(Base, CompanyMixin, AuditMixin):
+    """부적합별 재작업지시 이력. 부적합 하나에 보수 차수(R1, R2 …)마다 재작업지시를 하나씩 열 수 있어 어느 차수의 재작업지시인지 기억한다.
+    `repair_rev`는 재작업지시를 만들 때의 `qc_ncr.repair_rev` 숫자(`R2` → 2, 비어 있으면 0). `wo_seq`는 그 재작업지시의 첫 작업지시다.
+    `qc_ncr.rework_wo_seq`는 이 이력의 가장 최근 줄을 가리킨다(ERP가 채움)."""
+
+    __tablename__ = "qc_ncr_rework"
+    __table_args__ = (UniqueConstraint("ncr_seq", "repair_rev"),)
+    ncr_rework_seq: Mapped[int] = _pk(True)
+    ncr_seq: Mapped[int] = mapped_column(Int)
+    repair_rev: Mapped[int] = mapped_column(Int, default=0)
+    wo_seq: Mapped[int] = mapped_column(Int)

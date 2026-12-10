@@ -205,3 +205,23 @@ def test_invalid_period(admin, db):
     a, *_ = _data(db)
     r = admin.post(f"{P}/query", json={"cond": {"acc_unit_seq": a, "ym_from": "202612", "ym_to": "202611"}})
     assert r.status_code == 422
+
+
+def test_outsourcing_column_follows_flag_not_name(admin, db):  # 5.21 그중 외주가공비는 원가계정의 구분 칸(is_outsource)이 정한다. 이름을 바꿔도 같다
+    from erp.modules.co.models import CoCostAcct
+
+    a, pjt, no, u1, u2 = _data(db, "TC-21009")
+    with db() as s:
+        ca = s.scalars(select(CoCostAcct).where(CoCostAcct.cost_acct_name == "(제)외주가공비(제조)")).one()
+        assert ca.is_outsource is True  # seed가 채운다
+        ca.cost_acct_name = "(제)임가공비(제조)"
+        other = s.scalars(select(CoCostAcct).where(CoCostAcct.cost_acct_name == "(제)지급수수료(제조)")).one()
+        assert other.is_outsource is False
+        s.commit()
+    (row,) = _q(admin, a, pjt_seq=pjt)["rows"]
+    assert row["outsrc_amt"] == 10
+    with db() as s:
+        s.scalars(select(CoCostAcct).where(CoCostAcct.cost_acct_name == "(제)임가공비(제조)")).one().is_outsource = False
+        s.commit()
+    (row,) = _q(admin, a, pjt_seq=pjt)["rows"]
+    assert row["outsrc_amt"] == 0

@@ -168,6 +168,8 @@ def normalize_env_value(e: SyEnv, raw) -> str | None:
             raise ValueError("0 이상의 숫자를 넣으십시오.")
         if e.env_key == "SY_FISCAL_START_MONTH" and (d != d.to_integral_value() or not 1 <= d <= 12):
             raise ValueError("회기시작월은 1~12의 정수입니다.")
+        if e.env_key == "IF_MAX_BODY_BYTES" and (d != d.to_integral_value() or not 1024 <= d <= 52_428_800):
+            raise ValueError("연동 수신 본문 상한은 1,024 ~ 52,428,800 바이트의 정수입니다.")
         return str(int(d)) if d == d.to_integral_value() else format(d.normalize(), "f")
     if t == "code":
         if len(s) != 7 or not s.isdigit() or code_name(s) is None:

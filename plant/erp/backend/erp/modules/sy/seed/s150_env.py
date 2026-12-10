@@ -41,6 +41,7 @@ def run(s):
         ("연동", "IF_RETRY_FIRST_MIN", "첫 재시도 간격(분)", "number", "1", None, True),
         ("연동", "IF_SIGN_SKEW_SEC", "서명 허용 시각 차(초)", "number", "300", None, True),
         ("연동", "IF_SECRET_BODY_MODE", "대외비 이상 본문 기록 방식", "text", "요약", "요약", True),
+        ("연동", "IF_MAX_BODY_BYTES", "연동 수신 본문 상한(바이트)", "number", "1048576", "1,024 ~ 52,428,800. 넘는 본문은 413으로 거절한다", True),
         ("연동", "SY_IP_LIMIT_USE", "IP 제한 사용", "check", "0", None, True),
     ]
     for i, (node, key, name, vt, val, desc, dev) in enumerate(items, start=1):

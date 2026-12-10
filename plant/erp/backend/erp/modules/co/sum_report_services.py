@@ -216,6 +216,8 @@ def alloc_top_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str, use
             name = code_name(m.method, session=s) if m else None
             if name and name not in d["methods"]:
                 d["methods"].append(name)
+    for hidden in _hidden_activity_centers(s, user) & set(senders):
+        del senders[hidden]  # 권한 없는 프로젝트의 활동센터가 보내는 행은 내지 않는다(02 8.3절)
     ccs = {c.cc_seq: c for c in s.scalars(select(CoCostCenter).where(CoCostCenter.cc_seq.in_(list(senders) or [-1])))}
     out = []
     for cc_seq in sorted(senders, key=lambda i: (ccs[i].cc_code if i in ccs else "", i)):
@@ -224,6 +226,17 @@ def alloc_top_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str, use
         out.append({"node_id": node_id, "from_cc_seq": cc_seq, "pjt_seq": None, "method_nm": "/".join(d["methods"]) or None, "own_amt": d["own_amt"],
                     "recv_amt": d["recv_amt"], "target_amt": target, "alloc_amt": d["alloc_amt"], "diff_amt": target - d["alloc_amt"]})
     return out
+
+
+def _hidden_activity_centers(s: Session, user: Principal | None) -> set[int]:
+    """사용자가 프로젝트 권한이 없는 프로젝트의 활동센터(`co_cost_center.src_pjt_seq`가 그 프로젝트). 이 센터의 금액은 프로젝트의 금액이므로
+    위·아래 시트에서 빼야 한다(02 8.3절). 화면이 넘긴 코스트센터 키를 그대로 믿으면 권한 없는 프로젝트의 센터를 직접 불러 볼 수 있다."""
+    if user is None:
+        return set()
+    ok = pj.accessible_pjt_seqs(s, user)
+    if ok is None:
+        return set()
+    return {c.cc_seq for c in s.scalars(select(CoCostCenter).where(CoCostCenter.src_pjt_seq.is_not(None))) if c.src_pjt_seq not in ok}
 
 
 def _hogi_costs(s: Session, run: CoCloseRun, pjt_seq: int | None = None) -> list[CoPjtCost]:
@@ -287,6 +300,8 @@ def alloc_detail_rows(s: Session, acc_unit_seq: int, yyyymm: str, node_id: str, 
             d = per.setdefault(r.cost_acct_seq, {"own_amt": 0, "recv_amt": 0})
             d["recv_amt" if r.src_kind == kinds["코스트센터배부"] else "own_amt"] += int(r.amt or 0)
     else:
+        if from_cc_seq in _hidden_activity_centers(s, user):
+            return []  # 권한 없는 프로젝트의 활동센터는 그 프로젝트의 금액이다(02 8.3절)
         steps = STEPS_OF.get(node_id) or ()
         max_step = max((x for x in steps if x is not None), default=0)
         kinds = _alloc_kinds(s)
@@ -324,6 +339,8 @@ def alloc_target_rows(s: Session, user: Principal, acc_unit_seq: int, yyyymm: st
             out.append({"to_cc_seq": _activity_center(s, pjt_seq), "pjt_seq": pjt_seq, "unit_seq": r.unit_seq, "cost_acct_seq": r.cost_acct_seq,
                         "recv_amt": int(r.amt or 0), "basis_value": u.alloc_basis_value if u else None, "rate": u.alloc_rate if u else None})
         return out
+    if from_cc_seq in _hidden_activity_centers(s, user):
+        return []
     steps = STEPS_OF.get(node_id) or ()
     rows, methods = _cc_rows(s, run)
     ok = pj.accessible_pjt_seqs(s, user)

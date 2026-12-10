@@ -128,6 +128,7 @@ class CoCostAcct(Base, CompanyMixin, AuditMixin):
     cost_type: Mapped[str | None] = mapped_column(Code)
     cost_elem: Mapped[str] = mapped_column(Code)  # 8003 원가요소
     mgmt_value: Mapped[str | None] = mapped_column(NStr(100))
+    is_outsource: Mapped[bool] = mapped_column(Bit, default=False)  # 외주가공비 구분(5.21 `그중 외주가공비`). 이름 글자가 아니라 이 칸이 정한다
     name_changed: Mapped[bool] = mapped_column(Bit, default=False)
     reg_date: Mapped[date | None] = mapped_column(D)
 
@@ -427,6 +428,19 @@ class CoPjtBudgetActual(Base, CompanyMixin, AuditMixin):
     calc_at: Mapped[datetime | None] = mapped_column(DT)
     sent_at: Mapped[datetime | None] = mapped_column(DT)  # IF-PMS-07로 마지막 보낸 시각
     send_no: Mapped[int | None] = mapped_column(Int)  # [자체] IF-PMS-07 송신 순번(프로젝트별로 늘어나는 번호, 연동 계약 4.2절)
+
+
+class CoPjtBudgetSend(Base, CompanyMixin, AuditMixin):
+    """[자체] IF-PMS-07의 프로젝트 × 연월별 마지막 송신. 그 달의 행이 모두 없어졌을 때 빈 본문을 한 번 보내려면(받는 쪽에 옛 값이
+    남지 않게) 전에 무엇을 보냈는지 알아야 한다. 행이 없어지면 행에 적어 둔 송신 순번도 사라지므로 순번도 여기에 남긴다."""
+
+    __tablename__ = "co_pjt_budget_send"
+    pjt_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=False)
+    yyyymm: Mapped[str] = mapped_column(YearMonth, primary_key=True)
+    send_no: Mapped[int] = mapped_column(Int)  # 마지막 송신 순번
+    row_cnt: Mapped[int] = mapped_column(Int, default=0)  # 마지막으로 보낸 본문의 행 수(0이면 빈 본문을 보냈다)
+    is_final: Mapped[bool] = mapped_column(Bit, default=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DT)
 
 
 # ---------------------------------------------------------------- 6.22 원가 마감

@@ -21,7 +21,7 @@ from erp.modules.sy.models import (
 
 QC_TABLES_62 = {"qc_insp_item", "qc_proc_insp_item", "qc_defect_type", "qc_defect_cause"}
 QC_TABLES_65 = {"qc_insp_req", "qc_incoming_insp", "qc_final_insp", "qc_proc_insp", "qc_ncr"}
-QC_TABLES_EXTRA = {"qc_proc_insp_seq"}  # IF-MES-07 검사번호별 마지막 통지 순번(설계서 6.5절 밖, 취소 순번 보관용)
+QC_TABLES_EXTRA = {"qc_proc_insp_seq", "qc_ncr_rework"}  # IF-MES-07 검사번호별 마지막 통지 순번(설계서 6.5절 밖, 취소 순번 보관용), 부적합별 재작업지시 이력(R2)
 
 
 def _ctx():

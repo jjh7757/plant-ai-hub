@@ -19,7 +19,7 @@ from plant_common import clock
 from plant_common.errors import Conflict
 
 from . import check_services as chk
-from .budget_actual_services import fill_closing, month_rows as ba_rows
+from .budget_actual_services import fill_closing, month_rows as ba_rows, projects_of
 from .close_engine import acquire, check_month, get_run, pjt_kind, release, run_status, status_code
 from .close_post import fs_diff_amount
 from .models import CoClose
@@ -51,9 +51,11 @@ def month_rows(s: Session, acc: int, year: int) -> list[dict]:
 
 
 def _send_month(s: Session, acc: int, ym: str) -> int:
-    from .interfaces.pms_budget import send
+    from .interfaces.pms_budget import emptied_projects, send
 
-    return sum(1 for p in sorted({r.pjt_seq for r in ba_rows(s, acc, ym)}) if send(s, p, ym))
+    acc_pjts = set(projects_of(s, acc))  # 행이 모두 없어진 프로젝트도 이 회계단위의 것만 본다
+    targets = {r.pjt_seq for r in ba_rows(s, acc, ym)} | (emptied_projects(s, ym) & acc_pjts)
+    return sum(1 for p in sorted(targets) if send(s, p, ym))
 
 
 def close_month(s: Session, acc: int, ym: str, user_seq: int | None) -> dict:

@@ -18,7 +18,7 @@ from plant_common.jobs import JOBS, run_task_now
 from erp.modules.co import budget_actual_services as bas
 from erp.modules.co import close_engine as ce
 from erp.modules.co.interfaces import pms_budget
-from erp.modules.co.models import CoCostCenter, CoEnv, CoPjtBudgetActual, CoPjtCost, CoPjtStockPrice
+from erp.modules.co.models import CoCostCenter, CoEnv, CoPjtBudgetActual, CoPjtBudgetSend, CoPjtCost, CoPjtStockPrice
 from erp.modules.da.models import DaUnit
 from erp.modules.pj.models import PjBudgetAcct
 from erp.modules.pu.models import PuAppro, PuApproRow
@@ -176,3 +176,50 @@ def test_payload_etc_row(db):  # 예산구조에 없는 원가계정(과목 0)�
                                  "group_name": "기타금액", "send_no": 1, "budget_amt": 0,
                                  "budget_degree": None, "appro_amt": 0, "cost_amt": 10, "is_confirmed": True}]
         assert body["is_confirmed"] is True and rows[0].send_no == 1 and rows[0].sent_at is not None
+
+
+def test_emptied_month_is_sent_once_as_empty_body(db):  # 그 달 행이 모두 없어지면 빈 본문을 한 번 보낸다(PMS에 옛 값이 남지 않게) [자체, PMS 요청]
+    with system_ctx(), db() as s:
+        p, _ = project(s, "TBA-EMPTY")
+        assert not pms_budget.send(s, p.pjt_seq, YM)  # 보낸 적 없는 달의 빈 행은 보내지 않는다
+        s.add(CoPjtBudgetActual(yyyymm=YM, pjt_seq=p.pjt_seq, budget_acct_seq=0, budget_amt=0, appro_amt=0, appro_cum=0, cost_amt=10, cost_cum=10))
+        s.flush()
+        assert pms_budget.send(s, p.pjt_seq, YM)
+        assert pms_budget.emptied_projects(s, YM) == set()
+        for r in list(s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.pjt_seq == p.pjt_seq))):
+            s.delete(r)
+        s.flush()
+        assert pms_budget.emptied_projects(s, YM) == {p.pjt_seq}  # 행에서 프로젝트를 찾는 쪽(마감·마감취소)이 놓치지 않게
+        assert pms_budget.send(s, p.pjt_seq, YM)  # 빈 본문 한 번
+        log = s.get(CoPjtBudgetSend, (p.pjt_seq, YM))
+        assert (log.send_no, log.row_cnt, log.is_final) == (2, 0, False)
+        assert not pms_budget.send(s, p.pjt_seq, YM) and pms_budget.emptied_projects(s, YM) == set()  # 그 뒤에는 다시 보내지 않는다
+        s.add(CoPjtBudgetActual(yyyymm=YM, pjt_seq=p.pjt_seq, budget_acct_seq=0, budget_amt=0, appro_amt=0, appro_cum=0, cost_amt=7, cost_cum=7))
+        s.flush()
+        assert pms_budget.send(s, p.pjt_seq, YM)  # 다시 생기면 순번이 이어진다(행이 지워져도 순번을 잊지 않는다)
+        assert s.get(CoPjtBudgetSend, (p.pjt_seq, YM)).send_no == 3
+        pjt_no = p.pjt_no
+        s.commit()
+    msgs = [o["payload"] for o in outbox_rows(db, "IF-PMS-07") if o["key"] == f"{pjt_no}:{YM}"]
+    empty = [m for m in msgs if m["send_seq"] == 2]
+    assert empty and empty[0]["rows"] == [] and empty[0]["erp_pjt_no"] == pjt_no and empty[0]["ym"] == YM and empty[0]["is_confirmed"] is False
+
+
+def test_79_postcheck_cancel_rewrites_month_as_provisional(db, daily_case):  # 7.9 결산 후 체크를 취소하면 그 달 행을 일일 잠정 계산으로 되돌리고 PMS로 다시 보낸다
+    p = daily_case["p"]
+    with clock.freeze(datetime(2026, 12, 20, 9, 0)), system_ctx(), db() as s:
+        run = ce.ensure_run(s, acc(s), YM)
+        _cost(s, run.run_seq, YM, type("P", (), {"pjt_seq": p}), _acct2(s).budget_acct_seq, 777)  # 결산 값
+        bas.fill_closing(s, run)
+        run.status = ce.status_code(s, "완료")
+        s.flush()
+        rows = list(s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM, CoPjtBudgetActual.pjt_seq == p)))
+        assert sum(int(r.cost_amt) for r in rows) == 777
+        r = ce.cancel(s, acc_unit_seq=acc(s), yyyymm=YM, from_code="T2_4_1_POSTCHECK", user_seq=1)
+        assert r["error"] is None
+        rows = list(s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM, CoPjtBudgetActual.pjt_seq == p)))
+        assert sum(int(x.cost_amt) for x in rows) == 560 and not any(x.is_final for x in rows)  # 취소된 결산 값(777)이 남지 않는다
+        assert _prov(s, p) == {code("8013", "자재출고"): 360, code("8013", "직접전표"): 200}
+        s.commit()
+    msg = [o for o in outbox_rows(db, "IF-PMS-07") if o["key"] == f"{daily_case['pjt_no']}:{YM}"][-1]["payload"]
+    assert sum(x["cost_amt"] for x in msg["rows"]) == 560 and msg["is_confirmed"] is False

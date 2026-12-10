@@ -11,7 +11,9 @@
 
 규칙:
 - 연 곳은 둘 중 하나다. **불량 실적**(`src_result_seq`): 불량수량이 있고 그 작업지시(`orig_wo_seq`)의 실적이며, 재작업 잔량이 남아 있어야 하고 행의 지시수량은 잔량을 넘지 못한다.
-  **부적합**(`ncr_seq`): 처리유형 `재작업`·`보수`, 상태 `처리중`, 처리유형확정 = 1이고 원작업지시는 그 부적합의 작업지시(`qc_ncr.wo_seq`)여야 한다. 이미 재작업지시가 있는 부적합은 다시 열지 못한다.
+  **부적합**(`ncr_seq`): 처리유형 `재작업`·`보수`, 상태 `처리중`, 처리유형확정 = 1이고 원작업지시는 그 부적합의 작업지시(`qc_ncr.wo_seq`)여야 한다. 이미 재작업지시가 있는 부적합은 다시 열지 못한다. 다만 앞 재작업지시가
+  `완료`·`취소`이고 부적합의 보수차수(`repair_rev`)가 앞 재작업지시를 만들 때보다 커졌으며 처리유형확정이면(재검사 불합격 뒤 MES가 새 차수로 다시 확정) 2차 재작업지시(R2)를 연다
+  (`qc.services.rework_block_reason`, 차수 이력 `qc_ncr_rework`).
 - 재작업 작업지시는 `pd_workorder`에 `orig_wo_seq`·`ncr_seq`(부적합에서 열었을 때)와 작업구분 `재작업`으로 만들고, 프로젝트·호기·WBS·등급·출처·납기는 원작업지시 것을 잇는다.
   `step_no`는 화면의 순서이고 공정 순서(`pd_routing_step`)와 상관없다. `is_last_proc`는 꺼서 생산입고 대상이 되지 않는다(5.4.8절 마지막 문장, 7.5절).
 - 부적합에서 열면 `qc_ncr.rework_wo_seq`("ERP가 채움", 6.5절)에 첫 재작업 작업지시를 적는다(같은 04 모듈 테이블이다).
@@ -95,8 +97,10 @@ def check_origin(s: Session, orig_wo_seq: int | None, *, ncr_seq: int | None = N
             raise Conflict(f"처리유형확정 전입니다(발행 통지의 처리유형은 검사원의 제안입니다). 확정 뒤에 여십시오({n.ncr_no}).")
         if n.wo_seq != wo.wo_seq:
             raise Conflict(f"원작업지시는 부적합의 작업지시(결함을 만든 작업지시)여야 합니다({n.ncr_no}).")
-        if n.rework_wo_seq and s.get(PdWorkorder, n.rework_wo_seq) is not None:
-            raise Conflict(f"이미 재작업지시가 있는 부적합입니다({n.ncr_no}).")
+        from ..qc import services as qc
+
+        if (why := qc.rework_block_reason(s, n)) is not None:  # 앞 재작업지시가 없거나, 끝났고 새 보수 차수가 확정된 때만 연다
+            raise Conflict(why)
         return wo, None, n, None
     if src_result_seq:
         res = s.get(PdWorkResult, int(src_result_seq))
@@ -197,8 +201,9 @@ def create_rework(s: Session, user: Principal, head: dict, rows: list[dict]) -> 
         enqueue_rework(s, new, wo, ncr)
         out.append(new)
     if ncr is not None:
-        ncr.rework_wo_seq = out[0].wo_seq
-        s.flush()
+        from ..qc import services as qc
+
+        qc.record_ncr_rework(s, ncr, out[0].wo_seq)  # 이력 한 줄 + `rework_wo_seq`를 가장 최근 것으로
     return out
 
 

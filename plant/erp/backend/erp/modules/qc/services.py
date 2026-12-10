@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -29,7 +30,7 @@ from plant_common.numbering import next_no
 
 from ..da.models import DaItem
 from ..pd.models import PdProc
-from .models import QcInspReq, QcNcr, QcProcInsp, QcProcInspItem
+from .models import QcInspReq, QcNcr, QcNcrRework, QcProcInsp, QcProcInspItem
 
 PENDING: list[str] = []
 
@@ -397,12 +398,72 @@ def clear_rework_link(s: Session, *, wo_seqs: set[int]) -> int:
     """
     if not wo_seqs:
         return 0
+    from ..pd.models import PdWorkorder
+
+    hist = list(s.scalars(select(QcNcrRework).where(QcNcrRework.wo_seq.in_(wo_seqs))))
+    ncr_seqs = {h.ncr_seq for h in hist}
+    for h in hist:
+        s.delete(h)
+    s.flush()
     n = 0
-    for ncr in s.scalars(select(QcNcr).where(QcNcr.rework_wo_seq.in_(wo_seqs))):
-        ncr.rework_wo_seq = None
+    for ncr in s.scalars(select(QcNcr).where(or_(QcNcr.rework_wo_seq.in_(wo_seqs), QcNcr.ncr_seq.in_(ncr_seqs or [-1])))):
+        if ncr.rework_wo_seq not in wo_seqs and ncr.rework_wo_seq is not None:
+            continue  # 가장 최근이 아닌 차수의 이력만 지워졌다
+        prev = None  # 앞 차수의 재작업지시(남아 있는 것)로 되돌린다
+        for r in s.scalars(select(QcNcrRework).where(QcNcrRework.ncr_seq == ncr.ncr_seq).order_by(QcNcrRework.repair_rev.desc())):
+            if s.get(PdWorkorder, r.wo_seq) is not None:
+                prev = r.wo_seq
+                break
+        ncr.rework_wo_seq = prev
         n += 1
     s.flush()
     return n
+
+
+def rev_number(rev: str | None) -> int:
+    """보수차수 `R0`, `R1` … → 정수. 비어 있거나 숫자가 없으면 0(MES가 보내지 않은 부적합은 0차로 본다)."""
+    m = re.search(r"\d+", str(rev or ""))
+    return int(m.group()) if m else 0
+
+
+def rework_block_reason(s: Session, ncr: QcNcr) -> str | None:
+    """부적합에 재작업지시를 새로 열 수 없는 사유(없으면 `None`). 04 5.4.8절.
+
+    열 수 있는 때: ① 앞 재작업지시가 없다, 또는 ② 앞 재작업지시(그 차수에 만든 작업지시 모두)가 `완료`·`취소`이고, 부적합의 지금 보수차수가
+    앞 재작업지시를 만들 때의 보수차수보다 크며 처리유형확정이다(MES가 재검사 불합격 뒤 다시 처리유형을 확정해 새 차수로 통지했다).
+    """
+    from ..pd.models import PdWorkorder
+
+    last = None
+    for r in s.scalars(select(QcNcrRework).where(QcNcrRework.ncr_seq == ncr.ncr_seq).order_by(QcNcrRework.repair_rev.desc())):
+        if s.get(PdWorkorder, r.wo_seq) is not None:
+            last = r
+            break
+    if last is None:
+        if ncr.rework_wo_seq and s.get(PdWorkorder, ncr.rework_wo_seq) is not None:  # 이력이 없는 옛 연결: 앞 차수를 알 수 없어 막는다
+            return f"이미 재작업지시가 있는 부적합입니다({ncr.ncr_no})."
+        return None
+    first = s.get(PdWorkorder, last.wo_seq)
+    done = {code("6012", "완료", session=s), code("6012", "취소", session=s)}
+    batch = list(s.scalars(select(PdWorkorder).where(PdWorkorder.ncr_seq == ncr.ncr_seq, PdWorkorder.wo_seq >= last.wo_seq)))
+    if any(w.status not in done for w in batch):
+        return f"앞 재작업지시 {first.wo_no}가 아직 끝나지 않았습니다({ncr.ncr_no})."
+    cur = rev_number(ncr.repair_rev)
+    if not ncr.disp_confirmed or cur <= last.repair_rev:
+        return (f"앞 재작업지시 {first.wo_no} 뒤에 MES가 새 보수 차수의 처리유형확정을 보내지 않았습니다"
+                f"(지금 보수 차수 {cur}, 앞 재작업지시의 보수 차수 {last.repair_rev}, {ncr.ncr_no}).")
+    return None
+
+
+def record_ncr_rework(s: Session, ncr: QcNcr, first_wo_seq: int) -> None:
+    """부적합에서 연 재작업지시의 첫 작업지시를 이력에 한 줄 넣고 `rework_wo_seq`를 새 것으로 바꾼다(같은 차수의 낡은 줄은 대체한다)."""
+    rev = rev_number(ncr.repair_rev)
+    for r in s.scalars(select(QcNcrRework).where(QcNcrRework.ncr_seq == ncr.ncr_seq, QcNcrRework.repair_rev == rev)):
+        s.delete(r)
+    s.flush()
+    s.add(QcNcrRework(ncr_seq=ncr.ncr_seq, repair_rev=rev, wo_seq=first_wo_seq))
+    ncr.rework_wo_seq = first_wo_seq
+    s.flush()
 
 
 def item_in_use_reason(s: Session, item_seq: int) -> str | None:

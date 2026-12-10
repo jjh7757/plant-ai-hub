@@ -114,6 +114,8 @@ def test_missing_slip_acct_is_error(db, case):  # 확인할 수 없으면 통과
 
 
 def test_ac_delete_notifies_and_clears(db, case):  # 05 전표 삭제 통지(on_deleted): 내역의 전표 키를 비우고 그 단계부터 완료를 끈다
+    from erp.modules.ac import slip_services as ass
+
     with system_ctx(), db() as s:
         ctx, _ = _step(s, cs.MAT)
         ce.ensure_steps(s, ctx.run)
@@ -121,6 +123,12 @@ def test_ac_delete_notifies_and_clears(db, case):  # 05 전표 삭제 통지(on_
         st.is_done = True
         sl = cs.slip_of(s, ctx.run, cs.MAT)
         ac.cancel_slip_approval(s, sl.slip_seq, user_seq=1)
+        # 결산 전표유형은 "전표에서 삭제불가"다(05 4.4절): 05 쪽에서 온 삭제(notify_origin=True)는 거절되고 아무것도 바뀌지 않는다
+        res = ac.delete_auto_slip(s, sl.slip_seq, notify_origin=True, user_seq=1)
+        assert not res.ok and "삭제불가" in res.reason and st.is_done and cs.slip_of(s, ctx.run, cs.MAT) is not None
+        # 전표유형 설정에서 그 통제를 끈 회사라면 05에서 지울 수 있고, 그때는 통지가 결산 내역과 단계를 정리한다
+        ass.slip_type_of(s, sl).ctl_no_delete = False
+        s.flush()
         res = ac.delete_auto_slip(s, sl.slip_seq, notify_origin=True, user_seq=1)
         assert res.ok
         assert all(r.slip_seq is None and r.slip_serl is None for r in cs.saved_rows(s, ctx.run, cs.MAT))

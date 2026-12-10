@@ -16,7 +16,9 @@ PMS `rp/cost.py` `receive_cost`). 행마다 프로젝트번호·연월·송신 �
 - `acct_cd`: 02 예산과목 키(`pj_budget_acct.budget_acct_seq`를 글자로). 예산구조에 없는 원가계정(기타금액)은 `"0"`, 이름 `기타금액` [자체].
 - `group_cd`·`group_name`: 예산과목의 1레벨(예산분류). `acct_sort_no`: 예산과목 순서.
 - `appro_amt`·`cost_amt`: 그 달(당월)의 품의 단계·원가 단계 집행액(PMS가 누계를 더한다). 잠정값의 원가 단계에는 배부분이 빠져 있다.
-- `send_no`: 송신 순번. 프로젝트마다 늘어나는 번호(`co_pjt_budget_actual.send_no`의 최댓값 + 1) [자체].
+- `send_no`: 송신 순번. 프로젝트마다 늘어나는 번호(행과 `co_pjt_budget_send`에 남긴 값의 최댓값 + 1) [자체].
+- 그 달의 행이 모두 없어지면(예산도 집행도 없어진 달) 머리만 있고 `rows`가 빈 본문을 **한 번** 보낸다(`is_confirmed` 거짓). PMS는 머리에 `ym`이 있는
+  본문을 그 프로젝트·연월의 전부로 보고 본문에 없는 과목을 0으로 맞춘다(PMS 요청, 2026-12-10) [자체].
 - `sec_grade`·`data_origin`: 정수. 비용 행에는 따로 등급이 없어 프로젝트의 등급·출처를 싣는다(개요 4.6절 "높은 쪽") [자체].
 """
 
@@ -30,7 +32,7 @@ from plant_common.integration.outbox import enqueue, outbound
 
 from ...pj import services as pj
 from ...pj.models import PjBudgetAcct
-from ..models import CoPjtBudgetActual
+from ..models import CoPjtBudgetActual, CoPjtBudgetSend
 
 IF_NO = "IF-PMS-07"
 PATH = "/if/v1/pms/costs"
@@ -63,16 +65,33 @@ def build_payload(s: Session, pjt_seq: int, ym: str, rows: list[CoPjtBudgetActua
 
 
 def send(s: Session, pjt_seq: int, ym: str) -> bool:
-    """그 프로젝트·연월의 예산 대비 실적 행을 IF-PMS-07로 쌓는다(같은 트랜잭션). 행이 없거나 프로젝트번호가 없으면 거짓."""
+    """그 프로젝트·연월의 예산 대비 실적 행을 IF-PMS-07로 쌓는다(같은 트랜잭션). 프로젝트번호가 없으면 거짓.
+
+    행이 없으면 보내지 않는다. 다만 전에 행이 있는 본문을 보낸 달이면 빈 본문을 한 번 보낸다(받는 쪽에 옛 값이 남지 않게)."""
     rows = list(s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == ym, CoPjtBudgetActual.pjt_seq == pjt_seq)))
     p = pj.current_project(s, pjt_seq)
-    if not rows or p is None or not p.pjt_no:
+    if p is None or not p.pjt_no:
         return False
-    send_no = int(s.scalar(select(func.max(CoPjtBudgetActual.send_no)).where(CoPjtBudgetActual.pjt_seq == pjt_seq)) or 0) + 1
+    log = s.get(CoPjtBudgetSend, (pjt_seq, ym))
+    if not rows and (log is None or not log.row_cnt):
+        return False
+    send_no = max(int(s.scalar(select(func.max(CoPjtBudgetActual.send_no)).where(CoPjtBudgetActual.pjt_seq == pjt_seq)) or 0),
+                  int(s.scalar(select(func.max(CoPjtBudgetSend.send_no)).where(CoPjtBudgetSend.pjt_seq == pjt_seq)) or 0)) + 1
     now = clock.now()
     for r in rows:
         r.send_no, r.sent_at = send_no, now
+    if log is None:
+        log = CoPjtBudgetSend(pjt_seq=pjt_seq, yyyymm=ym, send_no=send_no)
+        s.add(log)
+    log.send_no, log.row_cnt, log.is_final, log.sent_at = send_no, len(rows), bool(rows) and all(r.is_final for r in rows), now
     s.flush()
     enqueue(IF_NO, if_key(p.pjt_no, ym), build_payload(s, pjt_seq, ym, rows, send_no), src=("co_pjt_budget_actual", pjt_seq),
             sec_grade=p.sec_grade, session=s)
     return True
+
+
+def emptied_projects(s: Session, ym: str) -> set[int]:
+    """전에 행이 있는 본문을 보냈는데 지금은 그 달 행이 하나도 없는 프로젝트. 행에서 프로젝트를 찾는 쪽(마감·마감취소)이 놓치지 않게 한다."""
+    have = set(s.scalars(select(CoPjtBudgetActual.pjt_seq).where(CoPjtBudgetActual.yyyymm == ym).distinct()))
+    sent = set(s.scalars(select(CoPjtBudgetSend.pjt_seq).where(CoPjtBudgetSend.yyyymm == ym, CoPjtBudgetSend.row_cnt > 0)))
+    return sent - have

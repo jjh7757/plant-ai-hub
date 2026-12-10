@@ -128,8 +128,8 @@ def _unit_order(units: dict[int, PjUnit], unit_seq: int) -> int:
 # ------------------------------------------------------------------ 프로젝트별원가조회 (5.21)
 
 def outsourcing_cost_accts(s: Session) -> set[int]:
-    """`그중 외주가공비`: 원가계정 이름에 `외주가공비`가 든 원가계정(05 계정과목 `(제)외주가공비`에서 만든 것)."""
-    return set(s.scalars(select(CoCostAcct.cost_acct_seq).where(CoCostAcct.cost_acct_name.contains("외주가공비"))))
+    """`그중 외주가공비`: 구분 칸 `co_cost_acct.is_outsource`가 켜진 원가계정(05 계정과목 `(제)외주가공비`에서 만든 것이 처음에 켜진다). 이름을 보지 않는다."""
+    return set(s.scalars(select(CoCostAcct.cost_acct_seq).where(CoCostAcct.is_outsource.is_(True))))
 
 
 def pjt_cost_rows(s: Session, scope: dict[int, PjProject], *, ym_from: str, ym_to: str, by_unit: bool) -> list[dict]:
