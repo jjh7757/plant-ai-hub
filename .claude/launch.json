@@ -162,6 +162,20 @@
         "serve"
       ],
       "port": 8200
+    },
+    {
+      "name": "mes-demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/mes/backend",
+        "--env-file",
+        "demo.env",
+        "mes",
+        "serve"
+      ],
+      "port": 8300
     }
   ]
 }
