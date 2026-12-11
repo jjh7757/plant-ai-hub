@@ -28,7 +28,8 @@ SYSTEMS = ("erp", "pms", "mes", "gw")
 # 받을 때마다 바뀌는 칸(뜻 있는 차이가 아니다)
 IGNORE_COLS = {"updated_at", "updated_by", "created_at", "created_by", "last_used_at", "last_recv_changed_at", "last_recv_at",
                "received_at", "if_request_id", "sync_changed_at", "last_batch_id", "mes_sent_at", "src_send_no", "send_no",
-               "recv_no", "first_recv_at", "last_sync_at"}
+               "recv_no", "first_recv_at", "last_sync_at", "recv_at", "sent_at", "erp_changed_at", "acked_at",
+               "full_seen_at", "last_notified_at"}
 # 기록성 표(늘어나는 것이 정상이다)
 SKIP_TABLES = ("if_log", "if_outbox", "if_key_state", "if_key_history", "sy_audit", "sy_change_log", "sy_job", "sy_access_log",
                "sy_account_change_log", "sy_login_log", "sy_data_change", "sy_api_log", "nt_", "wo_recv_log", "mt_issue_log",

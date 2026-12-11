@@ -12,6 +12,8 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from plant_common import clock
+import os
+
 from plant_common.codes import code
 
 from ...ifm.models import IfAccount
@@ -20,10 +22,15 @@ from .s100_codes import _set, seed_helper
 
 ORDER = 170
 
+def _link(env_name: str, default: str) -> str:
+    """바로가기 주소의 설치 초기값. 환경 변수(`GW_ERP_URL`·`GW_PMS_URL`·`GW_MES_URL`)가 있으면 그것, 없으면 견본 주소."""
+    return (os.environ.get(env_name) or "").strip() or default
+
+
 SHORTCUTS = [  # (구분, 버튼 이름, 주소, 순서) — 3.6절. (2차) `경비처리`는 넣지 않는다
-    ("시스템", "ERP", "https://erp.example.local/", 1),
-    ("시스템", "PMS", "https://pms.example.local/", 2),
-    ("시스템", "MES", "https://mes.example.local/", 3),
+    ("시스템", "ERP", _link("GW_ERP_URL", "https://erp.example.local/"), 1),
+    ("시스템", "PMS", _link("GW_PMS_URL", "https://pms.example.local/"), 2),
+    ("시스템", "MES", _link("GW_MES_URL", "https://mes.example.local/"), 3),
 ]
 
 IF_ACCOUNTS = [  # (방향, 계정ID, 허용 인터페이스) — 3.7절

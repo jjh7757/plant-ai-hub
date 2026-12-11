@@ -13,6 +13,7 @@ add_config(s, "PJ_DEFAULT_DURATION", "프로젝트", "기본 작업 기간(일)"
 
 from __future__ import annotations
 
+import os
 from datetime import time
 
 from plant_common.security.tokens import Cipher
@@ -52,7 +53,9 @@ def add_config(s, key: str, group: str, name: str, value_type: str, value=None, 
 
 # (키, 묶음, 설정명, 형식, seed 값, 최소, 최대, 설명)
 CONFIGS = [
-    ("01.site.base_url", "일반", "시스템 주소", "글", "https://pms.example.local", None, None, "알림 메일 바로가기 링크의 앞부분"),
+    # 설치 때의 초기값은 환경 변수 `PMS_BASE_URL`(예: 한 PC 시연 `http://localhost:8200`). 그 뒤에는 설정 화면에서 바꾼다.
+    ("01.site.base_url", "일반", "시스템 주소", "글", (os.environ.get("PMS_BASE_URL") or "").strip() or "https://pms.example.local", None, None,
+     "알림 메일 바로가기 링크의 앞부분"),
     ("01.site.name", "일반", "시스템 이름", "글", "PMS", None, None, "메일 머리와 화면 제목"),
     ("01.login.pw_min_len", "로그인·비밀번호", "비밀번호 최소 길이", "숫자", 9, 8, 20, "영문·숫자·특수문자 모두 포함. ERP seed와 같게 했다"),
     ("01.login.pw_valid_days", "로그인·비밀번호", "비밀번호 유효일수", "숫자", 90, 30, 365, "지나면 로그인 뒤 변경 화면으로 보낸다"),

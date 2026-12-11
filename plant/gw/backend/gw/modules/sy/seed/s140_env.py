@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+import os
+
 from sqlalchemy import select
 
 from plant_common.codes import code
@@ -39,7 +41,9 @@ def items(s) -> list[tuple[str, str, str, str, str, str]]:
     g = lambda n: code("1508", n, session=s)  # noqa: E731
     return [
         ("운영공통", "sy.company_name", "회사 표시 이름", "text", COMPANY_NAME, "화면 머리, 메일 머리"),
-        ("운영공통", "sy.base_url", "사이트 주소", "text", "https://gw.example.local", "알림 링크의 앞부분"),
+        # 설치 때의 초기값은 환경 변수 `GW_BASE_URL`(예: 한 PC 시연 `http://localhost:8400`). 그 뒤에는 환경설정 화면에서 바꾼다.
+        ("운영공통", "sy.base_url", "사이트 주소", "text", (os.environ.get("GW_BASE_URL") or "").strip() or "https://gw.example.local",
+         "알림 링크·ERP 결재상신 작성 화면 주소의 앞부분"),
         ("운영공통", "sy.doc_retain_years", "결재 문서 보존 기간(년)", "number", "10", "01-25. 03이 완료 문서의 보존 기한을 매긴다"),
         ("계정", "acct.auto_create", "사원 수신 때 계정 자동 생성", "check", "1", "7.4절"),
         ("계정", "acct.setup_link_valid_min", "비밀번호 설정 링크 유효(분)", "number", "30", "한 번 쓰면 무효"),
