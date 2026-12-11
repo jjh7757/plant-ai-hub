@@ -54,6 +54,13 @@ def grade_of_level(level: int) -> str | None:
 
 def build_system(settings: Settings, database: Database | None = None) -> SystemConfig:
     load_models()
+    if getattr(settings, "demo_today", ""):
+        # 시연 기준일(시나리오 1절, 2027-01-18)로 "오늘"을 옮긴다. 시연 seed의 날짜와 결재함·기한 표시가 맞물린다.
+        from datetime import date as _date
+
+        from plant_common import clock
+
+        clock.set_today(_date.fromisoformat(settings.demo_today))
     from .modules.ifm.models import IfAccount, IfLog, IfOutbox
     from .modules.sy.models import (
         SyAttachFile, SyAttachGroup, SyCode, SyDataChangeLog, SyEnv, SyExtKeyRule, SyExtKeySeq, SyJob, SyJobRun,

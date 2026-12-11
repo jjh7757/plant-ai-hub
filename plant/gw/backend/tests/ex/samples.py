@@ -69,9 +69,12 @@ def budget() -> dict:
     ]
     cols = [{"key": "upper_class", "label": "상위예산분류", "type": "text"}, {"key": "budget_acct", "label": "예산과목", "type": "text"},
             {"key": "req_amt", "label": "예산신청금액", "type": "amount"}, {"key": "remark", "label": "비고", "type": "text"}]
-    rows = [{"upper_class": "재료비", "budget_acct": "원재료", "req_amt": 1900000000, "remark": ""},
-            {"upper_class": "재료비", "budget_acct": "외주가공비", "req_amt": 1000000000, "remark": ""},
-            {"upper_class": "경비", "budget_acct": "시험검사비", "req_amt": 380000000, "remark": ""}]
+    # ERP가 보내는 본문의 모양: 예산과목 10줄(시연 자료 대조 3.8절), 합계 3,280,000,000
+    rows = [{"upper_class": up, "budget_acct": acct, "req_amt": amt, "remark": ""} for up, acct, amt in [
+        ("재료비", "직접재료비", 1800000000), ("재료비", "간접재료비", 100000000), ("노무비", "직접노무비", 480000000),
+        ("노무비", "간접노무비", 100000000), ("경비", "여비교통비", 100000000), ("경비", "운반비", 100000000),
+        ("경비", "검사비", 150000000), ("경비", "기타경비", 100000000), ("외주비", "외주가공비", 300000000),
+        ("외주비", "외주용역비", 50000000)]]
     return {"doc_kind_cd": "PjtBudget", "erp_doc_no": "202603090001", "appr_round": 1, "gw_form_cd": "ERP_PJT_BGT",
             "doc_kind_name": "프로젝트실행예산", "confirm_name": "예산확정", "drafter_emp_no": KIM, "draft_dept_cd": "D310",
             "erp_user_id": "doyun.kim", "title": "실행예산_PM팀_202603090001", "amount": 3280000000, "pjt_no": PJT,
@@ -92,7 +95,7 @@ def slip() -> dict:
     cols = [{"key": "acct", "label": "계정과목", "type": "text"}, {"key": "dr_amt", "label": "차변", "type": "amount"},
             {"key": "cr_amt", "label": "대변", "type": "amount"}, {"key": "summary", "label": "적요", "type": "text"},
             {"key": "vendor", "label": "거래처", "type": "text"}, {"key": "pjt_no", "label": "프로젝트번호", "type": "text"}]
-    rows = [{"acct": "소모품비", "dr_amt": 4200000, "cr_amt": 0, "summary": "사무용품", "vendor": "한빛상사", "pjt_no": ""},
+    rows = [{"acct": "(제)소모품비", "dr_amt": 4200000, "cr_amt": 0, "summary": "사무용품", "vendor": "한빛상사", "pjt_no": ""},
             {"acct": "부가세대급금", "dr_amt": 420000, "cr_amt": 0, "summary": "부가세", "vendor": "한빛상사", "pjt_no": ""},
             {"acct": "미지급금", "dr_amt": 0, "cr_amt": 4620000, "summary": "사무용품 대금", "vendor": "한빛상사", "pjt_no": ""}]
     return {"doc_kind_cd": "Slip", "erp_doc_no": "20270115-0012", "appr_round": 1, "gw_form_cd": "ERP_SLIP",

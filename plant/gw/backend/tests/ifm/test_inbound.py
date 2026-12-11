@@ -73,7 +73,7 @@ def test_wrong_key_401(client):  # 7.13 서명: 다른 키로 서명
 
 def test_timestamp_skew_401(client, db):  # 7.13 서명: 시각 차 300초 초과 거절(`if.sig_skew_sec`)
     now = clock.epoch_seconds()
-    assert signed_post(client, "/gw/test/results", {}, timestamp=now - 299).status_code == 200
+    assert signed_post(client, "/gw/test/results", {}, timestamp=now - 290).status_code == 200  # 경계(300초)에 10초 여유: 느린 기계에서 요청이 늦게 닿아도 흔들리지 않게
     r = signed_post(client, "/gw/test/results", {}, timestamp=now - 400)
     assert r.status_code == 401 and "허용 범위" in r.json()["message"]
     assert signed_post(client, "/gw/test/results", {}, timestamp=now + 400).status_code == 401

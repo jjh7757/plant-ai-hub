@@ -134,6 +134,20 @@
         "serve"
       ],
       "port": 8200
+    },
+    {
+      "name": "gw-demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/gw/backend",
+        "--env-file",
+        "demo.env",
+        "gw",
+        "serve"
+      ],
+      "port": 8400
     }
   ]
 }

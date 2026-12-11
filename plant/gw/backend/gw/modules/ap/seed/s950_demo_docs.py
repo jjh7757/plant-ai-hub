@@ -255,15 +255,15 @@ def _purchase(round_no: int) -> dict:
 
 
 def _budget() -> dict:
-    """A 프로젝트실행예산(ERP 02 S27 견본: 계약금액 4,000,000,000원, 합계 3,280,000,000원, 직접재료비 1,800,000,000원 포함).
-    나머지 예산과목 금액은 ERP 02가 "seed가 정한다"고 비워 둔 것이라 여기서 정했다."""
+    """A 프로젝트실행예산. **ERP가 상신 때 실제로 보내는 본문**(`pj/budget_services.py`의 `build_budget_body`)과 같다:
+    예산과목 10줄을 예산과목 순서대로, 상위 예산분류는 그 과목의 1레벨 이름(재료비·노무비·경비·외주비), 비고는 빈 글, 열의 `type`은 영어.
+    과목별 금액은 ERP 시연 seed(`s619_pj_master.py`)의 값이고 합계는 3,280,000,000원(결재 금액)이다(시연 자료 대조 3.8절)."""
     head = _head(("pjt", "프로젝트", f"{PJT_NAME} ({PJT})"), ("rev", "차수", 0), ("contract_amt", "계약금액", 4000000000),
                  ("total_amt", "합계", 3280000000))
-    cols = _cols(("upper_class", "상위예산분류", "글"), ("budget_acct", "예산과목", "글"), ("req_amt", "예산신청금액", "금액"),
-                 ("remark", "비고", "글"))
-    rows = [{"upper_class": "재료비", "budget_acct": "직접재료비", "req_amt": 1800000000, "remark": ""},
-            {"upper_class": "외주비", "budget_acct": "외주가공비", "req_amt": 1100000000, "remark": ""},
-            {"upper_class": "경비", "budget_acct": "시험검사비", "req_amt": 380000000, "remark": ""}]
+    cols = _cols(("upper_class", "상위예산분류", "text"), ("budget_acct", "예산과목", "text"), ("req_amt", "예산신청금액", "amount"),
+                 ("remark", "비고", "text"))
+    rows = [{"upper_class": up, "budget_acct": acct, "req_amt": amt, "remark": ""} for up, acct, amt in BUDGET_ROWS]
+    assert sum(r["req_amt"] for r in rows) == 3280000000
     return {"doc_kind_cd": "PjtBudget", "erp_doc_no": "202603090001", "appr_round": 1, "gw_form_cd": "ERP_PJT_BGT",
             "doc_kind_name": "프로젝트실행예산", "confirm_name": "예산확정", "drafter_emp_no": KIM, "draft_dept_cd": "D310",
             "erp_user_id": KIM, "title": "실행예산_PM팀_202603090001", "amount": 3280000000, "pjt_no": PJT, "pjt_pm_emp_no": KIM,
@@ -271,13 +271,22 @@ def _budget() -> dict:
             "body": {"head": head, "spec": {"cols": cols, "rows": rows, "total": {"req_amt": 3280000000}}}, "attachments": []}
 
 
+# 문서 A의 예산과목 10줄(상위 예산분류, 예산과목, 금액). ERP 예산과목 순서와 ERP 시연 seed 금액 그대로.
+BUDGET_ROWS = [
+    ("재료비", "직접재료비", 1800000000), ("재료비", "간접재료비", 100000000),
+    ("노무비", "직접노무비", 480000000), ("노무비", "간접노무비", 100000000),
+    ("경비", "여비교통비", 100000000), ("경비", "운반비", 100000000), ("경비", "검사비", 150000000), ("경비", "기타경비", 100000000),
+    ("외주비", "외주가공비", 300000000), ("외주비", "외주용역비", 50000000)]
+
+
 def _slip() -> dict:
-    """C 회계전표(ERP 05 견본: 일반전표, 회계일 2027-01-15, 기표부서 재무팀, 기표자 황지민, 차변 합계 4,620,000원, 프로젝트 없음. 행 구성은 seed가 정한다)."""
+    """C 회계전표(ERP 05 견본: 일반전표, 회계일 2027-01-15, 기표부서 재무팀, 기표자 황지민, 차변 합계 4,620,000원, 프로젝트 없음).
+    행은 ERP 시연 전표 `20270115-0012`의 행이다. 계정 이름은 ERP 계정과목 이름 `(제)소모품비`, 열의 `type`은 ERP가 보내는 영어."""
     head = _head(("slip_no", "전표번호", "20270115-0012"), ("acct_date", "회계일", "2027-01-15"), ("slip_type", "전표유형", "일반전표"),
                  ("dept", "기표부서", "재무팀"), ("emp", "기표자", "황지민"), ("dr_total", "합계", 4620000))
-    cols = _cols(("acct", "계정과목", "글"), ("dr_amt", "차변", "금액"), ("cr_amt", "대변", "금액"), ("summary", "적요", "글"),
-                 ("vendor", "거래처", "글"), ("pjt_no", "프로젝트번호", "글"))
-    rows = [{"acct": "소모품비", "dr_amt": 4200000, "cr_amt": 0, "summary": "사무용품", "vendor": "한빛상사", "pjt_no": ""},
+    cols = _cols(("acct", "계정과목", "text"), ("dr_amt", "차변", "amount"), ("cr_amt", "대변", "amount"), ("summary", "적요", "text"),
+                 ("vendor", "거래처", "text"), ("pjt_no", "프로젝트번호", "text"))
+    rows = [{"acct": "(제)소모품비", "dr_amt": 4200000, "cr_amt": 0, "summary": "사무용품", "vendor": "한빛상사", "pjt_no": ""},
             {"acct": "부가세대급금", "dr_amt": 420000, "cr_amt": 0, "summary": "부가세", "vendor": "한빛상사", "pjt_no": ""},
             {"acct": "미지급금", "dr_amt": 0, "cr_amt": 4620000, "summary": "사무용품 대금", "vendor": "한빛상사", "pjt_no": ""}]
     return {"doc_kind_cd": "Slip", "erp_doc_no": "20270115-0012", "appr_round": 1, "gw_form_cd": "ERP_SLIP", "doc_kind_name": "회계전표",

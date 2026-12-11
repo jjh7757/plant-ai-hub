@@ -95,6 +95,7 @@ def app(tmp_path):
     yield application
     ifclient.set_transport(None)
     clock.set_frozen(None)
+    clock.set_today(None)  # 시연 기준일을 켠 시험이 다음 시험에 남지 않게
     mail.set_mailer(mail.LogMailer())
     database.dispose()
 
