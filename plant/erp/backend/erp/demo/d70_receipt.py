@@ -12,19 +12,18 @@
 | 2026-12-03 10:00 | 이하늘·강태민 | 강판 `PUPO202606260001` 중 10 TON 납품·수입검사(Lot `HB2612-P70-0118`) |
 | 2026-12-08 10:30 | 이하늘·강태민 | 배관 서포트 `PUPO202610230001` 중 60 EA 납품·수입검사 |
 | 2026-12-28 16:00 | 황지민 | 12월 입고정산(구매처별, 회계일 12-28) |
-| 2027-01-07 23:11 | 예약 | IF-PMS-08(조달 현황)을 입고가 반영된 값으로 다시 쌓고 닫는다(같은 키라 PMS가 덮어쓴다) |
+| 2026-11-30 23:10 | 예약 | IF-PMS-08(조달 현황): 튜브·용접재료가 `입고`로 실린다 |
+| 2026-12-21 10:15 · 23:10 | 이하늘 · 예약 | 헤더 가공품 납품예정일 2026-12-28 → 2027-01-08, 그날 밤 IF-PMS-08 |
+| 2027-01-07 14:20 · 23:10 | 이하늘 · 예약 | 다시 2027-01-08 → 2027-01-22, 그날 밤 IF-PMS-08 |
 
-IF-PMS-08: 시연 2가 2026-11-20·12-21·2027-01-07 밤에 쌓은 본문은 입고 전 값이다(단계 순서상 이 파일이 뒤에 돈다). 2027-01-07 밤 것만 다시 쌓는다.
-12-21 밤 것을 다시 돌리면 그 뒤(01-07)에 바뀐 가공품 납품예정일이 12-21 본문에 실려 거꾸로 틀리므로 다시 돌리지 않았다
-(12-21 본문의 튜브·용접재료 행은 "발주" 단계로 남는다. PMS가 받은 마지막 값은 01-07의 것이라 시연 기준일의 화면은 맞다).
+IF-PMS-08: 본문마다 그날까지의 입고가 실리도록 입고·정산·납품예정일 변경·밤 송신을 이 파일이 날짜순으로 한다
+(납품예정일 변경과 밤 송신의 처리 자체는 `d60_purchase.py`의 `header_due_change`·`_procure_job`). 시연 2는 2026-11-20 밤 것만 보낸다.
 
 Lot·용해번호·자재성적서번호는 MES 시연 seed(`mt/seed/s580_demo.py`)가 ERP 출고 통지로 받는 값과 같다. 강판 Lot은 시연 3가가 정했다.
 입고 단가 = 발주 단가(정산 금액 = 입고 금액, 03 7.6절). 이 금액이 06 7.1절 단가계산의 입고금액이 된다(`d76_matout.py` 머리말).
 """
 
 from __future__ import annotations
-
-from datetime import timedelta
 
 from sqlalchemy import select
 
@@ -33,7 +32,6 @@ from plant_common.codes import code
 from ..modules.pu import po_services
 from ..modules.pu.models import PuDelv, PuDelvRow, PuInRow, PuPo, PuPoRow, PuSettle
 from ..modules.qc.models import QcInspReq
-from . import pu_flow as gw
 from . import util as u
 
 ORDER = 70
@@ -122,13 +120,16 @@ def settle(s, at: str, acc_date: str, period: tuple[str, str]) -> PuSettle:
 
 
 def run(s) -> None:
+    from . import d60_purchase as d60
+
     for d_at, i_at, po_no, lines in DELIVERIES:
         dv = deliver(s, d_at, po_no, lines)
         inspect(s, i_at, dv, lines)
         got = list(s.scalars(select(PuInRow).where(PuInRow.delv_seq == dv.delv_seq)))
         assert len(got) == len(lines), f"{po_no} 입고 행이 {len(got)}개입니다"
-    for at, acc_date, period in SETTLES:
-        settle(s, at, acc_date, period)
-    # 입고가 반영된 조달 현황을 01-07 밤에 다시 보낸다(머리말)
-    gw.run_job_here(s, "IF-PMS-08.PROCURE", "2027-01-07 23:11")
-    u.mark_outbox_sent(s, delay=timedelta(seconds=8), only=("IF-PMS-08",))
+        if po_no == "PUPO202611200001":
+            settle(s, *SETTLES[0])  # 11-30 16:30 11월 입고정산
+            d60._procure_job(s, "2026-11-30 23:10")  # 튜브가 입고된 날 밤의 조달 현황
+    d60.header_due_change(s, 0)  # 12-21 납품예정일 변경과 그날 밤 IF-PMS-08(12-08까지의 입고가 실린다)
+    settle(s, *SETTLES[1])  # 12-28 16:00 12월 입고정산
+    d60.header_due_change(s, 1)  # 2027-01-07 다시 변경과 그날 밤 IF-PMS-08

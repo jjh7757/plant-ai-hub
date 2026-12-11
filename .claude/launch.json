@@ -148,6 +148,20 @@
         "serve"
       ],
       "port": 8400
+    },
+    {
+      "name": "pms-demo",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/pms/backend",
+        "--env-file",
+        "demo.env",
+        "pms",
+        "serve"
+      ],
+      "port": 8200
     }
   ]
 }

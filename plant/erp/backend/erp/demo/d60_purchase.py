@@ -45,8 +45,10 @@ L1은 5억 원 이상이라 전결 없이 대표(강태호)까지 결재한다(�
 
 ## IF-PMS-08
 
-2026-11-20·12-21·2027-01-07 밤 23:10에 예약 작업 `IF-PMS-08.PROCURE`를 그 시각으로 돌려 대기열에 쌓고(다음 날 02:30 예약을 앞당겼다고 본다)
+밤 23:10에 예약 작업 `IF-PMS-08.PROCURE`를 그 시각으로 돌려 대기열에 쌓고(다음 날 02:30 예약을 앞당겼다고 본다)
 바로 보낸 것으로 닫는다. 작업은 같은 세션에서 부르는 `pu_flow.run_job_here`(별도 세션을 여는 `run_job`은 파일 DB에서 잠긴다).
+이 파일은 2026-11-20 밤 것만 보낸다. 2026-11-30(튜브 입고)·12-21·2027-01-07(납품예정일 변경) 밤 것은 입고와 날짜순이 되도록
+`d70_receipt.py`가 `header_due_change`·`_procure_job`을 불러 보낸다(본문마다 그날까지의 입고가 실린다).
 """
 
 from __future__ import annotations
@@ -342,6 +344,20 @@ def _due_change(s, pjt: PjProject, po: PuPo, at: str, new_due: str, reason: str,
         u.screen_save(s, p, "FrmWPUPjtDue", head=None, sheets={"list": rows})
 
 
+HEADER_PO = "PUPO202611200003"
+# (변경 일시, 새 납품예정일, 변경사유, 지연 사유) — 그날 밤 23:10에 IF-PMS-08을 보낸다
+HEADER_DUE_CHANGES = [("2026-12-21 10:15", "2027-01-08", "원소재 입고 지연", "협력사 소재 입고 지연"),
+                      ("2027-01-07 14:20", "2027-01-22", "협력사 생산 지연", "협력사 가공 일정 지연")]
+
+
+def header_due_change(s, i: int) -> None:
+    """헤더 가공품 발주의 납품예정일 변경 `i`번째(0부터)와 그날 밤 IF-PMS-08. 입고와 날짜순으로 섞이게 d70이 부른다."""
+    at, new_due, reason, text = HEADER_DUE_CHANGES[i]
+    po = s.scalars(select(PuPo).where(PuPo.po_no == HEADER_PO)).one()
+    _due_change(s, _pjt(s), po, at, new_due, reason, text)
+    _procure_job(s, f"{at[:10]} 23:10")
+
+
 def _procure_job(s, at: str) -> int:
     """그날 밤 IF-PMS-08(조달 현황)을 대기열에 쌓고 바로 보낸 것으로 닫는다. 쌓은 본문의 행 수를 돌려준다."""
     run = gw.run_job_here(s, "IF-PMS-08.PROCURE", at)
@@ -369,13 +385,7 @@ def run(s) -> None:
     assert [out[k].po_no for k in ("PO_L6", "PO_L7", "PO_B")] == ["PUPO202611200001", "PUPO202611200002", "PUPO202611200003"]
     assert out["PO_L6"].cust_seq == u.cust_by(s, "C00003").cust_seq and out["PO_B"].cust_seq == u.cust_by(s, "C00002").cust_seq
     _procure_job(s, "2026-11-20 23:10")
-
-    # 12-21 납품예정일 변경 2026-12-28 → 2027-01-08 (협력사 소재 입고 지연)
-    _due_change(s, pjt, out["PO_B"], "2026-12-21 10:15", "2027-01-08", "원소재 입고 지연", "협력사 소재 입고 지연")
-    _procure_job(s, "2026-12-21 23:10")
-    # 01-07 다시 변경 2027-01-08 → 2027-01-22
-    _due_change(s, pjt, out["PO_B"], "2027-01-07 14:20", "2027-01-22", "협력사 생산 지연", "협력사 가공 일정 지연")
-    _procure_job(s, "2027-01-07 23:10")
+    # 그 뒤의 납품예정일 변경(12-21, 01-07)과 그날 밤 IF-PMS-08은 입고(11-27 ~ 12-08)와 날짜순이 되도록 d70_receipt.py가 한다(`header_due_changes`)
 
     # 확정된 P1 직접재료비 품의 누계 점검 (06 7.9절 예)
     from ..modules.pj.models import PjBudgetAcct

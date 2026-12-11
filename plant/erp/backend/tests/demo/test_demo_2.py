@@ -240,14 +240,14 @@ def test_header_po_due_changes_and_history(demo_db):
 
 
 def test_if_pms_08_nightly_batches(demo_db):
-    """2026-11-20·12-21·2027-01-07 밤 IF-PMS-08이 대기열에 쌓였다가 보낸 것으로 닫혔다. 헤더 가공품 줄의 값이 PMS seed가 가정한 값과 같다."""
+    """2026-11-20·11-30·12-21·2027-01-07 밤 IF-PMS-08이 대기열에 쌓였다가 보낸 것으로 닫혔다. 본문마다 그날까지의 입고와 납품예정일이 실린다."""
     with demo_db() as s:
         rows = list(s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-08", IfOutbox.if_key == f"MAT:{P1}").order_by(IfOutbox.outbox_seq)))
-        # 01-07 23:11은 시연 3가가 입고를 넣은 뒤 같은 밤 작업을 다시 돌린 것(같은 키, PMS가 덮어쓴다)
+        # 11-30 밤은 튜브가 입고된 날(시연 3가-1), 01-17 밤은 시연 3나(시연 기준일 전날 밤)
         assert [(o.created_at, code_name(o.state)) for o in rows] == [
-            (datetime(2026, 11, 20, 23, 10), "성공"), (datetime(2026, 12, 21, 23, 10), "성공"), (datetime(2027, 1, 7, 23, 10), "성공"),
-            (datetime(2027, 1, 7, 23, 11), "성공"), (datetime(2027, 1, 17, 23, 10), "성공")]  # 01-17 밤은 시연 3나(시연 기준일 전날 밤)
-        cur = []
+            (datetime(2026, 11, 20, 23, 10), "성공"), (datetime(2026, 11, 30, 23, 10), "성공"), (datetime(2026, 12, 21, 23, 10), "성공"),
+            (datetime(2027, 1, 7, 23, 10), "성공"), (datetime(2027, 1, 17, 23, 10), "성공")]
+        cur, tube_in = [], []
         for o in rows:
             b = json.loads(o.payload)
             assert b["kind"] == "materials" and b["pjt_no"] == P1 and b["batch_end"]["row_count"] == len(b["rows"]) == 16
@@ -261,7 +261,9 @@ def test_if_pms_08_nightly_batches(demo_db):
             tube = [r for r in b["rows"] if r["bom_serl"] == 3][0]
             assert (tube["unit_no"], tube["item_no"], tube["last_po_no"], tube["vendor_name"], tube["orig_due_date"]) == (
                 f"{P1}-02", "RM-TB-213T22-3840", "PUPO202611200001", "한빛강관(주)", "2026-11-30")
-        assert cur == ["2026-12-28", "2027-01-08", "2027-01-22", "2027-01-22", "2027-01-22"]  # 납품예정일이 바뀐 그날 밤 본문에 새 값이 실렸다
+            tube_in.append((tube["in_qty"], tube["delay_days"]))
+        assert cur == ["2026-12-28", "2026-12-28", "2027-01-08", "2027-01-22", "2027-01-22"]  # 납품예정일이 바뀐 그날 밤 본문에 새 값이 실렸다
+        assert tube_in == [("0", 0)] + [("1800", 0)] * 4  # 튜브는 11-30에 전량 입고: 그날 밤부터 입고로 실리고 지연으로 보이지 않는다
         # 2027-01-22로 늦춰진 가공품의 납품 지연은 아직 없다(납기 전이다)
         last = json.loads(rows[-1].payload)
         assert [r["delay_days"] for r in last["rows"] if r["bom_serl"] in (7, 8)] == [0, 0]
