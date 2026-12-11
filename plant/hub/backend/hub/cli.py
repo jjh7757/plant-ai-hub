@@ -1,0 +1,291 @@
+"""`uv run hub reset | serve | worker | ifkey issue|input <계정ID> | audit verify | sync-employees | unlock <사용자ID>`.
+
+- reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다. DB는 `HUB_OWNER_DATABASE_URL`(SQL Server의 `hub_owner`, db_owner)이 있으면 그것,
+  없으면 `HUB_DATABASE_URL`. SQL Server면 만든 뒤 런타임 로그인 `hub_app`에 `au_event`·`au_anchor`의 UPDATE·DELETE를 DENY 하고
+  실행 로그인 `hub_exec`의 자리(실행 계정 보기 `v_exec_account`, 감사 기록 추가)를 만든다(01 6.2절·5.3절). `HUB_ENV=prod`는
+  `--yes-i-know`가 없으면 멈춘다.
+- serve: http://127.0.0.1:8500. 시작 때 `hub.toml`의 해시와 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절).
+  서버 프로세스는 `HUB_EXEC_ENC_KEY`를 갖지 않는다: 환경에 있으면 지우고 경고한다(01 5.3절).
+- worker: 예약 작업 실행기(`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`).
+- ifkey: 다른 시스템과 같은 설치 길이다. `issue <받음 계정>`은 표준 출력에 키 원문 한 줄만, `input <보냄 계정>`은 환경 변수
+  `PLANT_IF_KEY`로만 키를 받는다. 실행 계정(`hubx-to-*`)은 `HUB_EXEC_ENC_KEY`가 있어야 넣을 수 있다.
+- audit verify [--from YYYY-MM-DD]: 해시 사슬·앵커·백업 구역 사본 대조. 실패면 종료 코드 1.
+- sync-employees [--full]: 사원 동기화를 지금 한 번(IF-AI-03).
+- unlock: 잠긴 허브 사용자를 푼다(서버에 들어갈 수 있는 사람만).
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import os
+import sys
+import time
+from datetime import datetime, timedelta
+
+from plant_common.db import Database
+
+log = logging.getLogger("hub.cli")
+
+MSSQL_PERMISSIONS = [
+    # 런타임 로그인: 감사 표를 고치거나 지울 수 없다. TRUNCATE는 ALTER가 있어야 해서 원래 못 한다(01 6.2절)
+    "IF USER_ID(N'hub_app') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_event TO hub_app",
+    "IF USER_ID(N'hub_app') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_anchor TO hub_app",
+    # 실행 로그인(자리만, 승인 실행기는 순서 5): 실행 계정 행만 보이는 보기와 감사 기록 추가. ap_request 권한은 순서 5에서 더한다
+    "IF OBJECT_ID(N'dbo.v_exec_account', N'V') IS NOT NULL DROP VIEW dbo.v_exec_account",
+    "CREATE VIEW dbo.v_exec_account AS SELECT acct_seq, account_id, peer_system, base_url, allowed_if, key_enc, key_wrap, "
+    "use_yn, valid_from, valid_to FROM dbo.if_account WHERE key_wrap = N'실행'",
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.v_exec_account TO hub_exec",
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT, INSERT ON dbo.au_event TO hub_exec",
+    "IF USER_ID(N'hub_exec') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_event TO hub_exec",
+]
+
+
+def apply_db_permissions(db: Database) -> int:
+    if db.engine.dialect.name != "mssql":
+        return 0
+    with db.engine.begin() as conn:
+        for sql in MSSQL_PERMISSIONS:
+            conn.exec_driver_sql(sql)
+    return len(MSSQL_PERMISSIONS)
+
+
+def _reset(confirmed: bool = False, demo: bool = True) -> int:
+    from .config import load_settings, resolve_admin_password
+    from .db import Base
+    from .main import discover
+    from .seed import run_all
+    from .system import build_system
+
+    settings = load_settings()
+    if settings.is_prod:
+        if not confirmed:
+            raise SystemExit("HUB_ENV=prod에서 reset은 모든 데이터(감사 기록 포함)를 지웁니다. `hub reset --yes-i-know`로 다시 실행하십시오.")
+        resolve_admin_password("prod")
+    db = Database(settings.owner_database_url or settings.database_url)
+    build_system(settings, db)
+    discover()
+    if db.is_sqlite:
+        with db.engine.connect() as conn:
+            conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            Base.metadata.drop_all(conn)
+            conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+            conn.commit()
+    else:
+        with db.engine.begin() as conn:
+            conn.exec_driver_sql("IF OBJECT_ID(N'dbo.v_exec_account', N'V') IS NOT NULL DROP VIEW dbo.v_exec_account")
+        Base.metadata.drop_all(db.engine)
+    Base.metadata.create_all(db.engine)
+    n_perm = apply_db_permissions(db)
+    with db.session() as s:
+        done = run_all(s, demo=demo)
+    where = (settings.owner_database_url or settings.database_url).split("@")[-1]
+    print(f"스키마 {len(Base.metadata.tables)}개 테이블을 다시 만들고 seed {len(done)}개 파일을 넣었습니다. ({where})")
+    if n_perm:
+        print(f"SQL Server 권한 {n_perm}건을 걸었습니다(hub_app 감사 표 UPDATE·DELETE DENY, hub_exec 자리).")
+    return 0
+
+
+def _boot():
+    from .config import load_settings
+    from .main import discover
+    from .system import build_system
+
+    cfg = build_system(load_settings())
+    discover()
+    return cfg
+
+
+def record_startup(settings) -> None:
+    from .modules.au import services as au
+
+    lg = settings.toml.get("lg", {})
+    au.record("설정변경", actor_kind=au.HUB, actor_id="hub serve", target="hub.toml", result="시작",
+              detail={"toml_sha256": settings.toml_hash, "lg": {k: lg.get(k) for k in sorted(lg)}})
+
+
+def _serve(host: str, port: int) -> int:
+    import uvicorn
+
+    from .config import EXEC_KEY_ENV, load_settings
+    from .main import create_app
+
+    if os.environ.pop(EXEC_KEY_ENV, None):
+        log.warning("%s가 서버 환경에 있어 지웠습니다. 이 키는 승인 실행기 환경에만 두십시오(01 5.3절).", EXEC_KEY_ENV)
+    settings = load_settings()
+    os.environ.pop(EXEC_KEY_ENV, None)  # .env에서 읽혔어도 지운다
+    app = create_app(settings)
+    record_startup(settings)
+    uvicorn.run(app, host=host, port=port)
+    return 0
+
+
+def align_hourly(now: datetime | None = None) -> None:
+    """`AU.ANCHOR`(간격 60분)의 다음 실행을 다음 정각으로 맞춘다. 공용 실행기는 실행이 끝난 시각에서 간격을 더하므로 조금씩 밀린다."""
+    from sqlalchemy import select
+
+    from plant_common import clock
+    from plant_common.system import cfg
+
+    from .modules.sy.models import SyJob
+
+    t = now or clock.now()
+    with cfg().database.session() as s:
+        j = s.scalars(select(SyJob).where(SyJob.task_name == "AU.ANCHOR")).first()
+        if j is None or j.next_run_at is None:
+            return
+        if j.next_run_at.minute or j.next_run_at.second:
+            j.next_run_at = t.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+
+
+def _worker(interval: int, once: bool) -> int:
+    from .config import EXEC_KEY_ENV
+
+    os.environ.pop(EXEC_KEY_ENV, None)
+    from plant_common.jobs import run_due
+
+    _boot()
+    log.info("예약 작업 실행기를 시작합니다(%s초 간격).", interval)
+    while True:
+        try:
+            runs = run_due()
+            if runs:
+                log.info("실행: %s", runs)
+            align_hourly()
+        except Exception:  # 실행기는 멈추지 않는다
+            log.exception("예약 작업 실행 중 오류")
+        if once:
+            return 0
+        time.sleep(interval)
+
+
+def _fail(msg: str) -> int:
+    print(msg, file=sys.stderr)
+    return 1
+
+
+def _ifkey(a) -> int:
+    from plant_common import context as ctxmod
+    from plant_common.errors import AppError
+
+    from .modules.ifm import keys
+
+    raw_in = ""
+    if a.ifkey_cmd == "input":
+        raw_in = (os.environ.get("PLANT_IF_KEY") or "").strip()
+        if not raw_in:
+            return _fail("환경 변수 PLANT_IF_KEY에 인증키를 담아 실행하십시오(명령 인자로는 받지 않습니다).")
+    cfg = _boot()
+    raw, msg = "", ""
+    try:
+        with cfg.database.session() as s, ctxmod.use(user_seq=None, actor_kind="system", actor_label="시스템/CLI"):
+            if a.ifkey_cmd == "issue":
+                raw, msg = keys.ifkey_issue(s, a.account_id)
+            else:
+                acct = keys.find(s, a.account_id)
+                exec_key = None
+                if acct.key_wrap == keys.WRAP_EXEC:
+                    from .config import exec_enc_key
+
+                    exec_key = exec_enc_key()
+                msg = keys.ifkey_input(s, a.account_id, raw_in, a.base_url, exec_key=exec_key)
+    except (LookupError, AppError) as e:
+        return _fail(str(e))
+    if raw:
+        print(raw)  # 키 원문은 이 한 줄뿐이다(저장이 끝난 뒤에만 낸다)
+    print(msg, file=sys.stderr)
+    return 0
+
+
+def _audit_verify(from_date: str | None) -> int:
+    from .modules.au import services as au
+
+    cfg = _boot()
+    start = datetime.fromisoformat(from_date) if from_date else None
+    with cfg.database.session() as s:
+        r = au.verify_and_record(s, from_at=start, actor_kind=au.HUB, actor_id="CLI audit verify")
+    print(f"무결성 검사: {'통과' if r.ok else '실패'} — 사건 {r.checked}건(마지막 순번 {r.last_seq}), "
+          f"앵커 {r.anchors_checked}건, 백업 구역 사본 {r.external_checked}건")
+    for p in r.problems:
+        print(f"  ✗ 순번 {p['seq']}: {p['reason']}")
+    for w in r.warnings:
+        print(f"  ! {w}")
+    return 0 if r.ok else 1
+
+
+def _sync(full: bool) -> int:
+    from .modules.sy.emp_sync import SyncFailed, sync_employees
+
+    cfg = _boot()
+    try:
+        with cfg.database.session() as s:
+            r = sync_employees(s, full=full)
+    except SyncFailed as e:
+        return _fail(f"사원 동기화 실패: {e}")
+    print(r.text())
+    for w in r.warnings:
+        print(f"  ! {w}")
+    return 0
+
+
+def _unlock(user_id: str) -> int:
+    from .modules.sy.login import unlock_user
+
+    cfg = _boot()
+    try:
+        with cfg.database.session() as s:
+            print(unlock_user(s, user_id))
+    except LookupError as e:
+        return _fail(str(e))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(prog="hub")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    rp = sub.add_parser("reset", help="스키마를 다시 만들고 seed를 넣는다")
+    rp.add_argument("--yes-i-know", action="store_true", dest="confirmed")
+    rp.add_argument("--no-demo", action="store_true", dest="no_demo", help="시연 seed를 넣지 않는다")
+    sp = sub.add_parser("serve", help="서버(8500)")
+    sp.add_argument("--host", default="127.0.0.1")
+    sp.add_argument("--port", type=int, default=8500)
+    wp = sub.add_parser("worker", help="예약 작업 실행기")
+    wp.add_argument("--interval", type=int, default=20)
+    wp.add_argument("--once", action="store_true")
+    ikp = sub.add_parser("ifkey", help="연동 계정의 인증키를 발급(받음)하거나 넣는다(보냄)")
+    iks = ikp.add_subparsers(dest="ifkey_cmd", required=True)
+    iki = iks.add_parser("issue")
+    iki.add_argument("account_id")
+    ikn = iks.add_parser("input")
+    ikn.add_argument("account_id")
+    ikn.add_argument("--base-url", dest="base_url", default=None)
+    ap = sub.add_parser("audit", help="감사 기록")
+    aps = ap.add_subparsers(dest="audit_cmd", required=True)
+    av = aps.add_parser("verify", help="무결성 검사")
+    av.add_argument("--from", dest="from_date", default=None, help="이 날(YYYY-MM-DD)부터 검사한다(앞 줄 해시로 잇는다)")
+    syp = sub.add_parser("sync-employees", help="사원 동기화(IF-AI-03)")
+    syp.add_argument("--full", action="store_true")
+    up = sub.add_parser("unlock", help="잠긴 허브 사용자를 푼다")
+    up.add_argument("user_id")
+    a = p.parse_args(argv)
+    if a.cmd == "reset":
+        return _reset(a.confirmed, demo=not a.no_demo)
+    if a.cmd == "serve":
+        return _serve(a.host, a.port)
+    if a.cmd == "worker":
+        return _worker(a.interval, a.once)
+    if a.cmd == "ifkey":
+        return _ifkey(a)
+    if a.cmd == "audit":
+        return _audit_verify(a.from_date)
+    if a.cmd == "sync-employees":
+        return _sync(a.full)
+    return _unlock(a.user_id)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

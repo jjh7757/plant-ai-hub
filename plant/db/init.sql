@@ -32,3 +32,26 @@ USE gw;
 IF USER_ID(N'gw_app') IS NULL CREATE USER gw_app FOR LOGIN gw_app;
 ALTER ROLE db_owner ADD MEMBER gw_app;
 GO
+
+-- AI 허브(AI 01 6.2절·5.3절, 00 8절). 다른 시스템과 달리 로그인을 셋으로 나눈다.
+--   hub_owner: db_owner. 스키마 생성·마이그레이션(`hub reset`이 HUB_OWNER_DATABASE_URL로 쓴다).
+--   hub_app:   런타임. 읽기·쓰기·실행만, DDL 없음. au_event·au_anchor의 UPDATE·DELETE DENY는 표가 생긴 뒤
+--              `hub reset`이 건다(표가 없으면 DENY를 걸 수 없다).
+--   hub_exec:  승인 실행기(순서 5) 자리. 권한은 `hub reset`이 실행 계정 보기(v_exec_account)와 감사 기록 추가만 준다.
+IF DB_ID(N'hub') IS NULL CREATE DATABASE hub COLLATE Korean_Wansung_CI_AS;
+GO
+
+IF SUSER_ID(N'hub_owner') IS NULL CREATE LOGIN hub_owner WITH PASSWORD = N'$(HUB_OWNER_DB_PASSWORD)', DEFAULT_DATABASE = hub, CHECK_POLICY = ON;
+IF SUSER_ID(N'hub_app')   IS NULL CREATE LOGIN hub_app   WITH PASSWORD = N'$(HUB_APP_DB_PASSWORD)',   DEFAULT_DATABASE = hub, CHECK_POLICY = ON;
+IF SUSER_ID(N'hub_exec')  IS NULL CREATE LOGIN hub_exec  WITH PASSWORD = N'$(HUB_EXEC_DB_PASSWORD)',  DEFAULT_DATABASE = hub, CHECK_POLICY = ON;
+GO
+
+USE hub;
+IF USER_ID(N'hub_owner') IS NULL CREATE USER hub_owner FOR LOGIN hub_owner;
+ALTER ROLE db_owner ADD MEMBER hub_owner;
+IF USER_ID(N'hub_app') IS NULL CREATE USER hub_app FOR LOGIN hub_app;
+ALTER ROLE db_datareader ADD MEMBER hub_app;
+ALTER ROLE db_datawriter ADD MEMBER hub_app;
+GRANT EXECUTE TO hub_app;
+IF USER_ID(N'hub_exec') IS NULL CREATE USER hub_exec FOR LOGIN hub_exec;
+GO

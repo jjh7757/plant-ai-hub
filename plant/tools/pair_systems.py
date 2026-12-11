@@ -1,4 +1,4 @@
-"""네 시스템(ERP·PMS·MES·그룹웨어)의 연동 계정 여섯 개를 차례로 짝짓는다(인증키 발급 → 입력).
+"""네 시스템(ERP·PMS·MES·그룹웨어)의 연동 계정 여섯 개와 AI 허브의 송신 계정을 차례로 짝짓는다(인증키 발급 → 입력).
 
 저장소 루트에서 실행한다::
 
@@ -8,6 +8,11 @@
 보내는 쪽에서 환경 변수 `PLANT_IF_KEY`로 `<sys> ifkey input <계정ID> --base-url …`을 돌린다.
 키 원문은 이 스크립트의 변수에만 잠깐 있고 화면·파일·명령 인자에 나가지 않는다.
 서버를 띄우기 전에, 네 시스템 모두 `reset`을 한 뒤에 돌린다. 표준 라이브러리만 쓴다.
+
+AI 허브(`plant/hub/backend`, `hub reset` 뒤): 읽기 계정 `hub-to-{erp,pms,mes,gw}`는 네 시스템이 발급하고 허브가 넣는다.
+실행 계정 `hubx-to-*`는 허브 쪽 입력에 `HUB_EXEC_ENC_KEY`가 있어야 해서(AI 01 5.3절) 이 스크립트를 돌리는 환경에
+그 값이 있을 때만 짝짓고, 없으면 건너뛴다고 알린다. 허브가 받는 `backup-to-hub`·`ops-to-hub`는 보내는 쪽(백업 서버·운영 수집기)이
+아직 없어 다루지 않는다(그쪽이 생기면 `hub ifkey issue`로 발급해 그쪽에 넣는다). `--no-hub`면 허브 계정은 모두 건너뛴다.
 """
 
 from __future__ import annotations
@@ -30,11 +35,18 @@ ACCOUNTS = [
     ("gw-to-erp", "erp", "gw", 8100),
 ]
 
+# AI 허브의 송신 계정(AI 02 1절). 발급은 상대 시스템, 입력은 허브.
+HUB_READ = [(f"hub-to-{s}", s, "hub", p) for s, p in (("erp", 8100), ("pms", 8200), ("mes", 8300), ("gw", 8400))]
+HUB_EXEC = [(f"hubx-to-{s}", s, "hub", p) for s, p in (("erp", 8100), ("pms", 8200), ("mes", 8300), ("gw", 8400))]
+HUB_ALL = HUB_READ + HUB_EXEC
+
 
 def run_ifkey(system: str, env_file: str, args: list[str], key: str | None = None) -> subprocess.CompletedProcess:
     cmd = ["uv", "run", "--directory", str(PLANT / system / "backend"), "--env-file", env_file, system, "ifkey", *args]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     env.pop("PLANT_IF_KEY", None)
+    if not (system == "hub" and len(args) > 1 and args[1].startswith("hubx-")):
+        env.pop("HUB_EXEC_ENC_KEY", None)  # 실행 계정 키를 묶는 키는 허브의 hubx 입력에만 건넨다
     if key is not None:
         env["PLANT_IF_KEY"] = key
     return subprocess.run(cmd, capture_output=True, encoding="utf-8", env=env)
@@ -57,16 +69,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--env-file", default="demo.env", help="각 백엔드 폴더 기준의 환경 파일(기본 demo.env)")
     ap.add_argument("--host", default="127.0.0.1", help="상대주소의 호스트(기본 127.0.0.1)")
     ap.add_argument("--only", default="", help="쉼표로 구분한 계정ID만 짝짓는다(예: erp-to-mes,mes-to-erp)")
+    ap.add_argument("--no-hub", action="store_true", help="AI 허브 계정(hub-to-*·hubx-to-*)은 건너뛴다")
     a = ap.parse_args(argv)
 
-    known = {x[0] for x in ACCOUNTS}
+    plan = list(ACCOUNTS)
+    if not a.no_hub:
+        plan += HUB_READ
+        if os.environ.get("HUB_EXEC_ENC_KEY"):
+            plan += HUB_EXEC
+        else:
+            print("hubx-to-*: HUB_EXEC_ENC_KEY가 이 환경에 없어 실행 계정 넷은 건너뜁니다(AI 01 5.3절).", file=sys.stderr)
+    known = {x[0] for x in ACCOUNTS + HUB_ALL}
     only = [x.strip() for x in a.only.split(",") if x.strip()]
     bad = [x for x in only if x not in known]
     if bad:
         print(f"알 수 없는 계정ID: {', '.join(bad)} (가능: {', '.join(sorted(known))})", file=sys.stderr)
         return 1
 
-    for account, issuer, sender, port in ACCOUNTS:
+    for account, issuer, sender, port in plan:
         if only and account not in only:
             continue
         p = run_ifkey(issuer, a.env_file, ["issue", account])

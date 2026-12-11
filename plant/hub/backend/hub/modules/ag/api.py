@@ -1,0 +1,196 @@
+"""에이전트 API `/agent/v1/…` (AI 01 3.4절).
+
+모두 `Authorization: Bearer {접근 토큰}`이 필요하다(토큰 발급만 비밀로 인증). 대화 에이전트는 `X-Hub-Delegation`도 싣는다.
+
+| 주소 | 하는 일 |
+|---|---|
+| `POST /agent/v1/token` | `{agent_cd, secret}` → `{access_token, token_type, expires_in, expires_at, tools}` |
+| `GET /agent/v1/tools` | 설치 범위의 도구 목록과 인자 형식(범위 밖 도구는 목록에도 없다) |
+| `POST /agent/v1/tools/{tool_cd}` | `{args, run_id?}` → `{tool, items[], counts, refs[]}` |
+| `POST /agent/v1/llm/converse` | 도구 `llm.converse`와 같다(순서 3까지 503 `llm_not_ready`) |
+| `POST /agent/v1/briefings` | `{run_id, sections[], model_note?, refs[]}` (일정 에이전트) |
+| `POST /agent/v1/conversations/{id}/reply` | `{text, template_id?, proposal?}` (대화 에이전트, 위임 토큰 필요) |
+
+도구 호출마다 허브가 확인하는 것(01 4.1절): ① 토큰과 설치 범위(범위 밖·없는 도구는 `403 tool_not_granted`) ② 에이전트 상태(정지면
+`403 agent_suspended`) ③ 위임(필요한데 없으면 `401 delegation_required`. 대화 에이전트는 늘 사람을 대신하므로 늘 필요) ④ 인자 형식.
+통과하든 거절되든 감사 기록 `도구호출`을 남긴다(인자는 해시, 결과는 건수).
+
+실행·대화 단위(`scope`): 위임이 있으면 그 대화(`conv:{번호}`), 없으면 일정 실행의 `run_id`(`run:{에이전트}:{run_id}`).
+가명 토큰과 자료 보관함은 이 단위로 묶인다.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+from fastapi import APIRouter, Body, Request
+from sqlalchemy import select
+
+from plant_common import clock
+from plant_common.errors import AppError, Forbidden, Invalid, NotFound, Unauthenticated
+
+from ...system import SYSTEMS
+from ..au import services as au
+from ..bf.models import BfBriefing
+from ..tl.models import TlItem
+from ..tl.registry import TOOLS, describe, validate_args
+from ..tl.tools import RUNNERS, ToolContext
+from . import services as ag
+from .models import AgConversation
+
+H_DELEGATION = "X-Hub-Delegation"
+RUN_ID_RE = re.compile(r"^[A-Za-z0-9._:\-]{1,64}$")
+PROPOSAL_KINDS = ("계정잠금해제", "비밀번호재설정")
+MAX_TEXT = 2000
+
+
+def _bearer(request: Request) -> str | None:
+    h = request.headers.get("authorization") or ""
+    return h[7:].strip() if h.lower().startswith("bearer ") else None
+
+
+def build_agent_router(database) -> APIRouter:
+    r = APIRouter(prefix="/agent/v1", tags=["agent"])
+
+    @r.post("/token", summary="접근 토큰 발급 (3.3절)")
+    def token(request: Request, body: dict = Body(...)):
+        agent_cd = str(body.get("agent_cd") or "")[:40]
+        secret = str(body.get("secret") or "")
+        refused: ag.TokenRefused | None = None
+        out = None
+        try:
+            with database.session() as s:
+                raw, tok, a = ag.issue_token(s, agent_cd, secret)
+                out = {"access_token": raw, "token_type": "Bearer", "expires_in": ag.TOKEN_MINUTES * 60,
+                       "expires_at": tok.expires_at.isoformat(), "tools": ag.split_list(tok.granted_tools)}
+        except ag.TokenRefused as e:
+            refused = e
+        ip = request.client.host if request.client else None
+        if refused is not None:
+            au.record("토큰발급", actor_kind=au.AGENT, actor_id=refused.agent_cd, agent_cd=refused.agent_cd,
+                      result="실패", detail={"reason": refused.reason, "client_ip": ip})
+            raise refused.err
+        au.record("토큰발급", actor_kind=au.AGENT, actor_id=agent_cd, agent_cd=agent_cd, result="성공",
+                  detail={"expires_at": out["expires_at"], "tools": out["tools"], "client_ip": ip})
+        return out
+
+    @r.get("/tools", summary="설치 범위의 도구 목록 (4.1절)")
+    def tools(request: Request):
+        with database.session() as s:
+            auth = ag.authenticate(s, _bearer(request))
+        return {"tools": [describe(TOOLS[t]) for t in auth.granted if t in TOOLS]}
+
+    def run_tool(request: Request, tool_cd: str, body: dict) -> dict:
+        who: dict = {}
+        args: dict | None = None
+        result = None
+        try:
+            with database.session() as s:
+                auth = ag.authenticate(s, _bearer(request))
+                who.update(actor_id=auth.agent_cd, agent_cd=auth.agent_cd)
+                tool = TOOLS.get(tool_cd)
+                if tool is None or tool_cd not in auth.granted:
+                    raise Forbidden("설치 때 허용되지 않은 도구입니다.", code="tool_not_granted")
+                raw_deleg = request.headers.get(H_DELEGATION)
+                deleg = ag.resolve_delegation(s, raw_deleg, auth) if raw_deleg else None
+                if deleg is not None:
+                    who["on_behalf"] = deleg.emp_no
+                if deleg is None and (tool.need_delegation or auth.run_mode == ag.MODE_CHAT):
+                    raise Unauthenticated("사람을 대신하는 호출에는 위임 토큰(X-Hub-Delegation)이 필요합니다.",
+                                          code="delegation_required")
+                if not isinstance(body, dict):
+                    raise Invalid("본문은 {args, run_id} 객체입니다.", code="invalid_args")
+                args = validate_args(tool, body.get("args"))
+                if deleg is not None:
+                    scope = f"conv:{deleg.conversation_seq}"
+                else:
+                    run_id = str(body.get("run_id") or "")
+                    if not RUN_ID_RE.match(run_id):
+                        raise Invalid("일정 실행의 run_id(영문·숫자·._:- 64자 이내)가 필요합니다.", code="invalid_args")
+                    scope = f"run:{auth.agent_cd}:{run_id}"
+                who["target"] = tool_cd
+                result = RUNNERS[tool_cd](ToolContext(s, auth, deleg, scope, tool_cd), args)
+                who["scope"] = scope
+        except AppError as e:
+            if who.get("agent_cd"):
+                au.record("도구호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"],
+                          on_behalf=who.get("on_behalf"), target=tool_cd, args=args if args is not None else body,
+                          result=e.code[:30], detail={"refused": e.code, "message": e.message[:200]})
+            raise
+        c = result["counts"]
+        au.record("도구호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"],
+                  on_behalf=who.get("on_behalf"), target=tool_cd, args=args, result="성공",
+                  detail={"scope": who["scope"], "items": len(result["items"]), "sent": c["sent"],
+                          "meta_only": c["meta_only"], "excluded": c["excluded"], "excluded_by": c["excluded_by"],
+                          "suspect": c["suspect"], "errors": sorted((c.get("errors") or {}).keys())})
+        return result
+
+    @r.post("/tools/{tool_cd}", summary="도구 호출 (4.1절)")
+    def call_tool(tool_cd: str, request: Request, body: dict = Body(default={})):
+        return run_tool(request, tool_cd, body)
+
+    @r.post("/llm/converse", summary="모델 호출 (4.2절, 순서 3)")
+    def converse(request: Request, body: dict = Body(default={})):
+        b = dict(body or {})
+        run_id = b.pop("run_id", None)
+        return run_tool(request, "llm.converse", {"args": b, "run_id": run_id})
+
+    @r.post("/briefings", summary="아침 점검 결과 올리기 (일정 에이전트)")
+    def briefings(request: Request, body: dict = Body(...)):
+        with database.session() as s:
+            auth = ag.authenticate(s, _bearer(request))
+            if auth.run_mode != ag.MODE_SCHEDULE:
+                raise Forbidden("브리핑은 일정 에이전트만 올립니다.", code="forbidden")
+            run_id = str(body.get("run_id") or "")
+            if not RUN_ID_RE.match(run_id):
+                raise Invalid("run_id가 없거나 형식이 맞지 않습니다.")
+            sections = body.get("sections")
+            if not isinstance(sections, list) or not sections:
+                raise Invalid("sections는 비지 않은 목록입니다.")
+            refs = body.get("refs") or []
+            if not isinstance(refs, list) or not all(isinstance(x, str) for x in refs):
+                raise Invalid("refs는 참조 ID 목록입니다.")
+            scope = f"run:{auth.agent_cd}:{run_id}"
+            if refs:
+                found = {x.ref for x in s.scalars(select(TlItem).where(TlItem.ref.in_(refs), TlItem.scope == scope,
+                                                                         TlItem.route != "제외"))}
+                missing = [x for x in refs if x not in found]
+                if missing:
+                    raise Invalid(f"이 실행의 자료 보관함에 없는 참조 ID: {', '.join(missing[:5])}")
+            note = body.get("model_note")
+            b = BfBriefing(brief_date=clock.today(), run_id=run_id, agent_cd=auth.agent_cd,
+                           body=json.dumps(sections, ensure_ascii=False), model_note=note if isinstance(note, str) else None,
+                           refs=json.dumps(refs), model_used=isinstance(note, str) and bool(note), created_at=clock.now())
+            s.add(b)
+            s.flush()
+            return {"briefing_seq": b.briefing_seq}
+
+    @r.post("/conversations/{conversation_id}/reply", summary="대화 답 올리기 (대화 에이전트)")
+    def reply(conversation_id: int, request: Request, body: dict = Body(...)):
+        with database.session() as s:
+            auth = ag.authenticate(s, _bearer(request))
+            raw = request.headers.get(H_DELEGATION)
+            if not raw:
+                raise Unauthenticated("위임 토큰(X-Hub-Delegation)이 필요합니다.", code="delegation_required")
+            d = ag.resolve_delegation(s, raw, auth)
+            if d.conversation_seq != conversation_id:
+                raise Forbidden("위임 토큰의 대화가 아닙니다.", code="delegation_mismatch")
+            text = body.get("text")
+            if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT:
+                raise Invalid(f"text는 1~{MAX_TEXT}자 글입니다.")
+            tid = body.get("template_id")
+            if tid is not None and (not isinstance(tid, str) or len(tid) > 30):
+                raise Invalid("template_id 형식이 맞지 않습니다.")
+            proposal = body.get("proposal")
+            if proposal is not None:
+                if (not isinstance(proposal, dict) or proposal.get("kind") not in PROPOSAL_KINDS
+                        or proposal.get("system") not in SYSTEMS or set(proposal) - {"kind", "system"}):
+                    raise Invalid(f"proposal은 {{kind: {'·'.join(PROPOSAL_KINDS)}, system: {'·'.join(SYSTEMS)}}}입니다.")
+            conv = s.get(AgConversation, conversation_id)
+            if conv is None:
+                raise NotFound("대화가 없습니다.")
+            t, _ = ag.add_turn(s, conv, "에이전트", text, template_id=tid, proposal=proposal)
+            return {"turn_id": t.turn_seq}
+
+    return r

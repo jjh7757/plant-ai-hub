@@ -1,0 +1,19 @@
+# AI 허브의 "파일만" 설정(AI 01 4.3절). 화면에서 바꿀 수 없고, 고치면 허브를 다시 띄워야 한다.
+# 허브는 시작할 때 이 파일의 해시와 읽은 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다.
+# 비밀값은 여기에 두지 않는다(환경 변수 HUB_SECRET_KEY·HUB_ENC_KEY·HUB_EXEC_ENC_KEY).
+
+[lg]
+# 전체 차단 스위치의 시작 값. 화면(IT-OPS)에서도 바꿀 수 있다(순서 3).
+enabled = true
+# 시험은 stub, 시연은 bedrock(순서 3에서 어댑터를 만든다)
+provider = "stub"
+region = "ap-northeast-2"
+# 리전 내 기본 모델 ID(교차 리전 추론 프로필 apac.·global.은 쓰지 않는다, AI 00 3.3절). 구현 때 모델 카드로 다시 확인한다.
+model_id = "anthropic.claude-sonnet-5"
+# 비우면 공개 엔드포인트, VPC 엔드포인트를 쓰면 그 DNS 이름
+endpoint_url = ""
+thinking = false
+body_keep_days = 90
+
+# 경로 규칙(AI 00 3.2절)은 코드의 기본값(hub/modules/tl/route.py ROUTE_RULES)이 정답이다.
+# 완화(더 높은 등급을 외부로)는 이 파일로만 할 수 있게 순서 3에서 [lg.route_rules]를 읽는다.

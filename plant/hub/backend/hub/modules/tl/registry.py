@@ -1,0 +1,98 @@
+"""도구 목록과 인자 형식 (AI 01 4.1절). `tl_tool` seed도 이 목록에서 만든다.
+
+인자 형식은 작은 JSON 스키마 꼴이다: `{"type": "object", "properties": {...}, "required": [...]}`.
+정의에 없는 인자는 받지 않는다(422 `invalid_args`). 사람(대상 사번)이 걸리는 도구의 사번 인자는 **없다**: 허브가 위임 토큰의
+사번으로 채운다(01 3.3절). 에이전트가 `emp_no`를 넣으면 정의에 없는 인자라 거절된다.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from plant_common.errors import Invalid
+
+from ...system import SYSTEMS
+
+SEVERITIES = ("상", "중", "하", "정보")
+SYMPTOMS = ("연동오류", "화면오류", "기타")
+
+
+@dataclass(frozen=True)
+class Tool:
+    tool_cd: str
+    description: str
+    schema: dict
+    need_delegation: bool
+    source: str
+    result_grade: str
+
+
+def _obj(props: dict, required: tuple[str, ...] = ()) -> dict:
+    return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
+
+
+_SYS = {"type": "string", "enum": list(SYSTEMS)}
+_TIME = {"type": "string", "format": "date-time"}
+
+TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
+    Tool("ops.summary", "운영 요약(연동·작업·로그인·열람 거부·메일·키 만료). system을 주지 않으면 네 시스템을 합친다",
+         _obj({"system": _SYS, "since": _TIME, "until": _TIME}), False, "IF-AI-01", "항목마다"),
+    Tool("account.status", "요청자 본인의 그 시스템 계정 상태(대상은 허브가 위임 토큰의 사번으로 채운다)",
+         _obj({"system": _SYS}, ("system",)), True, "IF-AI-02", "사내"),
+    Tool("ops.backups", "백업·복구 시험 결과(기본 24시간 + 마지막 복구 시험)",
+         _obj({"since": _TIME}), False, "허브 op_backup_run", "사내"),
+    Tool("ops.alerts", "운영 경보·점검(min_severity 기본 중)",
+         _obj({"since": _TIME, "min_severity": {"type": "string", "enum": list(SEVERITIES)}}), False, "허브 op_alert", "항목마다"),
+    Tool("hub.status", "허브 자신: 작업 실패, 무결성 검사, 앵커와 수거, 차단 스위치, 게이트웨이 판정 집계",
+         _obj({}), False, "허브 sy_job_run·au_*·lg_*", "사내"),
+    Tool("ticket.forward", "처리하지 못한 증상을 IT-OPS 화면 알림으로 넘긴다(정해진 칸만. 직원 원문은 허브가 대화 기록에서 붙인다)",
+         _obj({"system": {"type": "string", "enum": [*SYSTEMS, "hub"]},
+               "symptom_kind": {"type": "string", "enum": list(SYMPTOMS)}, "occurred_at": _TIME},
+              ("system", "symptom_kind")), True, "허브 알림", "사내"),
+    Tool("llm.converse", "모델 호출(게이트웨이, 순서 3)",
+         {"type": "object", "properties": {"purpose": {"type": "string"}, "template_id": {"type": "string"},
+                                           "messages": {"type": "array"}, "data_refs": {"type": "array"},
+                                           "max_tokens": {"type": "integer"}},
+          "required": ["purpose"], "additionalProperties": False}, False, "게이트웨이", "—"),
+]}
+
+
+def validate_args(tool: Tool, args: Any) -> dict:
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        raise Invalid("args는 JSON 객체입니다.", code="invalid_args")
+    props = tool.schema.get("properties", {})
+    extra = [k for k in args if k not in props]
+    if extra:
+        raise Invalid(f"정의에 없는 인자: {', '.join(extra)}", code="invalid_args")
+    for k in tool.schema.get("required", []):
+        if args.get(k) in (None, ""):
+            raise Invalid(f"{k}이(가) 없습니다.", code="invalid_args")
+    for k, v in args.items():
+        p = props[k]
+        t = p.get("type")
+        if v is None:
+            continue
+        if t == "string":
+            if not isinstance(v, str) or len(v) > 200:
+                raise Invalid(f"{k}은(는) 글이어야 합니다.", code="invalid_args")
+            if "enum" in p and v not in p["enum"]:
+                raise Invalid(f"{k}은(는) {', '.join(p['enum'])} 중 하나입니다.", code="invalid_args")
+            if p.get("format") == "date-time":
+                try:
+                    datetime.fromisoformat(v.replace("Z", "+00:00"))
+                except ValueError:
+                    raise Invalid(f"{k}은(는) ISO 시각입니다.", code="invalid_args") from None
+        elif t == "integer" and (not isinstance(v, int) or isinstance(v, bool)):
+            raise Invalid(f"{k}은(는) 정수입니다.", code="invalid_args")
+        elif t == "array" and not isinstance(v, list):
+            raise Invalid(f"{k}은(는) 목록입니다.", code="invalid_args")
+    return args
+
+
+def describe(tool: Tool) -> dict:
+    return {"tool_cd": tool.tool_cd, "description": tool.description, "args": tool.schema,
+            "need_delegation": tool.need_delegation, "result_grade": tool.result_grade}
