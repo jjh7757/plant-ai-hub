@@ -73,7 +73,8 @@ def test_definition_matches_5_7(sysadm):  # 5.7: 버튼·조회조건·시트 �
         "사용종료일", "2단계 인증", "최종로그인일시", "실패 횟수", "권한그룹", "권한검토"]
     editable = {n for n, c in cols.items() if not c.get("readonly") and not c.get("hidden") and n != "sel"}
     assert editable == {"user_status", "use_from", "use_to"}  # 고치는 것은 사용자상태와 사용기간뿐
-    assert d["def"]["sheets"][0]["row_delete"] is False and d["def"]["sheets"][0]["row_add"] is False  # 행삭제는 없다
+    assert d["def"]["sheets"][0]["row_delete"] is False  # 행삭제는 없다
+    assert d["def"]["sheets"][0]["row_add"] is True  # [미등록사원추가]가 채운 새 행을 저장하므로 켠다(화면-정의-규격 2.7절)
 
 
 def test_permissions_8_1_8_2(sysadm, auditor, make_user, login_as, client):  # 8.1: SYSADMIN 읽고쓰기, AUDIT 읽기, 일반·결재관리자 403

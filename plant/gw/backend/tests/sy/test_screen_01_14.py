@@ -80,10 +80,10 @@ def test_sample_is_next_number_without_consuming(sysadm, db):  # 7.10: 견본번
         assert rows(sysadm)["AP_DOC_ID"]["sample"] == "GW20261118-000002"  # 조회가 번호를 쓰지 않는다
 
 
-def test_no_add_no_delete(sysadm):  # 5.14: 행은 추가·삭제하지 않는다(409)
+def test_no_add_no_delete(sysadm):  # 5.14: 행은 추가·삭제하지 않는다(화면 틀이 422로 막는다)
     row = rows(sysadm)["AP_DOC_ID"]
-    assert save(sysadm, [{**row, "_state": "A", "rule_seq": None, "rule_cd": "NEW_ONE"}]).status_code == 409
-    assert save(sysadm, [{**row, "_state": "D"}]).status_code == 409
+    assert save(sysadm, [{**row, "_state": "A", "rule_seq": None, "rule_cd": "NEW_ONE"}]).status_code == 422
+    assert save(sysadm, [{**row, "_state": "D"}]).status_code == 422
 
 
 def test_save_changes_pattern_and_sample(sysadm, db):  # 5.14: 구성정의·(A)·(B)·자동생성·비고를 고친다. 대상 문서·이름은 못 바꾼다

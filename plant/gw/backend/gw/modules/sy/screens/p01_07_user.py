@@ -63,7 +63,7 @@ class UserAdminScreen(Screen):
         F("review_only", "권한검토 대상만", "check"),
         F("no_account", "계정 없는 재직 사원만", "check"),
     ]
-    sheets = [Sheet(id="sheet1", label="사용자", key=["user_seq"], columns=COLS, row_add=False, row_delete=False)]
+    sheets = [Sheet(id="sheet1", label="사용자", key=["user_seq"], columns=COLS, row_delete=False)]  # 새 행은 [누락 사원 추가]가 채운다(화면-정의-규격 2.7절: 가져온 행을 새 행으로 저장하는 시트는 row_add를 켠다)
     actions = [
         Action(id="add_missing", label="미등록사원추가", need="rw", scope="none",
                ask="계정이 없는 재직 내부사원을 시트에 새 행으로 붙입니다. [저장]을 눌러야 계정이 만들어집니다.",

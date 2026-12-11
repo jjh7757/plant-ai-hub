@@ -22,6 +22,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Body, Depends, Query, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -30,7 +32,6 @@ from plant_common.web import Principal, SessionAuth
 
 from gw.core import attach_response
 
-from ...config import BACKEND_DIR
 from . import services as ap
 from .api_common import NO_STORE, Api, client_ip, commit_then_raise, etag, need_if_match, no_store, session_hash
 from .models import ApDoc
@@ -51,11 +52,13 @@ def build_docs_router(database, sa: SessionAuth) -> APIRouter:
     user_dep = sa.dependency()
     api = Api(database)
     base = "/api/v1/gw/ap/docs/{doc_id}"
-    index = BACKEND_DIR.parent / "frontend" / "dist" / "index.html"
 
     @r.get("/approval/docs/{doc_id}", include_in_schema=False)
     def doc_page(doc_id: str):
         """문서 화면 껍데기(5.4절 ⑤): 인라인 스크립트를 막는 콘텐츠 보안 정책과 `no-store`. 문서 내용은 이 주소가 아니라 위 JSON 주소가 준다."""
+        from gw import main as gw_main  # 화면 앱 폴더는 main이 정한 한 곳을 본다(만들 때가 아니라 요청 때 읽는다)
+
+        index = Path(gw_main.FRONTEND_DIST) / "index.html"
         if index.is_file():
             return FileResponse(index, headers=PAGE_HEADERS)
         return JSONResponse({"code": "not_found", "message": "화면 앱이 빌드되지 않았습니다."}, status_code=404, headers=PAGE_HEADERS)

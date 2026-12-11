@@ -135,7 +135,7 @@ def test_71_code_immutable_and_rows_not_deleted(demo_client):  # 7.1 지우지 �
     e = save1(c, upd(r, doc_kind_cd="Slip2"))
     assert e.status_code == 422 and "바꿀 수 없" in e.json()["errors"][0]["message"] and e.json()["errors"][0]["field"] == "doc_kind_cd"
     d = save1(c, {**r, "_state": "D"})
-    assert d.status_code == 422 and "지우지 않습니다" in d.json()["message"]
+    assert d.status_code == 422 and "지울 수 없습니다" in d.json()["errors"][0]["message"]  # 화면 틀이 row_delete=False를 강제한다
     assert "Slip" in maps_by_kind(c)
 
 

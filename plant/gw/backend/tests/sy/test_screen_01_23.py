@@ -132,10 +132,10 @@ def test_log_purge_cannot_be_disabled_5_23(sysadm):  # 5.23: `SY.LOG.PURGE`는 �
     assert save(sysadm, [upd(row, run_time="04:00")]).status_code == 200  # 시각은 바꿀 수 있다
 
 
-def test_no_add_no_delete(sysadm):  # 5.23: 행은 각 문서가 seed로 넣는다 — 더하거나 지우면 409
+def test_no_add_no_delete(sysadm):  # 5.23: 행은 각 문서가 seed로 넣는다 — 더하거나 지우면 화면 틀이 422로 막는다
     row = rows(sysadm)["NT.DAILY"]
-    assert save(sysadm, [{**row, "_state": "D"}]).status_code == 409
-    assert save(sysadm, [{**row, "_state": "A", "job_seq": None, "task_name": "NEW.TASK"}]).status_code == 409
+    assert save(sysadm, [{**row, "_state": "D"}]).status_code == 422
+    assert save(sysadm, [{**row, "_state": "A", "job_seq": None, "task_name": "NEW.TASK"}]).status_code == 422
 
 
 def test_run_now_records_manual_run_5_23(sysadm, db, make_user):  # 5.23·7.15: [지금실행]은 한 번 실행하고 실행구분 `수동`으로 남긴다(사용 여부와 상관없이)

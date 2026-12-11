@@ -155,10 +155,10 @@ def test_secret_masked_and_encrypted_7_16(sysadm, db):  # 5.15·7.16: 비밀 값
     assert items(sysadm, "알림")["nt.smtp_password"]["env_value"] == ""
 
 
-def test_items_cannot_be_added_or_deleted(sysadm):  # 5.15: 항목은 코드가 읽는 키라 더하거나 지우지 않는다(409)
+def test_items_cannot_be_added_or_deleted(sysadm):  # 5.15: 항목은 코드가 읽는 키라 더하거나 지우지 않는다(화면 틀이 422로 막는다)
     row = items(sysadm, "대시보드")["db.widget_rows"]
-    assert save(sysadm, [{**row, "_state": "D"}]).status_code == 409
-    assert save(sysadm, [{**row, "_state": "A", "env_seq": None}]).status_code == 409
+    assert save(sysadm, [{**row, "_state": "D"}]).status_code == 422
+    assert save(sysadm, [{**row, "_state": "A", "env_seq": None}]).status_code == 422
 
 
 def test_change_goes_to_data_change_log(sysadm, db):  # 5.15: 변경은 데이터 변경 기록에 남는다(+ 변경내역 팝업)
