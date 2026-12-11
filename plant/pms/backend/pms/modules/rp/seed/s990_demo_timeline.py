@@ -265,7 +265,7 @@ def _imports(p, add) -> None:
     add(d(2026, 12, 4), "18:05", lambda s: C.receive_cost(s, C.month_body("202611")))
     add(d(2027, 1, 8), "10:00", lambda s: C.receive_cost(s, C.month_body("202612")))
     add(d(2027, 1, 12), "23:30", lambda s: C.receive_cost(s, C.month_body("202701", confirmed=False, values={C.INSP: (6_000_000, 0)})))   # RT 재검사 용역 6,000,000 추가 품의
-    add(d(2027, 1, 17), "23:30", lambda s: C.receive_cost(s, C.month_body("202701", confirmed=False)))                                     # + 당월 출고분 31,000,000
+    add(d(2027, 1, 17), "23:30", lambda s: C.receive_cost(s, C.month_body("202701", confirmed=False, send=12)))                                     # + 당월 출고분 31,000,000
     # 실적공수: 2026-07 ~ 11 확정(월말 밤), 2026-12 확정(2027-01-05), 2027-01 잠정(01-17)
     for m, day in ((7, d(2026, 7, 31)), (8, d(2026, 8, 31)), (9, d(2026, 9, 30)), (10, d(2026, 10, 31)), (11, d(2026, 11, 30))):
         add(day, "23:20", lambda s, m=m: C.receive_labor(s, C.labor_month_rows(2026, m), 1))

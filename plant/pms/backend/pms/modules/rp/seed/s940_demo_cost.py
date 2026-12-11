@@ -67,10 +67,10 @@ def run(s) -> None:
     return None
 
 
-def month_body(ym: str, *, confirmed: bool = True, values: dict[str, tuple[int, int]] | None = None) -> dict:
+def month_body(ym: str, *, confirmed: bool = True, values: dict[str, tuple[int, int]] | None = None, send: int | None = None) -> dict:
     """ERP가 한 달에 한 번 보내는 본문(예산과목 10개 전부). `values`로 그 달의 값을 바꿔 (아직 다 쌓이지 않은 날의) 잠정 본문을 만든다."""
     vals = MONTHLY.get(ym, {}) if values is None else values
-    send = SEND_NO[ym]
+    send = SEND_NO[ym] if send is None else send  # ERP는 보낼 때마다 프로젝트의 송신 순번을 올린다(같은 달을 다시 보내면 다음 번호)
     rows = []
     for key, name, sort, group, group_name, budget in ACCOUNTS:
         appro, cost = vals.get(key, (0, 0))

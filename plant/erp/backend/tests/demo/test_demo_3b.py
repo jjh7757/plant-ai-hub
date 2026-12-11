@@ -227,8 +227,12 @@ def test_january_provisional_cost_31m_and_inspection_appro(demo_db):
             150_000_000, 6_000_000, 156_000_000, 0, 50_000_000)
         dec = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == "202612", CoPjtBudgetActual.pjt_seq == p1))}
         assert dec["직접재료비"].is_final and dec["직접재료비"].cost_amt == 52_880_000
-        (msg,) = [o for o in _outbox(s, "IF-PMS-07", f"{P1}:202701")]
+        first, msg = [o for o in _outbox(s, "IF-PMS-07", f"{P1}:202701")]  # 01-12 밤(품의 확정 날)과 01-17 밤
+        fb = json.loads(first.payload)
+        assert first.created_at == datetime(2027, 1, 12, 23, 30) and fb["is_confirmed"] is False
+        assert {r["acct_name"]: (r["cost_amt"], r["appro_amt"]) for r in fb["rows"] if r["cost_amt"] or r["appro_amt"]} == {"검사비": (0, 6_000_000)}
         body = json.loads(msg.payload)
+        assert (fb["send_seq"], body["send_seq"]) == (11, 12)  # 보낼 때마다 송신 순번이 오른다(PMS는 더 큰 순번으로 덮어쓴다)
         assert body["is_confirmed"] is False and (msg.created_at, code_name(msg.state)) == (datetime(2027, 1, 17, 23, 30), "성공")
         amt = {r["acct_name"]: (r["cost_amt"], r["appro_amt"]) for r in body["rows"] if r["cost_amt"] or r["appro_amt"]}
         assert amt == {"직접재료비": (31_000_000, 0), "검사비": (0, 6_000_000)}

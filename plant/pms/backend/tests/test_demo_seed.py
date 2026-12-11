@@ -267,7 +267,7 @@ def test_4_7_cost_follows_the_bodies_erp_sends(db, w):
             select(CtCostMonth.ym, func.min(CtCostMonth.is_confirmed), func.sum(CtCostMonth.appro_amt), func.sum(CtCostMonth.cost_amt), func.max(CtCostMonth.send_no))
             .group_by(CtCostMonth.ym))}
         assert sorted(months) == ["2026%02d" % m for m in range(3, 13)] + ["202701"]
-        assert [months[ym][3] for ym in sorted(months)] == list(range(1, 12))  # 송신 순번: 2026-03이 1, 2027-01이 11
+        assert [months[ym][3] for ym in sorted(months)] == list(range(1, 11)) + [12]  # 송신 순번: 2026-03이 1, 2027-01은 01-12 밤 11·01-17 밤 12
         assert months["202611"] == (True, 229_470_000, 710_000_000, 9) and months["202612"] == (True, 0, 137_080_000, 10) and months["202701"][:3] == (False, 6_000_000, 31_000_000)
         assert all(months[ym][0] for ym in months if ym != "202701")  # 원가 재시작월 이전의 달도 확정으로 온다
         dec = {r["acct_name"]: r["month_cost"] for r in cc.account_rows(s, w["pjt"], "202612")}
