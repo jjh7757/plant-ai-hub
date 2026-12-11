@@ -388,6 +388,7 @@ def test_oot_record_decides_status(db, make_plant):  # 7.16 조사: 모든 행�
 
 def test_oot_record_status_priority_and_followup_hook(db, make_plant):  # 부적합이 하나라도 있으면 부적합발행, 재검사만 있으면 재검사. 후속 처리 등록 시 키를 남긴다
     p = make_plant("TP1")
+    kept = dict(cs.OOT_FOLLOWUPS)  # 다른 모듈이 등록해 둔 후속 처리(재검사 = 검사 요청 등)는 끝나고 되돌린다
     cs.OOT_FOLLOWUPS.clear()
     try:
         with db() as s:
@@ -407,6 +408,7 @@ def test_oot_record_status_priority_and_followup_hook(db, make_plant):  # 부적
             cs.register_oot_followup("영향없음", lambda *a: None)
     finally:
         cs.OOT_FOLLOWUPS.clear()
+        cs.OOT_FOLLOWUPS.update(kept)
 
 
 def test_oot_record_validation(db, make_plant):
