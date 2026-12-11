@@ -3,20 +3,25 @@
 보낸 쪽과 받은 쪽 모두 인터페이스 번호, 연동 키, 시각, 소요 시간, 결과, 오류 내용을 남긴다.
 등급이 대외비 이상이면 본문 대신 요약(인터페이스, 연동 키, 항목 수, 해시)만 남긴다.
 기록은 업무 처리가 롤백돼도 남아야 하므로 별도 세션에서 쓴다(`write_if_log(..., own_session=True)`).
+주 세션이 이미 DB에 쓴 채라 바로 따로 쓸 수 없으면(SQLite 파일 DB는 잠긴다) `write_if_log_later(session, ...)`로 트랜잭션이 끝난 뒤 쓴다.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from .. import clock
 from ..codes import code
 from ..system import cfg
+
+log = logging.getLogger("plant.iflog")
 
 SENSITIVE_KEYS = {"mobile", "password", "pw", "auth_key", "token", "compose_url"}
 
@@ -89,9 +94,8 @@ def body_for_log(if_no: str, if_key: str | None, payload: Any, sec_grade: Any) -
     return text, False
 
 
-def write_if_log(*, session: Session | None = None, own_session: bool = False, **fields: Any) -> int | None:
-    c = cfg()
-    b = c.b("if_log")
+def _normalize(fields: dict[str, Any]) -> None:
+    """끝난 시각·소요 시간·기록 시각을 채우고 긴 문구를 자른다(기록을 쓰는 때가 아니라 부르는 때 기준으로 맞출 수 있게 따로 뺐다)."""
     started: datetime | None = fields.get("started_at")
     ended: datetime | None = fields.get("ended_at") or clock.now_ms()
     fields.setdefault("ended_at", ended)
@@ -101,6 +105,43 @@ def write_if_log(*, session: Session | None = None, own_session: bool = False, *
     for k in ("agent_detail", "erp_detail", "warn_detail"):
         if fields.get(k):
             fields[k] = str(fields[k])[:1000]
+
+
+_LATER_QUEUE = "plant_if_log_later"  # Session.info 키: 트랜잭션이 끝나면 쓸 기록들
+_LATER_HOOK = "plant_if_log_later_hook"
+
+
+def write_if_log_later(session: Session, **fields: Any) -> None:
+    """기록을 모아 두었다가 `session`의 맨 바깥 트랜잭션이 끝난(커밋이든 롤백이든) 뒤 따로 연 세션으로 쓴다.
+
+    요청 안에서 동기로 상대를 부르는 처리(ERP 프로젝트 완료처리의 IF-PMS-03 등)용이다. 기록은 업무가 되돌려져도 남아야 하는데,
+    - 주 세션(`session=`)으로 쓰면 업무와 같이 되돌려져 "보냈고 거부당했다"는 기록이 사라지고,
+    - 호출 때마다 따로 연 세션(`own_session=True`)으로 쓰면 주 세션이 앞 처리에서 이미 DB에 쓴 채라(여러 건을 한 번에 처리할 때)
+      SQLite 파일 DB에서 `database is locked`가 난다.
+    끝난 시각·소요 시간은 이 함수를 부르는 때로 정한다. 기록을 쓰다 실패해도 업무 결과는 바꾸지 않는다(서버 로그만 남긴다).
+    """
+    _normalize(fields)
+    session.info.setdefault(_LATER_QUEUE, []).append(fields)
+    if not session.info.get(_LATER_HOOK):
+        session.info[_LATER_HOOK] = True
+        event.listen(session, "after_transaction_end", _drain_later)
+
+
+def _drain_later(session: Session, transaction: Any) -> None:
+    if transaction.parent is not None:  # SAVEPOINT가 끝난 것은 건너뛴다: 바깥 트랜잭션이 아직 쓰기 잠금을 쥐고 있다
+        return
+    queue = session.info.pop(_LATER_QUEUE, None) or []
+    for fields in queue:
+        try:
+            write_if_log(own_session=True, **fields)
+        except Exception:  # noqa: BLE001  기록 실패가 업무 결과를 바꾸지 않는다
+            log.exception("연동 기록을 쓰지 못했습니다 if_no=%s if_key=%s", fields.get("if_no"), fields.get("if_key"))
+
+
+def write_if_log(*, session: Session | None = None, own_session: bool = False, **fields: Any) -> int | None:
+    c = cfg()
+    b = c.b("if_log")
+    _normalize(fields)
     row = b.new(**{k: v for k, v in fields.items() if b.has(k)})
     if own_session or session is None:
         s = c.database.new_session()

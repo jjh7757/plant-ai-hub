@@ -688,12 +688,15 @@ def _handle(ep: InEndpoint, request: Request, raw: bytes):
             msg = ep.validate(body)
             if msg:
                 reason, status, code_ = str(msg), 422, "invalid_body"
-        if reason is not None:
-            write_if_log(own_session=True, if_key=key, http_status=status, agent_result=result_cd("실패"),
-                         agent_detail=reason, body=None, body_is_summary=False, error_count=1, **base_log)
-            return JSONResponse(status_code=status, content=_err_body(code_, reason, key))
-        acct.last_used_at = clock.now()
-        run_user = _system_erp_user(s)
+        if reason is None:
+            acct.last_used_at = clock.now()
+            run_user = _system_erp_user(s)
+    if reason is not None:
+        # 거절 기록은 위 검사 세션을 닫은 뒤 쓴다: 그 세션은 옛 키 정리(`sign_keys_for_verify`)를 autoflush로 이미 DB에 썼을 수 있고,
+        # 그 쓰기가 열린 채로 다른 세션이 쓰면 SQLite 파일 DB에서 `database is locked`가 난다.
+        write_if_log(own_session=True, if_key=key, http_status=status, agent_result=result_cd("실패"),
+                     agent_detail=reason, body=None, body_is_summary=False, error_count=1, **base_log)
+        return JSONResponse(status_code=status, content=_err_body(code_, reason, key))
 
     # 2) 받는 처리: 트랜잭션 하나 (순서 거르기·행 보류 포함)
     run_ctx = ctxmod.RunContext(user_seq=run_user, actor_kind="if", actor_label=f"연동:{account_id}", client_ip=client_ip)

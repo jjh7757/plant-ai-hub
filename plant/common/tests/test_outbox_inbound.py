@@ -406,3 +406,52 @@ def test_inbound_reject_log_does_not_lock_file_db(tmp_path):
         ifclient.set_transport(None)
         cfg.database.drop_all(toy.Base)
         cfg.database.dispose()
+
+
+def test_write_if_log_later_survives_rollback_and_does_not_lock_file_db(tmp_path):
+    """`write_if_log_later`: 주 세션이 이미 DB에 쓴 채여도(파일 DB) 트랜잭션이 끝난 뒤 따로 쓰므로 잠기지 않고, 되돌려져도 기록은 남는다.
+    SAVEPOINT가 끝날 때는 쓰지 않는다. 여러 건을 모아도 순서대로 쓴다."""
+    import time
+
+    from plant_common import codes
+    from plant_common.integration.iflog import write_if_log_later
+    from plant_common.system import configure
+
+    cfg = toy.make_system(f"sqlite:///{(tmp_path / 'toy.db').as_posix()}")
+    configure(cfg)
+    cfg.database.create_all(toy.Base)
+    with cfg.database.session() as s:
+        toy.seed_codes(s)
+    codes.invalidate()
+
+    def logs():
+        with cfg.database.session() as s:
+            return [(lg.if_key, lg.http_status) for lg in s.scalars(select(toy.IfLog).order_by(toy.IfLog.log_seq))]
+
+    def log(s, key, status):
+        write_if_log_later(s, direction_cd=code("1202", "보냄"), if_no="IF-T-01", if_key=key, http_status=status,
+                           started_at=clock.now_ms())
+
+    try:
+        t0 = time.monotonic()
+        try:
+            with cfg.database.session() as s:  # 앞 처리가 쓴 것이 DB에 나간 채로 다음 호출의 기록을 모은다
+                s.add(toy.Account(peer_system_cd=code("1201", "ERP"), direction_cd=code("1202", "보냄"), account_id="a1",
+                                  base_url="http://peer", allowed_if="IF-T-01", use_yn=True))
+                s.flush()
+                log(s, "K1", 200)
+                with s.begin_nested():
+                    log(s, "K2", 409)
+                assert logs() == []  # SAVEPOINT가 끝나도 아직 쓰지 않는다(바깥 트랜잭션이 쓰기 잠금을 쥐고 있다)
+                raise RuntimeError("되돌림")
+        except RuntimeError:
+            pass
+        assert logs() == [("K1", 200), ("K2", 409)]  # 업무는 되돌려졌어도 기록은 남는다
+        with cfg.database.session() as s:
+            assert s.scalars(select(toy.Account).where(toy.Account.account_id == "a1")).first() is None
+            log(s, "K3", 200)
+        assert logs()[-1] == ("K3", 200) and len(logs()) == 3  # 커밋 뒤에도 쓴다(한 번만)
+        assert time.monotonic() - t0 < 4
+    finally:
+        cfg.database.drop_all(toy.Base)
+        cfg.database.dispose()

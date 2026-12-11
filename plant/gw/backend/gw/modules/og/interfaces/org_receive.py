@@ -38,11 +38,14 @@ REPROCESS = "(재처리)"  # 보류 재처리가 부르는 요청의 계정(`ifm
 
 
 def _after_commit(session: Session, fn: Callable[[], None]) -> None:
-    """이 트랜잭션이 커밋된 뒤 한 번 `fn`을 부른다. 롤백되면 부르지 않는다. 오류는 삼킨다(수신은 이미 끝났다)."""
+    """이 트랜잭션이 커밋된 뒤 한 번 `fn`을 부른다. 롤백되면 부르지 않는다. 오류는 삼킨다(수신은 이미 끝났다).
+
+    SAVEPOINT를 풀 때(`begin_nested()` 블록 끝)도 `after_commit`이 불려 바깥 트랜잭션이 커밋되기 전에 돌고 소모되므로,
+    맨 바깥 트랜잭션이 커밋될 때만 부른다(`ifm/outbound.py`의 같은 이름 함수 참고)."""
     done = [False]
 
     def on_commit(_s):
-        if done[0]:
+        if done[0] or _s.in_nested_transaction():
             return
         done[0] = True
         try:

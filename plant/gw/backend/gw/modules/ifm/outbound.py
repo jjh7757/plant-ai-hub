@@ -159,11 +159,15 @@ def if_enqueue(if_no: str, if_key: str, payload: Any, src_table: str | None = No
 
 
 def _after_commit(session: Session, fn: Callable[[], None]) -> None:
-    """이 트랜잭션이 커밋된 뒤 한 번 `fn`을 부른다. 롤백되면 부르지 않는다. `fn`의 오류는 삼킨다(송신 결과가 아니라 부수 동작)."""
+    """이 트랜잭션이 커밋된 뒤 한 번 `fn`을 부른다. 롤백되면 부르지 않는다. `fn`의 오류는 삼킨다(송신 결과가 아니라 부수 동작).
+
+    SQLAlchemy는 SAVEPOINT를 풀 때(`begin_nested()` 블록 끝)도 `after_commit`을 부른다. 그때는 바깥 트랜잭션이 아직 커밋되지 않아
+    새 세션이 건을 못 찾거나 SQLite 파일 DB에서 `database is locked`가 나고, 한 번만 부르는 처리가 거기서 소모돼 진짜 커밋 뒤에는 돌지 않는다.
+    그래서 SAVEPOINT 해제는 건너뛰고 맨 바깥 트랜잭션이 커밋될 때만 부른다."""
     done = [False]
 
     def on_commit(_s):
-        if done[0]:
+        if done[0] or _s.in_nested_transaction():
             return
         done[0] = True
         try:

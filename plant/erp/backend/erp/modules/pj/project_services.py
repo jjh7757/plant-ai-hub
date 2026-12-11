@@ -28,7 +28,7 @@ from plant_common.codes import code, code_name
 from plant_common.errors import Conflict, FieldError, Invalid, NotFound
 from plant_common.integration import accounts
 from plant_common.integration.client import IfClient
-from plant_common.integration.iflog import body_for_log, result_value, write_if_log
+from plant_common.integration.iflog import body_for_log, result_value, write_if_log_later
 from plant_common.integration.outbox import enqueue
 from plant_common.settings import env_value
 from plant_common.system import cfg
@@ -753,12 +753,15 @@ def pms_event_sync(s: Session, p: PjProject, state: str, state_seq: int, *, acti
     body_text, summarized = body_for_log(PMS_EVENT, key, payload, p.sec_grade)
     reasons, warns = _split_errors(resp.body)
     detail = (resp.error if resp.status is None else f"HTTP {resp.status} " + ("; ".join(reasons) or (resp.text or "")[:300]))
-    write_if_log(session=s, direction=accounts.direction_code("보냄"), if_no=PMS_EVENT,
-                 peer_system=code(c.major("peer_system"), "PMS"), if_key=key, request_id=resp.request_id,
-                 account_id=ab.get(acct, "account_id"), started_at=started, http_status=resp.status,
-                 elapsed_ms=resp.elapsed_ms, agent_result=result_value("성공" if resp.ok else "실패"),
-                 agent_detail=None if resp.ok else detail, warn_detail="; ".join(warns) or None, body=body_text,
-                 body_is_summary=summarized)
+    # 보냈다는 기록은 업무가 되돌려져도(PMS 거부로 `PmsRejected`, 여러 프로젝트 중 일부 실패 등) 남아야 한다. 주 세션으로 쓰면 같이 되돌려지고,
+    # 지금 따로 연 세션으로 쓰면 앞 프로젝트 처리가 주 세션에 쓴 것이 DB에 나간 채라 SQLite 파일 DB에서 잠긴다.
+    # 그래서 모아 두었다가 주 세션의 트랜잭션이 끝난 뒤 따로 쓴다(연동 계약 6절 "기록").
+    write_if_log_later(s, direction=accounts.direction_code("보냄"), if_no=PMS_EVENT,
+                       peer_system=code(c.major("peer_system"), "PMS"), if_key=key, request_id=resp.request_id,
+                       account_id=ab.get(acct, "account_id"), started_at=started, http_status=resp.status,
+                       elapsed_ms=resp.elapsed_ms, agent_result=result_value("성공" if resp.ok else "실패"),
+                       agent_detail=None if resp.ok else detail, warn_detail="; ".join(warns) or None, body=body_text,
+                       body_is_summary=summarized)
     if not resp.ok:
         if resp.status is None or resp.status >= 500:
             raise PmsRejected(f"PMS에 연결하지 못했거나 PMS 오류로 완료처리를 하지 않았습니다({detail}).")
