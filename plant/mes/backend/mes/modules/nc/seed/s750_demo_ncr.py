@@ -80,7 +80,7 @@ def rework_order(s):
 
     b = body(ROWS[2], s)  # 0003의 본문을 바탕으로(같은 생산계획·품목·도면)
     b.update(wo_no="202701120001", seq_no=1, step_no=10, work_kind=code("6011", "재작업", session=s), status="작성", wo_date="2027-01-12",
-             work_date="2027-01-21", due_date="2027-01-22", is_last_proc=False, orig_wo_no="202612160003", ncr_no="NCR-2027-0031")
+             work_date="2027-01-21", due_date="2027-01-21", is_last_proc=False, orig_wo_no="202612160003", ncr_no="NCR-2027-0031")
     receive(s, wo_receive_rework, "IF-MES-08", "/if/v1/mes/rework-orders", b, "2027-01-12 15:02", key="202701120001")
 
 

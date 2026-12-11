@@ -14,6 +14,8 @@ ERP에서 온 것처럼 IF-MES-02 받는 처리(`wo_receive`)로 생산계획 �
 
 from __future__ import annotations
 
+import uuid
+
 from mes.demo_util import close_outbox, freeze_at, principal, unfreeze, receive, crew_seq
 from mes.modules.wo import dispatch_services as ds
 from mes.modules.wo.receive import wo_receive
@@ -23,11 +25,19 @@ ORDER = 490
 DEMO = True
 
 PJT = {"pjt_no": "HRS-260302-001", "pjt_name": "청솔복합 2단계 HRSG 제작", "cust_name": "청솔에너지(주)"}
-U2 = {"unit_no": "HRS-260302-001-02", "unit_name": "청솔복합 2단계 HRSG 제작 2호기"}
-U3 = {"unit_no": "HRS-260302-001-03", "unit_name": "청솔복합 2단계 HRSG 제작 3호기"}
-WBS2 = {"wbs_key": "00000000-0000-0000-0000-00000000T453", "wbs_no": "4.5.3", "wbs_name": "[2호기] 고압 모듈 용접"}
-# 3호기의 WBS 번호·이름은 설계서가 "3호기 작업의 seed 값"이라고만 적었다 -> 자체 값
-WBS3 = {"wbs_key": "00000000-0000-0000-0000-00000000T463", "wbs_no": "4.6.3", "wbs_name": "[3호기] 고압 모듈 용접"}
+# 호기 납품예정일은 ERP 호기 값이다(대조 문서 3.2절: 2호기 2027-03-31, 3호기 2027-06-30)
+U2 = {"unit_no": "HRS-260302-001-02", "unit_name": "청솔복합 2단계 HRSG 제작 2호기", "unit_due_date": "2027-03-31"}
+U3 = {"unit_no": "HRS-260302-001-03", "unit_name": "청솔복합 2단계 HRSG 제작 3호기", "unit_due_date": "2027-06-30"}
+
+
+def wbs_key(pjt_no: str, wbs_no: str) -> str:
+    """시연 프로젝트의 작업 키 규칙(`plant/docs/시연-자료-대조.md` 3.3절). PMS·ERP 시연 seed와 같은 값이 나온다."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"plant-demo/{pjt_no}/{wbs_no}"))
+
+
+WBS2 = {"wbs_key": wbs_key("HRS-260302-001", "4.5.3"), "wbs_no": "4.5.3", "wbs_name": "[2호기] 고압 모듈 용접"}
+# 3호기 고압 모듈 용접은 PMS 템플릿에서 4.9.3이다(조립 4.9.2. 4.6은 중압 모듈)
+WBS3 = {"wbs_key": wbs_key("HRS-260302-001", "4.9.3"), "wbs_no": "4.9.3", "wbs_name": "[3호기] 고압 모듈 용접"}
 
 # (작업지시번호, 생산계획번호, 품번 끝, 공정흐름, 순서, 공정, 마지막공정, 워크센터, 작업예정일, 납기일, 호기/WBS, 도면)
 ROWS = [
@@ -51,7 +61,7 @@ def body(row, s, seq_no: int = 1, status: str = "작성") -> dict:
         "routing_cd": routing, "routing_rev": "01", "step_no": step, "is_last_proc": last, "wc_cd": wc, "wo_qty": "1", "unit_cd": "EA",
         "wo_date": "2026-12-16" if wo.startswith("2026") else "2027-01-07", "work_date": work, "due_date": due,
         "work_kind": code("6011", "생산계획", session=s), "status": status, "is_stopped": False, "plan_no": plan, **PJT, **unit,
-        "unit_due_date": "2027-06-30", **wbs, "drawing_no": dwg, "sec_grade": 3, "data_origin": 1,
+        **wbs, "drawing_no": dwg, "sec_grade": 3, "data_origin": 1,
     }
 
 

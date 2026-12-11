@@ -158,15 +158,15 @@ def test_101_people_groups_accounts(db):  # 개요 10.1, 01 7.16 작업자와 �
         assert md.md_plant_of("P1", session=s).plant_seq == _worker(s, "190027").plant_seq
 
 
-def test_101_songjiho_is_external_with_company(db):  # 개요 10.1·7.16: 송지호는 외부직원, 소속업체 한울산업(주), 계약 2025-03-01 ~ 2027-02-28
+def test_101_songjiho_is_external_with_company(db):  # 개요 10.1·7.16: 송지호는 외부직원, 소속업체 한울산업(주), 계약 2025-04-01 ~ 2027-03-31
     with db() as s:
         w = _worker(s, "X250031")
         assert core.code_name(w.emp_kind, session=s) == "외부사원" and core.code_name(w.employ_type, session=s) == "소속외근로자"
         cust = s.get(MdCust, w.cust_seq)
         assert cust.cust_name == "한울산업(주)" and cust.cust_cd == "C00006"
-        assert (w.contract_from, w.contract_to) == (date(2025, 3, 1), date(2027, 2, 28))
-        assert md.worker_active(w.worker_seq, date(2027, 2, 28), session=s)
-        assert not md.worker_active(w.worker_seq, date(2027, 3, 1), session=s)
+        assert (w.contract_from, w.contract_to) == (date(2025, 4, 1), date(2027, 3, 31))
+        assert md.worker_active(w.worker_seq, date(2027, 3, 31), session=s)
+        assert not md.worker_active(w.worker_seq, date(2027, 4, 1), session=s)
         assert [g.group_cd for g in effective_groups(w.worker_seq, session=s)] == ["WORKER"]  # 외부직원 허용 그룹
         assert _worker(s, "190027").cust_seq is None
 
@@ -292,6 +292,7 @@ def test_36_inspection_seed(db):  # ERP 04 3.6: 검사항목 15, 불량유형 9,
         p70 = md.md_proc("P70", session=s)
         rows = md.md_proc_insp_items(p70.proc_seq, session=s)
         assert [r["insp_item_cd"] for r in rows] == ["RT", "UT", "MT", "PT"] and {r["insp_party_name"] for r in rows} == {"자체"}
+        assert [r["is_required"] for r in rows] == [True, False, False, False]  # P70은 RT만 필수(대조 문서 4절 16번)
         p80 = md.md_proc_insp_items(md.md_proc("P80", session=s).proc_seq, session=s)
         assert [(r["insp_item_cd"], r["insp_party_name"], r["witness_name"], r["is_required"]) for r in p80] == [
             ("HYDRO", "공인검사원", "H", True)]

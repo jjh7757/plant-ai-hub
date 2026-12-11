@@ -73,7 +73,7 @@ def test_process_items_by_proc(admin, db):  # 01 5.17 탭 [공정별검사항목
 
     p70 = right("P70")
     assert [(r["sort_no"], r["insp_label"]) for r in p70] == [(10, "RT 방사선투과(RT)"), (20, "UT 초음파(UT)"), (30, "MT 자분(MT)"), (40, "PT 침투(PT)")]
-    assert p70[0]["insp_party_nm"] == "자체" and p70[0]["witness_kind"] is None and p70[0]["is_required"] is True
+    assert p70[0]["insp_party_nm"] == "자체" and p70[0]["witness_kind"] is None and p70[0]["is_required"] is True and [r["is_required"] for r in p70[1:]] == [False, False, False]
     p80 = right("P80")
     assert [(r["insp_label"], r["insp_party_nm"], r["witness_kind_nm"]) for r in p80] == [("HYDRO 수압시험", "공인검사원", "H")]
 

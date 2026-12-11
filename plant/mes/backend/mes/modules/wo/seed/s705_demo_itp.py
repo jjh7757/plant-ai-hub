@@ -73,12 +73,13 @@ def _witness(s, name: str, cust_name: str, party: str) -> int:
     if w:
         return w
     c = s.scalar(select(MdCust.cust_seq).where(MdCust.cust_name == cust_name))
-    cd, prefix, klass, kind = {"누리검사기술(주)": ("C00090", "999990098", "검사용역", "외주처"),
-                               "청솔에너지(주)": ("C00091", "999990100", "발전사", "매출처")}[cust_name]
+    # 코드·사업자번호·분류·종류는 ERP 시연 거래처(`erp/modules/da/seed/s510_cust.py`)의 값이다. 누리검사기술(주)는 ERP에 거래처분류가 없다
+    cd, prefix, klass, kind = {"누리검사기술(주)": ("C00005", "999990065", None, "구매처"),
+                               "청솔에너지(주)": ("C00001", "999990021", "발전사", "매출처")}[cust_name]
     if c is None:  # 공인검사기관·발주처는 01 기준정보 seed에 없다 -> ERP 수신본 모양으로 직접 넣는다
         with as_erp(s):
             row = MdCust(**received(cust_cd=cd, cust_name=cust_name, biz_reg_no=biz_reg_no(prefix),
-                                    cust_class=code("1102", klass, session=s), cust_kinds=code("1101", kind, session=s),
+                                    cust_class=code("1102", klass, session=s) if klass else None, cust_kinds=code("1101", kind, session=s),
                                     trade_status=code("1104", "거래중", session=s)))
             s.add(row)
             s.flush()

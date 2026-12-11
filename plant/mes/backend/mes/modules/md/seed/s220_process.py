@@ -102,7 +102,8 @@ PROC_ITEMS = {
     "P40": [("FIT", "자체", None, True)],
     "P50": [("VT", "자체", None, True)],
     "P60": [("PWHT", "자체", None, True), ("HARD", "자체", None, True)],
-    "P70": [("RT", "자체", None, True), ("UT", "자체", None, True), ("MT", "자체", None, True), ("PT", "자체", None, True)],
+    # P70은 RT만 필수다(ERP 04 3.3절. 대조 문서 4절 16번). UT·MT·PT는 검사항목으로만 둔다
+    "P70": [("RT", "자체", None, True), ("UT", "자체", None, False), ("MT", "자체", None, False), ("PT", "자체", None, False)],
     "P80": [("HYDRO", "공인검사원", "H", True)],
     "P90": [("COAT", "자체", None, True), ("NPLT", "자체", None, True)],
 }

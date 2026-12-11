@@ -140,7 +140,10 @@ def test_open_from_other_screen_with_gauge_no_and_period(make_user, login_as, db
     assert "impact" not in sh
 
 
-def test_record_investigation_and_status(make_user, login_as, db, make_plant):  # 5.23 [조사 기록]: 행마다 조치, 모두 정해지면 조사 상태
+def test_record_investigation_and_status(make_user, login_as, db, make_plant, monkeypatch):  # 5.23 [조사 기록]: 행마다 조치, 모두 정해지면 조사 상태
+    # 후속 처리(재검사 = 검사 요청)가 등록되지 않은 상태의 안내 문구를 본다. 실제 앱에서는 05가 등록해 두므로 이 시험 안에서만 비운다
+    # (전에는 앞선 시험이 등록부를 비워 둔 채 끝나는 것에 기대고 있었다).
+    monkeypatch.setattr(cs, "OOT_FOLLOWUPS", {})
     p, g = _world(db, make_plant)
     ins, qa = _users(make_user, login_as, db, make_plant)
     rows = _q(qa, p, key={"gauge_seq": g["TG-S4"]})["impact"]["rows"]

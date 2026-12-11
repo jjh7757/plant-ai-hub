@@ -144,3 +144,28 @@ def test_no_demo_without_flag(app, db):  # 기본 `run_all(s)`(= `mes reset --no
         assert s.scalar(select(func.count()).select_from(PpResult)) == 0
         assert s.scalar(select(func.count()).select_from(WdJoint)) == 0
         assert s.scalar(select(func.count()).select_from(MtIdtag)) == 0
+
+
+def test_shared_demo_values_match_other_systems(demo):  # 시연-자료-대조 3.1·3.3·3.5절: 작업 키·호기 납품예정일·거래처 코드·재작업 납기·12-30 실적
+    import uuid
+    from datetime import date
+
+    from mes.modules.md.models import MdCust
+
+    def key(wbs_no):
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, f"plant-demo/HRS-260302-001/{wbs_no}"))
+
+    with demo() as s:
+        plans = {p.erp_plan_no: p for p in s.scalars(select(WoPlan))}
+        for no in ("202612150001", "202612150002", "202612150003"):  # 2호기
+            p = plans[no]
+            assert (p.wbs_no, p.wbs_key, p.unit_due_date) == ("4.5.3", key("4.5.3"), date(2027, 3, 31))
+        p3 = plans["202701060001"]  # 3호기: 고압 모듈 용접은 4.9.3
+        assert (p3.wbs_no, p3.wbs_key, p3.unit_due_date) == ("4.9.3", key("4.9.3"), date(2027, 6, 30))
+        rw = s.scalars(select(WoWorkorder).where(WoWorkorder.erp_wo_no == "202701120001")).one()
+        assert str(rw.due_date) == "2027-01-21"
+        custs = {c.cust_name: c for c in s.scalars(select(MdCust))}
+        assert custs["청솔에너지(주)"].cust_cd == "C00001" and custs["누리검사기술(주)"].cust_cd == "C00005"
+        assert custs["청솔에너지(주)"].biz_reg_no.startswith("999990021") and custs["누리검사기술(주)"].biz_reg_no.startswith("999990065")
+        r = s.scalars(select(PpResult).where(PpResult.result_no == "WR202612300002")).one()  # 03 7.22절 견본과 같은 값(병합 때 견본을 고침)
+        assert float(r.labor_hr) == 3.61667 and str(r.end_at) == "2026-12-30 16:42:00"

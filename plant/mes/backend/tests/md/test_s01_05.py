@@ -80,7 +80,7 @@ def test_query_seed_rows(admin, db):  # 시연 자료(7.16절): 박서준 = 용�
     assert "현장반장" in park["group_names"] and "작업자" in park["group_names"] and park["pin_issued_at"] == "2026-12-01T09:30:00"
     assert park["job_nm"] == "용접" and park["employ_type_nm"] == "정규직" and park["work_status_nm"] == "재직"
     song = by["X250031"]
-    assert song["ext_row"] is True and song["cust_nm"] == "한울산업(주)" and song["contract_to"] == "2027-02-28" and song["user_id"] is None
+    assert song["ext_row"] is True and song["cust_nm"] == "한울산업(주)" and song["contract_to"] == "2027-03-31" and song["user_id"] is None
     assert by["170031"]["pin_state"] == "없음" and by["170031"]["pop_yn"] is False  # 생산관리 오세훈은 POP를 쓰지 않는다
 
 

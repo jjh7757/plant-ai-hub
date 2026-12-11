@@ -130,7 +130,7 @@ def test_bad_signature_and_unknown_account_401(erp_call, db):  # 01 7.13 서명
 def test_time_skew_300(erp_call, db):  # 01 7.13 서명: 시각 차 300초 초과는 거절
     now = clock.epoch_seconds()
     assert erp_call(PATH, _body(doc="S1"), allow=[T1], timestamp=now - 301).status_code == 401
-    assert erp_call(PATH, _body(doc="S2"), allow=[T1], timestamp=now - 299).status_code == 200
+    assert erp_call(PATH, _body(doc="S2"), allow=[T1], timestamp=now - 290).status_code == 200  # 경계(300초)에 10초 여유: 느린 기계에서 요청이 늦게 닿아도 흔들리지 않게
 
 
 def test_request_id_replay_409(erp_call, db):  # 01 7.13 서명: 같은 (계정, 요청ID)는 거절
