@@ -18,7 +18,7 @@ from .config import Settings
 from .db import load_models
 
 # 연동 번호 머리 -> 상대시스템 이름(1518). MES의 상대는 ERP 하나다(IF-MES-01~09는 ERP와 주고받는다).
-PEER_BY_PREFIX = {"IF-MES": "ERP"}
+PEER_BY_PREFIX = {"IF-MES": "ERP", "IF-AI": "허브"}  # IF-AI: AI 허브(AI 02 1절)
 
 # 등급 1511의 `수준` 3 이상(대외비, 통제기술). 본문 기록을 요약할지 가른다(7.13절).
 SECRET_GRADE_NAMES = {"대외비", "통제기술"}

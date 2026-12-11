@@ -28,9 +28,11 @@ from .db import load_models
 
 
 def peer_of_if(if_no: str) -> str:
-    """PMS의 연동 상대는 ERP 하나다(코드 1201)."""
+    """PMS의 연동 상대는 ERP와 AI 허브다(코드 1201). IF-AI-*는 허브(AI 02 1절)."""
     if if_no.startswith("IF-PMS-"):
         return "ERP"
+    if if_no.startswith("IF-AI-"):
+        return "허브"
     raise ValueError(f"상대시스템을 알 수 없는 인터페이스: {if_no}")
 
 

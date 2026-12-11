@@ -62,7 +62,7 @@ def test_3_2_minor_codes_numbering_and_values(db):
         assert _count(s, select(SyCode).where(SyCode.major_cd == "1014", SyCode.code_cd <= "1014017").subquery()) == 17
         grades = {c.code_name: c.num_val for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1008"))}
         assert grades == {"공개": 1, "사내": 2, "대외비": 3, "통제기술": 4}
-        assert [c.code_name for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1201"))] == ["ERP"]
+        assert [c.code_name for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1201"))] == ["ERP", "허브"]
         assert [c.code_name for c in s.scalars(select(SyCode).where(SyCode.major_cd == "1010").order_by(SyCode.code_cd))] == [
             "PM", "PL", "팀원", "PMO", "조회", "협력업체"]
 
@@ -242,7 +242,7 @@ def test_7_8_seeded_rules(db):
 def test_5_14_if_accounts_have_no_keys(db):
     with db() as s:
         accts = {a.account_id: a for a in s.scalars(select(IfAccount))}
-    assert sorted(accts) == ["erp-to-pms", "pms-to-erp"]
+    assert sorted(accts) == ["erp-to-pms", "hub-to-pms", "hubx-to-pms", "pms-to-erp"]  # 허브 둘은 AI 02 1절
     recv, send = accts["erp-to-pms"], accts["pms-to-erp"]
     assert (code_name(recv.direction_cd), code_name(recv.peer_system_cd)) == ("받음", "ERP")
     assert (code_name(send.direction_cd), code_name(send.peer_system_cd)) == ("보냄", "ERP")
@@ -250,6 +250,9 @@ def test_5_14_if_accounts_have_no_keys(db):
                                           "IF-PMS-09", "IF-PMS-10"]
     assert send.allowed_if.split(",") == ["IF-PMS-04", "IF-PMS-05"] and send.base_url == "http://127.0.0.1:8100"
     assert all(a.key_hash is None and a.key_enc is None and a.use_yn for a in accts.values())
+    assert (accts["hub-to-pms"].allowed_if, accts["hubx-to-pms"].allowed_if) == ("IF-AI-01,IF-AI-02", "IF-AI-11,IF-AI-12")
+    assert all(code_name(accts[k].peer_system_cd) == "허브" and code_name(accts[k].direction_cd) == "받음"
+               for k in ("hub-to-pms", "hubx-to-pms"))
 
 
 def test_3_4_system_users(db):

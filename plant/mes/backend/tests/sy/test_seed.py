@@ -24,7 +24,7 @@ def test_mes_majors_1501_to_1535(db):  # 01 3.2
         assert [m.major_cd for m in mes] == [str(n) for n in range(1501, 1536)]
         assert all(m.is_fixed and m.owner_doc == "01" for m in mes)
         expected_minors = sum(len(m[2]) for m in s100_codes.MES_MAJORS)
-        assert _count(s, SyCode, SyCode.major_cd.like("15%")) == expected_minors == 155
+        assert _count(s, SyCode, SyCode.major_cd.like("15%")) == expected_minors == 156  # 155 + 상대시스템 1518 `허브`(AI 02 1절)
 
 
 def test_minor_order_and_names(db):  # 01 3.2: 끝 3자리 = 표의 순서

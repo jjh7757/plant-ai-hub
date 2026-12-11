@@ -16,6 +16,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from . import mssql_compat  # noqa: F401  (SQL Server용 IS 비교 보정)
+
 _current: ContextVar[Session | None] = ContextVar("plant_current_session", default=None)
 
 

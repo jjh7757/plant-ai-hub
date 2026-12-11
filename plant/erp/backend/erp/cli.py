@@ -67,22 +67,16 @@ def unlock_user(s, user_id: str) -> str:
     from sqlalchemy import select
 
     from plant_common import context as ctxmod
-    from plant_common.codes import code, code_name
-
+    from .modules.sy.auth_services import unlock_account
     from .modules.sy.models import SyUser
-    from .modules.sy.services import account_log
 
     u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
     if u is None or u.is_deleted:
         raise LookupError(f"사용자 '{user_id}'이(가) 없습니다.")
     with ctxmod.use(user_seq=None, actor_kind="system", actor_label="시스템/CLI"):
-        old, was = code_name(u.login_status), u.fail_count
-        if old == "잠김":
-            u.login_status = code("1001", "기간사용" if u.use_to else "영구사용", session=s)
-        u.fail_count = 0
-        account_log(s, "로그인상태변경", u.user_seq, {"login_status": [old, code_name(u.login_status)], "fail_count": [was, 0],
-                                                     "by": "시스템/CLI", "reason": "CLI unlock"})
-    return f"{user_id}: 상태 {old} → {code_name(u.login_status)}, 실패 횟수 {was} → 0"
+        was = u.fail_count
+        old, new = unlock_account(s, u, {"by": "시스템/CLI", "reason": "CLI unlock"})
+    return f"{user_id}: 상태 {old} → {new}, 실패 횟수 {was} → 0"
 
 
 def _unlock(user_id: str) -> int:

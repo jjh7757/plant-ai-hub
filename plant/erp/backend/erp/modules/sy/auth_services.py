@@ -159,4 +159,26 @@ def delivery_address(s: Session, u: SyUser) -> str | None:
     return (emp.email if emp and emp.email else None) or u.email
 
 
+# ---------------------------------------------------------------- 잠금 해제
+
+def unlocked_status_name(u: SyUser) -> str:
+    """잠기기 전 상태: 사용기간 끝이 있으면 기간사용, 없으면 영구사용(4.3절, AI 02 2.4절)."""
+    return "기간사용" if u.use_to else "영구사용"
+
+
+def unlock_account(s: Session, u: SyUser, detail: dict) -> tuple[str, str]:
+    """잠겼으면 잠기기 전 상태로 되돌리고 실패 횟수를 0으로 한다. 계정 변경 기록 `로그인상태변경`에 `detail`을 더해 남긴다.
+    작업자는 지금 실행 맥락(`context`)이다. (전 상태 이름, 뒤 상태 이름)을 돌려준다.
+    `erp unlock` CLI와 IF-AI-11(허브의 승인된 잠금 해제)이 같이 쓴다."""
+    from .services import account_log
+
+    old, was = code_name(u.login_status), u.fail_count
+    if old == "잠김":
+        u.login_status = code("1001", unlocked_status_name(u), session=s)
+    u.fail_count = 0
+    new = code_name(u.login_status)
+    account_log(s, "로그인상태변경", u.user_seq, {"login_status": [old, new], "fail_count": [was, 0], **detail})
+    return old, new
+
+
 _ = (code, code_name, policy_of)

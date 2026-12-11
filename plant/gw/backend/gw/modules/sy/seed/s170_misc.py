@@ -38,6 +38,12 @@ IF_ACCOUNTS = [  # (방향, 계정ID, 허용 인터페이스) — 3.7절
     ("보냄", "gw-to-erp", "IF-GW-03"),
 ]
 
+# AI 허브(AI 02 1절): 읽기(운영 요약·계정 상태)와 실행(승인된 잠금 해제·설정 링크 재설정)을 계정으로 나눈다. (방향, 계정ID, 허용 인터페이스)
+HUB_ACCOUNTS = [
+    ("받음", "hub-to-gw", "IF-AI-01,IF-AI-02"),
+    ("받음", "hubx-to-gw", "IF-AI-11,IF-AI-12"),
+]
+
 # (보관대상(1528), 테이블, 날짜 칸, 담당 문서, 기본값, 단위, 최소, 정리방식(1529))  — 값 없음 = 정리 안 함
 RETENTION = [
     ("로그인 기록", "sy_login_log", "login_at", "01", 2, "년", 1, "행 삭제"),
@@ -85,12 +91,13 @@ def add_retention(s, target: str, table_name: str, date_column: str, owner_doc: 
 
 
 @seed_helper
-def add_if_account(s, direction: str, account_id: str, allowed_if: str, *, base_url: str | None = None) -> IfAccount:
-    """연동 계정 한 줄(키 없음). 있으면 그대로 둔다."""
+def add_if_account(s, direction: str, account_id: str, allowed_if: str, *, base_url: str | None = None,
+                   peer: str = "ERP") -> IfAccount:
+    """연동 계정 한 줄(키 없음). 있으면 그대로 둔다. `peer`는 상대시스템(1516 이름)."""
     a = s.scalars(select(IfAccount).where(IfAccount.account_id == account_id)).first()
     if a is None:
         today = clock.today()
-        a = IfAccount(peer_system=code("1516", "ERP", session=s), direction=code("1515", direction, session=s),
+        a = IfAccount(peer_system=code("1516", peer, session=s), direction=code("1515", direction, session=s),
                       account_id=account_id, key_status="없음", allowed_if=allowed_if, base_url=base_url,
                       valid_from=today, valid_to=today + timedelta(days=365), use_yn=True)
         s.add(a)
@@ -103,5 +110,7 @@ def run(s):
         add_shortcut(s, kind, label, url, order)
     for direction, acct, allowed in IF_ACCOUNTS:
         add_if_account(s, direction, acct, allowed)
+    for direction, acct, allowed in HUB_ACCOUNTS:
+        add_if_account(s, direction, acct, allowed, peer="허브")
     for target, table, col, doc, keep, unit, mn, purge in RETENTION:
         add_retention(s, target, table, col, doc, keep, unit, mn, purge)

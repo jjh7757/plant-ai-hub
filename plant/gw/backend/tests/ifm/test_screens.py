@@ -98,7 +98,7 @@ def test_19_def_and_permissions(make_user, login_as):  # 8.1 SY-IF: SYSADMIN RW,
 def test_19_query_lists_seed_accounts_without_secrets(make_user, login_as):  # 5.19: 인증키는 끝 4자리만, 키 상태 회색
     c = _sysadm(make_user, login_as)
     rows, _ = _rows(c, A)
-    assert {r["account_id"] for r in rows} == {"erp-to-gw", "gw-to-erp"}
+    assert {r["account_id"] for r in rows} == {"erp-to-gw", "gw-to-erp", "hub-to-gw", "hubx-to-gw"}
     r = next(x for x in rows if x["account_id"] == "erp-to-gw")
     assert r["key_status"] == "없음" and r["direction_nm"] == "받음" and r["peer_system_nm"] == "ERP" and r["key_hint"] is None
     assert r["allowed_if"] == "IF-GW-01,IF-GW-02,IF-GW-04,IF-GW-05"
@@ -146,9 +146,9 @@ def test_19_reissue_overlap_and_revoke_via_screen(make_user, login_as, mfa_code,
     rv = _act(c, mfa_code, "revoke_key", row)
     assert rv.status_code == 200 and rv.json()["result"]["key_status"] == "폐기"
     assert signed_post(client, "/gw/test/screen-ok", {}, key=new).status_code == 401
-    assert [x["account_id"] for x in _rows(c, A)[0]] == ["gw-to-erp"]  # ☐폐기 포함이 꺼져 있으면 폐기 계정을 숨긴다
+    assert [x["account_id"] for x in _rows(c, A)[0]] == ["gw-to-erp", "hub-to-gw", "hubx-to-gw"]  # ☐폐기 포함이 꺼져 있으면 폐기 계정을 숨긴다
     shown, _ = _rows(c, A, {"with_revoked": True})
-    assert {x["account_id"] for x in shown} == {"erp-to-gw", "gw-to-erp"}
+    assert {x["account_id"] for x in shown} == {"erp-to-gw", "gw-to-erp", "hub-to-gw", "hubx-to-gw"}
     with db() as s:
         a = s.scalars(select(IfAccount).where(IfAccount.account_id == "erp-to-gw")).one()
         assert [code_name(h.op_kind) for h in s.scalars(select(IfKeyHistory).where(IfKeyHistory.acct_seq == a.acct_seq)

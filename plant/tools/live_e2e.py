@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import http.cookiejar
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -34,6 +35,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PLANT = Path(__file__).resolve().parent.parent
+# 환경 변수로 다른 환경을 가리킨다: PLANT_LIVE_ENV(각 백엔드 폴더 기준 환경 파일, 기본 live.env),
+# PLANT_LIVE_STATE(상태 파일 이름, 기본 e2e_state.json). 환경 파일의 DB URL이 mssql이면 확인용 조회를 SQL Server에서 한다
+# (pymssql이 필요하므로 `uv run --extra mssql --directory plant/erp/backend python ../../tools/live_e2e.py`로 돌린다).
+ENV_FILE = os.environ.get("PLANT_LIVE_ENV", "live.env")
 PORTS = {"erp": 8100, "pms": 8200, "mes": 8300, "gw": 8400}
 API_BASE = {"erp": "/api/v1", "pms": "/api/v1/pms", "mes": "/api/v1/mes", "gw": "/api/v1/gw"}  # 각 화면 앱의 apiBase
 SEED_PW = {
@@ -193,7 +198,7 @@ def c(sysname: str, user_id: str) -> Client:
 # ---------------------------------------------------------------- 대기열·확인 도구
 
 def live_run(sysname: str, *args: str, quiet: bool = False) -> str:
-    cmd = ["uv", "run", "--directory", str(PLANT / sysname / "backend"), "--env-file", "live.env", "python",
+    cmd = ["uv", "run", "--directory", str(PLANT / sysname / "backend"), "--env-file", ENV_FILE, "python",
            "../../tools/live_run.py", sysname, *args]
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
@@ -213,6 +218,14 @@ def dispatch(*systems: str) -> None:
         live_run(s, "dispatch")
 
 
+def _db_url(sysname: str) -> str:
+    key = f"{sysname.upper()}_DATABASE_URL"
+    for line in (PLANT / sysname / "backend" / ENV_FILE).read_text(encoding="utf-8").splitlines():
+        if line.startswith(key + "="):
+            return line.split("=", 1)[1].strip()
+    return f"sqlite:///data/{sysname}_live.db"
+
+
 def db(sysname: str) -> sqlite3.Connection:
     p = PLANT / sysname / "backend" / "data" / f"{sysname}_live.db"
     con = sqlite3.connect(f"file:{p.as_posix()}?mode=ro", uri=True)
@@ -220,7 +233,29 @@ def db(sysname: str) -> sqlite3.Connection:
     return con
 
 
+def _to_tsql(sql: str) -> str:
+    """이 스크립트의 조회문은 SQLite 글꼴이다. SQL Server에서는 `limit N`만 다르다(`select top N`)."""
+    sql = re.sub(r"\(select (?!top )((?:(?!\(select ).)*?) limit (\d+)\)", r"(select top \2 \1)", sql, flags=re.S)
+    return re.sub(r"^select (?!top )(.*) limit (\d+)\s*$", r"select top \2 \1", sql, flags=re.S)
+
+
+def _mssql_rows(sysname: str, sql: str, args: tuple) -> list[dict]:
+    import pymssql  # SQL Server 환경에서만 필요하다
+
+    u = urllib.parse.urlparse(_db_url(sysname).replace("mssql+pymssql://", "mssql://"))
+    con = pymssql.connect(server=u.hostname, port=u.port or 1433, user=urllib.parse.unquote(u.username or ""),
+                          password=urllib.parse.unquote(u.password or ""), database=u.path.lstrip("/"), as_dict=True, autocommit=True)
+    try:
+        cur = con.cursor()
+        cur.execute(_to_tsql(sql).replace("?", "%s"), args)
+        return [dict(r) for r in cur.fetchall()]
+    finally:
+        con.close()
+
+
 def rows(sysname: str, sql: str, *args) -> list[dict]:
+    if _db_url(sysname).startswith("mssql"):
+        return _mssql_rows(sysname, sql, args)
     with db(sysname) as con:
         return [dict(r) for r in con.execute(sql, args)]
 
@@ -278,7 +313,7 @@ def flow(n: int, title: str):
 PJT1 = "HRS-260302-001"
 STATE: dict = {}  # 흐름 사이에 넘기는 값(흐름 2는 흐름 1이 만든 작업지시를 쓴다). 파일에 남는다
 RT: dict = {}  # 이번 실행에서만 쓰는 것(POP 단말 세션)
-STATE_FILE = PLANT / ".live" / "e2e_state.json"
+STATE_FILE = PLANT / ".live" / os.environ.get("PLANT_LIVE_STATE", "e2e_state.json")
 
 
 def load_state() -> None:

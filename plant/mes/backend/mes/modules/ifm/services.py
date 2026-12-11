@@ -341,6 +341,21 @@ class InboundResult:
 
 
 @dataclass
+class InboundData:
+    """받는 처리가 **자료 본문(JSON)** 을 돌려줄 때의 결과(AI 02 2.1절: IF-AI-01·02 조회, IF-AI-11·12 조치).
+
+    건수 형식 응답(`{result, processed, …}`)을 대신해 `data`가 응답 본문이 된다. 서명 v2·받는 순서·요청ID 409·`if_log`
+    기록은 `InboundResult`와 똑같다(기록에는 `processed`건과 `if_key`가 남고, 응답 본문은 남기지 않는다).
+    오류는 평소처럼 `IfReject`·`Conflict`·`Invalid`를 던지면 건수 형식의 오류 본문으로 나간다.
+    """
+
+    data: Any
+    if_key: str | None = None
+    processed: int = 1
+    sec_grade: Any = None
+
+
+@dataclass
 class InboundRequest:
     """받는 처리에 넘어가는 요청. `body`가 받은 JSON, `request_id`가 요청ID(보류 재처리면 원 요청ID)."""
 
@@ -730,6 +745,7 @@ def _handle(ep: InEndpoint, request: Request, raw: bytes):
     run_ctx = ctxmod.RunContext(user_seq=run_user, actor_kind="if", actor_label=f"연동:{account_id}", client_ip=client_ip)
     http = 200
     res = InboundResult(if_key=key)
+    reply: Any = None  # `InboundData.data`: 있으면 건수 형식 대신 이 본문을 돌려준다
     mes_detail: str | None = None
     held_reasons: list[str] = []
     whole_hold: HoldInbound | None = None
@@ -745,7 +761,12 @@ def _handle(ep: InEndpoint, request: Request, raw: bytes):
                 out = ep.fn(req)
                 if isinstance(out, HoldInbound):
                     raise out
-                if isinstance(out, InboundResult) and out is not res:
+                if isinstance(out, InboundData):  # 자료 본문 응답(조회·조치): 건수는 처리 1건
+                    reply = out.data
+                    res.processed += out.processed
+                    res.if_key = out.if_key or res.if_key
+                    res.sec_grade = out.sec_grade
+                elif isinstance(out, InboundResult) and out is not res:
                     out.held += res.held
                     res = req.result = out
                 key = res.if_key or key
@@ -813,6 +834,8 @@ def _handle(ep: InEndpoint, request: Request, raw: bytes):
                  warn_detail="; ".join(res.warnings) or None, processed_count=res.processed,
                  skipped_count=res.skipped, held_count=res.held, error_count=len(res.errors),
                  body=body_text, body_is_summary=summarized, **base_log)
+    if reply is not None and http < 400:
+        return JSONResponse(status_code=http, content=reply)
     out_body = res.body()
     if http >= 400:
         out_body["result"] = "error"

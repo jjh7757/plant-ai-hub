@@ -188,7 +188,7 @@ def test_shortcuts_if_accounts_retention_3_6_to_3_8(db):  # 01 3.6·3.7·3.8
             ("시스템", "ERP", "https://erp.example.local/"), ("시스템", "PMS", "https://pms.example.local/"),
             ("시스템", "MES", "https://mes.example.local/")]
         acc = {a.account_id: a for a in s.scalars(select(IfAccount))}
-        assert set(acc) == {"erp-to-gw", "gw-to-erp"}
+        assert set(acc) == {"erp-to-gw", "gw-to-erp", "hub-to-gw", "hubx-to-gw"}  # 허브 계정 둘은 AI 02 1절
         assert acc["erp-to-gw"].allowed_if == "IF-GW-01,IF-GW-02,IF-GW-04,IF-GW-05"
         assert code_name(acc["erp-to-gw"].direction) == "받음" and code_name(acc["gw-to-erp"].direction) == "보냄"
         assert all(a.key_status == "없음" and a.key_hash is None and a.sig_key_enc is None and a.key_enc is None

@@ -320,15 +320,17 @@ def _setup_link_mail(s: Session, u: SyUser, to: str, token: str, valid_min: int,
                      secrets={link: SECRET_MASKS["link"], token: "(가림)"}, session=s)
 
 
-def send_setup_link(s: Session, u: SyUser, to: str, *, purpose: str, request_ip: str, requested_by: int | None = None) -> str:
-    """설정 링크를 만들어 메일로 보낸다(토큰은 32바이트 난수, 서버는 SHA-256만 둔다). 만든 토큰 원문을 돌려주지 않는다."""
+def send_setup_link(s: Session, u: SyUser, to: str, *, purpose: str, request_ip: str, requested_by: int | None = None,
+                    extra: dict | None = None) -> str:
+    """설정 링크를 만들어 메일로 보낸다(토큰은 32바이트 난수, 서버는 SHA-256만 둔다). 만든 토큰 원문을 돌려주지 않는다.
+    `extra`는 계정 변경 기록의 세부에 더할 것(IF-AI-12의 승인 번호·승인자. 링크·토큰은 넣지 않는다)."""
     valid_min = env_int("acct.setup_link_valid_min", 30, session=s)
     token = new_token(32)
     now = clock.now()
     s.add(SyPwSetupToken(token_hash=sha256_hex(token), user_seq=u.user_seq, purpose=purpose,
                          sent_to=mail.mask_email(to) or "", requested_at=now, requested_ip=request_ip,
                          requested_by=requested_by, expires_at=now + timedelta(minutes=valid_min)))
-    account_log(s, "설정링크발송", u.user_seq, {"purpose": purpose, "sent_to": mail.mask_email(to)})
+    account_log(s, "설정링크발송", u.user_seq, {"purpose": purpose, "sent_to": mail.mask_email(to), **(extra or {})})
     _setup_link_mail(s, u, to, token, valid_min, purpose)
     return "ok"
 

@@ -119,7 +119,7 @@ class SyProcMenuItem(Base, AuditMixin):
     __tablename__ = "sy_proc_menu_item"
     proc_menu_seq = pk(Int)
     serl = pk(Int)
-    disp_name = req(NStr(50))
+    disp_name = req(NStr(100))
     elem_kind = req(Str(10))  # 화면·판단·연결
     program_seq = opt(Int)
     target_proc_menu_seq = opt(Int)

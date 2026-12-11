@@ -47,7 +47,7 @@ from .modules.md.services import (
 )
 from .modules.md.doc_services import doc_for_pop, doc_list, doc_open_url, doc_rev_get
 from .modules.ifm.services import (
-    IfReject, InboundRequest, InboundResult, hold_inbound, if_endpoint, if_enqueue, if_next_seq, if_route, if_seq_ok,
+    IfReject, InboundData, InboundRequest, InboundResult, hold_inbound, if_endpoint, if_enqueue, if_next_seq, if_route, if_seq_ok,
     release_hold,
 )
 from .modules.nt.services import nt_crew_unread, nt_extractor, nt_put
@@ -78,7 +78,7 @@ __all__ = [
     "attach_import_erp", "attach_retain", "attach_raise_grade", "attach_export",
     # 연동
     "if_endpoint", "if_enqueue", "if_next_seq", "if_seq_ok", "hold_inbound", "release_hold", "if_route",
-    "InboundRequest", "InboundResult", "IfReject",
+    "InboundData", "InboundRequest", "InboundResult", "IfReject",
     # 예약·기록
     "job", "JobContext", "JobResult", "audited", "purge",
 ]

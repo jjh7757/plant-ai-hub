@@ -17,9 +17,12 @@ from ..models import IfAccount
 ORDER = 170
 
 # (방향, 계정ID, 허용 인터페이스, 상대 주소)
-ACCOUNTS = [
+ACCOUNTS = [  # (방향, 계정ID, 허용 인터페이스, 상대 주소[, 상대시스템 이름(기본 ERP)])
     ("받음", "erp-to-mes", "IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09", None),
     ("보냄", "mes-to-erp", "IF-MES-03,IF-MES-04,IF-MES-05,IF-MES-06,IF-MES-07,IF-MES-09", "http://127.0.0.1:8100"),
+    # AI 허브(AI 02 1절): 읽기(운영 요약·계정 상태)와 실행(승인된 잠금 해제·비밀번호 재설정)을 계정으로 나눈다. 허브는 계정 ID로 고른다.
+    ("받음", "hub-to-mes", "IF-AI-01,IF-AI-02", None, "허브"),
+    ("받음", "hubx-to-mes", "IF-AI-11,IF-AI-12", None, "허브"),
 ]
 
 
@@ -37,5 +40,5 @@ def add_if_account(s, direction: str, account_id: str, allowed_if: str, base_url
 
 
 def run(s):
-    for direction, account_id, allowed, base_url in ACCOUNTS:
-        add_if_account(s, direction, account_id, allowed, base_url)
+    for direction, account_id, allowed, base_url, *peer in ACCOUNTS:
+        add_if_account(s, direction, account_id, allowed, base_url, *peer)

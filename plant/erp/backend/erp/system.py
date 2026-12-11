@@ -9,7 +9,7 @@ from plant_common.system import SystemConfig, configure
 from .config import Settings
 from .db import load_models
 
-PEER_BY_PREFIX = {"IF-GW": "그룹웨어", "IF-PMS": "PMS", "IF-MES": "MES"}
+PEER_BY_PREFIX = {"IF-GW": "그룹웨어", "IF-PMS": "PMS", "IF-MES": "MES", "IF-AI": "허브"}  # IF-AI: AI 허브(AI 02 1절)
 
 
 def peer_of_if(if_no: str) -> str:

@@ -10,7 +10,7 @@
 | 연월 `YYYYMM` | `YearMonth` | char(6) | |
 | `int identity`(기록 테이블 `bigint`) | `BigId` | bigint | SQLite에서는 rowid 자동 증가가 되도록 integer |
 | nvarchar(n) / nvarchar(max) | `NStr(n)` / `NText` | | |
-| varchar(n) | `Str(n)` | | |
+| varchar(n) | `Str(n)` | nvarchar(n) | pymssql은 varchar에 든 한글(cp949)을 깨뜨려 읽으므로 SQL Server에서는 nvarchar로 만든다. SQLite는 그대로 |
 | bit | `Bit` | bit | |
 | datetime2(0) | `DT` | datetime2 | 한국 표준시, 시간대 없음 |
 | datetime2(3) | `DT3` | datetime2(3) | 밀리초까지 남기는 기록 칸 |
@@ -58,7 +58,9 @@ def NStr(n: int) -> Unicode:
 
 
 def Str(n: int) -> String:
-    return String(n)
+    # SQL Server: pymssql로는 varchar의 한글이 깨져 읽힌다(Korean_Wansung 칸을 latin-1로 풂). 짧은 한글 값(구분·상태)이
+    # 든 칸이 많아 Str 전체를 nvarchar로 만든다.
+    return String(n).with_variant(mssql.NVARCHAR(n), "mssql")
 
 
 def Char(n: int) -> CHAR:

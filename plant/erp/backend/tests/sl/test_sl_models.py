@@ -62,7 +62,7 @@ def test_mssql_ddl_compiles():
     assert "qty NUMERIC(19, 5)" in ddl["sl_estimate_row"] and "price NUMERIC(19, 4)" in ddl["sl_estimate_row"]
     assert "ref_unit_cnt NUMERIC(9, 2)" in ddl["sl_estimate_row"] and "adj_rate NUMERIC(9, 4)" in ddl["sl_estimate_row"]
     assert "content NVARCHAR(2000)" in ddl["sl_service_hist"] and "work_hours NUMERIC(9, 2)" in ddl["sl_service_hist"]
-    assert "rev CHAR(2)" in ddl["sl_estimate"] and "slip_no VARCHAR(20)" in ddl["sl_service"]
+    assert "rev CHAR(2)" in ddl["sl_estimate"] and "slip_no NVARCHAR(20)" in ddl["sl_service"]
 
 
 def test_estimate_and_service_roundtrip(db):  # SQLite에서 만들어지고 읽힌다(2차 화면이 쓸 테이블)

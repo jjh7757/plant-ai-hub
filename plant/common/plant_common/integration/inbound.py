@@ -73,8 +73,13 @@ class InboundResult:
     if_key: str | None = None
     sec_grade: Any = None
     extra: dict = field(default_factory=dict)
+    # 자료를 돌려주는 조회(IF-AI-01·02·03 등, 연동 계약 6절 "응답"의 예외): 주면 응답 본문이 이것 그대로다
+    # (`{result, processed, …}`를 붙이지 않는다). 연동 키·등급은 위 칸으로 기록에 남는다.
+    data: Any = None
 
-    def body(self) -> dict:
+    def body(self) -> Any:
+        if self.data is not None:
+            return self.data
         return {"result": "ok", "processed": self.processed, "skipped": self.skipped, "held": self.held,
                 "errors": self.errors, "warnings": self.warnings, **self.extra}
 
