@@ -80,7 +80,7 @@ def run(s) -> None:
         recv = u.dt(at) + timedelta(seconds=2)
         u.receive(s, "IF-GW-03", _event(s, serl=serl, kind=kind, at=at, who=who, line_no=line_no, line_kind=line_kind, comment=comment),
                   account_id=ACCOUNT, at=recv)
-    res = u.receive(s, "IF-GW-03", _event(s, serl=6, kind="완료", at="2026-03-12 14:00:03", who="050001", appr_doc_no=DOC_NO,
+    res = u.receive(s, "IF-GW-03", _event(s, serl=6, kind="완료", at="2026-03-12 14:00:00", who="050001", appr_doc_no=DOC_NO,
                                           final_approver_emp_no="050001", final_actor_emp_no="050001"),
                     account_id=ACCOUNT, at="2026-03-12 14:00:04")
     assert not res.errors, res.errors

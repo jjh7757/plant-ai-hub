@@ -183,7 +183,7 @@ def test_header_appro_approval_rounds(demo_db):
         assert [(e.event_kind, e.actor_emp_no, e.event_at) for e in e2] == [
             ("상신", "200031", datetime(2026, 11, 18, 9, 20, 11)), ("협조", "150012", datetime(2026, 11, 18, 11, 5, 40)),
             ("승인", "100009", datetime(2026, 11, 18, 15, 40, 2)), ("전결", "070002", datetime(2026, 11, 19, 10, 2, 15)),
-            ("완료", "070002", datetime(2026, 11, 19, 10, 2, 40))]
+            ("완료", "070002", datetime(2026, 11, 19, 10, 2, 15))]
         assert (r2.final_approver_emp_no, r2.final_actor_emp_no, r2.confirm_result) == ("070002", "070002", "성공")
         # IF-GW-02 작성 건 두 번이 연동 기록에 있다
         keys = [x.if_key for x in s.scalars(select(IfLog).where(IfLog.if_no == "IF-GW-02", IfLog.if_key.like(f"ApprovalReqPMS|{HDR}|%")))]

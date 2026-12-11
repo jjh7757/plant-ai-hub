@@ -17,6 +17,7 @@ def run(s): ...      # s = SQLAlchemy 세션. 커밋하지 않는다
 | 시연 2 | d50~d6x | 구매·전표 |
 | 시연 3 | d7x~ | 생산·물류·품질·원가 결산 |
 
+상대 시스템(PMS·MES·그룹웨어)이 실제로 보낸 통지의 본문은 `fixture/*.json` 견본이고 `erp/demo/peer.py`가 읽는다(`util.receive`가 견본에 있는 통지는 견본의 본문으로 받는다).
 도우미는 `erp/demo/util.py`. 단계가 끝날 때마다 `util.mark_outbox_sent(s)`로 그때까지 쌓인 송신 대기 건을
 과거에 이미 나간 것으로 닫는다(안 그러면 `erp worker`가 뜨자마자 2026년의 통지를 다른 시스템에 다시 보낸다).
 """
@@ -57,6 +58,9 @@ def run_all(s: Session) -> list[str]:
     from .util import mark_outbox_sent
 
     autodiscover("erp.modules")
+    from .util import RECEIVED
+
+    RECEIVED.clear()
     done: list[str] = []
     old_frozen = clock._frozen  # 시연 seed가 시계를 얼렸다 풀므로 부르기 전 상태로 돌린다
     appr.set_gw_client(appr.FakeGw())

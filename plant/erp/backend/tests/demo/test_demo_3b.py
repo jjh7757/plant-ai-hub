@@ -135,8 +135,8 @@ def test_inspections_vt_rt_and_proc_master(demo_db):
         got = {r.mes_insp_no: (r.insp_date, code_name(r.item_judge), r.result_value, s.get(PdWorkorder, r.wo_seq).wo_no)
                for r in s.scalars(select(QcProcInsp).where(QcProcInsp.mes_insp_no.in_(
                    ("QI-2026-01568", "QI-2027-00131", "QI-2027-00087", "QI-2027-00118"))))}
-        assert got == {"QI-2026-01568": (date(2026, 12, 30), "합격", "이상 없음", "202612160001"),
-                       "QI-2027-00131": (date(2027, 1, 16), "합격", "이상 없음", "202612160003"),
+        assert got == {"QI-2026-01568": (date(2026, 12, 30), "합격", None, "202612160001"),
+                       "QI-2027-00131": (date(2027, 1, 16), "합격", None, "202612160003"),
                        "QI-2027-00087": (date(2027, 1, 8), "합격", "48/0/0", "202612160002"),
                        "QI-2027-00118": (date(2027, 1, 11), "불합격", "29/1/0", "202612160004")}
 
@@ -168,7 +168,7 @@ def test_ncr_0031_and_rework_order(demo_db):
         assert rw.due_date == date(2027, 1, 21) and body.get("due_date") == "2027-01-21"
         # NCR 두 순번(01-11 발행, 01-12 처리중) 수신과 PMS 품질 현황(IF-PMS-08)
         logs = list(s.scalars(select(IfLog).where(IfLog.if_no == "IF-MES-07", IfLog.if_key == "NCR-2027-0031").order_by(IfLog.log_seq)))
-        assert [lg.started_at for lg in logs] == [datetime(2027, 1, 11, 11, 20, 5), datetime(2027, 1, 12, 14, 10, 5)] and n.mes_seq_no == 2
+        assert [lg.started_at for lg in logs] == [datetime(2027, 1, 11, 11, 19, 5), datetime(2027, 1, 12, 14, 8, 5)] and n.mes_seq_no == 2
         qc08 = [o for o in _outbox(s, "IF-PMS-08") if o.if_key.startswith("QC:")]
         assert qc08 and all(code_name(o.state) == "성공" for o in qc08)
         assert any(o.created_at == datetime(2027, 1, 11, 23, 10) for o in qc08)  # 그날 밤 품질 현황(예약 작업)

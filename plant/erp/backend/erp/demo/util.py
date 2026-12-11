@@ -7,7 +7,7 @@
 | `dt("2026-03-09 09:52")` | 글을 시각으로 |
 | `as_user(s, "150012", at)` | 시계를 `at`으로 얼리고 그 사람의 문맥(작성자·변경 이력의 작업자)으로 연다. `Principal`을 돌려준다 |
 | `screen_save`·`screen_action`·`screen_query` | 화면 라우터가 하는 일(권한·값 변환·필수 검사)을 지나 화면 클래스의 `save`·`action_*`·`query`를 부른다. 커밋하지 않는다 |
-| `receive(s, "IF-PMS-04", 본문, at=…)` | 다른 시스템이 보낸 통지를 수신 처리 함수(`@if_endpoint`)로 받는다. 연동 기록(`if_log`)도 남긴다 |
+| `receive(s, "IF-PMS-04", 본문, at=…)` | 다른 시스템이 보낸 통지를 수신 처리 함수(`@if_endpoint`)로 받는다. 연동 기록(`if_log`)도 남긴다. 상대가 실제로 보낸 같은 통지가 견본(`peer.py`)에 있으면 그 본문으로 받는다 |
 | `set_next_no(s, 규칙, 날짜, 다음순번)` | 채번 현재값을 맞춘다(번호를 문서에 직접 쓰지 않고 다음 번호가 그 값이 되게) |
 | `mark_outbox_sent(s)` | 그때까지 쌓인 송신 대기 건을 과거에 이미 나간 것(`성공`)으로 닫는다 |
 | `wbs_key(프로젝트번호, WBS번호)` | 시연 프로젝트의 WBS 작업 키(대조 문서 3.3절 규칙) |
@@ -46,6 +46,7 @@ from ..modules.hr.models import HrEmp
 from ..modules.ifm.models import IfAccount, IfOutbox
 from ..modules.sy.models import SyUser
 from ..modules.sy.services import ErpAuthProvider, is_admin_user, user_group_seqs
+from . import peer
 
 _PROVIDER = ErpAuthProvider()
 _API = ScreenApi(database=None, session_auth=None, provider=_PROVIDER)  # 값 변환·필수 검사만 쓴다(DB·세션은 쓰지 않는다)
@@ -219,11 +220,30 @@ def screen_action(s: Session, p: Principal, program_id: str, action_id: str, *, 
 
 # ---------------------------------------------------------------- 연동 수신
 
+RECEIVED: list[dict] = []
+"""이번 시연 seed가 받은 통지의 기록(`run_all`이 시작할 때 비운다): `{if_no, at, key, payload(받은 본문), own(단계 파일이 지은 본문), from_fixture}`.
+`tests/demo/test_peer_fixture.py`가 견본의 통지가 모두 받아졌는지 보는 데 쓴다."""
+
+
+def _at_of(at) -> datetime | None:
+    return dt(at) if isinstance(at, str) else at
+
+
 def receive(s: Session, if_no: str, payload: Any, *, account_id: str, at: datetime | str | None = None,
-            path_params: dict | None = None) -> inbound.InboundResult:
+            path_params: dict | None = None, path: str | None = None) -> inbound.InboundResult:
     """다른 시스템이 보낸 통지를 수신 처리 함수로 받는다. 서명·계정 확인은 건너뛰고(상대 시스템이 이미 보냈다고 본다)
-    받는 처리와 연동 기록(`if_log`)은 실제 수신과 같다. 업무 거절(`AppError`)은 그대로 올린다."""
-    ep = inbound.BY_IF.get(if_no)
+    받는 처리와 연동 기록(`if_log`)은 실제 수신과 같다. 업무 거절(`AppError`)은 그대로 올린다.
+
+    상대 시스템이 **실제로 보낸** 같은 통지(연동 키·순번이 같은 것)가 견본(`peer.py`)에 있으면 `payload`(단계 파일이 지은 본문)는 키와 받는 시각을
+    정하는 데만 쓰이고 견본의 본문을 받는다. 견본에 없는 통지(상대가 만들지 않은 것)는 `payload` 그대로 받는다."""
+    own = payload
+    fx = peer.find(if_no, payload)
+    if fx is not None:
+        payload = peer.pick(if_no, payload)
+    RECEIVED.append({"if_no": if_no, "at": _at_of(at), "key": peer.key_of(if_no, payload), "payload": payload, "own": own,
+                     "from_fixture": fx is not None})
+    # 주소가 둘인 인터페이스(IF-MES-05 `material-ids`·`prod-in-targets`, IF-MES-07 `inspections`·`ncrs`)는 `path`(`/erp/...`)로 가린다
+    ep = inbound.ENDPOINTS.get(("POST", path)) if path else inbound.BY_IF.get(if_no)
     if ep is None:
         raise NotFound(f"{if_no}의 수신 처리가 등록되지 않았습니다.")
     started = clock.now_ms() if at is None else dt(at) if isinstance(at, str) else at
@@ -234,8 +254,16 @@ def receive(s: Session, if_no: str, payload: Any, *, account_id: str, at: dateti
         st.enter_context(bind_session(s))
         req = inbound.InboundRequest(session=s, if_no=if_no, account_id=account_id, request_id=str(uuid.uuid4()),
                                      payload=payload, path_params=dict(path_params or {}))
-        out = ep.fn(req)
-        res = out if isinstance(out, inbound.InboundResult) else inbound.InboundResult(processed=1)
+        try:
+            out = ep.fn(req)
+        except inbound.HoldInbound as h:
+            out = h
+        if isinstance(out, inbound.HoldInbound):
+            # 보류(받는 처리가 지금은 처리할 수 없다고 한 것). 실제 수신은 송신 대기열에 `보류` 행을 남기지만 시연 seed는 남기지 않는다(보류가 필요한 시연은 없다).
+            # 이유는 결과의 `extra["hold_reason"]`로 알린다.
+            res = inbound.InboundResult(held=1, if_key=out.if_key, extra={"hold_reason": out.reason})
+        else:
+            res = out if isinstance(out, inbound.InboundResult) else inbound.InboundResult(processed=1)
         key = res.if_key or (ep.key_of(payload) if ep.key_of else None)
         grade = max(payload_grade(payload), res.sec_grade) if isinstance(res.sec_grade, int) else payload_grade(payload)
         text, summarized = body_for_log(if_no, key, payload, grade)
@@ -245,6 +273,7 @@ def receive(s: Session, if_no: str, payload: Any, *, account_id: str, at: dateti
                      if_key=key, request_id=req.request_id, account_id=account_id, started_at=started,
                      http_status=200, agent_result=result_value("성공"), agent_detail="서명 확인(시연 seed)",
                      erp_result=result_value("경고" if res.warnings else "성공"),
+                     erp_detail=f"보류: {res.extra['hold_reason']}" if res.held else None,
                      warn_detail="; ".join(res.warnings) or None, body=text, body_is_summary=summarized)
         s.flush()
     return res

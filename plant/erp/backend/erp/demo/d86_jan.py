@@ -13,9 +13,9 @@ IF-MES-07은 주소가 둘(검사 `inspections`·부적합 `ncrs`)이라 부적�
 | 01-08 15:00 | 0002(과열기 코일 RT, P70 WC170) 공정완료 실적(최유진, IF-MES-03) | `WR202701080003` |
 | 01-08 15:11 | 오세훈이 생산입고대기조회 → 생산입고입력: 0002는 최종 공정이라 생산입고 누계가 차야 완료된다(04 7.8절) → 완료 → IF-MES-02(MES 15:12)·IF-PMS-06 완료 2 / 전체 5 | |
 | 01-08 밤 | IF-PMS-08(품질) | |
-| 01-11 | 증발기 RT 촬영(구태오)·판독(최유진), 11:05 검사 불합격(IF-MES-07), 11:20 부적합 발행(IF-MES-07 순번 1) | `WR202701110002`·`0006`, `QI-2027-00118`(RT 29/1/0, `HPEV-CW-017`), `NCR-2027-0031` |
+| 01-11 | 증발기 RT 촬영(구태오)·판독(최유진), 11:05 검사 불합격(IF-MES-07), 11:19 부적합 발행(IF-MES-07 순번 1) | `WR202701110002`·`0006`, `QI-2027-00118`(RT 29/1/0, `HPEV-CW-017`), `NCR-2027-0031` |
 | 01-11 밤 | IF-PMS-08(품질) | |
-| 01-12 14:10 | 부적합 처리유형 보수(R1) 확정, 처리중(IF-MES-07 순번 2) | |
+| 01-12 14:08 | 부적합 처리유형 보수(R1) 확정, 처리중(IF-MES-07 순번 2) | |
 | 01-12 15:01 | 오세훈이 부적합조회에서 [재작업지시] → 재작업지시생성 → IF-MES-08 (MES 15:02 접수) | `202701120001`(원작업지시 `202612160003`, 작업예정 01-21) |
 | 01-12 16:10 | 이하늘 RT 재검사 용역 구매품의(검사비) 6,000,000원 → 결재(같은 날 17:42 전결) → 확정 | `PUApproReq202701120001`, 문서번호 `PPR-2027-0001` |
 | 01-12 밤 | IF-PMS-07.DAILY(2027-01 잠정 비용: 검사비 품의 6,000,000만) | |
@@ -44,8 +44,8 @@ IF-MES-07은 주소가 둘(검사 `inspections`·부적합 `ncrs`)이라 부적�
 - 재작업지시는 MES 시연 seed가 받은 한 건(P50 WC150, 순서 10, 작업예정 01-21)만 만든다. 재작업지시 화면의 기본 공정(원작업지시의 공정과 그 뒤 검사 공정)에서 첫 줄만 남겼다.
   납기는 ERP가 정한다: 원작업지시의 납기(2027-01-20)와 작업예정일 중 늦은 날 = 2027-01-21(04 5.4.8절. MES seed의 01-22는 병합 때 고칠 값).
 - MES가 1월에 실제로 보내는 값(MES 세션 확인, `plant-mes` 161b681): 생산입고 대상(IF-MES-05 `prod-in-targets`)은 `WR202701080003` 한 건, 자재 식별 확인은
-  `MI202701150002` 한 건(출고 `202701150003`), 자재투입(IF-MES-06)은 없다. 정지 시간은 작업시간에서 뺀다. 식별 확인은 01-15 출고 뒤에 받는다. 생산입고 대상 통지는 넣지 않았다
-  (생산입고 대기 목록은 실적에서 만들어진다. 합친 뒤 실제 연동으로 흘려 확인한다).
+  `MI202701150002` 한 건(출고 `202701150003`)이다. 자재투입(IF-MES-06)은 1월에는 없다(12월 두 건은 `d78_mes.py`가 받는다). 정지 시간은 작업시간에서 뺀다. 식별 확인은 01-15 출고 뒤에 받는다. 생산입고 대상 통지는 그 실적을 받을 때
+  (`d78_mes.send`) 견본에서 같이 받는다(15:00:24. 생산입고 대기 표시와 통지 순번 `mes_in_seq_no` 1).
 """
 
 from __future__ import annotations
@@ -63,6 +63,7 @@ from ..modules.pj.models import PjMatOut
 from ..modules.pu.models import PuAppro
 from ..modules.qc.models import QcNcr
 from ..modules.sy import appr
+from . import peer
 from . import pu_flow as gw
 from . import util as u
 from .d10_master import make_items
@@ -143,7 +144,7 @@ def _scope(s, wo: PdWorkorder) -> dict:
             "data_origin": wo.data_origin}
 
 
-def inspection(s, insp_no: str, at: str, wo_no: str, proc_cd: str, judge: str, item_cd: str, result_value: str, *, inspector: str = YU) -> None:
+def inspection(s, insp_no: str, at: str, wo_no: str, proc_cd: str, judge: str, item_cd: str, result_value: str | None, *, inspector: str = YU) -> None:
     """IF-MES-07 검사 한 건(자체 검사, 검사항목 하나). 검사 일시 = 확정 시각. `repair_rev` R0."""
     wo = _wo(s, wo_no)
     t = u.dt(at)
@@ -151,6 +152,13 @@ def inspection(s, insp_no: str, at: str, wo_no: str, proc_cd: str, judge: str, i
             "insp_party": "자체", "judge": judge, "inspector_emp_no": inspector, "repair_rev": "R0", "ncr_no": None, **_scope(s, wo),
             "items": [{"insp_item_cd": item_cd, "result_value": result_value, "item_judge": judge}]}
     res = u.receive(s, "IF-MES-07", body, account_id=MES, at=t + timedelta(seconds=20))
+    assert not res.warnings, res.warnings
+
+
+def peer_inspection(s, insp_no: str, at: str) -> None:
+    """MES가 보낸 검사 한 건(견본 `fixture/mes_outbox.json`)을 이 파일이 지은 본문 없이 그대로 받는다(검사 일시 + 20초)."""
+    row = next(r for r in peer.rows("IF-MES-07") if r["payload"].get("insp_no") == insp_no)
+    res = u.receive(s, "IF-MES-07", row["payload"], account_id=MES, at=u.dt(at) + timedelta(seconds=20))
     assert not res.warnings, res.warnings
 
 
@@ -302,12 +310,16 @@ def run(s) -> None:
         add(r.end + timedelta(seconds=20), do)
 
     # 공정완료 직전 자주검사 종물(VT 육안, 박서준): 12-30 0001(QI-2026-01568), 01-16 0003(QI-2027-00131). 2호기 코일의 공정검사 최종판정에 필요하다(04 7.6절)
-    add("2026-12-30 16:34", lambda: (inspection(s, "QI-2026-01568", "2026-12-30 16:34", "202612160001", "P50", "합격", "VT", "이상 없음", inspector=P),
+    add("2026-12-30 16:34", lambda: (inspection(s, "QI-2026-01568", "2026-12-30 16:34", "202612160001", "P50", "합격", "VT", None, inspector=P),
                                      u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
-    add("2027-01-16 17:12", lambda: (inspection(s, "QI-2027-00131", "2027-01-16 17:12", "202612160003", "P50", "합격", "VT", "이상 없음", inspector=P),
+    add("2027-01-16 17:12", lambda: (inspection(s, "QI-2027-00131", "2027-01-16 17:12", "202612160003", "P50", "합격", "VT", None, inspector=P),
                                      u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
     add("2027-01-08 14:55", lambda: (inspection(s, "QI-2027-00087", "2027-01-08 14:55", "202612160002", "P70", "합격", "RT", "48/0/0"),
                                      u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
+    # 같은 14:58 MES가 보낸 과열기 비파괴검사 묶음(RT·UT·MT·PT 합격, `QI-2027-00088`). 이 파일이 지어내지 않고 견본으로 받는다
+    add("2027-01-08 14:58", lambda: (peer_inspection(s, "QI-2027-00088", "2027-01-08 14:58"),
+                                     u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
+
     def do_prod_in():
         prod_in(s, "2027-01-08 15:11:40", "202612160002")
         assert code_of_status(s, "202612160002") == "완료"
@@ -317,10 +329,10 @@ def run(s) -> None:
     add("2027-01-08 23:10", lambda: night(s, "2027-01-08 23:10", "IF-PMS-08.QC.DAILY"))
     add("2027-01-11 11:05", lambda: (inspection(s, "QI-2027-00118", "2027-01-11 11:05", "202612160004", "P70", "불합격", "RT", "29/1/0"),
                                      u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
-    add("2027-01-11 11:20", lambda: (ncr(s, 1, "2027-01-11 11:20:05", status="발행", disp_confirmed=0, repair_rev=None, defect_cause_cd=None),
+    add("2027-01-11 11:19", lambda: (ncr(s, 1, "2027-01-11 11:19:05", status="발행", disp_confirmed=0, repair_rev=None, defect_cause_cd=None),
                                      u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
     add("2027-01-11 23:10", lambda: night(s, "2027-01-11 23:10", "IF-PMS-08.QC.DAILY"))
-    add("2027-01-12 14:10", lambda: (ncr(s, 2, "2027-01-12 14:10:05", status="처리중", disp_confirmed=1, repair_rev="R1", defect_cause_cd="DC01"),
+    add("2027-01-12 14:08", lambda: (ncr(s, 2, "2027-01-12 14:08:05", status="처리중", disp_confirmed=1, repair_rev="R1", defect_cause_cd="DC01"),
                                      u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
 
     def do_rework():

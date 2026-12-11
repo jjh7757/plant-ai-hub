@@ -5,6 +5,8 @@
 - **개발용 시연 계정이다.** 모든 시연 계정의 비밀번호는 아래 `DEMO_PASSWORD` 한 곳에서 정하고, 비밀번호유형은 `인증암호`라
   처음 로그인에서 변경을 강제하지 않는다(관리자 `admin`처럼 운영에서는 쓰지 않는다). 송지호는 소속 외 근로자라 2단계 인증을 거친다
   (인증번호는 `data/mail.log`).
+- **사내전화(`office_tel`)는 ERP가 원천이다.** 그룹웨어 조직도에 보이는 생산팀 현장 인원의 사내전화(`OFFICE_TEL`)를 ERP가 가지고 IF-GW-01 조직 동기화로 내보낸다
+  (ERP가 비워 두면 동기화가 그룹웨어 seed의 값을 지운다).
 - 발령 이력은 seed하지 않는다(사원은 입사 발령을 거치지 않고 바로 재직으로 넣었다). `last_order_seq`는 비어 있다.
 - 사원번호 채번 현재값(`sy_ext_key_seq`)을 시연 사번의 최대 일련번호로 맞춰 새 사원이 같은 번호를 받지 않게 한다.
 - 거래처 `한울산업(주)`는 기준 마스터 시연 seed(500대)가 만든다. 송지호의 소속업체 연결은 `s590_ext_cust_link.py`가 한다.
@@ -58,6 +60,8 @@ PEOPLE = [
 HEADS = {"D100": "050001", "D120": "090011", "D130": "110008", "D300": "070002", "D310": "080003", "D500": "100009",
          "D410": "160021", "D610": "170031", "D710": "090014", "D720": "210044"}
 # (사번, 이름, 근무부서, 직무, 이메일, 계약시작, 계약종료, 입사 연도 두 자리는 번호에서) — 소속업체는 s590이 잇는다
+# 사내전화(생산팀 현장 인원). 나머지 사원은 비워 둔다.
+OFFICE_TEL = {"190027": "1631", "160022": "1632", "180041": "1633", "X250031": "1640"}
 EXT_PEOPLE = [("X250031", "송지호", "D630", "용접", "jiho.song", date(2025, 4, 1), date(2027, 3, 31), "협력사")]
 
 
@@ -99,7 +103,7 @@ def run(s):
                   work_status=code("2003", "재직", session=s), join_date=date(2000 + yy, 3, 2), biz_unit_seq=d.biz_unit_seq,
                   dept_seq=d.dept_seq, work_dept_seq=d.dept_seq, grade=code("2004", grade, session=s),
                   duty=code("2005", duty, session=s), job=code("2006", job, session=s) if job else None,
-                  email=f"{mail}@example.local")
+                  email=f"{mail}@example.local", office_tel=OFFICE_TEL.get(no))
         s.add(e)
         s.flush()
         emps[no] = e
@@ -114,7 +118,8 @@ def run(s):
         e = HrEmp(emp_no=no, emp_name=name, emp_kind=code("2001", "외부사원", session=s),
                   employ_type=code("2002", "소속외근로자", session=s), work_status=code("2003", "재직", session=s),
                   join_date=c_from, biz_unit_seq=d.biz_unit_seq, dept_seq=d.dept_seq, work_dept_seq=d.dept_seq,
-                  job=code("2006", job, session=s), email=f"{mail}@example.local", contract_from=c_from, contract_to=c_to)
+                  job=code("2006", job, session=s), email=f"{mail}@example.local", contract_from=c_from, contract_to=c_to,
+                  office_tel=OFFICE_TEL.get(no))
         s.add(e)
         s.flush()
         emps[no] = e

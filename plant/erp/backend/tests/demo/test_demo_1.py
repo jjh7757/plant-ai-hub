@@ -292,7 +292,7 @@ def test_budget_approval_history(demo_db):
         ev = s.scalars(select(SyApprLinkEvent).where(SyApprLinkEvent.link_seq == link.link_seq).order_by(SyApprLinkEvent.event_serl)).all()
         assert [(e.event_kind, e.actor_emp_no, str(e.event_at)) for e in ev] == [
             ("상신", "150012", "2026-03-09 10:00:05"), ("승인", "080003", "2026-03-10 09:30:00"), ("협조", "090011", "2026-03-10 16:20:00"),
-            ("승인", "070002", "2026-03-11 11:00:00"), ("승인", "050001", "2026-03-12 14:00:00"), ("완료", "050001", "2026-03-12 14:00:03")]
+            ("승인", "070002", "2026-03-11 11:00:00"), ("승인", "050001", "2026-03-12 14:00:00"), ("완료", "050001", "2026-03-12 14:00:00")]
         # 14:01 IF-GW-04 확정성공
         rep = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-GW-04", IfOutbox.if_key == "GW20260309-000001")).all()
         assert len(rep) == 1 and code_name(rep[0].state) == "성공" and str(rep[0].done_at) == "2026-03-12 14:01:01"

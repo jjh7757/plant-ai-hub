@@ -26,6 +26,7 @@ from plant_common.jobs import JOBS, JobContext, _result_value, _run_kind_value
 from plant_common.system import cfg
 
 from ..modules.sy import appr
+from . import peer
 from . import util as u
 
 GW_ACCOUNT = "gw-to-erp"
@@ -72,9 +73,9 @@ def gw_event(s, *, doc_id: str, doc_kind: str, erp_doc_no: str, rnd: int, serl: 
             "comment_withheld": False, "line_no": line_no, "line_kind": line_kind, "acting_yn": False, **extra}
 
 
-def receive_gw(s, body: dict, *, lag: int = 2):
-    """IF-GW-03 한 건을 `event_at + lag초`에 받는다. 업무 거절(오류)이 있으면 멈춘다."""
-    at = u.dt(body["event_at"].replace("T", " ")) + timedelta(seconds=lag)
+def receive_gw(s, body: dict, *, lag: int = 2, at: datetime | None = None):
+    """IF-GW-03 한 건을 `at`(없으면 `event_at + lag초`)에 받는다. 업무 거절(오류)이 있으면 멈춘다."""
+    at = at or u.dt(body["event_at"].replace("T", " ")) + timedelta(seconds=lag)
     res = u.receive(s, "IF-GW-03", body, account_id=GW_ACCOUNT, at=at)
     if res.errors:
         raise RuntimeError(f"IF-GW-03 {body['event_kind']} 오류: {res.errors}")
@@ -102,7 +103,11 @@ def approve_flow(s, *, doc_kind: str, erp_doc_no: str, rnd: int, doc_id: str, ev
     done_at = (u.dt(last_at) + timedelta(seconds=25)).strftime("%Y-%m-%d %H:%M:%S")
     body = gw_event(s, doc_id=doc_id, doc_kind=doc_kind, erp_doc_no=erp_doc_no, rnd=rnd, serl=serl + 1, kind="완료", at=done_at, who=final,
                     appr_doc_no=doc_no, final_approver_emp_no=final, final_actor_emp_no=final)
-    receive_gw(s, body, lag=1)
+    recv_at = u.dt(done_at) + timedelta(seconds=1)
+    fx = peer.find("IF-GW-03", body)
+    if fx is not None:  # 그룹웨어 시연 seed에도 있는 문서: 그룹웨어는 완료 통지의 시각을 마지막 결재 이벤트와 같게 보낸다. 받는 시각은 그대로 둔다
+        body["event_at"] = fx["payload"]["event_at"][:19]
+    receive_gw(s, body, at=recv_at)
     s.expire_all()
     u.mark_outbox_sent(s, delay=timedelta(seconds=57), only=("IF-GW-04",))
 

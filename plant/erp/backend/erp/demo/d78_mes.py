@@ -1,5 +1,7 @@
 """시연 3가-5. MES가 보낸 12월 작업실적(IF-MES-03)·노무실적(IF-MES-04)을 수신 처리로 받는다 (04 7.5절, MES 03 9.3·9.4절).
 
+상대가 실제로 보낸 본문은 `peer.py` 견본(`fixture/mes_outbox.json`)이라 `util.receive`가 견본에 있는 실적·노무는 그 본문으로 받는다(이 파일이 지은 본문은 키와 시각을
+정할 뿐이고, 견본에 없는 1호기·P2 실적만 이 파일이 지은 본문 그대로다). 같은 실적의 생산입고 대상(IF-MES-05)·자재투입(IF-MES-06)도 견본에서 같이 받는다.
 본문 모양은 MES의 송신 코드(`mes/modules/pp/outbound.py` `result_payload`·`enqueue_labor`)와 같다. 실적 하나에 IF-MES-03 한 건,
 그 실적의 작업자마다 IF-MES-04 한 건이 온다(실적 종료 1분 뒤 수신). 실적번호는 MES 채번(`WR` + 작업일 + 그날 순번)이다.
 
@@ -38,6 +40,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select
 
 from ..modules.pd.models import PdWorkorder
+from . import peer
 from . import util as u
 
 ORDER = 78
@@ -169,6 +172,16 @@ def send(s, r: Res, wo: PdWorkorder, proc_cd: str, wc_cd: str) -> None:
         lb = {"result_no": r.result_no, "wo_no": r.wo_no, "emp_no": e, "work_min": m, "worker_cnt": len(r.people),
               "labor_hr": format(h.normalize(), "f"), "result_seq_no": 1}
         u.receive(s, "IF-MES-04", lb, account_id=MES, at=at + timedelta(seconds=2))
+    receive_followups(s, r.result_no, at + timedelta(seconds=4))
+
+
+def receive_followups(s, result_no: str, at: datetime) -> None:
+    """그 실적에 MES가 같이 보낸 생산입고 대상(IF-MES-05 `prod-in-targets`)·자재투입(IF-MES-06)을 받는다. 본문은 모두 MES가 실제로 보낸 것(견본)이라
+    단계 파일이 지어내지 않는다. 마감된 달의 실적이면 ERP가 보류한다(받는 처리가 정한다)."""
+    for if_no in ("IF-MES-05", "IF-MES-06"):
+        for row in peer.rows(if_no):
+            if row["payload"].get("result_no") == result_no and not row["payload"].get("tag_no"):
+                u.receive(s, if_no, row["payload"], account_id=MES, at=at, path=peer.path_of(row))
 
 
 def run(s) -> None:
