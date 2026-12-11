@@ -12,6 +12,7 @@ from plant_common.codes import code
 from mes.modules.cl.models import ClCalib, ClCalibPoint, ClGauge, ClOot
 from mes.modules.sy import attach_services as att
 
+from ..attach_help import own_attach
 from .helpers import PDF, actor, err_fields, make_attach, make_calib, make_gauge
 
 pytestmark = pytest.mark.usefixtures("d0118")
@@ -54,6 +55,7 @@ def _head(g, **kw):
 
 
 def _save(c, head, points=()):
+    own_attach(c, (head or {}).get("attach_group_seq"))  # 저장하는 사람이 올린 묶음
     return c.post(f"{P}/save", json={"head": head, "sheets": {"points": list(points)}})
 
 

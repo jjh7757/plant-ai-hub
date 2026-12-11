@@ -119,8 +119,8 @@ def test_template_validation(adm, rule):  # 5.24 문구 틀: 길이와 자리표
 
 
 def test_save_rejects_add_delete_and_unknown(adm):  # 5.24 규칙은 담당 문서가 정한다
-    assert adm.post(f"{P}/save", json={"head": None, "sheets": {"rules": [{"_state": "A", "rule_cd": "NEW"}]}}).status_code == 409
-    assert adm.post(f"{P}/save", json={"head": None, "sheets": {"rules": [{"_state": "D", "rule_seq": 1}]}}).status_code == 409
+    assert adm.post(f"{P}/save", json={"head": None, "sheets": {"rules": [{"_state": "A", "rule_cd": "NEW"}]}}).status_code == 422  # 화면 틀이 row_add=False를 강제
+    assert adm.post(f"{P}/save", json={"head": None, "sheets": {"rules": [{"_state": "D", "rule_seq": 1}]}}).status_code == 422
     assert _save(adm, {"rule_seq": 999999}).status_code == 422
 
 

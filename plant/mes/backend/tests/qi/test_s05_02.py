@@ -6,6 +6,7 @@ import pytest
 
 from plant_common.codes import code
 
+from ..attach_help import own_attach
 from ..md.helpers import grant_plants
 from .helpers import act_of, make_attach, make_flow_plan, make_witness, plant_of_crew
 
@@ -79,6 +80,7 @@ def test_flow_buttons_and_permissions(admin, db, who):  # 5.10 버튼, 8.2: 승�
         g = make_attach(s, "qi_itp")
     r = qa.post(f"{P}/actions/ai_review", json={"key": key, "params": {"witness_seq": wit, "review_at": "2027-01-10", "note": "hold 지정"}})
     assert r.status_code == 422  # 서명본 없음(첨부파일관리 탭)
+    own_attach(qa, g)  # 이 사람이 올린 묶음(올린 사람의 붙지 않은 묶음은 서명본으로도 읽히므로 위 확인 뒤에 맞춘다)
     r = qa.post(f"{P}/save", json={"head": {"plan_seq": plan_seq, "erp_plan_no": "T-QS2-003", "attach_group_seq": g}, "sheets": {}})
     assert r.status_code == 200, r.text
     r = qa.post(f"{P}/actions/ai_review", json={"key": key, "params": {"witness_seq": wit, "review_at": "2027-01-10", "note": "hold 지정"}})
@@ -90,6 +92,7 @@ def test_flow_buttons_and_permissions(admin, db, who):  # 5.10 버튼, 8.2: 승�
     with db() as s:
         own = make_witness(s, "T화면발주", "발주처")
         g2 = make_attach(s, "qi_itp")
+    own_attach(qa, g2)
     qa.post(f"{P}/save", json={"head": {"plan_seq": plan_seq, "erp_plan_no": "T-QS2-003", "attach_group_seq": g2}, "sheets": {}})
     r = qa.post(f"{P}/actions/owner_approve", json={"key": key, "params": {"witness_seq": own, "approved_at": "2027-01-11"}})
     assert r.status_code == 200, r.text

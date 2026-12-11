@@ -10,6 +10,7 @@ from plant_common.codes import code
 
 from mes.modules.qi.models import QiInspectorCert
 
+from ..attach_help import own_attach
 from .helpers import PDF, actor, cert_row, err_fields, item_seq, make_attach, make_cert, make_cust
 
 pytestmark = pytest.mark.usefixtures("d0118")
@@ -30,6 +31,7 @@ def _row(db, method="RT", level="Level II", **kw):
 
 
 def _save(c, worker, rows, group=None):
+    own_attach(c, group)  # 저장하는 사람이 올린 묶음
     return c.post(f"{P}/save", json={"head": {"worker_seq": worker, "attach_group_seq": group}, "sheets": {"cert": rows}})
 
 

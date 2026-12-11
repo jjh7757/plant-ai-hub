@@ -11,6 +11,7 @@ from plant_common.codes import code
 
 from mes.modules.qi import request_services as rs
 
+from ..attach_help import own_attach
 from ..md.helpers import grant_plants
 from .helpers import act_of, make_attach, make_flow_itp, make_flow_plan, make_insp, make_witness
 
@@ -37,6 +38,7 @@ def _setup(db, no, self_status="확정"):
 
 def test_save_list_open(admin, db):  # 5.13 머리·시트, 저장 = 대리 기록(입회 기록), 목록
     plant, link, wit, g = _setup(db, "T-QS5-0001")
+    own_attach(admin, g)
     head = {"link_insp_no": link, "insp_party": code("6032", "공인검사원"), "witness_seq": wit, "witness_way": code("5508", "입회"),
             "witness_at": "2027-01-18 10:30", "attach_group_seq": g, "_state": "A"}
     r = admin.post(f"{P}/save", json={"head": head, "sheets": {"items": []}})
@@ -55,6 +57,7 @@ def test_save_list_open(admin, db):  # 5.13 머리·시트, 저장 = 대리 기�
 
 def test_rules_and_permission(admin, db, make_user, login_as):  # 5.13 = 5.8 규칙: 서명본★ 422, 확정은 자체 기록 확정 뒤 409, 기능 QI.WITNESS.PROXY
     plant, link, wit, g = _setup(db, "T-QS5-0002", self_status="작성")
+    own_attach(admin, g)
     head = {"link_insp_no": link, "insp_party": code("6032", "공인검사원"), "witness_seq": wit, "witness_way": code("5508", "입회"),
             "witness_at": "2027-01-18 10:30", "_state": "A"}
     assert admin.post(f"{P}/save", json={"head": head, "sheets": {}}).status_code == 422

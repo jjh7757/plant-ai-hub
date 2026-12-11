@@ -110,7 +110,7 @@ def test_only_registered_panels_and_slot(db, admin):  # 5.2 등록된 패널코�
     assert r.status_code == 422
     r = _save(admin, [{**_new(db, "P20", "작업조건", "PP_CUT"), "slot": None}])
     assert r.status_code == 422
-    assert _save(admin, [{"_state": "D", "map_seq": 1}]).status_code == 409  # 지우지 않는다
+    assert _save(admin, [{"_state": "D", "map_seq": 1}]).status_code == 422  # 지우지 않는다(화면 틀이 row_delete=False를 강제)
 
 
 def test_cannot_change_key_after_save(db, admin):  # 저장한 뒤에는 공정·자리를 바꿀 수 없다, 낙관적 잠금

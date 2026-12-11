@@ -140,7 +140,7 @@ def test_menu_unknown_row_422(make_user, login_as, db):
     gseq = _group(db)
     r = _save(c, gseq, menu=[{"_state": "U", "proc_menu_seq": 99999, "granted": True}])
     assert r.status_code == 422 and r.json()["errors"][0]["field"] == "proc_menu_seq"
-    assert _save(c, gseq, menu=[{"_state": "A", "proc_menu_seq": 1}]).status_code == 409  # 행을 더하거나 지울 수 없다
+    assert _save(c, gseq, menu=[{"_state": "A", "proc_menu_seq": 1}]).status_code == 422  # 행을 더하거나 지울 수 없다(화면 틀)
 
 
 def test_system_groups_are_read_only(make_user, login_as, db):  # 5.9, 8.6: SYSADMIN·AUDIT 그룹 권한은 seed로만

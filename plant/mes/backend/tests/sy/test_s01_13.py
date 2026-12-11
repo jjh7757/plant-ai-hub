@@ -166,8 +166,8 @@ def test_warning_when_rule_already_issued(make_user, login_as, db):  # 5.13: 이
 def test_rows_cannot_be_added_or_deleted(make_user, login_as):  # 5.13 추가·삭제하지 않는다
     c = _sysadmin(make_user, login_as)
     row = _rules(c)["QI_INSP"]
-    assert _save(c, {**row, "_state": "A", "rule_cd": "X_NEW"}).status_code == 409
-    assert _save(c, {**row, "_state": "D"}).status_code == 409
+    assert _save(c, {**row, "_state": "A", "rule_cd": "X_NEW"}).status_code == 422  # 화면 틀이 막는다
+    assert _save(c, {**row, "_state": "D"}).status_code == 422
     assert _rules(c)["QI_INSP"]["pattern"] == "QI-(A)-(B)"
 
 

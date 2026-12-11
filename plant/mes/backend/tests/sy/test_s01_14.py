@@ -146,8 +146,8 @@ def test_value_validation(make_user, login_as, db):  # 형식 검사: 422 block 
 def test_rows_cannot_be_added_or_deleted(make_user, login_as):  # 코드가 읽는 키라서
     c = _sysadmin(make_user, login_as)
     row = _env(c, "POP")["PIN 자리수"]
-    assert _save(c, {**row, "_state": "A"}).status_code == 409
-    assert _save(c, {**row, "_state": "D"}).status_code == 409
+    assert _save(c, {**row, "_state": "A"}).status_code == 422  # 화면 틀이 막는다
+    assert _save(c, {**row, "_state": "D"}).status_code == 422
 
 
 def test_readonly_columns_and_unknown_row(make_user, login_as, db):

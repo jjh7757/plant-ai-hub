@@ -9,6 +9,7 @@ from plant_common.codes import code, code_name
 
 from mes.modules.nc.models import NcNcr
 
+from ..attach_help import own_attach
 from ..md.helpers import grant_plants
 from ..qi.helpers import make_witness
 from .helpers import SYS, issued, scene
@@ -49,6 +50,7 @@ def test_05_10_flow_by_screen(d0118, admin, db):  # 5.18: 조회·맥락으로 �
         from ..qi.helpers import make_attach
 
         g = make_attach(s, "nc_consent")
+    own_attach(admin, g)
     r = admin.post(f"{P10}/actions/consent", json={"key": {"ncr_seq": draft}, "params": {"answer": "동의", "witness_seq": w, "attach_group_seq": g}})
     assert r.status_code == 200, r.text
     q = admin.post(f"{P10}/query", json={"cond": {"plant_seq": plant}, "key": {"ncr_seq": draft}}).json()
