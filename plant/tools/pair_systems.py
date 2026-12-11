@@ -11,8 +11,12 @@
 
 AI 허브(`plant/hub/backend`, `hub reset` 뒤): 읽기 계정 `hub-to-{erp,pms,mes,gw}`는 네 시스템이 발급하고 허브가 넣는다.
 실행 계정 `hubx-to-*`는 허브 쪽 입력에 `HUB_EXEC_ENC_KEY`가 있어야 해서(AI 01 5.3절) 이 스크립트를 돌리는 환경에
-그 값이 있을 때만 짝짓고, 없으면 건너뛴다고 알린다. 허브가 받는 `backup-to-hub`·`ops-to-hub`는 보내는 쪽(백업 서버·운영 수집기)이
+그 값이 있을 때만 짝짓고, 없으면 건너뛴다고 알린다. 허브가 받는 `backup-to-hub`는 보내는 쪽(백업 서버)이
 아직 없어 다루지 않는다(그쪽이 생기면 `hub ifkey issue`로 발급해 그쪽에 넣는다). `--no-hub`면 허브 계정은 모두 건너뛴다.
+
+운영 수집기(`plant/ops/collector`)의 `ops-to-hub`(IF-AI-22): `--ops`를 주면 허브가 발급하고 수집기가 `plantcollect ifkey input`으로 넣는다
+(수집기의 `PLANTCOLLECT_ENC_KEY`가 든 환경 파일을 `--ops-env-file`로 준다. 기본 `ops.local.env`, 수집기 폴더 기준).
+`--only ops-to-hub`만으로도 짝짓는다. 허브 상대주소는 `--hub-port`(기본 8500).
 """
 
 from __future__ import annotations
@@ -39,10 +43,15 @@ ACCOUNTS = [
 HUB_READ = [(f"hub-to-{s}", s, "hub", p) for s, p in (("erp", 8100), ("pms", 8200), ("mes", 8300), ("gw", 8400))]
 HUB_EXEC = [(f"hubx-to-{s}", s, "hub", p) for s, p in (("erp", 8100), ("pms", 8200), ("mes", 8300), ("gw", 8400))]
 HUB_ALL = HUB_READ + HUB_EXEC
+# 운영 수집기(AI 02 4.4절): 발급은 허브, 입력은 수집기("ops"는 plant/ops/collector의 plantcollect)
+OPS = [("ops-to-hub", "hub", "ops", 8500)]
 
 
 def run_ifkey(system: str, env_file: str, args: list[str], key: str | None = None) -> subprocess.CompletedProcess:
-    cmd = ["uv", "run", "--directory", str(PLANT / system / "backend"), "--env-file", env_file, system, "ifkey", *args]
+    if system == "ops":  # 운영 수집기는 폴더와 명령 이름이 다르다
+        cmd = ["uv", "run", "--directory", str(PLANT / "ops" / "collector"), "--env-file", env_file, "plantcollect", "ifkey", *args]
+    else:
+        cmd = ["uv", "run", "--directory", str(PLANT / system / "backend"), "--env-file", env_file, system, "ifkey", *args]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
     env.pop("PLANT_IF_KEY", None)
     if not (system == "hub" and len(args) > 1 and args[1].startswith("hubx-")):
@@ -70,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--host", default="127.0.0.1", help="상대주소의 호스트(기본 127.0.0.1)")
     ap.add_argument("--only", default="", help="쉼표로 구분한 계정ID만 짝짓는다(예: erp-to-mes,mes-to-erp)")
     ap.add_argument("--no-hub", action="store_true", help="AI 허브 계정(hub-to-*·hubx-to-*)은 건너뛴다")
+    ap.add_argument("--ops", action="store_true", help="운영 수집기 계정 ops-to-hub도 짝짓는다(허브가 reset돼 있어야 한다)")
+    ap.add_argument("--ops-env-file", default="ops.local.env", help="수집기 폴더 기준의 환경 파일(PLANTCOLLECT_ENC_KEY가 든 것)")
+    ap.add_argument("--hub-port", type=int, default=8500, help="ops-to-hub의 허브 상대주소 포트(기본 8500)")
     a = ap.parse_args(argv)
 
     plan = list(ACCOUNTS)
@@ -79,13 +91,16 @@ def main(argv: list[str] | None = None) -> int:
             plan += HUB_EXEC
         else:
             print("hubx-to-*: HUB_EXEC_ENC_KEY가 이 환경에 없어 실행 계정 넷은 건너뜁니다(AI 01 5.3절).", file=sys.stderr)
-    known = {x[0] for x in ACCOUNTS + HUB_ALL}
+    ops = [(a_, i_, s_, a.hub_port) for a_, i_, s_, _ in OPS]
+    known = {x[0] for x in ACCOUNTS + HUB_ALL + ops}
     only = [x.strip() for x in a.only.split(",") if x.strip()]
     bad = [x for x in only if x not in known]
     if bad:
         print(f"알 수 없는 계정ID: {', '.join(bad)} (가능: {', '.join(sorted(known))})", file=sys.stderr)
         return 1
 
+    if a.ops or "ops-to-hub" in only:
+        plan += ops
     for account, issuer, sender, port in plan:
         if only and account not in only:
             continue
@@ -93,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         key = p.stdout.strip()
         if p.returncode != 0 or not key or "\n" in key:
             return fail(account, f"발급({issuer})", p)
-        q = run_ifkey(sender, a.env_file, ["input", account, "--base-url", f"http://{a.host}:{port}"], key=key)
+        q = run_ifkey(sender, a.ops_env_file if sender == "ops" else a.env_file, ["input", account, "--base-url", f"http://{a.host}:{port}"], key=key)
         if q.returncode != 0:
             return fail(account, f"입력({sender})", q)
         print(f"{account}: 발급({issuer}) → 입력({sender}) 완료 (끝 4자리 ••••)")

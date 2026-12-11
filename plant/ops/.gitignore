@@ -1,0 +1,9 @@
+# 운영 도구의 로컬 파일(상태, 비밀값)
+collector/data/
+collector/.venv/
+collector/*.local.env
+collector/.env
+mail/certs/
+__pycache__/
+.pytest_cache/
+*.pyc

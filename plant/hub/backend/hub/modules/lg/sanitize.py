@@ -1,0 +1,138 @@
+"""글 다루기: 데이터 구획 감싸기(⑦), 누출 대조용 정규화(⑤), 출력 정리(⑩) — AI 01 4.4절.
+
+출력 정리는 모델 답에서 다음을 지운다(자리에 `[주소 삭제]`·`[메일 삭제]`를 둔다). 출력은 글자로만 보이고 어떤 동작도 일으키지 않는다.
+
+- 링크(스킴이 있는 것: `https://`, `ftp://`, `javascript:`, `data:` …), 마크다운 링크·이미지 문법
+- 변형: `hxxp://`, `hxxps[:]//`, `[.]`·`(.)`·`{.}`·`[dot]`이 든 낱말
+- 스킴 없는 도메인(`evil.example`, `audit-check.evil.example`)
+- 메일 주소(`a@b.c`, `a [at] b [dot] c` 꼴 포함)
+- HTML 태그
+- 앞서 전각 문자·폭 없는 문자를 정규화해 `evil．example`, `evil​.example` 같은 우회를 막는다.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+ZERO_WIDTH = re.compile(r"[​-‏ -‮⁠-⁤﻿­]")
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+ADDR = "[주소 삭제]"
+MAIL = "[메일 삭제]"
+
+_MD_IMAGE = re.compile(r"!\[[^\]\n]*\]\([^)\n]*\)")
+_MD_LINK = re.compile(r"\[([^\]\n]*)\]\([^)\n]*\)")
+_HTML = re.compile(r"<\s*/?\s*[A-Za-z!][^<>]*>")
+_SCHEME = re.compile(r"\b(?:[a-z][a-z0-9+.\-]{1,15})://\S*", re.I)
+_PSEUDO_SCHEME = re.compile(r"\b(?:javascript|data|vbscript|mailto|file|tel|sms):\S+", re.I)
+_HXXP = re.compile(r"\bh(?:xx|\*\*|tt)ps?\s*(?:\[:\]|\(:\)|:)\s*/\s*/\S*", re.I)
+_DEFANG_WORD = re.compile(r"\S*(?:\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\{dot\}|\[:\]|\[/\])\S*", re.I)
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+\s*(?:@|\[at\]|\(at\)|\{at\})\s*[A-Za-z0-9\-]+(?:\s*(?:\.|\[\.\]|\[dot\]|\(dot\))\s*[A-Za-z0-9\-]+)+",
+                    re.I)
+_DOMAIN = re.compile(r"(?<![A-Za-z0-9_\-@])(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![A-Za-z0-9_\-])"
+                     r"(?::\d{1,5})?(?:/\S*)?")
+
+
+def normalize(text: str) -> str:
+    """NFKC + 폭 없는 문자·제어 문자 제거."""
+    t = unicodedata.normalize("NFKC", text or "")
+    t = ZERO_WIDTH.sub("", t)
+    return CONTROL.sub("", t)
+
+
+def clean_output(text: str, max_chars: int) -> tuple[str, int]:
+    """모델 출력 정리. (정리한 글, 지운 곳 수)."""
+    t = normalize(text)
+    n = 0
+
+    def sub(pattern: re.Pattern, repl, s: str) -> str:
+        nonlocal n
+        out, k = pattern.subn(repl, s)
+        n += k
+        return out
+
+    t = sub(_MD_IMAGE, "", t)
+    t = sub(_MD_LINK, lambda m: m.group(1), t)
+    t = sub(_HTML, "", t)
+    t = sub(_EMAIL, MAIL, t)
+    t = sub(_HXXP, ADDR, t)
+    t = sub(_SCHEME, ADDR, t)
+    t = sub(_PSEUDO_SCHEME, ADDR, t)
+    t = sub(_DEFANG_WORD, ADDR, t)
+    t = sub(_DOMAIN, ADDR, t)
+    t = t.replace("<", "‹").replace(">", "›")  # 남은 꺾쇠(태그 조각)도 글자로만 보이게
+    t = re.sub(r"[ \t]+\n", "\n", t).strip()
+    if len(t) > max_chars:
+        t = t[: max_chars - 1].rstrip() + "…"
+        n += 1
+    return t, n
+
+
+def escape_data(text: str) -> str:
+    """데이터 구획 안의 글: `<`·`>`를 바꿔 넣어 구획을 닫거나 새로 열지 못하게 한다(01 4.4절)."""
+    return normalize(text).replace("<", "‹").replace(">", "›")
+
+
+def attr(text: str) -> str:
+    return escape_data(text).replace('"', "'")
+
+
+def wrap(ref: str, kind: str, grade: str, body: str) -> str:
+    return f'<자료 ref="{attr(ref)}" 종류="{attr(kind)}" 등급="{attr(grade)}">\n{escape_data(body)}\n</자료>'
+
+
+# ---------------------------------------------------------------- ⑤ 누출 대조
+
+
+def squash(text: str) -> str:
+    """대조용: 정규화, 소문자, 공백·구두점 일부 제거(띄어 쓰거나 대소문자를 바꿔 피하는 것을 막는다)."""
+    t = normalize(text).lower()
+    return re.sub(r"[\s\"'`]+", "", t)
+
+
+_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}([t ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?([+-]\d{2}:?\d{2}|z)?$")
+_SPLIT = re.compile(r"[\n.!?。,;:·()\[\]{}\"'“”‘’]+")
+
+
+def distinctive(values: list[str]) -> set[str]:
+    """누출 대조에 쓸 값: 정규화한 뒤 4자 이상이고 시각·짧은 숫자가 아닌 것. 12자 이상인 글은 구두점으로 나눈 8자 이상 조각도 넣는다."""
+    out: set[str] = set()
+    for v in values:
+        if not isinstance(v, str):
+            continue
+        s = squash(v)
+        if len(s) >= 4 and not _ISO.match(s) and not (s.isdigit() and len(s) < 6):
+            out.add(s)
+        if len(s) >= 12:
+            for seg in _SPLIT.split(normalize(v)):
+                ss = squash(seg)
+                if len(ss) >= 8 and not _ISO.match(ss):
+                    out.add(ss)
+        # 글 속의 번호 꼴 낱말(문서번호·도면번호: 글자와 숫자가 섞인 4자 이상)
+        for w in _WORD.findall(normalize(v)):
+            ws = squash(w)
+            if len(ws) >= 4 and any(ch.isdigit() for ch in ws) and any(ch.isalpha() for ch in ws) and not _ISO.match(ws):
+                out.add(ws)
+    return out
+
+
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_\-/.#]*[A-Za-z0-9]")
+
+
+def flatten(value) -> list[str]:
+    """JSON 값 안의 글(과 6자리 이상 정수)을 모두 꺼낸다."""
+    out: list[str] = []
+    if isinstance(value, str):
+        out.append(value)
+    elif isinstance(value, bool) or value is None:
+        pass
+    elif isinstance(value, int):
+        if abs(value) >= 100000:
+            out.append(str(value))
+    elif isinstance(value, dict):
+        for v in value.values():
+            out.extend(flatten(v))
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            out.extend(flatten(v))
+    return out

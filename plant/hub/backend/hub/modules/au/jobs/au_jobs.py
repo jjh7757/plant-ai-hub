@@ -40,7 +40,9 @@ def purge(ctx: JobContext) -> JobResult:
 
     s = ctx.session
     now = clock.now()
-    keep_days = int((ctx.params or {}).get("body_keep_days") or 90)
+    from ...lg.config import current as lg_config
+
+    keep_days = int((ctx.params or {}).get("body_keep_days") or lg_config().body_keep_days)  # hub.toml lg.body_keep_days
     n = 0
     n += s.execute(delete(AuLlmBody).where(AuLlmBody.created_at < now - timedelta(days=keep_days))).rowcount or 0
     n += s.execute(delete(TlItem).where(TlItem.expires_at < now)).rowcount or 0

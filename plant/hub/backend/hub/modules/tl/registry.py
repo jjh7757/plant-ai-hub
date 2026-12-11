@@ -51,7 +51,7 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"system": {"type": "string", "enum": [*SYSTEMS, "hub"]},
                "symptom_kind": {"type": "string", "enum": list(SYMPTOMS)}, "occurred_at": _TIME},
               ("system", "symptom_kind")), True, "허브 알림", "사내"),
-    Tool("llm.converse", "모델 호출(게이트웨이, 순서 3)",
+    Tool("llm.converse", "모델 호출(게이트웨이 01 4.2절). purpose·template_id·messages·data_refs·max_tokens",
          {"type": "object", "properties": {"purpose": {"type": "string"}, "template_id": {"type": "string"},
                                            "messages": {"type": "array"}, "data_refs": {"type": "array"},
                                            "max_tokens": {"type": "integer"}},

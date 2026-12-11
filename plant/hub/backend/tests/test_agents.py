@@ -118,7 +118,7 @@ def test_tools_list_is_install_scope_and_not_granted_403(itops, client, db):
     r = client.post("/agent/v1/tools/db.query", headers=bearer(tok), json={"run_id": "r1"})
     assert r.status_code == 403 and r.json()["code"] == "tool_not_granted"
     r = client.post("/agent/v1/tools/hub.status", headers=bearer(tok), json={"run_id": "r1"})
-    assert r.status_code == 200 and r.json()["items"][0]["llm_breaker"].startswith("미구현")
+    assert r.status_code == 200 and r.json()["items"][0]["llm_breaker"] == "닫힘"
     refused = [e for e in events(db, "도구호출") if e.result != "성공"]
     assert {e.result for e in refused} == {"tool_not_granted"} and all(e.agent_cd == "ops_morning" for e in refused)
     # 일정 실행은 run_id가 있어야 한다
@@ -339,11 +339,13 @@ def test_retire_kills_everything(helpdesk, login, client, itops):
     assert r.status_code == 409
 
 
-def test_llm_converse_not_ready(itops, client):
+def test_llm_converse_opens_through_gateway(itops, client):
+    """순서 3부터는 게이트웨이가 답한다(자세한 시험은 test_gateway.py)."""
     secret = register_install(itops, MORNING)
     tok = get_token(client, "ops_morning", secret)
     r = client.post("/agent/v1/llm/converse", headers=bearer(tok), json={"purpose": "briefing.compose", "run_id": "r1"})
-    assert r.status_code == 503 and r.json()["code"] == "llm_not_ready" and r.json()["fallback"] is True
+    assert r.status_code == 200, r.text
+    assert r.json()["provider"] == "stub" and r.json()["template_id"] == "ops.morning"
 
 
 def test_briefing_upload(itops, client, db):

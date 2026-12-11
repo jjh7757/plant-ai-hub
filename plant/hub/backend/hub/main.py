@@ -1,6 +1,6 @@
 """AI 허브 앱 (포트 8500).
 
-- `/api/v1/auth/…` 로그인(ERP에서 옮김), `/api/v1/ag/…`·`/api/v1/hd/…`·`/api/v1/au/…` 사람이 부르는 허브 API
+- `/api/v1/auth/…` 로그인(ERP에서 옮김), `/api/v1/ag/…`·`/api/v1/hd/…`·`/api/v1/au/…`·`/api/v1/lg/…` 사람이 부르는 허브 API
 - `/agent/v1/…` 에이전트 API(01 3.4절)
 - `/if/v1/hub/…` 연동 수신 IF-AI-21·22·23(공용 `@if_endpoint`)
 - 화면(React)은 다음 단계다.
@@ -53,9 +53,13 @@ def discover() -> list[str]:
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     settings = settings or load_settings()
     cfg = build_system(settings, database)
+    from .modules.lg.gateway import startup_check
+
+    startup_check(settings)  # hub.toml [lg] 검사: 추론 프로필·다른 리전·생각 켬이면 여기서 멈춘다(네트워크 없음)
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router
+    from .modules.lg.api import build_lg_router
     from .modules.sy.login import build_auth_router, load_principal
 
     sa = SessionAuth(database=cfg.database, cookie_name=settings.cookie_name, secret=settings.secret_key,
@@ -75,6 +79,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_admin_router(cfg.database, sa))
+    app.include_router(build_lg_router(cfg.database, sa))
     app.include_router(build_agent_router(cfg.database))
     app.include_router(build_if_router())
     return app

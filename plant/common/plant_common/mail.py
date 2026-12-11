@@ -63,3 +63,38 @@ def mask_email(addr: str | None) -> str | None:
         return addr
     name, _, domain = addr.partition("@")
     return (name[:2] + "***@" + domain) if len(name) > 2 else ("***@" + domain)
+
+
+class SmtpMailer:
+    """사내 메일 중계(`plant/ops/`, 03 6.2절)로 보낸다. 인증 없이 사내 대역에서만 받는 중계를 전제로 한다.
+    보낸 사실은 로그에 받는 사람·제목만 남긴다(본문에는 인증번호·링크가 있을 수 있다)."""
+
+    def __init__(self, host: str, port: int = 25, sender: str = "no-reply@plant.local", *, starttls: bool = False,
+                 timeout: float = 10.0):
+        self.host, self.port, self.sender, self.starttls, self.timeout = host, port, sender, starttls, timeout
+
+    def send(self, mail: Mail) -> None:
+        import smtplib
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["From"], msg["To"], msg["Subject"] = self.sender, mail.to, mail.subject
+        msg.set_content(mail.body)
+        with smtplib.SMTP(self.host, self.port, timeout=self.timeout) as s:
+            if self.starttls:
+                s.starttls()
+            s.send_message(msg)
+        log.info("메일 보냄(중계 %s:%s): to=%s subject=%s", self.host, self.port, mask_email(mail.to), mail.subject)
+
+
+def mailer_from_env(prefix: str, log_path: str | None = None) -> Mailer:
+    """`{PREFIX}_SMTP_HOST`가 있으면 중계로 보내는 `SmtpMailer`, 없으면 `LogMailer(log_path)`(개발·시연 기본).
+    다른 칸: `{PREFIX}_SMTP_PORT`(기본 25), `{PREFIX}_SMTP_FROM`, `{PREFIX}_SMTP_STARTTLS`(1이면 사용)."""
+    import os
+
+    host = os.environ.get(f"{prefix}_SMTP_HOST", "").strip()
+    if not host:
+        return LogMailer(log_path)
+    return SmtpMailer(host, int(os.environ.get(f"{prefix}_SMTP_PORT") or 25),
+                      os.environ.get(f"{prefix}_SMTP_FROM") or f"no-reply-{prefix.lower()}@plant.local",
+                      starttls=os.environ.get(f"{prefix}_SMTP_STARTTLS") == "1")

@@ -5,7 +5,7 @@
 - `account.status`: IF-AI-02. 대상·요청자 사번은 **위임 토큰의 사번**으로 채운다(인자에 사번이 없다).
 - `ops.backups`·`ops.alerts`·`hub.status`: 허브 자신의 표.
 - `ticket.forward`: IT-OPS 화면 알림(`sy_notice`). 정해진 칸만 받는다.
-- `llm.converse`: 순서 3(게이트웨이)까지 `503 llm_not_ready`(`fallback: true`).
+- `llm.converse`: 여기서 실행하지 않는다. 에이전트 API가 게이트웨이(`lg/gateway.py`, 01 4.2절)로 보낸다.
 """
 
 from __future__ import annotations
@@ -21,10 +21,9 @@ from sqlalchemy.orm import Session
 from plant_common import clock
 from plant_common.codes import code, code_name
 from plant_common.integration.ai_read import parse_time
-from plant_common.system import cfg
 
 from ...system import SYSTEMS
-from ..ag.services import AgentAuth, Delegation, ServiceUnavailable
+from ..ag.services import AgentAuth, Delegation
 from . import peers
 from .registry import SEVERITIES
 from .route import KIND_FREE, KIND_IDENT, KIND_OPS, Shaper, sanitize_counts
@@ -245,8 +244,20 @@ def hub_status_data(s: Session) -> dict:
             agg[k] += int(d.get(k) or 0)
     leak = int(s.scalar(select(func.count()).select_from(AuEvent).where(AuEvent.event == "글거름", AuEvent.at >= since)) or 0)
     suspended = [a.agent_cd for a in s.scalars(select(AgAgent).where(AgAgent.status == code("1030", "정지", session=s)))]
-    settings = cfg().extra.get("settings")
-    lg = (getattr(settings, "toml", None) or {}).get("lg", {})
+    from ..lg import gateway
+
+    lg = gateway.status(s)
+    sw, br, calls = lg["switch"], lg["breaker"], lg["calls_24h"]
+    llm_agg = {"llm_sent": 0, "llm_meta_only": 0, "llm_excluded": 0, "llm_suspect": 0, "llm_filtered": 0,
+               "llm_output_removed": 0}
+    for ev in s.scalars(select(AuEvent).where(AuEvent.event == "LLM호출", AuEvent.at >= since, AuEvent.result == "성공")):
+        try:
+            d = json.loads(ev.detail or "{}")
+        except ValueError:
+            continue
+        for k, dk in (("llm_sent", "sent"), ("llm_meta_only", "meta_only"), ("llm_excluded", "excluded"),
+                      ("llm_suspect", "suspects"), ("llm_filtered", "filtered"), ("llm_output_removed", "output_removed")):
+            llm_agg[k] += int(d.get(dk) or 0)
     anchor_uncollected = bool(last_anchor and collected < last_anchor.anchor_seq
                               and last_anchor.anchored_at < now - timedelta(hours=1))
     return {
@@ -259,17 +270,23 @@ def hub_status_data(s: Session) -> dict:
         "anchor_collected_upto": collected or None,
         "anchor_collected_at": _iso(collected_at),
         "anchor_uncollected_over_1h": anchor_uncollected,
-        "llm_enabled": bool(lg.get("enabled", True)),
-        "llm_breaker": "미구현(순서 3)",
+        "llm_enabled": sw["enabled"],
+        # 누가 바꿨는지(사번)는 싣지 않는다: 이 칸은 모두 운영 칸이라 가명 토큰을 거치지 않는다
+        "llm_switch": {"enabled": sw["enabled"], "file_enabled": sw["file_enabled"], "screen_enabled": sw["screen_enabled"],
+                       "changed_at": sw["changed_at"]},
+        "llm_breaker": br["state"],
+        "llm_breaker_detail": {"provider": br["provider"], "changed_at": br["changed_at"], "open_until": br["open_until"]},
         "suspended_agents": suspended,
-        "gateway_24h": {**agg, "leak_suspect": leak, "quota_exhausted": 0},
+        "gateway_24h": {**agg, **llm_agg, "leak_suspect": leak, "quota_exhausted": calls["quota_exceeded"],
+                        "llm_calls": calls["total"], "llm_ok": calls["ok"], "llm_provider_fail": calls["provider_fail"],
+                        "llm_disabled": calls["disabled"], "llm_breaker_refused": calls["breaker_open"]},
     }
 
 
 HUB_STATUS_KINDS = {k: KIND_OPS for k in (
     "as_of", "job_failures", "job_failure_count", "last_verify", "last_anchor_seq", "last_anchor_at",
-    "anchor_collected_upto", "anchor_collected_at", "anchor_uncollected_over_1h", "llm_enabled", "llm_breaker",
-    "suspended_agents", "gateway_24h")}
+    "anchor_collected_upto", "anchor_collected_at", "anchor_uncollected_over_1h", "llm_enabled", "llm_switch",
+    "llm_breaker", "llm_breaker_detail", "suspended_agents", "gateway_24h")}
 
 
 def hub_status(ctx: ToolContext, args: dict) -> dict:
@@ -299,14 +316,7 @@ def ticket_forward(ctx: ToolContext, args: dict) -> dict:
     return _result(sh, [v] if v else [])
 
 
-# ---------------------------------------------------------------- llm.converse (순서 3)
-
-
-def llm_converse(ctx: ToolContext, args: dict) -> dict:
-    raise ServiceUnavailable("모델 호출 경로(LLM 게이트웨이)는 아직 열리지 않았습니다. 규칙 요약으로 대신하십시오.",
-                             code="llm_not_ready", fallback=True)
-
-
+# `llm.converse`는 여기 없다: 에이전트 API가 게이트웨이(`lg/gateway.py`)로 보낸다(감사 사건도 `LLM호출`).
 RUNNERS = {
     "ops.summary": ops_summary,
     "account.status": account_status,
@@ -314,5 +324,4 @@ RUNNERS = {
     "ops.alerts": ops_alerts,
     "hub.status": hub_status,
     "ticket.forward": ticket_forward,
-    "llm.converse": llm_converse,
 }

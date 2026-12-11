@@ -26,6 +26,8 @@ from hub.config import Settings
 from hub.db import Base
 from hub.main import create_app
 from hub.modules.ag import services as agsvc
+from hub.modules.lg import config as lg_config
+from hub.modules.lg import gateway as lg_gateway
 from hub.seed import run_all
 
 PASSWORD = "Test!pass1"
@@ -63,6 +65,8 @@ def app():
     yield application
     ifclient.set_transport(None)
     agsvc.set_agent_transport(None)
+    lg_gateway.set_provider(None)
+    lg_config.set_override(None)
     clock.set_frozen(None)
     database.dispose()
 

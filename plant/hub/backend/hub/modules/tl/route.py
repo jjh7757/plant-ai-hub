@@ -46,7 +46,7 @@ WITHHELD_TEXT = "[대외비 글 생략]"
 KEEP_HOURS = 24
 AUTO_FIELDS = ("grade", "origin", "withheld")
 
-# 00 3.2절 표. 완화(더 높은 등급을 외부로)는 코드나 hub.toml로만 바꿀 수 있다(순서 3에서 파일을 읽는다).
+# 00 3.2절 표. 완화(더 높은 등급을 외부로)는 코드나 hub.toml [lg.route_rules]로만 바꿀 수 있다(active_rules, 시작 때 감사 기록 `설정변경`).
 ROUTE_RULES: dict[str, Any] = {
     "exclude_origins": (2, 3),  # 발주처 제공·라이선서 제공: 등급 무관 제외
     "exclude_grade_min": 4,  # 통제기술 이상: 제외
@@ -85,10 +85,21 @@ def judge(grade: Any, origin: Any, rules: Mapping[str, Any] = ROUTE_RULES) -> Ve
     if o in rules["exclude_origins"]:
         return Verdict(EXCLUDED, g, o, ORIGIN_NAMES[o], ug, uo)
     if g >= rules["exclude_grade_min"]:
-        return Verdict(EXCLUDED, g, o, GRADE_NAMES[4], ug, uo)
+        return Verdict(EXCLUDED, g, o, GRADE_NAMES.get(g, GRADE_NAMES[4]), ug, uo)
     if g >= rules["meta_only_grade_min"]:
         return Verdict(META_ONLY, g, o, None, ug, uo)
     return Verdict(SENT, g, o, None, ug, uo)
+
+
+def active_rules() -> Mapping[str, Any]:
+    """지금 쓰는 경로 규칙: `hub.toml`의 `[lg.route_rules]`가 있으면 그것(시작 때 검사·감사 기록), 없으면 `ROUTE_RULES`.
+    도구 결과를 에이전트에게 줄 때(여기)와 모델로 보낼 때(게이트웨이 ④)가 같은 표를 쓴다."""
+    try:
+        from ..lg.config import current
+
+        return current().route_rules or ROUTE_RULES
+    except RuntimeError:  # 시스템 설정 전(단위 시험)
+        return ROUTE_RULES
 
 
 def is_suspect(text: Any) -> bool:
@@ -123,7 +134,8 @@ class Counts:
 
     def placeholders(self) -> list[str]:
         out = []
-        for reason in ("발주처 제공", "라이선서 제공", "통제기술"):
+        order = ["발주처 제공", "라이선서 제공", "통제기술"]
+        for reason in order + sorted(r for r in self.excluded_by if r not in order):
             n = self.excluded_by.get(reason, 0)
             if n:
                 out.append(f"[{reason} 자료 {n}건 제외]")
@@ -236,7 +248,7 @@ class Shaper:
               source_system: str | None = None, section: str | None = None, extra: Mapping[str, Any] | None = None
               ) -> dict | None:
         """판정하고 보관함에 넣는다. 에이전트에게 줄 값(`ref` 포함)을 돌려준다. 제외면 None(건수만 센다)."""
-        v = judge(grade, origin)
+        v = judge(grade, origin, active_rules())
         suspect = any(is_suspect(val) for k, val in item.items() if field_kinds.get(k) == KIND_FREE)
         self.counts.add(v, suspect)
         view: dict[str, Any] | None = None

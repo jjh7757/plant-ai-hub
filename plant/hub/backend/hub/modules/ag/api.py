@@ -7,7 +7,7 @@
 | `POST /agent/v1/token` | `{agent_cd, secret}` → `{access_token, token_type, expires_in, expires_at, tools}` |
 | `GET /agent/v1/tools` | 설치 범위의 도구 목록과 인자 형식(범위 밖 도구는 목록에도 없다) |
 | `POST /agent/v1/tools/{tool_cd}` | `{args, run_id?}` → `{tool, items[], counts, refs[]}` |
-| `POST /agent/v1/llm/converse` | 도구 `llm.converse`와 같다(순서 3까지 503 `llm_not_ready`) |
+| `POST /agent/v1/llm/converse` | 도구 `llm.converse`와 같다. 본문 `{purpose, template_id?, messages[], data_refs[], max_tokens?, run_id?}`. 처리는 게이트웨이(`lg/gateway.py`, 4.2절) |
 | `POST /agent/v1/briefings` | `{run_id, sections[], model_note?, refs[]}` (일정 에이전트) |
 | `POST /agent/v1/conversations/{id}/reply` | `{text, template_id?, proposal?}` (대화 에이전트, 위임 토큰 필요) |
 
@@ -33,6 +33,7 @@ from plant_common.errors import AppError, Forbidden, Invalid, NotFound, Unauthen
 from ...system import SYSTEMS
 from ..au import services as au
 from ..bf.models import BfBriefing
+from ..lg import gateway as lg
 from ..tl.models import TlItem
 from ..tl.registry import TOOLS, describe, validate_args
 from ..tl.tools import RUNNERS, ToolContext
@@ -81,41 +82,63 @@ def build_agent_router(database) -> APIRouter:
             auth = ag.authenticate(s, _bearer(request))
         return {"tools": [describe(TOOLS[t]) for t in auth.granted if t in TOOLS]}
 
+    def prepare(s, request: Request, tool_cd: str, body: dict, who: dict):
+        """도구 호출마다 허브가 확인하는 것(01 4.1절): 토큰·설치 범위, 에이전트 상태, 위임, 인자 형식. (auth, 위임, 인자, 범위)."""
+        auth = ag.authenticate(s, _bearer(request))
+        who.update(actor_id=auth.agent_cd, agent_cd=auth.agent_cd)
+        tool = TOOLS.get(tool_cd)
+        if tool is None or tool_cd not in auth.granted:
+            raise Forbidden("설치 때 허용되지 않은 도구입니다.", code="tool_not_granted")
+        raw_deleg = request.headers.get(H_DELEGATION)
+        deleg = ag.resolve_delegation(s, raw_deleg, auth) if raw_deleg else None
+        if deleg is not None:
+            who["on_behalf"] = deleg.emp_no
+        if deleg is None and (tool.need_delegation or auth.run_mode == ag.MODE_CHAT):
+            raise Unauthenticated("사람을 대신하는 호출에는 위임 토큰(X-Hub-Delegation)이 필요합니다.",
+                                  code="delegation_required")
+        if not isinstance(body, dict):
+            raise Invalid("본문은 {args, run_id} 객체입니다.", code="invalid_args")
+        args = validate_args(tool, body.get("args"))
+        who["args"] = args
+        if deleg is not None:
+            scope = f"conv:{deleg.conversation_seq}"
+        else:
+            run_id = str(body.get("run_id") or "")
+            if not RUN_ID_RE.match(run_id):
+                raise Invalid("일정 실행의 run_id(영문·숫자·._:- 64자 이내)가 필요합니다.", code="invalid_args")
+            scope = f"run:{auth.agent_cd}:{run_id}"
+        return auth, deleg, args, scope
+
+    def run_converse(request: Request, body: dict) -> dict:
+        """`llm.converse`는 게이트웨이(lg)가 처리하고 감사 사건도 `LLM호출`(·`글거름`)로 남긴다(01 6.1절)."""
+        who: dict = {}
+        try:
+            with database.session() as s:
+                auth, deleg, args, scope = prepare(s, request, "llm.converse", body, who)
+        except AppError as e:
+            if who.get("agent_cd"):
+                au.record("LLM호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"],
+                          on_behalf=who.get("on_behalf"), target=None, args=who.get("args", body),
+                          result=e.code[:30], detail={"refused": e.code, "message": e.message[:200]})
+            raise
+        return lg.converse(database, lg.Caller(auth=auth, delegation=deleg, scope=scope), args)
+
     def run_tool(request: Request, tool_cd: str, body: dict) -> dict:
+        if tool_cd == "llm.converse":
+            return run_converse(request, body)
         who: dict = {}
         args: dict | None = None
         result = None
         try:
             with database.session() as s:
-                auth = ag.authenticate(s, _bearer(request))
-                who.update(actor_id=auth.agent_cd, agent_cd=auth.agent_cd)
-                tool = TOOLS.get(tool_cd)
-                if tool is None or tool_cd not in auth.granted:
-                    raise Forbidden("설치 때 허용되지 않은 도구입니다.", code="tool_not_granted")
-                raw_deleg = request.headers.get(H_DELEGATION)
-                deleg = ag.resolve_delegation(s, raw_deleg, auth) if raw_deleg else None
-                if deleg is not None:
-                    who["on_behalf"] = deleg.emp_no
-                if deleg is None and (tool.need_delegation or auth.run_mode == ag.MODE_CHAT):
-                    raise Unauthenticated("사람을 대신하는 호출에는 위임 토큰(X-Hub-Delegation)이 필요합니다.",
-                                          code="delegation_required")
-                if not isinstance(body, dict):
-                    raise Invalid("본문은 {args, run_id} 객체입니다.", code="invalid_args")
-                args = validate_args(tool, body.get("args"))
-                if deleg is not None:
-                    scope = f"conv:{deleg.conversation_seq}"
-                else:
-                    run_id = str(body.get("run_id") or "")
-                    if not RUN_ID_RE.match(run_id):
-                        raise Invalid("일정 실행의 run_id(영문·숫자·._:- 64자 이내)가 필요합니다.", code="invalid_args")
-                    scope = f"run:{auth.agent_cd}:{run_id}"
+                auth, deleg, args, scope = prepare(s, request, tool_cd, body, who)
                 who["target"] = tool_cd
                 result = RUNNERS[tool_cd](ToolContext(s, auth, deleg, scope, tool_cd), args)
                 who["scope"] = scope
         except AppError as e:
             if who.get("agent_cd"):
                 au.record("도구호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"],
-                          on_behalf=who.get("on_behalf"), target=tool_cd, args=args if args is not None else body,
+                          on_behalf=who.get("on_behalf"), target=tool_cd, args=who.get("args", body),
                           result=e.code[:30], detail={"refused": e.code, "message": e.message[:200]})
             raise
         c = result["counts"]
@@ -130,7 +153,7 @@ def build_agent_router(database) -> APIRouter:
     def call_tool(tool_cd: str, request: Request, body: dict = Body(default={})):
         return run_tool(request, tool_cd, body)
 
-    @r.post("/llm/converse", summary="모델 호출 (4.2절, 순서 3)")
+    @r.post("/llm/converse", summary="모델 호출 (4.2절)")
     def converse(request: Request, body: dict = Body(default={})):
         b = dict(body or {})
         run_id = b.pop("run_id", None)

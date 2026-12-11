@@ -12,6 +12,8 @@
 #   HUB_DATABASE_URL=mssql+pymssql://hub_app:<HUB_APP_DB_PASSWORD>@localhost:1433/hub
 #   HUB_OWNER_DATABASE_URL=mssql+pymssql://hub_owner:<HUB_OWNER_DB_PASSWORD>@localhost:1433/hub
 # 를 넣고 `uv run hub reset`(스키마는 hub_owner로 만들고 hub_app에 감사 표 UPDATE·DELETE DENY를 건다).
+# 운영 수집기(plant/ops/collector)는 점검 로그인 monitor_op를 쓴다(VIEW SERVER STATE, msdb 백업 이력 읽기만). 비밀번호: MONITOR_OP_DB_PASSWORD.
+# 메일 중계(mail-relay)와 메일 시스템 대역(mail-system)은 plant/ops/README.md 참고(`docker compose up -d`로 같이 뜬다).
 services:
   mssql:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -47,6 +49,7 @@ services:
       HUB_OWNER_DB_PASSWORD: ${HUB_OWNER_DB_PASSWORD:?}
       HUB_APP_DB_PASSWORD: ${HUB_APP_DB_PASSWORD:?}
       HUB_EXEC_DB_PASSWORD: ${HUB_EXEC_DB_PASSWORD:?}
+      MONITOR_OP_DB_PASSWORD: ${MONITOR_OP_DB_PASSWORD:?plant/.env에 MONITOR_OP_DB_PASSWORD를 넣으십시오}
     volumes:
       - ./db/init.sql:/init/init.sql:ro
     entrypoint:
@@ -57,9 +60,61 @@ services:
         -v ERP_DB_PASSWORD="$$ERP_DB_PASSWORD" PMS_DB_PASSWORD="$$PMS_DB_PASSWORD"
         MES_DB_PASSWORD="$$MES_DB_PASSWORD" GW_DB_PASSWORD="$$GW_DB_PASSWORD"
         HUB_OWNER_DB_PASSWORD="$$HUB_OWNER_DB_PASSWORD" HUB_APP_DB_PASSWORD="$$HUB_APP_DB_PASSWORD"
-        HUB_EXEC_DB_PASSWORD="$$HUB_EXEC_DB_PASSWORD"
+        HUB_EXEC_DB_PASSWORD="$$HUB_EXEC_DB_PASSWORD" MONITOR_OP_DB_PASSWORD="$$MONITOR_OP_DB_PASSWORD"
         -i /init/init.sql
     restart: "no"
+
+  # ---- 사내 메일 중계(AI 03 6.2절). 자세한 것은 plant/ops/README.md ----
+  # 메일 중계(Postfix): 다섯 시스템이 보내는 유일한 SMTP. 사내 대역(plant-mail 망)에서만 받는다(open relay 금지).
+  # 호스트에는 127.0.0.1:2525로만 연다(이 PC에서 도는 다섯 시스템이 쓴다). 중계 → 메일 시스템 구간은 STARTTLS 필수(encrypt).
+  mail-relay:
+    image: boky/postfix:latest
+    container_name: plant-mail-relay
+    depends_on:
+      - mail-system
+    environment:
+      # 보낼 수 있는 발신 도메인(시스템 알림 전용 하위 도메인은 2차: AI 03 6.2절)
+      ALLOWED_SENDER_DOMAINS: ${MAIL_SENDER_DOMAINS:-garampower.example}
+      RELAYHOST: "[mail-system]:1025"
+      # 받는 사내 대역: plant-mail 망(아래 subnet)과 루프백 밖은 모두 거절한다.
+      POSTFIX_mynetworks: "172.28.10.0/24"
+      POSTFIX_smtp_tls_security_level: encrypt
+      POSTFIX_smtpd_relay_restrictions: "permit_mynetworks, reject_unauth_destination"
+      POSTFIX_smtpd_recipient_restrictions: "permit_mynetworks, reject_unauth_destination"
+      TZ: Asia/Seoul
+    ports:
+      - "127.0.0.1:2525:587"
+    networks:
+      - plant-mail
+    restart: unless-stopped
+
+  # 메일 시스템 대역(회사 메일 시스템 역할): 받은 메일을 웹 메일함(http://127.0.0.1:8025)에 쌓는다. STARTTLS(자체 서명 인증서) 필수.
+  # 인증서는 `uv run --directory plant/ops/collector python ../mail/make_cert.py`로 plant/ops/mail/certs/에 만든다.
+  mail-system:
+    image: axllent/mailpit:latest
+    container_name: plant-mail-system
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_SMTP_TLS_CERT: /certs/mail-system.crt
+      MP_SMTP_TLS_KEY: /certs/mail-system.key
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_MAX_MESSAGES: "5000"
+      TZ: Asia/Seoul
+    volumes:
+      - ./ops/mail/certs:/certs:ro
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - plant-mail
+    restart: unless-stopped
+
+networks:
+  plant-mail:
+    name: plant-mail
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
 
 volumes:
   mssql-data:

@@ -55,3 +55,15 @@ ALTER ROLE db_datawriter ADD MEMBER hub_app;
 GRANT EXECUTE TO hub_app;
 IF USER_ID(N'hub_exec') IS NULL CREATE USER hub_exec FOR LOGIN hub_exec;
 GO
+
+-- 운영 수집기(plantcollect)의 점검 로그인 monitor_op (AI 03 5.2절, AI 02 4.4절).
+-- 서버 상태(VIEW SERVER STATE: 성능 카운터로 로그 사용률·파일 크기)와 msdb의 백업 이력(backupset) 읽기만 준다.
+-- 앱 DB에는 사용자로 넣지 않는다(데이터를 읽지 못한다). 로그 사용률·파일 크기·복구 모델은 서버 수준 보기로 읽는다.
+USE master;
+IF SUSER_ID(N'monitor_op') IS NULL CREATE LOGIN monitor_op WITH PASSWORD = N'$(MONITOR_OP_DB_PASSWORD)', DEFAULT_DATABASE = master, CHECK_POLICY = ON;
+GRANT VIEW SERVER STATE TO monitor_op;
+GO
+USE msdb;
+IF USER_ID(N'monitor_op') IS NULL CREATE USER monitor_op FOR LOGIN monitor_op;
+GRANT SELECT ON OBJECT::dbo.backupset TO monitor_op;
+GO

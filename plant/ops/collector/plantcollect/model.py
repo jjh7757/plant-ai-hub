@@ -1,0 +1,43 @@
+"""점검 결과와 상태 단계."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+KST = timezone(timedelta(hours=9), "KST")
+LEVELS = ("정상", "하", "중", "상")  # 나쁜 쪽이 뒤. 허브 심각도는 상·중·하·정보(정상 → 정보는 "복구" 알림)
+
+SRC_SERVER = "서버점검"
+SRC_MAIL = "메일중계"
+
+
+def now_kst() -> datetime:
+    return datetime.now(KST).replace(microsecond=0)
+
+
+def iso(t: datetime) -> str:
+    """한국 표준시, 시간대 없는 초 단위 ISO(허브 `parse_time`이 읽는 모양)."""
+    return t.astimezone(KST).replace(tzinfo=None, microsecond=0).isoformat()
+
+
+@dataclass
+class CheckResult:
+    """점검 하나의 결과. `check_id`가 같으면 같은 대상이다(상태 변화는 이 단위로 본다).
+
+    `failed`는 점검 자체가 실패했다는 뜻(응답 없음 등)이다. 이때는 연속 `fail_threshold`번 실패해야 `level`로 바뀐다
+    (서비스는 2회 연속이면 상: AI 02 4.4절). 한 번 실패한 것만으로는 이전 단계를 그대로 둔다.
+    """
+
+    check_id: str
+    source: str
+    category: str
+    level: str  # LEVELS
+    title: str  # 이상일 때의 제목
+    ok_title: str  # 정상으로 돌아왔을 때의 제목
+    detail: str = ""
+    asset: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)
+    failed: bool = False
+    fail_threshold: int = 1

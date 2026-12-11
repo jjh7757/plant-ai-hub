@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from plant_common.db import Binding, Database
-from plant_common.mail import LogMailer, set_mailer
+from plant_common.mail import mailer_from_env, set_mailer
 from plant_common.system import SystemConfig, configure
 
 from .config import Settings
@@ -76,5 +76,5 @@ def build_system(settings: Settings, database: Database | None = None) -> System
         extra={"settings": settings},
     )
     configure(cfg)
-    set_mailer(LogMailer(settings.mail_log or None))
+    set_mailer(mailer_from_env("HUB", settings.mail_log or None))
     return cfg

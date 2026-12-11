@@ -32,7 +32,7 @@ DEV_ENC_KEY = "hub-dev-only-enc-key"
 DEFAULT_ADMIN_PASSWORD = "Hub!Admin2026"
 EXEC_KEY_ENV = "HUB_EXEC_ENC_KEY"
 
-# hub.toml이 없을 때의 값(01 4.3절 "파일만" 항목). 모델 호출 본체는 순서 3이라 여기서는 값만 읽어 둔다.
+# hub.toml이 없을 때의 값(01 4.3절 "파일만" 항목). 검사와 나머지 기본값은 hub/modules/lg/config.py(LgConfig)가 맡는다.
 TOML_DEFAULTS: dict[str, Any] = {
     "lg": {
         "enabled": True,

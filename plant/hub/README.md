@@ -1,7 +1,7 @@
 # AI 허브 (다섯 번째 시스템, 포트 8500)
 
 ERP·PMS·MES·그룹웨어 옆에 서는 AI 계층의 허브다. 설계는 `docs/설계/50-AI/`(00 개요, 01 허브와 게이트웨이, 02 읽기 경로와 에이전트)가 정답이고,
-이 문서는 코드가 어디에 있는지만 적는다. 지금은 **AI 계층 1차 순서 2(허브 뼈대, 백엔드만)**까지다.
+이 문서는 코드가 어디에 있는지만 적는다. 지금은 **AI 계층 1차 순서 3(LLM 게이트웨이, 백엔드만)**까지다.
 
 ## 실행
 
@@ -48,13 +48,14 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 실행 계정만 보이는 보�
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
 | `op` | 백업 결과·운영 경보 수신(IF-AI-21·22) | `op_backup_run` `op_alert` |
+| `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock)·출력 정리 | `lg_switch` `lg_breaker` `lg_quota` (+ `au_llm_body`) |
 | `bf` | 아침 점검 결과 보관 | `bf_briefing` |
 
 ## 주소
 
 - 사람: `/api/v1/auth/{login,mfa,setup,password,logout,me}`, `/api/v1/ag/agents[/{cd}/{install,suspend,resume,retire,secret}]`(IT-OPS),
-  `/api/v1/au/verify`(IT-OPS·AUDIT), `/api/v1/hd/conversations[/{id}/{messages,close}]`(직원).
-- 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(지금은 503 `llm_not_ready`),
+  `/api/v1/au/verify`(IT-OPS·AUDIT), `/api/v1/lg/{status,switch}`(IT-OPS), `/api/v1/hd/conversations[/{id}/{messages,close}]`(직원).
+- 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(게이트웨이, 아래 절),
   `/agent/v1/briefings`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`(헤더 `X-Hub-*` 서명).
 - 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/alerts`(IF-AI-22, `ops-to-hub`),
   `GET /if/v1/hub/audit/anchors?after_seq=`(IF-AI-23, `backup-to-hub`).
@@ -70,3 +71,98 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 실행 계정만 보이는 보�
 | `AU.BODY.PURGE` | 매일 03:00 | 모델 본문(90일)·자료 보관함·가명 토큰(24시간)·지난 토큰 정리 |
 
 `OPS.MORNING`(순서 4)과 `AP.EXPIRE`(순서 5)는 아직 넣지 않았다.
+
+## LLM 게이트웨이 (순서 3)
+
+설계는 AI 01 4.2~4.5절. 코드는 `hub/modules/lg/`.
+
+| 파일 | 하는 일 |
+|---|---|
+| `gateway.py` | 처리 순서 ①~⑪, 차단 스위치, 회로 차단기, 한도 |
+| `config.py` | `hub.toml [lg]` 읽기와 검사. 맞지 않으면 **허브가 뜨지 않는다** |
+| `providers.py` | `stub`(결정적 응답, 시험·오프라인 시연의 기본), `bedrock`(boto3 Converse) |
+| `templates.py` | 목적별 머리말과 문장틀 |
+| `sanitize.py` | 데이터 구획 감싸기, 누출 대조, 출력 정리 |
+| `api.py` | IT-OPS용 `GET /api/v1/lg/status`, `POST /api/v1/lg/switch` |
+
+**요청과 응답.** 요청은 `POST /agent/v1/llm/converse`이고 본문은 다음과 같다. 도구 `llm.converse`로 불러도 같다.
+
+```
+{purpose, template_id?, messages[], data_refs[], max_tokens?, run_id?}
+```
+
+성공하면 다음을 돌려준다.
+
+```
+{text, usage, route{sent, meta_only, excluded}, placeholders[], filtered, output_removed, suspects[], model, provider, template_id, stop_reason}
+```
+
+- `data_refs`: 같은 실행·대화(`run:{agent}:{run_id}` 또는 `conv:{번호}`)의 자료 보관함 참조 ID만 받는다. 다른 범위의 것이면 422 `invalid_refs`.
+- `purpose`: 에이전트에 등록한 목적만 받는다. 다른 목적이면 403 `purpose_not_allowed`.
+- 문장틀: 목적마다 정해져 있다.
+  - `briefing.compose`: `ops.morning`(기본값)
+  - `helpdesk.reply`: `T-LOCKED`, `T-STOPPED`, `T-DORMANT`, `T-PW-EXPIRED`, `T-NO-ACCOUNT`, `T-OK`, `T-PW-FORGOT`, `T-NO-PERM`, `T-FORWARDED`, `T-OUT-OF-SCOPE`, `T-OTHER-PERSON`. 반드시 넣어야 한다.
+- `helpdesk.reply`에 `messages`가 있으면 422 `messages_not_allowed`.
+- `max_tokens`: 목적별 상한(`[lg.max_tokens]`)까지만 줄일 수 있다. 어댑터는 호출마다 `maxTokens`를 명시한다.
+
+**실패 응답.** 아래 실패에는 `fallback: true`가 붙는다. 에이전트는 모델 없이 결과를 만든다.
+
+| 응답 | 뜻 |
+|---|---|
+| 503 `llm_disabled` | 차단 스위치가 꺼져 있다 |
+| 429 `quota_exceeded` | 한도를 넘었다. `limit`에 넘은 항목이 있다 |
+| 503 `llm_unavailable` | 차단기가 열렸으면 `breaker: 열림`, 공급자 호출이 실패했으면 `reason`이 붙는다 |
+
+422 `leak_suspect`에는 `fallback`이 붙지 않는다. 에이전트 글에 그 범위에서 제외된 값이나 메타데이터만 보낸 값의 원값이 보일 때 나고, 감사 기록 `글거름`이 남는다.
+
+**감사.** 모델 호출 시도마다 `LLM호출`을 남긴다. 결과는 다음 중 하나다.
+
+- `성공`
+- `공급자실패`: 시간 초과, 5xx, throttling 재시도 소진. 차단기가 이것만 센다.
+- `공급자오류`: 권한·검증 오류
+- 거절 코드
+
+본문(가림 뒤 프롬프트, 모델 원 응답, 정리한 응답)은 `au_llm_body`에 `HUB_ENC_KEY`로 암호화해 둔다. 본문 해시는 사건 세부의 `body_sha256`에 남고, 본문은 90일 뒤 `AU.BODY.PURGE`가 지운다.
+
+**설정.**
+
+| 설정 | 어디서 | 정한 것 |
+|---|---|---|
+| 차단 스위치 | `hub.toml`의 `lg.enabled`와 화면 스위치(`lg_switch`) | 둘 다 켬이어야 켜진다. 파일에서 끄면 화면에서 켤 수 없다(409 `switch_locked_by_file`). 화면에서 바꾸면 감사 기록 `스위치`(행위자 사람)가 남는다 |
+| 회로 차단기 | `[lg.breaker]` | 5분 동안 10건 이상 부르고 50% 이상 실패하면 10분 동안 열린다. 그 뒤 반닫힘이 되어 시험 호출 하나만 보내고, 성공하면 닫힘, 실패하면 다시 열림이 된다. 상태가 바뀔 때마다 감사 기록 `스위치`(행위자 허브)가 남는다 |
+| 한도 | `sy_env` | 에이전트별 `LG_IN.{agent}`·`LG_OUT.{agent}`·`LG_CALLS.{agent}`, 기본값 `LG_*.*`, 직원별 `HD_TURNS_PER_HOUR`. seed는 `lg/seed/s190_lg.py`. 이 값을 바꾸는 화면은 아직 없다 |
+| 경로 규칙 | `[lg.route_rules]` | 쓰면 코드의 `ROUTE_RULES`를 덮는다. 도구 결과(`tl/route.py` `active_rules`)와 게이트웨이 ④가 같은 표를 쓴다. ④는 보관할 때의 판정과 지금 규칙 중 더 센 쪽을 쓴다 |
+
+### 실제 Bedrock 확인 (사용자가 직접 한다)
+
+시험은 AWS를 부르지 않는다(stub과 botocore Stubber만 쓴다). 실제 확인은 다음 순서로 **한 번만** 한다.
+
+비용 성격:
+
+- 1~2: 계정 설정 변경이다. 요금은 없다.
+- 3: 모델 호출이다. 입력 1,000~2,000토큰, 출력 수백 토큰 안팎이라 몇 센트 이하다. Sonnet 5 서울 리전 요금표로 확인한다.
+- VPC 엔드포인트·VPN을 쓰면 시간 요금이 붙는다. 1차 시연은 공개 엔드포인트와 개발 역할로 한다(AI 03 3.3절).
+
+1. **보존 모드를 확인한다**(AI 03 3.5절). 서울 리전에서만 하면 된다.
+   ```powershell
+   aws login                                            # 단기 자격 증명(장기 액세스 키를 만들지 않는다)
+   aws bedrock put-account-data-retention --mode none --region ap-northeast-2
+   aws bedrock get-account-data-retention --region ap-northeast-2     # none인지 본다
+   ```
+   위 하위 명령 이름은 AWS 문서의 데이터 보존 쪽 이름을 따랐다. 실행하기 전에 `aws bedrock help`로 이름을 확인한다.
+   결과는 기록에 남긴다. 그 뒤 SCP로 바꾸지 못하게 막는다(AI 03 4절).
+2. **개발 역할을 준비한다.** 권한은 `anthropic.claude-sonnet-5` 기본 모델 ARN에 대한 `bedrock:InvokeModel`뿐이고, 세션은 1시간이다. 시연이 끝나면 지운다.
+   모델 접근(Model access)에서 Claude Sonnet 5가 서울 리전에 켜져 있는지도 본다.
+3. **허브로 한 번 부른다.** `hub.toml`에서 `provider = "bedrock"`으로 바꾼다. `model_id`는 그대로 두고, `endpoint_url`은 비워 둔다(공개 엔드포인트).
+   ```powershell
+   cd plant/hub/backend
+   uv run --env-file demo.env hub reset
+   uv run --env-file demo.env hub serve        # 시작 때 hub.toml을 검사한다. 추론 프로필 ID 등이면 여기서 멈춘다
+   ```
+   에이전트(또는 시험 스크립트)가 `/agent/v1/llm/converse`를 한 번 부른다. 그다음 두 가지를 확인한다.
+   - 감사 기록 `LLM호출`의 결과가 `성공`이고 `model_id`가 `anthropic.claude-sonnet-5`인지
+   - `ValidationException`(보존 모드·모델 접근 문제)이 없는지
+   실패하면 세부의 `error`가 `ValidationException`·`AccessDeniedException`·`credentials` 중 무엇인지 본다.
+4. 확인이 끝나면 `provider = "stub"`으로 되돌린다. 개발 역할은 시연이 끝난 뒤 지운다.
+
+생각 기능은 어댑터가 `additionalModelRequestFields = {"thinking": {"type": "disabled"}}`로 명시해 끈다. Sonnet 5는 이 값을 받는다. 3에서 이 값 때문에 `ValidationException`이 나면, 모델 카드의 최신 끄는 방식을 확인해 `providers.THINKING_OFF`를 고친다.

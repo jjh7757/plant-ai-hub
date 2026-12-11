@@ -1,19 +1,50 @@
 # AI 허브의 "파일만" 설정(AI 01 4.3절). 화면에서 바꿀 수 없고, 고치면 허브를 다시 띄워야 한다.
 # 허브는 시작할 때 이 파일의 해시와 읽은 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다.
-# 비밀값은 여기에 두지 않는다(환경 변수 HUB_SECRET_KEY·HUB_ENC_KEY·HUB_EXEC_ENC_KEY).
+# 비밀값은 여기에 두지 않는다(환경 변수 HUB_SECRET_KEY·HUB_ENC_KEY·HUB_EXEC_ENC_KEY). AWS 자격 증명도 여기에 두지 않는다
+# (사내 서버는 IAM Roles Anywhere, 개발 PC는 `aws login`의 단기 자격 증명. boto3 기본 체인이 찾는다).
+# 아래 규칙에 맞지 않으면 허브가 뜨지 않는다(hub/modules/lg/config.py).
 
 [lg]
-# 전체 차단 스위치의 시작 값. 화면(IT-OPS)에서도 바꿀 수 있다(순서 3).
+# 전체 차단 스위치. false면 화면(IT-OPS)에서도 켤 수 없다. true면 화면의 스위치(lg_switch)가 정한다.
 enabled = true
-# 시험은 stub, 시연은 bedrock(순서 3에서 어댑터를 만든다)
+# 시험·오프라인 시연은 stub(결정적 응답, 네트워크 없음), 실제 Bedrock은 bedrock
 provider = "stub"
+# 서울만 받는다
 region = "ap-northeast-2"
-# 리전 내 기본 모델 ID(교차 리전 추론 프로필 apac.·global.은 쓰지 않는다, AI 00 3.3절). 구현 때 모델 카드로 다시 확인한다.
+# 리전 내 기본 모델 ID만(AI 00 3.3절). 교차 리전 추론 프로필(apac.·global.·us. …)과 ARN은 기동 거부
 model_id = "anthropic.claude-sonnet-5"
-# 비우면 공개 엔드포인트, VPC 엔드포인트를 쓰면 그 DNS 이름
+# 비우면 공개 엔드포인트, VPC 엔드포인트를 쓰면 그 DNS 이름(https://vpce-….bedrock-runtime.ap-northeast-2.vpce.amazonaws.com)
 endpoint_url = ""
+# 생각 기능은 끔만 받는다. 어댑터가 additionalModelRequestFields = {thinking: {type: disabled}}를 명시해 보낸다
 thinking = false
+# 읽기 시간 제한(초), 연결 시간 제한(초), ThrottlingException만 다시 시도하는 횟수
+timeout_sec = 60
+connect_timeout_sec = 5
+throttle_retries = 2
 body_keep_days = 90
 
+# 목적별 maxTokens(호출마다 명시한다. 에이전트가 더 작게만 줄일 수 있다)
+[lg.max_tokens]
+"briefing.compose" = 1500
+"helpdesk.reply" = 400
+
+# 목적별 출력 글자 상한(출력 정리 ⑩)
+[lg.output_chars]
+"briefing.compose" = 3000
+"helpdesk.reply" = 600
+
+# 회로 차단기(AI 01 4.5절): window_min분 동안 호출이 min_calls건 이상이고 실패율이 fail_ratio 이상이면 open_min분 열린다
+[lg.breaker]
+window_min = 5
+min_calls = 10
+fail_ratio = 0.5
+open_min = 10
+
 # 경로 규칙(AI 00 3.2절)은 코드의 기본값(hub/modules/tl/route.py ROUTE_RULES)이 정답이다.
-# 완화(더 높은 등급을 외부로)는 이 파일로만 할 수 있게 순서 3에서 [lg.route_rules]를 읽는다.
+# 바꿀 때만 아래 표를 연다. 완화(더 높은 등급을 외부로)도 여기서만 할 수 있고, 시작 때 감사 기록 `설정변경`에 남는다.
+# [lg.route_rules]
+# exclude_origins = [2, 3]
+# exclude_grade_min = 4
+# meta_only_grade_min = 3
+# unknown_grade_as = 3
+# unknown_origin_as = 2

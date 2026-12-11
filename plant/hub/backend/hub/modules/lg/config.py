@@ -1,0 +1,215 @@
+"""게이트웨이 설정: `hub.toml`의 `[lg]`("파일만" 항목, AI 01 4.3절)을 읽고 검사한다.
+
+검사에 걸리면 `ConfigError`(SystemExit)로 **허브가 뜨지 않는다**. 지키는 것(AI 00 3.3절, 03 3.3절):
+
+- 리전은 서울 `ap-northeast-2`만.
+- 모델 ID는 **리전 내 기본 모델 ID**만(`anthropic.claude-…`). 교차 리전 추론 프로필(`apac.`·`global.`·`us.` 등 지역 접두어)과
+  ARN(추론 프로필·애플리케이션 추론 프로필·기본 모델 ARN 모두)은 받지 않는다. 요청이 다른 리전에서 처리될 길을 설정에서 막는다.
+- 엔드포인트 URL은 비우거나(공개 엔드포인트) 그 리전의 `bedrock-runtime` https 주소(VPC 엔드포인트 DNS 이름 포함)만.
+- 생각 기능은 끔만(`thinking = false`). 켜면 `maxTokens`가 생각에 쓰일 수 있다.
+- 목적별 `max_tokens`는 1 이상 4,000 이하로 반드시 있다(호출마다 `maxTokens`를 명시한다).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlsplit
+
+PURPOSES = ("briefing.compose", "helpdesk.reply")
+PROVIDERS = ("stub", "bedrock")
+REGION = "ap-northeast-2"
+# 교차 리전 추론 프로필의 지역 접두어(AWS 문서의 목록 + 앞으로 생길 것을 막기 위해 "점 앞이 모델 공급자가 아니면 거부"도 한다)
+GEO_PREFIXES = ("us", "eu", "apac", "global", "us-gov", "au", "jp", "ca", "kr", "ap")
+MODEL_PROVIDERS = ("anthropic",)
+_MODEL_RE = re.compile(r"^[a-z0-9]+\.[a-z0-9][a-z0-9.\-:]{1,120}$")
+MAX_TOKENS_CAP = 4000
+
+DEFAULTS: dict[str, Any] = {
+    "enabled": True,
+    "provider": "stub",
+    "region": REGION,
+    "model_id": "anthropic.claude-sonnet-5",
+    "endpoint_url": "",
+    "thinking": False,
+    "timeout_sec": 60,
+    "connect_timeout_sec": 5,
+    "throttle_retries": 2,
+    "body_keep_days": 90,
+    "max_tokens": {"briefing.compose": 1500, "helpdesk.reply": 400},
+    "output_chars": {"briefing.compose": 3000, "helpdesk.reply": 600},
+    "breaker": {"window_min": 5, "min_calls": 10, "fail_ratio": 0.5, "open_min": 10},
+}
+
+
+class ConfigError(SystemExit):
+    """설정이 규칙에 맞지 않아 허브를 띄우지 않는다."""
+
+    def __init__(self, message: str):
+        super().__init__(f"hub.toml [lg] 설정 오류: {message}")
+        self.message = message
+
+
+@dataclass(frozen=True)
+class BreakerConfig:
+    window_min: int = 5
+    min_calls: int = 10
+    fail_ratio: float = 0.5
+    open_min: int = 10
+
+
+@dataclass(frozen=True)
+class LgConfig:
+    enabled: bool = True
+    provider: str = "stub"
+    region: str = REGION
+    model_id: str = "anthropic.claude-sonnet-5"
+    endpoint_url: str = ""
+    thinking: bool = False
+    timeout_sec: int = 60
+    connect_timeout_sec: int = 5
+    throttle_retries: int = 2
+    body_keep_days: int = 90
+    max_tokens: dict[str, int] = field(default_factory=lambda: dict(DEFAULTS["max_tokens"]))
+    output_chars: dict[str, int] = field(default_factory=lambda: dict(DEFAULTS["output_chars"]))
+    breaker: BreakerConfig = field(default_factory=BreakerConfig)
+    route_rules: dict[str, Any] | None = None  # [lg.route_rules] — 없으면 코드의 ROUTE_RULES
+
+    def max_tokens_for(self, purpose: str) -> int:
+        return int(self.max_tokens[purpose])
+
+    def output_chars_for(self, purpose: str) -> int:
+        return int(self.output_chars.get(purpose) or 2000)
+
+
+def check_model_id(model_id: Any) -> str:
+    """리전 내 기본 모델 ID만 받는다. 맞지 않으면 `ConfigError`."""
+    if not isinstance(model_id, str) or not model_id.strip():
+        raise ConfigError("model_id가 없습니다.")
+    m = model_id.strip()
+    if m.lower().startswith("arn:"):
+        raise ConfigError(f"model_id에 ARN({m[:60]})은 쓸 수 없습니다. 리전 내 기본 모델 ID(예 anthropic.claude-sonnet-5)를 넣으십시오.")
+    if "inference-profile" in m.lower():
+        raise ConfigError("model_id에 추론 프로필은 쓸 수 없습니다(AI 00 3.3절).")
+    head = m.split(".", 1)[0].lower()
+    if head in GEO_PREFIXES:
+        raise ConfigError(f"model_id '{m}'은(는) 교차 리전 추론 프로필({head}.)입니다. 요청이 서울 밖에서 처리될 수 있어 쓰지 않습니다(AI 00 3.3절).")
+    if not _MODEL_RE.match(m) or head not in MODEL_PROVIDERS:
+        raise ConfigError(f"model_id '{m}'은(는) 리전 내 기본 모델 ID 꼴({'·'.join(p + '.…' for p in MODEL_PROVIDERS)})이 아닙니다.")
+    return m
+
+
+def check_endpoint(url: Any, region: str) -> str:
+    if url in (None, ""):
+        return ""
+    if not isinstance(url, str):
+        raise ConfigError("endpoint_url은 글이어야 합니다.")
+    parts = urlsplit(url.strip())
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or not host:
+        raise ConfigError("endpoint_url은 https 주소여야 합니다.")
+    if not host.endswith(".amazonaws.com") or "bedrock-runtime" not in host or region not in host:
+        raise ConfigError(f"endpoint_url은 {region}의 bedrock-runtime 엔드포인트(공개 또는 VPC 엔드포인트 DNS 이름)여야 합니다.")
+    if parts.path not in ("", "/") or parts.query or parts.username or parts.password:
+        raise ConfigError("endpoint_url에는 경로·쿼리·사용자 정보를 넣지 않습니다.")
+    return f"https://{host}" + (f":{parts.port}" if parts.port else "")
+
+
+def _int(v: Any, name: str, lo: int, hi: int) -> int:
+    if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
+        raise ConfigError(f"{name}은(는) {lo}~{hi} 사이의 정수입니다.")
+    return v
+
+
+def check_route_rules(raw: Any) -> dict[str, Any] | None:
+    """`[lg.route_rules]`: 코드의 기본값(tl/route.py `ROUTE_RULES`)을 덮는다. 완화도 할 수 있으므로 파일로만 받는다(00 3.2절)."""
+    if raw in (None, {}):
+        return None
+    from ..tl.route import ROUTE_RULES
+
+    if not isinstance(raw, dict):
+        raise ConfigError("[lg.route_rules]는 표여야 합니다.")
+    extra = set(raw) - set(ROUTE_RULES)
+    if extra:
+        raise ConfigError(f"[lg.route_rules]에 모르는 키: {', '.join(sorted(extra))}")
+    out = dict(ROUTE_RULES)
+    if "exclude_origins" in raw:
+        v = raw["exclude_origins"]
+        if not isinstance(v, list) or any(not isinstance(x, int) or not 1 <= x <= 3 for x in v):
+            raise ConfigError("exclude_origins는 출처 번호(1~3) 목록입니다.")
+        out["exclude_origins"] = tuple(v)
+    for k, lo, hi in (("exclude_grade_min", 1, 5), ("meta_only_grade_min", 1, 5), ("unknown_grade_as", 1, 4),
+                      ("unknown_origin_as", 1, 3)):
+        if k in raw:
+            out[k] = _int(raw[k], k, lo, hi)
+    return out
+
+
+def parse(raw: dict[str, Any] | None) -> LgConfig:
+    """`settings.toml["lg"]` → `LgConfig`. 규칙에 맞지 않으면 `ConfigError`."""
+    r = dict(DEFAULTS)
+    r.update(raw or {})
+    provider = r.get("provider")
+    if provider not in PROVIDERS:
+        raise ConfigError(f"provider는 {', '.join(PROVIDERS)} 중 하나입니다.")
+    region = r.get("region")
+    if region != REGION:
+        raise ConfigError(f"region은 {REGION}(서울)만 씁니다. 지금 값: {region!r}")
+    model_id = check_model_id(r.get("model_id"))
+    endpoint = check_endpoint(r.get("endpoint_url"), region)
+    if r.get("thinking") not in (False, None):
+        raise ConfigError("thinking은 끔(false)만 씁니다(AI 00 3.3절. 켜면 maxTokens가 생각에 쓰일 수 있다).")
+    if not isinstance(r.get("enabled"), bool):
+        raise ConfigError("enabled는 true 또는 false입니다.")
+    mt_raw = {**DEFAULTS["max_tokens"], **(r.get("max_tokens") or {})}
+    max_tokens = {}
+    for p in PURPOSES:
+        max_tokens[p] = _int(mt_raw.get(p), f"max_tokens.{p}", 1, MAX_TOKENS_CAP)
+    oc_raw = {**DEFAULTS["output_chars"], **(r.get("output_chars") or {})}
+    output_chars = {p: _int(oc_raw.get(p), f"output_chars.{p}", 50, 20000) for p in PURPOSES}
+    b = {**DEFAULTS["breaker"], **(r.get("breaker") or {})}
+    fail_ratio = b.get("fail_ratio")
+    if not isinstance(fail_ratio, (int, float)) or isinstance(fail_ratio, bool) or not 0 < fail_ratio <= 1:
+        raise ConfigError("breaker.fail_ratio는 0보다 크고 1 이하입니다.")
+    breaker = BreakerConfig(window_min=_int(b.get("window_min"), "breaker.window_min", 1, 120),
+                            min_calls=_int(b.get("min_calls"), "breaker.min_calls", 1, 1000),
+                            fail_ratio=float(fail_ratio), open_min=_int(b.get("open_min"), "breaker.open_min", 1, 1440))
+    return LgConfig(enabled=r["enabled"], provider=provider, region=region, model_id=model_id, endpoint_url=endpoint,
+                    thinking=False, timeout_sec=_int(r.get("timeout_sec"), "timeout_sec", 1, 300),
+                    connect_timeout_sec=_int(r.get("connect_timeout_sec"), "connect_timeout_sec", 1, 60),
+                    throttle_retries=_int(r.get("throttle_retries"), "throttle_retries", 0, 5),
+                    body_keep_days=_int(r.get("body_keep_days"), "body_keep_days", 1, 3650),
+                    max_tokens=max_tokens, output_chars=output_chars, breaker=breaker,
+                    route_rules=check_route_rules(r.get("route_rules")))
+
+
+def from_settings(settings: Any) -> LgConfig:
+    return parse((getattr(settings, "toml", None) or {}).get("lg"))
+
+
+_override: LgConfig | None = None
+
+
+def set_override(c: LgConfig | None) -> None:
+    """시험용: 설정을 바꿔 끼운다(None이면 허브 설정으로 돌아간다)."""
+    global _override
+    _override = c
+
+
+def current() -> LgConfig:
+    """지금 허브 설정의 `[lg]`(시작 때 읽은 값)."""
+    from plant_common.system import cfg
+
+    if _override is not None:
+        return _override
+    settings = cfg().extra.get("settings")
+    cached = getattr(settings, "_lg_config", None)
+    if isinstance(cached, LgConfig):
+        return cached
+    c = from_settings(settings)
+    try:
+        settings._lg_config = c
+    except AttributeError:
+        pass
+    return c
