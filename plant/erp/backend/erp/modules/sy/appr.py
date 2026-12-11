@@ -262,6 +262,9 @@ def _user_by_emp_no(s: Session, emp_no: str | None) -> SyUser | None:
 
 # ---------------------------------------------------------------- 결재상신 (7.9절)
 
+DEFAULT_SEC_GRADE = 2  # 사내 (개요 4.6절 등급 1 공개·2 사내·3 대외비·4 통제기술)
+DEFAULT_DATA_ORIGIN = 1  # 자사 (출처 1 자사·2 발주처 제공·3 라이선서 제공)
+
 
 def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session | None = None) -> dict:
     s = session or current_session()
@@ -283,11 +286,60 @@ def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session 
             raise Conflict(f"기안자 {drafter.emp_name if drafter else last.drafter_emp_no}이(가) 작성 중입니다.")
         reuse = last
     appr_round = reuse.appr_round if reuse else ((last.appr_round if last else 0) + 1)  # 3
+    payload, emp, sec_grade = _draft_payload(s, c, doc, doc_seq, user, appr_round)  # 4
+    body_hash = sha256_hex(json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str))
+    requested_at = clock.now()
+    # 5. 그룹웨어 호출과 그 기록(`if_log`, 업무가 되돌려져도 남게 따로 연 세션에서 커밋)을 **주 세션이 쓰기 전에** 한다.
+    #    주 세션이 연동 건을 먼저 쓰면(flush) SQLite 파일 DB에서는 그 쓰기 잠금이 트랜잭션 끝까지 남아 기록 세션의
+    #    커밋이 `database is locked`로 실패한다(500). 여기까지 주 세션은 읽기만 했다. 연동 건은 응답을 본 뒤 쓴다.
+    resp = _call_draft(payload)
+    if resp.status == 409 and isinstance(resp.body, dict) and resp.body.get("code") == "duplicate_request":
+        resp = _call_draft(payload)  # 새 요청 ID로 한 번 더(그룹웨어 쪽에서 재발급이 된다)
+    if reuse is None:
+        link = SyApprLink(biz_unit_seq=doc.row.get("biz_unit_seq"), doc_kind_seq=c.doc_kind_seq, erp_doc_seq=doc_seq,
+                          erp_doc_no=doc.doc_no, appr_round=appr_round, link_status=_ls("작성중"),
+                          drafter_user_seq=user.user_seq, drafter_emp_no=emp.emp_no, requested_at=requested_at,
+                          sec_grade=sec_grade, last_event_serl=0, last_reply_serl=0)
+    else:
+        link = reuse
+    link.body_hash = body_hash
+    if resp.ok:
+        body = resp.body or {}
+        if reuse is None:
+            s.add(link)
+        link.gw_draft_no = body.get("draft_no")
+        if not link.compose_expires_at:
+            link.compose_expires_at = _parse_dt(body.get("expires_at"))
+        s.flush()
+        msg = "그룹웨어 결재 작성 화면을 엽니다."
+        if (body.get("suggest") or {}).get("blocks", 0) > 0:
+            msg += " 그룹웨어에서 결재선을 확인하십시오."
+        return {"message": msg, "open_url": body.get("compose_url"), "result": {"appr_round": appr_round,
+                                                                             "draft_no": link.gw_draft_no}}
+    err = (resp.body or {}).get("message") if isinstance(resp.body, dict) else None
+    err_code = (resp.body or {}).get("code") if isinstance(resp.body, dict) else None
+    if reuse is not None:  # 같은 기안자의 재상신 실패: 건은 그대로(작성중) 둔다
+        s.flush()
+        raise _Keep(f"결재상신에 실패했습니다: {err or resp.error or resp.status}")
+    if resp.status == 409 and err_code in ("회차종료", "회차지남", "회차만료"):
+        link.link_status = _ls("만료")  # 만료로 남겨 다음 상신이 회차를 올리게 한다
+        s.add(link)
+        s.flush()
+        raise _Keep(err or "결재 회차가 끝났습니다. 다시 상신하면 회차가 올라갑니다.")
+    # 그 밖의 실패(422·시간 초과·연결 오류·5xx): 건을 남기지 않는다(다시 누르면 같은 회차)
+    if resp.status is None or resp.status >= 500:
+        raise _Keep(f"그룹웨어에 연결하지 못했습니다: {resp.error or resp.status}")
+    raise _Keep(err or f"그룹웨어가 거절했습니다(HTTP {resp.status}).")
+
+
+def _draft_payload(s: Session, c: SyApprDocCfg, doc: SourceDoc, doc_seq: int, user: Principal,
+                   appr_round: int) -> tuple[dict, HrEmp, int]:
+    """IF-GW-02 요청 본문(7.9절 4번 표). (본문, 기안 사원, 실은 등급)을 돌려준다. 주 세션에 쓰지 않는다."""
     emp = _emp_of(s, user.user_seq)
     if emp is None:
         raise Invalid("사원이 연결되지 않은 사용자는 결재상신할 수 없습니다(기안자 사번이 필요합니다).")
     dept = s.get(DaDept, emp.dept_seq) if emp.dept_seq else None
-    body_fn = reg.BODY.get(c.print_service or "")  # 4
+    body_fn = reg.BODY.get(c.print_service or "")
     if body_fn is None:
         raise Conflict(f"'{c.doc_kind_name}'의 본문 만들기 처리({c.print_service})가 등록되지 않았습니다.")
     if "user" in inspect.signature(body_fn).parameters:  # 본문 처리가 요청한 사람을 받으면 넘긴다(그 사람의 데이터 권한 검사)
@@ -296,6 +348,10 @@ def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session 
         b = body_fn(s, doc_seq)
     title_vals = {"문서명": c.doc_kind_name, "부서": dept.dept_name if dept else "", "문서번호": doc.doc_no,
                   **b.title_values}
+    # 등급·출처는 그룹웨어가 필수로 본다(그룹웨어 04 7.2절). 원천 문서·행에서 값을 얻지 못하면(전표처럼 등급 칸이 없고
+    # 프로젝트도 없는 문서) ERP가 기본값 사내·자사를 싣는다(7.9절 4번). 받는 쪽은 받은 등급보다 낮추지 않고 양식 기본 등급과 높은 쪽을 쓴다.
+    sec_grade = b.sec_grade if b.sec_grade is not None else DEFAULT_SEC_GRADE
+    data_origin = b.data_origin if b.data_origin is not None else DEFAULT_DATA_ORIGIN
     files = []
     for f in attachmod.list_files(b.attach_group_seq, session=s):
         files.append({"file_name": f.file_name, "size": f.file_size, "hash": f.file_hash,
@@ -306,44 +362,10 @@ def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session 
         "drafter_emp_no": emp.emp_no, "draft_dept_cd": dept.dept_cd if dept else None, "erp_user_id": user.user_id,
         "title": reg.format_title(c.title_format or "", title_vals), "amount": b.amount,
         "pjt_no": b.pjt_no or "", "pjt_pm_emp_no": b.pjt_pm_emp_no or "",
-        "sec_grade": b.sec_grade, "data_origin": b.data_origin,
+        "sec_grade": sec_grade, "data_origin": data_origin,
         "body": {"head": b.head, "spec": b.spec}, "attachments": files,
     }
-    if reuse is None:  # 5
-        link = SyApprLink(biz_unit_seq=doc.row.get("biz_unit_seq"), doc_kind_seq=c.doc_kind_seq, erp_doc_seq=doc_seq,
-                          erp_doc_no=doc.doc_no, appr_round=appr_round, link_status=_ls("작성중"),
-                          drafter_user_seq=user.user_seq, drafter_emp_no=emp.emp_no, requested_at=clock.now(),
-                          sec_grade=b.sec_grade, last_event_serl=0, last_reply_serl=0)
-        s.add(link)
-        s.flush()
-    else:
-        link = reuse
-    link.body_hash = sha256_hex(json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str))
-    resp = _call_draft(payload)
-    if resp.status == 409 and isinstance(resp.body, dict) and resp.body.get("code") == "duplicate_request":
-        resp = _call_draft(payload)  # 새 요청 ID로 한 번 더(그룹웨어 쪽에서 재발급이 된다)
-    if resp.ok:
-        body = resp.body or {}
-        link.gw_draft_no = body.get("draft_no")
-        if not link.compose_expires_at:
-            link.compose_expires_at = _parse_dt(body.get("expires_at"))
-        msg = "그룹웨어 결재 작성 화면을 엽니다."
-        if (body.get("suggest") or {}).get("blocks", 0) > 0:
-            msg += " 그룹웨어에서 결재선을 확인하십시오."
-        return {"message": msg, "open_url": body.get("compose_url"), "result": {"appr_round": appr_round,
-                                                                             "draft_no": link.gw_draft_no}}
-    err = (resp.body or {}).get("message") if isinstance(resp.body, dict) else None
-    err_code = (resp.body or {}).get("code") if isinstance(resp.body, dict) else None
-    if reuse is not None:
-        raise _Keep(f"결재상신에 실패했습니다: {err or resp.error or resp.status}")
-    if resp.status == 409 and err_code in ("회차종료", "회차지남", "회차만료"):
-        link.link_status = _ls("만료")
-        raise _Keep(err or "결재 회차가 끝났습니다. 다시 상신하면 회차가 올라갑니다.")
-    s.delete(link)
-    s.flush()
-    if resp.status is None or resp.status >= 500:
-        raise _Keep(f"그룹웨어에 연결하지 못했습니다: {resp.error or resp.status}")
-    raise _Keep(err or f"그룹웨어가 거절했습니다(HTTP {resp.status}).")
+    return payload, emp, sec_grade
 
 
 class _Keep(Conflict):
@@ -371,6 +393,26 @@ def _call_draft(payload: dict) -> IfResponse:
     return resp
 
 
+def _call_status(params: dict) -> IfResponse:
+    """IF-GW-05 결재상태 조회와 그 보냄 기록(연동 계약 6절 "기록: 보낸 쪽과 받은 쪽 모두").
+
+    조회라 본문 대신 요약(문서 종류·ERP 문서 번호·회차·조회자)만 남긴다. 응답의 결재선·의견은 남기지 않는다(통제기술 문서의
+    의견이 기록으로 새지 않게). 기록은 IF-GW-02와 같이 따로 연 세션에서 커밋한다: 상태 조회는 주 세션에 쓰지 않으므로
+    SQLite 파일 DB에서도 잠기지 않는다. 404(그룹웨어에 아직 없음)는 ERP가 받은 이벤트로 그리는 정상 길이지만
+    전송 결과로는 `실패`와 그룹웨어 문구를 남긴다(7.9절)."""
+    started = clock.now_ms()
+    resp = gw().approval_status(params)
+    summary = {"doc_kind_cd": params.get("doc_kind_cd"), "erp_doc_no": params.get("erp_doc_no"),
+               "appr_round": params.get("appr_round"), "req_emp_no": params.get("req_emp_no")}
+    key = f"{params.get('doc_kind_cd')}|{params.get('erp_doc_no')}" + (f"|{params['appr_round']}" if params.get("appr_round") else "")
+    write_if_log(own_session=True, direction=accounts.direction_code("보냄"), if_no="IF-GW-05",
+                 peer_system=code("1024", "그룹웨어"), if_key=key, request_id=resp.request_id, account_id="erp-to-gw",
+                 started_at=started, http_status=resp.status, agent_result=result_value("성공" if resp.ok else "실패"),
+                 agent_detail=None if resp.ok else ((resp.body or {}).get("message") if isinstance(resp.body, dict) else resp.error),
+                 body=json.dumps(summary, ensure_ascii=False), body_is_summary=True)
+    return resp
+
+
 def _parse_dt(v: Any) -> datetime | None:
     if not v:
         return None
@@ -383,6 +425,15 @@ def _parse_dt(v: Any) -> datetime | None:
 
         d = d.astimezone(KST).replace(tzinfo=None)
     return d.replace(microsecond=0)
+
+
+def _dt_text(v: Any) -> Any:
+    """결재상태 팝업의 처리일시: 다른 화면과 같은 `YYYY-MM-DD HH:MM:SS`(한국 표준시). 그룹웨어는 ISO(`+09:00`)로 준다.
+    읽을 수 없는 값은 그대로 둔다(보이는 것을 숨기지 않는다)."""
+    if v is None or v == "":
+        return v
+    d = v.replace(microsecond=0) if isinstance(v, datetime) and v.tzinfo is None else _parse_dt(v)
+    return d.strftime("%Y-%m-%d %H:%M:%S") if d is not None else v
 
 
 # ---------------------------------------------------------------- 이벤트 수신 IF-GW-03
@@ -620,7 +671,7 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
     params = {"doc_kind_cd": doc_kind_cd, "erp_doc_no": doc.doc_no, "req_emp_no": emp.emp_no if emp else ""}
     if appr_round:
         params["appr_round"] = appr_round
-    resp = gw().approval_status(params)
+    resp = _call_status(params)
     head = {"doc_type": c.doc_kind_name, "doc_no": doc.doc_no, "round": link.appr_round if link else None,
             "appr_doc_no": (link.appr_doc_no if link and link.appr_doc_no else "미부여"),
             "status": code_name(doc.appr_status) or "상신전"}
@@ -639,7 +690,7 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
                 handler = f"{handler} (대결 {acting_name})"
             steps.append({"step": ln.get("step"), "kind": ln.get("kind"), "handler": handler,
                           "dept": ln.get("dept_name") or ln.get("dept"),
-                          "status": ln.get("status"), "handled_at": ln.get("acted_at") or ln.get("handled_at"),
+                          "status": ln.get("status"), "handled_at": _dt_text(ln.get("acted_at") or ln.get("handled_at")),
                           "comment": ln.get("comment")})
         return {"head": head, "steps": steps, "doc_url": resp.body.get("view_url"), "rounds": rounds, "source": "gw"}
     steps = []
@@ -651,7 +702,7 @@ def status(doc_kind_cd: str, doc_seq: int, user: Principal, *, appr_round: int |
             if ev.acting_yn and ev.orig_name:
                 handler = f"{ev.orig_name} (대결 {ev.actor_name})"
             steps.append({"step": ev.line_no, "kind": ev.line_kind, "handler": handler, "dept": None,
-                          "status": ev.event_kind, "handled_at": ev.event_at,
+                          "status": ev.event_kind, "handled_at": _dt_text(ev.event_at),
                           "comment": "의견 비공개" if ev.comment_withheld or (secret and ev.comment) else ev.comment})
     return {"head": head, "steps": steps, "doc_url": None, "rounds": rounds, "source": "erp"}
 

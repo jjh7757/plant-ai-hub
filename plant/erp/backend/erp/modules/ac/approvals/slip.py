@@ -90,6 +90,16 @@ def slip_body(s, slip_seq: int) -> ApprBody:
                      {"key": "cr_amt", "label": "대변", "type": "amount"}, {"key": "summary", "label": "적요", "type": "text"},
                      {"key": "vendor", "label": "거래처", "type": "text"}, {"key": "pjt_no", "label": "프로젝트번호", "type": "text"}],
             "rows": spec_rows, "total": {"dr_amt": dr_total, "cr_amt": cr_total}}
+    # 등급·출처(개요 4.6절, 01 7.9절 4번): 전표에는 등급 칸이 없으므로 행의 프로젝트 속성 중 높은 쪽. 프로젝트가 없으면 None을
+    # 돌려주고 01 결재상신이 문서 종류의 기본값(사내·자사)을 싣는다. 비워 보내면 그룹웨어가 422 `본문형식`으로 거절한다.
+    grade = origin = None
+    for seq in {r.pjt_seq for r in rows if r.pjt_seq}:
+        p = current_project(s, seq)
+        if p is not None:
+            if p.sec_grade is not None and (grade is None or p.sec_grade > grade):
+                grade = p.sec_grade
+            if p.data_origin is not None and (origin is None or p.data_origin > origin):
+                origin = p.data_origin
     main = main_project(rows)
     pm_no = None
     if main:
@@ -98,7 +108,7 @@ def slip_body(s, slip_seq: int) -> ApprBody:
         pm_no = pm.emp_no if pm else None
     return ApprBody(head=head, spec=spec, amount=dr_total,
                     title_values={"전표유형": t.slip_type_name, "전표번호": slip.slip_no},
-                    pjt_no=pjt_no(main) or None, pjt_pm_emp_no=pm_no)
+                    pjt_no=pjt_no(main) or None, pjt_pm_emp_no=pm_no, sec_grade=grade, data_origin=origin)
 
 
 @appr_confirm("전표승인")

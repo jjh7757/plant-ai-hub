@@ -128,6 +128,7 @@ class WbsResult:
     removed: int = 0  # 참조가 없어 지운 작업
     baseline_no: str | None = None
     warnings: list[str] = field(default_factory=list)
+    skipped: bool = False  # 옛 기준선의 늦은 통지라 반영하지 않았다
 
     def text(self) -> str:
         return (f"받은 {self.received}건(추가 {self.added}, 바뀜 {self.changed}), 삭제 표시 {self.marked}건, 지운 작업 {self.removed}건"
@@ -151,6 +152,33 @@ _TRACKED = ("parent_key", "wbs_order", "wbs_name", "task_type", "task_flag", "un
             "plan_days", "weight", "plan_mh", "dept_seq", "is_leaf", "is_deleted", "baseline_no")
 
 
+def baseline_order(no: str | None) -> int | None:
+    """기준 계획 번호(`BL00`·`BL01`…, PMS 기준선 번호)의 순서 값. 끝의 숫자다. 읽을 수 없으면 None."""
+    if not no:
+        return None
+    digits = ""
+    for ch in reversed(str(no).strip()):
+        if not ch.isdigit():
+            break
+        digits = ch + digits
+    return int(digits) if digits else None
+
+
+def current_baseline(s: Session, pjt_seq: int) -> str | None:
+    """ERP가 지금 가진 기준 계획 번호: 가장 나중에 받은(`recv_at`) 작업들의 기준 계획 번호(S25 머리와 같다)."""
+    recv = s.scalar(select(func.max(PjWbs.recv_at)).where(PjWbs.pjt_seq == pjt_seq))
+    if recv is None:
+        return None
+    return s.scalars(select(PjWbs.baseline_no).where(PjWbs.pjt_seq == pjt_seq, PjWbs.recv_at == recv)).first()
+
+
+def is_older_baseline(incoming: str | None, current: str | None) -> bool:
+    """받은 기준 계획이 ERP가 가진 것보다 옛 것인가(번호의 순서 값이 작다). 어느 쪽이든 번호를 읽을 수 없으면 옛 것으로 보지 않는다
+    (반영한다: 받은 것을 버리는 쪽은 근거가 분명할 때만). 같은 번호는 덮어쓴다(같은 기준선의 재전송)."""
+    a, b = baseline_order(incoming), baseline_order(current)
+    return a is not None and b is not None and a < b
+
+
 def receive_wbs(s: Session, payload: dict, *, via: str = "통지") -> WbsResult:
     """IF-PMS-04 (9절): 받은 묶음으로 (프로젝트, 작업 키)별로 덮어쓴다. 묶음에 없는 작업은 ERP 문서가 가리키지 않으면 지우고 가리키면 삭제됨으로만 표시한다.
 
@@ -165,6 +193,13 @@ def receive_wbs(s: Session, payload: dict, *, via: str = "통지") -> WbsResult:
     baseline = (payload.get("baseline_no") or None)
     baseline = str(baseline)[:20] if baseline else None
     res = WbsResult(received=len(tasks), baseline_no=baseline)
+    if via == "통지":
+        cur = current_baseline(s, p.pjt_seq)
+        if is_older_baseline(baseline, cur):
+            # 연동 계약 6절 "순서": 재시도로 옛 기준선의 통지가 늦게 오면 새 WBS를 덮지 않는다. [WBS가져오기]는 늘 PMS의 최신이라 보지 않는다.
+            res.skipped = True
+            res.warnings.append(f"옛 기준 계획 {baseline}의 통지라 반영하지 않았습니다(ERP는 {cur}).")
+            return res
     now = clock.now()
     units = {u.unit_no: u.unit_seq for u in s.scalars(select(PjUnit).where(PjUnit.pjt_seq == p.pjt_seq)) if u.unit_no}
     depts = {d.dept_cd: d.dept_seq for d in s.scalars(select(DaDept))}
@@ -264,7 +299,7 @@ def pull_wbs(s: Session, pjt_no: str, *, pjt_seq: int) -> WbsResult:
                       sign_key=accounts.sign_key_for_send(acct))
     started = clock.now_ms()
     resp = client.request("GET", f"/if/v1/pms/projects/{quote(pjt_no, safe='')}/wbs")
-    ab.set(acct, "last_used_at", clock.now())
+    used_at = clock.now()
     ok = resp.ok and isinstance(resp.body, dict)
     detail = None if ok else (resp.error if resp.status is None else f"HTTP {resp.status} " + (_reason(resp.body) or (resp.text or "")[:300]))
     write_if_log(own_session=True, direction=accounts.direction_code("보냄"), if_no=PMS_WBS,
@@ -272,6 +307,9 @@ def pull_wbs(s: Session, pjt_no: str, *, pjt_seq: int) -> WbsResult:
                  account_id=ab.get(acct, "account_id"), started_at=started, http_status=resp.status, elapsed_ms=resp.elapsed_ms,
                  agent_result=result_value("성공" if ok else "실패"), agent_detail=detail,
                  body=f"(WBS 요청 {pjt_no})", body_is_summary=False)
+    # 주 세션의 쓰기(계정 사용 시각, 받은 WBS 반영)는 위 기록을 커밋한 뒤에 한다. 기록보다 먼저 주 세션이 DB에 쓰면
+    # SQLite 파일 DB에서 기록 세션이 그 쓰기 잠금에 막힌다(`database is locked`).
+    ab.set(acct, "last_used_at", used_at)
     if not ok:
         if resp.status == 404:
             raise Conflict("PMS에 이 프로젝트의 기준 계획이 없습니다. PMS에서 초기계획을 저장하십시오.")

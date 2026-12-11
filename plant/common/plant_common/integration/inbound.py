@@ -249,14 +249,17 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
             reason, status = "같은 요청 ID를 이미 받았습니다.", 409
         if reason is None and raw and payload is None and ep.method != "GET":
             reason, status = "본문이 JSON이 아닙니다.", 400
-        if reason is not None:
-            write_if_log(own_session=True, if_key=key, http_status=status, agent_result=result_value("실패"),
-                         agent_detail=reason, body=None, body_is_summary=False, **base_log)
-            code_ = "duplicate_request" if status == 409 else ("forbidden" if status == 403 else "unauthenticated")
-            if status == 400:
-                code_ = "invalid"
-            return _err(status, code_, shown or reason)
-        c.b("if_account").set(acct, "last_used_at", clock.now())
+        if reason is None:
+            c.b("if_account").set(acct, "last_used_at", clock.now())
+    if reason is not None:
+        # 거절 기록은 위 세션을 닫은 뒤 쓴다: 그 세션은 옛 키 정리(`sign_keys_for_verify`)를 autoflush로 이미 DB에 썼을 수 있고,
+        # 그 쓰기가 열린 채로 다른 세션이 쓰면 SQLite 파일 DB에서 `database is locked`가 난다.
+        write_if_log(own_session=True, if_key=key, http_status=status, agent_result=result_value("실패"),
+                     agent_detail=reason, body=None, body_is_summary=False, **base_log)
+        code_ = "duplicate_request" if status == 409 else ("forbidden" if status == 403 else "unauthenticated")
+        if status == 400:
+            code_ = "invalid"
+        return _err(status, code_, shown or reason)
 
     # 받는 처리: 트랜잭션 하나
     req_ctx = ctxmod.RunContext(user_seq=None, actor_kind="if", actor_label=f"연동:{account_id}", client_ip=client_ip)

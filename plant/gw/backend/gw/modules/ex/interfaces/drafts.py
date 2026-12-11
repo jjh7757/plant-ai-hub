@@ -42,6 +42,10 @@ def ex_receive_draft(req: InboundRequest) -> SyncResult:
         body = receive_draft(req.session, req.payload, req.request_id)
     except AppError as e:
         if e.status in (409, 422) and e.code in REJECT_CODES:
+            # 요청 트랜잭션은 이 예외로 어차피 되돌려진다. 거절 기록을 따로 연 세션에서 커밋하기 전에 먼저 되돌린다:
+            # 받는 처리가 이미 쓴 것(⑦ 뒤의 매핑 `erp_seen_*` UPDATE 등)이 있으면 SQLite 파일 DB에서는 그 쓰기 잠금 때문에
+            # 기록 세션이 5초 기다린 뒤 `database is locked`로 실패해 거절 기록이 남지 않았다.
+            req.session.rollback()
             _record_reject(req.payload if isinstance(req.payload, dict) else {}, req.request_id, e)
         raise
     return SyncResult(body=body, status=200, if_key=_if_key(req.payload),

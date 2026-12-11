@@ -183,9 +183,47 @@ def test_status_reads_gw_design_keys(client, setup, login_as, monkeypatch):
     st = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()
     assert st["source"] == "gw" and st["head"]["appr_doc_no"] == "SLP-2026-0009"
     s0, s1, s2 = st["steps"]
-    assert (s0["dept"], s0["handled_at"], s0["handler"]) == ("구매팀", "2026-12-09T09:20:11+09:00", "기안자")
-    assert (s1["dept"], s1["handler"]) == ("PM팀", "팀장 (대결 대결자)")
+    # 처리일시는 다른 화면과 같은 `YYYY-MM-DD HH:MM:SS`(한국 표준시)로 보인다. 읽을 수 없는 값은 그대로
+    assert (s0["dept"], s0["handled_at"], s0["handler"]) == ("구매팀", "2026-12-09 09:20:11", "기안자")
+    assert (s1["dept"], s1["handled_at"], s1["handler"]) == ("PM팀", "2026-12-09 11:05:40", "팀장 (대결 대결자)")
     assert (s2["dept"], s2["handled_at"], s2["handler"]) == ("옛부서", "x", "옛이름 (대결 옛대결)")
+
+
+def test_status_time_is_kst_text(client, setup, login_as, monkeypatch, db):
+    """결함: 그룹웨어 응답의 ISO 일시(`+09:00`, UTC)를 그대로 보였다. 한국 표준시 `YYYY-MM-DD HH:MM:SS`로 바꿔 보인다.
+    그룹웨어가 404면 ERP가 받은 이벤트로 그리는 길도 같은 꼴이다."""
+    from plant_common.integration.client import IfResponse
+
+    c = login_as("drafter")
+    seq = setup["doc_seq"]
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").status_code == 200
+    body = {"header": {}, "lines": [
+        {"step": 0, "kind": "기안", "name": "가", "status": "상신", "acted_at": "2027-01-15T14:20:08+09:00"},
+        {"step": 1, "kind": "결재", "name": "나", "status": "승인", "acted_at": "2027-01-15T05:21:09.123456Z"},
+        {"step": 2, "kind": "결재", "name": "다", "status": "대기", "acted_at": None}]}
+    monkeypatch.setattr(appr.gw(), "approval_status", lambda params: IfResponse(200, body, "", 1, "rid"))
+    st = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()
+    assert [x["handled_at"] for x in st["steps"]] == ["2027-01-15 14:20:08", "2027-01-15 14:21:09", None]
+    monkeypatch.undo()
+    base = {"appr_doc_id": "GWT1", "doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001", "appr_round": 1}
+    _event(client, setup["sign_key"], base, 1, "상신", event_at="2027-01-15T14:20:08+09:00")
+    st = c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status").json()  # FakeGw는 404 → ERP 이벤트로 그린다
+    assert st["source"] == "erp" and st["steps"][0]["handled_at"] == "2027-01-15 14:20:08"
+
+
+def test_status_call_is_logged_as_sent(client, setup, login_as, db):
+    """결함: IF-GW-05 호출을 ERP `if_log`에 남기지 않았다(연동 계약 6절 "기록: 보낸 쪽과 받은 쪽 모두").
+    보냄 기록 한 줄, 본문은 요약(문서 종류·ERP 문서 번호·회차·조회자)."""
+    c = login_as("drafter")
+    seq = setup["doc_seq"]
+    assert c.post(f"/api/v1/sy/appr/TestDoc/{seq}/submit").status_code == 200
+    assert c.get(f"/api/v1/sy/appr/TestDoc/{seq}/status?round=1").status_code == 200
+    with db() as s:
+        log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-GW-05")).one()
+        assert log.direction == accounts.direction_code("보냄") and log.account_id == "erp-to-gw"
+        assert log.if_key == "TestDoc|20261209-0001|1" and log.http_status == 404 and log.request_id
+        assert log.body_is_summary and json.loads(log.body) == {"doc_kind_cd": "TestDoc", "erp_doc_no": "20261209-0001",
+                                                                "appr_round": 1, "req_emp_no": "Edrafter"}
 
 
 def test_confirm_failure_then_reconfirm(client, setup, login_as, db):

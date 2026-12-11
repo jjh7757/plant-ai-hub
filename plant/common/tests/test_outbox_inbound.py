@@ -367,3 +367,42 @@ def test_retry_first_interval_in_seconds_when_env_key_is_given(system):
         assert dispatch_due().retry == 1
     with system.database.session() as s:
         assert s.scalars(select(toy.Outbox)).one().next_try_at == t0 + timedelta(seconds=180)  # 90초 × 2^1
+
+
+def test_inbound_reject_log_does_not_lock_file_db(tmp_path):
+    """거절 기록(`write_if_log(own_session=True)`)을 검사 세션이 열린 채로 쓰면 SQLite 파일 DB에서 잠긴다.
+
+    검사 세션은 겹침 기간이 끝난 옛 키를 지우고(`sign_keys_for_verify`), 그 변경은 같은 요청 ID 조회의 autoflush로 DB에 나간다.
+    그 뒤 따로 연 기록 세션이 쓰면 5초 기다린 뒤 `database is locked`가 났다. 기록은 검사 세션을 닫은 뒤 쓴다."""
+    import time
+
+    from plant_common import codes
+    from plant_common.system import configure
+
+    cfg = toy.make_system(f"sqlite:///{(tmp_path / 'toy.db').as_posix()}")
+    configure(cfg)
+    cfg.database.create_all(toy.Base)
+    with cfg.database.session() as s:
+        toy.seed_codes(s)
+    codes.invalidate()
+    try:
+        with cfg.database.session() as s:
+            sk = _recv_account(s)
+        c = _app()
+        rid = str(uuid.uuid4())
+        assert _post(c, sk, {"key": "W1", "yyyymm": "202611"}, rid=rid).status_code == 200
+        with cfg.database.session() as s:  # 겹침 기간이 끝난 옛 키가 남아 있다
+            a = s.scalars(select(toy.Account).where(toy.Account.account_id == "mes-to-toy")).one()
+            a.prev_key_enc, a.prev_valid_until = a.key_enc, clock.now() - timedelta(minutes=1)
+        t0 = time.monotonic()
+        r = _post(c, sk, {"key": "W1", "yyyymm": "202611"}, rid=rid)
+        assert r.status_code == 409 and r.json()["code"] == "duplicate_request"
+        assert time.monotonic() - t0 < 4
+        with cfg.database.session() as s:
+            assert [lg.http_status for lg in s.scalars(select(toy.IfLog).order_by(toy.IfLog.log_seq))] == [200, 409]
+            a = s.scalars(select(toy.Account).where(toy.Account.account_id == "mes-to-toy")).one()
+            assert a.prev_key_enc is None  # 옛 키 정리는 그대로 커밋된다
+    finally:
+        ifclient.set_transport(None)
+        cfg.database.drop_all(toy.Base)
+        cfg.database.dispose()

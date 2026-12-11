@@ -151,6 +151,40 @@ def test_push_notice_rules(admin, db, pjt, pms_in):  # 6 서명·중복·업무 
     assert pms_in(WBS_PATH, wbs_body(pjt.pjt_no), key=b"x" * 32).status_code == 401  # 서명이 틀리면
 
 
+def test_late_notice_of_older_baseline_is_skipped(admin, db, pjt, pms_in):  # 연동 계약 6절 "순서"
+    """실연동 결함: PMS가 BL00·BL01 통지를 차례로 다시 보내자 BL01인 WBS가 BL00으로 되돌았다가 다시 BL01이 됐다(바뀐 건수 113).
+    ERP가 가진 기준 계획보다 옛 기준선의 통지는 반영하지 않고 건너뛴 것으로 답한다. 같은 기준선은 덮어쓰고, [WBS가져오기]는 늘 받는다."""
+    from erp.modules.pj import wbs_services as ws
+
+    new_tasks = sample_tasks()
+    new_tasks[2]["task_name"] = "기본설계(변경)"
+    r = pms_in(WBS_PATH, wbs_body(pjt.pjt_no, new_tasks, baseline="BL01"))
+    assert r.status_code == 200 and r.json()["added"] == 6
+    before = query(admin, pjt.pjt_seq)["head"]["import_result"]
+    r = pms_in(WBS_PATH, wbs_body(pjt.pjt_no, baseline="BL00"))  # 재시도로 늦게 온 옛 통지
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert (j["processed"], j["skipped"], j["changed"]) == (0, 6, 0) and any("BL00" in w for w in j["warnings"])
+    w = wbs_of(db, pjt.pjt_seq)
+    assert w[k(3)].wbs_name == "기본설계(변경)" and {x.baseline_no for x in w.values()} == {"BL01"}
+    assert query(admin, pjt.pjt_seq)["head"]["import_result"] == before  # 마지막 수신 결과도 그대로
+    with db() as s:
+        log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-04").order_by(IfLog.log_seq.desc())).first()
+        assert "BL00" in (log.warn_detail or "")  # 연동 기록에 경고로 남는다
+    # 같은 기준선의 재전송은 덮어쓴다(바뀐 것이 없으면 바뀜 0)
+    r = pms_in(WBS_PATH, wbs_body(pjt.pjt_no, new_tasks, baseline="BL01"))
+    assert (r.json()["processed"], r.json()["changed"]) == (6, 0)
+    # 새 기준선은 받는다
+    r = pms_in(WBS_PATH, wbs_body(pjt.pjt_no, sample_tasks(), baseline="BL02"))
+    assert r.json()["changed"] == 6 and wbs_of(db, pjt.pjt_seq)[k(3)].baseline_no == "BL02"
+    # [WBS가져오기]는 PMS의 최신을 그대로 받는다(옛 번호여도 순서 검사를 하지 않는다)
+    serve(db, wbs_body(pjt.pjt_no, baseline="BL01"))
+    assert do_import(admin, pjt.pjt_seq).json()["result"]["changed"] == 6
+    # 번호를 읽을 수 없으면 버리지 않는다
+    assert ws.is_older_baseline("BL00", "BL01") and not ws.is_older_baseline("BL01", "BL01")
+    assert not ws.is_older_baseline(None, "BL01") and not ws.is_older_baseline("초기", "BL01") and ws.baseline_order("BL10") == 10
+
+
 def test_unit_and_dept_matched_by_code(admin, db, pjt, pms_in):  # 9 호기·담당 부서
     from erp.modules.da.models import DaDept
 
