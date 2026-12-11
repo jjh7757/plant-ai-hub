@@ -149,6 +149,21 @@ class Appr(_M):
     key: str
 
 
+class RowAttach(_M):
+    """행 첨부(규격 2.5절): 시트의 한 행이 가리키는 문서(예: 수입검사의 Lot)가 가진 첨부 묶음을 그 행에서 올리고 본다.
+
+    머리의 `attach_group_seq`를 쓰는 첨부파일관리 탭(`attach`)과 달리 문서가 행마다 다르다. 화면 틀은 시트에서 **고른 행**의
+    `key` 칸 값을 `row_key`로 첨부 API에 보내고, 묶음 키는 그 행의 `attach_group_seq` 칸에서 읽는다(시트에 숨김 칸으로 둔다).
+    """
+
+    sheet: str  # 행을 고르는 시트 id
+    key: str  # 그 시트에서 문서(행 첨부 대상)의 키를 가진 칸
+    label: str = "행 첨부"  # 탭 이름
+    # 서버만 쓰는 값: 묶음을 가진 테이블과 그 키 칸. 첨부 API가 `row_key`로 이 테이블의 행을 찾는다. 정의 JSON에 나가지 않는다
+    table: str = PField(default="", exclude=True)
+    key_col: str = PField(default="", exclude=True)
+
+
 class ScreenDef(_M):
     program_id: str
     name: str
@@ -163,6 +178,7 @@ class ScreenDef(_M):
     tabs: list[Tab] = []
     sheets: list[Sheet] = []
     attach: bool = False
+    row_attach: RowAttach | None = None
     layout: Layout | None = None
     change_log: ChangeLog | None = None
     appr: Appr | None = None

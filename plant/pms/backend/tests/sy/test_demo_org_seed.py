@@ -72,7 +72,7 @@ def test_3_4_the_eleven_people_match_the_table(db):
         assert {"090014", "130027", "X250031"} <= set(u) and u["X250031"].partner_name == "한울산업(주)"
         # ERP가 실제로 보낸 외부직원 구태오(X260001)도 같이 있다. 값은 ERP 본문 그대로(이메일·소속업체)다
         assert u["X260001"].partner_name == "한결비파괴검사(주)" and u["X260001"].email == "taeo.gu@example.local"
-        assert len([x for x in u if x[0].isdigit() or x[0] == "X"]) == 22
+        assert len([x for x in u if x[0].isdigit() or x[0] == "X"]) == 23  # 사원 20(인사 담당 백다은 포함) + 외부직원 3
 
 
 def test_3_4_groups_default_vs_explicit_membership(db):
@@ -112,7 +112,9 @@ def test_3_4_demo_users_in_mfa_groups_log_in_with_the_same_password(login_as):
 
 def test_3_4_one_hash_for_all_and_no_mail_was_sent(db):
     with db() as s:
-        u = [x for x in users(s).values() if x.emp_no[0].isdigit() or x.emp_no[0] == "X"]
+        u = [x for x in users(s).values() if (x.emp_no[0].isdigit() or x.emp_no[0] == "X") and x.emp_no not in demo.NO_LOGIN]
+        # 인사 담당(ERP 인사발령·사원등록 담당)은 PMS에서 로그인하지 않아 시연 비밀번호가 없다. 계정은 조직 동기화가 자동으로 만든다
+        assert {x.emp_no: x.pw_hash for x in users(s).values() if x.emp_no in demo.NO_LOGIN} == {"120024": None}
         assert len({x.pw_hash for x in u}) == 1 and verify_password(u[0].pw_hash, demo.DEMO_PASSWORD)
         assert {code_name(x.pw_type_cd) for x in u} == {"정상"} and all(x.pw_changed_at for x in u)
         rule = s.scalars(select(NtRule).where(NtRule.rule_cd == "SY-ACCOUNT-NEW")).one()

@@ -583,7 +583,14 @@
    "rows": [
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "868e96f138abb9240e439733417c59d73dd58014433012085d21a918bfe043ce",
+       "file_name": "HBS-MTC-2610-118.pdf",
+       "file_size": 215,
+       "url": "/if/v1/erp/files/1-1"
+      }
+     ],
      "heat_no": "B3-61182",
      "item_no": "CM-ER90SB3-24",
      "lot_no": "HW-B3-2610-118",
@@ -601,7 +608,14 @@
     },
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "d144e1996467da78fabd77e736c457c05b049d1d14d130e0bc80c17e59e27508",
+       "file_name": "HBS-MTC-2611-205.pdf",
+       "file_size": 215,
+       "url": "/if/v1/erp/files/2-1"
+      }
+     ],
      "heat_no": "S2-70522",
      "item_no": "CM-ER70S2-24",
      "lot_no": "HW-70S2-2611-205",
@@ -632,7 +646,14 @@
    "rows": [
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "b25678772dcd0a7913f403313765cf701bd923f2180ca52b320625c65c9c89c9",
+       "file_name": "HBS-MTC-2611-0391.pdf",
+       "file_size": 216,
+       "url": "/if/v1/erp/files/4-1"
+      }
+     ],
      "heat_no": "5B1934K",
      "item_no": "RM-TB-213T22-3840",
      "lot_no": "HB2611-T22-0391",
@@ -650,7 +671,14 @@
     },
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "66b95fea73295f291b7d88fd6d831a4d71e80ed188635d88381d0da7a966e117",
+       "file_name": "HBS-MTC-2611-0457.pdf",
+       "file_size": 216,
+       "url": "/if/v1/erp/files/5-1"
+      }
+     ],
      "heat_no": "6A2107K",
      "item_no": "RM-TB-210A1-3832",
      "lot_no": "HB2611-A1-0457",
@@ -1043,7 +1071,14 @@
    "rows": [
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "b25678772dcd0a7913f403313765cf701bd923f2180ca52b320625c65c9c89c9",
+       "file_name": "HBS-MTC-2611-0391.pdf",
+       "file_size": 216,
+       "url": "/if/v1/erp/files/4-1"
+      }
+     ],
      "heat_no": "5B1934K",
      "item_no": "RM-TB-213T22-3840",
      "lot_no": "HB2611-T22-0391",
@@ -1061,7 +1096,14 @@
     },
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "66b95fea73295f291b7d88fd6d831a4d71e80ed188635d88381d0da7a966e117",
+       "file_name": "HBS-MTC-2611-0457.pdf",
+       "file_size": 216,
+       "url": "/if/v1/erp/files/5-1"
+      }
+     ],
      "heat_no": "6A2107K",
      "item_no": "RM-TB-210A1-3832",
      "lot_no": "HB2611-A1-0457",
@@ -1079,7 +1121,14 @@
     },
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "868e96f138abb9240e439733417c59d73dd58014433012085d21a918bfe043ce",
+       "file_name": "HBS-MTC-2610-118.pdf",
+       "file_size": 215,
+       "url": "/if/v1/erp/files/1-1"
+      }
+     ],
      "heat_no": "B3-61182",
      "item_no": "CM-ER90SB3-24",
      "lot_no": "HW-B3-2610-118",
@@ -1097,7 +1146,14 @@
     },
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "d144e1996467da78fabd77e736c457c05b049d1d14d130e0bc80c17e59e27508",
+       "file_name": "HBS-MTC-2611-205.pdf",
+       "file_size": 215,
+       "url": "/if/v1/erp/files/2-1"
+      }
+     ],
      "heat_no": "S2-70522",
      "item_no": "CM-ER70S2-24",
      "lot_no": "HW-70S2-2611-205",
@@ -1128,7 +1184,14 @@
    "rows": [
     {
      "data_origin": 1,
-     "files": [],
+     "files": [
+      {
+       "file_hash": "de8f282ba8ee24eb8052974e55c2792da86aaa2540e00adb7f16a8bd18867e17",
+       "file_name": "HBS-MTC-2612-031.pdf",
+       "file_size": 215,
+       "url": "/if/v1/erp/files/3-1"
+      }
+     ],
      "heat_no": "E7-12031",
      "item_no": "CM-E7018-32",
      "lot_no": "HW-7018-2612-031",

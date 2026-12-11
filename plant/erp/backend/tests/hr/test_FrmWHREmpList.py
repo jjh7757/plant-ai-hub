@@ -25,7 +25,7 @@ def test_def(admin):
 
 def test_query_all_and_filters(admin, db):
     rows = _q(admin)
-    assert len(rows) == 20 and {r["emp_kind_nm"] for r in rows} == {"내부사원", "외부사원"}
+    assert len(rows) == 21 and {r["emp_kind_nm"] for r in rows} == {"내부사원", "외부사원"}
     r = next(x for x in rows if x["emp_no"] == "090011")
     assert (r["biz_unit_cd"], r["dept_nm"], r["grade_nm"], r["duty_nm"], r["job_nm"], r["user_id"]) == (
         "P1", "재무팀", "부장", "팀장", "회계", "090011")
@@ -39,7 +39,7 @@ def test_query_all_and_filters(admin, db):
     assert {x["emp_no"] for x in _q(admin, join_from="2020-01-01", join_to="2022-12-31")} == {"200031", "210044", "220018"}
     assert len(_q(admin, biz_unit_seq=seq_of_bu(db, "S1"))) == 0  # 서울사무소 소속 시연 인물은 없다
     assert [x["emp_no"] for x in _q(admin, emp_seq=seq_of_emp(db, "150012"))] == ["150012"]
-    assert len(_q(admin, employ_type=code("2002", "정규직"))) == 19
+    assert len(_q(admin, employ_type=code("2002", "정규직"))) == 20
 
 
 def test_jump_routes_by_employee_kind(admin, db):

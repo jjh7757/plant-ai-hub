@@ -1,7 +1,7 @@
 """시연 조직·사용자 (PMS 01 3.4절): ERP 시연 seed가 IF-PMS-01로 넘어온 모습.
 
 ERP가 보내는 본문(`{kind: "full", biz_units[], depts[], emps[]}`, 행 모양은 `erp.modules.hr.org_sync`)을 이 파일이 직접 만들어
-`apply_org_sync`에 넣는다(메일은 보내지 않는다). 사업단위 4개, 부서 21개, 사원 19명 + 외부직원 3명이다.
+`apply_org_sync`에 넣는다(메일은 보내지 않는다). 사업단위 4개, 부서 21개, 사원 20명 + 외부직원 3명이다.
 
 **동기화 기준 시각은 고정된 옛 시각이다(`BASE_CHANGED_AT`).** 행의 `changed_at`이 reset한 시각이면 PMS를 ERP보다 늦게 reset했을 때 ERP의 실제 조직
 동기화(그 `changed_at`이 ERP를 reset한 시각)가 "옛 값"으로 버려진다. 고정된 옛 시각이면 ERP가 보낸 것이 언제나 새 값이라 반영된다.
@@ -52,7 +52,7 @@ DUTIES = ["팀원", "파트장", "팀장", "공장장", "본부장", "대표"]
 EMPLOY = {"정규직": "2002001", "기간제": "2002002", "소속외근로자": "2002003"}
 STATUS = {"재직": "2003001", "휴직": "2003002", "퇴직": "2003003"}
 
-# (사번, 이름, 부서코드, 직급, 직책, 이메일 머리) — ERP 시연 사원 19명. 3.4절 표의 사번은 ★
+# (사번, 이름, 부서코드, 직급, 직책, 이메일 머리) — ERP 시연 사원 20명. 3.4절 표의 사번은 ★
 PEOPLE = [
     ("150012", "김도윤", "D310", "대리", "팀원", "doyun.kim"),      # ★
     ("080003", "정민아", "D310", "부장", "팀장", "mina.jung"),      # ★
@@ -73,7 +73,10 @@ PEOPLE = [
     ("220018", "황지민", "D120", "사원", "팀원", "jimin.hwang"),
     ("110008", "윤가영", "D130", "차장", "팀장", "gayoung.yoon"),  # ★
     ("120015", "서동민", "D130", "과장", "팀원", "dongmin.seo"),    # ★
+    ("120024", "백다은", "D110", "대리", "팀원", "daeun.baek"),     # ERP 인사 담당(인사발령·사원등록). PMS에는 로그인이 필요 없어 시연 비밀번호를 주지 않는다(NO_LOGIN)
 ]
+# PMS에 로그인할 일이 없는 사람: 조직 동기화가 계정을 자동으로 만들지만(`apply_org_sync`) 시연 비밀번호는 주지 않는다
+NO_LOGIN = {"120024"}
 # (사번, 이름, 근무부서코드, 이메일 머리, 소속업체) — 외부직원(소속외근로자) 송지호(ERP 시연). 구태오·정민규는 ERP가 보낸 행을 그대로 쓴다(`ext_rows`)
 EXT_PEOPLE = [
     ("X250031", "송지호", "D630", "jiho.song", "한울산업(주)"),
@@ -122,7 +125,7 @@ def run(s):
     pw_hash = hash_password(DEMO_PASSWORD)
     normal = code("1007", "정상", session=s)
     now = clock.now()
-    demo_nos = [p[0] for p in PEOPLE] + [p[0] for p in EXT_PEOPLE] + [r["emp_no"] for r in ext_rows()]
+    demo_nos = [p[0] for p in PEOPLE if p[0] not in NO_LOGIN] + [p[0] for p in EXT_PEOPLE] + [r["emp_no"] for r in ext_rows()]
     users = {u.emp_no: u for u in s.scalars(select(SyUser).where(SyUser.emp_no.in_(demo_nos)))}
     for u in users.values():
         u.pw_hash, u.pw_type_cd, u.pw_changed_at, u.pw_prev_hash = pw_hash, normal, now, None

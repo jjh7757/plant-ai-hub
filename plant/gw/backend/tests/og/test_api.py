@@ -87,12 +87,12 @@ def test_members_sub_includes_children_7_7(kim):  # 아래 부서 포함 켜기�
 
 def test_members_without_dept_is_everyone_5_4(kim):  # 부서를 고르지 않으면 전사
     j = kim.get(f"{B}/members").json()
-    assert j["dept"] is None and j["total"] == 22  # 시연 사원 19 + 외부직원 3(송지호·구태오·정민규)
+    assert j["dept"] is None and j["total"] == 23  # 시연 사원 20(인사 담당 백다은 포함) + 외부직원 3(송지호·구태오·정민규)
 
 
 def test_members_paging_5_4(kim):  # `og.page_size`(50) 단위로 끊는다
     j = kim.get(f"{B}/members", params={"size": 8, "page": 3}).json()
-    assert (j["total"], j["page"], j["page_size"], len(j["rows"])) == (22, 3, 8, 6)
+    assert (j["total"], j["page"], j["page_size"], len(j["rows"])) == (23, 3, 8, 7)
     assert kim.get(f"{B}/members").json()["page_size"] == 50
 
 

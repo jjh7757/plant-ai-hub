@@ -20,7 +20,7 @@ from erp.modules.sy.models import SyEnv, SyJob, SyJobRun
 
 from tests.hr.orghelp import outbox_rows, seq_of_dept, seq_of_emp
 
-N_BU, N_DEPT, N_EMP = 4, 21, 20  # 시연 seed: 사업단위 4, 부서 21, 사원 19 + 외부직원 1
+N_BU, N_DEPT, N_EMP = 4, 21, 21  # 시연 seed: 사업단위 4, 부서 21, 사원 20(인사 담당 백다은 포함) + 외부직원 1
 
 
 def _bundles(rows):

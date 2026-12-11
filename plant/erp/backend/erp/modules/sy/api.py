@@ -10,6 +10,11 @@
 | `GET /api/v1/sy/attach/{attach_group_seq}/{serl}?program_id=` | 파일(`Content-Type`은 늘 `application/octet-stream`, `attachment`) |
 | `POST /api/v1/sy/attach?program_id=` (multipart `file`, `group_seq`, `sec_grade`(1~4), `data_origin`(1~3)) | `{group_seq, serl}`. 50MB를 넘으면 읽다가 끊고 422 |
 | `DELETE /api/v1/sy/attach/{attach_group_seq}/{serl}?program_id=` | `{message}` |
+
+**행 첨부**(화면이 `row_attach`를 둔 경우, 규격 2.5절): 위 네 주소가 `row_key`(쿼리, 올리기는 multipart 칸)를 더 받는다. 화면이 밝힌 테이블(`row_attach.table`)에서
+`row_attach.key_col`이 `row_key`인 행이 그 첨부의 문서다. 그 행의 `attach_group_seq`가 `{attach_group_seq}`와 같아야 하고, 올릴 때 행에 묶음이 아직 없으면
+서버가 새 묶음을 만들어 그 행의 `attach_group_seq`에 바로 건다(저장 버튼과 무관). 행 단위 권한·등급·삭제 규칙은 화면의 `row_attach_check(session, user, row, op)`·
+`row_attach_grade(session, row)`가 정한다(`op`는 `read`·`add`·`delete`).
 """
 
 from __future__ import annotations
@@ -32,6 +37,7 @@ from plant_common.web import Principal, SessionAuth
 from ...db import Base
 from ..hr.models import HrEmp
 from . import appr
+from .attach_row import add_row_file, load_row
 from .models import (
     SyApprDocCfg, SyApprDocProg, SyDataChangeLog, SyGroupMenuAuth, SyProcMenu, SyProcMenuItem, SyProcMenuLink,
     SyAttachGroup, SyProgram, SyUser,
@@ -232,9 +238,13 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
             raise Conflict("결재 중이거나 결재가 끝난 문서의 첨부는 바꿀 수 없습니다.")
 
     @r.get("/attach/{group_seq}", summary="첨부파일관리 탭 목록")
-    def attach_list(group_seq: int, program_id: str = Query(...), user: Principal = Depends(user_dep)):
+    def attach_list(group_seq: int, program_id: str = Query(...), row_key: str | None = Query(None),
+                    user: Principal = Depends(user_dep)):
         with database.session() as s:
-            _attach_doc(s, user, program_id, group_seq, need_rw=False)
+            if row_key is not None:
+                load_row(s, user, program_id, row_key, group_seq, op="read")
+            else:
+                _attach_doc(s, user, program_id, group_seq, need_rw=False)
             rows = []
             for f in attachmod.list_files(group_seq, session=s):
                 up = s.get(SyUser, f.created_by) if f.created_by else None
@@ -244,9 +254,13 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
             return to_json_value({"rows": rows})
 
     @r.get("/attach/{group_seq}/{serl}", summary="첨부 파일 내려받기")
-    def attach_get(group_seq: int, serl: int, program_id: str = Query(...), user: Principal = Depends(user_dep)):
+    def attach_get(group_seq: int, serl: int, program_id: str = Query(...), row_key: str | None = Query(None),
+                   user: Principal = Depends(user_dep)):
         with database.session() as s:
-            _attach_doc(s, user, program_id, group_seq, need_rw=False)
+            if row_key is not None:
+                load_row(s, user, program_id, row_key, group_seq, op="read")
+            else:
+                _attach_doc(s, user, program_id, group_seq, need_rw=False)
             row, data = attachmod.read_file(group_seq, serl, session=s)
             # 올린 사람이 준 Content-Type은 믿지 않는다(브라우저가 내려받은 파일을 화면처럼 해석하지 않게)
             return Response(content=data, media_type="application/octet-stream",
@@ -256,7 +270,8 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
     @r.post("/attach", summary="첨부 파일 올리기")
     async def attach_upload(program_id: str = Query(...), file: UploadFile = File(...),
                             group_seq: int | None = Form(None), sec_grade: int | None = Form(None),
-                            data_origin: int | None = Form(None), user: Principal = Depends(user_dep)):
+                            data_origin: int | None = Form(None), row_key: str | None = Form(None),
+                            user: Principal = Depends(user_dep)):
         if sec_grade is not None and sec_grade not in SEC_GRADES:
             raise Invalid("파일 등급 값이 맞지 않습니다.", [FieldError("attach", None, "sec_grade", "파일 등급은 1(공개)~4(통제기술)입니다.")])
         if data_origin is not None and data_origin not in DATA_ORIGINS:
@@ -270,6 +285,10 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
             chunks.append(chunk)
         data = b"".join(chunks)
         with database.session() as s, ctxmod.use(user_seq=user.user_seq, actor_kind="user"):
+            if row_key is not None:
+                gseq, serl = add_row_file(s, user, program_id, row_key, file.filename or "file", data, sec_grade=sec_grade,
+                                          data_origin=data_origin, content_type=file.content_type)
+                return {"group_seq": gseq, "serl": serl}
             scr, table_name, doc = _attach_doc(s, user, program_id, group_seq, need_rw=True)
             _assert_doc_open(doc)
             doc_grade = doc.get("sec_grade") if doc else None
@@ -283,8 +302,14 @@ def build_sy_router(database, sa: SessionAuth) -> APIRouter:
             return {"group_seq": gseq, "serl": serl}
 
     @r.delete("/attach/{group_seq}/{serl}", summary="첨부 파일 삭제")
-    def attach_delete(group_seq: int, serl: int, program_id: str = Query(...), user: Principal = Depends(user_dep)):
+    def attach_delete(group_seq: int, serl: int, program_id: str = Query(...), row_key: str | None = Query(None),
+                      user: Principal = Depends(user_dep)):
         with database.session() as s, ctxmod.use(user_seq=user.user_seq, actor_kind="user"):
+            if row_key is not None:
+                load_row(s, user, program_id, row_key, group_seq, op="delete")
+                attachmod.delete_file(group_seq, serl, session=s)
+                log_change("sy_attach_file", f"{group_seq},{serl}", "삭제", None, session=s)
+                return {"message": "삭제했습니다."}
             _, _, doc = _attach_doc(s, user, program_id, group_seq, need_rw=True)
             _assert_doc_open(doc)
             attachmod.delete_file(group_seq, serl, session=s)

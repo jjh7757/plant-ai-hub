@@ -94,8 +94,10 @@ const GRADES = [{ v: 1, l: "공개" }, { v: 2, l: "사내" }, { v: 3, l: "대외
 const ORIGINS = [{ v: 1, l: "자사" }, { v: 2, l: "발주처 제공" }, { v: 3, l: "라이선서 제공" }];
 
 /** 첨부파일관리 탭. 목록 `GET sy/attach/{묶음}`, 올리기 `POST sy/attach`(multipart), 내려받기와 삭제는 `…/{묶음}/{serl}` */
-export function AttachTab({ programId, groupSeq, canWrite, onNewGroup }: {
+export function AttachTab({ programId, groupSeq, canWrite, onNewGroup, rowKey }: {
   programId: string; groupSeq: unknown; canWrite: boolean; onNewGroup: (groupSeq: number) => void;
+  /** 행 첨부: 문서(행)의 키. 주면 모든 호출에 `row_key`를 싣고, 새 묶음은 서버가 그 행에 바로 건다(저장이 필요 없다) */
+  rowKey?: unknown;
 }) {
   const { notify, confirm } = useDialogs();
   const [reload, setReload] = useState(0);
@@ -104,7 +106,8 @@ export function AttachTab({ programId, groupSeq, canWrite, onNewGroup }: {
   const [origin, setOrigin] = useState(1);
   const fileRef = useRef<HTMLInputElement>(null);
   const has = groupSeq !== undefined && groupSeq !== null && groupSeq !== "";
-  const { data, err } = useFetched<{ rows: Json[] }>(has ? `sy/attach/${groupSeq}${qs({ program_id: programId })}` : null, reload);
+  const q = rowKey !== undefined ? { program_id: programId, row_key: String(rowKey) } : { program_id: programId };
+  const { data, err } = useFetched<{ rows: Json[] }>(has ? `sy/attach/${groupSeq}${qs(q)}` : null, reload);
   const rows = has ? data?.rows ?? [] : [];
   const fail = useCallback((e: unknown) => notify(e instanceof ApiError ? e.message : "처리하지 못했습니다.", "error"), [notify]);
 
@@ -113,11 +116,12 @@ export function AttachTab({ programId, groupSeq, canWrite, onNewGroup }: {
     const form = new FormData();
     form.append("file", file);
     if (has) form.append("group_seq", String(groupSeq));
+    if (rowKey !== undefined) form.append("row_key", String(rowKey));
     form.append("sec_grade", String(grade));
     form.append("data_origin", String(origin));
     try {
       const r = await upload<{ group_seq: number; serl: number }>(`sy/attach${qs({ program_id: programId })}`, form);
-      if (!has) { onNewGroup(r.group_seq); notify("새 첨부 묶음을 만들었습니다. 저장해야 문서에 붙습니다."); }
+      if (!has) { onNewGroup(r.group_seq); notify(rowKey !== undefined ? "파일을 올렸습니다." : "새 첨부 묶음을 만들었습니다. 저장해야 문서에 붙습니다."); }
       else notify("파일을 올렸습니다.");
       setReload((n) => n + 1);
     } catch (e) { fail(e); }
@@ -135,10 +139,10 @@ export function AttachTab({ programId, groupSeq, canWrite, onNewGroup }: {
           <select className="inp" style={{ width: 110 }} aria-label="자료 출처" value={origin} onChange={(e) => setOrigin(Number(e.target.value))}>{ORIGINS.map((g) => <option key={g.v} value={g.v}>{g.l}</option>)}</select>
           <button className="btn" onClick={() => fileRef.current?.click()}>파일추가</button>
         </>}
-        <button className="btn" disabled={!chosen} onClick={() => chosen && download(`sy/attach/${groupSeq}/${chosen.serl}${qs({ program_id: programId })}`, String(chosen.name)).catch(fail)}>내려받기</button>
+        <button className="btn" disabled={!chosen} onClick={() => chosen && download(`sy/attach/${groupSeq}/${chosen.serl}${qs(q)}`, String(chosen.name)).catch(fail)}>내려받기</button>
         {canWrite && <button className="btn btn-danger" disabled={!chosen} onClick={async () => {
           if (!chosen || !(await confirm(`"${chosen.name}"을(를) 삭제할까요?`, { ok: "삭제", danger: true }))) return;
-          try { await del(`sy/attach/${groupSeq}/${chosen.serl}${qs({ program_id: programId })}`); setSel(null); setReload((n) => n + 1); } catch (e) { fail(e); }
+          try { await del(`sy/attach/${groupSeq}/${chosen.serl}${qs(q)}`); setSel(null); setReload((n) => n + 1); } catch (e) { fail(e); }
         }}>삭제</button>}
       </div>
       {err ? <div className="text-danger">{err}</div> : (

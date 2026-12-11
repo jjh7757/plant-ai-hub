@@ -19,6 +19,7 @@
 IF-PMS-08: 본문마다 그날까지의 입고가 실리도록 입고·정산·납품예정일 변경·밤 송신을 이 파일이 날짜순으로 한다
 (납품예정일 변경과 밤 송신의 처리 자체는 `d60_purchase.py`의 `header_due_change`·`_procure_job`). 시연 2는 2026-11-20 밤 것만 보낸다.
 
+수입검사 때 자재성적서 PDF를 Lot마다 올린다(`inspect`, 수입검사입력의 성적서첨부). 그래서 그 Lot가 출고될 때 IF-MES-09 본문에 파일 참조가 실린다.
 Lot·용해번호·자재성적서번호는 MES 시연 seed(`mt/seed/s580_demo.py`)가 ERP 출고 통지로 받는 값과 같다. 강판 Lot은 시연 3가가 정했다.
 입고 단가 = 발주 단가(정산 금액 = 입고 금액, 03 7.6절). 이 금액이 06 7.1절 단가계산의 입고금액이 된다(`d76_matout.py` 머리말).
 """
@@ -31,7 +32,9 @@ from plant_common.codes import code
 
 from ..modules.pu import po_services
 from ..modules.pu.models import PuDelv, PuDelvRow, PuInRow, PuPo, PuPoRow, PuSettle
+from ..modules.qc.insp_services import lot_grade_floor
 from ..modules.qc.models import QcInspReq
+from ..modules.sy.attach_row import add_row_file
 from . import util as u
 
 ORDER = 70
@@ -97,6 +100,14 @@ def inspect(s, at: str, dv: PuDelv, lines: list[tuple]) -> None:
             row.update(heat_no=heat, mill_cert_no=cert, mtr_checked=True)
         items.append(row)
     with u.as_user(s, INSPECTOR, at) as p:
+        # 자재성적서(MTR): 검사원이 성적서와 Lot·용해번호를 대조하며 수입검사입력 화면의 [성적서첨부]로 올린다(Lot의 `attach_group_seq`에 걸린다, 04 5.5.2절).
+        # 파일 이름은 자재성적서번호, 등급은 그 Lot의 프로젝트·품목 등급(개요 4.6절). 이 파일의 참조가 자재출고 때 IF-MES-09 `files`에 실린다.
+        for it in items:
+            req = s.get(QcInspReq, it["insp_req_seq"])
+            if req.lot_seq and it.get("mill_cert_no"):
+                name = f"{it['mill_cert_no']}.pdf"
+                add_row_file(s, p, "FrmWQCIncomingInsp", req.lot_seq, name, u.pdf(name), sec_grade=lot_grade_floor(s, req.lot_seq), data_origin=1,
+                             content_type="application/pdf")
         head = {"biz_unit_seq": dv.biz_unit_seq, "insp_date": at[:10], "insp_dept_seq": p.dept_seq, "inspector_seq": p.emp_seq}
         u.screen_save(s, p, "FrmWQCIncomingInsp", head=head, sheets={"items": items, "results": []})
 

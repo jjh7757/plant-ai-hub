@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 from ..errors import Errors, Forbidden
 from ..web.principal import Principal
 from .auth import ScreenAuth
-from .model import DEFAULT_BUTTONS, Action, Appr, ChangeLog, Field, Head, Jump, Layout, ScreenDef, Sheet, Tab
+from .model import DEFAULT_BUTTONS, Action, Appr, ChangeLog, Field, Head, Jump, Layout, RowAttach, ScreenDef, Sheet, Tab
 
 REGISTRY: dict[str, "Screen"] = {}
 _MODULE_RE = re.compile(r"^FrmW([A-Z]{2})")
@@ -77,6 +77,7 @@ class Screen:
     tabs: ClassVar[list[Tab]] = []
     sheets: ClassVar[list[Sheet]] = []
     attach: ClassVar[bool] = False
+    row_attach: ClassVar[RowAttach | None] = None  # 시트 행마다 첨부 묶음이 있는 화면(`model.RowAttach`)
     layout: ClassVar[Layout | None] = None
     change_log: ClassVar[ChangeLog | None] = None
     appr: ClassVar[Appr | None] = None
@@ -104,6 +105,7 @@ class Screen:
             tabs=list(self.tabs),
             sheets=list(self.sheets),
             attach=self.attach,
+            row_attach=self.row_attach,
             layout=self.layout,
             change_log=self.change_log,
             appr=self.appr,
@@ -201,6 +203,16 @@ def _check_definition(cls: type[Screen]) -> None:
     for sh in cls.sheets:
         if sh.dblclick_jump and sh.dblclick_jump not in jump_ids:
             raise ValueError(f"{pid}: 시트 '{sh.id}'의 dblclick_jump '{sh.dblclick_jump}'가 jumps에 없습니다.")
+    if cls.row_attach is not None:
+        ra = cls.row_attach
+        if ra.sheet not in sheet_ids:
+            raise ValueError(f"{pid}: row_attach의 시트 '{ra.sheet}'가 없습니다.")
+        cols = {c.name for sh in cls.sheets if sh.id == ra.sheet for c in sh.columns}
+        for need in (ra.key, "attach_group_seq"):
+            if need not in cols:
+                raise ValueError(f"{pid}: row_attach 시트 '{ra.sheet}'에 '{need}' 칸이 있어야 합니다.")
+        if not ra.table or not ra.key_col:
+            raise ValueError(f"{pid}: row_attach에는 table·key_col(묶음을 가진 테이블과 키 칸)을 적어야 합니다.")
     if cls.attach:
         if cls.attach_source is None:
             raise ValueError(f"{pid}: attach=True면 attach_source=(머리 테이블, 키 칸)을 적어야 합니다.")

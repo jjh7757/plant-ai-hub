@@ -727,8 +727,9 @@ def flow7():
     show_logs("erp", e0, "IF-PMS-04")
 
 
-ORG_ADMIN, MOVE_EMP = "120015", "120015"  # 서동민(ERP 관리자 그룹: 부서등록 rw). 시연 결재선과 무관한 사람
-HR_GROUP_HAS_DEMO_USER = False  # ERP 시연 seed의 `인사` 그룹(인사발령입력·사원등록 rw)에는 시연 사원이 없다(실연동 점검 5절)
+ORG_ADMIN = "120015"  # 서동민(ERP 관리자 그룹: 부서등록 rw). 시연 결재선과 무관한 사람
+HR_USER = "120024"  # 백다은(인사팀 인사 담당, ERP `인사` 그룹: 인사발령입력·사원등록 rw)
+MOVE_EMP = "190027"  # 박서준(용접팀): 사내전화 1631이 그룹웨어 조직도에 보이는 사람. 사내전화 변경을 흘린다
 
 
 def org_state(dept_cd: str, emp_no: str) -> None:
@@ -762,14 +763,39 @@ def flow8():
         dispatch("erp")
         for sysname, mx, ifn in (("pms", p0, "IF-PMS-01"), ("mes", m0, "IF-MES-01"), ("gw", g0, "IF-GW-01")):
             show_logs(sysname, mx, ifn)
-        org_state(dept_cd, MOVE_EMP)
+        org_state(dept_cd, ORG_ADMIN)
 
-    step("8-3 ERP 인사발령입력·사원등록(사원 부서·사내전화)")
-    st, res = erp.req("POST", erp.prefix("hr/FrmWHROrder") + "/query", {"cond": {}}, ok=())
-    say(f"  서동민으로 인사발령입력 조회: HTTP {st} {res.get('message') if isinstance(res, dict) else ''}")
-    if not HR_GROUP_HAS_DEMO_USER:
-        say("  ERP 시연 계정 중 인사발령입력·사원등록 쓰기 권한(`인사` 그룹)을 가진 사람이 없어 사원 부서·사내전화 변경은 흘리지 못했다."
-            " 사원 묶음의 본문·수신은 대기열 재전송·전체 동기화(실연동-점검 4.1절)로만 확인됨")
+    step("8-3 ERP 사원등록(인사 담당): 사원 사내전화 바꿈 → IF-PMS-01·IF-MES-01·IF-GW-01 → 세 시스템 반영 → 되돌림")
+    hr = c("erp", HR_USER)
+    st, res = hr.req("POST", hr.prefix("hr/FrmWHROrder") + "/query", {"cond": {}}, ok=())
+    say(f"  인사 담당({HR_USER})으로 인사발령입력 조회: HTTP {st}")  # 인사 그룹은 읽고쓰기라 200이어야 한다
+    emp = one("erp", "select emp_seq, office_tel from hr_emp where emp_no=?", MOVE_EMP)
+    S.setdefault("orig_tel", emp["office_tel"])
+    save_state()
+
+    def save_tel(tel: str | None) -> None:
+        q = hr.query("hr/FrmWHREmp", {}, key={"emp_seq": emp["emp_seq"]})
+        head = {**q["head"], "office_tel": tel}
+        say("  " + hr.save("hr/FrmWHREmp", head, {})["message"])
+
+    new_tel = "1699"
+    for label, tel in (("8-3a 사내전화를 바꿈", new_tel), ("8-3b 사내전화를 되돌림(시연 자료 원래대로)", S["orig_tel"])):
+        step(label)
+        p0, m0, g0 = max_log("pms"), max_log("mes"), max_log("gw")
+        save_tel(tel)
+        dispatch("erp")
+        got = {}
+        for sysname, mx, ifn in (("pms", p0, "IF-PMS-01"), ("mes", m0, "IF-MES-01"), ("gw", g0, "IF-GW-01")):
+            got[sysname] = [r for r in show_logs(sysname, mx, ifn) if r.get("http_status") == 200]
+        # 사내전화는 그룹웨어 조직도(IF-GW-01)로만 가고, PMS·MES는 같은 사원 묶음을 받되 사내전화는 싣지 않는다. 세 시스템 모두 200으로 받았는지 본다
+        say(f"  수신 200: PMS {len(got['pms'])}건 / MES {len(got['mes'])}건 / 그룹웨어 {len(got['gw'])}건")
+        say(f"  ERP 사내전화: {one('erp', 'select office_tel from hr_emp where emp_no=?', MOVE_EMP)['office_tel']}"
+            f" / 그룹웨어 조직도: {one('gw', 'select office_tel from og_emp where emp_no=?', MOVE_EMP)['office_tel']}")
+        gw_tel = one("gw", "select office_tel from og_emp where emp_no=?", MOVE_EMP)["office_tel"]
+        if gw_tel != tel:
+            say(f"  !! 그룹웨어 사내전화가 {tel!r}가 아닙니다({gw_tel!r})")
+
+
 SLIP_DRAFTER, SLIP_APPROVER = "220018", "140019"  # 황지민(회계전표 기안), 조현우(임수빈 부재 중 대결자)
 
 

@@ -382,8 +382,8 @@ def test_clock_is_released_and_other_data_untouched(demo_db):  # 시각 고정�
     with demo_db() as s:
         from gw.modules.og.models import OgEmp
 
-        # 사원 22 = 내부 19 + 외부직원 셋(송지호·구태오·정민규, ERP 실제 동기화와 같다). 작성 건 25 = 다섯 문서의 넷 + ERP 완료 문서 21건
-        assert s.scalar(select(func.count()).select_from(OgEmp)) == 22 and s.scalar(select(func.count()).select_from(ExDraft)) == 25
+        # 사원 23 = 내부 20(인사 담당 백다은 포함) + 외부직원 셋(송지호·구태오·정민규, ERP 실제 동기화와 같다). 작성 건 25 = 다섯 문서의 넷 + ERP 완료 문서 21건
+        assert s.scalar(select(func.count()).select_from(OgEmp)) == 23 and s.scalar(select(func.count()).select_from(ExDraft)) == 25
 
 
 def test_reset_is_one_run_all_clean(tmp_path):  # `reset`은 `run_all` 한 번에 오류 없이 끝난다(seed를 두 번 돌리지 않는다). `--no-demo-docs`는 시연 문서가 없다

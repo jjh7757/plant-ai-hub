@@ -7,6 +7,10 @@
 - 검사 확정 뒤에는 수정·삭제하지 않는다. 확정 취소(03 입고 삭제를 먼저 부르는 처리)는 2차라 1차에서는 막는다(11절): 기존 문서의 저장·행삭제·삭제는 409.
 - Lot 관리 품목은 합격수량이 있으면 용해번호·자재성적서번호를 넣고 `성적서대조확인`을 체크해야 저장된다. 용해번호·자재성적서번호의 기본값은 Lot의 값이다
   (비어 있는 Lot 값은 입력한 값으로 채우고, 이미 다른 값이 있으면 막는다 — `lg.services.register_lot`의 규칙).
+- **성적서 첨부(행 첨부)**: 자재성적서(MTR) 파일은 Lot(`lg_lot.attach_group_seq`)에 둔다. 시트에서 Lot 행을 고르고 `성적서첨부` 탭에서 올린다
+  (공용 화면 틀의 행 첨부, 규격 2.5절). 올린 묶음은 저장 버튼과 무관하게 그 Lot에 바로 걸린다 — 성적서는 검사 판정이 아니라 Lot의 서류이기 때문이다.
+  검사 확정 뒤에도 더 올릴 수 있다(성적서는 납품 때 자재와 함께 오지만 늦게 오기도 한다). 지우기는 확정 전에만 된다(확정의 근거를 지우지 못하게, ERP 01 5.0절 정신).
+  파일 등급은 그 Lot의 검사의뢰가 속한 프로젝트·품목의 등급 이상이다(개요 4.6절). 그 Lot가 자재출고되면 IF-MES-09 `files`에 실린다(`pj/interfaces/mes_material_issue.py`).
 - 검사항목 탭: 검사의뢰마다 검사항목(검사종류 수입검사 항목), 기준값, 측정값, 항목판정을 `item_results` JSON으로 남긴다.
 - 검사의뢰의 검사수량(누계)·검사구분을 같은 트랜잭션에서 갱신한다(6.5절).
 - 설계서에 없어 정한 것: 합격수량 + 불합격수량 = 검사수량, 검사수량은 검사의뢰의 남은 수량 이하, 판정은 합격·불합격(합격이면 불합격수량 0, 불합격이면 불합격수량 > 0),
@@ -18,9 +22,10 @@ from __future__ import annotations
 from sqlalchemy import select
 
 from plant_common.codes import code, code_name
-from plant_common.errors import Conflict, Errors, Invalid, NotFound
+from plant_common.errors import Conflict, Errors, Forbidden, Invalid, NotFound
 from plant_common.numbering import next_no
-from plant_common.screen import F, Head, Screen, ScreenContext, Sheet, Tab, screen
+from plant_common import attach as attachmod
+from plant_common.screen import F, Head, RowAttach, Screen, ScreenContext, Sheet, Tab, screen
 
 from ....lookups import fill_help
 from ...da.models import DaItem
@@ -42,7 +47,7 @@ HEAD = [
 ]
 HELP_MAP = {"insp_req_seq": "insp_req_seq", "insp_req_no": "insp_req_no", "item_seq": "item_seq", "item_no": "item_no", "item_nm": "item_nm",
             "spec": "spec", "req_qty": "req_qty", "src_no": "src_no", "cust_nm": "cust_nm", "lot_seq": "lot_seq", "lot_no": "lot_no",
-            "heat_no": "heat_no", "mill_cert_no": "mill_cert_no"}
+            "heat_no": "heat_no", "mill_cert_no": "mill_cert_no", "attach_group_seq": "attach_group_seq", "mtr_file_count": "mtr_file_count"}
 ITEM_COLS = [
     F("insp_req_seq", "검사의뢰번호", "help", help="qc_insp_req", required=True, key_edit=True, help_ctx=["biz_unit_seq"],
       help_params={"insp_kind": "수입검사"}, help_map=HELP_MAP, width=130),
@@ -60,6 +65,8 @@ ITEM_COLS = [
     F("heat_no", "용해번호", width=110),
     F("mill_cert_no", "자재성적서번호", width=130),
     F("mtr_checked", "성적서대조확인", "check", width=90),
+    F("mtr_file_count", "성적서파일", "int", readonly=True, width=80),
+    F("attach_group_seq", "성적서첨부묶음", "int", readonly=True, hidden=True),
     F("defect_type_seq", "불량유형", "help", help="defect_type", width=110),
     F("defect_cause_seq", "불량원인", "help", help="defect_cause", width=110),
     F("remark", "비고", width=160),
@@ -90,6 +97,24 @@ class IncomingInspScreen(Screen):
     sheets = [Sheet(id="items", label="수입검사", key=["insp_seq", "serl"], columns=ITEM_COLS),
               Sheet(id="results", label="검사항목", key=["insp_req_seq", "insp_item_seq"], columns=RESULT_COLS)]
     tabs = [Tab(id="results", label="검사항목", blocks=["results"])]
+    row_attach = RowAttach(sheet="items", key="lot_seq", label="성적서첨부", table="lg_lot", key_col="lot_seq")
+
+    # ------------------------------------------------------------ 성적서 첨부(행 첨부 규칙)
+    def row_attach_check(self, s, user, row: dict, op: str) -> None:
+        """Lot 행 단위 검사. `op`는 read·add·delete. 수입검사 의뢰가 있는 Lot에만, 그 의뢰의 프로젝트 권한이 있을 때만."""
+        reqs = isv.lot_incoming_reqs(s, row["lot_seq"])
+        if not reqs:
+            raise Forbidden("수입검사 의뢰가 없는 Lot입니다. 성적서는 수입검사 대상 Lot에만 올립니다.")
+        if (vis := project_visible(s, user, QcInspReq.pjt_seq)) is not None:
+            ok = set(s.scalars(select(QcInspReq.insp_req_seq).where(vis, QcInspReq.insp_req_seq.in_([r.insp_req_seq for r in reqs]))))
+            if len(ok) != len(reqs):
+                raise Forbidden("프로젝트 권한이 없는 Lot입니다.")
+        if op == "delete" and isv.lot_inspected(s, reqs):
+            raise Conflict("검사가 확정된 Lot의 성적서는 지울 수 없습니다. 늦게 온 성적서는 더 올릴 수 있습니다.")
+
+    def row_attach_grade(self, s, row: dict) -> int | None:
+        """파일 등급의 하한: 그 Lot의 검사의뢰가 속한 프로젝트·품목의 등급 중 높은 쪽(개요 4.6절)."""
+        return isv.lot_grade_floor(s, row["lot_seq"])
 
     # ------------------------------------------------------------ 조회
     def query(self, ctx: ScreenContext, cond: dict, key: dict | None) -> dict:
@@ -129,6 +154,8 @@ class IncomingInspScreen(Screen):
                 row[k] = r.get(k)
             lot = s.get(LgLot, d.lot_seq) if d.lot_seq else None
             row["heat_no"], row["mill_cert_no"] = (lot.heat_no, lot.mill_cert_no) if lot else (None, None)
+            row["attach_group_seq"] = lot.attach_group_seq if lot else None
+            row["mtr_file_count"] = len(attachmod.list_files(lot.attach_group_seq, session=s)) if lot else 0
             row["insp_req_no"] = r.get("insp_req_no")
             rows.append(row)
             results += isv.results_rows(s, d.insp_req_seq, d.item_results)

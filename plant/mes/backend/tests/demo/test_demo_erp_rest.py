@@ -92,7 +92,7 @@ def test_erp_values_in_demo_master(demo):  # ERP가 보내는 값 그대로: 공
         assert all((i.unit_order is not None) == (i.item_no.count("-") == 3 and i.pjt_item_kind is not None
                                                   and code_name(i.pjt_item_kind, session=s) == "호기품목") for i in it.values())
         assert it["HRS-260302-001-02-HPHD"].drawing_no == "D-HRS260302-HPHD-001"
-        assert len(list(s.scalars(select(MdWorker)))) == 22 and len(list(s.scalars(select(MdCust)))) == 6
+        assert len(list(s.scalars(select(MdWorker)))) == 23 and len(list(s.scalars(select(MdCust)))) == 6  # 작업자 23 = ERP가 IF-MES-01로 보낸 사원(인사 담당 백다은 포함)
         assert s.scalar(select(func.count()).select_from(SyCode).where(SyCode.code_cd == "6012003")) == 1  # 취소
 
 

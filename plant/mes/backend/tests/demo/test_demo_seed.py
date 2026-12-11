@@ -169,3 +169,23 @@ def test_shared_demo_values_match_other_systems(demo):  # 시연-자료-대조 3
         assert custs["청솔에너지(주)"].biz_reg_no.startswith("999990021") and custs["누리검사기술(주)"].biz_reg_no.startswith("999990065")
         r = s.scalars(select(PpResult).where(PpResult.result_no == "WR202612300002")).one()  # 03 7.22절 견본과 같은 값(병합 때 견본을 고침)
         assert float(r.labor_hr) == 3.61667 and str(r.end_at) == "2026-12-30 16:42:00"
+
+
+def test_material_cert_files_are_the_ones_erp_sent(demo):  # IF-MES-09의 성적서 파일: ERP가 실제로 보낸 참조(이름·크기·해시)로 받아 ERP 파일 조회로 가져온다
+    from mes.demo_util import fixture_issue
+    from mes.modules.mt.models import MtIssue
+    from mes.modules.sy.models import SyAttachFile
+
+    with demo() as s:
+        for out_no in ("202612170006", "202612180004", "202701150003"):
+            sent = {r["out_serl"]: r for r in fixture_issue(out_no)["payload"]["rows"]}
+            for serl, row in sent.items():
+                assert len(row["files"]) == 1, (out_no, serl)  # 수입검사 때 ERP가 Lot에 올린 성적서 한 장
+                iss = s.scalars(select(MtIssue).where(MtIssue.erp_out_no == out_no, MtIssue.erp_out_serl == serl)).one()
+                got = list(s.scalars(select(SyAttachFile).where(SyAttachFile.attach_group_seq == iss.attach_group_seq,
+                                                                SyAttachFile.is_deleted == False).order_by(SyAttachFile.serl)))  # noqa: E712
+                assert iss.file_count == 1 and len(got) == 1
+                f, ref = got[0], row["files"][0]
+                assert (f.file_name, f.erp_size, f.erp_hash, f.erp_file_ref) == (ref["file_name"], ref["file_size"], ref["file_hash"], ref["url"])
+                assert f.fetch_status == "완료" and f.file_hash == ref["file_hash"] and f.file_size == ref["file_size"]
+                assert ref["file_name"] == f"{row['mill_cert_no']}.pdf"

@@ -65,7 +65,7 @@ def test_definition_matches_design(admin):  # 5.5.2 머리·시트·아래 탭
     assert [f["label"] for f in d["head"]["fields"] if not f.get("hidden")] == ["사업단위", "검사일", "수입검사번호", "검사부서", "검사자", "특이사항"]
     assert [c["label"] for c in d["sheets"][0]["columns"] if not c.get("hidden")] == [
         "검사의뢰번호", "납품번호", "거래처", "품명", "품번", "규격", "의뢰수량", "검사수량", "합격수량", "불합격수량", "판정", "LotNo", "용해번호",
-        "자재성적서번호", "성적서대조확인", "불량유형", "불량원인", "비고"]
+        "자재성적서번호", "성적서대조확인", "성적서파일", "불량유형", "불량원인", "비고"]
     assert [c["label"] for c in d["sheets"][1]["columns"] if not c.get("hidden")] == ["검사의뢰번호", "검사항목", "기준값", "측정값", "항목판정"]
     assert d["tabs"][0]["label"] == "검사항목"
     req = {c["name"] for c in d["sheets"][0]["columns"] if c.get("required")}

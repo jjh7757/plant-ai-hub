@@ -150,12 +150,12 @@ NOISE = {"updated_at", "updated_by", "created_at", "created_by", "if_request_id"
 
 
 def test_replaying_erp_real_sends_changes_nothing_meaningful(demo_app):
-    """ERP 시연 DB의 실제 송신(IF-GW-01 49건 + IF-GW-04 23건)을 그룹웨어 수신 주소로 한 번 더 보낸다. 서명·주소·본문 형식이 모두 통과해 422가 없고,
+    """ERP 시연 DB의 실제 송신(IF-GW-01 50건 + IF-GW-04 23건)을 그룹웨어 수신 주소로 한 번 더 보낸다. 서명·주소·본문 형식이 모두 통과해 422가 없고,
     뜻 있는 차이(행 추가·값 변경)가 없다."""
     rows = json.loads(FIXTURE.read_text(encoding="utf-8"))
     org = [r for r in rows if r["if_no"] == "IF-GW-01"]
     replies = [r for r in rows if r["if_no"] == "IF-GW-04"]
-    assert (len(org), len(replies)) == (49, 23)
+    assert (len(org), len(replies)) == (50, 23)
     raw = _raw(demo_app.state.system.database)
     before = _snapshot(raw)
     statuses = []

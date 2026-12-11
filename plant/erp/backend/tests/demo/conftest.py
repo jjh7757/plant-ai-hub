@@ -13,6 +13,8 @@ with demo_db() as s: ...                      # DB를 직접 읽기
 
 from __future__ import annotations
 
+import tempfile
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -31,10 +33,13 @@ from erp.seed import run_all
 from ..conftest import _raw, _settings, do_login
 
 _TEMPLATE: bytes | None = None
+# 시연 seed가 올린 첨부 파일(수입검사의 자재성적서 등)의 폴더. 틀 DB(메모리)에는 파일 기록만 있고 내용은 여기에 있어서, 시험 앱도 같은 폴더를 쓴다
+_ATTACH_DIR = tempfile.mkdtemp(prefix="erp_demo_attach_")
 
 
 def _build_template() -> bytes:
     settings = _settings()
+    settings.attach_dir = _ATTACH_DIR
     database = Database("sqlite://")
     create_app(settings, database)
     set_mailer(LogMailer())
@@ -60,7 +65,7 @@ def demo_template() -> bytes:
 @pytest.fixture(scope="module")
 def demo_app(demo_template, tmp_path_factory):
     settings = _settings()
-    settings.attach_dir = str(tmp_path_factory.mktemp("attach"))
+    settings.attach_dir = _ATTACH_DIR
     database = Database("sqlite://")
     application = create_app(settings, database)
     set_mailer(LogMailer())

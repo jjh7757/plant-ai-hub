@@ -24,6 +24,7 @@ PEOPLE = [
     ("090011", "임수빈", "D120", "부장", "팀장"), ("100009", "노은정", "D500", "차장", "팀장"),
     ("140019", "조현우", "D120", "과장", "파트장"), ("220018", "황지민", "D120", "사원", "팀원"),
     ("110008", "윤가영", "D130", "차장", "팀장"), ("120015", "서동민", "D130", "과장", "팀원"),
+    ("120024", "백다은", "D110", "대리", "팀원"),  # 인사팀 인사 담당(시나리오 2절에 더함, 실연동 점검 D12)
 ]
 
 
@@ -57,7 +58,7 @@ def test_people_match_scenario_table(db):
     with db() as s:
         emps = {e.emp_no: e for e in s.scalars(select(HrEmp))}
         depts = {d.dept_seq: d.dept_cd for d in s.scalars(select(DaDept))}
-        assert len(emps) == 20
+        assert len(emps) == 21
         for no, name, dept, grade, duty in PEOPLE:
             e = emps[no]
             assert (e.emp_name, depts[e.dept_seq], code_name(e.grade), code_name(e.duty)) == (name, dept, grade, duty), no
@@ -71,13 +72,13 @@ def test_people_match_scenario_table(db):
 def test_users_groups_and_login(db, client, make_user, login_as):
     with db() as s:
         users = {u.user_id: u for u in s.scalars(select(SyUser)) if u.user_id != "admin"}
-        assert len(users) == 20 and set(users) == {e.emp_no for e in s.scalars(select(HrEmp))}  # 사용자ID = 사원번호
+        assert len(users) == 21 and set(users) == {e.emp_no for e in s.scalars(select(HrEmp))}  # 사용자ID = 사원번호
         groups = {u.user_id: sorted(g.group_name for g in s.scalars(
             select(SyUserGroup).join(SyUserGroupMember, SyUserGroupMember.group_seq == SyUserGroup.group_seq)
             .where(SyUserGroupMember.user_seq == u.user_seq))) for u in users.values()}
         assert groups["090011"] == ["회계"] and groups["100009"] == ["구매/수입"] and groups["190027"] == ["생산"]
         assert groups["120015"] == ["관리자"] and groups["150012"] == ["프로젝트"] and groups["X250031"] == ["협력사"]
-        assert groups["050001"] == []
+        assert groups["050001"] == [] and groups["120024"] == ["인사"]  # 인사 그룹의 구성원은 인사 담당 한 명
         ext = users["X250031"]
         assert code_name(ext.login_status) == "기간사용" and ext.use_to == s.scalars(select(HrEmp).where(HrEmp.emp_no == "X250031")).one().contract_to
         assert code_name(users["090011"].login_status) == "영구사용" and code_name(users["090011"].pw_type) == "인증암호"
@@ -96,6 +97,9 @@ def test_users_groups_and_login(db, client, make_user, login_as):
     assert c.get("/api/v1/sy/FrmWSYDept/def").json()["auth"]["can_rw"] is False
     hr = login_as("120015", DEMO_PASSWORD)  # 서동민: 관리자 그룹 → [인사] 기본정보 읽기
     assert hr.get("/api/v1/hr/FrmWHREmpList/def").status_code == 200 and hr.get("/api/v1/hr/FrmWHROrder/def").status_code == 403
+    officer = login_as("120024", DEMO_PASSWORD)  # 백다은: 인사 그룹 → 인사발령입력·사원등록 읽고쓰기(관리자 계정이 대신하지 않는다)
+    for prog in ("FrmWHROrder", "FrmWHREmp"):
+        assert officer.get(f"/api/v1/hr/{prog}/def").json()["auth"]["can_rw"] is True, prog
     _ = make_user
 
 

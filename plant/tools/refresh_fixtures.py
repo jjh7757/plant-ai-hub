@@ -14,7 +14,7 @@
 ## 견본과 뽑는 기준
 
 네 시스템을 임시 SQLite 파일 DB `plant/<시스템>/backend/data/<시스템>_fixture.db`로 `reset`한다(시연 seed 포함, 기준일 `*_DEMO_TODAY=2027-01-18`.
-`*_demo.db`·`*_live.db`는 건드리지 않는다). 끝나면 임시 DB를 지운다. ERP는 reset과 전체 동기화의 시계를 고정해(아래) 벽시계가 견본에 들어가지 않게 한다.
+`*_demo.db`·`*_live.db`는 건드리지 않는다). 시연 seed가 올리는 첨부 파일은 `data/<시스템>_fixture_attach/`(`<시스템>_ATTACH_DIR`)에 두어 실제 서버의 `data/attach`에 섞이지 않게 하고, 끝나면 임시 DB와 그 폴더를 지운다. ERP는 reset과 전체 동기화의 시계를 고정해(아래) 벽시계가 견본에 들어가지 않게 한다.
 
 | 견본(저장소 안 위치) | 뽑는 곳 | 기준 |
 |---|---|---|
@@ -53,6 +53,7 @@ import argparse
 import json
 import os
 import sqlite3
+import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -258,6 +259,7 @@ def run_worker(sysname: str, *args: str, log: bool = True) -> None:
     prefix = sysname.upper()
     env[f"{prefix}_DATABASE_URL"] = f"sqlite:///data/{sysname}_fixture.db"
     env[f"{prefix}_DEMO_TODAY"] = DEMO_TODAY
+    env[f"{prefix}_ATTACH_DIR"] = str(attach_dir(sysname))  # 시연 seed가 올린 첨부 파일(ERP 성적서 등)이 실제 서버의 data/attach에 섞이지 않게
     env["PYTHONIOENCODING"] = "utf-8"
     env.pop("ERP_GW_MODE", None)
     cmd = ["uv", "run", "--directory", str(backend(sysname)), "python", str(HERE / "refresh_fixtures.py"), "--worker", sysname, *args]
@@ -270,7 +272,12 @@ def run_worker(sysname: str, *args: str, log: bool = True) -> None:
         print(f"  {sysname} {args[0]}: {last[0][:140] if last else ''}", flush=True)
 
 
+def attach_dir(sysname: str) -> Path:
+    return backend(sysname) / "data" / f"{sysname}_fixture_attach"
+
+
 def clean(sysname: str) -> None:
+    shutil.rmtree(attach_dir(sysname), ignore_errors=True)
     for suffix in ("", "-journal", "-wal", "-shm"):
         f = Path(str(db_path(sysname)) + suffix)
         if f.exists():

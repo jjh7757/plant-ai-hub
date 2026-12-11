@@ -295,6 +295,27 @@ def test_definition_checks():
             attach = True
 
 
+def test_row_attach_definition_checked_and_server_values_hidden():  # 행 첨부: 시트·칸 확인, table·key_col은 정의 JSON에 나가지 않는다
+    import pytest as _pt
+
+    from plant_common.screen import RowAttach
+
+    cols = [F("lot_seq", "Lot", "int", hidden=True), F("attach_group_seq", "묶음", "int", hidden=True, readonly=True)]
+
+    @screen("FrmWTWRowOk")
+    class RowOk(Screen):
+        sheets = [Sheet(id="items", label="행", key=["lot_seq"], columns=cols)]
+        row_attach = RowAttach(sheet="items", key="lot_seq", label="성적서첨부", table="tw_lot", key_col="lot_seq")
+
+    d = RowOk().definition().to_json()
+    assert d["row_attach"] == {"sheet": "items", "key": "lot_seq", "label": "성적서첨부"}
+    assert "row_attach" not in SixScreen().definition().to_json()  # 없으면 정의 JSON에 나가지 않는다
+    for bad in (RowAttach(sheet="none", key="lot_seq", table="t", key_col="k"), RowAttach(sheet="items", key="nope", table="t", key_col="k"),
+                RowAttach(sheet="items", key="lot_seq")):
+        with _pt.raises(ValueError):
+            screen("FrmWTWRowBad")(type("Bad", (Screen,), {"sheets": [Sheet(id="items", label="행", key=["lot_seq"], columns=cols)], "row_attach": bad}))
+
+
 # ---------------- 규격 2.6절: password·multi·type_from·head_fields·@cond 기본값, 액션 show·rows, Jump cond ----------------
 
 from plant_common.screen import Option, Tab  # noqa: E402

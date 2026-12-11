@@ -78,6 +78,7 @@ interface HelpRequest {
 interface ParamsFail { errors: Record<string, string>; message: string }
 
 const ATTACH = "__attach";
+const ROW_ATTACH = "__row_attach";
 const EMPTY: ReadonlySet<string> = new Set();
 
 const BTN_LABEL: Record<string, string> = {
@@ -122,7 +123,9 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
   const [busy, setBusy] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [activeSheet, setActiveSheet] = useState(sheetDefs[0]?.id ?? "");
-  const [activeTab, setActiveTab] = useState(def.tabs?.[0]?.id ?? (def.attach ? ATTACH : ""));
+  const [activeTab, setActiveTab] = useState(def.tabs?.[0]?.id ?? (def.attach ? ATTACH : def.row_attach ? ROW_ATTACH : ""));
+  /** 행 첨부: 방금 올려 새로 생긴 묶음({문서 키: 묶음}). 시트 행을 고치지 않는다(저장 대상이 아니라서) */
+  const [rowGroups, setRowGroups] = useState<Record<string, number>>({});
   const [help, setHelp] = useState<HelpRequest | null>(null);
   const [paramsFor, setParamsFor] = useState<{ action: ActionDef; rows?: Json[] } | null>(null);
   const [popup, setPopup] = useState<"change_log" | "appr_status" | null>(null);
@@ -507,10 +510,11 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
 
   const tabsPanel = (
     <>
-      {(tabs.length > 0 || def.attach) && (
+      {(tabs.length > 0 || def.attach || def.row_attach) && (
         <div className="tab-strip shrink-0">
           {tabs.map((t) => <button key={t.id} className={`tab ${activeTab === t.id ? "on" : ""}`} onClick={() => { setActiveTab(t.id); const f = t.blocks[0] ?? t.left?.[0]; if (f) setActiveSheet(f); }}>{t.label}</button>)}
           {def.attach && <button className={`tab ${activeTab === ATTACH ? "on" : ""}`} onClick={() => setActiveTab(ATTACH)}>첨부파일관리</button>}
+          {def.row_attach && <button className={`tab ${activeTab === ROW_ATTACH ? "on" : ""}`} onClick={() => { setActiveTab(ROW_ATTACH); setActiveSheet(def.row_attach!.sheet); }}>{def.row_attach.label ?? "행 첨부"}</button>}
         </div>
       )}
       <div className="flex min-h-[200px] flex-1 flex-col gap-2">
@@ -532,6 +536,23 @@ function ScreenBody({ docId, apiPrefix, init, openKey, openCond, fixedCond, def,
               onNewGroup={(g) => patchHead({ attach_group_seq: g })} />
           </div>
         )}
+        {def.row_attach && (() => {
+          const ra = def.row_attach;
+          const row = selectedRows(ra.sheet)[0];
+          const rk = row?.data[ra.key];
+          const hasKey = rk !== undefined && rk !== null && rk !== "";
+          return (
+            <div className={activeTab === ROW_ATTACH ? "min-h-0 flex-1" : "hidden"}>
+              {hasKey ? (
+                <AttachTab key={String(rk)} programId={def.program_id} rowKey={rk} canWrite={canWrite}
+                  groupSeq={rowGroups[String(rk)] ?? row.data.attach_group_seq}
+                  onNewGroup={(g) => setRowGroups((m) => ({ ...m, [String(rk)]: g }))} />
+              ) : (
+                <div className="p-4 text-center text-ink-2">{row ? "이 행에는 첨부할 문서가 없습니다." : `위 시트에서 행을 고르면(왼쪽 선택 칸) 그 행의 ${ra.label ?? "첨부"}를 올리고 볼 수 있습니다.`}</div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </>
   );

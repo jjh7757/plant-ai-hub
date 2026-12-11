@@ -59,7 +59,10 @@ PEOPLE = [
     ("210044", "최유진", "D720", "주임", "팀원", "NDE", "yujin.choi", None),
     ("090014", "강태민", "D710", "대리", "팀원", "품질검사", "taemin.kang", None),
     ("130027", "윤가람", "D710", "주임", "팀원", "품질검사", "garam.yoon", None),
+    # ERP 인사 담당(인사발령·사원등록). 조직도에만 보이면 되므로 시연 비밀번호는 주지 않는다(NO_LOGIN, 계정은 7.4절 자동 생성이 만든다)
+    ("120024", "백다은", "D110", "대리", "팀원", "인사", "daeun.baek", None),
 ]
+NO_LOGIN = {"120024"}
 # (사번, 이름, 부서코드, 직무, 사내전화, 입사일, 소속 회사, 이메일, ERP changed_at)
 EXT_PEOPLE = [
     ("X250031", "송지호", "D630", "용접", "1640", date(2025, 4, 1), "한울산업(주)", "jiho.song@example.local", CHANGED_AT),
@@ -107,7 +110,9 @@ def run(s):
     # 첫 비밀번호 설정을 마친 상태로(3.9절)
     now = clock.now()
     users = {u.user_id: u for u in s.scalars(select(SyUser).where(SyUser.created_kind == "자동"))}
-    for u in users.values():
+    for no, u in users.items():
+        if no in NO_LOGIN:
+            continue
         u.pw_hash, u.pw_type, u.pw_changed_at = _demo_hash(), code("1502", "인증", session=s), now
 
     admin = users["120015"]  # 서동민: 시스템관리자, 등급 자격 부여자

@@ -14,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from plant_common import attach as attachmod
 from plant_common.codes import code, code_name
 from plant_common.errors import Conflict, Errors, Forbidden, Invalid
 
@@ -77,6 +78,34 @@ def insp_doc_visible(s: Session, user, model):
                            QcInspReq.pjt_seq.is_not(None), QcInspReq.pjt_seq.not_in(ok or [-1]))
 
 
+# ---------------------------------------------------------------- Lot의 성적서 첨부 (수입검사입력의 행 첨부, 6.6절 `lg_lot.attach_group_seq`)
+
+def lot_incoming_reqs(s: Session, lot_seq: int) -> list[QcInspReq]:
+    """그 Lot가 들어 있는 수입검사 의뢰(납품 행 원천)."""
+    return list(s.scalars(select(QcInspReq).where(QcInspReq.lot_seq == lot_seq, QcInspReq.insp_kind == code("6031", "수입검사", session=s),
+                                                  QcInspReq.src_kind == "PUDELV")))
+
+
+def lot_inspected(s: Session, reqs: list[QcInspReq]) -> bool:
+    """그 의뢰들 가운데 수입검사가 확정(저장)된 것이 있는가."""
+    from .models import QcIncomingInsp
+
+    return s.scalars(select(QcIncomingInsp.insp_seq).where(QcIncomingInsp.insp_req_seq.in_([r.insp_req_seq for r in reqs] or [-1])).limit(1)).first() is not None
+
+
+def lot_grade_floor(s: Session, lot_seq: int) -> int:
+    """성적서 파일 등급의 하한 = 그 Lot의 수입검사 의뢰가 속한 프로젝트와 품목의 등급 중 높은 쪽(개요 4.6절). 값이 없으면 1(공개)."""
+    from ..pj.models import PjProject
+
+    reqs = lot_incoming_reqs(s, lot_seq)
+    grades = [1]
+    for it in s.scalars(select(DaItem).where(DaItem.item_seq.in_({r.item_seq for r in reqs} or [-1]))):
+        grades.append(int(it.sec_grade or 1))
+    for p in s.scalars(select(PjProject).where(PjProject.pjt_seq.in_({r.pjt_seq for r in reqs if r.pjt_seq} or [-1]))):
+        grades.append(int(p.sec_grade or 1))
+    return max(grades)
+
+
 # ---------------------------------------------------------------- 검사의뢰 → 화면 행
 
 def req_rows(s: Session, reqs: list[QcInspReq]) -> list[dict]:
@@ -102,6 +131,8 @@ def req_rows(s: Session, reqs: list[QcInspReq]) -> list[dict]:
         r["item_no"], r["item_nm"], r["spec"] = (it.item_no, it.item_name, it.spec) if it else (None, None, None)
         lot = lots.get(r["lot_seq"])
         r["lot_no"], r["heat_no"], r["mill_cert_no"] = (lot.lot_no, lot.heat_no, lot.mill_cert_no) if lot else (None, None, None)
+        r["attach_group_seq"] = lot.attach_group_seq if lot else None
+        r["mtr_file_count"] = len(attachmod.list_files(lot.attach_group_seq, session=s)) if lot else 0
         r["rest_qty"] = d5(r["req_qty"]) - d5(r["insp_qty"])
         r["wo_seq"] = r["wo_no"] = r["result_no"] = None
         if r["src_kind"] == "PUDELV":

@@ -394,3 +394,13 @@ def if_log_in_session():
         yield
     finally:
         appr_mod.write_if_log = orig
+
+
+def pdf(note: str = "") -> bytes:
+    """내용 없는 최소 PDF(시연 첨부 파일 자리를 채우는 용도). `note`를 주면 파일마다 내용이 달라진다(해시가 다름).
+
+    **MES `demo_util.pdf`와 바이트가 같아야 한다.** MES 시연 seed는 ERP가 IF-MES-09에 실은 파일 참조(이름·크기·해시)만 견본으로 받고
+    파일 내용은 이 함수와 같은 식으로 다시 만들어 해시가 맞는지 확인한다(`mes/demo_util.py`의 `register_fixture_files`)."""
+    tail = (b"%" + note.encode("utf-8") + b"\n") if note else b""
+    return (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+            b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n" + tail + b"%%EOF\n")

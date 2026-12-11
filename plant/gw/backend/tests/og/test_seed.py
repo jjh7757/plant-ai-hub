@@ -9,20 +9,20 @@ from sqlalchemy import func, select
 from plant_common.codes import code, code_name
 
 from gw.modules.og.models import OgBizUnit, OgDept, OgEmp
-from gw.modules.og.seed.s310_people import DEMO_PASSWORD
+from gw.modules.og.seed.s310_people import DEMO_PASSWORD, NO_LOGIN
 from gw.modules.sy.models import (
     SyAccountChangeLog, SyGradeClearance, SyUser, SyUserGroup, SyUserGroupMember,
 )
 from gw.modules.sy.services import group_members, in_group, user_can_login
 
 
-def test_seed_row_counts_7_17(db):  # 7.17: 부서 21개(ERP 01 3.1절), 사업단위 4, 사원 22(내부 19 + 외부 3), 계정 19(+ 시스템 셋)
+def test_seed_row_counts_7_17(db):  # 7.17: 부서 21개(ERP 01 3.1절), 사업단위 4, 사원 23(내부 20 + 외부 3), 계정 20(+ 시스템 셋)
     with db() as s:
         assert s.scalar(select(func.count()).select_from(OgBizUnit)) == 4
         assert s.scalar(select(func.count()).select_from(OgDept)) == 21
-        assert s.scalar(select(func.count()).select_from(OgEmp)) == 22
-        assert s.scalar(select(func.count()).select_from(SyUser).where(SyUser.created_kind == "자동")) == 19
-        assert s.scalar(select(func.count()).select_from(SyUser)) == 22  # + gwadmin·SYSTEM·SYSTEM-ERP
+        assert s.scalar(select(func.count()).select_from(OgEmp)) == 23
+        assert s.scalar(select(func.count()).select_from(SyUser).where(SyUser.created_kind == "자동")) == 20
+        assert s.scalar(select(func.count()).select_from(SyUser)) == 23  # + gwadmin·SYSTEM·SYSTEM-ERP
         assert s.scalar(select(func.count()).select_from(SyUserGroupMember)) == 3
         assert s.scalar(select(func.count()).select_from(SyGradeClearance)) == 2
 
@@ -72,14 +72,18 @@ def test_seed_external_song_7_17(db):  # 7.17: 송지호 `X250031` - 외부직�
 def test_seed_accounts_made_by_auto_create_3_9(db):  # 3.9: 계정은 7.4 자동 생성(사번 = 사용자ID, 영구사용, 인증), 계정 변경 기록 `생성`
     with db() as s:
         users = list(s.scalars(select(SyUser).where(SyUser.created_kind == "자동")))
-        assert len(users) == 19
+        assert len(users) == 20  # 인사 담당 백다은 포함: 로그인할 일이 없어 시연 비밀번호만 없다(NO_LOGIN)
         for u in users:
-            assert code_name(u.user_status) == "영구사용" and code_name(u.pw_type) == "인증" and u.pw_hash and u.can_login
+            assert code_name(u.user_status) == "영구사용" and u.use_to is None
+            if u.user_id in NO_LOGIN:
+                assert not u.pw_hash  # 인사 담당: 계정은 7.4절 자동 생성이 만들고 시연 비밀번호는 주지 않았다
+                continue
+            assert code_name(u.pw_type) == "인증" and u.pw_hash and u.can_login
             assert u.use_to is None and not u.is_super and not u.is_system and u.auth_review_yn is False
             assert s.get(OgEmp, u.emp_seq).emp_no == u.user_id
         n = s.scalar(select(func.count()).select_from(SyAccountChangeLog).where(
             SyAccountChangeLog.work_kind == code("1506", "생성", session=s)))
-        assert n == 19
+        assert n == 20
 
 
 def test_seed_sends_no_mail(app, mails):  # 시연 seed는 메일을 보내지 않는다(설정 링크는 커밋 뒤 fire_og_events의 몫)
@@ -95,7 +99,7 @@ def test_seed_groups_3_9(db):  # 3.9: 일반(자동), 임수빈 결재관리자,
         assert group_members("APPRADMIN", session=s) == [uid["090011"]] and group_members("AUDIT", session=s) == [uid["110008"]]
         assert group_members("SYSADMIN", session=s) == [uid["120015"]]
         general = group_members("GENERAL", session=s)
-        assert len(general) == 19 and uid["150012"] in general and uid["gwadmin"] not in general
+        assert len(general) == 20 and uid["150012"] in general and uid["gwadmin"] not in general
         assert in_group(uid["090011"], "GENERAL", session=s) and in_group(uid["090011"], "APPRADMIN", mfa_done=True, session=s)
         assert not in_group(uid["150012"], "APPRADMIN", session=s)
 

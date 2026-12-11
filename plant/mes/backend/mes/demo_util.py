@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import uuid
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import select
@@ -202,20 +202,40 @@ def pdf(note: str = "") -> bytes:
 _ERP_BLOBS: dict[str, bytes] = {}
 
 
-def erp_file_ref(name: str, data: bytes | None = None) -> dict:
-    """IF-MES-09 `rows[].files[]`의 한 줄: ERP가 알려 주는 파일 목록 항목. 실제 바이트는 `erp_files()` 안에서 `attach_fetch_pending`이 받는다."""
+def register_fixture_files(entries: list[dict]) -> int:
+    """ERP가 실제로 보낸 IF-MES-09 본문(견본)의 파일 참조 `rows[].files[]`를 `erp_files()`의 가짜 ERP가 내줄 바이트와 이어 준다. 등록한 파일 수.
+
+    견본에는 참조(이름·크기·해시·조회 주소)만 있고 내용은 없다. ERP 시연 seed가 올린 자재성적서 PDF는 `erp.demo.util.pdf(파일 이름)`이고
+    이 파일의 `pdf()`와 바이트가 같다. 그래서 내용을 같은 식으로 다시 만들고 **ERP가 알려 준 크기·해시와 같은지 확인**한다
+    (다르면 두 `pdf()`가 어긋난 것이라 시연 자료가 깨진다 — 예외). 파일 이름·크기·해시·주소는 ERP 것 그대로이고 MES가 짓지 않는다."""
     import hashlib
 
-    data = data if data is not None else pdf(name)
-    h = hashlib.sha256(data).hexdigest()
-    key = f"demo-{h[:16]}"
-    _ERP_BLOBS[key] = data
-    return {"file_name": name, "file_size": len(data), "file_hash": h, "url": f"/if/v1/erp/files/{key}"}
+    n = 0
+    for e in entries:
+        if e.get("if_no") != "IF-MES-09":
+            continue
+        for row in e["payload"].get("rows") or []:
+            for f in row.get("files") or []:
+                data = pdf(f["file_name"])
+                if len(data) != f["file_size"] or hashlib.sha256(data).hexdigest() != f["file_hash"]:
+                    raise RuntimeError(f"ERP 견본의 파일 참조 {f['file_name']}이(가) MES pdf()로 만든 내용과 크기·해시가 다릅니다. "
+                                       "ERP 시연 seed의 pdf()와 같은 식인지 확인하십시오.")
+                _ERP_BLOBS[f["url"].rsplit("/", 1)[-1]] = data
+                n += 1
+    return n
+
+
+def fixture_issue(out_no: str) -> dict:
+    """견본(`erp_work`)에서 그 출고번호의 IF-MES-09 한 건: `{seq, if_no, if_key, created_at, payload}`."""
+    for e in load_fixture("erp_work"):
+        if e["if_no"] == "IF-MES-09" and e["payload"]["out_no"] == out_no:
+            return e
+    raise KeyError(f"ERP 견본에 IF-MES-09 {out_no}가 없습니다.")
 
 
 @contextmanager
 def erp_files():
-    """ERP 파일 조회(`GET /if/v1/erp/files/{키}`)를 `erp_file_ref`로 알린 바이트로 답하게 한다(진짜 `attach_fetch_pending`이 서명 GET을 보낸다).
+    """ERP 파일 조회(`GET /if/v1/erp/files/{키}`)를 `register_fixture_files`로 이은 바이트로 답하게 한다(진짜 `attach_fetch_pending`이 서명 GET을 보낸다).
     seed 연동 계정(`mes-to-erp`)에는 인증키가 없으므로(비밀값은 seed가 만들지 않는다) 이 블록 안에서만 계정을 "쓸 수 있는 것"으로 보고
     서명용 값은 저장하지 않는 자리표시를 쓴다."""
     import httpx
@@ -321,6 +341,10 @@ def receive_work(s, entries: list[dict], when: str | None = None, *, only_new: b
         key = str(e["payload"][kcol])
         if only_new and key in (have_out if e["if_no"] == "IF-MES-09" else have_wo):
             continue
-        receive(s, fn, e["if_no"], path, e["payload"], when or e["created_at"][:19], key=key)
+        at_ = when or e["created_at"][:19]
+        receive(s, fn, e["if_no"], path, e["payload"], at_, key=key)
+        if e["if_no"] == "IF-MES-09" and any(r.get("files") for r in e["payload"].get("rows") or []):
+            register_fixture_files([e])  # ERP가 알려 준 성적서 파일은 받은 1분 뒤 받는다(설계서 시연 3절)
+            fetch_erp_files(s, (datetime.fromisoformat(at_) + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M"))
         n += 1
     return n

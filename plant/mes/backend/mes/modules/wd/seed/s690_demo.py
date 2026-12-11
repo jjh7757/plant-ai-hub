@@ -446,11 +446,10 @@ def e7018(s):
     """2027-01-15 ERP 출고 `202701150003`(E7018 20 KG, 작업지시 없음·2호기) -> 식별표 `MI202701150002`(WC151-A 임도현 11:30 대조 일치)
     -> 13:00~14:00 건조 350°C(오븐 `OV-151`) -> 14:05 보관투입 120°C. 0005(01-25~)에서 불출 예정이라 불출은 하지 않는다.
     설계서의 `WC151-A` 반장은 01 seed에 없어 임도현이 한 것으로 했다(자체). 온도계(`TM-OV-151`)는 05 계측기 견본이 있어야 해서 적지 않았다."""
-    from mes.modules.mt.seed.s580_demo import issue_row, receive_and_tag, receive_issue, wh_cd
+    from mes.modules.mt.seed.s580_demo import receive_and_tag, receive_issue
     from mes.modules.wd import cons_services as cs
 
-    receive_issue(s, "202701150003", "2027-01-15", [issue_row(1, None, "CM-E7018-32", "HW-7018-2612-031", "E7-12031", "HBS-MTC-2612-031",
-                                                           "20.00000", "KG", wh_cd(s))], "2027-01-15 10:05")
+    receive_issue(s, "202701150003")  # ERP가 실제로 보낸 본문(10:04, 성적서 파일 참조 포함)을 그대로 받는다
     set_serial(s, "MT_IDTAG", date(2027, 1, 15), None, 2)
     no = receive_and_tag(s, "202701150003", 1, recv_at="2027-01-15 11:10", tag_at="2027-01-15 11:20", verify_at="2027-01-15 11:30",
                          heat="E7-12031", worker="160022", term="POP-P1-007", location="용접 2작업장 자재 랙")

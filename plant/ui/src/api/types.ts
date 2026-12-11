@@ -75,6 +75,9 @@ export interface TabDef { id: string; label: string; blocks: string[]; left?: st
 /** 건수 배지: 조회 응답의 `badges[id]`가 건수이고, 누르면 `cond`를 조회조건에 덮어 다시 조회한다 */
 export interface BadgeDef { id: string; label: string; cond: Record<string, unknown> }
 
+/** 행 첨부: 시트에서 고른 행의 `key` 칸 값이 첨부 대상 문서(예: Lot)의 키이고, 묶음 키는 그 행의 `attach_group_seq` 칸이다(규격 2.5절). */
+export interface RowAttachDef { sheet: string; key: string; label?: string }
+
 export interface ScreenDef {
   program_id: string;
   name: string;
@@ -89,6 +92,7 @@ export interface ScreenDef {
   tabs?: TabDef[];
   sheets?: SheetDef[];
   attach?: boolean;
+  row_attach?: RowAttachDef;
   layout?: { left: string[]; left_width?: number };
   change_log?: { tables: string[]; key: string };
   appr?: { doc_kind_cd: string; key: string };
