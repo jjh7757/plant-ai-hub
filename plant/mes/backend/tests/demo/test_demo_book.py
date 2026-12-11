@@ -98,18 +98,18 @@ def test_check_2ho_blocks_and_issue_refused(demo):  # 7.11 점검: 막는 항목
         s.rollback()
 
 
-def test_daily_step_creates_books_for_demo_units(demo):  # 7.8·7.18 RP.DAILY 단계 30: 생산계획이 있는 호기(2호기·3호기)마다 데이터북을 만들고 모아 점검한다
+def test_daily_step_creates_books_for_demo_units(demo):  # 7.8·7.18 RP.DAILY 단계 30: 생산계획이 있는 호기(2호기·3호기)마다 데이터북을 만들고 모아 점검한다. ERP가 보낸 다른 프로젝트 호기(BLR)의 생산계획도 같다
     with demo() as s:
         ctx = JobContext(session=s, job_seq=0, job_name="RP.DAILY", task_name="RP.DAILY", run_seq=0, run_kind="수동", now=datetime(2027, 1, 18, 5, 30),
                          base_date=date(2027, 1, 18))
         with clock.freeze(datetime(2027, 1, 18, 5, 30)):
             r = step_books(ctx, date(2027, 1, 17))
-        assert r["detail"] == "생성=0 수집=2 점검=2"  # 두 호기의 데이터북은 시연 seed가 이미 같은 단계로 만들었다 and r.get("errors", 0) == 0
+        assert r["detail"] == "생성=1 수집=3 점검=3"  # 두 호기의 데이터북은 시연 seed가 이미 같은 단계로 만들었다. 새로 만든 한 권은 ERP 생산계획이 뒤늦게 들어온 BLR-260801-002-01(ERP 실제 송신 견본)
         books = {b.unit_no: b for b in s.scalars(select(DbBook))}
-        assert set(books) == {"HRS-260302-001-01", UNIT2, UNIT3} and all(b.created_kind == "자동" and b.last_check_seq for b in books.values())
+        assert set(books) == {"HRS-260302-001-01", UNIT2, UNIT3, "BLR-260801-002-01"} and all(b.created_kind == "자동" and b.last_check_seq for b in books.values())
         assert code_name(books[UNIT3].sec_grade, session=s) == "대외비" and books[UNIT3].block_cnt >= 5
         again = step_books(ctx, date(2027, 1, 17))  # 둘째 번: 만들지 않고 다시 모아 점검만
-        assert again["detail"] == "생성=0 수집=2 점검=2"
+        assert again["detail"] == "생성=0 수집=3 점검=3"
         assert step_watch(ctx, date(2027, 1, 17))["detail"] == "감지=0"  # 발행된 데이터북이 없다
         assert len(used_items(s, books[UNIT2].book_seq)) >= 14
         s.rollback()
@@ -126,12 +126,12 @@ def test_unit1_issued_and_submitted(demo):  # 06 7.20: 1호기 `DB-HRS-260302-00
         sub = s.scalars(select(DbSubmit).where(DbSubmit.book_seq == b.book_seq)).one()
         assert str(sub.submit_date) == "2026-12-15" and sub.to_org == "청솔에너지(주)" and code_name(sub.method, session=s) == "종이" and sub.receipt_attach_group_seq
         assert book_of_unit("HRS-260302-001-01", PLANT, session=s)["status_name"] == "발행"
-        # 06-09 현황: 1호기는 생산계획이 MES에 없지만(이미 납품) 발행본이 한 줄로 보여야 한다
+        # 06-09 현황: 1호기(이미 납품)는 ERP가 보낸 생산계획 하나(완료)만 MES에 있고 발행본이 한 줄로 보여야 한다
         from mes.modules.book.status_services import status_rows
 
         rows = {r["unit_no"]: r for r in status_rows(s, [PLANT])}
         r1 = rows["HRS-260302-001-01"]
-        assert (r1["book_no"], r1["status_name"], r1["cur_rev"], r1["plan_text"]) == ("DB-HRS-260302-001-01", "발행", 0, "0/0")
+        assert (r1["book_no"], r1["status_name"], r1["cur_rev"], r1["plan_text"]) == ("DB-HRS-260302-001-01", "발행", 0, "1/1")
         assert r1["last_submit_text"].startswith("2026-12-15") and {UNIT2} <= set(rows)
         # 보존 연장: 수록 묶음의 보존 기한이 발행일 + 10년
         assert str(attach_list_group(s, i.toc_attach_group_seq).retain_until) == "2036-12-11"

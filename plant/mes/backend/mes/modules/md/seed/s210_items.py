@@ -10,7 +10,11 @@
   (04 7.18절·03 7.16절이 품번만 적었다).
 - **문서에 없어 이 seed가 정한 값**: 코일·헤더·드럼의 규격·재질(비움), 품목자산분류·소분류(반제품 / 사내제작 모듈, ERP 04 3.2절의 사내제작 품목
   분류), 프로젝트품목구분(재료자원품목), 용접재료의 품명·규격·단위, 자재의 등급(사내).
-- 도면번호는 7.16절의 도면(`D-HRS260302-HPEV-001`, `D-HRS260302-HPSH-001`)에 걸린 호기 8개 품목에만 넣는다. 도면 행은 표준류·도면 seed의 몫이다.
+- 도면번호는 ERP가 실제로 보내는 값을 따른다: `HPEV`·`HPSH`(`D-HRS260302-HPEV-001`·`D-HRS260302-HPSH-001`)와 헤더 `HPHD`(`D-HRS260302-HPHD-001`).
+  `HPDR`(드럼)은 도면번호가 없다. 도면 행(`md_drawing`)은 표준류·도면 seed의 몫이고 `HPEV`·`HPSH`만 만든다(`HPHD` 도면은 ERP 품목에만 있다).
+- **호기순번(`unit_order`)은 비운다.** ERP 01 문서(`unit_order`: "호기품목만")와 ERP 품목 검사가 호기순번을 호기품목(`HRS-260302-001-02` 같은 호기 자체)에만
+  허용하고, 호기 아래 품목 셋(`…-02-HPSH` 등)은 보내지 않는다. 호기 자체 품목과 호기순번은 `s895_erp_master.py`가 ERP 본문으로 넣는다.
+- 공정약명·공정품명·공정품번 같은 ERP 선택 입력 칸도 ERP seed에 값이 없어 빈 글이다(`s220_process.py`).
 - 2호기 품목 셋의 공정흐름·워크센터는 `s220_process.py`가 넣는다.
 """
 
@@ -24,7 +28,7 @@ from ..seedkit import as_erp, received
 ORDER = 210
 
 PJT_NO = "HRS-260302-001"
-DRAWINGS = {"HPEV": "D-HRS260302-HPEV-001", "HPSH": "D-HRS260302-HPSH-001"}
+DRAWINGS = {"HPEV": "D-HRS260302-HPEV-001", "HPSH": "D-HRS260302-HPSH-001", "HPHD": "D-HRS260302-HPHD-001"}
 
 # (호기, 품번 끝 마디, 품명 꼴, 약호)
 UNIT_ITEMS = [
@@ -51,7 +55,7 @@ def run(s):
                 item_class_name="사내제작 모듈", base_unit_cd="EA", base_unit_name="EA",
                 proc_type=code("1107", "사내제작", session=s), is_lot=True, material="", drawing_no=DRAWINGS.get(tail),
                 item_status=code("1105", "사용", session=s), erp_pjt_no=PJT_NO,
-                pjt_item_kind=code("1114", "재료자원품목", session=s), unit_order=unit,
+                pjt_item_kind=code("1114", "재료자원품목", session=s),
                 sec_grade=code("1511", "대외비", session=s), data_origin=code("1512", "자사", session=s), item_abbr=abbr)))
         for no, name, spec, asset, klass, unit, material, lot, abbr in MATERIALS:
             s.add(MdItem(**received(

@@ -10,6 +10,7 @@ import json
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -256,3 +257,70 @@ def fetch_erp_files(s, when: str | None = None) -> dict:
     if out["failed"] or out["retry"] or out["waiting"]:
         raise RuntimeError(f"시연 ERP 파일 받기가 끝나지 않았습니다: {out}")
     return out
+
+
+# ---------------------------------------------------------------- ERP가 실제로 보낸 본문(견본 파일) 받기
+
+FIXTURE_DIR = Path(__file__).resolve().parent / "demo_fixture"
+
+# 기준정보 묶음을 넣는 순서: 부모가 앞에 온다(보류 없이 한 번에 들어간다)
+MASTER_ORDER = ("codes", "biz-units", "depts", "customers", "warehouses", "employees", "items", "processes", "routings",
+                "item-routings", "workcenters", "item-proc-wcs", "insp-items", "proc-insp-items", "defect-types", "defect-causes", "boms")
+
+
+def load_fixture(name: str) -> list[dict]:
+    """`demo_fixture/{name}.json`: ERP가 실제로 만든 연동 대기열 본문(`plant/tools/export_if_fixture.py`가 뽑은 것). 생성 순서대로 `{seq, if_no, if_key, created_at, payload}`."""
+    return json.loads((FIXTURE_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def receive_master(s, entries: list[dict], when: str | None = None, *, latest_only: bool = False, changed_at: str | None = None):
+    """IF-MES-01 견본 본문을 MES 받는 처리(`md_receive`)로 넣는다. 묶음은 `MASTER_ORDER` 순서(같은 묶음은 견본 순서).
+    `latest_only`면 같은 묶음·같은 키는 마지막 본문만 쓴다. `changed_at`을 주면 모든 행의 원천 변경시각을 그 값으로 바꿔 넣는다
+    (seed용: 원천 변경시각을 아주 이른 고정 시각으로 두어, 이후 ERP의 실제 송신이 "더 옛 것"으로 건너뛰어지지 않게 한다).
+    돌려주는 값: 묶음 이름 -> 처리 결과 `InboundResult` 목록."""
+    from mes.modules.md.receive import BUNDLES, md_receive
+
+    by: dict[str, list] = {}
+    for e in entries:
+        p = e["payload"]
+        for row in p["rows"]:
+            name = p["bundle"]
+            key = BUNDLES[name].keyfn(row)
+            lst = by.setdefault(name, [])
+            if latest_only:
+                lst[:] = [x for x in lst if x[0] != key]
+            lst.append((key, p, row))
+    out: dict[str, list] = {}
+    for name in MASTER_ORDER:
+        for key, p, row in by.get(name, []):
+            row = {**row, "changed_at": changed_at} if changed_at else row
+            body = {"bundle": name, "rows": [row], **({"batch_kind": p["batch_kind"]} if "batch_kind" in p else {})}
+            res = receive(s, lambda req, name=name: md_receive(name, req), "IF-MES-01", f"/if/v1/mes/master/{name}", body, when, key=key)
+            out.setdefault(name, []).append(res)
+    return out
+
+
+def receive_work(s, entries: list[dict], when: str | None = None, *, only_new: bool = False) -> int:
+    """IF-MES-02(작업지시)·08(재작업지시)·09(자재출고) 견본 본문을 받는 처리로 넣는다. 견본 순서대로, 각 본문의 `created_at`을 받은 시각으로 쓴다
+    (`when`을 주면 모두 그 시각). `only_new`면 MES에 이미 있는 작업지시·출고는 건너뛴다(시작할 때 한 번 본다). 넣은 본문 수."""
+    from sqlalchemy import select as _select
+
+    from mes.modules.mt.models import MtIssue
+    from mes.modules.mt.receive import PATH as MT_PATH
+    from mes.modules.mt.receive import mt_receive_issue
+    from mes.modules.wo.models import WoWorkorder
+    from mes.modules.wo.receive import wo_receive, wo_receive_rework
+
+    have_wo = set(s.scalars(_select(WoWorkorder.erp_wo_no))) if only_new else set()
+    have_out = set(s.scalars(_select(MtIssue.erp_out_no))) if only_new else set()
+    fns = {"IF-MES-02": (wo_receive, "/if/v1/mes/work-orders", "wo_no"), "IF-MES-08": (wo_receive_rework, "/if/v1/mes/rework-orders", "wo_no"),
+           "IF-MES-09": (mt_receive_issue, MT_PATH, "out_no")}
+    n = 0
+    for e in entries:
+        fn, path, kcol = fns[e["if_no"]]
+        key = str(e["payload"][kcol])
+        if only_new and key in (have_out if e["if_no"] == "IF-MES-09" else have_wo):
+            continue
+        receive(s, fn, e["if_no"], path, e["payload"], when or e["created_at"][:19], key=key)
+        n += 1
+    return n

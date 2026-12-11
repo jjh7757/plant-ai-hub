@@ -78,7 +78,7 @@ def test_def(admin):  # 01 5.15: 버튼·조회조건·시트 열·탭·Jump (�
 def test_query_seed_and_filters(admin):  # 시연 자료(10.2절): 2호기 품목 셋의 프로젝트번호·약호·도면번호
     r = _row(admin, SEED_ITEM)
     assert r["item_name"] == "[2호기] 고압 과열기 코일" and r["item_abbr"] == "HPSH" and r["erp_pjt_no"] == "HRS-260302-001"
-    assert r["sec_grade_nm"] == "대외비" and r["data_origin_nm"] == "자사" and r["proc_type_nm"] == "사내제작" and r["unit_order"] == 2
+    assert r["sec_grade_nm"] == "대외비" and r["data_origin_nm"] == "자사" and r["proc_type_nm"] == "사내제작" and r["unit_order"] is None
     assert r["drawing_no"] == "D-HRS260302-HPSH-001" and r["masked"] is False and r["erp_changed_at"]
     pj = {x["item_no"] for x in _q(admin, erp_pjt_no="HRS-260302-001")}
     assert {SEED_ITEM, "HRS-260302-001-02-HPEV", "HRS-260302-001-01-HPDR"} <= pj and "RM-TB-213T22-3840" not in pj
@@ -98,7 +98,7 @@ def test_detail_routing_and_ipwc(admin):  # 01 5.15 탭 [공정흐름]: 시연 �
         (10, "P50 용접", False), (20, "P70 비파괴검사", True)]
     assert [(r["step_no"], r["proc_label"], r["wc_label"], r["is_default"]) for r in s["ipwc"]["rows"]] == [
         (10, "P50 용접", "WC150 용접 1작업장", True), (20, "P70 비파괴검사", "WC170 비파괴검사실", True)]
-    assert s["ipwc"]["rows"][0]["proc_item_no"] == SEED_ITEM and s["bom"]["rows"] == [] and "doc" in s
+    assert s["ipwc"]["rows"][0]["proc_item_no"] == "" and s["bom"]["rows"] == [] and "doc" in s
     # 헤더 조립체는 HWELD 하나
     hd = _detail(admin, _row(admin, "HRS-260302-001-02-HPHD")["item_seq"])
     assert [r["routing_cd"] for r in hd["routing"]["rows"]] == ["HWELD"] and len(hd["rstep"]["rows"]) == 1

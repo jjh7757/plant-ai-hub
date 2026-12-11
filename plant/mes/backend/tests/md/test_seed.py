@@ -262,15 +262,16 @@ def test_78_item_set_routings_and_default_wc(db):  # 01 7.8·7.16: 2호기 품�
             assert md.md_routing(item.item_seq, "HARP", session=s) is None  # 걸리지 않은 유형
 
 
-def test_71_item_set_attributes(db):  # 개요 10.2·7.16: 2호기 품목 셋의 이름·프로젝트·호기·등급·약호
+def test_71_item_set_attributes(db):  # 개요 10.2·7.16: 2호기 품목 셋의 이름·프로젝트·등급·약호 (호기순번은 호기품목만 가진다 — ERP 01 `unit_order`)
     with db() as s:
         for tail, name, abbr in (("HPSH", "[2호기] 고압 과열기 코일", "HPSH"), ("HPEV", "[2호기] 고압 증발기 코일", "HPEV"),
                                  ("HPHD", "[2호기] 고압 헤더 조립체", "HPHD")):
             it = md.md_item(f"HRS-260302-001-02-{tail}", session=s)
-            assert (it.item_name, it.item_abbr, it.erp_pjt_no, it.unit_order) == (name, abbr, "HRS-260302-001", 2)
+            assert (it.item_name, it.item_abbr, it.erp_pjt_no, it.unit_order) == (name, abbr, "HRS-260302-001", None)
             assert core.code_name(it.sec_grade, session=s) == "대외비" and core.code_name(it.data_origin, session=s) == "자사"
         assert md.md_item("HRS-260302-001-02-HPEV", session=s).drawing_no == "D-HRS260302-HPEV-001"
-        assert md.md_item("HRS-260302-001-02-HPHD", session=s).drawing_no is None
+        assert md.md_item("HRS-260302-001-02-HPHD", session=s).drawing_no == "D-HRS260302-HPHD-001"  # ERP가 보내는 값
+        assert md.md_item("HRS-260302-001-01-HPDR", session=s).drawing_no is None
         # 7.16 약호 문단: 1·3·4호기는 호기를 담는다
         abbrs = {md.md_item(f"HRS-260302-001-{u:02d}-{t}", session=s).item_abbr for u, t in
                  ((1, "HPEV"), (1, "HPSH"), (1, "HPDR"), (3, "HPEV"), (3, "HPSH"), (4, "HPEV"), (4, "HPSH"))}
