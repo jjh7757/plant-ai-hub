@@ -14,3 +14,6 @@ groupware/frontend/dist/
 # 환경 변수
 .env
 *.local
+
+# 실연동 점검 스냅샷(plant/tools/live_check.py)
+plant/.live/
