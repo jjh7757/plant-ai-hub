@@ -428,7 +428,13 @@ def production_chain(sk: str, *, unit_order: int, item_sfx: str, wbs_order: str,
     pop.pop("POST", "pp/select", {"wo_seq": mwo})
     res = one("mes", "select result_seq, result_no, status from pp_result where wo_seq=? order by result_seq desc", mwo)
     if res is None:
-        st = pop.pop("POST", "pp/results/start", {"wo_seq": mwo})
+        try:
+            st = pop.pop("POST", "pp/results/start", {"wo_seq": mwo})
+        except ApiFail as e:  # 조업 시간 밖이면 MES가 잔업 확인을 묻는다(409 confirm_required). 화면의 [예]와 같이 확인을 실어 다시 부른다
+            if "confirm_required" not in str(e) or "overtime" not in str(e):
+                raise
+            say("  조업 시간 밖: 잔업으로 시작(확인)")
+            st = pop.pop("POST", "pp/results/start", {"wo_seq": mwo, "confirm_overtime": True})
         say(f"  시작: 실적 {st.get('result_no') or st.get('result_seq')}")
         res = one("mes", "select result_seq, result_no, status from pp_result where wo_seq=? order by result_seq desc", mwo)
     rseq = res["result_seq"]
@@ -548,6 +554,8 @@ def flow2():
 
 @flow(3, "ERP 프로젝트자재출고(프로젝트 재고)·출고취소 → IF-MES-09 → MES 자재 수령·식별(성적서 파일 조회)")
 def flow3():
+    if not STATE.get("flow4", {}).get("rework_wo_no"):
+        raise RuntimeError("흐름 4(재작업지시)가 끝나지 않았습니다. 순서대로 1 2 4 3을 돌리십시오.")
     S = STATE.setdefault("flow3", {})
     pjt_seq = erp_pjt_seq(PJT1)
     unit = one("erp", "select unit_seq, unit_no from pj_unit where pjt_seq=? and unit_order=2", pjt_seq)
@@ -563,10 +571,18 @@ def flow3():
                      "join lg_lot l on l.lot_seq=r.lot_seq where o.out_no=?", S["out_no"])
     say(f"  출고 {S['out_no']}: Lot {lot}")
     if not lot["attach_group_seq"]:
-        say("  이 Lot에는 자재성적서 파일 묶음이 없다(ERP 1차에 lg_lot.attach_group_seq를 채우는 화면이 없다 — D11). 본문의 files는 빈 목록")
+        say("  이 Lot에는 자재성적서 파일이 없다(수입검사입력의 성적서첨부로 올린다). 본문의 files는 빈 목록이고 MES는 종이 성적서 사진으로 대조한다")
 
-    step("3-2 ERP 출고취소: 흐름 1에서 겹쳐 만든 출고 202701180001의 행 삭제 (IF-MES-09 구분 출고취소)")
-    dup = one("erp", "select o.out_seq, o.updated_at, r.serl from pj_mat_out o join pj_mat_out_row r on r.out_seq=o.out_seq where o.out_no='202701180001'")
+    step("3-2 ERP 출고취소: 취소해 볼 출고를 하나 더 만들어 MES에 보낸 뒤 그 행을 삭제 (IF-MES-09 구분 출고취소)")
+    if not S.get("cancel_out_no"):
+        S["cancel_out_no"] = erp_issue(ERP_STOCK, pjt_seq, unit["unit_seq"], "RM-TB-210A1-3832", 1, wo_seq=wo["wo_seq"] if wo else None,
+                                       note="실연동 점검(흐름 3, 출고취소용)")
+        save_state()
+        dispatch("erp")  # 출고 통지를 먼저 MES에 보낸다
+        pop0 = pop_terminal()
+        mes_receive_and_verify(pop0, S["cancel_out_no"])  # 수령·식별표까지 만들어 두어야 취소 때 식별표가 무효가 되는지 볼 수 있다
+    CANCEL = S["cancel_out_no"]
+    dup = one("erp", "select o.out_seq, o.updated_at, r.serl from pj_mat_out o join pj_mat_out_row r on r.out_seq=o.out_seq where o.out_no=?", CANCEL)
     if dup:
         erp = c("erp", ERP_STOCK)
         q = erp.query("pj/FrmWPJMatOut", {}, key={"out_seq": dup["out_seq"]})
@@ -577,12 +593,11 @@ def flow3():
     e0, m0 = max_log("erp"), max_log("mes")
     dispatch("erp")
     show_logs("mes", m0, "IF-MES-09")
-    say(f"  MES 출고 통지: {rows('mes', 'select erp_out_no, erp_out_serl, seq_no, erp_wo_no, unit_no, lot_no, heat_no, qty, file_count, recv_status from mt_issue where erp_out_no in (?, ?)', S['out_no'], '202701180001')}")
-    say(f"  MES 식별표(취소된 출고): {rows('mes', 'select tag_no, status, remain_qty, void_reason from mt_idtag where issue_seq in (select issue_seq from mt_issue where erp_out_no=?)', '202701180001')}")
-    files = show_logs("erp", e0)
-    say(f"  ERP 파일 조회(GET /if/v1/erp/files/…) 기록: {[x for x in files if 'file' in (x.get('if_no') or '').lower()] or '없음 — 실린 파일이 없어 MES가 부르지 않음'}")
+    say(f"  MES 출고 통지: {rows('mes', 'select erp_out_no, erp_out_serl, seq_no, erp_wo_no, unit_no, lot_no, heat_no, qty, file_count, recv_status from mt_issue where erp_out_no in (?, ?)', S['out_no'], CANCEL)}")
+    say(f"  MES 식별표(취소된 출고): {rows('mes', 'select tag_no, status, remain_qty, void_reason from mt_idtag where issue_seq in (select issue_seq from mt_issue where erp_out_no=?)', CANCEL)}")
+    show_logs("erp", e0)
 
-    step("3-4 MES POP 자재식별: 수령 → 식별표 → 용해번호 대조(종이 성적서 사진) → IF-MES-05 ① → ERP Lot 대조")
+    step("3-4 MES POP 자재식별: ERP 성적서 사본 가져오기(SY.ATTACH.FETCH) → 수령 → 식별표 → 용해번호 대조 → IF-MES-05 ① → ERP Lot 대조")
     pop = pop_terminal()
     S["tags"] = mes_receive_and_verify(pop, S["out_no"])
     save_state()
@@ -1044,6 +1059,18 @@ def mes_receive_and_verify(pop: PopClient, out_no: str) -> list[str]:
     iss = rows("mes", "select i.issue_seq, i.erp_out_serl, i.lot_no, i.heat_no, i.qty, i.file_count, i.attach_group_seq, c.code_name st "
                       "from mt_issue i left join sy_code c on c.code_cd=i.recv_status where i.erp_out_no=? order by i.erp_out_serl", out_no)
     say(f"  출고 통지 {out_no}: {[(r['erp_out_serl'], r['lot_no'], r['heat_no'], r['st'], '파일 %s' % r['file_count']) for r in iss]}")
+    if any(r["file_count"] for r in iss):
+        # ERP가 성적서 파일 참조를 실어 보냈으면 MES는 예약 작업 `SY.ATTACH.FETCH`(1분)로 ERP 파일 조회를 불러 사본을 받는다.
+        # 예약 작업자가 떠 있지 않으므로 손으로 한 번 돌린다. 사본이 있어야 용해번호 대조가 된다(없으면 409 `cert_missing`).
+        say("  [mes job SY.ATTACH.FETCH] " + (live_run("mes", "job", "SY.ATTACH.FETCH", quiet=True).strip().splitlines() or [""])[-1][:200])
+        gseq = [r["attach_group_seq"] for r in iss if r["attach_group_seq"]]
+        if gseq:
+            got = rows("mes", "select * from sy_attach_file where attach_group_seq in (%s)" % ",".join(str(g) for g in gseq))
+            keep = ("file_name", "file_size", "file_hash", "erp_file_ref", "erp_size", "erp_hash", "fetch_status", "fetch_try", "fetched_at")
+            say(f"  MES가 받은 ERP 성적서 사본: {[{k: (str(v)[:40]) for k, v in x.items() if k in keep and v is not None} for x in got]}")
+        say("  ERP 파일 조회 기록(받음, 계정 mes-to-erp): " + str(rows(
+            "erp", "select log_seq, if_no, if_key, http_status from if_log where if_no='IF-MES-09' and account_id='mes-to-erp' "
+                   "order by log_seq desc limit 3")))
     for r in iss:
         if r["st"] == "수령대기":
             seq = r["issue_seq"]
