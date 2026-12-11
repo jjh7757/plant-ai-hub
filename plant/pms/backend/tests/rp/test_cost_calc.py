@@ -1,15 +1,18 @@
 """06 7.4 비용 계산과 `ct_pjt_summary`(04 `원가` 참고값). 4.7절 시연 사례(06-07 비용현황 표)의 숫자를 재현한다.
 
 4.7절 표(D = 2027-01-18, 기간 2026-03 ~ 2027-01, 2026-12까지 확정, 2027-01 잠정)를 `ct_receive_cost`로 넣고 손으로 검산한다(원 단위).
+값은 ERP가 달마다 보낸 IF-PMS-07 본문(`plant/docs/시연-자료-대조.md` 3.8절)이다: 2026-11까지는 직접재료비(품의 1,650,000,000)와 검사비(품의 150,000,000)뿐이고,
+원가는 2026-11(원가 재시작월 이전의 누계 710,000,000)부터 있다.
 
 | 과목 | 예산 | 품의 누계 | 원가 누계 | 원가 집행률 | 잔액 = 예산 − max(품의, 원가) | 잔액 비율 |
 |---|---|---|---|---|---|---|
 | 직접재료비 | 1,800,000,000 | 1,650,000,000 | 793,880,000 (= 710,000,000 + 52,880,000 + 31,000,000) | 44.1% | 150,000,000 | 8.3% |
-| 외주가공비 | 420,000,000 | 395,000,000 | 214,000,000 | 51.0% | 25,000,000 | 6.0% |
-| 검사비 | 150,000,000 | 156,000,000 (= 150,000,000 + 6,000,000) | 98,000,000 (= 48,000,000 + 50,000,000) | 65.3% | −6,000,000 | −4.0% |
-| 직접노무비 | 480,000,000 | 0 | 286,000,000 (= 260,000,000 + 26,000,000) | 59.6% | 194,000,000 | 40.4% |
-| 나머지 6과목 | 550,000,000 | 120,000,000 | 168,000,000 | 30.5% | 382,000,000 (= 550,000,000 − 168,000,000) | — |
-| 합계 | 3,400,000,000 | 2,321,000,000 | 1,559,880,000 | 45.9% | 745,000,000 (= 150 + 25 − 6 + 194 + 382 백만) | |
+| 검사비 | 150,000,000 | 156,000,000 (= 150,000,000 + 6,000,000) | 50,000,000 | 33.3% | −6,000,000 | −4.0% |
+| 직접노무비 | 480,000,000 | 0 | 26,000,000 | 5.4% | 454,000,000 | 94.6% |
+| 기타경비 | 100,000,000 | 0 | 7,000,000 | 7.0% | 93,000,000 | 93.0% |
+| 여비교통비 | 100,000,000 | 0 | 1,200,000 | 1.2% | 98,800,000 | 98.8% |
+| 나머지 5과목(간접재료비·간접노무비·운반비 각 100,000,000, 외주가공비 300,000,000, 외주용역비 50,000,000) | 650,000,000 | 0 | 0 | 0.0% | 650,000,000 | 100.0% |
+| 합계 | 3,280,000,000 | 1,806,000,000 | 878,080,000 | 26.8% | 1,439,800,000 (= 150 + 454 + 98.8 + 93 − 6 + 650 백만) | |
 """
 
 import pytest
@@ -22,29 +25,28 @@ from pms.modules.rp import services as rp
 from .rpkit import NOW, cost_row, join, mkproj
 
 PJT = "CTCALC-001"
-OTHERS = [("A-IND-MAT", "간접재료비", "재료비", 2), ("A-IND-LAB", "간접노무비", "노무비", 4), ("A-TRIP", "여비교통비", "경비", 5),
-          ("A-FREIGHT", "운반비", "경비", 6), ("A-ETC", "기타경비", "경비", 8), ("A-SVC", "외주용역비", "외주비", 10)]
+# (ERP 예산과목 키, 이름, 분류, 순서, 예산) — ERP 예산구조(`plant/docs/시연-자료-대조.md` 3.8절). 합계 3,280,000,000
+ACCTS = [("2", "직접재료비", "재료비", 2, 1_800_000_000), ("3", "간접재료비", "재료비", 3, 100_000_000), ("5", "직접노무비", "노무비", 5, 480_000_000),
+         ("6", "간접노무비", "노무비", 6, 100_000_000), ("8", "여비교통비", "경비", 8, 100_000_000), ("9", "운반비", "경비", 9, 100_000_000),
+         ("10", "검사비", "경비", 10, 150_000_000), ("11", "기타경비", "경비", 11, 100_000_000), ("13", "외주가공비", "외주비", 13, 300_000_000),
+         ("14", "외주용역비", "외주비", 14, 50_000_000)]
+OTHERS = ["간접재료비", "간접노무비", "운반비", "외주가공비", "외주용역비"]  # 집행이 없는 5과목
+# 그 달(당월)의 (품의 단계, 원가 단계). 적지 않은 과목은 (0, 0)이다. ERP가 보낸 본문의 값이다.
+MONTHLY = {"202606": {"2": (1_236_480_000, 0)}, "202608": {"10": (150_000_000, 0)}, "202609": {"2": (70_750_000, 0)}, "202610": {"2": (113_300_000, 0)},
+           "202611": {"2": (229_470_000, 710_000_000)},
+           "202612": {"2": (0, 52_880_000), "5": (0, 26_000_000), "8": (0, 1_200_000), "10": (0, 50_000_000), "11": (0, 7_000_000)},
+           "202701": {"2": (0, 31_000_000), "10": (6_000_000, 0)}}
+SEND = {"202606": 4, "202608": 6, "202609": 7, "202610": 8, "202611": 9, "202612": 10, "202701": 11}  # 프로젝트마다 늘어나는 송신 순번(2026-03이 1)
 
 
 def p1_rows(pjt: str = PJT) -> list[dict]:
-    """4.7절 표를 만드는 IF-PMS-07 행: 2026-11·12 확정, 2027-01 잠정(과목마다 한 줄씩)."""
-    def r(ym, acct, name, group, sort, budget, appro, cost, conf, send):
-        return cost_row(pjt, ym, acct, name=name, group=group, sort=sort, send=send, budget=budget, degree="02", appro=appro, cost=cost, confirmed=conf)
-
+    """4.7절 표를 만드는 IF-PMS-07 행: 집행이 있는 달(2026-06·08·09·10·11, 12 확정, 2027-01 잠정)마다 예산과목 10개를 한 줄씩. 차수는 `00`."""
     rows = []
-    spec = [  # (키, 이름, 분류, 순서, 예산, {연월: (품의, 원가)})
-        ("A-DMAT", "직접재료비", "재료비", 1, 1_800_000_000, {"202611": (1_650_000_000, 710_000_000), "202612": (0, 52_880_000), "202701": (0, 31_000_000)}),
-        ("A-DLAB", "직접노무비", "노무비", 3, 480_000_000, {"202611": (0, 260_000_000), "202612": (0, 26_000_000), "202701": (0, 0)}),
-        ("A-INSP", "검사비", "경비", 7, 150_000_000, {"202611": (150_000_000, 48_000_000), "202612": (0, 50_000_000), "202701": (6_000_000, 0)}),
-        ("A-OUT", "외주가공비", "외주비", 9, 420_000_000, {"202611": (395_000_000, 214_000_000), "202612": (0, 0), "202701": (0, 0)}),
-    ]
-    for acct, name, group, sort, budget, by_ym in spec:
-        for ym, (appro, cost) in by_ym.items():
-            rows.append(r(ym, acct, name, group, sort, budget, appro, cost, ym != "202701", {"202611": 1, "202612": 2, "202701": 3}[ym]))
-    for acct, name, group, sort in OTHERS:  # 나머지 6과목: 예산 100,000,000 ×5 + 50,000,000, 품의 20,000,000 ×6, 원가 28,000,000 ×6
-        budget = 50_000_000 if acct == "A-SVC" else 100_000_000
-        for ym, (appro, cost) in {"202611": (20_000_000, 28_000_000), "202612": (0, 0), "202701": (0, 0)}.items():
-            rows.append(r(ym, acct, name, group, sort, budget, appro, cost, ym != "202701", {"202611": 1, "202612": 2, "202701": 3}[ym]))
+    for ym, vals in MONTHLY.items():
+        for acct, name, group, sort, budget in ACCTS:
+            appro, cost = vals.get(acct, (0, 0))
+            rows.append(cost_row(pjt, ym, acct, name=name, group=group, sort=sort, send=SEND[ym], budget=budget, degree="00", appro=appro, cost=cost,
+                                 confirmed=ym != "202701"))
     return rows
 
 
@@ -72,37 +74,42 @@ def test_7_4_account_rows_reproduce_the_4_7_table(db, world):
     m = rows["직접재료비"]
     assert (m["budget_amt"], m["appro_cum"], m["cost_cum"]) == (1_800_000_000, 1_650_000_000, 793_880_000)
     assert (m["cost_rate"], m["appro_rate"], m["balance"], m["bal_rate"]) == (44.1, 91.7, 150_000_000, 8.3)  # 793.88÷1800 = 44.10, 1650÷1800 = 91.67, 150÷1800 = 8.33
-    assert m["bal_state_name"] == "미만" and m["budget_degree"] == "02" and (m["month_cost"], m["month_prov"]) == (31_000_000, True)
-    o = rows["외주가공비"]
-    assert (o["cost_cum"], o["cost_rate"], o["balance"], o["bal_rate"], o["bal_state_name"]) == (214_000_000, 51.0, 25_000_000, 6.0, "미만")  # 214÷420 = 50.95 → 51.0, 25÷420 = 5.95 → 6.0
+    assert m["bal_state_name"] == "미만" and m["budget_degree"] == "00" and (m["month_cost"], m["month_prov"]) == (31_000_000, True)
     i = rows["검사비"]
-    assert (i["appro_cum"], i["cost_cum"], i["cost_rate"], i["balance"], i["bal_rate"], i["bal_state_name"]) == (156_000_000, 98_000_000, 65.3, -6_000_000, -4.0, "초과")
-    assert i["month_appro"] == 6_000_000 and i["has_provisional"] is True
+    assert (i["appro_cum"], i["cost_cum"], i["cost_rate"], i["balance"], i["bal_rate"], i["bal_state_name"]) == (156_000_000, 50_000_000, 33.3, -6_000_000, -4.0, "초과")
+    assert i["month_appro"] == 6_000_000 and i["has_provisional"] is True  # 50÷150 = 33.33
     n = rows["직접노무비"]
-    assert (n["appro_cum"], n["cost_cum"], n["cost_rate"], n["balance"], n["bal_rate"], n["bal_state_name"]) == (0, 286_000_000, 59.6, 194_000_000, 40.4, "정상")
+    assert (n["appro_cum"], n["cost_cum"], n["cost_rate"], n["balance"], n["bal_rate"], n["bal_state_name"]) == (0, 26_000_000, 5.4, 454_000_000, 94.6, "정상")  # 26÷480 = 5.42
+    e = rows["기타경비"]
+    assert (e["cost_cum"], e["cost_rate"], e["balance"], e["bal_rate"]) == (7_000_000, 7.0, 93_000_000, 93.0)
+    t = rows["여비교통비"]
+    assert (t["cost_cum"], t["cost_rate"], t["balance"], t["bal_rate"]) == (1_200_000, 1.2, 98_800_000, 98.8)
+    for name in OTHERS:
+        o = rows[name]
+        assert (o["appro_cum"], o["cost_cum"], o["cost_rate"], o["balance"], o["bal_rate"], o["bal_state_name"]) == (0, 0, 0.0, o["budget_amt"], 100.0, "정상")
     with db() as s:
-        assert [a["sort_no"] for a in cc.account_rows(s, world["pjt"], "202701")] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]  # 과목 순서(sort_no)대로
+        assert [a["sort_no"] for a in cc.account_rows(s, world["pjt"], "202701")] == [2, 3, 5, 6, 8, 9, 10, 11, 13, 14]  # 과목 순서(sort_no)대로
 
 
 def test_7_4_project_totals_reproduce_the_4_7_cards(db, world):
-    """# 06 7.4·4.7 요약 카드: 총 예산 3,400 백만 / 품의 2,321 / 원가 1,559.88 / 잔액 745(과목별 잔액의 합) / 집행률 45.9% / 잔액 10% 미만 3건(초과 포함)."""
+    """# 06 7.4·4.7 요약 카드: 총 예산 3,280 백만 / 품의 1,806 / 원가 878.08 / 잔액 1,439.8(과목별 잔액의 합) / 집행률 26.8% / 잔액 10% 미만 2건(초과 포함)."""
     with db() as s, clock.freeze(NOW):
         accts = cc.account_rows(s, world["pjt"], "202701")
         t = cc.summarize(accts, cc.month_status(s, world["pjt"], None, "202701"))
-        # 나머지 6과목 합: 예산 550,000,000 / 품의 120,000,000 / 원가 168,000,000 / 잔액 382,000,000
-        others = [a for a in accts if a["acct_name"] in {n for _, n, _, _ in OTHERS}]
+        # 집행이 없는 5과목 합: 예산·잔액 650,000,000
+        others = [a for a in accts if a["acct_name"] in OTHERS]
         assert (sum(a["budget_amt"] for a in others), sum(a["appro_cum"] for a in others), sum(a["cost_cum"] for a in others),
-                sum(a["balance"] for a in others)) == (550_000_000, 120_000_000, 168_000_000, 382_000_000)
+                sum(a["balance"] for a in others)) == (650_000_000, 0, 0, 650_000_000)
         assert len(accts) == 10
-    assert (t["budget_total"], t["appro_cum"], t["cost_cum"], t["balance"]) == (3_400_000_000, 2_321_000_000, 1_559_880_000, 745_000_000)
-    assert t["exec_cum"] == 1_559_880_000 and t["other_cum"] == 2_321_000_000 and t["exec_rate"] == 45.9  # 1559.88÷3400 = 45.88
-    assert (t["low_bal_cnt"], t["over_budget_cnt"]) == (3, 1)
+    assert (t["budget_total"], t["appro_cum"], t["cost_cum"], t["balance"]) == (3_280_000_000, 1_806_000_000, 878_080_000, 1_439_800_000)
+    assert t["exec_cum"] == 878_080_000 and t["other_cum"] == 1_806_000_000 and t["exec_rate"] == 26.8  # 878.08÷3280 = 26.77
+    assert (t["low_bal_cnt"], t["over_budget_cnt"]) == (2, 1)
     assert t["budget_total"] - t["cost_cum"] != t["balance"]  # 총 예산 − 총 집행 ≠ 총 잔액(7.4절: 과목별로 큰 쪽을 빼 더한다)
     assert (t["last_confirmed_ym"], t["has_provisional"], t["first_provisional_ym"]) == ("202612", True, "202701")
     with db() as s:  # 집행 기준을 품의 단계로 바꾸면 집행액과 다른 단계가 서로 바뀐다
         accts = cc.account_rows(s, world["pjt"], "202701")
         t2 = cc.summarize(accts, {}, cc.BASIS_APPRO)
-    assert (t2["exec_cum"], t2["other_cum"], t2["exec_rate"]) == (2_321_000_000, 1_559_880_000, 68.3)  # 2321÷3400 = 68.26
+    assert (t2["exec_cum"], t2["other_cum"], t2["exec_rate"]) == (1_806_000_000, 878_080_000, 55.1)  # 1806÷3280 = 55.06
 
 
 def test_7_4_cutoff_month_and_provisional_flag(db, world):
@@ -113,7 +120,7 @@ def test_7_4_cutoff_month_and_provisional_flag(db, world):
     assert rows["직접재료비"]["cost_cum"] == 762_880_000 and rows["직접재료비"]["month_cost"] == 52_880_000 and rows["직접재료비"]["month_prov"] is False
     assert rows["직접재료비"]["balance"] == 150_000_000 and rows["검사비"]["appro_cum"] == 150_000_000 and rows["검사비"]["balance"] == 0  # 품의가 예산을 다 채웠다
     assert rows["검사비"]["bal_state_name"] == "미만"  # 잔액 0 = 0% < 10%
-    assert t["has_provisional"] is False and t["last_confirmed_ym"] == "202612"
+    assert t["has_provisional"] is False and t["last_confirmed_ym"] == "202612" and t["over_budget_cnt"] == 0
 
 
 def test_7_4_no_budget_account_is_over_budget_without_rate(db, world):
@@ -127,7 +134,7 @@ def test_7_4_no_budget_account_is_over_budget_without_rate(db, world):
         t = cc.summarize(list(rows.values()), {})
     n = rows["신규 과목"]
     assert (n["no_budget"], n["bal_rate"], n["balance"], n["bal_state_name"], n["cost_rate"]) == (True, None, -5_000, "초과", None)
-    assert t["over_budget_cnt"] == 2 and t["low_bal_cnt"] == 4
+    assert t["over_budget_cnt"] == 2 and t["low_bal_cnt"] == 3
 
 
 def test_7_4_ct_pjt_summary_gives_numbers_only_to_ct_view(db, world):
@@ -143,9 +150,9 @@ def test_7_4_ct_pjt_summary_gives_numbers_only_to_ct_view(db, world):
         nobody = rp.ct_pjt_summary(s, pjt_seq=world["pjt"], viewer_user_seq=0)
     assert set(ok) == keys and ok["forbidden"] is False and ok["reason"] is None and ok["ym"] == "202701"
     assert (ok["budget_total"], ok["appro_cum"], ok["cost_cum"], ok["balance"], ok["appro_rate"], ok["cost_rate"]) == (
-        3_400_000_000, 2_321_000_000, 1_559_880_000, 745_000_000, 68.3, 45.9)  # 품의 집행률 = 2,321 ÷ 3,400 = 68.26, 원가 집행률 = 45.88
-    assert (ok["last_confirmed_ym"], ok["has_provisional"], ok["low_bal_cnt"], ok["over_budget_cnt"]) == ("202612", True, 3, 1)
-    assert pmo["forbidden"] is False and pmo["ym"] == "202612" and pmo["has_provisional"] is False and pmo["cost_cum"] == 1_528_880_000  # 1,559.88 − 31 백만
+        3_280_000_000, 1_806_000_000, 878_080_000, 1_439_800_000, 55.1, 26.8)  # 품의 집행률 = 1,806 ÷ 3,280 = 55.06, 원가 집행률 = 26.77
+    assert (ok["last_confirmed_ym"], ok["has_provisional"], ok["low_bal_cnt"], ok["over_budget_cnt"]) == ("202612", True, 2, 1)
+    assert pmo["forbidden"] is False and pmo["ym"] == "202612" and pmo["has_provisional"] is False and pmo["cost_cum"] == 847_080_000  # 878.08 − 31 백만
     assert boss["forbidden"] is False  # 전사 범위(임원)
     for no in (member, stranger, nobody):
         assert set(no) == keys and no["forbidden"] is True and no["reason"] == "forbidden"
@@ -168,12 +175,12 @@ def test_7_4_month_series_and_provisional_months(db, world):
         ser = cc.month_series(s, [world["pjt"]], "202610", "202702", cc.BASIS_COST)
         appro = cc.month_series(s, [world["pjt"]], "202612", "202701", cc.BASIS_APPRO)
     assert [m["ym"] for m in ser] == ["202610", "202611", "202612", "202701", "202702"]
-    # 원가 월 집행액: 11월 710,000,000 + 260,000,000 + 48,000,000 + 214,000,000 + 6 × 28,000,000 = 1,400,000,000, 12월 52,880,000 + 26,000,000 + 50,000,000 = 128,880,000, 1월 31,000,000
-    assert [m["amt"] for m in ser] == [0, 1_400_000_000, 128_880_000, 31_000_000, 0]
-    assert [m["cum_amt"] for m in ser] == [0, 1_400_000_000, 1_528_880_000, 1_559_880_000, 1_559_880_000]
-    assert [m["is_provisional"] for m in ser] == [False, False, False, True, False] and [m["received"] for m in ser] == [False, True, True, True, False]
-    # 품의 기준, 기간이 12월부터: 11월까지의 품의(1,650 + 150 + 395 + 120 = 2,315 백만)가 누적의 시작값
-    assert [m["amt"] for m in appro] == [0, 6_000_000] and [m["cum_amt"] for m in appro] == [2_315_000_000, 2_321_000_000]
+    # 원가 월 집행액: 11월 710,000,000(원가 재시작월 이전의 누계), 12월 52,880,000 + 26,000,000 + 1,200,000 + 50,000,000 + 7,000,000 = 137,080,000, 1월 31,000,000
+    assert [m["amt"] for m in ser] == [0, 710_000_000, 137_080_000, 31_000_000, 0]
+    assert [m["cum_amt"] for m in ser] == [0, 710_000_000, 847_080_000, 878_080_000, 878_080_000]
+    assert [m["is_provisional"] for m in ser] == [False, False, False, True, False] and [m["received"] for m in ser] == [True, True, True, True, False]  # 10월도 받았다(집행 0)
+    # 품의 기준, 기간이 12월부터: 11월까지의 품의(1,236.48 + 150 + 70.75 + 113.3 + 229.47 = 1,800 백만)가 누적의 시작값
+    assert [m["amt"] for m in appro] == [0, 6_000_000] and [m["cum_amt"] for m in appro] == [1_800_000_000, 1_806_000_000]
 
 
 def test_7_4_account_month_matrix_is_limited_to_12_months(db, world):
@@ -181,7 +188,7 @@ def test_7_4_account_month_matrix_is_limited_to_12_months(db, world):
     with db() as s:
         months, rows, prov = cc.account_month_matrix(s, world["pjt"], "202501", "202701", cc.BASIS_COST)
     assert months[0] == "202602" and months[-1] == "202701" and len(months) == 12
-    assert prov == {"202611": False, "202612": False, "202701": True}
+    assert prov == {"202606": False, "202608": False, "202609": False, "202610": False, "202611": False, "202612": False, "202701": True}
     dm = {r["acct_name"]: r for r in rows}["직접재료비"]
     assert (dm["m_202611"], dm["m_202612"], dm["m_202701"], dm["m_202610"], dm["sum"]) == (710_000_000, 52_880_000, 31_000_000, 0, 793_880_000)
 

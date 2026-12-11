@@ -5,11 +5,12 @@
 **실제 처리를 사건 순서대로 부른다.** ERP에서 온 것은 연동 수신 처리에 ERP 본문 모양으로 넣고, 사람이 한 일은 그 사람의 `user_seq`로 처리 함수를 부르고,
 날짜가 지나며 도는 것은 시각을 고정(`at`)한 뒤 아침 배치를 직접 부른다(`morning`).
 
-## 날짜 옮기기 (시나리오 1절)
+## 날짜: 고정 날짜 + 기준일 장치 (시나리오 1절, `plant/docs/시연-자료-대조.md` 2절)
 
-시나리오의 모든 날짜는 같은 일 수(7의 배수)만큼 옮겨진다. 옮기는 일 수는 환경 변수 `PMS_DEMO_SHIFT_DAYS`(7의 배수가 아니면 오류) 또는,
-없으면 "오늘이 속한 주의 월요일 − D"다. 그래서 `reset`한 주에는 시연의 "오늘"이 그 주 월요일이다. 테스트는 `tests/conftest.py`가 `0`을 넣어
-날짜가 시나리오 그대로(D = 2027-01-18)가 된다. **프로젝트번호·NCR 번호 같은 번호는 옮기지 않는다.** 시연 seed는 날짜를 `d(2027, 1, 18)`로만 쓴다.
+시연 seed의 날짜는 **시나리오의 날짜 그대로**(2026-03 ~ 2027-01) 고정이다. 번호(`HRS-260302-001`, `NCR-2027-0031`)와 원가연월(`202612`)에 날짜가 들어 있어
+날짜를 옮기면 번호와 어긋나기 때문이다. 서버가 뜰 때 "오늘"을 시연 기준일로 옮긴다: 환경 변수 `PMS_DEMO_TODAY=2027-01-18`(`plant/pms/backend/demo.env`)을
+`pms/system.py`의 `build_system`이 읽어 `plant_common.clock.set_today`를 부른다(ERP `ERP_DEMO_TODAY`·MES `MES_DEMO_TODAY`와 같은 방식).
+옛 방식(`PMS_DEMO_SHIFT_DAYS`로 모든 날짜를 7의 배수 일만큼 옮김)은 없앴다. 시연 seed는 날짜를 `d(2027, 1, 18)`로만 쓴다(옮기지 않는 날짜).
 
 ## 시연 seed가 정한 가정 (시나리오·설계서가 적지 않은 값)
 
@@ -25,17 +26,17 @@
    4.5.1(2호기 고압 튜브 벤딩·핀 가공)은 11-23~12-19(100%), 4.5.3(용접)은 12-21 작업시작, 2027-01-08 ERP 제작 실적 40% 승인이다.
 5. 게이트는 GR1(2026-03-27 통과), GR2(1차 반려 → 조건부통과), GR3 진행(점검 준비), GR4 대기(NCR 블로커). 04 4.6 견본의 이슈 번호 I-001~I-004,
    리스크 R-001~R-004를 같은 순서로 만든다. 이슈 I-003(이하늘 등록)과 R-002 재평가는 견본의 날짜대로다.
-6. IF-PMS-07 예산·집행, IF-PMS-10 실적공수는 06 4.7절 표의 숫자를 월별로 나눠 넣었다(월별 분배는 시연 seed가 정했다).
+6. IF-PMS-07 예산·집행은 ERP가 달마다 보내는 본문 그대로다(`rp/seed/s940`: 머리에 `ym`, 예산과목 10개, 차수 `00`, 합계 예산 3,280,000,000). IF-PMS-10 실적공수는 06 4.7절 표의 숫자를 월별로 나눠 넣었다(월별 분배는 시연 seed가 정했다).
 7. 배치는 사건이 있는 날과 D에 돌린다. 스냅샷(`rp_daily_snapshot`)은 월말·월초와 최근 며칠에도 돌려 S-Curve와 지난달 대비가 보이게 했다.
 8. 시연 중에는 메일을 보내지 않는다(알림 메일은 `nt_mail`에 쌓이기만 하고 `NT.MAIL.SEND`를 돌리지 않는다). 연동 송신(IF-PMS-04)은 ERP 없이 `성공`으로 닫았다.
 9. 작업 키는 규칙 값이다(`demo_task_key`: WBS 번호로 만든 `uuid5`). 템플릿이 WBS를 만든 바로 뒤에 바꾼다(`fix_task_keys`). ERP·MES 시연 seed가 같은 식을 쓴다.
-10. ERP·MES에서 온 것으로 가정한 값은 원천 시스템의 시연 seed 값을 따른다(`plant/docs/시연-자료-대조.md`). 지금 맞춘 것: 부적합의 발견 검사 `QI-2027-00118`,
-    결함 유형 `융합불량`·원인 `작업자 숙련`(MES), 조달구분 이름 `공용자재`(ERP 7010). 자재 품목·예산 금액·날짜 장치는 병합 때 맞춘다(`plant/pms/연동-요청.md`).
+10. ERP·MES에서 온 것으로 가정한 값은 원천 시스템의 시연 seed 값을 따른다(`plant/docs/시연-자료-대조.md`): 부적합의 발견 검사 `QI-2027-00118`, 결함 유형 `융합불량`·원인 `작업자 숙련`(MES),
+    조달구분 이름 `공용자재`·`전용자재`, 2호기 자재 네 줄(고압 헤더 가공품 `PH-HPHDR-A01` 2개·`PH-HPHDR-B01` 1개, 튜브 `RM-TB-213T22-3840` 1,800 M·`RM-TB-210A1-3832` 2,400 M, 값은
+    ERP `d50_bom`·`d60_purchase`), 예산 합계 3,280,000,000·예산과목 키·차수 `00`·달별 집행(ERP IF-PMS-07 본문). 날짜는 고정이고 서버의 오늘만 `PMS_DEMO_TODAY`로 옮긴다(위).
 """
 
 from __future__ import annotations
 
-import os
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 
@@ -44,46 +45,22 @@ from sqlalchemy import select
 from plant_common import clock, context as ctxmod
 from plant_common.db.engine import bind_session
 
-D_BASE = date(2027, 1, 18)  # 시연 기준일 D (월)
-ENV_KEY = "PMS_DEMO_SHIFT_DAYS"
-
-
-_AUTO_SHIFT: int | None = None  # 환경 변수가 없을 때 처음 계산한 값(시각을 고정한 안에서 불러도 같은 값이어야 한다)
-
-
-def shift_days() -> int:
-    """옮기는 일 수. 7의 배수여야 한다(요일이 맞도록)."""
-    global _AUTO_SHIFT
-    raw = os.environ.get(ENV_KEY)
-    if raw not in (None, ""):
-        n = int(raw)
-        if n % 7 != 0:
-            raise ValueError(f"{ENV_KEY}는 7의 배수여야 합니다: {raw}")
-        return n
-    if _AUTO_SHIFT is None:
-        today = clock.today()
-        monday = today - timedelta(days=today.weekday())
-        _AUTO_SHIFT = (monday - D_BASE).days
-    return _AUTO_SHIFT
-
-
-def shift(day: date) -> date:
-    return day + timedelta(days=shift_days())
+D_BASE = date(2027, 1, 18)  # 시연 기준일 D (월). `PMS_DEMO_TODAY`의 값이기도 하다
 
 
 def d(y: int, m: int, dd: int) -> date:
-    """시나리오 날짜를 옮긴 날짜로. 시연 seed는 날짜를 이것으로만 쓴다."""
-    return shift(date(y, m, dd))
+    """시나리오 날짜(고정). 시연 seed는 날짜를 이것으로만 쓴다."""
+    return date(y, m, dd)
 
 
 def demo_today() -> date:
-    """시연의 "오늘" = D를 옮긴 날짜."""
-    return shift(D_BASE)
+    """시연의 "오늘" = D."""
+    return D_BASE
 
 
 @contextmanager
 def at(day: date, hhmm: str = "09:00"):
-    """이 블록 안에서 시각을 `day`(이미 옮긴 날짜) `hhmm`으로 고정한다."""
+    """이 블록 안에서 시각을 `day` `hhmm`으로 고정한다."""
     h, m = (int(x) for x in hhmm.split(":"))
     with clock.freeze(datetime(day.year, day.month, day.day, h, m)):
         yield
@@ -254,7 +231,7 @@ _MORNING = [("WK.DELAY.JUDGE", "06:00"), ("PJ.FORECAST", "06:00"), ("gr.daily", 
 
 
 def morning(s, day: date, *, snapshot: bool = True, only: tuple[str, ...] | None = None) -> dict[str, object]:
-    """그날 아침 배치를 4.9절 순서로 돌린다(`day`는 이미 옮긴 날짜). 실행 기록(`sy_job_run`)도 남긴다. 한 작업이라도 오류가 나면 예외."""
+    """그날 아침 배치를 4.9절 순서로 돌린다(`day`는 시나리오 날짜). 실행 기록(`sy_job_run`)도 남긴다. 한 작업이라도 오류가 나면 예외."""
     from plant_common.jobs import JOBS, JobContext
 
     from .modules.sy.models import SyJob, SyJobRun

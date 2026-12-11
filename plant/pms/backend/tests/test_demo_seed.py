@@ -1,6 +1,6 @@
 """시연 seed(`pms/demo.py`, `pj/seed/s900`, `wk/seed/s910`, `gr/seed/s920`, `mf/seed/s930`, `rp/seed/s940`, `rp/seed/s990`)가 끝난 모습.
 
-`tests/conftest.py`가 `PMS_DEMO_SHIFT_DAYS=0`을 넣어 날짜가 시나리오 그대로(D = 2027-01-18)다. 시각을 D로 고정하고 설계서 견본 숫자를 조회로 확인한다:
+시연 seed의 날짜는 시나리오 그대로 고정이다(D = 2027-01-18). 시각을 D로 고정하고 설계서 견본 숫자를 조회로 확인한다:
 02 7.16(변경비교 7행, 호기별 출하 여유), 03 4.6(Over-run·Catch-Up·지연), 04 4.6(게이트·이슈·리스크), 05 7.9(NCR·조달 경고·납기 판정 흐름),
 06 4.7(비용·공수·경보), 01 4.10(알림·연동 기록). 설계서 견본이 계산 규칙과 어긋나 다르게 나온 곳은 각 설계서 12절 표에 있다.
 """
@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 
 from plant_common import clock
 from plant_common.codes import code, code_name
+from plant_common.db import Database
 
 from pms import demo
 from pms.modules.gr.models import GrCondition, GrGate, GrReview, IsIssue, RkRisk
@@ -40,17 +41,29 @@ def w(db):
     return ids
 
 
-def test_shift_is_zero_in_tests_and_dates_are_the_scenario():
-    """# 시나리오 1절: 테스트에서는 날짜가 옮겨지지 않는다. D = 2027-01-18(월)."""
-    assert demo.shift_days() == 0 and demo.demo_today() == D and demo.d(2027, 1, 18) == D and D.weekday() == 0
+def test_demo_dates_are_fixed_scenario_dates():
+    """# 시나리오 1절·대조 문서 2절: 시연 seed의 날짜는 옮기지 않는 고정 날짜다. D = 2027-01-18(월). 옛 `PMS_DEMO_SHIFT_DAYS`는 없다."""
+    assert demo.demo_today() == D and demo.d(2027, 1, 18) == D and D.weekday() == 0 and demo.d(2026, 3, 2) == date(2026, 3, 2)
+    assert not hasattr(demo, "shift_days") and not hasattr(demo, "ENV_KEY")
 
 
-def test_shift_must_be_a_multiple_of_seven(monkeypatch):
-    monkeypatch.setenv(demo.ENV_KEY, "10")
-    with pytest.raises(ValueError):
-        demo.shift_days()
-    monkeypatch.setenv(demo.ENV_KEY, "-42")
-    assert demo.shift_days() == -42 and demo.d(2027, 1, 18) == date(2026, 12, 7)
+def test_demo_today_setting_moves_the_server_today(monkeypatch):
+    """# 대조 문서 2절·3절: `PMS_DEMO_TODAY=2027-01-18`이면 `build_system`이 `clock.set_today`로 서버의 오늘을 D로 옮긴다(시각은 실제대로 흐른다). 비면 옮기지 않는다."""
+    from pms.config import load_settings
+    from pms.system import build_system
+
+    try:
+        monkeypatch.setenv("PMS_DEMO_TODAY", "2027-01-18")
+        st = load_settings()
+        assert st.demo_today == "2027-01-18"
+        build_system(st, Database("sqlite://"))
+        assert clock.today() == D and clock.offset().total_seconds() != 0
+        monkeypatch.setenv("PMS_DEMO_TODAY", "")
+        st = load_settings()
+        assert st.demo_today == ""
+    finally:
+        clock.set_today(None)
+    assert clock.offset().total_seconds() == 0
 
 
 # ---------------------------------------------------------------- 프로젝트·호기·팀·WBS·기준선 (02)
@@ -182,17 +195,27 @@ def test_4_6_gates_issues_risks(db, w):
 
 
 def test_7_9_ncr_mat_alert_and_due_flow(db, w):
-    """# 05 7.9: NCR-2027-0031(처리중, 보수 R1)·경고 자재 1건(가공품 01-22, 제작 영향 18일)·1호기 준수·납기 판정 흐름(+16 → −5 → +9, 예정 → 위험 → 주의)."""
+    """# 05 7.9: NCR-2027-0031(처리중, 보수 R1)·2호기 자재 네 줄(가공품 A01·B01은 경고 2건, 튜브 T22·A1은 입고)·1호기 준수·납기 판정 흐름(+16 → −5 → +9, 예정 → 위험 → 주의)."""
     with db() as s, clock.freeze(datetime(2027, 1, 18, 9, 0)):
         n = s.scalars(select(MfNcr).where(MfNcr.ncr_no == "NCR-2027-0031")).one()
         assert (code_name(n.status_cd), code_name(n.disp_kind_cd), n.repair_rev, n.rework_wo_no, n.gr_blocker, n.task_key == s.scalars(
             select(WbTask.task_key).where(WbTask.task_seq == w["by_no"]["4.5.3"])).one()) == ("처리중", "보수", "R1", "202701120001", True, True)
         assert s.get(IsIssue, n.issue_seq).issue_no == 4
         assert mf.open_ncr_count(s, pjt_seq=w["pjt"])["counts"] == {w["pjt"]: 1}
-        m = s.scalars(select(MfMat).where(MfMat.item_name == "고압 헤더 가공품")).one()
-        assert (m.orig_due_date, m.cur_due_date, m.due_shift_days) == (date(2026, 12, 28), date(2027, 1, 22), 25)
+        # 자재 네 줄: ERP 시연 seed의 BOM 순번 3·4(튜브)·7·8(가공품)과 값(대조 문서 3.4·3.6절)
+        mats = {m.item_no: m for m in s.scalars(select(MfMat).where(MfMat.pjt_seq == w["pjt"]))}
+        assert sorted(mats) == ["PH-HPHDR-A01", "PH-HPHDR-B01", "RM-TB-210A1-3832", "RM-TB-213T22-3840"]
+        assert [(m.erp_bom_serl, m.item_name, m.qty_unit, float(m.need_qty), m.vendor_name, m.last_po_no) for m in (
+            mats["RM-TB-213T22-3840"], mats["RM-TB-210A1-3832"], mats["PH-HPHDR-A01"], mats["PH-HPHDR-B01"])] == [
+            (3, "보일러 튜브", "M", 1800, "한빛강관(주)", "PUPO202611200001"), (4, "보일러 튜브", "M", 2400, "한빛강관(주)", "PUPO202611200001"),
+            (7, "고압 헤더 가공품(HP 헤더 A)", "EA", 2, "대성정밀(주)", "PUPO202611200003"), (8, "고압 헤더 가공품(HP 헤더 B)", "EA", 1, "대성정밀(주)", "PUPO202611200003")]
+        assert mats["PH-HPHDR-A01"].spec == "SA-335 P91 가공" and mats["RM-TB-213T22-3840"].spec == "SA-213 T22 Ø38.1×4.0t×12,000L"
+        assert all(float(mats[k].in_qty) == float(mats[k].need_qty) for k in ("RM-TB-213T22-3840", "RM-TB-210A1-3832"))  # 튜브는 11-30에 전량 입고
+        for k in ("PH-HPHDR-A01", "PH-HPHDR-B01"):
+            m = mats[k]
+            assert (m.orig_due_date, m.cur_due_date, m.due_shift_days) == (date(2026, 12, 28), date(2027, 1, 22), 25)
         alerts = mf.list_mat(s, pjt_seq=w["pjt"], alert="alert")
-        assert [x["item_name"] for x in alerts] == ["고압 헤더 가공품"] and alerts[0]["use_task_key"] is not None
+        assert sorted(x["item_no"] for x in alerts) == ["PH-HPHDR-A01", "PH-HPHDR-B01"] and all(x["use_task_key"] is not None for x in alerts)
         st = {u["unit_order"]: u for u in mf.unit_due_status(s, pjt_seqs=[w["pjt"]], base_date=D)["units"]}
         assert [st[i]["judge"] for i in (1, 2, 3, 4)] == ["준수", "주의", "예정", "예정"] and st[1]["deliv_date"] == date(2026, 12, 15)
         from pms.modules.rp.models import RpUnitDaily
@@ -206,16 +229,49 @@ def test_7_9_ncr_mat_alert_and_due_flow(db, w):
 
 
 def test_4_7_cost_labor_snapshots_and_warnings(db, w):
-    """# 06 4.7: 예산 3,400 / 품의 2,321 / 원가 1,559.88(백만), 실적공수 16,076 MH, 스냅샷(월말·1월 1일·최근 며칠), 조기 경보 3줄(6001001 하·6001003 중·6001006 중)."""
+    """# 06 4.7: 예산 3,280 / 품의 1,806 / 원가 878.08(백만, ERP가 보낸 달별 본문의 합), 실적공수 16,076 MH, 스냅샷(월말·1월 1일·최근 며칠), 조기 경보 3줄(6001001 하·6001003 중·6001006 중)."""
     with db() as s, clock.freeze(datetime(2027, 1, 18, 9, 0)):
-        assert s.scalar(select(func.sum(CtCostMonth.cost_amt))) == 1_559_880_000 and s.scalar(select(func.sum(CtCostMonth.appro_amt))) == 2_321_000_000
+        assert s.scalar(select(func.sum(CtCostMonth.cost_amt))) == 878_080_000 and s.scalar(select(func.sum(CtCostMonth.appro_amt))) == 1_806_000_000
         assert float(s.scalar(select(func.sum(RsLabor.mh)))) == 16_076
         days = [x.base_date for x in s.scalars(select(RpPjtDaily).where(RpPjtDaily.pjt_seq == w["pjt"]).order_by(RpPjtDaily.base_date))]
         assert days[0] == date(2026, 3, 31) and date(2027, 1, 1) in days and days[-1] == D and date(2026, 11, 30) in days
         ew = {e.rule_cd: e for e in s.scalars(select(RpEarlyWarning).where(RpEarlyWarning.status_cd == code("6003", "발생중")))}
         names = {code_name(k): code_name(v.level_cd) for k, v in ew.items()}
         assert names == {code_name("6001001"): "하", code_name("6001003"): "중", code_name("6001006"): "중"}
-        assert any("검사비" in e.message for e in ew.values()) and any("제작 영향 18일" in e.message for e in ew.values())
+        assert any("검사비" in e.message for e in ew.values()) and any("제작 영향 18일" in e.message and "HP 헤더 A·HP 헤더 B" in e.message for e in ew.values())
+
+
+def test_4_7_cost_follows_the_bodies_erp_sends(db, w):
+    """# `plant/docs/시연-자료-대조.md` 3.8절: 비용은 ERP가 달마다 보낸 IF-PMS-07 본문 그대로다. 예산 합계 3,280,000,000, 차수 `00`, 예산과목 키는 ERP 키, 과목별 누계,
+    2026-03 ~ 12 확정·2027-01 잠정, 2026-12 확정 원가의 여비교통비 1,200,000·기타경비 7,000,000. 검사비 품의 누계 156,000,000이 예산 150,000,000을 6,000,000 넘는다."""
+    from pms.modules.rp import costcalc as cc
+    from pms.modules.rp.models import CtBudgetAcct, CtPjtBudget
+
+    with db() as s, clock.freeze(datetime(2027, 1, 18, 9, 0)):
+        rows = cc.account_rows(s, w["pjt"], "202701")
+        assert [(r["sort_no"], r["acct_name"], r["budget_amt"], r["appro_cum"], r["cost_cum"], r["budget_degree"]) for r in rows] == [
+            (2, "직접재료비", 1_800_000_000, 1_650_000_000, 793_880_000, "00"), (3, "간접재료비", 100_000_000, 0, 0, "00"),
+            (5, "직접노무비", 480_000_000, 0, 26_000_000, "00"), (6, "간접노무비", 100_000_000, 0, 0, "00"),
+            (8, "여비교통비", 100_000_000, 0, 1_200_000, "00"), (9, "운반비", 100_000_000, 0, 0, "00"),
+            (10, "검사비", 150_000_000, 156_000_000, 50_000_000, "00"), (11, "기타경비", 100_000_000, 0, 7_000_000, "00"),
+            (13, "외주가공비", 300_000_000, 0, 0, "00"), (14, "외주용역비", 50_000_000, 0, 0, "00")]
+        t = cc.summarize(rows, cc.month_status(s, w["pjt"], None, "202701"))
+        assert (t["budget_total"], t["appro_cum"], t["cost_cum"], t["balance"], t["exec_rate"], t["low_bal_cnt"], t["over_budget_cnt"]) == (
+            3_280_000_000, 1_806_000_000, 878_080_000, 1_439_800_000, 26.8, 2, 1)
+        assert (t["last_confirmed_ym"], t["first_provisional_ym"]) == ("202612", "202701")
+        assert {a.erp_acct_cd: (a.acct_name, a.group_cd) for a in s.scalars(select(CtBudgetAcct))} == {
+            "2": ("직접재료비", "1"), "3": ("간접재료비", "1"), "5": ("직접노무비", "4"), "6": ("간접노무비", "4"), "8": ("여비교통비", "7"), "9": ("운반비", "7"),
+            "10": ("검사비", "7"), "11": ("기타경비", "7"), "13": ("외주가공비", "12"), "14": ("외주용역비", "12")}
+        assert s.scalar(select(func.sum(CtPjtBudget.budget_amt))) == 3_280_000_000
+        months = {ym: (conf, appro, cost, send) for ym, conf, appro, cost, send in s.execute(
+            select(CtCostMonth.ym, func.min(CtCostMonth.is_confirmed), func.sum(CtCostMonth.appro_amt), func.sum(CtCostMonth.cost_amt), func.max(CtCostMonth.send_no))
+            .group_by(CtCostMonth.ym))}
+        assert sorted(months) == ["2026%02d" % m for m in range(3, 13)] + ["202701"]
+        assert [months[ym][3] for ym in sorted(months)] == list(range(1, 12))  # 송신 순번: 2026-03이 1, 2027-01이 11
+        assert months["202611"] == (True, 229_470_000, 710_000_000, 9) and months["202612"] == (True, 0, 137_080_000, 10) and months["202701"][:3] == (False, 6_000_000, 31_000_000)
+        assert all(months[ym][0] for ym in months if ym != "202701")  # 원가 재시작월 이전의 달도 확정으로 온다
+        dec = {r["acct_name"]: r["month_cost"] for r in cc.account_rows(s, w["pjt"], "202612")}
+        assert (dec["여비교통비"], dec["기타경비"], dec["직접노무비"], dec["검사비"], dec["직접재료비"]) == (1_200_000, 7_000_000, 26_000_000, 50_000_000, 52_880_000)
 
 
 # ---------------------------------------------------------------- 알림·연동 기록 (01)

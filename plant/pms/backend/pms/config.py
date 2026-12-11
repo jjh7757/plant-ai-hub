@@ -39,6 +39,7 @@ class Settings:
     mail_log: str
     port: int = 8200
     cookie_name: str = "pms_session"
+    demo_today: str = ""  # `PMS_DEMO_TODAY=2027-01-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
 
 
 def load_settings() -> Settings:
@@ -62,4 +63,5 @@ def load_settings() -> Settings:
         admin_password=os.environ.get("PMS_ADMIN_PASSWORD") or DEFAULT_ADMIN_PASSWORD,
         secure_cookie=(os.environ.get("PMS_SECURE_COOKIE") or "0") in ("1", "true", "True"),
         mail_log=os.environ.get("PMS_MAIL_LOG") or str(DATA_DIR / "mail.log"),
+        demo_today=(os.environ.get("PMS_DEMO_TODAY") or "").strip(),
     )

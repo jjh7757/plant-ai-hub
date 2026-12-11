@@ -6,7 +6,7 @@ BL00 저장(2026-03-16, `pj/s900`) 뒤의 일이다. 각 사건은 `demo.at`으�
 
 사건 목록(시나리오 5절, 설계서 02 7.16·03 4.6·04 4.6·05 7.9·06 4.7):
 - 2026-03 ~ 12: 계획완료한 말단의 실적 승인, GR1 통과(03-27), GR2 반려(08-28) → 조건부통과(09-04) → 조건 이행·확인, 리스크 R-001~R-004, 월말 집계,
-  비용·공수 월별 수신, 가공품 발주(11-20), 1호기 납품(12-15)
+  비용·공수 월별 수신, 가공품 발주(11-20)·튜브 입고(11-30), 1호기 납품(12-15)
 - 2026-12-21 ~ 2027-01-18: 가공품 납품예정일 변경 두 번, 착수지연 자동 이슈, 이슈 I-003, ERP 제작 실적, NCR-2027-0031, Over-run 21일,
   Catch-Up CU-001 → 변경계획 BL01, 아침 배치와 집계
 """
@@ -238,31 +238,34 @@ def _gates(p, add, st: _State) -> None:
 
 
 def _imports(p, add) -> None:
-    # 가공품 발주(11-20 밤): 최초 납품예정일 2026-12-28
-    add(d(2026, 11, 20), "23:10", lambda s: M.receive_materials(s, M.materials(d(2026, 12, 28)), "PU20261120-01"))
+    # 가공품 발주(11-20 밤): 최초 납품예정일 2026-12-28. 튜브(11-20 발주, 11-30 납품예정)는 11-30 밤 입고로 온다
+    add(d(2026, 11, 20), "23:10", lambda s: M.receive_materials(s, M.materials(d(2026, 12, 28)), "PU20261120-1"))
 
     def link_mat(s):
-        """이하늘이 05-08에서 가공품 행에 조달 작업(3.6)과 소요 작업(4.5.2)을 잇는다."""
+        """이하늘이 05-08에서 가공품 두 줄(A01·B01)에 조달 작업(3.6)과 소요 작업(4.5.2)을 잇는다."""
         from pms.modules.mf import mat
         from pms.modules.mf.models import MfMat
 
-        m = s.scalars(select(MfMat).where(MfMat.item_name == "고압 헤더 가공품")).one()
         with demo.as_user(s, HANEUL) as u:
-            mat.link_mat(s, mat_seq=m.mat_seq, proc_task_key=_task(s, "[2호기] 가공품 입고").task_key,
-                         use_task_key=_task(s, "[2호기] 고압 모듈 조립 (헤더 취부)").task_key, user_seq=u)
+            for m in s.scalars(select(MfMat).where(MfMat.item_name.like(f"{M.HEADER_NAME}%")).order_by(MfMat.erp_bom_serl)):
+                mat.link_mat(s, mat_seq=m.mat_seq, proc_task_key=_task(s, "[2호기] 가공품 입고").task_key,
+                             use_task_key=_task(s, "[2호기] 고압 모듈 조립 (헤더 취부)").task_key, user_seq=u)
 
     add(d(2026, 11, 21), "10:00", link_mat)
+    add(d(2026, 11, 30), "23:10", lambda s: M.receive_materials(s, M.materials(d(2026, 12, 28), tube_received=True), "PU20261130-2"))
     add(d(2026, 12, 15), "17:30", lambda s: M.receive_delivery(s, M.unit1_shipment()))
-    add(d(2026, 12, 21), "23:10", lambda s: M.receive_materials(s, M.materials(d(2027, 1, 8)), "PU20261221-02"))
-    add(d(2027, 1, 7), "23:10", lambda s: M.receive_materials(s, M.materials(d(2027, 1, 22)), "PU20270107-03"))
-    # 월별 비용: 월말 밤에 그달 확정분. 2026-12 확정은 원가 결산 마감(2027-01-05), 2027-01은 잠정
+    add(d(2026, 12, 21), "23:10", lambda s: M.receive_materials(s, M.materials(d(2027, 1, 8), tube_received=True), "PU20261221-3"))
+    add(d(2027, 1, 7), "23:10", lambda s: M.receive_materials(s, M.materials(d(2027, 1, 22), tube_received=True), "PU20270107-4"))
+    # 월별 비용(ERP IF-PMS-07, 그 달의 값. 시각은 ERP 시연 seed가 보낸 때): 2026-03 ~ 10은 말일 밤, 2026-11은 12-04(원가 재시작월 이전의 누계를 11월에 실은 본문),
+    # 2026-12 확정은 원가마감(2027-01-08 10:00), 2027-01은 잠정(01-12 밤 검사비 추가 품의, 01-17 밤 당월 출고분)
     month_end = {"202603": d(2026, 3, 31), "202604": d(2026, 4, 30), "202605": d(2026, 5, 31), "202606": d(2026, 6, 30), "202607": d(2026, 7, 31),
-                 "202608": d(2026, 8, 31), "202609": d(2026, 9, 30), "202610": d(2026, 10, 31), "202611": d(2026, 11, 30)}
+                 "202608": d(2026, 8, 31), "202609": d(2026, 9, 30), "202610": d(2026, 10, 31)}
     for ym, day in month_end.items():
-        add(day, "23:10", lambda s, ym=ym: C.receive_cost(s, C.cost_rows(ym)))
-    add(d(2027, 1, 5), "23:10", lambda s: C.receive_cost(s, C.cost_rows("202612")))
-    add(d(2027, 1, 12), "23:10", lambda s: C.receive_cost(s, C.cost_rows("202701", only=("A-INSP",))))       # RT 재검사 용역 6,000,000 추가 품의
-    add(d(2027, 1, 17), "23:10", lambda s: C.receive_cost(s, C.cost_rows("202701", only=("A-DMAT",))))        # 당월 출고분 31,000,000
+        add(day, "23:30", lambda s, ym=ym: C.receive_cost(s, C.month_body(ym)))
+    add(d(2026, 12, 4), "18:05", lambda s: C.receive_cost(s, C.month_body("202611")))
+    add(d(2027, 1, 8), "10:00", lambda s: C.receive_cost(s, C.month_body("202612")))
+    add(d(2027, 1, 12), "23:30", lambda s: C.receive_cost(s, C.month_body("202701", confirmed=False, values={C.INSP: (6_000_000, 0)})))   # RT 재검사 용역 6,000,000 추가 품의
+    add(d(2027, 1, 17), "23:30", lambda s: C.receive_cost(s, C.month_body("202701", confirmed=False)))                                     # + 당월 출고분 31,000,000
     # 실적공수: 2026-07 ~ 11 확정(월말 밤), 2026-12 확정(2027-01-05), 2027-01 잠정(01-17)
     for m, day in ((7, d(2026, 7, 31)), (8, d(2026, 8, 31)), (9, d(2026, 9, 30)), (10, d(2026, 10, 31)), (11, d(2026, 11, 30))):
         add(day, "23:20", lambda s, m=m: C.receive_labor(s, C.labor_month_rows(2026, m), 1))
@@ -332,10 +335,10 @@ def _incident(p, add, st: _State) -> None:
         from pms.modules.mf.models import MfMat, MfNcr
 
         ncr = s.scalars(select(MfNcr).where(MfNcr.ncr_no == M.NCR_NO)).one()
-        mat = s.scalars(select(MfMat).where(MfMat.item_name == "고압 헤더 가공품")).one()
+        mats = list(s.scalars(select(MfMat).where(MfMat.item_name.like(f"{M.HEADER_NAME}%")).order_by(MfMat.erp_bom_serl)))  # 가공품 A01·B01 두 줄
         o = W.register_overrun(s, _task(s, A).task_seq, SEOJUN, days=21, cause="자재 입고 지연",
                                cause_text="고압 헤더 가공품이 01-22에야 들어와 헤더 취부가 18일 늦음. RT 불합격 보수 3일",
-                               refs=[{"ref_type": "NCR", "ref_seq": ncr.ncr_seq}, {"ref_type": "조달", "ref_seq": mat.mat_seq}])
+                               refs=[{"ref_type": "NCR", "ref_seq": ncr.ncr_seq}] + [{"ref_type": "조달", "ref_seq": m.mat_seq} for m in mats])
         st.overrun_seq = o.overrun_seq
 
     add(d(2027, 1, 12), "16:20", overrun)

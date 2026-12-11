@@ -120,6 +120,32 @@ def test_7_6_rule_continues_as_same_warning_when_basis_changes(w, db, monkeypatc
     assert after["자재가 작업 시작을 막음"]["first"] == D and after["자재가 작업 시작을 막음"]["last"] == D + timedelta(days=1)
 
 
+def test_7_6_rule_6001003_groups_material_rows_of_the_same_order(w, db, monkeypatch):
+    """# 06 7.6: 같은 호기·소요 작업·발주번호의 자재 줄(고압 헤더 가공품 A01·B01은 같은 발주)은 경보 하나로 묶인다. 품명은 `고압 헤더 가공품(HP 헤더 A·HP 헤더 B)`, 영향 일수는 가장 큰 줄의 값.
+    다른 발주의 줄은 따로 경보가 된다."""
+    import pms.modules.mf.services as mf
+
+    m0 = mf.list_mat
+
+    def mats(s, **k):
+        rows = m0(s, **k)
+        if not rows:
+            return rows
+        a = dict(rows[0], mat_seq=7, item_name="고압 헤더 가공품(HP 헤더 A)", impact_days=18)
+        b = dict(rows[0], mat_seq=8, item_name="고압 헤더 가공품(HP 헤더 B)", impact_days=16)
+        c = dict(rows[0], mat_seq=9, item_name="배관 서포트", last_po_no="PO-OTHER", impact_days=5)
+        return [a, b, c]
+
+    patch(monkeypatch, "mf", list_mat=mats)
+    run(db)
+    got = [e for e in ews(db, w["p1"]) if e["rule"] == "자재가 작업 시작을 막음"]
+    assert sorted((e["msg"], e["over"]) for e in got) == [
+        ("고압 헤더 가공품(HP 헤더 A·HP 헤더 B) 납품예정 01-22, 작업 계획시작 01-04 (제작 영향 18일)", 18),
+        ("배관 서포트 납품예정 01-22, 작업 계획시작 01-04 (제작 영향 5일)", 5)]
+    run(db, D + timedelta(days=1))  # 다음 날에도 같은 두 경보로 이어진다(새 경보가 생기지 않는다)
+    assert len([e for e in ews(db, w["p1"], status="발생중") if e["rule"] == "자재가 작업 시작을 막음"]) == 2
+
+
 def test_7_6_rule_6001001_levels_and_no_ew_high(w, db, monkeypatch):
     """# 06 7.6·3.3: 위험 + 예상 지연 ≥ 14일 → 상, 위험이어도 그 미만이고 납기까지 > 30일이면 중, 지연 → 상. 6001001은 05가 알리므로 상이어도 RP_EW_HIGH를 넣지 않는다."""
     import pms.modules.mf.services as mf

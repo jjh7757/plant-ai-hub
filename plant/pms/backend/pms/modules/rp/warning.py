@@ -7,7 +7,7 @@ GR 블로커(04 `issue_summary`), 예산 잔액(`costcalc`)이 준 결과에 등
 |---|---|---|
 | 6001001 호기 납기 위험 | 호기 | 지연 상, 위험 상(지연 일수 ≥ `RP_EW_HIGH_OVER_DAYS` 또는 납기까지 ≤ `RP_EW_HIGH_LEFT_DAYS`)·그 밖 중, 주의 하 |
 | 6001002 납기 임박 미결 NCR | NCR 번호 | 납기까지 ≤ 14일 상, 그 밖 중(`RP_EW_NCR_DAYS` 이내만) |
-| 6001003 자재가 작업 시작을 막음 | 호기·소요 작업·근거(품목이 같으면 발주번호가 바뀌어도 이어짐) | 소요 작업이 크리티컬 상, 그 밖 중 |
+| 6001003 자재가 작업 시작을 막음 | 호기·소요 작업·근거(품목이 같으면 발주번호가 바뀌어도 이어짐). 같은 발주의 자재 줄들은 하나로 묶는다(가공품 A01·B01) | 소요 작업이 크리티컬 상, 그 밖 중 |
 | 6001004 Over-run 미조치 | 작업·Over-run 등록일 | 상 |
 | 6001005 GR 블로커 | 이슈 번호 | 계획일 지남 상, 그 밖 중 |
 | 6001006 예산 초과 | 예산과목 | 중 |
@@ -50,6 +50,17 @@ def cand(rule: str, level: str, ident: tuple, message: str, *, target_name: str,
     return {"rule": rule, "level": level, "ident": (rule, *ident), "loose": (rule, *(loose or ())) if loose else None, "message": message[:300],
             "target_name": target_name[:200], "ref_kind": ref_kind, "ref_key": str(ref_key)[:50], "unit_seq": unit_seq, "task_key": task_key, "task_seq": task_seq,
             "due_date": due_date, "over_days": over_days, "action_dept_seq": action_dept_seq}
+
+
+def _join_names(names: list[str]) -> str:
+    """같은 품명에 괄호 구분만 다른 줄들은 하나로 묶는다: `고압 헤더 가공품(HP 헤더 A)`, `고압 헤더 가공품(HP 헤더 B)` → `고압 헤더 가공품(HP 헤더 A·HP 헤더 B)`."""
+    import re
+
+    names = [n for n in dict.fromkeys(names) if n]
+    parts = [re.fullmatch(r"(.*?)\((.*)\)", n) for n in names]
+    if len(names) > 1 and all(parts) and len({m.group(1) for m in parts}) == 1:
+        return f"{parts[0].group(1)}({'·'.join(m.group(2) for m in parts)})"
+    return ", ".join(names)
 
 
 def _dept_of_pm(s: Session, p: dict[str, Any], base: date) -> int | None:
@@ -121,20 +132,24 @@ def candidates(s: Session, p: dict[str, Any], base: date, raw: dict[str, Any]) -
         txt = f"D-{left}" if left >= 0 else f"D+{-left}"
         out.append(cand(R_NCR, "상" if left <= 14 else "중", (n["ncr_no"],), f"납기 {txt}, 미결 NCR {n['ncr_no']}", target_name=_unit_name(u), ref_kind="NCR",
                         ref_key=n["ncr_no"], unit_seq=u["unit_seq"], task_key=n.get("task_key"), due_date=u["due_date"], action_dept_seq=n.get("action_dept_seq")))
-    # 6001003
+    # 6001003: 같은 호기·소요 작업·근거(발주번호)의 자재 줄들은 한 원인이므로 경보 하나로 묶는다(고압 헤더 가공품 A01·B01은 같은 발주)
+    groups: dict[tuple, list[dict[str, Any]]] = {}
     for m in mats:
-        days = int(m.get("impact_days") or 0)
-        if days <= 0:
+        if int(m.get("impact_days") or 0) <= 0:
             continue
-        tk = m.get("use_task_key")
-        t = s.scalars(select(WbTask).where(WbTask.task_key == tk)).first() if tk else None
-        u = todo.get(m.get("unit_seq")) or {}
         ref = m.get("last_po_no") or m.get("item_no") or ""
-        msg = f"{m.get('item_name')} 납품예정 {md(m.get('cur_due_date'))}, 작업 계획시작 {md(m.get('use_plan_from'))} (제작 영향 {days}일)"
-        out.append(cand(R_MAT, "상" if t is not None and t.is_critical else "중", (m.get("unit_seq"), tk, ref), msg,
-                        target_name=(t.task_name if t is not None and t.task_name else m.get("item_name") or ""), ref_kind="MAT", ref_key=ref, unit_seq=m.get("unit_seq"),
+        groups.setdefault((m.get("unit_seq"), m.get("use_task_key"), ref), []).append(m)
+    for (unit_seq, tk, ref), grp in groups.items():
+        m = max(grp, key=lambda x: int(x.get("impact_days") or 0))  # 가장 늦게 들어오는 줄이 작업 시작을 정한다
+        days = int(m.get("impact_days") or 0)
+        t = s.scalars(select(WbTask).where(WbTask.task_key == tk)).first() if tk else None
+        u = todo.get(unit_seq) or {}
+        names = _join_names([x.get("item_name") or "" for x in grp])
+        msg = f"{names} 납품예정 {md(m.get('cur_due_date'))}, 작업 계획시작 {md(m.get('use_plan_from'))} (제작 영향 {days}일)"
+        out.append(cand(R_MAT, "상" if t is not None and t.is_critical else "중", (unit_seq, tk, ref), msg,
+                        target_name=(t.task_name if t is not None and t.task_name else m.get("item_name") or ""), ref_kind="MAT", ref_key=ref, unit_seq=unit_seq,
                         task_key=tk, task_seq=t.task_seq if t is not None else None, due_date=u.get("due_date"), over_days=days,
-                        action_dept_seq=m.get("action_dept_seq"), loose=(m.get("unit_seq"), tk)))
+                        action_dept_seq=m.get("action_dept_seq"), loose=(unit_seq, tk)))
     # 6001004
     from pms.modules.wk import services as wk  # noqa: F401  (처리 이름 표시용. 자료는 raw에서 온다)
 

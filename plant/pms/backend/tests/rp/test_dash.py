@@ -239,12 +239,12 @@ def test_7_7_scurve_baseline_choice_keeps_status_but_changes_curve(snap, login_a
 
 
 def test_7_12_project_dashboard_cost_area_and_access(snap, db, make_user, login_as):
-    """# 06 5.1 구역 I·7.12·8.2: PM은 비용 요약 카드(총 예산 3,400 백만 등)를 보고, 팀원은 구역 I가 비며(`cost_visible` false), 못 보는 프로젝트는 403이다."""
+    """# 06 5.1 구역 I·7.12·8.2: PM은 비용 요약 카드(총 예산 3,280 백만 등)를 보고, 팀원은 구역 I가 비며(`cost_visible` false), 못 보는 프로젝트는 403이다."""
     j = Q(login_as, "snpm", P2, {"pjt_seq": snap["p1"]})
     assert j["head"]["cost_visible"] is True
     c = sh(j, "i_cost")[0]
     assert (c["budget_total"], c["appro_cum"], c["cost_cum"], c["balance"], c["low_bal_cnt"], c["over_budget_cnt"]) == (
-        3_400_000_000, 2_321_000_000, 1_559_880_000, 745_000_000, 3, 1)
+        3_280_000_000, 1_806_000_000, 878_080_000, 1_439_800_000, 2, 1)
     m = make_user("snmem2", ["GENERAL"])
     with db() as s:
         join(s, s.get(PjProject, snap["p1"]), m, "팀원")

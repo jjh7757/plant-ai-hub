@@ -47,9 +47,9 @@ def test_4_7_snapshot_row_reproduces_the_demo_numbers(w, db):
     assert (x.cur_gate_code, code_name(x.gate_status_cd)) == ("GR3", "진행")
     assert (x.next_due_date, x.due_risk_unit_cnt) == (date(2027, 3, 31), 0)  # 출하 전 호기 중 가장 이른 납품예정일 = 2호기. 위험·지연 호기 0
     assert float(x.act_mh) == 16076.0 and x.dept_seq == w["dept"] and x.pm_user_seq == w["pm"] and x.pmo_user_seq == w["pmo"]
-    # 비용: 4.7절 06-07 합계(예산 3,400 / 품의 2,321 / 원가 1,559.88 백만, 잠정 포함, 잔액 10% 미만 3·초과 1)
+    # 비용: 4.7절 06-07 합계(예산 3,280 / 품의 1,806 / 원가 878.08 백만, 잠정 포함, 잔액 10% 미만 2·초과 1)
     assert (x.budget_amt, x.appro_cum, x.cost_cum, x.has_provisional, x.low_bal_cnt, x.over_budget_cnt) == (
-        3_400_000_000, 2_321_000_000, 1_559_880_000, True, 3, 1)
+        3_280_000_000, 1_806_000_000, 878_080_000, True, 2, 1)
 
 
 def test_7_7_sched_gap_days_is_42_for_bl00(w, db):

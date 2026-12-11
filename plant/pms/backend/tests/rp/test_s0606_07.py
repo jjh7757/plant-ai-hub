@@ -71,28 +71,28 @@ def test_8_1_menu_prj05_is_for_exec_pmo_pm_only(world, login_as):
 
 
 def test_5_2_list_reproduces_the_4_7_numbers_for_pm(world, login_as):
-    """# 06 5.2·7.4·4.7: PM에게는 자기가 PM인 프로젝트만(참여 범위) 나오고 4.7절 숫자(총 예산 3,400 백만, 품의 2,321, 원가 1,559.88, 잔액 745, 집행률 45.9%)가 같다."""
+    """# 06 5.2·7.4·4.7: PM에게는 자기가 PM인 프로젝트만(참여 범위) 나오고 4.7절 숫자(총 예산 3,280 백만, 품의 1,806, 원가 878.08, 잔액 1,439.8, 집행률 26.8%)가 같다."""
     c = login_as("csm")
     r = q(c, P6, {"ym_from": "202611", "ym_to": "202701"})
     rs = rows(r)
     assert {x["pjt_no"] for x in rs} == {NO1, NO3}  # 팀원으로만 든 프로젝트는 없다. P2(종료)는 상태 조건이 `진행 중`이라 빠진다(그리고 PM이 아니다)
     p1 = mine(rs, NO1)[0]
     assert (p1["pjt_name"], p1["pm_name"], p1["status"], p1["dept_name"]) == ("청솔복합 2단계 HRSG 제작", "csm님", "시작전", "비용부서")
-    assert (p1["budget_amt"], p1["appro_cum"], p1["cost_cum"], p1["balance"], p1["exec_rate"]) == (3_400_000_000, 2_321_000_000, 1_559_880_000, 745_000_000, 45.9)
-    assert (p1["degree_text"], p1["low_cnt"], p1["over_cnt"], p1["warn_text"]) == ("차수 02", 3, 1, "미만 2 · 초과 1")
+    assert (p1["budget_amt"], p1["appro_cum"], p1["cost_cum"], p1["balance"], p1["exec_rate"]) == (3_280_000_000, 1_806_000_000, 878_080_000, 1_439_800_000, 26.8)
+    assert (p1["degree_text"], p1["low_cnt"], p1["over_cnt"], p1["warn_text"]) == ("차수 00", 2, 1, "미만 1 · 초과 1")
     assert (p1["confirm_text"], p1["has_provisional"], p1["last_confirmed_ym"]) == ("2026-12 확정 잠정", True, "202612") and p1["rate"] is None
     assert p1["last_recv_at"] is not None and "pjt_seq" in p1
     j = r.json()
     assert j["badges"] == {"all": 2, "low": 1, "over": 1, "prov": 2}  # P3(대외비)의 잠정 1월 100원 포함: 예산 1,000에 집행 100이라 정상
     # 카드는 조회한 프로젝트의 합(P3 포함)
-    assert j["head"]["total_budget"] == 3_400_001_000 and j["head"]["total_exec"] == 1_559_880_100 and j["head"]["total_other"] == 2_321_000_000
+    assert j["head"]["total_budget"] == 3_280_001_000 and j["head"]["total_exec"] == 878_080_100 and j["head"]["total_other"] == 1_806_000_000
     assert (j["head"]["other_label"], j["head"]["basis"], j["head"]["low_bal_cnt"]) == ("품의 단계", "원가 단계", 1)
     assert j["head"]["notice"] == "비용은 ERP에서 받은 값입니다. 예산과 집행은 ERP에서 입력합니다."
-    assert j["sheets"]["sheet1"]["total"]["balance"] == 745_000_000 + 900 and j["sheets"]["sheet1"]["total"]["pjt_name"] == "합계"
+    assert j["sheets"]["sheet1"]["total"]["balance"] == 1_439_800_000 + 900 and j["sheets"]["sheet1"]["total"]["pjt_name"] == "합계"
     assert [(m["ym"], m["amt"], m["cum_amt"], m["is_provisional"]) for m in j["sheets"]["by_month"]["rows"]] == [
-        ("202611", 1_400_000_000, 1_400_000_000, False), ("202612", 128_880_000, 1_528_880_000, False), ("202701", 31_000_100, 1_559_880_100, True)]
+        ("202611", 710_000_000, 710_000_000, False), ("202612", 137_080_000, 847_080_000, False), ("202701", 31_000_100, 878_080_100, True)]
     assert {x["pjt_name"]: (x["budget_amt"], x["appro_cum"], x["cost_cum"]) for x in j["sheets"]["by_project"]["rows"]}["청솔복합 2단계 HRSG 제작"] == (
-        3_400_000_000, 2_321_000_000, 1_559_880_000)
+        3_280_000_000, 1_806_000_000, 878_080_000)
 
 
 def test_8_2_projects_without_ct_view_are_left_out_of_rows_and_sums(world, login_as):
@@ -121,8 +121,8 @@ def test_5_2_conditions_status_dept_basis_period_and_badges(world, login_as, db)
     assert {NO1, NO3} <= {x["pjt_no"] for x in only_dept} and NO2 not in {x["pjt_no"] for x in only_dept}
     # 집행 기준을 품의 단계로: 총 집행액과 다른 단계가 서로 바뀐다
     j = q(pmo, P6, {**base, "basis": "품의 단계", "dept_seq": world["dept"]}).json()
-    assert (j["head"]["basis"], j["head"]["other_label"]) == ("품의 단계", "원가 단계") and j["head"]["total_exec"] == 2_321_000_000
-    assert [m["amt"] for m in j["sheets"]["by_month"]["rows"]] == [2_315_000_000, 0, 6_000_000]  # 11월 품의 합, 12월 없음, 1월 추가 품의
+    assert (j["head"]["basis"], j["head"]["other_label"]) == ("품의 단계", "원가 단계") and j["head"]["total_exec"] == 1_806_000_000
+    assert [m["amt"] for m in j["sheets"]["by_month"]["rows"]] == [229_470_000, 0, 6_000_000]  # 11월 품의, 12월 없음, 1월 추가 품의
     # 건수 배지: 누르면 `warn` 조건이 덮여 그 프로젝트만 나온다
     low = rows(q(pmo, P6, {**base, "dept_seq": world["dept"], "warn": "low"}))
     assert [x["pjt_no"] for x in low] == [NO1]
@@ -193,7 +193,7 @@ def test_8_2_06_07_is_closed_without_ct_view_and_for_outsiders(world, login_as):
     """# 06 5.2·8.2: `CT_VIEW`가 거짓이면 403과 `비용현황은 PM·PMO와 전사 조회 권한이 있는 사람만 봅니다`(숫자를 그리지 않는다). 못 보는 프로젝트는 403(01 7.2절)."""
     r = q(login_as("csdev"), P7, {"pjt_seq": world["p1"]})  # 팀원
     assert r.status_code == 403 and r.json()["message"] == "비용현황은 PM·PMO와 전사 조회 권한이 있는 사람만 봅니다"
-    assert "3400000000" not in r.text
+    assert "3280000000" not in r.text
     assert q(login_as("csm2"), P7, {"pjt_seq": world["p1"]}).status_code == 403  # 다른 프로젝트의 PM이어도 이 프로젝트에서는 팀원
     r = q(login_as("csout"), P7, {"pjt_seq": world["p1"]})  # 팀도 아니고 범위도 아니다
     assert r.status_code == 403
@@ -216,16 +216,16 @@ def test_5_2_06_07_accounts_tab_groups_subtotals_and_states(world, login_as):
     assert (by["직접재료비"]["budget_amt"], by["직접재료비"]["appro_cum"], by["직접재료비"]["cost_cum"], by["직접재료비"]["cost_rate"], by["직접재료비"]["balance"],
             by["직접재료비"]["bal_rate"], by["직접재료비"]["bal_text"], by["직접재료비"]["month_amt"], by["직접재료비"]["month_prov"]) == (
         1_800_000_000, 1_650_000_000, 793_880_000, 44.1, 150_000_000, 8.3, "미만", 31_000_000, True)
-    assert (by["검사비"]["balance"], by["검사비"]["bal_rate"], by["검사비"]["bal_text"], by["검사비"]["degree_text"]) == (-6_000_000, -4.0, "초과", "차수 02")
-    assert (by["직접노무비"]["bal_text"], by["직접노무비"]["bal_rate"]) == ("", 40.4)
+    assert (by["검사비"]["balance"], by["검사비"]["bal_rate"], by["검사비"]["bal_text"], by["검사비"]["degree_text"]) == (-6_000_000, -4.0, "초과", "차수 00")
+    assert (by["직접노무비"]["bal_text"], by["직접노무비"]["bal_rate"]) == ("", 94.6)
     sub = next(x for x in rs if x["row_kind"] == "group" and x["group_name"] == "경비")
-    assert (sub["budget_amt"], sub["cost_cum"], sub["balance"]) == (150_000_000 + 100_000_000 * 3, 98_000_000 + 28_000_000 * 3, -6_000_000 + 72_000_000 * 3)
+    assert (sub["budget_amt"], sub["cost_cum"], sub["balance"]) == (100_000_000 * 3 + 150_000_000, 1_200_000 + 50_000_000 + 7_000_000, 98_800_000 + 100_000_000 - 6_000_000 + 93_000_000)
     tot = r.json()["sheets"]["accts"]["total"]
-    assert (tot["acct_name"], tot["budget_amt"], tot["appro_cum"], tot["cost_cum"], tot["balance"], tot["cost_rate"]) == ("합계", 3_400_000_000, 2_321_000_000, 1_559_880_000,
-                                                                                                                  745_000_000, 45.9)
+    assert (tot["acct_name"], tot["budget_amt"], tot["appro_cum"], tot["cost_cum"], tot["balance"], tot["cost_rate"]) == ("합계", 3_280_000_000, 1_806_000_000, 878_080_000,
+                                                                                                                  1_439_800_000, 26.8)
     h = r.json()["head"]
     assert (h["budget_total"], h["exec_total"], h["other_total"], h["balance_total"], h["exec_rate"], h["low_bal_cnt"], h["over_budget_cnt"]) == (
-        3_400_000_000, 1_559_880_000, 2_321_000_000, 745_000_000, 45.9, 3, 1)  # 잔액 10% 미만 건수는 과목 수(초과 포함)
+        3_280_000_000, 878_080_000, 1_806_000_000, 1_439_800_000, 26.8, 2, 1)  # 잔액 10% 미만 건수는 과목 수(초과 포함)
     assert h["last_confirmed_ym"] == "202612" and h["has_provisional"] is True and h["no_cost"] is False and h["empty_message"] is None
     assert h["confirm_text"].startswith("최근 수신 ") and h["confirm_text"].endswith(" · 2026-12까지 확정") and h["pjt_nm"] == "청솔복합 2단계 HRSG 제작"
 
@@ -236,18 +236,18 @@ def test_5_2_06_07_months_tab_chart_and_table(world, login_as):
     j = r.json()
     chart = j["sheets"]["month_chart"]["rows"]
     assert [(m["ym"], m["ym_text"], m["amt"], m["cum_amt"], m["budget_total"], m["is_provisional"]) for m in chart] == [
-        ("202610", "2026-10", 0, 0, 3_400_000_000, False), ("202611", "2026-11", 1_400_000_000, 1_400_000_000, 3_400_000_000, False),
-        ("202612", "2026-12", 128_880_000, 1_528_880_000, 3_400_000_000, False), ("202701", "2027-01", 31_000_000, 1_559_880_000, 3_400_000_000, True),
-        ("202702", "2027-02", 0, 1_559_880_000, 3_400_000_000, False)]
+        ("202610", "2026-10", 0, 0, 3_280_000_000, False), ("202611", "2026-11", 710_000_000, 710_000_000, 3_280_000_000, False),
+        ("202612", "2026-12", 137_080_000, 847_080_000, 3_280_000_000, False), ("202701", "2027-01", 31_000_000, 878_080_000, 3_280_000_000, True),
+        ("202702", "2027-02", 0, 878_080_000, 3_280_000_000, False)]
     table = j["sheets"]["month_table"]
     labels = {c["name"]: c["label"] for c in table["columns"]}
-    assert labels["m_202610"] == "2026-10" and labels["m_202611"] == "2026-11 확정" and labels["m_202701"] == "2027-01 잠정"  # 받은 적 없는 달은 표시 없음
+    assert labels["m_202702"] == "2027-02" and labels["m_202611"] == "2026-11 확정" and labels["m_202701"] == "2027-01 잠정"  # 받은 적 없는 달은 표시 없음(10월은 집행 0이어도 받았다)
     assert [c["name"] for c in table["columns"]][-1] == "sum" and len([c for c in table["columns"] if c["name"].startswith("m_")]) == 5
     dm = next(x for x in table["rows"] if x["acct_name"] == "직접재료비")
     assert (dm["m_202610"], dm["m_202611"], dm["m_202612"], dm["m_202701"], dm["m_202702"], dm["sum"]) == (0, 710_000_000, 52_880_000, 31_000_000, 0, 793_880_000)
     appro = q(login_as("csm"), P7, {"pjt_seq": world["p1"], "ym_from": "202611", "ym_to": "202701", "basis": "품의 단계"}).json()
-    assert [m["amt"] for m in appro["sheets"]["month_chart"]["rows"]] == [2_315_000_000, 0, 6_000_000]
-    assert appro["head"]["exec_total"] == 2_321_000_000 and appro["head"]["other_label"] == "원가 단계"
+    assert [m["amt"] for m in appro["sheets"]["month_chart"]["rows"]] == [229_470_000, 0, 6_000_000]
+    assert appro["head"]["exec_total"] == 1_806_000_000 and appro["head"]["other_label"] == "원가 단계"
 
 
 def test_5_2_06_07_empty_project_and_default_period(world, login_as, db):

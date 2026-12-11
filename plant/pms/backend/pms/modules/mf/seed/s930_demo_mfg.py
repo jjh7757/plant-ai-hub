@@ -22,22 +22,33 @@ def run(s) -> None:
     return None
 
 
-def mat_row(bom_serl: int, unit_no: str, item_no: str, name: str, spec: str, vendor: str, *, stage: str, due_orig, due_cur, po_no: str, in_qty="0",
-            dlv_qty="0", supply=("7010003", "전용자재")) -> dict:
-    return {"bom_serl": bom_serl, "unit_no": unit_no, "item_no": item_no, "item_name": name, "spec": spec, "unit": "EA",
-            "supply_kind": {"code": supply[0], "name": supply[1]}, "need_qty": "1", "stage": stage, "req_qty": "1", "appr_qty": "1", "po_qty": "1",
+def mat_row(bom_serl: int, unit_no: str, item_no: str, name: str, spec: str, vendor: str, *, stage: str, due_orig, due_cur, po_no: str, qty: str = "1", unit: str = "EA",
+            in_qty="0", dlv_qty="0", supply=("7010001", "전용자재")) -> dict:
+    """ERP `pu/interfaces/pms_procure.py`가 보내는 자재 행(2호기 BOM 한 줄). 필요·요청·승인·발주 수량은 같다(시연 자재는 한 번에 품의·발주했다)."""
+    return {"bom_serl": bom_serl, "unit_no": unit_no, "item_no": item_no, "item_name": name, "spec": spec, "unit": unit,
+            "supply_kind": {"code": supply[0], "name": supply[1]}, "need_qty": qty, "stage": stage, "req_qty": qty, "appr_qty": qty, "po_qty": qty,
             "dlv_qty": dlv_qty, "in_qty": in_qty, "last_po_no": po_no, "vendor_name": vendor, "orig_due_date": due_orig.isoformat(),
-            "cur_due_date": due_cur.isoformat(), "delay_days": 0, "sec_grade": 2, "data_origin": 1}
+            "cur_due_date": due_cur.isoformat(), "delay_days": 0, "sec_grade": 3, "data_origin": 1}
 
 
-def materials(header_due, *, header_orig=None) -> list[dict]:
-    """2호기 자재: 고압 헤더 가공품(대성정밀) + 정상인 보일러 튜브(한빛강관). 가공품의 현재 납품예정일만 바뀐다(2026-12-28 → 2027-01-08 → 2027-01-22)."""
-    return [
-        mat_row(7, UNIT2, "HDR-HP-01", "고압 헤더 가공품", "SA-516 Gr.70", "대성정밀(주)", stage="발주", due_orig=header_orig or d(2026, 12, 28), due_cur=header_due,
-                po_no="PUPO202611200003"),
-        mat_row(3, UNIT2, "TUBE-BO-02", "보일러 튜브", "SA-213 T22", "한빛강관(주)", stage="입고", due_orig=d(2026, 11, 30), due_cur=d(2026, 11, 30),
-                po_no="PUPO202611200001", in_qty="1", dlv_qty="1", supply=("7010002", "공용자재")),
-    ]
+# 2호기 자재(ERP 시연 seed `d50_bom.py`·`d60_purchase.py`의 값, `plant/docs/시연-자료-대조.md` 3.4·3.6절). 한 줄의 값은 (BOM 순번, 품번, 품명, 규격, 단위, 수량, 거래처, 발주번호)
+HEADER_A = (7, "PH-HPHDR-A01", "고압 헤더 가공품(HP 헤더 A)", "SA-335 P91 가공", "EA", "2", "대성정밀(주)", "PUPO202611200003")
+HEADER_B = (8, "PH-HPHDR-B01", "고압 헤더 가공품(HP 헤더 B)", "SA-335 P91 가공", "EA", "1", "대성정밀(주)", "PUPO202611200003")
+TUBE_T22 = (3, "RM-TB-213T22-3840", "보일러 튜브", "SA-213 T22 Ø38.1×4.0t×12,000L", "M", "1800", "한빛강관(주)", "PUPO202611200001")
+TUBE_A1 = (4, "RM-TB-210A1-3832", "보일러 튜브", "SA-210 Gr.A1 Ø38.1×3.2t×12,000L", "M", "2400", "한빛강관(주)", "PUPO202611200001")
+HEADER_NAME = "고압 헤더 가공품"  # 가공품 두 줄의 품명 앞부분(`item_name like`로 두 줄을 함께 찾는다)
+
+
+def materials(header_due, *, header_orig=None, tube_received: bool = False) -> list[dict]:
+    """2호기 자재 네 줄: 고압 헤더 가공품 A01 2개·B01 1개(대성정밀, 같은 발주 `PUPO202611200003`)와 보일러 튜브 T22 1,800 M·A1 2,400 M(한빛강관, 발주 `PUPO202611200001`,
+    납품예정 2026-11-30, 11-30 입고). 가공품 두 줄의 현재 납품예정일이 같이 바뀐다(2026-12-28 → 2027-01-08 → 2027-01-22)."""
+    rows = []
+    for serl, item, name, spec, unit, qty, vendor, po in (HEADER_A, HEADER_B):
+        rows.append(mat_row(serl, UNIT2, item, name, spec, vendor, stage="발주", due_orig=header_orig or d(2026, 12, 28), due_cur=header_due, po_no=po, qty=qty, unit=unit))
+    for serl, item, name, spec, unit, qty, vendor, po in (TUBE_T22, TUBE_A1):
+        rows.append(mat_row(serl, UNIT2, item, name, spec, vendor, stage="입고" if tube_received else "발주", due_orig=d(2026, 11, 30), due_cur=d(2026, 11, 30), po_no=po,
+                            qty=qty, unit=unit, in_qty=qty if tube_received else "0", dlv_qty=qty if tube_received else "0"))
+    return sorted(rows, key=lambda r: r["bom_serl"])
 
 
 def receive_materials(s, rows: list[dict], batch_id: str) -> object:
