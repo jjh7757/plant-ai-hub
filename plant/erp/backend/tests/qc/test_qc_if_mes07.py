@@ -269,6 +269,22 @@ def test_pms08_body_keys_and_values(db, env, mes_in):  # PMS 05 6.6·6.7절 칸 
     assert n["rework_wo_no"] == env["wo"]["P50"]["wo_no"]
 
 
+def test_pms08_body_has_a_batch_id_that_grows(db, env, mes_in):  # 본문 전체의 순번: `QC{쌓은 날}-{대기열 건 순번}`. 즉시 건도 매일 예약 건도 같은 순번을 쓴다
+    import re
+
+    mes_in(INSP, insp_body(env, "P70", "QI-P-040", judge="불합격", items=(("RT", "불합격", None),)))
+    mes_in(NCR, ncr_body(env, "NCR-P-040"))
+    run_task_now("IF-PMS-08.QC.DAILY")
+    msgs = [m for m in pms(db, env) if m["state"] != code("1010", "취소")]
+    ids = []
+    for m in outbox_rows(db, "IF-PMS-08", f"QC:{env['pjt'].pjt_no}"):
+        got = m["payload"]["batch_id"]
+        assert re.fullmatch(r"QC\d{8}-\d+", got) and got.endswith(f"-{m['seq']}"), got  # 그 대기열 건 자신의 순번(쌓은 직후 적는다)
+        ids.append((got[2:10], m["seq"]))
+    assert len(ids) == 3 and ids == sorted(ids) and len(set(ids)) == 3  # 건마다 커진다(취소된 앞 건도 자기 번호를 가진다)
+    assert len(msgs) == 1 and msgs[0]["payload"]["batch_id"] == f"QC{clock.today():%Y%m%d}-{msgs[0]['seq']}"
+
+
 def test_pms08_dispatch_path(db, env, mes_in):  # 주소는 03 자재와 같은 procurement-quality
     calls = setup_pms(db)
     mes_in(NCR, ncr_body(env, "NCR-P-020"))

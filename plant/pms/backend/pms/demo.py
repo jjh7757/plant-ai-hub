@@ -4,8 +4,7 @@
 시연 seed(`pj/seed/s900_…`, `wk/seed/s910_…`, `gr/seed/s920_…`, `mf/seed/s930_…`, `rp/seed/s940_…`, `rp/seed/s990_…`)는 표에 값을 써 넣지 않고
 **실제 처리를 사건 순서대로 부른다.** ERP에서 온 것은 **ERP가 실제로 보낸 본문**(`demo_fixture/erp_outbox.json`, ERP 시연 DB의 연동 대기열에서 뽑은 견본)을 ERP가 보낸
 시각에 연동 수신 처리에 넣고(`erp_fixture`·`receive_fixture`), 사람이 한 일은 그 사람의 `user_seq`로 처리 함수를 부르고, 날짜가 지나며 도는 것은 시각을 고정(`at`)한 뒤
-아침 배치를 직접 부른다(`morning`). 손으로 지은 ERP 본문은 없다(지으면 ERP의 실제 송신과 어긋난다). ERP 시연 seed를 고치면 견본만 다시 뽑는다:
-`python plant/tools/export_if_fixture.py --db plant/erp/backend/data/erp_demo.db --if IF-PMS --out plant/pms/backend/pms/demo_fixture/erp_outbox.json`(`plant/docs/시연-자료-대조.md` 4.3절).
+아침 배치를 직접 부른다(`morning`). 손으로 지은 ERP 본문은 없다(지으면 ERP의 실제 송신과 어긋난다). ERP 시연 seed를 고치면 견본만 다시 뽑는다: `python plant/tools/refresh_fixtures.py --until-stable`(네 시스템의 견본을 한 번에 뽑는다. `plant/docs/시연-자료-대조.md` 4.3절).
 
 ## 날짜: 고정 날짜 + 기준일 장치 (시나리오 1절, `plant/docs/시연-자료-대조.md` 2절)
 
@@ -215,8 +214,8 @@ def erp_fixture(*if_nos: str, key: str | None = None) -> list[dict]:
     """ERP 시연 DB의 연동 대기열에서 뽑아 둔 본문 견본(`demo_fixture/erp_outbox.json`)을 생성 순서(`seq`)대로 돌려준다.
 
     한 건 = `{seq, if_no, if_key, created_at, payload}`. `if_nos`를 주면 그 인터페이스 번호만, `key`를 주면 연동 키가 같은 것만 거른다.
-    견본은 손으로 지은 것이 아니라 ERP가 실제로 만든 본문이다: ERP 시연 seed를 고치면 `plant/tools/export_if_fixture.py`로 다시 뽑는다
-    (명령은 `plant/docs/시연-자료-대조.md` 4.3절). 돌려주는 줄은 부르는 쪽이 고쳐도 견본에 영향이 없다(복사본)."""
+    견본은 손으로 지은 것이 아니라 ERP가 실제로 만든 본문이다: ERP 시연 seed를 고치면 `plant/tools/refresh_fixtures.py`로 다시 뽑는다
+    (`plant/docs/시연-자료-대조.md` 4.3절). 돌려주는 줄은 부르는 쪽이 고쳐도 견본에 영향이 없다(복사본)."""
     global _FIXTURE
     if _FIXTURE is None:
         _FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))

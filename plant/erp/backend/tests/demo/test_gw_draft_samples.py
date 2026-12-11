@@ -4,8 +4,10 @@ ERP에 등록되어 쓰는 결재 문서 종류(`전자결재문서설정`에서
 마다 시연 문서 하나의 요청 본문을 만들어 그룹웨어 시험의 견본 파일과 견준다. 그룹웨어 시험(`tests/ex/test_erp_draft_samples.py`)은
 같은 파일을 받는 처리에 넣어 모두 200으로 받는지 본다. ERP가 본문을 바꾸면 이 시험이 실패한다 — 견본을 다시 만들고 그룹웨어 시험도 돌린다.
 
-견본 다시 만들기 (PowerShell):
+견본 다시 만들기: `python plant/tools/refresh_fixtures.py --until-stable`(ERP를 새로 reset해 이 파일의 `build_samples`로 만든다. 그룹웨어 시연 seed가 읽는 `gw/demo_fixture/erp_drafts.json`도 같이 쓴다).
+이 시험 하나만으로 쓰려면 (PowerShell):
     cd plant/erp/backend; $env:ERP_WRITE_GW_SAMPLES="1"; uv run pytest tests/demo/test_gw_draft_samples.py -q; Remove-Item Env:ERP_WRITE_GW_SAMPLES
+(이 경우 `gw/demo_fixture/erp_drafts.json`은 따로 같은 내용으로 맞춰야 한다. 도구를 쓰면 둘이 같이 쓰인다.)
 
 `ApprovalReq`(구매품의)·`PjtOSContract`(외주계약)는 2차라 사용이 꺼져 있고 본문 처리가 없어 견본이 없다(시험이 그것도 확인한다).
 실행예산 A(202603090001)는 시연 seed에서 이미 확정되어 본문 처리가 상신을 막는다. 견본은 상신하던 때와 같게 확정 표시만 끈
@@ -73,7 +75,7 @@ def test_draft_bodies_match_gw_samples(demo_app):
         ("ApprovalReqPMS", 3, 1), ("PjtBudget", 3, 1), ("Slip", 2, 1)]
     if os.environ.get("ERP_WRITE_GW_SAMPLES") == "1":
         SAMPLES.parent.mkdir(parents=True, exist_ok=True)
-        doc = {"_설명": "ERP가 시연 자료로 만든 IF-GW-02 요청 본문. 손으로 고치지 않는다. 만드는 명령은 옆 README.md",
+        doc = {"_설명": "ERP가 시연 자료로 만든 IF-GW-02 요청 본문. 손으로 고치지 않는다. 만드는 방법은 옆 README.md",
                "drafts": got}
         SAMPLES.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     want = json.loads(SAMPLES.read_text(encoding="utf-8"))["drafts"]

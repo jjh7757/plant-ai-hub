@@ -1159,36 +1159,36 @@ ex_link ── 03 ap_doc(doc_seq, doc_id)  ·  ex_draft ── 03 ap_doc(draft_s
   "drafter_emp_no": "200031", "draft_dept_cd": "D500", "erp_user_id": "200031",
   "title": "구매품의_구매팀_PUApproReq202611160002",
   "amount": 168300000, "pjt_no": "HRS-260302-001", "pjt_pm_emp_no": "150012",
-  "sec_grade": "대외비", "data_origin": "자사",
+  "sec_grade": 3, "data_origin": 1,
   "body": {
     "head": [
       {"key": "appr_no", "label": "품의번호", "value": "PUApproReq202611160002"},
       {"key": "appr_date", "label": "품의일", "value": "2026-11-16"},
       {"key": "appr_dept", "label": "품의부서", "value": "구매팀"},
       {"key": "appr_emp", "label": "품의담당자", "value": "이하늘"},
-      {"key": "total_qty", "label": "총수량", "value": 3},
+      {"key": "total_qty", "label": "총수량", "value": "3"},
       {"key": "total_krw", "label": "총원화금액", "value": 168300000},
       {"key": "total_amt", "label": "총금액계", "value": 185130000},
       {"key": "total_vat", "label": "총부가세액", "value": 16830000},
       {"key": "remark", "label": "특이사항", "value": "견적비교표 첨부(회차 2)"}
     ],
     "spec": {
-      "cols": [{"key": "no", "label": "No", "type": "숫자"}, {"key": "pjt_no", "label": "프로젝트번호", "type": "글"},
-               {"key": "unit_no", "label": "호기", "type": "글"}, {"key": "item_name", "label": "품명", "type": "글"},
-               {"key": "item_no", "label": "품번", "type": "글"}, {"key": "spec", "label": "규격", "type": "글"},
-               {"key": "unit", "label": "단위", "type": "글"}, {"key": "currency", "label": "통화", "type": "글"},
-               {"key": "qty", "label": "수량", "type": "숫자"}, {"key": "price", "label": "단가", "type": "금액"},
-               {"key": "amount", "label": "금액", "type": "금액"}, {"key": "due_date", "label": "납기일", "type": "날짜"},
-               {"key": "vendor", "label": "구매거래처", "type": "글"}, {"key": "remark", "label": "비고", "type": "글"}],
+      "cols": [{"key": "no", "label": "No", "type": "int"}, {"key": "pjt_no", "label": "프로젝트번호", "type": "text"},
+               {"key": "unit_no", "label": "호기", "type": "text"}, {"key": "item_name", "label": "품명", "type": "text"},
+               {"key": "item_no", "label": "품번", "type": "text"}, {"key": "spec", "label": "규격", "type": "text"},
+               {"key": "unit", "label": "단위", "type": "text"}, {"key": "currency", "label": "통화", "type": "text"},
+               {"key": "qty", "label": "수량", "type": "qty"}, {"key": "price", "label": "단가", "type": "price"},
+               {"key": "amount", "label": "금액", "type": "price"}, {"key": "due_date", "label": "납기일", "type": "date"},
+               {"key": "vendor", "label": "구매거래처", "type": "text"}, {"key": "remark", "label": "비고", "type": "text"}],
       "rows": [
         {"no": 1, "pjt_no": "HRS-260302-001", "unit_no": "HRS-260302-001-02", "item_name": "고압 헤더 가공품(HP 헤더 A)",
-         "item_no": "PH-HPHDR-A01", "spec": "SA-335 P91 가공", "unit": "EA", "currency": "KRW", "qty": 2,
-         "price": 51000000, "amount": 102000000, "due_date": "2026-12-28", "vendor": "대성정밀(주)", "remark": ""},
+         "item_no": "PH-HPHDR-A01", "spec": "SA-335 P91 가공", "unit": "EA", "currency": "KRW", "qty": "2",
+         "price": "51000000", "amount": "102000000", "due_date": "2026-12-28", "vendor": "대성정밀(주)", "remark": ""},
         {"no": 2, "pjt_no": "HRS-260302-001", "unit_no": "HRS-260302-001-02", "item_name": "고압 헤더 가공품(HP 헤더 B)",
-         "item_no": "PH-HPHDR-B01", "spec": "SA-335 P91 가공", "unit": "EA", "currency": "KRW", "qty": 1,
-         "price": 66300000, "amount": 66300000, "due_date": "2026-12-28", "vendor": "대성정밀(주)", "remark": ""}
+         "item_no": "PH-HPHDR-B01", "spec": "SA-335 P91 가공", "unit": "EA", "currency": "KRW", "qty": "1",
+         "price": "66300000", "amount": "66300000", "due_date": "2026-12-28", "vendor": "대성정밀(주)", "remark": ""}
       ],
-      "total": {"qty": 3, "amount": 168300000}
+      "total": {"qty": "3", "amount": "168300000"}
     }
   },
   "attachments": [
@@ -1198,7 +1198,7 @@ ex_link ── 03 ap_doc(doc_seq, doc_id)  ·  ex_draft ── 03 ap_doc(draft_s
 }
 ```
 
-품명·품번·규격·단가·첨부 크기·해시·파일키는 [자체 견본]이다(ERP 03 견본에 이 품의의 명세가 없다). `cols`의 열 객체는 `key`·`label`·`type` 셋뿐이고(연동 계약 4.1절), 어느 열이 합계 열인지는 04-02 필드 정의(3.4절)와 `total`이 정한다. 납기일 2026-12-28은 시나리오 5절의 최초 납품예정일이다.
+품명·품번·규격·단가·첨부 크기·해시·파일키는 [자체 견본]이다(ERP 03 견본에 이 품의의 명세가 없다). 본문의 모양(열 `type`은 ERP 영어 `int`·`text`·`qty`·`price`·`date`, 수량·단가·금액은 문자열, 등급·출처는 정수 `3`·`1`)은 ERP가 실제로 보내는 그대로다(`gw/demo_fixture/erp_drafts.json`, 2026-12-11). ERP 시연 자료에는 이 품의에 붙은 파일이 없어 ERP가 실제로 보내는 본문의 `attachments`는 비어 있고, 아래 첨부는 시연 seed가 지어 붙인 견본이다. `cols`의 열 객체는 `key`·`label`·`type` 셋뿐이고(연동 계약 4.1절), 어느 열이 합계 열인지는 04-02 필드 정의(3.4절)와 `total`이 정한다. 납기일 2026-12-28은 시나리오 5절의 최초 납품예정일이다.
 
 **IF-GW-02 본문 (A·C의 명세표)** — ERP가 실제로 보내는 값이다. 열 정의의 `type`은 ERP 쪽 영어(`text`·`amount`)로 오고 그룹웨어가 3.4절의 한글 칸형식으로 옮겨 저장한다.
 
@@ -1282,12 +1282,14 @@ ex_link ── 03 ap_doc(doc_seq, doc_id)  ·  ex_draft ── 03 ap_doc(draft_s
   "appr_doc_id": "GW20261118-000007",
   "doc_kind_cd": "ApprovalReqPMS", "erp_doc_no": "PUApproReq202611160002", "appr_round": 2,
   "reply_serl": 1, "reply_kind": "확정성공", "reason": null, "erp_status": "결재완료",
-  "confirm_name": "구매품의확정", "confirmed_at": "2026-11-19",
+  "confirm_name": "구매품의확정", "confirmed_at": "2026-11-19T10:02:41",
   "confirmer_emp_no": "070002", "confirmer_name": "배성훈",
   "slip_no": null, "acct_slip_no": null, "erp_user_name": null,
-  "result": {"confirm_name": "구매품의확정", "confirmed_at": "2026-11-19", "confirmer": "배성훈", "erp_status": "결재완료"}
+  "result": {"appro_no": "PUApproReq202611160002", "confirmed_at": "2026-11-19T10:02:41", "confirmed_by": 14}
 }
 ```
+
+이 본문은 ERP가 실제로 보낸 것이다(`gw/demo_fixture/erp_outbox.json`, 2026-12-11). `confirmed_at`은 일시이고 `result`에는 확정명·확정자·ERP 상태 키가 없어 03-04의 처리 결과는 최상위 값으로 채운다(`ex_result_of`의 `display`). 확정일 칸은 `result.confirmed_at`을 그대로 보인다.
 
 응답 200 `{"result": "ok", "processed": 1, "skipped": 0, "held": 0, "errors": [], "warnings": []}`. 처리 9번 → 03 `ap_on_erp_result` → 처리 이력 `ERP회신`, `AP-ERP-RESULT`(이하늘, 배성훈). 확정성공이라 운영자 알림은 없다.
 
@@ -1295,7 +1297,7 @@ ex_link ── 03 ap_doc(doc_seq, doc_id)  ·  ex_draft ── 03 ap_doc(draft_s
 
 | 회신 | 구분 | 확정명 | 확정일 | 확정자 | ERP 문서 상태 | 받은 일시 |
 |---|---|---|---|---|---|---|
-| 1 | **확정성공** | 구매품의확정 | 2026-11-19 | 배성훈 | 결재완료 | 2026-11-19 10:02:41 |
+| 1 | **확정성공** | 구매품의확정 | 2026-11-19T10:02:41 | 배성훈 | 결재완료 | 2026-11-19 10:02:41 |
 
 구역 머리의 통지 상태(`ex_notify_state`)는 정상이라 따로 보이지 않는다. 그다음 날 ERP 구매발주 `PUPO202611200003`(시나리오)은 그룹웨어가 알지 못한다(03 5.7절 ③).
 

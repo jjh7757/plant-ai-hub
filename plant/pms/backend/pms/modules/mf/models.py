@@ -145,6 +145,7 @@ class MfInsp(Base, AuditMixin):
     repair_rev: Mapped[str | None] = mapped_column(Str(5))
     ncr_no: Mapped[str | None] = mapped_column(NStr(30))
     is_gone: Mapped[bool] = mapped_column(Bit, default=False)  # ERP에서 없어짐(검사 취소. 7.3절 6). 지우지 않는다
+    last_batch_id: Mapped[str | None] = mapped_column(Str(30))  # 이 줄을 마지막으로 반영한 본문의 배치 번호(`QC{YYYYMMDD}-{순번}`). 없는 본문이면 비움
     if_request_id: Mapped[str | None] = mapped_column(Char(36))
     recv_at: Mapped[datetime | None] = mapped_column(DT)
 
@@ -184,6 +185,7 @@ class MfNcr(Base, AuditMixin):
     gr_blocker: Mapped[bool] = mapped_column(Bit, default=False)
     if_seq_no: Mapped[int | None] = mapped_column(Int)  # ERP 통지 순번. 처리한 순번보다 작은 것은 무시
     is_gone: Mapped[bool] = mapped_column(Bit, default=False)  # ERP에서 없어짐(부적합 취소. 7.3절 6). 지우지 않고 미결만 끈다
+    last_batch_id: Mapped[str | None] = mapped_column(Str(30))  # 이 줄을 마지막으로 반영한 본문의 배치 번호(`QC{YYYYMMDD}-{순번}`). 없는 본문이면 비움
     sec_grade: Mapped[str] = code_col()  # 1008
     data_origin: Mapped[str] = code_col()  # 1009
     if_request_id: Mapped[str | None] = mapped_column(Char(36))

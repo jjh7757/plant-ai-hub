@@ -7,8 +7,11 @@
 본문(PMS 세션이 정한 모양 그대로. 상태·처리유형·판정 이름은 ERP 6034·6035·6036의 이름과 같아 바꾸지 않는다):
 
 ```
-{"kind": "quality", "pjt_no": "HRS-260302-001", "sec_grade": 2, "data_origin": 1, "rows": [행, ...]}
+{"kind": "quality", "batch_id": "QC20270108-312", "pjt_no": "HRS-260302-001", "sec_grade": 2, "data_origin": 1, "rows": [행, ...]}
 ```
+
+`batch_id`는 본문 전체의 순번이다(자재 본문의 `PU{YYYYMMDD}-{실행 순번}`과 같은 꼴): `QC{쌓은 날 YYYYMMDD}-{대기열 건의 순번}`. 대기열 순번은 ERP가 건을 쌓을 때마다 커지고 예약 건도 부적합 수신 때의 즉시 건도
+같은 순번을 쓰므로, PMS는 이미 반영한 것보다 작은 번호의 본문을 옛 것이 뒤늦게 온 것으로 알고 건너뛴다. 대기열 건을 쌓은 뒤에야 순번을 알 수 있어 쌓은 직후 본문에 적어 넣는다.
 
 행은 `row_type`으로 둘이다.
 - `"insp"`(검사번호 하나에 한 줄, 검사항목 줄들을 합친다): `insp_no`, `task_key`(= ERP `wbs_key`), `unit_no`, `proc_name`, `judge`(검사판정 이름), `insp_date`, `insp_party`(검사주체 이름),
@@ -22,11 +25,13 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from plant_common import clock
 from plant_common.codes import code_name
 from plant_common.integration.outbox import enqueue, outbound
 
@@ -132,5 +137,8 @@ def enqueue_quality(s: Session, pjt_seq: int | None, *, job_run_seq: int | None 
         return False
     if not body["rows"] and not _was_queued(s, body["pjt_no"]):
         return False
-    enqueue(IF_NO, if_key(body["pjt_no"]), body, src=("pj_project", pjt_seq), sec_grade=body["sec_grade"], session=s, job_run_seq=job_run_seq)
+    row = enqueue(IF_NO, if_key(body["pjt_no"]), body, src=("pj_project", pjt_seq), sec_grade=body["sec_grade"], session=s, job_run_seq=job_run_seq)
+    # 본문 전체의 순번: 대기열 건의 순번은 쌓은 뒤에야 알므로 쌓은 직후 본문 머리에 적는다(PMS가 옛 본문을 거르는 데 쓴다)
+    row.payload = json.dumps({**body, "batch_id": f"QC{clock.today():%Y%m%d}-{row.outbox_seq}"}, ensure_ascii=False, default=str)
+    s.flush()
     return True

@@ -1,15 +1,18 @@
 """IF-PMS-08 품질 갈래 수신 (설계서 05 7.1·7.3절, 연동 계약 4.2절): 검사 결과 `mf_insp`, 공정 부적합 `mf_ncr`, 상태 이력 `mf_ncr_log`.
 
-본문(PMS가 정한 모양, `plant/pms/연동-요청.md`): `{kind: "quality", pjt_no, sec_grade?, data_origin?, rows: [행…]}`. 행은 `row_type`이 둘이다.
+본문(PMS가 정한 모양, `plant/pms/연동-요청.md`): `{kind: "quality", batch_id?, pjt_no, sec_grade?, data_origin?, rows: [행…]}`. 행은 `row_type`이 둘이다.
 - `insp`: `insp_no`(필수), `task_key`(받은 작업 키), `unit_no`, `proc_name`, `judge`(합격·불합격·보류), `insp_date`, `insp_party`, `report_no`, `repair_rev`, `ncr_no`.
 - `ncr`: `ncr_no`(필수), `found_insp_no`, `task_key`, `unit_no`, `proc_name`, `disp_kind`(처리유형 이름), `status`(상태 이름), `issue_date`, `content`, `target_desc`,
   `defect_type`, `defect_cause`, `repair_rev`, `qty`, `rework_wo_no`, `closed_date`, `notice_no`(통지 순번), `sec_grade`·`data_origin`(정수 1~4·1~3).
 검사 줄을 먼저, 부적합 줄을 나중에 처리한다. 수신 한 건이 한 트랜잭션이고 행 하나가 틀려도 나머지는 처리한다(행마다 세이브포인트).
 
-**순서(연동 계약 6절 "순서")**: 품질 본문에는 본문 전체의 순번이 없고 부적합 줄마다 통지 순번(`notice_no`, 부적합마다 따로 센다)이 있다. 그래서
+**순서(연동 계약 6절 "순서")**: ERP는 본문 머리에 배치 번호 `batch_id`(`QC{YYYYMMDD}-{대기열 건 순번}`, 자재 본문의 `PU{YYYYMMDD}-{실행 순번}`과 같은 꼴)를 싣는다.
+이미 반영한 줄들(`mf_insp`·`mf_ncr`의 `last_batch_id`)의 가장 큰 배치 번호보다 **작은** 번호의 본문은 옛 것이 뒤늦게 온 것이라 통째로 건너뛴다(`skipped`와 경고).
+같은 번호는 덮어쓴다(같은 건 다시 받기). 번호가 없거나 이 모양이 아니면 순서를 알 수 없으니 거르지 않고, 예전 방식으로 본다. 예전 방식은 부적합 줄마다 통지 순번(`notice_no`, 부적합마다 따로 센다)을 쓴다.
 ① 부적합 줄이 있는데 **모두** 이미 처리한 순번보다 작으면 그 본문은 옛 것이 뒤늦게 온 것이라 통째로(검사 줄도) 건너뛴다(`skipped`와 경고).
 ② 부적합 줄이 하나도 없는 본문은 순번으로 새것인지 옛것인지 가릴 수 없다. 이미 통지 순번을 받은 부적합이 있는데 줄이 있는 그런 본문이면 그 본문이 부적합이
 생기기 전의 옛 본문일 수 있으므로, 검사·부적합을 `ERP에서 없어짐`으로 바꾸지 않는다(경고). 빈 `rows`는 ERP가 마지막 줄을 취소한 것이라 그대로 전부 가린다.
+(② 는 배치 번호로 새것임을 안 본문에는 적용하지 않는다: 이미 반영한 배치보다 새것이면 줄이 없는 것은 ERP가 취소한 것이다.)
 옛 본문이 본문에 없는 부적합을 "ERP에서 없어짐"으로 가려 이슈를 닫았다가 다음 본문이 다시 여는 일을 막는다.
 
 본문의 `rows`는 그 프로젝트의 **지금 살아 있는 검사·부적합 줄 전부**다(ERP `qc/interfaces/pms_quality.py` `build_payload`. 바뀐 줄만 오지 않는다).
@@ -19,6 +22,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import date, timedelta
 
 from sqlalchemy import select
@@ -63,20 +67,45 @@ class _Codes:
         return int(row.num_val or 0) if row else 0
 
 
+_BATCH_ORDER = re.compile(r"(\d{8})-(\d+)$")
+
+
+def batch_order(batch_id: str | None) -> tuple[int, int] | None:
+    """배치 번호 `QC20270108-312` → (20270108, 312). 이 모양이 아니면 None(순서를 알 수 없다)."""
+    m = _BATCH_ORDER.search(batch_id or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def last_batch_order(s: Session, project) -> tuple[int, int] | None:
+    """그 프로젝트가 이미 반영한 가장 큰 품질 배치 번호(순서를 알 수 있는 것만)."""
+    seen = []
+    for model in (MfInsp, MfNcr):
+        seen += [batch_order(b) for b in s.scalars(select(model.last_batch_id).where(model.pjt_seq == project.pjt_seq, model.last_batch_id.is_not(None)).distinct())]
+    seen = [x for x in seen if x is not None]
+    return max(seen) if seen else None
+
+
 def receive(s: Session, *, project, body: dict, if_request_id: str | None) -> dict:
     """품질 갈래. `project`는 02 `pj_project` 행(부른 쪽이 찾았다)."""
     rows = [r for r in (body.get("rows") or []) if isinstance(r, dict)]
     rows.sort(key=lambda r: 0 if r.get("row_type") == "insp" else 1)
+    batch_id = str(body.get("batch_id") or "").strip()[:30] or None
+    order, last = batch_order(batch_id), last_batch_order(s, project)
+    if order is not None and last is not None and order < last:
+        return {"result": "ok", "processed": 0, "skipped": len(rows), "errors": [], "gone_cnt": 0,
+                "warnings": [f"QC:{project.erp_pjt_no}: 배치 {batch_id}는 이미 반영한 배치보다 옛 것이라 건너뛰었습니다"]}
     idx = TaskIndex(s, [project.pjt_seq])
     codes = _Codes(s)
-    ctx = {"s": s, "p": project, "idx": idx, "codes": codes, "rid": if_request_id, "now": clock.now(), "body": body}
+    ctx = {"s": s, "p": project, "idx": idx, "codes": codes, "rid": if_request_id, "now": clock.now(), "body": body,
+           "batch": batch_id if order is not None else None}
     processed = skipped = 0
     errors: list[dict] = []
     ncr_rows = [r for r in rows if r.get("row_type") == "ncr"]
     if ncr_rows and all(_old_notice(s, project, r) for r in ncr_rows):
         return {"result": "ok", "processed": 0, "skipped": len(rows), "errors": [], "gone_cnt": 0,
                 "warnings": [f"QC:{project.erp_pjt_no}: 이미 처리한 통지 순번보다 옛 본문이라 건너뛰었습니다"]}
-    keep_gone = bool(rows) and not ncr_rows and _has_noticed_ncr(s, project)
+    newer_known = order is not None and last is not None  # 이미 반영한 배치보다 새것임을 안다
+    keep_gone = bool(rows) and not ncr_rows and not newer_known and _has_noticed_ncr(s, project)
     for r in rows:
         kind = r.get("row_type")
         key = f"INSP:{r.get('insp_no')}" if kind == "insp" else f"NCR:{r.get('ncr_no')}"
@@ -200,6 +229,7 @@ def _insp(ctx: dict, row: dict) -> None:
     m.repair_rev = row.get("repair_rev")
     m.ncr_no = row.get("ncr_no") or None
     m.is_gone = False  # 다시 오면 끈다(7.3절 6)
+    m.last_batch_id = ctx["batch"] or m.last_batch_id
     m.if_request_id = ctx["rid"]
     m.recv_at = ctx["now"]
     s.flush()
@@ -267,6 +297,7 @@ def _ncr(ctx: dict, row: dict) -> bool:
     origin_in = row.get("data_origin", ctx["body"].get("data_origin"))
     if origin_in not in (None, ""):
         n.data_origin = _by_num(s, "1009", origin_in, "자사")
+    n.last_batch_id = ctx["batch"] or n.last_batch_id
     n.if_request_id, n.recv_at = ctx["rid"], ctx["now"]
     # 작업 연결: 수동이면 유지, 아니면 받은 키로 찾아 자동·미연결(7.3절 2)
     if n.link_src != "M":

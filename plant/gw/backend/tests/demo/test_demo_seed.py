@@ -252,7 +252,9 @@ def test_result_box_and_notify_state(demo_db):  # 04 9.3: B-2 `ex_result_of` 한
         b2 = doc(s, B2)
         res = ex_result_of(b2.doc_seq, session=s)
         assert len(res) == 1 and res[0]["kind"] == "확정성공"
-        assert [(x["label"], x["value"]) for x in res[0]["display"]] == [("확정명", "구매품의확정"), ("확정일", "2026-11-19"), ("확정자", "배성훈"),
+        # 회신 본문은 ERP가 실제로 보낸 것이다(`confirmed_at`이 일시 `2026-11-19T10:02:41`, `result`에 확정명·확정자·ERP 상태 키가 없어 최상위 값으로 채운다).
+        # 04-02 `확정일` 칸은 `result.confirmed_at`을 그대로 보이므로 일시 글이 그대로 보인다(ERP 완료 문서 21건의 결과 상자도 같다. 업무 로직 쪽 일, 보고에 적음)
+        assert [(x["label"], x["value"]) for x in res[0]["display"]] == [("확정명", "구매품의확정"), ("확정일", "2026-11-19T10:02:41"), ("확정자", "배성훈"),
                                                                        ("ERP 문서 상태", "결재완료")]
         for did in (A, B1, B2, C):
             st = ex_notify_state(doc(s, did).doc_seq, session=s)

@@ -269,7 +269,7 @@ MASTER_ORDER = ("codes", "biz-units", "depts", "customers", "warehouses", "emplo
 
 
 def load_fixture(name: str) -> list[dict]:
-    """`demo_fixture/{name}.json`: ERP가 실제로 만든 연동 대기열 본문(`plant/tools/export_if_fixture.py`가 뽑은 것). 생성 순서대로 `{seq, if_no, if_key, created_at, payload}`."""
+    """`demo_fixture/{name}.json`: ERP가 실제로 만든 연동 대기열 본문(`plant/tools/refresh_fixtures.py`가 뽑은 것). 생성 순서대로 `{seq, if_no, if_key, created_at, payload}`."""
     return json.loads((FIXTURE_DIR / f"{name}.json").read_text(encoding="utf-8"))
 
 

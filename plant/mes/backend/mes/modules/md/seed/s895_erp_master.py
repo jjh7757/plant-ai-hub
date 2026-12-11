@@ -13,9 +13,8 @@ ERP 시연 DB의 IF-MES-01 대기열 전체를 `plant/tools/export_if_fixture.py
   그대로 두면, ERP를 나중에 고쳐 보냈을 때 "MES 것이 더 새롭다"며 건너뛰어질 수 있다.
 - 보류·경고 없이 모두 들어가야 한다(부모가 앞에 오도록 묶음 순서를 `demo_util.MASTER_ORDER`로 맞춘다).
 
-ERP 시연 seed를 고쳐 본문이 달라지면 견본을 다시 뽑는다:
-`python plant/tools/export_if_fixture.py --db <ERP DB> --if IF-MES-01 --out plant/mes/backend/mes/demo_fixture/erp_master.json`
-(전체 동기화 작업 `IF-MES-01.DAILY`를 full로 돌려 대기열에 쌓은 DB에서 뽑는다.)
+ERP 시연 seed를 고쳐 본문이 달라지면 견본을 다시 뽑는다: `python plant/tools/refresh_fixtures.py --until-stable`
+(ERP를 새로 reset하고 전체 동기화 작업 `IF-MES-01.DAILY`를 `{"full": true}`로 돌려 대기열에 쌓은 DB에서 뽑는다. 방법은 그 도구 머리말.)
 """
 
 from __future__ import annotations

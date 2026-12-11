@@ -67,4 +67,5 @@ def run(s) -> None:
     with u.as_user(s, "170031", "2026-04-06 11:00") as p:
         for it, r in attach_rows:
             u.screen_save(s, p, "FrmWPDItemProcWc", head={"item_seq": it.item_seq, "routing_seq": r.routing_seq}, sheets={"sheet1": [
-                {"_state": "A", "step_no": step, "wc_seq": wcs[wc].wc_seq, "is_default": True} for step, wc in WC_OF[r.routing_cd]]})
+                {"_state": "A", "step_no": step, "wc_seq": wcs[wc].wc_seq, "is_default": True, "proc_item_name": it.item_name,
+                 "proc_item_no": it.item_no} for step, wc in WC_OF[r.routing_cd]]})

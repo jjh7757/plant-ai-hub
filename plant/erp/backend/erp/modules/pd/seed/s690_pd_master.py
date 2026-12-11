@@ -18,7 +18,7 @@ from ..models import PdProc, PdRoutingStep, PdRoutingType, PdWorkcenter
 
 ORDER = 690
 
-# (공정코드, 공정명, 담는 작업) — 공정검사여부는 모두 켠다(3.3절)
+# (공정코드, 공정명, 담는 작업) — 공정검사여부는 모두 켠다(3.3절). 공정약명은 공정명과 같다(3.3절 표)
 PROCS = [
     ("P10", "절단", "마킹, 용해번호 이기, 절단, 개선 가공"),
     ("P20", "성형·벤딩", "판 롤링, 경판 성형, 튜브 벤딩, 헤더 드릴링·노즐 가공"),
@@ -59,7 +59,7 @@ WORKCENTERS = [
 def run(s):
     procs = {}
     for i, (cd, name, remark) in enumerate(PROCS, start=1):
-        p = PdProc(proc_cd=cd, proc_name=name, is_proc_insp=True, is_last_default=(cd == "P90"), sort_no=i * 10,
+        p = PdProc(proc_cd=cd, proc_name=name, proc_abbr=name, is_proc_insp=True, is_last_default=(cd == "P90"), sort_no=i * 10,
                    remark=remark, use_yn=True)
         s.add(p)
         procs[cd] = p

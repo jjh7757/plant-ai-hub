@@ -79,12 +79,13 @@ def test_receiving_erp_bodies_again_changes_nothing(demo):  # 두 시스템을 �
         s.rollback()
 
 
-def test_erp_values_in_demo_master(demo):  # ERP가 보내는 값 그대로: 보내지 않는 선택 칸은 비어 있고, 호기순번은 호기품목에만 있다
+def test_erp_values_in_demo_master(demo):  # ERP가 보내는 값 그대로: 공정약명은 공정명, 공정품명·공정품번은 품목의 품명·품번이고, 호기순번은 호기품목에만 있다
     with demo() as s:
         procs = list(s.scalars(select(MdProc)))
-        assert len(procs) == 9 and all(p.proc_abbr == "" for p in procs)
+        assert len(procs) == 9 and all(p.proc_abbr == p.proc_name for p in procs)
         ipwc = list(s.scalars(select(MdItemProcWc)))
-        assert len(ipwc) == 26 and all(x.proc_item_name == "" and x.proc_item_no == "" for x in ipwc)
+        by_seq = {i.item_seq: i for i in s.scalars(select(MdItem))}
+        assert len(ipwc) == 26 and all((x.proc_item_name, x.proc_item_no) == (by_seq[x.item_seq].item_name, by_seq[x.item_seq].item_no) for x in ipwc)
         it = {i.item_no: i for i in s.scalars(select(MdItem))}
         assert len(it) == 45
         assert it["HRS-260302-001-02-HPSH"].unit_order is None and it["HRS-260302-001-02"].unit_order == 2

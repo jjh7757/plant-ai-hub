@@ -3,20 +3,20 @@
 두 가지를 본다.
 
 1. 그 21건이 ERP가 가진 값(결재 문서 ID·문서번호·금액·기안자·본문·처리자·시각·확정 회신)대로 완료 문서로 들어가 있고, 그룹웨어가 보낸 IF-GW-03이
-   ERP가 이미 가진 이벤트(`sy_appr_link_event`)와 같다(어긋나는 곳은 아래 `KNOWN`에 이유와 함께 적었다. 모두 ERP 시연 seed 쪽 일이다).
+   ERP가 이미 가진 이벤트(`sy_appr_link_event`)와 모두 같다(ERP 시연 seed가 그룹웨어의 실제 이벤트를 순번대로 전부 받는다).
 2. ERP 시연 DB의 실제 송신(견본 `gw/demo_fixture/erp_outbox.json`: IF-GW-01 조직 전체 동기화 49건 + IF-GW-04 처리 결과 회신 23건)을 **그룹웨어의
    실제 수신 주소로 한 번 더** 넣어도 422가 없고, 값이 바뀌거나 행이 느는 곳이 없다(같은 회신 순번을 다시 받아 `applied_yn` 0으로 남기는 기록 행,
    요청 ID·수신 시각은 제외).
 
-견본은 ERP 시연 seed를 고쳤을 때 `python plant/tools/export_if_fixture.py --db <ERP DB> --if IF-GW --out plant/gw/backend/gw/demo_fixture/erp_outbox.json`으로
-다시 뽑는다(`erp_appr_docs.json`은 ERP DB의 `sy_appr_link`·`sy_appr_link_event`와 본문 만들기에서 뽑은 것이다).
+견본은 ERP 시연 seed를 고쳤을 때 `python plant/tools/refresh_fixtures.py --until-stable`로 다시 뽑는다(`erp_outbox.json`은 ERP 대기열에서, `erp_appr_docs.json`은
+ERP DB의 `sy_appr_link`·`sy_appr_link_event`와 본문 만들기에서 뽑는다).
 """
 
 from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -26,7 +26,7 @@ from plant_common import clock
 from plant_common.codes import code_name
 
 from gw.modules.ap.models import ApDoc, ApLine
-from gw.modules.ap.seed.s950_demo_docs import GW_ONLY_COOP, erp_done_docs
+from gw.modules.ap.seed.s950_demo_docs import erp_done_docs
 from gw.modules.ex.models import ExEvent, ExLink, ExReply
 from gw.modules.ifm.models import IfOutbox
 from tests.conftest import _raw
@@ -35,7 +35,6 @@ from tests.ifhelp import signed_post
 from .conftest import D_DAY
 
 FIXTURE = Path(__file__).resolve().parents[2] / "gw" / "demo_fixture" / "erp_outbox.json"
-KIM = "150012"
 
 
 def _t(text: str) -> datetime:
@@ -78,7 +77,7 @@ def test_docs_are_done_with_erp_values(demo_db):  # ERP가 가진 문서 번호�
             assert (r.slip_no or None) == rep["slip_no"]
 
 
-def test_line_actors_are_erp_actors(demo_db):  # 처리자는 ERP가 가진 사람 그대로. 결재선은 그룹웨어 규칙이 낸 선(프로젝트 전표는 PM 협조가 고정 칸)
+def test_line_actors_are_erp_actors(demo_db):  # 처리자는 ERP가 가진 사람 그대로(ERP는 그룹웨어가 보낸 이벤트를 모두 받는다 — 프로젝트 전표의 PM 협조 칸도)
     with clock.freeze(D_DAY), demo_db() as s:
         for d in erp_done_docs():
             doc = s.scalars(select(ApDoc).where(ApDoc.doc_id == d["appr_doc_id"])).one()
@@ -86,10 +85,7 @@ def test_line_actors_are_erp_actors(demo_db):  # 처리자는 ERP가 가진 사�
             erp = [e["actor_emp_no"] for e in d["events"] if e["event_kind"] not in ("상신", "완료")]
             got = [ln.actor_emp_no for ln in lines]
             assert all(ln.acted_at for ln in lines)
-            if d["appr_doc_id"] in GW_ONLY_COOP:
-                assert got == [KIM, *erp], d["appr_doc_id"]
-            else:
-                assert got == erp, d["appr_doc_id"]
+            assert got == erp, d["appr_doc_id"]
             assert not any(ln.acting_yn for ln in lines)  # 임수빈의 부재(2027-01-15~)보다 앞서 끝난 일이라 대결이 없다
 
 
@@ -97,12 +93,10 @@ def test_line_actors_are_erp_actors(demo_db):  # 처리자는 ERP가 가진 사�
 
 
 def test_if_gw_03_bodies_equal_the_events_erp_already_has(demo_db):
-    """그룹웨어가 보낸 IF-GW-03 본문(결재 문서 ID + 이벤트 순번)이 ERP가 가진 이벤트와 처리자·종류·의견·줄·시각이 같다.
+    """그룹웨어가 보낸 IF-GW-03 본문(결재 문서 ID + 이벤트 순번)이 ERP가 가진 이벤트와 처리자·종류·의견·줄·시각이 모두 같다.
 
-    같지 않은 것은 둘이다(둘 다 ERP 시연 seed가 고칠 일이다).
-    - `완료` 이벤트의 시각: 그룹웨어는 마지막 결재 처리와 같은 순간에 완료를 내는데 ERP 시연 seed는 그 25초 뒤로 적었다.
-    - 프로젝트 전표 셋(`GW_ONLY_COOP`): 그룹웨어 결재선은 프로젝트 PM(김도윤)의 협조가 먼저인데 ERP 시연 seed에는 그 협조 이벤트가 없다.
-      그 문서들은 그룹웨어 쪽 이벤트가 하나 더 있어 순번이 한 칸씩 밀린다.
+    ERP 시연 seed는 그룹웨어의 실제 이벤트(견본 `erp/demo/fixture/gw_outbox.json`)를 순번대로 전부 받는다. 그래서 프로젝트 전표 셋의 PM(김도윤) 협조 이벤트도
+    ERP가 가지고(순번이 같다), `완료` 이벤트의 시각도 그룹웨어가 낸 시각(마지막 결재 처리와 같은 순간) 그대로다.
     """
     with clock.freeze(D_DAY), demo_db() as s:
         sent = {}
@@ -112,26 +106,19 @@ def test_if_gw_03_bodies_equal_the_events_erp_already_has(demo_db):
         compared = 0
         for d in erp_done_docs():
             doc_id = d["appr_doc_id"]
-            shift = 1 if doc_id in GW_ONLY_COOP else 0
-            if shift:  # 그룹웨어에만 있는 PM 협조(순번 2)
-                g = sent[(doc_id, 2)]
-                assert (g["event_kind"], g["actor_emp_no"], g["line_no"], g["line_kind"]) == ("협조", KIM, 1, "협조")
             for e in d["events"]:
-                serl = e["event_serl"] + (shift if e["event_serl"] > 1 else 0)
-                b = sent[(doc_id, serl)]
+                b = sent[(doc_id, e["event_serl"])]
                 assert (b["event_kind"], b["actor_emp_no"], b["erp_doc_no"], b["appr_round"]) == (
-                    e["event_kind"], e["actor_emp_no"], d["draft"]["erp_doc_no"], d["draft"]["appr_round"]), (doc_id, serl)
+                    e["event_kind"], e["actor_emp_no"], d["draft"]["erp_doc_no"], d["draft"]["appr_round"]), (doc_id, e["event_serl"])
+                assert _t(b["event_at"]) == _t(e["event_at"]), (doc_id, e["event_serl"])
                 if e["event_kind"] == "완료":
-                    prev = sent[(doc_id, serl - 1)]
+                    prev = sent[(doc_id, e["event_serl"] - 1)]
                     assert _t(b["event_at"]) == _t(prev["event_at"])  # 마지막 처리와 같은 순간
-                    assert _t(e["event_at"]) - _t(b["event_at"]) == timedelta(seconds=25)  # ERP 시연 seed는 25초 뒤
                     assert b["appr_doc_no"] == d["appr_doc_no"] and b["final_actor_emp_no"] == e["actor_emp_no"]
                 else:
-                    assert _t(b["event_at"]) == _t(e["event_at"]), (doc_id, serl)
-                    if e["event_kind"] != "상신":
-                        assert (b["comment"], b["line_kind"], b["line_no"]) == (e["comment"], e["line_kind"], e["line_no"] + shift), (doc_id, serl)
+                    assert (b["comment"], b["line_kind"], b["line_no"]) == (e["comment"], e["line_kind"], e["line_no"]), (doc_id, e["event_serl"])
                 compared += 1
-        assert compared == 78 and len(sent) == 15 + 78 + 3  # ERP가 가진 이벤트 78건은 모두 대응이 있고, 그룹웨어에만 있는 협조가 3건이다
+        assert compared == 81 and len(sent) == 15 + 81  # ERP가 가진 이벤트 81건(프로젝트 전표 PM 협조 3건 포함)은 모두 같은 순번의 대응이 있다
 
 
 def test_event_table_matches_sent_bodies(demo_db):  # ex_event(이벤트 표)도 보낸 그대로: 모두 ERP가 받은 것으로 `성공`

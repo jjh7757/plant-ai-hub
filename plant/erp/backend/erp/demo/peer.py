@@ -1,7 +1,7 @@
 """상대 시스템(PMS·MES·그룹웨어)이 **실제로 보낸** 본문 견본 (`fixture/*.json`).
 
 받는 쪽 시연 seed가 "상대가 이런 것을 보냈다"를 손으로 지어내면 실제 송신과 어긋난다(`plant/docs/시연-자료-대조.md`).
-상대 시스템의 시연 DB 연동 대기열(`if_outbox` 보냄 건)을 그대로 뽑아 두고(`plant/tools/export_if_fixture.py`), ERP 시연 seed가
+상대 시스템의 시연 DB 연동 대기열(`if_outbox` 보냄 건)을 그대로 뽑아 두고(`plant/tools/refresh_fixtures.py`), ERP 시연 seed가
 그 본문을 ERP의 수신 처리로 넣는다.
 
 | 파일 | 뽑은 곳 | 인터페이스 |
@@ -10,7 +10,7 @@
 | `fixture/mes_outbox.json` | MES 시연 DB | IF-MES-03(실적)·04(노무)·05(생산입고 대상·자재 식별 확인)·06(자재투입)·07(검사·부적합) |
 | `fixture/gw_outbox.json` | 그룹웨어 시연 DB | IF-GW-03(결재 이벤트) |
 
-상대 시연 seed를 고치면 견본을 다시 뽑는다(도구 사용법은 `plant/tools/export_if_fixture.py` 머리말).
+상대 시연 seed를 고치면 견본을 다시 뽑는다: `python plant/tools/refresh_fixtures.py --until-stable`(네 시스템의 견본을 한 번에 뽑는다. 사용법은 그 도구 머리말).
 
 시연 단계 파일은 두 가지로 쓴다.
 

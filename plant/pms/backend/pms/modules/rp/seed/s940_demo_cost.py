@@ -3,7 +3,7 @@
 IF-PMS-07(예산·월별 집행)·IF-PMS-10(실적공수)은 **ERP가 실제로 보낸 본문**이다. ERP 시연 DB의 연동 대기열에서 뽑은 견본(`pms/demo_fixture/erp_outbox.json`)을
 `rp/seed/s990_demo_timeline.py`가 ERP가 보낸 때(`created_at`)에 수신 처리에 넣는다(`demo.receive_fixture`). 손으로 지은 본문은 없다. 견본을 다시 뽑는 명령:
 
-    python plant/tools/export_if_fixture.py --db plant/erp/backend/data/erp_demo.db --if IF-PMS --out plant/pms/backend/pms/demo_fixture/erp_outbox.json
+    python plant/tools/refresh_fixtures.py --until-stable
 
 (`plant/docs/시연-자료-대조.md` 4.3절.) 본문 모양(`plant-erp` `erp/modules/co/interfaces/pms_budget.py`의 `build_payload`): 프로젝트 × 연월마다 한 건이고 머리에
 `ym`·`send_seq`·`is_confirmed`가 있으며 행은 그 달의 예산과목 10개를 모두 싣는다. 금액은 **그 달(당월)의 값**이고 누계는 PMS가 달을 더해 만든다.

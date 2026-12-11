@@ -15,6 +15,8 @@
 
 - **ERP는 없다.** IF-GW-03 송신은 ERP가 받은 것으로 만든다: 대기열 건을 `성공`으로 바꾸고(커밋 뒤 바로 보내기가 걸리지 않게) 연동 기록 한 줄,
   `ex_on_send_result`(이벤트 `성공`·`ex_link` 반영)를 시각을 바꿔 가며 부른다. 시연 첫 실행에 보낼 건이 남지 않는다.
+- **IF-GW-02 본문과 IF-GW-04 회신은 ERP가 실제로 보낸 것**이다. 문서 A·B-1·B-2·C의 요청 본문은 `demo_fixture/erp_drafts.json`(ERP가 시연 자료로 만든 본문. B-1은 B-2의 본문에서
+  회차 1이라 특이사항·첨부가 비어 있는 것), 문서 A·B-2의 확정 회신은 `demo_fixture/erp_outbox.json`의 IF-GW-04 대기열 건이다. 견본은 `plant/tools/refresh_fixtures.py`가 다시 뽑는다.
 - ERP 첨부(`견적비교표_대성정밀.pdf`)는 `SY.ATTACH.FETCH`가 받아 온 것으로 만든다(받기 → 파일 저장·크기·해시 대조 결과를 같은 칸에).
 - 메일은 `NT.MAIL.SEND`를 그 시각에 돌린 것으로 만든다. `nt.smtp_enabled`가 꺼져 있어 `기록만`이고, 메일러는 이 seed 동안 메모리 기록기로 바꿔
   `data/mail.log`에 옛 메일이 쌓이지 않게 한다.
@@ -25,6 +27,7 @@
   원천은 ERP라 문서 번호·금액·기안자·본문(IF-GW-02)·처리자·시각·확정 회신(IF-GW-04)은 ERP 값 그대로이고(견본 파일에 ERP 시연 DB에서 뽑아 둔
   것), 결재선은 그룹웨어가 이 문서 종류·금액·기안부서에 대해 내는 선을 쓴다. 문서 A·B와 같은 길(받기 → 열기 → 상신 → 결재선 처리 → IF-GW-03 송신 →
   IF-GW-04 받기)로 만들고, 처리자가 그 자리의 결재자가 아니면(ERP와 그룹웨어 규정이 어긋나면) 오류로 멈춘다.
+  프로젝트가 붙은 전표의 PM(김도윤) 협조는 ERP도 그룹웨어의 이벤트로 받아 가지고 있다(ERP 시연 seed가 그룹웨어의 실제 이벤트를 순번대로 전부 받는다).
   결재 문서 ID·문서번호가 ERP가 가진 것과 다르면 오류로 멈춘다. 문서번호의 일련은 문서마다 완료 직전에 그 줄기의 직전 값을 넣어 맞춘다.
 """
 
@@ -77,7 +80,6 @@ DEMO_DOCS = True
 KANG, BAE, JUNG, LIM, NOH, JO, KIM, LEE, HWANG, YUN = (
     "050001", "070002", "080003", "090011", "100009", "140019", "150012", "200031", "220018", "110008")
 PJT = "HRS-260302-001"
-PJT_NAME = "청솔복합 2단계 HRSG 제작"
 ERP_IP = "192.0.2.15"  # 문서 범위의 주소(실제 주소가 아니다)
 T = datetime
 
@@ -226,82 +228,48 @@ def _view(s: Session, doc_id: str, emp: str, when: datetime, path: str) -> dict:
         return doc_open(doc_id, _uid(s, emp), path, "10.20.1.10", session=s)
 
 
-# ================================================================ IF-GW-02 본문 견본 (04 7.13절의 모양)
+# ================================================================ IF-GW-02 본문 (ERP가 실제로 보내는 모양)
+
+DEMO_FIXTURES = Path(__file__).resolve().parents[3] / "demo_fixture"
 
 
-def _head(*items: tuple[str, str, Any]) -> list[dict]:
-    return [{"key": k, "label": lb, "value": v} for k, lb, v in items]
-
-
-def _cols(*items: tuple[str, str, str]) -> list[dict]:
-    return [{"key": k, "label": lb, "type": t} for k, lb, t in items]
+def _erp_draft(kind: str) -> dict:
+    """ERP가 시연 자료로 **실제로 만든** IF-GW-02 요청 본문(`demo_fixture/erp_drafts.json`: 문서 종류마다 하나. ERP 시험이 지금 ERP의 본문과 같은지 본다)의 복사본.
+    손으로 모양을 지어내지 않는다: 열의 `type`은 ERP 영어(`text`·`int`·`qty`·`price`·`date`), 수량·단가·금액은 문자열, 등급·출처는 정수다."""
+    docs = json.loads((DEMO_FIXTURES / "erp_drafts.json").read_text(encoding="utf-8"))["drafts"]
+    return json.loads(json.dumps(next(d for d in docs if d["doc_kind_cd"] == kind)))
 
 
 def _purchase(round_no: int) -> dict:
-    """B-1·B-2 구매품의(04 7.13절 IF-GW-02 요청). 회차 1은 특이사항이 비어 있고 첨부가 없다."""
-    pur_cols = _cols(("no", "No", "숫자"), ("pjt_no", "프로젝트번호", "글"), ("unit_no", "호기", "글"), ("item_name", "품명", "글"),
-                     ("item_no", "품번", "글"), ("spec", "규격", "글"), ("unit", "단위", "글"), ("currency", "통화", "글"),
-                     ("qty", "수량", "숫자"), ("price", "단가", "금액"), ("amount", "금액", "금액"), ("due_date", "납기일", "날짜"),
-                     ("vendor", "구매거래처", "글"), ("remark", "비고", "글"))
-    rows = [
-        {"no": 1, "pjt_no": PJT, "unit_no": PJT + "-02", "item_name": "고압 헤더 가공품(HP 헤더 A)", "item_no": "PH-HPHDR-A01",
-         "spec": "SA-335 P91 가공", "unit": "EA", "currency": "KRW", "qty": 2, "price": 51000000, "amount": 102000000,
-         "due_date": "2026-12-28", "vendor": "대성정밀(주)", "remark": ""},
-        {"no": 2, "pjt_no": PJT, "unit_no": PJT + "-02", "item_name": "고압 헤더 가공품(HP 헤더 B)", "item_no": "PH-HPHDR-B01",
-         "spec": "SA-335 P91 가공", "unit": "EA", "currency": "KRW", "qty": 1, "price": 66300000, "amount": 66300000,
-         "due_date": "2026-12-28", "vendor": "대성정밀(주)", "remark": ""}]
-    head = _head(("appr_no", "품의번호", "PUApproReq202611160002"), ("appr_date", "품의일", "2026-11-16"),
-                 ("appr_dept", "품의부서", "구매팀"), ("appr_emp", "품의담당자", "이하늘"), ("total_qty", "총수량", 3),
-                 ("total_krw", "총원화금액", 168300000), ("total_amt", "총금액계", 185130000), ("total_vat", "총부가세액", 16830000),
-                 ("remark", "특이사항", "견적비교표 첨부(회차 2)" if round_no == 2 else ""))
-    return {"doc_kind_cd": "ApprovalReqPMS", "erp_doc_no": "PUApproReq202611160002", "appr_round": round_no, "gw_form_cd": "ERP_PJT_PUR",
-            "doc_kind_name": "(PMS)구매품의", "confirm_name": "구매품의확정", "drafter_emp_no": LEE, "draft_dept_cd": "D500",
-            "erp_user_id": LEE, "title": "구매품의_구매팀_PUApproReq202611160002", "amount": 168300000, "pjt_no": PJT,
-            "pjt_pm_emp_no": KIM, "sec_grade": "대외비", "data_origin": "자사",
-            "body": {"head": head, "spec": {"cols": pur_cols, "rows": rows, "total": {"qty": 3, "amount": 168300000}}},
-            "attachments": []}
+    """B-1·B-2 구매품의(04 7.13절 IF-GW-02 요청). ERP 견본은 회차 2의 본문이다. 회차 1은 특이사항이 비어 있고 첨부가 없다(ERP가 회차 2 상신 전에 특이사항을 적고 견적비교표를 붙인다)."""
+    p = _erp_draft("ApprovalReqPMS")
+    p["appr_round"] = round_no
+    if round_no == 1:
+        for item in p["body"]["head"]:
+            if item["key"] == "remark":
+                item["value"] = ""
+        p["attachments"] = []
+    return p
 
 
 def _budget() -> dict:
-    """A 프로젝트실행예산. **ERP가 상신 때 실제로 보내는 본문**(`pj/budget_services.py`의 `build_budget_body`)과 같다:
-    예산과목 10줄을 예산과목 순서대로, 상위 예산분류는 그 과목의 1레벨 이름(재료비·노무비·경비·외주비), 비고는 빈 글, 열의 `type`은 영어.
-    과목별 금액은 ERP 시연 seed(`s619_pj_master.py`)의 값이고 합계는 3,280,000,000원(결재 금액)이다(시연 자료 대조 3.8절)."""
-    head = _head(("pjt", "프로젝트", f"{PJT_NAME} ({PJT})"), ("rev", "차수", 0), ("contract_amt", "계약금액", 4000000000),
-                 ("total_amt", "합계", 3280000000))
-    cols = _cols(("upper_class", "상위예산분류", "text"), ("budget_acct", "예산과목", "text"), ("req_amt", "예산신청금액", "amount"),
-                 ("remark", "비고", "text"))
-    rows = [{"upper_class": up, "budget_acct": acct, "req_amt": amt, "remark": ""} for up, acct, amt in BUDGET_ROWS]
-    assert sum(r["req_amt"] for r in rows) == 3280000000
-    return {"doc_kind_cd": "PjtBudget", "erp_doc_no": "202603090001", "appr_round": 1, "gw_form_cd": "ERP_PJT_BGT",
-            "doc_kind_name": "프로젝트실행예산", "confirm_name": "예산확정", "drafter_emp_no": KIM, "draft_dept_cd": "D310",
-            "erp_user_id": KIM, "title": "실행예산_PM팀_202603090001", "amount": 3280000000, "pjt_no": PJT, "pjt_pm_emp_no": KIM,
-            "sec_grade": "대외비", "data_origin": "자사",
-            "body": {"head": head, "spec": {"cols": cols, "rows": rows, "total": {"req_amt": 3280000000}}}, "attachments": []}
-
-
-# 문서 A의 예산과목 10줄(상위 예산분류, 예산과목, 금액). ERP 예산과목 순서와 ERP 시연 seed 금액 그대로.
-BUDGET_ROWS = [
-    ("재료비", "직접재료비", 1800000000), ("재료비", "간접재료비", 100000000),
-    ("노무비", "직접노무비", 480000000), ("노무비", "간접노무비", 100000000),
-    ("경비", "여비교통비", 100000000), ("경비", "운반비", 100000000), ("경비", "검사비", 150000000), ("경비", "기타경비", 100000000),
-    ("외주비", "외주가공비", 300000000), ("외주비", "외주용역비", 50000000)]
+    """A 프로젝트실행예산: ERP가 상신 때 실제로 보내는 본문. 합계 3,280,000,000원(결재 금액), 예산과목 10줄(시연 자료 대조 3.8절)."""
+    p = _erp_draft("PjtBudget")
+    if p["amount"] != 3280000000:
+        raise RuntimeError(f"시연 seed: ERP 실행예산 본문의 금액({p['amount']})이 3,280,000,000원이 아닙니다.")
+    return p
 
 
 def _slip() -> dict:
-    """C 회계전표(ERP 05 견본: 일반전표, 회계일 2027-01-15, 기표부서 재무팀, 기표자 황지민, 차변 합계 4,620,000원, 프로젝트 없음).
-    행은 ERP 시연 전표 `20270115-0012`의 행이다. 계정 이름은 ERP 계정과목 이름 `(제)소모품비`, 열의 `type`은 ERP가 보내는 영어."""
-    head = _head(("slip_no", "전표번호", "20270115-0012"), ("acct_date", "회계일", "2027-01-15"), ("slip_type", "전표유형", "일반전표"),
-                 ("dept", "기표부서", "재무팀"), ("emp", "기표자", "황지민"), ("dr_total", "합계", 4620000))
-    cols = _cols(("acct", "계정과목", "text"), ("dr_amt", "차변", "amount"), ("cr_amt", "대변", "amount"), ("summary", "적요", "text"),
-                 ("vendor", "거래처", "text"), ("pjt_no", "프로젝트번호", "text"))
-    rows = [{"acct": "(제)소모품비", "dr_amt": 4200000, "cr_amt": 0, "summary": "사무용품", "vendor": "한빛상사", "pjt_no": ""},
-            {"acct": "부가세대급금", "dr_amt": 420000, "cr_amt": 0, "summary": "부가세", "vendor": "한빛상사", "pjt_no": ""},
-            {"acct": "미지급금", "dr_amt": 0, "cr_amt": 4620000, "summary": "사무용품 대금", "vendor": "한빛상사", "pjt_no": ""}]
-    return {"doc_kind_cd": "Slip", "erp_doc_no": "20270115-0012", "appr_round": 1, "gw_form_cd": "ERP_SLIP", "doc_kind_name": "회계전표",
-            "confirm_name": "전표승인", "drafter_emp_no": HWANG, "draft_dept_cd": "D120", "erp_user_id": HWANG,
-            "title": "회계전표_일반전표_20270115-0012", "amount": 4620000, "pjt_no": "", "pjt_pm_emp_no": "", "sec_grade": "사내",
-            "data_origin": "자사", "body": {"head": head, "spec": {"cols": cols, "rows": rows, "total": {"dr_amt": 4620000, "cr_amt": 4620000}}},
-            "attachments": []}
+    """C 회계전표: ERP가 실제로 보내는 본문(일반전표 `20270115-0012`, 회계일 2027-01-15, 기표부서 재무팀, 기표자 황지민, 차변 합계 4,620,000원, 프로젝트 없음)."""
+    return _erp_draft("Slip")
+
+
+def _erp_reply(doc_id: str) -> dict:
+    """ERP가 그 결재 문서의 확정 결과로 실제로 보낸 IF-GW-04 본문(`demo_fixture/erp_outbox.json`의 대기열 건)에서 `appr_doc_id`를 뺀 것."""
+    rows = json.loads((DEMO_FIXTURES / "erp_outbox.json").read_text(encoding="utf-8"))
+    p = next(r["payload"] for r in rows if r["if_no"] == "IF-GW-04" and r["if_key"] == doc_id)
+    return {k: v for k, v in p.items() if k != "appr_doc_id"}
 
 
 def _attachment_bytes() -> bytes:
@@ -417,13 +385,8 @@ def _doc_a(s: Session) -> None:
     _act(s, ID_A, "승인", BAE, T(2026, 3, 11, 11, 0), "해당 기안을 승인합니다.")
     done = _act(s, ID_A, "승인", KANG, T(2026, 3, 12, 14, 0), "승인합니다.")
     _expect(done["doc_no"], NO_A, "문서 A의 문서번호")
-    # ERP 예산확정 → IF-GW-04 확정성공(회신 1, 14:01, 확정자 강태호)
-    _reply(s, ID_A, T(2026, 3, 12, 14, 1), {
-        "doc_kind_cd": "PjtBudget", "erp_doc_no": "202603090001", "appr_round": 1, "reply_serl": 1, "reply_kind": "확정성공",
-        "reason": None, "erp_status": "결재완료", "confirm_name": "예산확정", "confirmed_at": "2026-03-12", "confirmer_emp_no": KANG,
-        "confirmer_name": "강태호", "slip_no": None, "acct_slip_no": None, "erp_user_name": None,
-        "result": {"budget_no": "202603090001", "rev": 0, "confirm_name": "예산확정", "confirmed_at": "2026-03-12", "confirmer": "강태호",
-                   "erp_status": "결재완료"}})
+    # ERP 예산확정 → IF-GW-04 확정성공(회신 1, 14:01, 확정자 강태호). 본문은 ERP가 실제로 보낸 것
+    _reply(s, ID_A, T(2026, 3, 12, 14, 1), _erp_reply(ID_A))
 
 
 def _reply(s: Session, doc_id: str, at: datetime, body: dict) -> None:
@@ -472,11 +435,7 @@ def _doc_b2(s: Session, b1_seq: int) -> None:
     _attach_view(s, BAE, T(2026, 11, 19, 9, 57))
     done = _act(s, ID_B2, "전결", BAE, T(2026, 11, 19, 10, 2, 15), "전결합니다.")
     _expect(done["doc_no"], NO_B2, "문서 B-2의 문서번호")
-    _reply(s, ID_B2, T(2026, 11, 19, 10, 2, 41), {
-        "doc_kind_cd": "ApprovalReqPMS", "erp_doc_no": "PUApproReq202611160002", "appr_round": 2, "reply_serl": 1,
-        "reply_kind": "확정성공", "reason": None, "erp_status": "결재완료", "confirm_name": "구매품의확정", "confirmed_at": "2026-11-19",
-        "confirmer_emp_no": BAE, "confirmer_name": "배성훈", "slip_no": None, "acct_slip_no": None, "erp_user_name": None,
-        "result": {"confirm_name": "구매품의확정", "confirmed_at": "2026-11-19", "confirmer": "배성훈", "erp_status": "결재완료"}})
+    _reply(s, ID_B2, T(2026, 11, 19, 10, 2, 41), _erp_reply(ID_B2))  # ERP가 실제로 보낸 확정 회신 본문
     _view(s, ID_B2, LEE, T(2026, 11, 19, 10, 5), "알림")
     with _as(s, LEE, T(2026, 11, 19, 10, 30)):  # 결재의견 포함 인쇄(직인 없음: 연동 양식)
         res = ap_print(ID_B2, _uid(s, LEE), opinions=True, session=s)
@@ -493,13 +452,6 @@ def _attach_view(s: Session, emp: str, when: datetime) -> None:
 
 # ---------------------------------------------------------------- ERP가 가진 나머지 완료 문서
 
-# ERP 시연 seed에는 없으나 그룹웨어 결재선(프로젝트 전표 R3P: 프로젝트 PM 협조 → 재무팀장)이 요구하는 김도윤의 협조(ERP seed가 고칠 일).
-# 문서 ID -> (협조 시각, 의견). 시각은 상신과 임수빈의 승인 사이다. 이 협조 이벤트는 ERP가 가진 이벤트 순번과 한 칸씩 어긋난다.
-GW_ONLY_COOP = {
-    "GW20261218-000001": ("2026-12-18 16:40:00", "동의. 프로젝트 비용으로 처리합니다."),
-    "GW20261222-000001": ("2026-12-22 11:30:00", "동의. 프로젝트 비용으로 처리합니다."),
-    "GW20261226-000001": ("2026-12-26 14:20:00", "동의. 외주 가공비 내역을 확인하였습니다."),
-}
 FIXTURE = Path(__file__).resolve().parents[3] / "demo_fixture" / "erp_appr_docs.json"
 
 
@@ -516,11 +468,6 @@ def _t(text: str) -> datetime:
 def _erp_done_doc(s: Session, d: dict) -> None:
     """ERP가 가진 문서 하나를 ERP의 처리자·시각 그대로 완료까지 만든다(마지막 `완료` 이벤트는 처리 함수가 만든다)."""
     p, ev, doc_id = dict(d["draft"]), d["events"], d["appr_doc_id"]
-    # ERP의 프로젝트 없는 회계전표는 등급·출처를 비워(null) 보내는데 그룹웨어는 비면 422로 받지 않는다(`ex/receive.py`). 문서 C 견본과 같이 채운다.
-    if p.get("sec_grade") is None:
-        p["sec_grade"] = "사내"
-    if p.get("data_origin") is None:
-        p["data_origin"] = "자사"
     drafter, name = p["drafter_emp_no"], f"E{d['erp_link_seq']}"
     asked = _t(d["requested_at"])
     r = _receive(s, p, asked + timedelta(seconds=2), [(asked + timedelta(seconds=14), drafter)], doc_name=name)
@@ -535,13 +482,9 @@ def _erp_done_doc(s: Session, d: dict) -> None:
     gw_actors = [ln.emp_no for ln in s.scalars(select(ApLine).where(ApLine.doc_seq == dd.doc_seq, ApLine.line_no > 0)
                                                .order_by(ApLine.line_no))]
     erp_actors = [e["actor_emp_no"] for e in steps]
-    if gw_actors != erp_actors:
-        extra = GW_ONLY_COOP.get(doc_id)
-        if extra is None or gw_actors != [KIM, *erp_actors]:
-            raise RuntimeError(f"시연 seed: ERP 문서 {doc_id}의 처리자 {erp_actors}가 그룹웨어 결재선 {gw_actors}과 다릅니다. "
-                               "ERP가 가진 처리자를 확인하십시오.")
-        # 프로젝트 전표의 결재선은 프로젝트 PM의 협조 칸이 고정 칸이다(`al/seed/s660_rules.py` R3P). ERP seed에는 그 협조 이벤트가 없다.
-        steps = [{"event_kind": "협조", "actor_emp_no": KIM, "event_at": extra[0], "comment": extra[1]}, *steps]
+    if gw_actors != erp_actors:  # 프로젝트 전표의 PM 협조(`al/seed/s660_rules.py` R3P)까지 ERP가 그룹웨어의 이벤트로 받아 가지고 있어야 한다
+        raise RuntimeError(f"시연 seed: ERP 문서 {doc_id}의 처리자 {erp_actors}가 그룹웨어 결재선 {gw_actors}과 다릅니다. "
+                           "ERP가 가진 처리자를 확인하십시오.")
     done = None
     for k, e in enumerate(steps):
         if k == len(steps) - 1:  # 마지막 처리 직전에 문서번호 줄기를 맞춘다(완료 때 다음 번호를 받는다)

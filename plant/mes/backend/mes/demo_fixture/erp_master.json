@@ -9,7 +9,7 @@
    "rows": [
     {
      "biz_reg_no": "9999900548",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00004",
      "cust_class": {
       "code": "1102005",
@@ -2046,8 +2046,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2069,8 +2069,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2092,8 +2092,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2115,8 +2115,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2138,8 +2138,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-01-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2161,8 +2161,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2184,8 +2184,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2207,8 +2207,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2230,8 +2230,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2253,8 +2253,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-02-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2276,8 +2276,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2299,8 +2299,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2322,8 +2322,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2345,8 +2345,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2368,8 +2368,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-03-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2391,8 +2391,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2414,8 +2414,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2437,8 +2437,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2460,8 +2460,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2483,8 +2483,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-04-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2609,8 +2609,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2632,8 +2632,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2655,8 +2655,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2678,8 +2678,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2701,8 +2701,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2724,8 +2724,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -2778,7 +2778,7 @@
   "seq": 211
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "biz-units:P1",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2788,15 +2788,15 @@
     {
      "biz_unit_cd": "P1",
      "biz_unit_name": "본사·1공장",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "use_yn": true
     }
    ]
   },
-  "seq": 323
+  "seq": 229
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "biz-units:P2",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2806,15 +2806,15 @@
     {
      "biz_unit_cd": "P2",
      "biz_unit_name": "2공장",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "use_yn": true
     }
    ]
   },
-  "seq": 324
+  "seq": 230
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "biz-units:P3",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2824,15 +2824,15 @@
     {
      "biz_unit_cd": "P3",
      "biz_unit_name": "3공장",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "use_yn": true
     }
    ]
   },
-  "seq": 325
+  "seq": 231
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D100",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2841,7 +2841,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D100",
      "dept_name": "경영지원본부",
      "up_dept_cd": null,
@@ -2849,10 +2849,10 @@
     }
    ]
   },
-  "seq": 326
+  "seq": 232
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D110",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2861,7 +2861,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D110",
      "dept_name": "인사팀",
      "up_dept_cd": "D100",
@@ -2869,10 +2869,10 @@
     }
    ]
   },
-  "seq": 327
+  "seq": 233
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D120",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2881,7 +2881,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D120",
      "dept_name": "재무팀",
      "up_dept_cd": "D100",
@@ -2889,10 +2889,10 @@
     }
    ]
   },
-  "seq": 328
+  "seq": 234
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D130",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2901,7 +2901,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D130",
      "dept_name": "정보보안팀",
      "up_dept_cd": "D100",
@@ -2909,10 +2909,10 @@
     }
    ]
   },
-  "seq": 329
+  "seq": 235
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D300",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2921,7 +2921,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D300",
      "dept_name": "사업관리본부",
      "up_dept_cd": null,
@@ -2929,10 +2929,10 @@
     }
    ]
   },
-  "seq": 330
+  "seq": 236
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D310",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2941,7 +2941,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D310",
      "dept_name": "PM팀",
      "up_dept_cd": "D300",
@@ -2949,10 +2949,10 @@
     }
    ]
   },
-  "seq": 331
+  "seq": 237
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D400",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2961,7 +2961,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D400",
      "dept_name": "설계본부",
      "up_dept_cd": null,
@@ -2969,10 +2969,10 @@
     }
    ]
   },
-  "seq": 332
+  "seq": 238
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D410",
   "if_no": "IF-MES-01",
   "payload": {
@@ -2981,7 +2981,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D410",
      "dept_name": "기계설계팀",
      "up_dept_cd": "D400",
@@ -2989,10 +2989,10 @@
     }
    ]
   },
-  "seq": 333
+  "seq": 239
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D420",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3001,7 +3001,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D420",
      "dept_name": "전기설계팀",
      "up_dept_cd": "D400",
@@ -3009,10 +3009,10 @@
     }
    ]
   },
-  "seq": 334
+  "seq": 240
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D500",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3021,7 +3021,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D500",
      "dept_name": "구매팀",
      "up_dept_cd": null,
@@ -3029,10 +3029,10 @@
     }
    ]
   },
-  "seq": 335
+  "seq": 241
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D600",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3041,7 +3041,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D600",
      "dept_name": "생산본부",
      "up_dept_cd": null,
@@ -3049,10 +3049,10 @@
     }
    ]
   },
-  "seq": 336
+  "seq": 242
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D610",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3061,7 +3061,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D610",
      "dept_name": "생산관리팀",
      "up_dept_cd": "D600",
@@ -3069,10 +3069,10 @@
     }
    ]
   },
-  "seq": 337
+  "seq": 243
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D620",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3081,7 +3081,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D620",
      "dept_name": "제관팀",
      "up_dept_cd": "D600",
@@ -3089,10 +3089,10 @@
     }
    ]
   },
-  "seq": 338
+  "seq": 244
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D630",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3101,7 +3101,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D630",
      "dept_name": "용접팀",
      "up_dept_cd": "D600",
@@ -3109,10 +3109,10 @@
     }
    ]
   },
-  "seq": 339
+  "seq": 245
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D640",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3121,7 +3121,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D640",
      "dept_name": "조립팀",
      "up_dept_cd": "D600",
@@ -3129,10 +3129,10 @@
     }
    ]
   },
-  "seq": 340
+  "seq": 246
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D700",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3141,7 +3141,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D700",
      "dept_name": "품질보증팀",
      "up_dept_cd": null,
@@ -3149,10 +3149,10 @@
     }
    ]
   },
-  "seq": 341
+  "seq": 247
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D710",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3161,7 +3161,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D710",
      "dept_name": "검사팀",
      "up_dept_cd": "D700",
@@ -3169,10 +3169,10 @@
     }
    ]
   },
-  "seq": 342
+  "seq": 248
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "depts:D720",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3181,7 +3181,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "dept_cd": "D720",
      "dept_name": "NDE팀",
      "up_dept_cd": "D700",
@@ -3189,10 +3189,10 @@
     }
    ]
   },
-  "seq": 343
+  "seq": 249
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:150012",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3201,7 +3201,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3229,10 +3229,10 @@
     }
    ]
   },
-  "seq": 344
+  "seq": 250
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:080003",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3241,7 +3241,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3269,10 +3269,10 @@
     }
    ]
   },
-  "seq": 345
+  "seq": 251
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:160021",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3281,7 +3281,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3309,10 +3309,10 @@
     }
    ]
   },
-  "seq": 346
+  "seq": 252
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:200031",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3321,7 +3321,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3349,10 +3349,10 @@
     }
    ]
   },
-  "seq": 347
+  "seq": 253
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:170031",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3361,7 +3361,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3389,10 +3389,10 @@
     }
    ]
   },
-  "seq": 348
+  "seq": 254
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:190027",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3401,7 +3401,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3429,10 +3429,10 @@
     }
    ]
   },
-  "seq": 349
+  "seq": 255
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:210044",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3441,7 +3441,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3469,10 +3469,10 @@
     }
    ]
   },
-  "seq": 350
+  "seq": 256
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:090014",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3481,7 +3481,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3509,10 +3509,10 @@
     }
    ]
   },
-  "seq": 351
+  "seq": 257
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:130027",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3521,7 +3521,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3549,10 +3549,10 @@
     }
    ]
   },
-  "seq": 352
+  "seq": 258
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:160022",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3561,7 +3561,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3589,10 +3589,10 @@
     }
    ]
   },
-  "seq": 353
+  "seq": 259
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:180041",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3601,7 +3601,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3629,10 +3629,10 @@
     }
    ]
   },
-  "seq": 354
+  "seq": 260
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:050001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3641,7 +3641,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3666,10 +3666,10 @@
     }
    ]
   },
-  "seq": 355
+  "seq": 261
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:070002",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3678,7 +3678,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3706,10 +3706,10 @@
     }
    ]
   },
-  "seq": 356
+  "seq": 262
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:090011",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3718,7 +3718,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3746,10 +3746,10 @@
     }
    ]
   },
-  "seq": 357
+  "seq": 263
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:100009",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3758,7 +3758,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3786,10 +3786,10 @@
     }
    ]
   },
-  "seq": 358
+  "seq": 264
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:140019",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3798,7 +3798,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3826,10 +3826,10 @@
     }
    ]
   },
-  "seq": 359
+  "seq": 265
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:220018",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3838,7 +3838,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3866,10 +3866,10 @@
     }
    ]
   },
-  "seq": 360
+  "seq": 266
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:110008",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3878,7 +3878,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3906,10 +3906,10 @@
     }
    ]
   },
-  "seq": 361
+  "seq": 267
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:120015",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3918,7 +3918,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": null,
      "contract_to": null,
      "cust_cd": null,
@@ -3946,10 +3946,10 @@
     }
    ]
   },
-  "seq": 362
+  "seq": 268
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00006",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3958,7 +3958,7 @@
    "rows": [
     {
      "biz_reg_no": "9999900761",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00006",
      "cust_class": {
       "code": "1102006",
@@ -3978,10 +3978,10 @@
     }
    ]
   },
-  "seq": 363
+  "seq": 269
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:X250031",
   "if_no": "IF-MES-01",
   "payload": {
@@ -3990,7 +3990,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "contract_from": "2025-04-01",
      "contract_to": "2027-03-31",
      "cust_cd": "C00006",
@@ -4018,10 +4018,10 @@
     }
    ]
   },
-  "seq": 364
+  "seq": 270
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00004",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4030,7 +4030,7 @@
    "rows": [
     {
      "biz_reg_no": "9999900548",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00004",
      "cust_class": {
       "code": "1102005",
@@ -4050,10 +4050,10 @@
     }
    ]
   },
-  "seq": 365
+  "seq": 271
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:X260001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4090,10 +4090,10 @@
     }
    ]
   },
-  "seq": 366
+  "seq": 272
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00007",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4122,10 +4122,10 @@
     }
    ]
   },
-  "seq": 367
+  "seq": 273
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "employees:X260012",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4162,10 +4162,10 @@
     }
    ]
   },
-  "seq": 368
+  "seq": 274
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00002",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4174,7 +4174,7 @@
    "rows": [
     {
      "biz_reg_no": "9999900325",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00002",
      "cust_class": {
       "code": "1102004",
@@ -4198,10 +4198,10 @@
     }
    ]
   },
-  "seq": 369
+  "seq": 275
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00004",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4210,7 +4210,7 @@
    "rows": [
     {
      "biz_reg_no": "9999900548",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00004",
      "cust_class": {
       "code": "1102005",
@@ -4230,10 +4230,10 @@
     }
    ]
   },
-  "seq": 370
+  "seq": 276
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00006",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4242,7 +4242,7 @@
    "rows": [
     {
      "biz_reg_no": "9999900761",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00006",
      "cust_class": {
       "code": "1102006",
@@ -4262,10 +4262,10 @@
     }
    ]
   },
-  "seq": 371
+  "seq": 277
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "customers:C00007",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4294,10 +4294,10 @@
     }
    ]
   },
-  "seq": 372
+  "seq": 278
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:BLR-260801-002",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4339,10 +4339,10 @@
     }
    ]
   },
-  "seq": 373
+  "seq": 279
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:BLR-260801-002-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4384,10 +4384,10 @@
     }
    ]
   },
-  "seq": 374
+  "seq": 280
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:BLR-260801-002-01-HPHD",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4429,10 +4429,10 @@
     }
    ]
   },
-  "seq": 375
+  "seq": 281
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:CM-E7018-32",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4471,10 +4471,10 @@
     }
    ]
   },
-  "seq": 376
+  "seq": 282
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:CM-ER70S2-24",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4513,10 +4513,10 @@
     }
    ]
   },
-  "seq": 377
+  "seq": 283
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:CM-ER90SB3-24",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4555,10 +4555,10 @@
     }
    ]
   },
-  "seq": 378
+  "seq": 284
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:CS-GRIND-125",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4569,7 +4569,7 @@
      "asset_name": "부자재",
      "base_unit_cd": "EA",
      "base_unit_name": "EA",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "class_s": {
       "cd": "S21",
       "name": "소모품"
@@ -4597,10 +4597,10 @@
     }
    ]
   },
-  "seq": 379
+  "seq": 285
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-250602-001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4642,10 +4642,10 @@
     }
    ]
   },
-  "seq": 380
+  "seq": 286
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-250602-001-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4687,10 +4687,10 @@
     }
    ]
   },
-  "seq": 381
+  "seq": 287
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4732,10 +4732,10 @@
     }
    ]
   },
-  "seq": 382
+  "seq": 288
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4777,10 +4777,10 @@
     }
    ]
   },
-  "seq": 383
+  "seq": 289
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-01-HPDR",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4822,10 +4822,10 @@
     }
    ]
   },
-  "seq": 384
+  "seq": 290
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-01-HPEV",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4867,10 +4867,10 @@
     }
    ]
   },
-  "seq": 385
+  "seq": 291
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-01-HPHD",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4912,10 +4912,10 @@
     }
    ]
   },
-  "seq": 386
+  "seq": 292
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-01-HPSH",
   "if_no": "IF-MES-01",
   "payload": {
@@ -4957,10 +4957,10 @@
     }
    ]
   },
-  "seq": 387
+  "seq": 293
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-02",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5002,10 +5002,10 @@
     }
    ]
   },
-  "seq": 388
+  "seq": 294
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-02-HPDR",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5047,10 +5047,10 @@
     }
    ]
   },
-  "seq": 389
+  "seq": 295
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-02-HPEV",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5092,10 +5092,10 @@
     }
    ]
   },
-  "seq": 390
+  "seq": 296
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-02-HPHD",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5137,10 +5137,10 @@
     }
    ]
   },
-  "seq": 391
+  "seq": 297
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-02-HPSH",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5182,10 +5182,10 @@
     }
    ]
   },
-  "seq": 392
+  "seq": 298
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-03",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5227,10 +5227,10 @@
     }
    ]
   },
-  "seq": 393
+  "seq": 299
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-03-HPDR",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5272,10 +5272,10 @@
     }
    ]
   },
-  "seq": 394
+  "seq": 300
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-03-HPEV",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5317,10 +5317,10 @@
     }
    ]
   },
-  "seq": 395
+  "seq": 301
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-03-HPHD",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5362,10 +5362,10 @@
     }
    ]
   },
-  "seq": 396
+  "seq": 302
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-03-HPSH",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5407,10 +5407,10 @@
     }
    ]
   },
-  "seq": 397
+  "seq": 303
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-04",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5452,10 +5452,10 @@
     }
    ]
   },
-  "seq": 398
+  "seq": 304
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-04-HPDR",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5497,10 +5497,10 @@
     }
    ]
   },
-  "seq": 399
+  "seq": 305
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-04-HPEV",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5542,10 +5542,10 @@
     }
    ]
   },
-  "seq": 400
+  "seq": 306
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-04-HPHD",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5587,10 +5587,10 @@
     }
    ]
   },
-  "seq": 401
+  "seq": 307
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-260302-001-04-HPSH",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5632,10 +5632,10 @@
     }
    ]
   },
-  "seq": 402
+  "seq": 308
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-261001-001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5677,10 +5677,10 @@
     }
    ]
   },
-  "seq": 403
+  "seq": 309
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-261001-001-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5722,10 +5722,10 @@
     }
    ]
   },
-  "seq": 404
+  "seq": 310
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-270111-001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5767,10 +5767,10 @@
     }
    ]
   },
-  "seq": 405
+  "seq": 311
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:HRS-270111-001-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5812,10 +5812,10 @@
     }
    ]
   },
-  "seq": 406
+  "seq": 312
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:PH-HPHDR-A01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5854,10 +5854,10 @@
     }
    ]
   },
-  "seq": 407
+  "seq": 313
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:PH-HPHDR-B01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5896,10 +5896,10 @@
     }
    ]
   },
-  "seq": 408
+  "seq": 314
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:PL-SA516G70-25",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5910,7 +5910,7 @@
      "asset_name": "원자재",
      "base_unit_cd": "KG",
      "base_unit_name": "KG",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "class_s": {
       "cd": "S15",
       "name": "강판"
@@ -5938,10 +5938,10 @@
     }
    ]
   },
-  "seq": 409
+  "seq": 315
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:PL-SA516G70-P1",
   "if_no": "IF-MES-01",
   "payload": {
@@ -5980,10 +5980,10 @@
     }
    ]
   },
-  "seq": 410
+  "seq": 316
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:RM-TB-210A1-3832",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6022,10 +6022,10 @@
     }
    ]
   },
-  "seq": 411
+  "seq": 317
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:RM-TB-213T22-3840",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6064,10 +6064,10 @@
     }
    ]
   },
-  "seq": 412
+  "seq": 318
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:SP-PIPE-SUPPORT-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6106,10 +6106,10 @@
     }
    ]
   },
-  "seq": 413
+  "seq": 319
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:SV-NDT-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6148,10 +6148,10 @@
     }
    ]
   },
-  "seq": 414
+  "seq": 320
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:SV-NDT-RT-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6190,10 +6190,10 @@
     }
    ]
   },
-  "seq": 415
+  "seq": 321
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:TB-SA210A1-508",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6204,7 +6204,7 @@
      "asset_name": "원자재",
      "base_unit_cd": "M",
      "base_unit_name": "M",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "class_s": {
       "cd": "S16",
       "name": "강관"
@@ -6232,10 +6232,10 @@
     }
    ]
   },
-  "seq": 416
+  "seq": 322
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "items:WR-ER70S2-24",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6246,7 +6246,7 @@
      "asset_name": "부자재",
      "base_unit_cd": "KG",
      "base_unit_name": "KG",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "class_s": {
       "cd": "S20",
       "name": "용접재료"
@@ -6274,10 +6274,10 @@
     }
    ]
   },
-  "seq": 417
+  "seq": 323
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P1-FG",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6286,7 +6286,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P1-FG",
@@ -6298,10 +6298,10 @@
     }
    ]
   },
-  "seq": 418
+  "seq": 324
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P1-MAT",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6310,7 +6310,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P1-MAT",
@@ -6322,10 +6322,10 @@
     }
    ]
   },
-  "seq": 419
+  "seq": 325
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P1-NG",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6334,7 +6334,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P1-NG",
@@ -6346,10 +6346,10 @@
     }
    ]
   },
-  "seq": 420
+  "seq": 326
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P1-OS01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6358,7 +6358,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00002",
      "use_yn": true,
      "wh_cd": "P1-OS01",
@@ -6370,10 +6370,10 @@
     }
    ]
   },
-  "seq": 421
+  "seq": 327
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P2-FG",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6382,7 +6382,7 @@
    "rows": [
     {
      "biz_unit_cd": "P2",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P2-FG",
@@ -6394,10 +6394,10 @@
     }
    ]
   },
-  "seq": 422
+  "seq": 328
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P2-MAT",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6406,7 +6406,7 @@
    "rows": [
     {
      "biz_unit_cd": "P2",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P2-MAT",
@@ -6418,10 +6418,10 @@
     }
    ]
   },
-  "seq": 423
+  "seq": 329
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P2-NG",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6430,7 +6430,7 @@
    "rows": [
     {
      "biz_unit_cd": "P2",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P2-NG",
@@ -6442,10 +6442,10 @@
     }
    ]
   },
-  "seq": 424
+  "seq": 330
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P2-OS01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6454,7 +6454,7 @@
    "rows": [
     {
      "biz_unit_cd": "P2",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00002",
      "use_yn": true,
      "wh_cd": "P2-OS01",
@@ -6466,10 +6466,10 @@
     }
    ]
   },
-  "seq": 425
+  "seq": 331
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P3-FG",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6478,7 +6478,7 @@
    "rows": [
     {
      "biz_unit_cd": "P3",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P3-FG",
@@ -6490,10 +6490,10 @@
     }
    ]
   },
-  "seq": 426
+  "seq": 332
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P3-MAT",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6502,7 +6502,7 @@
    "rows": [
     {
      "biz_unit_cd": "P3",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P3-MAT",
@@ -6514,10 +6514,10 @@
     }
    ]
   },
-  "seq": 427
+  "seq": 333
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P3-NG",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6526,7 +6526,7 @@
    "rows": [
     {
      "biz_unit_cd": "P3",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": null,
      "use_yn": true,
      "wh_cd": "P3-NG",
@@ -6538,10 +6538,10 @@
     }
    ]
   },
-  "seq": 428
+  "seq": 334
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "warehouses:P3-OS01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6550,7 +6550,7 @@
    "rows": [
     {
      "biz_unit_cd": "P3",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "cust_cd": "C00002",
      "use_yn": true,
      "wh_cd": "P3-OS01",
@@ -6562,10 +6562,10 @@
     }
    ]
   },
-  "seq": 429
+  "seq": 335
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1101",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6573,7 +6573,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1101",
      "major_name": "거래처종류",
      "minors": [
@@ -6605,10 +6605,10 @@
     }
    ]
   },
-  "seq": 430
+  "seq": 336
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1102",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6616,7 +6616,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1102",
      "major_name": "거래처분류",
      "minors": [
@@ -6660,10 +6660,10 @@
     }
    ]
   },
-  "seq": 431
+  "seq": 337
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1104",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6671,7 +6671,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1104",
      "major_name": "거래상태",
      "minors": [
@@ -6691,10 +6691,10 @@
     }
    ]
   },
-  "seq": 432
+  "seq": 338
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1105",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6702,7 +6702,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1105",
      "major_name": "품목상태",
      "minors": [
@@ -6722,10 +6722,10 @@
     }
    ]
   },
-  "seq": 433
+  "seq": 339
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1107",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6733,7 +6733,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1107",
      "major_name": "품목조달구분",
      "minors": [
@@ -6759,10 +6759,10 @@
     }
    ]
   },
-  "seq": 434
+  "seq": 340
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1111",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6770,7 +6770,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1111",
      "major_name": "창고종류",
      "minors": [
@@ -6808,10 +6808,10 @@
     }
    ]
   },
-  "seq": 435
+  "seq": 341
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:1114",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6819,7 +6819,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "1114",
      "major_name": "프로젝트품목구분",
      "minors": [
@@ -6851,10 +6851,10 @@
     }
    ]
   },
-  "seq": 436
+  "seq": 342
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:2001",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6862,7 +6862,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "2001",
      "major_name": "내/외부사원유형",
      "minors": [
@@ -6882,10 +6882,10 @@
     }
    ]
   },
-  "seq": 437
+  "seq": 343
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:2002",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6893,7 +6893,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "2002",
      "major_name": "고용형태",
      "minors": [
@@ -6919,10 +6919,10 @@
     }
    ]
   },
-  "seq": 438
+  "seq": 344
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:2003",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6930,7 +6930,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "2003",
      "major_name": "재직구분",
      "minors": [
@@ -6956,10 +6956,10 @@
     }
    ]
   },
-  "seq": 439
+  "seq": 345
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:2006",
   "if_no": "IF-MES-01",
   "payload": {
@@ -6967,7 +6967,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:18",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "2006",
      "major_name": "직무",
      "minors": [
@@ -7059,10 +7059,10 @@
     }
    ]
   },
-  "seq": 440
+  "seq": 346
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6010",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7070,7 +7070,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6010",
      "major_name": "워크센터구분",
      "minors": [
@@ -7090,10 +7090,10 @@
     }
    ]
   },
-  "seq": 441
+  "seq": 347
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6011",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7101,7 +7101,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6011",
      "major_name": "작업구분",
      "minors": [
@@ -7121,10 +7121,10 @@
     }
    ]
   },
-  "seq": 442
+  "seq": 348
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6012",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7132,7 +7132,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6012",
      "major_name": "작업지시진행상태",
      "minors": [
@@ -7158,10 +7158,10 @@
     }
    ]
   },
-  "seq": 443
+  "seq": 349
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6031",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7169,7 +7169,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6031",
      "major_name": "검사종류",
      "minors": [
@@ -7195,10 +7195,10 @@
     }
    ]
   },
-  "seq": 444
+  "seq": 350
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6032",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7206,7 +7206,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6032",
      "major_name": "검사주체",
      "minors": [
@@ -7232,10 +7232,10 @@
     }
    ]
   },
-  "seq": 445
+  "seq": 351
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6033",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7243,7 +7243,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6033",
      "major_name": "입회구분",
      "minors": [
@@ -7275,10 +7275,10 @@
     }
    ]
   },
-  "seq": 446
+  "seq": 352
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6034",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7286,7 +7286,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6034",
      "major_name": "판정",
      "minors": [
@@ -7312,10 +7312,10 @@
     }
    ]
   },
-  "seq": 447
+  "seq": 353
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6035",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7323,7 +7323,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6035",
      "major_name": "부적합처리유형",
      "minors": [
@@ -7355,10 +7355,10 @@
     }
    ]
   },
-  "seq": 448
+  "seq": 354
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "codes:6036",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7366,7 +7366,7 @@
    "bundle": "codes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "major_cd": "6036",
      "major_name": "부적합상태",
      "minors": [
@@ -7398,20 +7398,20 @@
     }
    ]
   },
-  "seq": 449
+  "seq": 355
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P10",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "절단",
      "proc_cd": "P10",
      "proc_name": "절단",
      "remark": "마킹, 용해번호 이기, 절단, 개선 가공",
@@ -7420,20 +7420,20 @@
     }
    ]
   },
-  "seq": 450
+  "seq": 356
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P20",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "성형·벤딩",
      "proc_cd": "P20",
      "proc_name": "성형·벤딩",
      "remark": "판 롤링, 경판 성형, 튜브 벤딩, 헤더 드릴링·노즐 가공",
@@ -7442,20 +7442,20 @@
     }
    ]
   },
-  "seq": 451
+  "seq": 357
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P30",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "핀튜브",
      "proc_cd": "P30",
      "proc_name": "핀튜브",
      "remark": "튜브에 핀 스트립 고주파 용접",
@@ -7464,20 +7464,20 @@
     }
    ]
   },
-  "seq": 452
+  "seq": 358
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P40",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "조립",
      "proc_cd": "P40",
      "proc_name": "조립",
      "remark": "가조립, 취부(fit-up), 모듈 조립",
@@ -7486,20 +7486,20 @@
     }
    ]
   },
-  "seq": 453
+  "seq": 359
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P50",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "용접",
      "proc_cd": "P50",
      "proc_name": "용접",
      "remark": "본용접, 보수용접",
@@ -7508,20 +7508,20 @@
     }
    ]
   },
-  "seq": 454
+  "seq": 360
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P60",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "열처리",
      "proc_cd": "P60",
      "proc_name": "열처리",
      "remark": "용접후열처리",
@@ -7530,20 +7530,20 @@
     }
    ]
   },
-  "seq": 455
+  "seq": 361
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P70",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "비파괴검사",
      "proc_cd": "P70",
      "proc_name": "비파괴검사",
      "remark": "RT, UT, MT, PT",
@@ -7552,20 +7552,20 @@
     }
    ]
   },
-  "seq": 456
+  "seq": 362
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P80",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": false,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "수압시험",
      "proc_cd": "P80",
      "proc_name": "수압시험",
      "remark": "공장 수압시험",
@@ -7574,20 +7574,20 @@
     }
    ]
   },
-  "seq": 457
+  "seq": 363
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "processes:P90",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "processes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "is_last_default": true,
      "is_proc_insp": true,
-     "proc_abbr": null,
+     "proc_abbr": "도장·포장",
      "proc_cd": "P90",
      "proc_name": "도장·포장",
      "remark": "표면처리, 도장, 명판, 포장",
@@ -7596,17 +7596,17 @@
     }
    ]
   },
-  "seq": 458
+  "seq": 364
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "routings:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "routings",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "rev_name": "코일 원주 용접 01차",
      "routing_cd": "CWELD",
      "routing_name": "코일 원주 용접",
@@ -7629,17 +7629,17 @@
     }
    ]
   },
-  "seq": 459
+  "seq": 365
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "routings:DRUM-01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "routings",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "rev_name": "증기 드럼 01차",
      "routing_cd": "DRUM",
      "routing_name": "증기 드럼",
@@ -7704,17 +7704,17 @@
     }
    ]
   },
-  "seq": 460
+  "seq": 366
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "routings:HARP-01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "routings",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "rev_name": "하프(코일) 01차",
      "routing_cd": "HARP",
      "routing_name": "하프(코일)",
@@ -7779,17 +7779,17 @@
     }
    ]
   },
-  "seq": 461
+  "seq": 367
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "routings:HEADER-01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "routings",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "rev_name": "헤더 01차",
      "routing_cd": "HEADER",
      "routing_name": "헤더",
@@ -7836,17 +7836,17 @@
     }
    ]
   },
-  "seq": 462
+  "seq": 368
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "routings:HWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "routings",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "rev_name": "헤더 용접 01차",
      "routing_cd": "HWELD",
      "routing_name": "헤더 용접",
@@ -7863,17 +7863,17 @@
     }
    ]
   },
-  "seq": 463
+  "seq": 369
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "routings:MODULE-01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "routings",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "rev_name": "모듈 조립 01차",
      "routing_cd": "MODULE",
      "routing_name": "모듈 조립",
@@ -7914,10 +7914,10 @@
     }
    ]
   },
-  "seq": 464
+  "seq": 370
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-01-HPSH:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7932,10 +7932,10 @@
     }
    ]
   },
-  "seq": 465
+  "seq": 371
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-01-HPEV:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7950,10 +7950,10 @@
     }
    ]
   },
-  "seq": 466
+  "seq": 372
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-01-HPHD:HWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7968,10 +7968,10 @@
     }
    ]
   },
-  "seq": 467
+  "seq": 373
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-02-HPSH:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -7986,10 +7986,10 @@
     }
    ]
   },
-  "seq": 468
+  "seq": 374
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-02-HPEV:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8004,10 +8004,10 @@
     }
    ]
   },
-  "seq": 469
+  "seq": 375
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-02-HPHD:HWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8022,10 +8022,10 @@
     }
    ]
   },
-  "seq": 470
+  "seq": 376
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-03-HPSH:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8040,10 +8040,10 @@
     }
    ]
   },
-  "seq": 471
+  "seq": 377
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-03-HPEV:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8058,10 +8058,10 @@
     }
    ]
   },
-  "seq": 472
+  "seq": 378
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-03-HPHD:HWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8076,10 +8076,10 @@
     }
    ]
   },
-  "seq": 473
+  "seq": 379
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-04-HPSH:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8094,10 +8094,10 @@
     }
    ]
   },
-  "seq": 474
+  "seq": 380
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-04-HPEV:CWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8112,10 +8112,10 @@
     }
    ]
   },
-  "seq": 475
+  "seq": 381
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:HRS-260302-001-04-HPHD:HWELD-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8130,10 +8130,10 @@
     }
    ]
   },
-  "seq": 476
+  "seq": 382
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-routings:BLR-260801-002-01-HPHD:HEADER-01",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8148,10 +8148,10 @@
     }
    ]
   },
-  "seq": 477
+  "seq": 383
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC110",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8159,7 +8159,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8174,10 +8174,10 @@
     }
    ]
   },
-  "seq": 478
+  "seq": 384
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC120",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8185,7 +8185,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8200,10 +8200,10 @@
     }
    ]
   },
-  "seq": 479
+  "seq": 385
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC130",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8211,7 +8211,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8226,10 +8226,10 @@
     }
    ]
   },
-  "seq": 480
+  "seq": 386
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC140",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8237,7 +8237,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8252,10 +8252,10 @@
     }
    ]
   },
-  "seq": 481
+  "seq": 387
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8263,7 +8263,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8278,10 +8278,10 @@
     }
    ]
   },
-  "seq": 482
+  "seq": 388
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC151",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8289,7 +8289,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8304,10 +8304,10 @@
     }
    ]
   },
-  "seq": 483
+  "seq": 389
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC160",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8315,7 +8315,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8330,10 +8330,10 @@
     }
    ]
   },
-  "seq": 484
+  "seq": 390
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8341,7 +8341,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": "C00004",
@@ -8356,10 +8356,10 @@
     }
    ]
   },
-  "seq": 485
+  "seq": 391
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC180",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8367,7 +8367,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8382,10 +8382,10 @@
     }
    ]
   },
-  "seq": 486
+  "seq": 392
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "workcenters:WC190",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8393,7 +8393,7 @@
    "rows": [
     {
      "biz_unit_cd": "P1",
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "day_capa_min": null,
      "field_wh_cd": null,
      "os_cust_cd": null,
@@ -8408,10 +8408,10 @@
     }
    ]
   },
-  "seq": 487
+  "seq": 393
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-01-HPSH:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8421,8 +8421,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8431,10 +8431,10 @@
     }
    ]
   },
-  "seq": 488
+  "seq": 394
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-01-HPSH:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8444,8 +8444,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8454,10 +8454,10 @@
     }
    ]
   },
-  "seq": 489
+  "seq": 395
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-01-HPEV:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8467,8 +8467,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8477,10 +8477,10 @@
     }
    ]
   },
-  "seq": 490
+  "seq": 396
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-01-HPEV:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8490,8 +8490,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-01-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8500,10 +8500,10 @@
     }
    ]
   },
-  "seq": 491
+  "seq": 397
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-01-HPHD:HWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8513,8 +8513,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[1호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-01-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8523,10 +8523,10 @@
     }
    ]
   },
-  "seq": 492
+  "seq": 398
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-02-HPSH:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8536,8 +8536,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8546,10 +8546,10 @@
     }
    ]
   },
-  "seq": 493
+  "seq": 399
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-02-HPSH:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8559,8 +8559,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8569,10 +8569,10 @@
     }
    ]
   },
-  "seq": 494
+  "seq": 400
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-02-HPEV:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8582,8 +8582,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8592,10 +8592,10 @@
     }
    ]
   },
-  "seq": 495
+  "seq": 401
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-02-HPEV:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8605,8 +8605,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-02-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8615,10 +8615,10 @@
     }
    ]
   },
-  "seq": 496
+  "seq": 402
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-02-HPHD:HWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8628,8 +8628,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-02-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[2호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-02-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8638,10 +8638,10 @@
     }
    ]
   },
-  "seq": 497
+  "seq": 403
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-03-HPSH:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8651,8 +8651,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8661,10 +8661,10 @@
     }
    ]
   },
-  "seq": 498
+  "seq": 404
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-03-HPSH:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8674,8 +8674,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8684,10 +8684,10 @@
     }
    ]
   },
-  "seq": 499
+  "seq": 405
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-03-HPEV:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8697,8 +8697,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8707,10 +8707,10 @@
     }
    ]
   },
-  "seq": 500
+  "seq": 406
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-03-HPEV:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8720,8 +8720,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-03-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8730,10 +8730,10 @@
     }
    ]
   },
-  "seq": 501
+  "seq": 407
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-03-HPHD:HWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8743,8 +8743,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-03-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[3호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-03-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8753,10 +8753,10 @@
     }
    ]
   },
-  "seq": 502
+  "seq": 408
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-04-HPSH:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8766,8 +8766,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8776,10 +8776,10 @@
     }
    ]
   },
-  "seq": 503
+  "seq": 409
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-04-HPSH:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8789,8 +8789,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPSH",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 과열기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPSH",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8799,10 +8799,10 @@
     }
    ]
   },
-  "seq": 504
+  "seq": 410
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-04-HPEV:CWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8812,8 +8812,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8822,10 +8822,10 @@
     }
    ]
   },
-  "seq": 505
+  "seq": 411
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-04-HPEV:CWELD-01:20:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8835,8 +8835,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPEV",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 증발기 코일",
+     "proc_item_no": "HRS-260302-001-04-HPEV",
      "routing_cd": "CWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8845,10 +8845,10 @@
     }
    ]
   },
-  "seq": 506
+  "seq": 412
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:HRS-260302-001-04-HPHD:HWELD-01:10:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8858,8 +8858,8 @@
      "changed_at": "2026-04-06T11:00:00",
      "is_default": true,
      "item_no": "HRS-260302-001-04-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[4호기] 고압 헤더 조립체",
+     "proc_item_no": "HRS-260302-001-04-HPHD",
      "routing_cd": "HWELD",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8868,10 +8868,10 @@
     }
    ]
   },
-  "seq": 507
+  "seq": 413
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:BLR-260801-002-01-HPHD:HEADER-01:10:WC110",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8881,8 +8881,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8891,10 +8891,10 @@
     }
    ]
   },
-  "seq": 508
+  "seq": 414
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:BLR-260801-002-01-HPHD:HEADER-01:20:WC120",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8904,8 +8904,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8914,10 +8914,10 @@
     }
    ]
   },
-  "seq": 509
+  "seq": 415
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:BLR-260801-002-01-HPHD:HEADER-01:30:WC140",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8927,8 +8927,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8937,10 +8937,10 @@
     }
    ]
   },
-  "seq": 510
+  "seq": 416
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:BLR-260801-002-01-HPHD:HEADER-01:40:WC150",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8950,8 +8950,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8960,10 +8960,10 @@
     }
    ]
   },
-  "seq": 511
+  "seq": 417
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:BLR-260801-002-01-HPHD:HEADER-01:50:WC170",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8973,8 +8973,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -8983,10 +8983,10 @@
     }
    ]
   },
-  "seq": 512
+  "seq": 418
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "item-proc-wcs:BLR-260801-002-01-HPHD:HEADER-01:60:WC160",
   "if_no": "IF-MES-01",
   "payload": {
@@ -8996,8 +8996,8 @@
      "changed_at": "2026-11-20T10:40:00",
      "is_default": true,
      "item_no": "BLR-260801-002-01-HPHD",
-     "proc_item_name": null,
-     "proc_item_no": null,
+     "proc_item_name": "[BLR 1호기] 고압 헤더 조립체",
+     "proc_item_no": "BLR-260801-002-01-HPHD",
      "routing_cd": "HEADER",
      "routing_rev": "01",
      "std_time_min": null,
@@ -9006,17 +9006,17 @@
     }
    ]
   },
-  "seq": 513
+  "seq": 419
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:COAT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "COAT",
      "insp_item_name": "도막 두께",
      "is_final": true,
@@ -9032,17 +9032,17 @@
     }
    ]
   },
-  "seq": 514
+  "seq": 420
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:DIM",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "DIM",
      "insp_item_name": "치수",
      "is_final": true,
@@ -9058,17 +9058,17 @@
     }
    ]
   },
-  "seq": 515
+  "seq": 421
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:FIN",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "FIN",
      "insp_item_name": "핀 사양 확인",
      "is_final": false,
@@ -9084,17 +9084,17 @@
     }
    ]
   },
-  "seq": 516
+  "seq": 422
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:FIT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "FIT",
      "insp_item_name": "취부",
      "is_final": false,
@@ -9110,17 +9110,17 @@
     }
    ]
   },
-  "seq": 517
+  "seq": 423
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:HARD",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "HARD",
      "insp_item_name": "경도",
      "is_final": false,
@@ -9136,17 +9136,17 @@
     }
    ]
   },
-  "seq": 518
+  "seq": 424
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:HEAT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "HEAT",
      "insp_item_name": "용해번호 이기 확인",
      "is_final": false,
@@ -9162,17 +9162,17 @@
     }
    ]
   },
-  "seq": 519
+  "seq": 425
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:HYDRO",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "HYDRO",
      "insp_item_name": "수압시험",
      "is_final": true,
@@ -9188,17 +9188,17 @@
     }
    ]
   },
-  "seq": 520
+  "seq": 426
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:MT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "MT",
      "insp_item_name": "자분(MT)",
      "is_final": false,
@@ -9214,17 +9214,17 @@
     }
    ]
   },
-  "seq": 521
+  "seq": 427
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:MTR",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "MTR",
      "insp_item_name": "자재성적서 대조",
      "is_final": false,
@@ -9240,17 +9240,17 @@
     }
    ]
   },
-  "seq": 522
+  "seq": 428
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:NPLT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "NPLT",
      "insp_item_name": "명판",
      "is_final": true,
@@ -9266,17 +9266,17 @@
     }
    ]
   },
-  "seq": 523
+  "seq": 429
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:PT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "PT",
      "insp_item_name": "침투(PT)",
      "is_final": false,
@@ -9292,17 +9292,17 @@
     }
    ]
   },
-  "seq": 524
+  "seq": 430
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:PWHT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "PWHT",
      "insp_item_name": "열처리 기록",
      "is_final": false,
@@ -9318,17 +9318,17 @@
     }
    ]
   },
-  "seq": 525
+  "seq": 431
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:RT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "RT",
      "insp_item_name": "방사선투과(RT)",
      "is_final": false,
@@ -9344,17 +9344,17 @@
     }
    ]
   },
-  "seq": 526
+  "seq": 432
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:UT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "UT",
      "insp_item_name": "초음파(UT)",
      "is_final": false,
@@ -9370,17 +9370,17 @@
     }
    ]
   },
-  "seq": 527
+  "seq": 433
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "insp-items:VT",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "insp_item_cd": "VT",
      "insp_item_name": "용접부 육안(VT)",
      "is_final": true,
@@ -9396,17 +9396,17 @@
     }
    ]
   },
-  "seq": 528
+  "seq": 434
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P10",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "HEAT",
@@ -9435,17 +9435,17 @@
     }
    ]
   },
-  "seq": 529
+  "seq": 435
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P20",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "DIM",
@@ -9463,17 +9463,17 @@
     }
    ]
   },
-  "seq": 530
+  "seq": 436
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P30",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "FIN",
@@ -9491,17 +9491,17 @@
     }
    ]
   },
-  "seq": 531
+  "seq": 437
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P40",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "FIT",
@@ -9519,17 +9519,17 @@
     }
    ]
   },
-  "seq": 532
+  "seq": 438
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P50",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "VT",
@@ -9547,17 +9547,17 @@
     }
    ]
   },
-  "seq": 533
+  "seq": 439
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P60",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "PWHT",
@@ -9586,17 +9586,17 @@
     }
    ]
   },
-  "seq": 534
+  "seq": 440
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P70",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "RT",
@@ -9647,17 +9647,17 @@
     }
    ]
   },
-  "seq": 535
+  "seq": 441
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P80",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "HYDRO",
@@ -9678,17 +9678,17 @@
     }
    ]
   },
-  "seq": 536
+  "seq": 442
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "proc-insp-items:P90",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "proc-insp-items",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "items": [
       {
        "insp_item_cd": "COAT",
@@ -9717,17 +9717,17 @@
     }
    ]
   },
-  "seq": 537
+  "seq": 443
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT01",
      "defect_type_name": "기공",
      "insp_item_cd": "RT",
@@ -9735,17 +9735,17 @@
     }
    ]
   },
-  "seq": 538
+  "seq": 444
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT02",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT02",
      "defect_type_name": "균열",
      "insp_item_cd": "PT",
@@ -9753,17 +9753,17 @@
     }
    ]
   },
-  "seq": 539
+  "seq": 445
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT03",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT03",
      "defect_type_name": "융합불량",
      "insp_item_cd": "RT",
@@ -9771,17 +9771,17 @@
     }
    ]
   },
-  "seq": 540
+  "seq": 446
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT04",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT04",
      "defect_type_name": "언더컷",
      "insp_item_cd": "VT",
@@ -9789,17 +9789,17 @@
     }
    ]
   },
-  "seq": 541
+  "seq": 447
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT05",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT05",
      "defect_type_name": "슬래그 혼입",
      "insp_item_cd": "RT",
@@ -9807,17 +9807,17 @@
     }
    ]
   },
-  "seq": 542
+  "seq": 448
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT06",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT06",
      "defect_type_name": "치수 불량",
      "insp_item_cd": "DIM",
@@ -9825,17 +9825,17 @@
     }
    ]
   },
-  "seq": 543
+  "seq": 449
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT07",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT07",
      "defect_type_name": "누설",
      "insp_item_cd": "HYDRO",
@@ -9843,17 +9843,17 @@
     }
    ]
   },
-  "seq": 544
+  "seq": 450
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT08",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT08",
      "defect_type_name": "도막 불량",
      "insp_item_cd": "COAT",
@@ -9861,17 +9861,17 @@
     }
    ]
   },
-  "seq": 545
+  "seq": 451
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-types:DT09",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-types",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_type_cd": "DT09",
      "defect_type_name": "자재 식별 불일치",
      "insp_item_cd": "HEAT",
@@ -9879,125 +9879,125 @@
     }
    ]
   },
-  "seq": 546
+  "seq": 452
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC01",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC01",
      "defect_cause_name": "작업자 숙련",
      "use_yn": true
     }
    ]
   },
-  "seq": 547
+  "seq": 453
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC02",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC02",
      "defect_cause_name": "용접재료 관리",
      "use_yn": true
     }
    ]
   },
-  "seq": 548
+  "seq": 454
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC03",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC03",
      "defect_cause_name": "예열 부족",
      "use_yn": true
     }
    ]
   },
-  "seq": 549
+  "seq": 455
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC04",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC04",
      "defect_cause_name": "취부 불량",
      "use_yn": true
     }
    ]
   },
-  "seq": 550
+  "seq": 456
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC05",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC05",
      "defect_cause_name": "자재 결함",
      "use_yn": true
     }
    ]
   },
-  "seq": 551
+  "seq": 457
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC06",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC06",
      "defect_cause_name": "설비 이상",
      "use_yn": true
     }
    ]
   },
-  "seq": 552
+  "seq": 458
  },
  {
-  "created_at": "2027-01-18 13:58:28.000000",
+  "created_at": "2027-01-18 09:10:00.000000",
   "if_key": "defect-causes:DC07",
   "if_no": "IF-MES-01",
   "payload": {
    "bundle": "defect-causes",
    "rows": [
     {
-     "changed_at": "2027-01-18T13:49:19",
+     "changed_at": "2027-01-18T09:00:00",
      "defect_cause_cd": "DC07",
      "defect_cause_name": "절차 미준수",
      "use_yn": true
     }
    ]
   },
-  "seq": 553
+  "seq": 459
  }
 ]

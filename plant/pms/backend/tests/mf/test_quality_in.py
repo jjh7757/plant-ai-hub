@@ -359,3 +359,52 @@ def test_6_body_without_ncr_rows_does_not_hide_a_noticed_ncr(client, key, db, mf
     post(client, key, "MFW-1", [])
     with db() as s:
         assert ncr(s).is_gone
+
+
+# ---------------------------------------------------------------- 본문 머리의 배치 번호로 옛 본문 거르기 (ERP IF-PMS-08 품질 `batch_id`)
+
+
+def test_6_old_quality_batch_is_skipped_as_a_whole(client, key, db, mfw):
+    """# 연동 계약 6절·05 7.1절: 품질 본문에도 자재처럼 배치 번호(`QC{YYYYMMDD}-{순번}`)가 있으면 이미 반영한 번호보다 작은 본문은 통째로 건너뛴다(skipped, 경고).
+    부적합 줄이 없는 본문도 가린다(통지 순번으로는 가릴 수 없던 것). 같은 번호는 덮어쓰고 더 큰 번호는 반영한다."""
+    k = mfw["keys"][3]
+    r = post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="처리중", disp="보수", notice=2)], batch_id="QC20270108-312")
+    assert r.status_code == 200 and r.json()["processed"] == 2
+    with db() as s:
+        assert ncr(s).last_batch_id == "QC20270108-312"
+        assert s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one().last_batch_id == "QC20270108-312"
+    # 부적합 줄이 없는 옛 본문(순번 311): 통지 순번으로는 가릴 수 없지만 배치 번호로 건너뛴다
+    r = post(client, key, "MFW-1", [insp_row("INS-T-0001", task_key=k, judge="합격")], batch_id="QC20270108-311")
+    assert r.status_code == 200 and r.json()["processed"] == 0 and r.json()["skipped"] == 1 and any("옛 것" in w for w in r.json()["warnings"])
+    # 하루 앞선 날짜의 큰 순번도 옛 것이다
+    r = post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=None, report_no="옛 값")], batch_id="QC20270107-999")
+    assert r.json()["skipped"] == 1
+    with db() as s:
+        assert s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0001")).first() is None  # 건너뛴 본문의 줄은 들어오지 않았다
+        assert s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one().report_no == "RT-0107"
+    # 같은 번호는 덮어쓰고, 더 큰 번호는 반영한다
+    assert post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="처리중", disp="보수", notice=2)],
+                batch_id="QC20270108-312").json()["processed"] == 2
+    assert post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="종결", disp="보수", notice=3)],
+                batch_id="QC20270109-5").json()["processed"] == 2
+    with db() as s:
+        assert ncr(s).last_batch_id == "QC20270109-5"
+
+
+def test_6_newer_batch_without_ncr_rows_hides_a_cancelled_ncr(client, key, db, mfw):
+    """# 배치 번호로 새것임을 아는 본문에 부적합 줄이 없으면 ERP가 그 부적합을 취소한 것이다: `ERP에서 없어짐`으로 바꾼다(번호 없는 본문은 바꾸지 않는다 — 위 시험)."""
+    k = mfw["keys"][3]
+    post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)], batch_id="QC20270108-312")
+    r = post(client, key, "MFW-1", [insp_row("INS-T-0001", task_key=k, judge="합격")], batch_id="QC20270108-313")
+    assert r.status_code == 200 and r.json()["errors"] == []
+    with db() as s:
+        assert ncr(s).is_gone
+
+
+def test_6_quality_body_without_batch_id_works_as_before(client, key, db, mfw):
+    """# 번호가 없는 본문(예전 ERP)은 거르지 않는다: 줄에 배치 번호도 적히지 않는다."""
+    k = mfw["keys"][3]
+    assert post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)]).json()["processed"] == 2
+    assert post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)], batch_id="모르는 꼴").json()["processed"] == 2
+    with db() as s:
+        assert ncr(s).last_batch_id is None

@@ -81,7 +81,8 @@ def _masters(s) -> None:
         u.screen_save(s, p, "FrmWPDItemRouting", sheets={"sheet1": [
             {"_state": "A", "item_seq": it.item_seq, "routing_seq": hdr.routing_seq, "is_default": True}]})
         u.screen_save(s, p, "FrmWPDItemProcWc", head={"item_seq": it.item_seq, "routing_seq": hdr.routing_seq}, sheets={"sheet1": [
-            {"_state": "A", "step_no": st, "wc_seq": wcs[wc], "is_default": True} for st, wc in HEADER_WC]})
+            {"_state": "A", "step_no": st, "wc_seq": wcs[wc], "is_default": True, "proc_item_name": it.item_name,
+             "proc_item_no": it.item_no} for st, wc in HEADER_WC]})
 
     d630 = u.dept_by_cd(s, "D630").dept_seq
     wh_fg = s.scalars(select(DaWh).where(DaWh.wh_cd == "P1-FG")).one().wh_seq

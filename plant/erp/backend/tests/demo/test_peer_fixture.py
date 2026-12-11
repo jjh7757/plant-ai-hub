@@ -6,7 +6,7 @@
 3. 견본의 통지를 ERP가 **한 번 더** 받아도 ERP 자료(연동 기록·송신 대기열 제외)가 달라지지 않는다.
 4. PMS 진척 통지가 프로젝트진척보고 화면에 그 값으로 보인다.
 
-견본을 다시 뽑는 법은 `plant/tools/export_if_fixture.py` 머리말.
+견본을 다시 뽑는 법은 `plant/tools/refresh_fixtures.py` 머리말(한 번에 네 시스템의 견본을 뽑는다).
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def test_fixture_is_the_peers_queue():
     """견본의 건수: 상대 시연 DB 대기열의 보냄 건(PMS 04·05, MES 03~07, 그룹웨어 03)."""
     by = {if_no: len(peer.rows(if_no)) for if_no in ALL_IFS}
     assert by == {"IF-PMS-04": 2, "IF-PMS-05": 45, "IF-MES-03": 42, "IF-MES-04": 47, "IF-MES-05": 6, "IF-MES-06": 2, "IF-MES-07": 7,
-                  "IF-GW-03": 15}
+                  "IF-GW-03": 96}
 
 
 # ---------------------------------------------------------------- 1. 빠짐없이 받았다
@@ -86,13 +86,13 @@ def test_notices_the_peer_never_sent_are_the_known_ones(received):
 
     - IF-MES-03·04: 1호기·P2 작업지시의 실적(MES 시연 seed에는 그 작업지시가 없다) 22건·그 작업자별 48건
     - IF-MES-07: 1호기 최종 공정 공정검사(VT) `QI-2026-01541` 1건
-    - IF-GW-03: 그룹웨어 시연 seed에 없는 ERP 결재 문서(구매품의·전표) 78건
+    - IF-GW-03은 없다: 그룹웨어 시연 seed가 ERP 결재 문서 전부(구매품의 9건·전표 12건 포함 25건)를 만들고, ERP는 그 이벤트 96건(프로젝트 전표의 PM 협조 3건 포함)을 모두 견본으로 받는다
     """
     own = [r for r in received if not r["from_fixture"] and r["if_no"] in ALL_IFS]
     count: dict[str, int] = {}
     for r in own:
         count[r["if_no"]] = count.get(r["if_no"], 0) + 1
-    assert count == {"IF-MES-03": 22, "IF-MES-04": 48, "IF-MES-07": 1, "IF-GW-03": 78}, count
+    assert count == {"IF-MES-03": 22, "IF-MES-04": 48, "IF-MES-07": 1}, count
     assert {r["payload"]["insp_no"] for r in own if r["if_no"] == "IF-MES-07"} == {"QI-2026-01541"}
     assert {r["payload"]["wo_no"] for r in own if r["if_no"] == "IF-MES-03"} == {
         "202611240001", "202611260001", "202611260002", "202611260003", "202611260004"}

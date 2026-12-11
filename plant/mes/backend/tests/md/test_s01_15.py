@@ -98,7 +98,7 @@ def test_detail_routing_and_ipwc(admin):  # 01 5.15 탭 [공정흐름]: 시연 �
         (10, "P50 용접", False), (20, "P70 비파괴검사", True)]
     assert [(r["step_no"], r["proc_label"], r["wc_label"], r["is_default"]) for r in s["ipwc"]["rows"]] == [
         (10, "P50 용접", "WC150 용접 1작업장", True), (20, "P70 비파괴검사", "WC170 비파괴검사실", True)]
-    assert s["ipwc"]["rows"][0]["proc_item_no"] == "" and s["bom"]["rows"] == [] and "doc" in s
+    assert s["ipwc"]["rows"][0]["proc_item_no"] == SEED_ITEM and s["bom"]["rows"] == [] and "doc" in s
     # 헤더 조립체는 HWELD 하나
     hd = _detail(admin, _row(admin, "HRS-260302-001-02-HPHD")["item_seq"])
     assert [r["routing_cd"] for r in hd["routing"]["rows"]] == ["HWELD"] and len(hd["rstep"]["rows"]) == 1

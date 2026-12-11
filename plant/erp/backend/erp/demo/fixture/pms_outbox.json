@@ -3945,7 +3945,7 @@
   "seq": 43
  },
  {
-  "created_at": "2027-01-08 10:30:00.000000",
+  "created_at": "2027-01-08 17:30:00.000000",
   "if_key": "HRS-260302-001|2027-01W",
   "if_no": "IF-PMS-05",
   "payload": {
@@ -3974,7 +3974,7 @@
      "task_key": "74ed9b03-92a0-54d4-9bfb-29fe6a2071de"
     },
     {
-     "act_from": "2026-12-21",
+     "act_from": "2026-12-18",
      "act_to": null,
      "done_yn": false,
      "plan_rate": 33.3,

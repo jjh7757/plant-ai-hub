@@ -5,7 +5,8 @@
 - 공정 P10~P90(공정검사여부 모두 켬, 최종공정 기본은 P90, 순서 10씩). 공정 설명은 "담는 작업"이다.
 - 공정흐름유형 6개(차수 01): HARP·HEADER·DRUM·MODULE·`CWELD`·`HWELD`. 순서 번호는 10씩, 마지막 순서가 최종공정.
 - 품목별공정흐름유형(기본)과 제품별공정별워크센터(기본): 2호기 품목 셋(7.8절 끝 표). `HPHD`는 `WC150` 하나(배분은 02가 `WC151`로 한다).
-  공정품명·공정품번·공정약명은 ERP가 실제로 보내는 값(ERP seed에 입력이 없어 빈 글)을 따른다. 표준작업시간은 0이다.
+  공정약명은 공정명과 같고(ERP 04 3.3절 표), 공정품명·공정품번은 품목의 품명·품번이다(ERP 시연 seed가 품목별공정별워크센터를 저장할 때 싣는 값).
+  표준작업시간은 0이다.
 - 워크센터 WC110~WC190(+WC151) 10개. 공장 = 생산부서의 사업단위(모두 `P1`). `WC170`(사내외주)의 외주거래처는 검사 용역 협력사
   `한결비파괴검사(주)`. 1일 가용시간은 문서에 없어 0(참고값)으로 둔다.
 - 검사항목 15, 불량유형 9, 불량원인 7, 공정별검사항목(ERP 견본: 공정마다 검사주체 자체, `P80` 수압시험만 공인검사원 H 점).
@@ -26,7 +27,7 @@ from ..seedkit import as_erp, received
 
 ORDER = 220
 
-# (공정코드, 공정명, 공정약명(ERP는 비워 보낸다. 참고용), 담는 작업)
+# (공정코드, 공정명, 공정약명(ERP는 공정명과 같게 보낸다), 담는 작업)
 PROCS = [
     ("P10", "절단", "절단", "마킹, 용해번호 이기, 절단, 개선 가공"),
     ("P20", "성형·벤딩", "성형·벤딩", "판 롤링, 경판 성형, 튜브 벤딩, 헤더 드릴링·노즐 가공"),
@@ -112,8 +113,8 @@ PROC_ITEMS = {
 def run(s):
     with as_erp(s):
         procs = {}
-        for i, (cd, name, _abbr, remark) in enumerate(PROCS, start=1):  # 공정약명은 ERP가 보내지 않아 넣지 않는다
-            p = MdProc(**received(proc_cd=cd, proc_name=name, proc_abbr="", is_proc_insp=True, is_last_default=(cd == "P90"),
+        for i, (cd, name, abbr, remark) in enumerate(PROCS, start=1):
+            p = MdProc(**received(proc_cd=cd, proc_name=name, proc_abbr=abbr, is_proc_insp=True, is_last_default=(cd == "P90"),
                                   sort_no=i * 10, remark=remark, use_yn=True))
             s.add(p)
             procs[cd] = p
@@ -149,8 +150,8 @@ def run(s):
             s.add(MdItemRouting(**received(item_seq=item.item_seq, routing_seq=r.routing_seq, is_default=True)))
             for step_no, wc_cd in flows:
                 s.add(MdItemProcWc(**received(item_seq=item.item_seq, routing_seq=r.routing_seq, step_no=step_no,
-                                              wc_seq=wcs[wc_cd].wc_seq, is_default=True, proc_item_name="",
-                                              proc_item_no="", std_time_min=0)))
+                                              wc_seq=wcs[wc_cd].wc_seq, is_default=True, proc_item_name=item.item_name,
+                                              proc_item_no=item.item_no, std_time_min=0)))
         s.flush()
 
         insp = {}
