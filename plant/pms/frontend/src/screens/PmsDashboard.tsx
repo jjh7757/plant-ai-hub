@@ -1,7 +1,7 @@
 // 06-01 종합 대시보드·06-02 프로젝트 대시보드·06-03 개인 대시보드 (설계서 06 5.1·5.5절). 세 화면이 같은 컴포넌트를 쓰고 화면 ID로 구분한다.
 // 자료의 모양은 백엔드 `rp/screens/s0601~s0603.py` 머리 주석이 정답이다. 응답에 없거나 빈 구역은 "자료 없음"으로 비워 두고, 값이 null(권한으로 가림)인 카드는 `***`.
 // 안전장치는 서버가 건다: 이 화면은 조회만 하고, 열 화면의 권한은 대상 화면의 서버가 다시 판정한다.
-import { ApiError, post, resolveDefaults, useAuth, useShell, type CustomScreenProps, type Json, type QueryResponse } from "@plant/ui";
+import { ApiError, post, resolveDefaults, serverToday, useAuth, useShell, type CustomScreenProps, type Json, type QueryResponse } from "@plant/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AssignRow } from "../logic/assign";
 import { colorOf, STATUS_COLOR } from "../logic/charts";
@@ -48,7 +48,7 @@ export default function PmsDashboard({ def, auth, apiPrefix, openCond, fixedCond
   const excel = useExcel(apiPrefix, () => cond, "종합 대시보드.xlsx");
   // 06-02의 `baseline`은 S-Curve의 기준선 선택 상자로 따로 받으므로 조건 줄에서 뺀다.
   const condFields = useMemo(() => (def.cond ?? []).filter((f) => f.name !== "baseline"), [def.cond]);
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => serverToday(user), [user]);
   const [cond, setCond] = useState<Json>(() => ({ ...monthRangeDefaults(condFields, resolveDefaults(condFields, user), todayStr), ...(openCond ?? {}), ...(fixedCond ?? {}) }));
   const [res, setRes] = useState<{ head: Json; sheets: QueryResponse["sheets"] } | null>(null);
   const [err, setErr] = useState("");

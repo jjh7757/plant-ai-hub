@@ -1,6 +1,6 @@
 // 03-03 새 결재 작성 — 양식 고르기 → 본문 입력 → 결재선 지정(02-07) → 임시저장 → 결재상신(03-05)(03 5.3절).
 // 연동 임시저장(ERP에서 온 것)은 양식·본문·제목·등급·출처가 잠기고 위에 띠를 보인다.
-import { get, useAuth, useDialogs, Modal } from "@plant/ui";
+import { get, serverNow, useAuth, useDialogs, Modal } from "@plant/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { AttachList } from "../approval/AttachList";
@@ -82,7 +82,7 @@ export default function Compose() {
   const [busy, setBusy] = useState(false);
   const [dlg, setDlg] = useState<null | "line" | "ref" | "submit" | "preview">(null);
   const [submitInfo, setSubmitInfo] = useState<React.ReactNode>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => serverNow().getTime()); // 서버 기준의 지금(만료 시각이 시연 기준일로 옮겨져 있다)
   const justCreated = useRef<number | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const loadedFor = useRef<string>("");
@@ -99,7 +99,7 @@ export default function Compose() {
     get<Code[]>("sy/codes/1508").then(setGrades).catch(() => {});
     get<Code[]>("sy/codes/1509").then(setOrigins).catch(() => {});
   }, []);
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => setNow(serverNow().getTime()), 30_000); return () => clearInterval(t); }, []);
 
   /** 저장된 결재선에 이름·부서를 붙인다(저장본에는 사번만 있다). */
   const hydrateLines = useCallback(async (d: Draft["lines"]): Promise<LineSet> => {

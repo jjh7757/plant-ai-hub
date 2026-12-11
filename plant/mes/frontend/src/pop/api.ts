@@ -91,6 +91,9 @@ export interface PopTerminal {
   plant: { plant_seq: number; plant_cd?: string; name: string };
   crew: { crew_seq: number; crew_cd?: string; name: string; wc_name?: string; leader_name?: string };
   term: { term_seq: number; term_no: string; status: string; key_expire_days?: number | null };
+  /** 서버의 오늘(YYYY-MM-DD)·지금(시간대 없는 일시). 화면의 "오늘"·"지금"이 따른다. 시연 기준일로 옮겨진 날짜다. */
+  server_today?: string;
+  server_now?: string;
   /** 오늘(근무일) YYYY-MM-DD, 요일 */
   today: string;
   weekday: string;

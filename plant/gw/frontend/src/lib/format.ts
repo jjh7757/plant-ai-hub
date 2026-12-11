@@ -1,5 +1,5 @@
 // 화면들이 같이 쓰는 작은 도우미: 쿼리 문자열, 날짜 글자, 오류 문구, 링크 검사.
-import { ApiError } from "@plant/ui";
+import { ApiError, serverToday } from "@plant/ui";
 
 /** 값이 비어 있는 것은 빼고 쿼리 문자열을 만든다. 토큰·비밀은 여기에 싣지 않는다. */
 export function qs(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -17,10 +17,9 @@ export const fmtDate = (s?: string | null) => (s ? s.slice(0, 10) : "");
 export const fmtDateTime = (s?: string | null) => (s ? s.slice(0, 16).replace("T", " ") : "");
 export const fmtMonthDay = (s?: string | null) => (s ? s.slice(5, 10) : "");
 
+/** 서버 기준의 오늘(`YYYY-MM-DD`). 시연 기준일로 옮겨진 서버 날짜를 따른다(로그인 정보의 `user.today`). */
 export function todayStr(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return serverToday();
 }
 
 /** 오류에서 화면에 보일 문구를 뽑는다. 서버의 `message`를 그대로 쓴다. */

@@ -19,6 +19,7 @@ export { CodeHelpDialog, searchCodeHelp } from "./screen/CodeHelpDialog";
 export { qs, download, saveBase64File } from "./api/client";
 export { groupRanges, visibleForTab } from "./logic/fields";
 export { helpFill, resolveDefaults } from "./logic/save";
+export { serverNow, serverNowLocal, serverToday, syncServerToday } from "./logic/serverClock";
 export { withFixed } from "./logic/nav";
 export { ExcelReasonDialog } from "./screen/ExcelReasonDialog";
 export { parseReasonRequired, type ReasonRequired } from "./logic/excel";

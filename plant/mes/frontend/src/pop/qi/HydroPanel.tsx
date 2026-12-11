@@ -3,6 +3,7 @@
 //  승압 단계·유지·누설 · 입회 · 첨부 · 버튼 [저장] [단계 기록] [유지 시작] [유지 끝] [누설 확인] [기록지 첨부] [입회 기록] [확정].
 // 틀이 메인을 다시 읽어 `state`가 바뀌면 패널도 자기 GET을 다시 부른다(PointPanel과 같은 방식). 막는 판정은 서버가 하고 문구를 그대로 보인다.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { serverNowLocal, serverToday } from "@plant/ui";
 import { BigButton } from "../BigButton";
 import { usePop } from "../context";
 import type { PopPanelProps } from "../panels";
@@ -12,7 +13,7 @@ import { GaugeField } from "./GaugeField";
 import { attachHydro, confirmHydro, getHydro, saveHold, saveHydro, type HydroRecord, type HydroView } from "./inspApi";
 import {
   buildHydroBody, calcTestMpa, gaugeGap, gaugeRatioPct, holdElapsed, hydroButtons, hydroConfirmBlockers, hydroDraftOf, hydroSaveError, maxScaleOf, progressText, ratioWarn,
-  stateLines, stepsText, todayOf, warnLines, type HydroDraft,
+  stateLines, stepsText, warnLines, type HydroDraft,
 } from "./inspLogic";
 import { HoldEndDialog, LeakDialog, StepDialog } from "./HydroStepDialog";
 import { mdhm } from "./logic";
@@ -64,7 +65,7 @@ export function HydroPanel({ wo, state: frameState }: PopPanelProps) {
   const saveProblem = hydroSaveError(d, v.defaults.gauge_count);
   const blockers = hydroConfirmBlockers(rec, v.defaults.gauge_count);
   const lines = stateLines(st);
-  const elapsed = holdElapsed(h?.hold_from, h?.hold_to, new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19));
+  const elapsed = holdElapsed(h?.hold_from, h?.hold_to, serverNowLocal(null, true));
   const noAct = !v.head.act;
 
   const take = async (r: HydroRecord, msg: string) => {
@@ -124,7 +125,7 @@ export function HydroPanel({ wo, state: frameState }: PopPanelProps) {
         </div>
         <div className="text-sm text-slate-500">시험 압력 = 설계압력 × 계수{calc ? ` = ${calc} MPa` : ""}(ITP 활동의 값{act?.hydro_factor ? ` ${act.hydro_factor}` : ""}). 매체★ 물·기타.</div>
         {testEdited && <TextField label="시험 압력을 고친 사유★" value={d.testReason} onChange={(x) => set({ testReason: x })} />}
-        <GaugeField label={`압력계★ (${v.defaults.gauge_count}개 이상, QR)`} gauges={d.gauges} onChange={(g) => set({ gauges: g })} date={todayOf()} roleLabel="압력계" disabled={busy || noAct} />
+        <GaugeField label={`압력계★ (${v.defaults.gauge_count}개 이상, QR)`} gauges={d.gauges} onChange={(g) => set({ gauges: g })} date={serverToday()} roleLabel="압력계" disabled={busy || noAct} />
         {rec && rec.gauges.length > 0 && (
           <div className="text-sm text-slate-600">
             {rec.gauges.map((g) => `${g.gauge_no} (${g.range_min ?? 0}~${g.range_max ?? "?"} ${g.unit_name ?? "MPa"})`).join(" · ")}

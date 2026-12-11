@@ -172,6 +172,8 @@ def user_json(s: Session, u: SyUser) -> dict:
         "biz_unit_nm": bu.biz_unit_name if bu else None,
         "is_admin": bool(u.is_super),
         "is_ext": False,
+        # 서버의 오늘. 화면의 기본값·"오늘" 표시가 브라우저 날짜가 아니라 이 날짜를 쓴다(시연 기준일 `GW_DEMO_TODAY`를 따르게)
+        "today": clock.today().isoformat(),
     }
 
 

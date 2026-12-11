@@ -1,6 +1,7 @@
 // POP 상태 흐름: 단말 미등록 → P01-01 → P01-02 → (임시 PIN이면 P01-03) → POP 메인.
 // 단말 상태는 서버가 정한다: GET /terminal 이 401 term_unknown(미등록)·403 term_stopped(정지)·200(등록).
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { syncServerToday } from "@plant/ui";
 import { BigButton } from "./BigButton";
 import { Modal } from "./Modal";
 import { PinChange } from "./PinChange";
@@ -32,7 +33,9 @@ export function PopApp() {
 
   const load = useCallback(async () => {
     try {
-      setPhase({ kind: "ready", terminal: await popGet<PopTerminal>("/terminal") });
+      const terminal = await popGet<PopTerminal>("/terminal");
+      syncServerToday(terminal.server_today); // 화면의 "오늘"·"지금"을 서버 날짜에 맞춘다
+      setPhase({ kind: "ready", terminal });
     } catch (e) {
       if (e instanceof PopApiError) {
         const company = String(e.extra.company_name ?? "");

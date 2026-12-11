@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { get, onUnauthorized, post, setCsrfToken } from "../api/client";
 import type { UserInfo } from "../api/types";
+import { syncServerToday } from "../logic/serverClock";
 
 export type AuthStatus = "loading" | "anon" | "mfa" | "password" | "ready";
 
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyMe = useCallback((me: MeResp) => {
     setUser(me.user);
+    syncServerToday(me.user?.today); // 화면의 "오늘"·"지금"이 서버 날짜를 따르게 한다
     setCsrfToken(me.csrf_token);
     const min = me.screen_lock_minutes;
     setLockMinutes(typeof min === "number" && min > 0 ? min : null);
@@ -60,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (r.csrf_token) setCsrfToken(r.csrf_token);
     const step = r.next;
     if (step === "mfa") { setSentTo(r.sent_to ?? ""); setStatus("mfa"); }
-    else if (step === "password") { if (r.user) setUser(r.user); setStatus("password"); }
+    else if (step === "password") { if (r.user) { setUser(r.user); syncServerToday(r.user.today); } setStatus("password"); }
     else await refresh();
   }, [refresh]);
 

@@ -231,3 +231,17 @@ def test_terminal_view(pop_terminal, pop_login, db):  # 01 5.36 머리 띠, 명�
 def test_key_expire_warning_days(pop_terminal):  # 01 5.35 단말 키 만료 30일 전 머리 띠
     c = pop_terminal(key_days=20)
     assert c.get(T).json()["term"]["key_expire_days"] == 20
+
+
+def test_terminal_has_server_today_and_now(app, db):  # 화면의 "오늘"·"지금"이 서버를 따른다(시연 기준일 MES_DEMO_TODAY)
+    from datetime import date
+
+    ts = _new_term(db)
+    c = TestClient(app)
+    assert c.post(f"{T}/enroll", json={"code": _issue(db, ts)}).status_code == 200
+    try:
+        clock.set_today(date(2027, 1, 18))
+        body = c.get(T).json()
+        assert body["server_today"] == "2027-01-18" and body["server_now"].startswith("2027-01-18T")
+    finally:
+        clock.set_today(None)

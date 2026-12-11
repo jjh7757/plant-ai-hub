@@ -1,6 +1,6 @@
 // 06-08 배정현황·06-10 사용자 배정현황: 왼쪽 트리(부서 > 사람 > 작업) + 오른쪽 기간 막대 (설계서 06 5.3절).
 // 자료의 모양은 백엔드 `rp/assign.py` 머리 주석과 `rp/screens/s0608.py`가 정답이다. 이 화면은 조회만 한다.
-import { ApiError, post, resolveDefaults, useAuth, useShell, type CustomScreenProps, type Json, type JumpResponse } from "@plant/ui";
+import { ApiError, post, resolveDefaults, serverToday, useAuth, useShell, type CustomScreenProps, type Json, type JumpResponse } from "@plant/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   assignDates, barTone, parentIds, pct, visibleRows, type AssignRow, type BarTone,
@@ -34,7 +34,7 @@ export default function PmsAssignTimeline({ def, apiPrefix, openCond, fixedCond 
   const sheetCols = def.sheets?.[0]?.columns ?? [];
   const labelOf = (name: string, fb: string) => sheetCols.find((c) => c.name === name)?.label ?? fb;
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => serverToday(user), [user]);
   const [cond, setCond] = useState<Json>(() => ({ ...monthRangeDefaults(condFields, resolveDefaults(condFields, user), todayStr), ...(openCond ?? {}), ...(fixedCond ?? {}) }));
   const [res, setRes] = useState<Result | null>(null);
   const [err, setErr] = useState("");

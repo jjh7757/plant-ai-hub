@@ -267,3 +267,17 @@ def test_cli_unlock_user(app, db):
 
     with db() as s, pytest.raises(LookupError):
         unlock_user(s, "nobody")
+
+
+def test_user_today_follows_demo_clock(client, make_user):  # 화면의 "오늘"이 서버를 따른다(시연 기준일 ERP_DEMO_TODAY)
+    from datetime import date
+
+    make_user("td1")
+    try:
+        clock.set_today(date(2027, 1, 18))
+        r = do_login(client, "td1", PASSWORD)
+        assert r["user"]["today"] == "2027-01-18"
+        assert client.get("/api/v1/auth/me").json()["user"]["today"] == "2027-01-18"
+    finally:
+        clock.set_today(None)
+    assert client.get("/api/v1/auth/me").json()["user"]["today"] == clock.today().isoformat()

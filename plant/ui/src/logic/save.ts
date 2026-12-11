@@ -1,6 +1,6 @@
 // 저장 요청 만들기, 422 오류 되짚기, 새 문서 기본값, 코드도움 값 채우기.
 import type { Field, Json, ScreenDef, ServerFieldError, UserInfo } from "../api/types";
-import { todayString } from "./format";
+import { serverToday } from "./serverClock";
 import type { Row, RowState } from "./rows";
 
 export interface SaveRequest {
@@ -104,8 +104,8 @@ export function resolveDefault(field: Field, user: UserInfo | null, now = new Da
     }
     return out;
   };
-  // 오늘은 서버가 알려 준 날짜(`user.today`)가 있으면 그것을 쓴다. 서버가 시연 기준일로 날짜를 옮겼을 때 화면의 기본값도 따라가게 한다.
-  const today = typeof user?.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(user.today) ? user.today : todayString(now);
+  // 오늘은 서버가 알려 준 날짜(`user.today`)가 있으면 그것을 쓴다(없으면 브라우저 날짜). serverClock.ts 참고.
+  const today = serverToday(user, now);
   switch (d) {
     case "today": return { [field.name]: today };
     case "this_month": return { [field.name]: today.slice(0, 7).replace("-", "") };

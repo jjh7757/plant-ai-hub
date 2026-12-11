@@ -245,3 +245,15 @@ def test_login_head_info_is_public_and_only_company_name(client, db):  # 01 5.1 
     from mes.modules.sy.seed.s140_env import COMPANY_NAME
 
     assert body["company_name"] == COMPANY_NAME
+
+
+def test_user_today_follows_demo_clock(client):  # 화면의 "오늘"이 서버를 따른다(시연 기준일 MES_DEMO_TODAY)
+    try:
+        clock.set_today(date(2027, 1, 18))
+        r = _login(client, "mesadmin", ADMIN_PASSWORD)
+        assert r.status_code == 200, r.text
+        assert r.json()["user"]["today"] == "2027-01-18"
+        assert client.get(f"{A}/me").json()["user"]["today"] == "2027-01-18"
+    finally:
+        clock.set_today(None)
+    assert client.get(f"{A}/me").json()["user"]["today"] == clock.today().isoformat()

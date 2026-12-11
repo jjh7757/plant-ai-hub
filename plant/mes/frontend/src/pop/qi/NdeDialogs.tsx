@@ -1,12 +1,13 @@
 // 비파괴검사 패널(QI_NDE)이 여는 작은 창 둘: [검사 묶음 새로](5.4절 "검사 묶음") · [촬영 기록](5.4절 버튼).
 // 패널 안의 지역 창이다(화면 ID가 따로 없다). 처리하면 `onDone`으로 패널에 알린다.
 import { useRef, useState } from "react";
+import { serverNowLocal, serverToday } from "@plant/ui";
 import { BigButton } from "../BigButton";
 import { Modal } from "../Modal";
 import { Choice, ErrorLine, NumField, TextField } from "../pp/ui";
 import { GaugeField } from "./GaugeField";
 import { createBatch, saveShots, type NdeBatch, type NdeJointRow, type NdeMethod, type NdeTarget } from "./inspApi";
-import { batchError, buildBatchBody, buildShotRow, jointKey, revText, shotError, todayOf, type GaugeEntry } from "./inspLogic";
+import { batchError, buildBatchBody, buildShotRow, jointKey, revText, shotError, type GaugeEntry } from "./inspLogic";
 import { errMsg, fileToB64, type FileB64 } from "./qiApi";
 
 const MEDIA = ["디지털(CR·DR)", "필름", "전자기록(UT)"];
@@ -63,7 +64,7 @@ export function NewBatchDialog({ woSeq, methods, targets, onClose, onDone }: {
         </div>
         <TextField label="절차서" value={std} onChange={setStd} placeholder="예: IS-P70-001 Rev.3" />
         <TextField label="기법" value={tech} onChange={setTech} placeholder="예: X선 이중벽 단일 영상" />
-        <GaugeField label="장비 계측기★(QR)" gauges={gauge} onChange={setGauge} date={todayOf()} single />
+        <GaugeField label="장비 계측기★(QR)" gauges={gauge} onChange={setGauge} date={serverToday()} single />
         <Choice label="기록매체★" items={MEDIA.map((m) => ({ id: m, label: m }))} value={media} onPick={setMedia} />
         <NumField label="범위 %" value={extent} onChange={setExtent} />
       </div>
@@ -74,7 +75,7 @@ export function NewBatchDialog({ woSeq, methods, targets, onClose, onDone }: {
 interface ShotDraft { media_no: string; media_cnt: string; files: FileB64[] }
 
 export function ShotDialog({ batchSeq, joints, onClose, onDone }: { batchSeq: number; joints: NdeJointRow[]; onClose: () => void; onDone: (b: NdeBatch) => void }) {
-  const nowLocal = () => { const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+  const nowLocal = () => serverNowLocal(); // 서버 기준의 지금(시연 기준일로 옮겨진 날짜)
   const [rows, setRows] = useState<Record<string, ShotDraft>>(() => Object.fromEntries(joints.map((j) => [jointKey(j), { media_no: j.media_no ?? "", media_cnt: j.media_cnt ? String(j.media_cnt) : "", files: [] }])));
   const [at, setAt] = useState(nowLocal());
   const [err, setErr] = useState("");

@@ -517,3 +517,18 @@ def test_me_endpoint_shape_for_employee(app, client, make_user):  # 백엔드-�
     assert (u["name"], u["emp_nm"], u["rank_nm"], u["duty_nm"], u["emp_no"], u["dept_cd"]) == \
            ("김도윤", "김도윤", "대리", "팀원", "u1", "TD1")
     assert u["biz_unit_cd"] == "TB1" and u["is_admin"] is False
+
+
+def test_user_today_follows_demo_clock(client, make_user):  # 화면의 "오늘"이 서버를 따른다(시연 기준일 GW_DEMO_TODAY)
+    from datetime import date
+
+    make_user("td1")
+    try:
+        clock.set_today(date(2027, 1, 18))
+        r = _login(client, "td1")
+        assert r.status_code == 200, r.text
+        assert r.json()["user"]["today"] == "2027-01-18"
+        assert client.get(f"{BASE}/me").json()["user"]["today"] == "2027-01-18"
+    finally:
+        clock.set_today(None)
+    assert client.get(f"{BASE}/me").json()["user"]["today"] == clock.today().isoformat()

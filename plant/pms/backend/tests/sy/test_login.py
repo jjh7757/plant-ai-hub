@@ -382,3 +382,19 @@ def test_config_defaults_match_design(app, db):
         assert config("01.login.pw_min_len", session=s) == 9 and config("01.login.fail_limit", session=s) == 5
         assert config("01.login.session_min", session=s) == 30 and config("01.login.pw_valid_days", session=s) == 90
 
+
+
+def test_user_today_follows_demo_clock(make_user, client):
+    """로그인 응답·`/auth/me`의 `user.today`는 서버의 오늘이다. 시연 기준일로 옮기면 옮겨진 날짜가 나온다(화면의 "오늘"이 따른다)."""
+    from datetime import date
+
+    make_user("td1", ["GENERAL"])
+    try:
+        clock.set_today(date(2027, 1, 18))
+        r = _login(client, "td1")
+        assert r.status_code == 200, r.text
+        assert r.json()["user"]["today"] == "2027-01-18"
+        assert client.get(f"{P}/me").json()["user"]["today"] == "2027-01-18"
+    finally:
+        clock.set_today(None)
+    assert client.get(f"{P}/me").json()["user"]["today"] == clock.today().isoformat()

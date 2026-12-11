@@ -1,7 +1,7 @@
 // 05-09 납기·출하 일정: 왼쪽 호기 표 + 오른쪽 타임라인(설계서 05 5.9절). 호기마다 한 줄에
 // 계획 막대·예상 막대(빗금), 납품예정일(현재·최초)·예상 출하일·게이트·납품일 표식과 오늘 선을 그린다.
 // 자료의 모양은 백엔드 `mf/screens/s0509.py`·`mf/due_view.py`의 머리 주석이 정답이다. 이 화면은 조회만 하고 일정은 02에서 고친다.
-import { ApiError, post, resolveDefaults, useAuth, useShell, type CustomScreenProps, type Json, type JumpResponse, type QueryResponse } from "@plant/ui";
+import { ApiError, post, resolveDefaults, serverToday, useAuth, useShell, type CustomScreenProps, type Json, type JumpResponse, type QueryResponse } from "@plant/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { groupByUnit, isLate, JUDGE_BADGE, NO_BADGE, pressBadge, timelineDates, toneColor, type BadgeState, type TlRow, type UnitMarks } from "../logic/delivery";
 import { jumpRequest } from "../logic/target";
@@ -30,7 +30,7 @@ export default function PmsDeliveryTimeline({ def, apiPrefix, openCond, fixedCon
   const sheetCols = def.sheets?.find((s) => s.id === "units")?.columns ?? [];
   const labelOf = (name: string) => sheetCols.find((c) => c.name === name)?.label ?? name;
 
-  const todayStr = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayStr = useMemo(() => serverToday(user), [user]);
   const [cond, setCond] = useState<Json>(() => ({ ...monthRangeDefaults(condFields, resolveDefaults(condFields, user), todayStr), ...(openCond ?? {}), ...(fixedCond ?? {}) }));
   const [res, setRes] = useState<Result | null>(null);
   const [err, setErr] = useState("");

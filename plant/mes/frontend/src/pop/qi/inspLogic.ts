@@ -62,7 +62,7 @@ export const gaugeBlocks = (g: GaugeEntry) => !!g.info && !g.info.valid && g.inf
 export const normGaugeNo = (s: string) => s.trim().toUpperCase();
 export const addGauge = (list: GaugeEntry[], g: GaugeEntry): GaugeEntry[] =>
   list.some((x) => x.gauge_no === g.gauge_no) ? list.map((x) => (x.gauge_no === g.gauge_no ? g : x)) : [...list, g];
-/** 오늘 날짜 `YYYY-MM-DD` (서버 시각이 있으면 그것으로) */
+/** 오늘 날짜 `YYYY-MM-DD` (서버 시각이 있으면 그것으로). 화면은 인자 없이 부르지 말고 `serverToday()`를 쓴다(브라우저 날짜는 시연 기준일과 다르다). */
 export const todayOf = (now?: string | null) => (now && now.length >= 10 ? now.slice(0, 10) : new Date().toISOString().slice(0, 10));
 
 // ---------------------------------------------------------------- P05-03 항목 줄

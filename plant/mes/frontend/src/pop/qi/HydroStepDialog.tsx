@@ -1,6 +1,7 @@
 // 수압시험 패널(QI_HYDRO)이 여는 작은 창 셋: [단계 기록](시각·압력·두 압력계 지시) · [유지 끝](유지 중 압력 강하) · [누설 확인](누설 유무·위치·육안).
 // 패널 안의 지역 창이다. 처리하면 `onDone(record)`로 패널에 알린다(압력은 문자열 10진).
 import { useState } from "react";
+import { serverNowLocal } from "@plant/ui";
 import { BigButton } from "../BigButton";
 import { Modal } from "../Modal";
 import { Choice, ErrorLine, NumField, TextField } from "../pp/ui";
@@ -8,7 +9,7 @@ import { saveHold, saveLeak, saveStep, type HydroRecord } from "./inspApi";
 import { buildStepBody, leakError, stepError } from "./inspLogic";
 import { errMsg } from "./qiApi";
 
-const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+const nowLocal = () => serverNowLocal(); // 서버 기준의 지금(시연 기준일로 옮겨진 날짜)
 
 export function StepDialog({ inspSeq, nextNo, onClose, onDone }: { inspSeq: number; nextNo: number; onClose: () => void; onDone: (r: HydroRecord) => void }) {
   const [at, setAt] = useState(nowLocal());

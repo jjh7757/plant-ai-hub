@@ -2,7 +2,7 @@
 // 자료의 모양과 저장 입력은 백엔드 `pj/screens/s0206.py`·`pj/edit.py`·`pj/lock.py` 머리 주석이 정답이다.
 // 계산(트리·선행 글·날짜 규칙·저장 입력)은 logic/wbs*.ts, 막대 위치는 logic/ganttRows.ts에 있다. 이 파일은 상태와 화면만 맡는다.
 import {
-  ApiError, Modal, loadCodes, post, resolveDefaults, useAuth, useDialogs, useShell,
+  ApiError, Modal, loadCodes, post, resolveDefaults, serverToday, useAuth, useDialogs, useShell,
   type ActionResponse, type CodeItem, type CustomScreenProps, type Json, type JumpResponse, type QueryResponse,
 } from "@plant/ui";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -104,7 +104,7 @@ function TaskEditor({ def, apiPrefix, docId, auth, openCond, fixedCond }: Custom
   const closed = !!head?.is_closed;
   const canEdit = auth.can_rw && !!role.can_edit && !closed && lock.state !== "other";
   const autoOn = !!head?.auto_schedule_yn;
-  const today = (head?.today as string | undefined) ?? new Date().toISOString().slice(0, 10);
+  const today = (head?.today as string | undefined) ?? serverToday(user);
 
   // ---------------------------------------------------------------- 편집 잠금
   const editingRef = useRef(false); editingRef.current = editing;

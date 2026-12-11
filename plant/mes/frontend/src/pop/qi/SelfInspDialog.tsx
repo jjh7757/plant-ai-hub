@@ -3,6 +3,7 @@
 // ctx: { wo_seq, mode("자주"|"순회"), stage("초물"|"중물"|"종물") } — 품질검사 패널(QI_POINT)의 [자주검사 입력]과 자주·순회 표의 칸이 연다.
 // 확정 응답이 불합격이면 `open_ncr`로 부적합 발행 창(P05-07)을 연다(창이 아직 없으면 문구만).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { serverToday } from "@plant/ui";
 import { BigButton } from "../BigButton";
 import { usePop } from "../context";
 import { Modal } from "../Modal";
@@ -12,7 +13,7 @@ import { Choice, ErrorLine, InfoLine, NumField, Td, TextField, Th } from "../pp/
 import { GaugeField } from "./GaugeField";
 import { confirmInsp, getGaugeValid, getSelfForm, saveSelf, type SelfForm } from "./inspApi";
 import {
-  autoJudge, buildSelfBody, effectiveJudge, EMPTY_ROW, initRows, isNumeric, isRejected, ITEM_JUDGES, outOfRange, rangeText, selfButtons, setRow, todayOf, warnLines,
+  autoJudge, buildSelfBody, effectiveJudge, EMPTY_ROW, initRows, isNumeric, isRejected, ITEM_JUDGES, outOfRange, rangeText, selfButtons, setRow, warnLines,
   type GaugeEntry, type RowState,
 } from "./inspLogic";
 import { ncrTargetsText, tryOpenNcr } from "./ncr";
@@ -52,7 +53,7 @@ export function SelfInspDialog({ ctx, onClose }: PopDialogProps) {
       const g0: GaugeEntry[] = (f.draft?.gauges ?? []).map((g) => ({ gauge_no: g.gauge_no, use_role: g.use_role ?? undefined, info: null }));
       setGauges(g0);
       // 작성 중 기록의 계측기는 오늘 기준으로 다시 확인한다
-      const checked = await Promise.all(g0.map(async (g) => { try { return { ...g, info: await getGaugeValid(g.gauge_no, todayOf()) }; } catch { return g; } }));
+      const checked = await Promise.all(g0.map(async (g) => { try { return { ...g, info: await getGaugeValid(g.gauge_no, serverToday()) }; } catch { return g; } }));
       if (my === seq.current) setGauges(checked);
     } catch (e) { if (my === seq.current) setErr(errMsg(e, "검사 입력 정보를 받지 못했습니다.")); }
   }, [woSeq, mode, stage]);
@@ -60,7 +61,7 @@ export function SelfInspDialog({ ctx, onClose }: PopDialogProps) {
 
   const funcOk = !!form && worker.funcs.includes(form.func_cd);
   const btn = form ? selfButtons({ canSave: form.can_save, blockMessage: form.block_message, busy, items: form.items, rows, gauges, hasFunc: funcOk }) : null;
-  const dateKey = todayOf();
+  const dateKey = serverToday();
 
   const bodyOf = () => buildSelfBody({ insp_seq: inspSeq, wo_seq: woSeq, mode, stage, items: form!.items, rows, gauges, remark });
 

@@ -871,6 +871,8 @@ def terminal_view(s: Session, term_seq: int, *, worker_seq: int | None = None, o
         "term": {"term_seq": term.term_seq, "term_no": term.term_no, "status": code_name(term.status),
                  "key_expire_days": expire_days},
         "today": day.isoformat(), "weekday": WEEKDAYS[day.weekday()], "shift": shift, "notice": notice,
+        # 서버의 오늘·지금(`today`는 근무일이라 야간조에는 하루 어긋날 수 있다). 화면의 "오늘"·"지금"이 브라우저가 아니라 이 값을 따른다
+        "server_today": now.date().isoformat(), "server_now": now.isoformat(),
         "idle_logout_min": max(env_int("pop.idle_logout_min", 5, session=s), 1),
         "worker": worker, "roster": roster, "recent": recent,
     }
