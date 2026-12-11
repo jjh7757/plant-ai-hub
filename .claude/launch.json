@@ -176,6 +176,62 @@
         "serve"
       ],
       "port": 8300
+    },
+    {
+      "name": "erp-live",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/erp/backend",
+        "--env-file",
+        "live.env",
+        "erp",
+        "serve"
+      ],
+      "port": 8100
+    },
+    {
+      "name": "pms-live",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/pms/backend",
+        "--env-file",
+        "live.env",
+        "pms",
+        "serve"
+      ],
+      "port": 8200
+    },
+    {
+      "name": "mes-live",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/mes/backend",
+        "--env-file",
+        "live.env",
+        "mes",
+        "serve"
+      ],
+      "port": 8300
+    },
+    {
+      "name": "gw-live",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/gw/backend",
+        "--env-file",
+        "live.env",
+        "gw",
+        "serve"
+      ],
+      "port": 8400
     }
   ]
 }
