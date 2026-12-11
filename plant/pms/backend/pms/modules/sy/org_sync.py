@@ -393,11 +393,14 @@ class _Sync:
     def emps(self, rows: list, kind: str) -> None:
         self.each("emp", rows, "emp_no", self._emp)
         if kind == "full":
-            seen = {_str(r.get("emp_no")) for r in (rows or []) if isinstance(r, dict)}
-            n = len([e for e in self.s.scalars(select(SyUser.emp_no).where(SyUser.emp_no.is_not(None), SyUser.is_deleted == False))  # noqa: E712
-                     if e not in seen])
-            if n:
-                self.warn(f"전체 목록에 없는 PMS 사용자가 {n}명 있습니다(지우지 않았습니다).")
+            # ERP는 전체 동기화도 한 요청에 한 행씩 보낸다(묶음의 끝 표시도 없다). 요청 하나만 보고 "전체 목록에 없는 사용자"를 판정하면 사원 수만큼
+            # 거짓 경고가 난다. 그래서 여기서는 실려 온 사용자에 시각만 적고, 빠진 사용자는 묶음이 지난 뒤 `SY.SYNC.CHECK`가 한 번 알린다(7.6절).
+            for r in rows or []:
+                no = _str(r.get("emp_no")) if isinstance(r, dict) else None
+                u = self._user(no) if no else None
+                if u is not None:
+                    u.full_seen_at = self.now
+            self.s.flush()
 
     def _user(self, no: str) -> SyUser | None:
         return self.s.scalars(select(SyUser).where(SyUser.emp_no == no)).first()

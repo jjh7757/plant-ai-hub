@@ -2,8 +2,10 @@
 
 시연 프로젝트 `HRS-260302-001`은 ERP에서 넘어와 일정을 세우고 지연 사례가 일어난 뒤 시연 기준일 D(2027-01-18, 월)에 이른 모습이다.
 시연 seed(`pj/seed/s900_…`, `wk/seed/s910_…`, `gr/seed/s920_…`, `mf/seed/s930_…`, `rp/seed/s940_…`, `rp/seed/s990_…`)는 표에 값을 써 넣지 않고
-**실제 처리를 사건 순서대로 부른다.** ERP에서 온 것은 연동 수신 처리에 ERP 본문 모양으로 넣고, 사람이 한 일은 그 사람의 `user_seq`로 처리 함수를 부르고,
-날짜가 지나며 도는 것은 시각을 고정(`at`)한 뒤 아침 배치를 직접 부른다(`morning`).
+**실제 처리를 사건 순서대로 부른다.** ERP에서 온 것은 **ERP가 실제로 보낸 본문**(`demo_fixture/erp_outbox.json`, ERP 시연 DB의 연동 대기열에서 뽑은 견본)을 ERP가 보낸
+시각에 연동 수신 처리에 넣고(`erp_fixture`·`receive_fixture`), 사람이 한 일은 그 사람의 `user_seq`로 처리 함수를 부르고, 날짜가 지나며 도는 것은 시각을 고정(`at`)한 뒤
+아침 배치를 직접 부른다(`morning`). 손으로 지은 ERP 본문은 없다(지으면 ERP의 실제 송신과 어긋난다). ERP 시연 seed를 고치면 견본만 다시 뽑는다:
+`python plant/tools/export_if_fixture.py --db plant/erp/backend/data/erp_demo.db --if IF-PMS --out plant/pms/backend/pms/demo_fixture/erp_outbox.json`(`plant/docs/시연-자료-대조.md` 4.3절).
 
 ## 날짜: 고정 날짜 + 기준일 장치 (시나리오 1절, `plant/docs/시연-자료-대조.md` 2절)
 
@@ -26,19 +28,22 @@
    4.5.1(2호기 고압 튜브 벤딩·핀 가공)은 11-23~12-19(100%), 4.5.3(용접)은 12-21 작업시작, 2027-01-08 ERP 제작 실적 40% 승인이다.
 5. 게이트는 GR1(2026-03-27 통과), GR2(1차 반려 → 조건부통과), GR3 진행(점검 준비), GR4 대기(NCR 블로커). 04 4.6 견본의 이슈 번호 I-001~I-004,
    리스크 R-001~R-004를 같은 순서로 만든다. 이슈 I-003(이하늘 등록)과 R-002 재평가는 견본의 날짜대로다.
-6. IF-PMS-07 예산·집행은 ERP가 달마다 보내는 본문 그대로다(`rp/seed/s940`: 머리에 `ym`, 예산과목 10개, 차수 `00`, 합계 예산 3,280,000,000). IF-PMS-10 실적공수는 06 4.7절 표의 숫자를 월별로 나눠 넣었다(월별 분배는 시연 seed가 정했다).
+6. IF-PMS-07 예산·집행·IF-PMS-10 실적공수는 ERP가 실제로 보낸 본문 그대로다(`rp/seed/s940` 머리 설명: 머리에 `ym`, 예산과목 10개, 차수 `00`, 합계 예산 3,280,000,000). 실적공수는 ERP가 MES 노무실적에서 만든 날별 줄(2026-12 확정, 2027-01 잠정)뿐이고 그 앞 달의 공수는 ERP가 보낸 적이 없어 없다.
 7. 배치는 사건이 있는 날과 D에 돌린다. 스냅샷(`rp_daily_snapshot`)은 월말·월초와 최근 며칠에도 돌려 S-Curve와 지난달 대비가 보이게 했다.
 8. 시연 중에는 메일을 보내지 않는다(알림 메일은 `nt_mail`에 쌓이기만 하고 `NT.MAIL.SEND`를 돌리지 않는다). 연동 송신(IF-PMS-04)은 ERP 없이 `성공`으로 닫았다.
 9. 작업 키는 규칙 값이다(`demo_task_key`: WBS 번호로 만든 `uuid5`). 템플릿이 WBS를 만든 바로 뒤에 바꾼다(`fix_task_keys`). ERP·MES 시연 seed가 같은 식을 쓴다.
-10. ERP·MES에서 온 것으로 가정한 값은 원천 시스템의 시연 seed 값을 따른다(`plant/docs/시연-자료-대조.md`): 부적합의 발견 검사 `QI-2027-00118`, 결함 유형 `융합불량`·원인 `작업자 숙련`(MES),
-    조달구분 이름 `공용자재`·`전용자재`, 2호기 자재 네 줄(고압 헤더 가공품 `PH-HPHDR-A01` 2개·`PH-HPHDR-B01` 1개, 튜브 `RM-TB-213T22-3840` 1,800 M·`RM-TB-210A1-3832` 2,400 M, 값은
-    ERP `d50_bom`·`d60_purchase`), 예산 합계 3,280,000,000·예산과목 키·차수 `00`·달별 집행(ERP IF-PMS-07 본문). 날짜는 고정이고 서버의 오늘만 `PMS_DEMO_TODAY`로 옮긴다(위).
+10. ERP·MES에서 온 값은 모두 ERP가 실제로 보낸 본문(견본 파일)의 값이다(`plant/docs/시연-자료-대조.md` 4.3절): 프로젝트 다섯, 호기별 납품품목, 자재 16줄(2호기 고압 헤더 가공품
+    `PH-HPHDR-A01` 2개·`PH-HPHDR-B01` 1개, 튜브 `RM-TB-213T22-3840` 1,800 M·`RM-TB-210A1-3832` 2,400 M 포함), 검사 5건·부적합 `NCR-2027-0031`(발견 검사 `QI-2027-00118`), 출하 `202612150001`,
+    예산 합계 3,280,000,000·예산과목 키·차수 `00`·달별 집행, 제작 실적 52건. 날짜는 고정이고 서버의 오늘만 `PMS_DEMO_TODAY`로 옮긴다(위). PMS 쪽 사건(작업시작·승인·보고서 등록)의 시각만 ERP가 보낸 시각에 맞춘다.
 """
 
 from __future__ import annotations
 
+import copy
+import json
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 
@@ -60,9 +65,10 @@ def demo_today() -> date:
 
 @contextmanager
 def at(day: date, hhmm: str = "09:00"):
-    """이 블록 안에서 시각을 `day` `hhmm`으로 고정한다."""
-    h, m = (int(x) for x in hhmm.split(":"))
-    with clock.freeze(datetime(day.year, day.month, day.day, h, m)):
+    """이 블록 안에서 시각을 `day` `hhmm`(`HH:MM` 또는 `HH:MM:SS`)으로 고정한다."""
+    parts = [int(x) for x in hhmm.split(":")]
+    h, m, sec = parts[0], parts[1], (parts[2] if len(parts) > 2 else 0)
+    with clock.freeze(datetime(day.year, day.month, day.day, h, m, sec)):
         yield
 
 
@@ -196,6 +202,41 @@ def receive(s, if_no: str, body: dict, *, key: str | None = None, path_params: d
                      agent_result=result_value("성공"), agent_detail="서명 확인(시연 seed)",
                      erp_result=result_value("경고" if warn else "성공"), erp_detail=(f"보류: {held.reason}" if held else None), warn_detail=warn,
                      body=text, body_is_summary=summary)
+    return out
+
+
+# ---------------------------------------------------------------- ERP가 실제로 보낸 본문(견본 파일)
+
+FIXTURE_PATH = Path(__file__).resolve().parent / "demo_fixture" / "erp_outbox.json"
+_FIXTURE: list[dict] | None = None
+
+
+def erp_fixture(*if_nos: str, key: str | None = None) -> list[dict]:
+    """ERP 시연 DB의 연동 대기열에서 뽑아 둔 본문 견본(`demo_fixture/erp_outbox.json`)을 생성 순서(`seq`)대로 돌려준다.
+
+    한 건 = `{seq, if_no, if_key, created_at, payload}`. `if_nos`를 주면 그 인터페이스 번호만, `key`를 주면 연동 키가 같은 것만 거른다.
+    견본은 손으로 지은 것이 아니라 ERP가 실제로 만든 본문이다: ERP 시연 seed를 고치면 `plant/tools/export_if_fixture.py`로 다시 뽑는다
+    (명령은 `plant/docs/시연-자료-대조.md` 4.3절). 돌려주는 줄은 부르는 쪽이 고쳐도 견본에 영향이 없다(복사본)."""
+    global _FIXTURE
+    if _FIXTURE is None:
+        _FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    out = [r for r in _FIXTURE if (not if_nos or r["if_no"] in if_nos) and (key is None or r["if_key"] == key)]
+    return copy.deepcopy(out)
+
+
+def fixture_time(row: dict) -> tuple[date, str]:
+    """견본 한 건의 시나리오 시각 `(날짜, "HH:MM:SS")`(ERP가 그 건을 쌓은 때 `created_at`)."""
+    stamp = datetime.fromisoformat(row["created_at"])
+    return stamp.date(), stamp.strftime("%H:%M:%S")
+
+
+def receive_fixture(s, row: dict) -> object:
+    """견본 한 건을 ERP가 보낸 그대로 수신 처리에 넣는다(`receive`). 시각은 부르는 쪽이 `at(*fixture_time(row))`로 고정한다.
+    처리하지 못한 행(`level == "error"`)이 있으면 예외: 시연 seed는 ERP가 실제로 보낸 본문을 하나도 놓치지 않는다."""
+    out = receive(s, row["if_no"], row["payload"], key=row["if_key"])
+    bad = [e for e in (out.errors or []) if not isinstance(e, dict) or e.get("level", "error") == "error"]
+    if bad:
+        raise RuntimeError(f"{row['if_no']} {row['if_key']} (견본 seq {row['seq']}) 처리 오류: {bad}")
     return out
 
 

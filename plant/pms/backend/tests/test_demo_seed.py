@@ -202,8 +202,10 @@ def test_7_9_ncr_mat_alert_and_due_flow(db, w):
             select(WbTask.task_key).where(WbTask.task_seq == w["by_no"]["4.5.3"])).one()) == ("처리중", "보수", "R1", "202701120001", True, True)
         assert s.get(IsIssue, n.issue_seq).issue_no == 4
         assert mf.open_ncr_count(s, pjt_seq=w["pjt"])["counts"] == {w["pjt"]: 1}
-        # 자재 네 줄: ERP 시연 seed의 BOM 순번 3·4(튜브)·7·8(가공품)과 값(대조 문서 3.4·3.6절)
-        mats = {m.item_no: m for m in s.scalars(select(MfMat).where(MfMat.pjt_seq == w["pjt"]))}
+        # ERP가 보낸 자재는 프로젝트 16줄(2~4호기와 공통 줄). 그중 2호기 네 줄: ERP 시연 seed의 BOM 순번 3·4(튜브)·7·8(가공품)과 값(대조 문서 3.4·3.6절)
+        assert s.scalar(select(func.count()).select_from(MfMat).where(MfMat.pjt_seq == w["pjt"])) == 16
+        mats = {m.item_no: m for m in s.scalars(select(MfMat).where(MfMat.pjt_seq == w["pjt"], MfMat.erp_unit_no == f"{NO}-02", MfMat.item_no.in_(
+            ["PH-HPHDR-A01", "PH-HPHDR-B01", "RM-TB-210A1-3832", "RM-TB-213T22-3840"])))}
         assert sorted(mats) == ["PH-HPHDR-A01", "PH-HPHDR-B01", "RM-TB-210A1-3832", "RM-TB-213T22-3840"]
         assert [(m.erp_bom_serl, m.item_name, m.qty_unit, float(m.need_qty), m.vendor_name, m.last_po_no) for m in (
             mats["RM-TB-213T22-3840"], mats["RM-TB-210A1-3832"], mats["PH-HPHDR-A01"], mats["PH-HPHDR-B01"])] == [
@@ -229,10 +231,13 @@ def test_7_9_ncr_mat_alert_and_due_flow(db, w):
 
 
 def test_4_7_cost_labor_snapshots_and_warnings(db, w):
-    """# 06 4.7: 예산 3,280 / 품의 1,806 / 원가 878.08(백만, ERP가 보낸 달별 본문의 합), 실적공수 16,076 MH, 스냅샷(월말·1월 1일·최근 며칠), 조기 경보 3줄(6001001 하·6001003 중·6001006 중)."""
+    """# 06 4.7: 예산 3,280 / 품의 1,806 / 원가 878.08(백만, ERP가 보낸 달별 본문의 합), 실적공수 289.46 MH(ERP 실제 송신), 스냅샷(월말·1월 1일·최근 며칠), 조기 경보 3줄(6001001 하·6001003 중·6001006 중)."""
     with db() as s, clock.freeze(datetime(2027, 1, 18, 9, 0)):
-        assert s.scalar(select(func.sum(CtCostMonth.cost_amt))) == 878_080_000 and s.scalar(select(func.sum(CtCostMonth.appro_amt))) == 1_806_000_000
-        assert float(s.scalar(select(func.sum(RsLabor.mh)))) == 16_076
+        p1 = CtCostMonth.pjt_seq == w["pjt"]
+        assert s.scalar(select(func.sum(CtCostMonth.cost_amt)).where(p1)) == 878_080_000 and s.scalar(select(func.sum(CtCostMonth.appro_amt)).where(p1)) == 1_806_000_000
+        # 실적공수는 ERP가 MES 노무실적에서 보낸 날별 줄 그대로다(2026-12 확정·2027-01 잠정뿐. 2026-07~11은 ERP가 보낸 적이 없다)
+        assert float(s.scalar(select(func.sum(RsLabor.mh)).where(RsLabor.pjt_seq == w["pjt"]))) == pytest.approx(289.46, abs=0.01)
+        assert s.scalar(select(func.count()).select_from(RsLabor).where(RsLabor.pjt_seq == w["pjt"])) == 45
         days = [x.base_date for x in s.scalars(select(RpPjtDaily).where(RpPjtDaily.pjt_seq == w["pjt"]).order_by(RpPjtDaily.base_date))]
         assert days[0] == date(2026, 3, 31) and date(2027, 1, 1) in days and days[-1] == D and date(2026, 11, 30) in days
         ew = {e.rule_cd: e for e in s.scalars(select(RpEarlyWarning).where(RpEarlyWarning.status_cd == code("6003", "발생중")))}
@@ -265,7 +270,7 @@ def test_4_7_cost_follows_the_bodies_erp_sends(db, w):
         assert s.scalar(select(func.sum(CtPjtBudget.budget_amt))) == 3_280_000_000
         months = {ym: (conf, appro, cost, send) for ym, conf, appro, cost, send in s.execute(
             select(CtCostMonth.ym, func.min(CtCostMonth.is_confirmed), func.sum(CtCostMonth.appro_amt), func.sum(CtCostMonth.cost_amt), func.max(CtCostMonth.send_no))
-            .group_by(CtCostMonth.ym))}
+            .where(CtCostMonth.pjt_seq == w["pjt"]).group_by(CtCostMonth.ym))}
         assert sorted(months) == ["2026%02d" % m for m in range(3, 13)] + ["202701"]
         assert [months[ym][3] for ym in sorted(months)] == list(range(1, 11)) + [12]  # 송신 순번: 2026-03이 1, 2027-01은 01-12 밤 11·01-17 밤 12
         assert months["202611"] == (True, 229_470_000, 710_000_000, 9) and months["202612"] == (True, 0, 137_080_000, 10) and months["202701"][:3] == (False, 6_000_000, 31_000_000)
@@ -287,8 +292,12 @@ def test_4_10_notifications_and_integration_log(db, w):
         assert "NCR:NCR-2027-0031" in keys
         logs = {n for (n,) in s.execute(select(IfLog.if_no).distinct())}
         assert {"IF-PMS-02", "IF-PMS-06", "IF-PMS-07", "IF-PMS-08", "IF-PMS-09", "IF-PMS-10"} <= logs
-        first = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-02")).one()
+        first = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-02", IfLog.if_key == NO)).one()
         assert code_name(first.pms_result_cd) == "성공" and first.created_at.date() == date(2026, 3, 2)
+        # ERP가 보낸 본문 89건이 모두 들어왔다(사건 순서 그대로): 연동 기록에 ERP 시연 대기열의 건수만큼 남는다
+        got = {n: c for n, c in s.execute(select(IfLog.if_no, func.count()).where(IfLog.direction_cd == code("1202", "받음")).group_by(IfLog.if_no))}
+        assert {k: got[k] for k in ("IF-PMS-01", "IF-PMS-02", "IF-PMS-03", "IF-PMS-06", "IF-PMS-07", "IF-PMS-08", "IF-PMS-09", "IF-PMS-10")} == {
+            "IF-PMS-01": 2, "IF-PMS-02": 5, "IF-PMS-03": 1, "IF-PMS-06": 52, "IF-PMS-07": 13, "IF-PMS-08": 12, "IF-PMS-09": 1, "IF-PMS-10": 3}
 
 
 # ---------------------------------------------------------------- 화면 API: 시연 로그인

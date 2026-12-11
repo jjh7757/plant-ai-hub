@@ -70,7 +70,9 @@ def test_3_4_the_eleven_people_match_the_table(db):
         assert code_name(u["150012"].user_kind_cd) == "내부" and u["150012"].partner_name is None
         # ERP 시연에만 있는 사람도 같이 넘어온다(사번 형식 YY+4자리, 외부직원 X 머리)
         assert {"090014", "130027", "X250031"} <= set(u) and u["X250031"].partner_name == "한울산업(주)"
-        assert len([x for x in u if x[0].isdigit() or x[0] == "X"]) == 21
+        # ERP가 실제로 보낸 외부직원 구태오(X260001)도 같이 있다. 값은 ERP 본문 그대로(이메일·소속업체)다
+        assert u["X260001"].partner_name == "한결비파괴검사(주)" and u["X260001"].email == "taeo.gu@example.local"
+        assert len([x for x in u if x[0].isdigit() or x[0] == "X"]) == 22
 
 
 def test_3_4_groups_default_vs_explicit_membership(db):
@@ -130,4 +132,17 @@ def test_3_4_seed_is_idempotent_and_demo_users_show_in_the_admin_list(db, admin)
     assert before == after
     r = row(admin, "110008")
     assert r["user_name"] == "윤가영" and r["dept_name"] == "정보보안팀" and set(r["groups"].split(", ")) == {"보안감사", "일반"}
-    assert len(rows_of(admin)) >= 24
+    assert len(rows_of(admin)) >= 25
+
+
+def test_3_4_sync_base_time_is_fixed_and_older_than_any_erp_sync(db):
+    """# 동기화 기준 시각(`sync_changed_at`)은 reset 시각이 아니라 고정된 옛 시각이다. PMS를 ERP보다 늦게 reset해도 ERP의 실제 동기화(`changed_at` = ERP reset 시각)가
+    "옛 값"으로 버려지지 않는다. 외부직원 둘은 ERP가 실제로 보낸 행의 `changed_at`(2026-03-30·2026-12-24)이다."""
+    from datetime import datetime
+
+    with db() as s:
+        stamps = {u.emp_no: u.sync_changed_at for u in users(s).values() if u.emp_no[0].isdigit() or u.emp_no[0] == "X"}
+        assert {v for k, v in stamps.items() if k not in ("X260001", "X260012")} == {datetime(2026, 3, 1, 0, 0)}
+        assert stamps["X260001"] == datetime(2026, 3, 30, 9, 30) and stamps["X260012"] == datetime(2026, 12, 24, 9, 30)
+        assert {b.sync_changed_at for b in s.scalars(select(SyBizUnit).where(SyBizUnit.biz_unit_cd.in_(["P1", "P2", "P3", "S1"])))} == {datetime(2026, 3, 1, 0, 0)}
+        assert {d.sync_changed_at for d in s.scalars(select(SyDept).where(SyDept.dept_cd.like("D%")))} == {datetime(2026, 3, 1, 0, 0)}

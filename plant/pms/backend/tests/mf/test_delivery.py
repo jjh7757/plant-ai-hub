@@ -83,7 +83,7 @@ def test_7_6_1_same_key_is_ignored(client, key, db, ship):
     r = post_ship(client, key, [ship_row()])
     assert (r.json()["processed"], r.json()["skipped"]) == (0, 1)
     with db() as s:
-        assert len(s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042")).all()) == 1
+        assert len(s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001")).all()) == 1
         assert s.get(MfDelivItem, ship["items"][1]).delivered_qty == Decimal(1)
         assert len(hist(s, ship)) == 1
 
@@ -165,7 +165,7 @@ def test_7_6_unit_item_missing_warns_and_keeps_unit(client, key, db, mfw):
     j = r.json()
     assert j["processed"] == 1 and len(j["warnings"]) == 1 and "호기 품목" in j["warnings"][0]
     with db() as s:
-        assert unit(s, mfw).ship_status == "N" and s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042")).first().deliv_seq is None
+        assert unit(s, mfw).ship_status == "N" and s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001")).first().deliv_seq is None
 
 
 def test_9_3_bad_rows_do_not_block_others(client, key, db, ship):
@@ -177,7 +177,7 @@ def test_9_3_bad_rows_do_not_block_others(client, key, db, ship):
     assert r.status_code == 200 and j["processed"] == 1 and len(j["errors"]) == 5
     assert {e["key"].split("|")[0] for e in j["errors"]} == {"BAD-1", "BAD-2", "BAD-3", "", "BAD-4"}
     with db() as s:
-        assert [x.inv_no for x in s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042"))] == ["OK-1"]
+        assert [x.inv_no for x in s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001"))] == ["OK-1"]
 
 
 def test_7_1_project_missing_holds_for_deliveries(client, key, db, mfw):
@@ -185,7 +185,7 @@ def test_7_1_project_missing_holds_for_deliveries(client, key, db, mfw):
     r = post_ship(client, key, [ship_row()], erp_pjt_no="NOPJT-1")
     assert r.status_code == 200 and r.json()["held"] == 1 and r.json()["processed"] == 0
     with db() as s:
-        assert s.scalars(select(MfShipment).where(MfShipment.inv_no != "INV-2026-0042")).first() is None
+        assert s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001")).first() is None
 
 
 def test_6_deliveries_signature_and_body(client, key, mfw):
@@ -223,3 +223,26 @@ def test_9_3_erp_flat_body_one_row_per_request(client, key, db, ship):
         sh = s.scalars(select(MfShipment).where(MfShipment.inv_no == "INV-2026-0077")).one()
         assert sh.unit_seq == ship["u1"] and sh.qty == Decimal("1")
         assert unit(s, ship).ship_status == "Y" or unit(s, ship).ship_date == D(2026, 12, 15)
+
+
+def test_unit_item_row_may_carry_the_project_item_number(client, key, db, mfw):
+    """# ERP가 실제로 보내는 납품품목은 호기마다 한 행(수량 1, 그 호기 `unit_no`)이고 품번은 프로젝트 품목 그대로다(`MFW-1`). 호기번호와 같은 품번만 호기 품목으로 보면 그
+    호기의 출고가 호기를 납품으로 바꾸지 못한다. 호기가 달린 행 중 품번이 호기번호 또는 프로젝트 품목 품번이면 호기 품목 행이다. 예비품(다른 품번)은 아니다."""
+    from pms.modules.mf import services as mf
+    from pms.modules.mf.models import MfDelivItem, MfUnit
+
+    with db() as s:
+        mf.save_units(s, pjt_seq=mfw["pjt"], rev="00", if_no="IF-PMS-02", units=[{"unit_no": "MFW-1-01"}, {"unit_no": "MFW-1-02"}],
+                      deliv_items=[{"serl": 2, "unit_no": "MFW-1-01", "item_no": "MFW-1", "qty": 1, "deliv_plan_date": "2026-12-15"},
+                                   {"serl": 3, "unit_no": "MFW-1-02", "item_no": "MFW-1-02", "qty": 1, "deliv_plan_date": "2027-03-31"},
+                                   {"serl": 4, "unit_no": "MFW-1-02", "item_no": "SPARE-01", "qty": 2, "deliv_plan_date": "2027-03-31"}],
+                      sec_grade=2, data_origin=1, if_request_id=None)
+        s.commit()
+    with db() as s:
+        flags = {i.erp_serl: i.is_unit_item for i in s.scalars(select(MfDelivItem).where(MfDelivItem.pjt_seq == mfw["pjt"]))}
+        assert flags == {2: True, 3: True, 4: False}
+    r = post_ship(client, key, [ship_row(unit_no="MFW-1-01", item_no="MFW-1")])
+    assert r.status_code == 200 and r.json()["errors"] == []
+    with db() as s:
+        u = s.scalars(select(MfUnit).where(MfUnit.erp_unit_no == "MFW-1-01")).one()
+        assert u.ship_status == "Y" and u.deliv_date.isoformat() == "2026-12-15"

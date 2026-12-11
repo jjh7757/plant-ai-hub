@@ -94,7 +94,7 @@ class MfDelivItem(Base, AuditMixin):
     orig_deliv_date: Mapped[date | None] = mapped_column(D)
     delivered_qty: Mapped[Decimal] = mapped_column(Qty, default=0)  # IF-PMS-09 출고 − 출고취소의 합. PMS가 센다
     last_deliv_date: Mapped[date | None] = mapped_column(D)
-    is_unit_item: Mapped[bool] = mapped_column(Bit, default=False)  # 품번이 호기번호와 같은 행
+    is_unit_item: Mapped[bool] = mapped_column(Bit, default=False)  # 호기가 달린 행 중 품번이 호기번호(또는 프로젝트 품목 품번)와 같은 행
     non_sales_yn: Mapped[bool] = mapped_column(Bit, default=False)
     is_gone: Mapped[bool] = mapped_column(Bit, default=False)  # 다음 차수에서 오지 않은 행. 지우지 않는다
 

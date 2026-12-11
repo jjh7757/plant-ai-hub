@@ -223,6 +223,11 @@ def test_session_purge_removes_ended_and_expired_sessions_only(db, make_user):  
 # ---------------------------------------------------------------- 동기화 미수신 점검 (7.6절 끝)
 
 
+def _clear_sync_logs(s) -> None:
+    """시연 seed가 ERP의 실제 IF-PMS-01 수신 기록(시나리오 날짜)을 남긴다. 미수신 점검 시험은 자기가 만든 기록만 보게 지운다."""
+    s.execute(IfLog.__table__.delete().where(IfLog.if_no == "IF-PMS-01"))
+
+
 def _sync_log(s, hours_ago: float, result: str = "성공") -> None:
     s.add(IfLog(direction_cd=code("1202", "받음"), if_no="IF-PMS-01", if_key="sync", started_at=clock.now() - timedelta(hours=hours_ago),
                 ended_at=clock.now() - timedelta(hours=hours_ago), pms_result_cd=code("1205", result),
@@ -237,6 +242,7 @@ def _alerts(db, user: int) -> list[NtItem]:
 def test_sync_check_alerts_after_missing_hours(db, make_user):  # 01 7.6 끝: 26시간
     admin = make_user("sy1", ["SYSADMIN"])
     with db() as s:
+        _clear_sync_logs(s)
         _sync_log(s, 30)
     run_seq = run_task_now("SY.SYNC.CHECK")
     items = _alerts(db, admin)
@@ -250,6 +256,7 @@ def test_sync_check_alerts_after_missing_hours(db, make_user):  # 01 7.6 끝: 26
 def test_sync_check_quiet_when_recent_and_failure_does_not_count(db, make_user):
     admin = make_user("sy2", ["SYSADMIN"])
     with db() as s:
+        _clear_sync_logs(s)
         _sync_log(s, 3)
         _sync_log(s, 0.5, "실패")  # 실패한 수신은 "성공 수신"이 아니다
     run_task_now("SY.SYNC.CHECK")
@@ -265,6 +272,7 @@ def test_sync_missing_hours_follows_config(db, make_user):
 
     admin = make_user("sy3", ["SYSADMIN"])
     with db() as s:
+        _clear_sync_logs(s)
         _sync_log(s, 10)
         set_config("01.sync.missing_hours", 8, session=s)
     run_task_now("SY.SYNC.CHECK")

@@ -320,3 +320,42 @@ def test_7_3_gone_is_skipped_when_a_row_failed_and_other_projects_are_untouched(
         assert ncr(s, NO, w["pjt"]).is_gone
         o = ncr(s, "NCR-2027-9940")
         assert not o.is_gone and o.is_open                                                         # MFW-9의 부적합은 그대로다
+
+
+# ---------------------------------------------------------------- 연동 계약 6절 "순서": 옛 본문은 건너뛴다
+
+
+def test_6_old_quality_body_is_skipped_as_a_whole(client, key, db, mfw):
+    """# 연동 계약 6절·05 7.3절: 부적합 줄이 모두 이미 처리한 통지 순번보다 작으면 그 본문은 옛 것이 뒤늦게 온 것이라 검사 줄까지 통째로 건너뛴다(skipped, 경고).
+    같은 순번은 덮어쓰고 더 큰 순번은 반영한다."""
+    k = mfw["keys"][3]
+    post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="처리중", disp="보수", notice=2, rework_wo_no="RW-1")])
+    r = post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=None, report_no="옛 값"), ncr_row(task_key=k, status="발행", notice=1)])
+    assert r.status_code == 200 and r.json()["processed"] == 0 and r.json()["skipped"] == 2 and any("옛 본문" in w for w in r.json()["warnings"])
+    with db() as s:
+        n = ncr(s)
+        assert code_name(n.status_cd) == "처리중" and n.if_seq_no == 2 and n.rework_wo_no == "RW-1"
+        i = s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one()
+        assert i.ncr_no == NO and i.report_no == "RT-0107"            # 옛 본문의 검사 줄이 덮어쓰지 못했다
+        assert logs(s, n.ncr_seq) == [("처리중", "보수", "CREATE")]                 # 옛 본문은 이력도 남기지 않는다
+    assert post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="처리중", disp="보수", notice=2)]).json()["processed"] == 2
+    assert post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k, status="종결", disp="보수", notice=3)]).json()["processed"] == 2
+
+
+def test_6_body_without_ncr_rows_does_not_hide_a_noticed_ncr(client, key, db, mfw):
+    """# 부적합 줄이 하나도 없는 본문은 통지 순번으로 새것인지 옛것인지 가릴 수 없다. 이미 통지 순번을 받은 부적합이 있으면 그 본문이 부적합이 생기기 전의 옛 본문일 수 있어
+    `ERP에서 없어짐`으로 바꾸지 않는다(이슈가 닫혔다 다시 열리는 일이 없다). 빈 `rows`는 마지막 줄의 취소라 그대로 전부 가린다."""
+    k = mfw["keys"][3]
+    post(client, key, "MFW-1", [insp_row(task_key=k, ncr_no=NO), ncr_row(task_key=k)])
+    with db() as s:
+        issue_seq = ncr(s).issue_seq
+    r = post(client, key, "MFW-1", [insp_row("INS-T-0001", task_key=k, judge="합격")])  # 부적합이 없던 때의 본문
+    assert r.status_code == 200 and r.json()["errors"] == [] and any("없어짐" in w for w in r.json()["warnings"])
+    with db() as s:
+        n = ncr(s)
+        assert not n.is_gone and n.is_open and code_name(s.get(IsIssue, issue_seq).status_cd) == "오픈"
+        assert logs(s, n.ncr_seq) == [("발행", None, "CREATE")]
+        assert not s.scalars(select(MfInsp).where(MfInsp.insp_no == "INS-T-0107")).one().is_gone
+    post(client, key, "MFW-1", [])
+    with db() as s:
+        assert ncr(s).is_gone

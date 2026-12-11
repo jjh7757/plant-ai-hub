@@ -18,10 +18,15 @@
 | 그 밖 `item_no`·`item_name`·`spec`·`need_qty`·`req_qty`·`appr_qty`·`po_qty`·`dlv_qty`·`in_qty`·`last_po_no`·`vendor_name`·`orig_due_date`·`cur_due_date` | 같은 이름 | |
 
 6.9절 이름(`erp_unit_no`·`qty_unit`·`erp_delay_days`·`supply_kind_cd`)으로 와도 받는다.
+**순서(연동 계약 6절 "순서")**: 배치 번호 `PU{YYYYMMDD}-{실행 순번}`은 ERP가 일 배치를 돌 때마다 커진다(날짜, 같은 날이면 실행 순번). 이미 받은 배치 번호
+(`mf_mat.last_batch_id`의 최댓값)보다 **작은** 번호의 본문은 옛 배치가 뒤늦게 온 것이라 통째로 건너뛴다(`skipped`와 경고). 그대로 반영하면 납품예정일이 되돌아가
+변경 이력이 다시 쌓이고 끝 표시가 새 행을 `ERP에서 없어짐`으로 가린다. 같은 번호는 덮어쓴다(같은 건 다시 받기). 번호가 이 모양이 아니면 순서를 알 수 없으니 거르지 않는다.
 수신에서는 경고를 계산하지 않는다(5절: 매일 배치 `MF.DAILY`가 한꺼번에 계산해 알림이 하루 한 번만 나가게 한다). 단 ERP에서 없어진 행의 열린 경고는 닫는다.
 """
 
 from __future__ import annotations
+
+import re
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -44,6 +49,22 @@ def _name_codes(s: Session, major: str) -> dict[str, str]:
     return {c.code_name: c.code_cd for c in s.scalars(select(SyCode).where(SyCode.major_cd == major))}
 
 
+_BATCH_ORDER = re.compile(r"(\d{8})-(\d+)$")
+
+
+def batch_order(batch_id: str | None) -> tuple[int, int] | None:
+    """배치 번호 `PU20270117-18` → (20270117, 18). 이 모양이 아니면 None(순서를 알 수 없다)."""
+    m = _BATCH_ORDER.search(batch_id or "")
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def last_batch_order(s: Session, pjt: int) -> tuple[int, int] | None:
+    """그 프로젝트가 이미 반영한 가장 큰 배치 번호(순서를 알 수 있는 것만)."""
+    seen = [batch_order(b) for b in s.scalars(select(MfMat.last_batch_id).where(MfMat.pjt_seq == pjt, MfMat.last_batch_id.is_not(None)).distinct())]
+    seen = [x for x in seen if x is not None]
+    return max(seen) if seen else None
+
+
 def receive_materials(s: Session, body: dict, if_request_id: str | None = None, *, project=None) -> dict:
     """자재 갈래. `project`는 02 `pj_project` 행(부른 쪽이 찾았다). 행마다 세이브포인트라 한 줄이 틀리면 그 줄만 `errors`에 담는다(9.3절)."""
     if project is None:
@@ -57,6 +78,10 @@ def receive_materials(s: Session, body: dict, if_request_id: str | None = None, 
     end = body.get("batch_end") if isinstance(body.get("batch_end"), dict) else None
     batch_id = str(body.get("batch_id") or (end or {}).get("batch_id") or "").strip()[:30] or None
 
+    order, last = batch_order(batch_id), last_batch_order(s, pjt)
+    if order is not None and last is not None and order < last:
+        return {"result": "ok", "processed": 0, "skipped": len(rows), "errors": [], "gone_cnt": 0,
+                "warnings": [f"MAT:{pjt_no}: 배치 {batch_id}는 이미 반영한 배치보다 옛 것이라 건너뛰었습니다"]}
     units = {u.erp_unit_no: u for u in s.scalars(select(MfUnit).where(MfUnit.pjt_seq == pjt))}
     existing = {(m.erp_bom_serl, m.erp_unit_no): m for m in s.scalars(select(MfMat).where(MfMat.pjt_seq == pjt))}
     kinds, stages = _name_codes(s, "5006"), _name_codes(s, "5005")

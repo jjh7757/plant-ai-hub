@@ -516,13 +516,44 @@ def test_7_6_deleted_is_ignored_when_user_has_other_records(db):
     assert any("TE0142" in w for w in out["warnings"]) and user(db, "TE0142").is_deleted is False
 
 
-def test_7_6_full_warns_about_users_missing_from_the_list_without_deleting(db):
+def test_7_6_full_request_never_warns_per_request_and_marks_the_users_it_carries(db):
+    """# ERP는 `kind: full`도 한 요청에 한 행씩 보낸다. 요청 하나만 보고 "전체 목록에 없는 사용자"를 세면 사원 수만큼 거짓 경고가 나므로 수신 처리는 경고하지 않고,
+    실려 온 사용자에 `full_seen_at`만 적는다(`diff`는 적지 않는다). 사용자는 지우지 않는다."""
     base_org(db)
     sync(db, emps=[emp("TE0150"), emp("TE0151")])
-    out = sync(db, kind="full", emps=[emp("TE0150")])
-    assert any("전체 목록에 없는" in w for w in out["warnings"])
+    assert user(db, "TE0150").full_seen_at is None
+    with clock.freeze(datetime(2027, 1, 18, 3, 0)):
+        out = sync(db, kind="full", emps=[emp("TE0150")])
+        assert not any("전체 목록에 없는" in w for w in out["warnings"])  # TE0151은 이 요청에 없지만 요청 단위로는 알 수 없다
+        assert not any("전체 목록에 없는" in w for w in sync(db, kind="diff", emps=[emp("TE0150")])["warnings"])
+    assert user(db, "TE0150").full_seen_at == datetime(2027, 1, 18, 3, 0) and user(db, "TE0151").full_seen_at is None
     assert user(db, "TE0151").is_deleted is False and code_name(user(db, "TE0151").acct_status_cd) == "사용"
-    assert not any("전체 목록에 없는" in w for w in sync(db, kind="diff", emps=[emp("TE0150")])["warnings"])
+
+
+def test_7_6_full_bundle_absent_users_are_reported_once_after_the_bundle_passed(db):
+    """# 전체 동기화 묶음이 지난 뒤(마지막 `full` 행이 온 지 1시간 뒤부터 `01.sync.missing_hours`까지) 그 묶음에 한 번도 오지 않은 사용자를 `SY.SYNC.CHECK`가 한 번 알린다.
+    묶음이 오는 중(1시간 안)에는 알리지 않고, 묶음에 온 사용자와 지워진 사용자는 빼며, 같은 묶음은 그 창이 지나면 다시 알리지 않는다."""
+    from plant_common.jobs import JOBS, JobContext
+
+    from pms.modules.sy.jobs.sync_check import full_sync_absent
+
+    base_org(db)
+    sync(db, emps=[emp("TE0150"), emp("TE0151"), emp("TE0152"), emp("TE0153")])
+    sync(db, emps=[{"emp_no": "TE0153", "deleted": True, "changed_at": now_iso()}])  # 한 번도 로그인하지 않은 사용자라 지워졌다
+    with clock.freeze(datetime(2027, 1, 18, 2, 10)):
+        for no in ("TE0150", "TE0152"):  # ERP가 사원마다 한 요청씩 쏟는다. TE0151은 ERP에 없다
+            sync(db, kind="full", emps=[emp(no)])
+    with db() as s:
+        assert full_sync_absent(s, datetime(2027, 1, 18, 2, 40)) == (None, [])  # 묶음이 아직 오는 중일 수 있다
+        last, absent = full_sync_absent(s, datetime(2027, 1, 18, 8, 0))
+        got = {u.emp_no for u in absent}
+        assert last == datetime(2027, 1, 18, 2, 10)
+        assert "TE0151" in got and not ({"TE0150", "TE0152", "TE0153"} & got)
+        assert full_sync_absent(s, datetime(2027, 1, 20, 8, 0)) == (None, [])  # 26시간이 지난 묶음은 이미 알렸다
+        job = JOBS["SY.SYNC.CHECK"](JobContext(s, 0, "SY.SYNC.CHECK", "SY.SYNC.CHECK", 0, "예약", datetime(2027, 1, 18, 8, 0), {}))
+        assert job.warnings >= 1 and "전체 동기화" in job.detail and f"{len(absent)}명" in job.detail  # 시연 seed 사용자도 이 시험의 묶음에는 오지 않았다
+        quiet = JOBS["SY.SYNC.CHECK"](JobContext(s, 0, "SY.SYNC.CHECK", "SY.SYNC.CHECK", 0, "예약", datetime(2027, 1, 20, 8, 0), {}))
+        assert "전체 동기화" not in (quiet.detail or "")
 
 
 def test_7_6_resending_the_same_body_changes_nothing(db):
@@ -624,7 +655,7 @@ def test_if_pms_01_partial_errors_are_200_and_carry_row_keys(client, key, db):
     assert [e["key"] for e in j["errors"]] == ["TE0181", "TE0183"] and all(set(e) >= {"key", "message"} for e in j["errors"])
     assert user(db, "TE0182").emp_no == "TE0182"
     with db() as s:
-        lg = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-01")).one()
+        lg = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-01", IfLog.if_key == "biz-units:TB1")).one()
         assert lg.http_status == 200 and code_name(lg.pms_result_cd) == "경고" and "TE0181" in (lg.warn_detail or "")
 
 
@@ -632,7 +663,7 @@ def test_7_10_if_pms_01_body_is_logged_as_summary_only(client, key, db):
     r = _post(client, key, {"kind": "diff", "biz_units": [bu("TB1")], "depts": [dept("TD1")], "emps": [emp("TE0184", "개인정보")]})
     assert r.status_code == 200
     with db() as s:
-        lg = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-01")).one()
+        lg = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-01", IfLog.if_key == "biz-units:TB1")).one()
         assert lg.body_is_summary is True and lg.if_key == "biz-units:TB1"
         j = json.loads(lg.body)
         assert set(j) == {"if_no", "if_key", "items", "sha256"} and len(j["sha256"]) == 64

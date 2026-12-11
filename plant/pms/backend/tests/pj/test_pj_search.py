@@ -112,7 +112,7 @@ def test_lookup_pjt_fills_code_and_name_columns(db, world):
         t = s.scalars(select(PjType).where(PjType.type_name == "HRSG 제작(납품기준)")).one()
         rows = [{"type_seq": t.type_seq}]
         fill_help(s, rows, "type_seq", "pj_type")
-        assert rows[0]["type_nm"] == "HRSG 제작(납품기준)" and rows[0]["type_cd"] is None
+        assert rows[0]["type_nm"] == "HRSG 제작(납품기준)" and rows[0]["type_cd"] == "1"  # ERP가 보낸 IF-PMS-02가 유형 코드를 채웠다
 
 
 def test_codehelp_pj_type(db, login_as, make_user):

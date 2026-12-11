@@ -149,6 +149,7 @@ class SyUser(Base, AuditMixin):
     retired_on: Mapped[date | None] = mapped_column(D)
     is_deleted: Mapped[bool] = mapped_column(Bit, default=False)
     sync_changed_at: Mapped[datetime | None] = mapped_column(DT)
+    full_seen_at: Mapped[datetime | None] = mapped_column(DT)  # `kind: full` 동기화 본문에 마지막으로 실려 온 시각(전체 동기화에서 빠진 사용자 점검)
 
 
 class SyUserHist(Base, AuditMixin):

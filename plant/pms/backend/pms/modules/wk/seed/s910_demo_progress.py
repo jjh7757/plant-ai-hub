@@ -1,8 +1,9 @@
 """시연 seed의 03(실적과 지연) 쪽 사건 도우미 (설계서 03 4.6절).
 
 시연 사건은 날짜 순서대로 모든 모듈에 걸쳐 일어나므로 순서는 `rp/seed/s990_demo_timeline.py`가 정한다. 이 파일은 03의 사건을 처리 함수 호출로 옮긴
-도우미(`complete_leaf`, `start`, `partial`, `erp_actuals`, `register_overrun`, `catchup_flow`…)를 모아 두고, `run`은 하는 일이 없다.
-모두 사람이 한 일은 그 사람의 실행 문맥에서(`demo.as_user`) 03의 처리(`actual.py`·`overrun.py`·`catchup.py`·`erp_actual.py`)를 부른다.
+도우미(`complete_leaf`, `start`, `partial`, `approve_request`, `register_overrun`…)를 모아 두고, `run`은 하는 일이 없다.
+모두 사람이 한 일은 그 사람의 실행 문맥에서(`demo.as_user`) 03의 처리(`actual.py`·`overrun.py`·`catchup.py`)를 부른다. ERP가 보낸 제작 실적(IF-PMS-06)은
+여기서 만들지 않고 ERP가 실제로 보낸 본문을 `s990`이 그 시각에 수신 처리에 넣는다(`demo.receive_fixture`).
 """
 
 from __future__ import annotations
@@ -72,11 +73,6 @@ def start(s, t: WbTask, owner_no: str) -> None:
     actual = _wk()[0]
     with demo.as_user(s, owner_no) as u:
         actual.start_task(s, task_seq=t.task_seq, user_seq=u)
-
-
-def erp_actuals(s, pjt_no: str, rows: list[dict]) -> object:
-    """IF-PMS-06 제작 실적 수신(ERP 본문 모양). 완료율 제안은 승인 요청(`ERP 제작 실적`)이 된다."""
-    return demo.receive(s, "IF-PMS-06", {"erp_pjt_no": pjt_no, "sec_grade": 3, "data_origin": 1, "rows": rows})
 
 
 def approve_request(s, task_seq: int, pm_no: str, text: str | None = None) -> None:

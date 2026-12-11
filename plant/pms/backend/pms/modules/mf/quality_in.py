@@ -6,6 +6,12 @@
   `defect_type`, `defect_cause`, `repair_rev`, `qty`, `rework_wo_no`, `closed_date`, `notice_no`(통지 순번), `sec_grade`·`data_origin`(정수 1~4·1~3).
 검사 줄을 먼저, 부적합 줄을 나중에 처리한다. 수신 한 건이 한 트랜잭션이고 행 하나가 틀려도 나머지는 처리한다(행마다 세이브포인트).
 
+**순서(연동 계약 6절 "순서")**: 품질 본문에는 본문 전체의 순번이 없고 부적합 줄마다 통지 순번(`notice_no`, 부적합마다 따로 센다)이 있다. 그래서
+① 부적합 줄이 있는데 **모두** 이미 처리한 순번보다 작으면 그 본문은 옛 것이 뒤늦게 온 것이라 통째로(검사 줄도) 건너뛴다(`skipped`와 경고).
+② 부적합 줄이 하나도 없는 본문은 순번으로 새것인지 옛것인지 가릴 수 없다. 이미 통지 순번을 받은 부적합이 있는데 줄이 있는 그런 본문이면 그 본문이 부적합이
+생기기 전의 옛 본문일 수 있으므로, 검사·부적합을 `ERP에서 없어짐`으로 바꾸지 않는다(경고). 빈 `rows`는 ERP가 마지막 줄을 취소한 것이라 그대로 전부 가린다.
+옛 본문이 본문에 없는 부적합을 "ERP에서 없어짐"으로 가려 이슈를 닫았다가 다음 본문이 다시 여는 일을 막는다.
+
 본문의 `rows`는 그 프로젝트의 **지금 살아 있는 검사·부적합 줄 전부**다(ERP `qc/interfaces/pms_quality.py` `build_payload`. 바뀐 줄만 오지 않는다).
 그래서 본문에 없는 그 프로젝트의 검사·부적합 줄은 ERP에서 취소된 것이다: `is_gone`을 켠다(7.3절 6, 자재 7.4절 4와 같은 방식. 지우지 않는다).
 빈 `rows`면 전부 켠다. 줄 하나라도 처리하지 못했으면(오류) 그 수신에서는 켜지 않는다 — 어느 줄이 빠진 것인지 믿을 수 없다.
@@ -66,6 +72,11 @@ def receive(s: Session, *, project, body: dict, if_request_id: str | None) -> di
     ctx = {"s": s, "p": project, "idx": idx, "codes": codes, "rid": if_request_id, "now": clock.now(), "body": body}
     processed = skipped = 0
     errors: list[dict] = []
+    ncr_rows = [r for r in rows if r.get("row_type") == "ncr"]
+    if ncr_rows and all(_old_notice(s, project, r) for r in ncr_rows):
+        return {"result": "ok", "processed": 0, "skipped": len(rows), "errors": [], "gone_cnt": 0,
+                "warnings": [f"QC:{project.erp_pjt_no}: 이미 처리한 통지 순번보다 옛 본문이라 건너뛰었습니다"]}
+    keep_gone = bool(rows) and not ncr_rows and _has_noticed_ncr(s, project)
     for r in rows:
         kind = r.get("row_type")
         key = f"INSP:{r.get('insp_no')}" if kind == "insp" else f"NCR:{r.get('ncr_no')}"
@@ -85,12 +96,36 @@ def receive(s: Session, *, project, body: dict, if_request_id: str | None) -> di
             errors.append({"key": key, "message": str(e)})
     gone = 0
     if isinstance(body.get("rows"), list):
-        if errors:
+        if keep_gone:
+            codes.warnings.append("부적합 줄이 없는 본문이라 통지 순번으로 새것인지 가릴 수 없어 없는 줄을 'ERP에서 없어짐'으로 바꾸지 않았습니다")
+        elif errors:
             codes.warnings.append("처리하지 못한 줄이 있어 본문에 없는 줄을 'ERP에서 없어짐'으로 바꾸지 않았습니다")
         else:
             gone = _hide_gone(ctx, rows)
     return {"result": "partial" if errors else "ok", "processed": processed, "skipped": skipped, "errors": errors, "warnings": codes.warnings,
             "gone_cnt": gone}
+
+
+def _notice_of(row: dict) -> int | None:
+    n = row.get("notice_no", row.get("if_seq_no"))
+    try:
+        return int(n) if n not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _old_notice(s: Session, project, row: dict) -> bool:
+    """이 부적합 줄의 통지 순번이 이미 처리한 같은 부적합의 순번보다 작은가."""
+    no, notice = str(row.get("ncr_no") or "").strip(), _notice_of(row)
+    if not no or notice is None:
+        return False
+    stored = s.scalar(select(MfNcr.if_seq_no).where(MfNcr.pjt_seq == project.pjt_seq, MfNcr.ncr_no == no))
+    return stored is not None and notice < stored
+
+
+def _has_noticed_ncr(s: Session, project) -> bool:
+    """통지 순번을 받은(없어짐이 아닌) 부적합이 이 프로젝트에 있는가."""
+    return s.scalar(select(MfNcr.ncr_seq).where(MfNcr.pjt_seq == project.pjt_seq, MfNcr.is_gone.is_(False), MfNcr.if_seq_no.is_not(None)).limit(1)) is not None
 
 
 def _hide_gone(ctx: dict, rows: list[dict]) -> int:

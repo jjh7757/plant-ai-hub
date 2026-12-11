@@ -198,3 +198,26 @@ def test_7_4_1_design_names_also_accepted(client, key, db, mfw):
     with db() as s:
         m = mat(s)
         assert (m.qty_unit, m.erp_delay_days, m.unit_seq, m.supply_kind_cd) == ("SET", 3, mfw["u2"], code("5006", "전용자재"))
+
+
+# ---------------------------------------------------------------- 연동 계약 6절 "순서": 옛 배치는 건너뛴다
+
+
+def test_6_old_material_batch_is_skipped_as_a_whole(client, key, db, mfw):
+    """# 연동 계약 6절·05 7.4절: 배치 번호 `PU{날짜}-{실행 순번}`이 이미 반영한 번호보다 작은 본문은 통째로 건너뛴다(skipped). 납품예정일이 되돌아가 변경 이력이 다시
+    쌓이거나 끝 표시가 새 행을 `ERP에서 없어짐`으로 가리지 않는다. 같은 번호는 덮어쓴다. 번호가 이 모양이 아니면 거르지 않는다(위의 `B1`·`B2` 시험)."""
+    post_mat(client, key, "MFW-1", [mat_row(7, cur_due_date="2027-01-22"), mat_row(8)], batch_id="PU20270117-18")
+    old = post_mat(client, key, "MFW-1", [mat_row(7, cur_due_date="2026-12-28")], batch_id="PU20261120-1")  # 옛 배치(날짜가 이르다), 8번 줄이 없는 본문
+    assert old.status_code == 200 and old.json()["processed"] == 0 and old.json()["skipped"] == 1 and any("옛 것" in w for w in old.json()["warnings"])
+    same_day = post_mat(client, key, "MFW-1", [mat_row(7, cur_due_date="2026-12-28")], batch_id="PU20270117-9")  # 같은 날 실행 순번이 작다
+    assert same_day.json()["skipped"] == 1
+    with db() as s:
+        m = mat(s, 7)
+        assert m.cur_due_date == D(2027, 1, 22) and m.last_batch_id == "PU20270117-18" and not mat(s, 8).is_gone
+        assert s.scalars(select(MfMatDueHist).where(MfMatDueHist.mat_seq == m.mat_seq)).all() == []
+    same = post_mat(client, key, "MFW-1", [mat_row(7, cur_due_date="2027-01-22"), mat_row(8)], batch_id="PU20270117-18")  # 같은 번호는 덮어쓴다
+    assert same.json()["processed"] == 2 and same.json()["skipped"] == 0
+    newer = post_mat(client, key, "MFW-1", [mat_row(7, cur_due_date="2027-02-05"), mat_row(8)], batch_id="PU20270118-19")  # 더 새 번호는 반영
+    assert newer.json()["processed"] == 2
+    with db() as s:
+        assert mat(s, 7).cur_due_date == D(2027, 2, 5) and mat(s, 7).last_batch_id == "PU20270118-19"

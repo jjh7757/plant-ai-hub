@@ -24,6 +24,12 @@ def run(s, day: date, params=None, hour=6):
     return JOBS["MF.DAILY"](JobContext(s, 0, "제조 일일 점검", "MF.DAILY", 0, "예약", datetime(day.year, day.month, day.day, hour, 0), params or {}))
 
 
+def set_fc(s, mfw, at):
+    """시험 프로젝트의 예상 일정 계산 시각을 `at`으로, 시연 seed의 다른 프로젝트(ERP가 보낸 네 개)는 그날 아침 값으로 둔다(그 프로젝트들은 이 시험의 대상이 아니다)."""
+    for p in s.scalars(select(PjProject)):
+        p.forecast_at = at if p.pjt_seq == mfw["pjt"] else datetime(2027, 1, 20, 6, 0)  # 그날 아침보다 늦은 값 = 최신
+
+
 def test_7_10_job_registered_after_forecast(db):
     """# 05 7.10·01 4.9: `MF.DAILY`는 `@job`으로 등록되어 있고 seed의 선행 작업은 `PJ.FORECAST`다(앞 배치가 끝나면 성공 여부와 관계없이 시작)."""
     assert JOBS["MF.DAILY"] is daily_job.run
@@ -41,18 +47,18 @@ def test_7_10_daily_computes_alerts_and_judges_units(db, mfw):
         ms = add_ship_milestone(s, mfw, "u2", fc_to=D(2027, 3, 15))
         s.get(MfUnit, mfw["u2"]).deliv_plan_date = D(2027, 3, 31)
         s.get(MfUnit, mfw["u1"]).deliv_plan_date = D(2027, 6, 30)
-        s.get(PjProject, mfw["pjt"]).forecast_at = datetime(2027, 1, 12, 6, 0)
+        set_fc(s, mfw, datetime(2027, 1, 12, 6, 0))
         r = run(s, D(2027, 1, 12))
         assert r.processed >= 1 and r.errors == 0  # 시연 프로젝트도 진행 중이라 함께 돈다
         assert s.get(MfMat, m.mat_seq).alert_level == 2 and code_name(s.get(MfUnit, mfw["u2"]).due_judge_cd) == "예정"
         ms.fc_to = D(2027, 4, 5)
-        s.get(PjProject, mfw["pjt"]).forecast_at = datetime(2027, 1, 13, 6, 0)
+        set_fc(s, mfw, datetime(2027, 1, 13, 6, 0))
         r = run(s, D(2027, 1, 13))
-        assert "바뀜 1" in r.detail and r.warnings == 0
+        assert "바뀜 1" in r.detail and "MFW-1" not in r.detail  # 일정이 아직 없는 시연 프로젝트(ERP가 보낸 셋)의 "계산 시각 없음" 경고는 이 시험의 대상이 아니다
         assert code_name(s.get(MfUnit, mfw["u2"]).due_judge_cd) == "위험"
         assert {x.recipient_seq for x in items(s, "MF-03", mfw["pjt"])} == {mfw["pm"], mfw["pmo"]}
         ms.fc_to = D(2027, 3, 22)
-        s.get(PjProject, mfw["pjt"]).forecast_at = datetime(2027, 1, 15, 6, 0)
+        set_fc(s, mfw, datetime(2027, 1, 15, 6, 0))
         run(s, D(2027, 1, 15))
         assert code_name(s.get(MfUnit, mfw["u2"]).due_judge_cd) == "주의" and len(items(s, "MF-03", mfw["pjt"])) == 2
 
@@ -114,9 +120,9 @@ def test_7_10_stale_forecast_is_reported(db, mfw):
     """# 05 7.10: 앞 `PJ.FORECAST`가 실패해 02의 예상 일정이 어제 값이면 판정은 하되 그 계산 시각을 실행 기록(detail·warnings)에 남긴다."""
     with db() as s:
         add_ship_milestone(s, mfw, "u2", fc_to=D(2027, 3, 15))
-        s.get(PjProject, mfw["pjt"]).forecast_at = datetime(2027, 1, 10, 6, 0)
+        set_fc(s, mfw, datetime(2027, 1, 10, 6, 0))
         r = run(s, D(2027, 1, 12))
-        assert r.warnings == 1 and "2027-01-10 06:00:00" in r.detail and "MFW-1" in r.detail
+        assert "2027-01-10 06:00:00" in r.detail and "MFW-1" in r.detail
         assert s.get(MfUnit, mfw["u2"]).judged_at is not None
-        s.get(PjProject, mfw["pjt"]).forecast_at = datetime(2027, 1, 12, 5, 50)
-        assert run(s, D(2027, 1, 12)).warnings == 0
+        set_fc(s, mfw, datetime(2027, 1, 12, 5, 50))
+        assert "MFW-1" not in run(s, D(2027, 1, 12)).detail

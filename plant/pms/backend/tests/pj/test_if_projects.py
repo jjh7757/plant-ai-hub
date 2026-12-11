@@ -273,15 +273,15 @@ def test_create_project_type_by_code_by_name_or_auto_created(client, key, db, or
     assert len(notes(db, "PJ-TYPE-NEW", sysadm, "시험 신규 유형")) == 1  # 알림은 처음 한 번만
     # ② 코드는 모르지만 이름이 같은 seed 유형 → 그 유형에 ERP 코드를 채운다(새로 만들지 않는다)
     with db() as s:
-        seeded = s.scalars(select(PjType).where(PjType.type_name == "HRSG 제작(납품기준)")).one()
+        seeded = s.scalars(select(PjType).where(PjType.type_name == "보일러 제작(설치감독 포함)")).one()
         n_before, seeded_seq = len(list(s.scalars(select(PjType)))), seeded.type_seq
         assert seeded.erp_type_cd is None
-    created(client, key, db, org, "TSTE-012", type={"type_seq": 9102, "type_name": "HRSG 제작(납품기준)"})
+    created(client, key, db, org, "TSTE-012", type={"type_seq": 9102, "type_name": "보일러 제작(설치감독 포함)"})
     with db() as s:
         assert s.get(PjType, seeded_seq).erp_type_cd == "9102" and s.get(PjType, seeded_seq).is_auto_created is False
         assert len(list(s.scalars(select(PjType)))) == n_before
         assert proj(db, "TSTE-012").type_seq == seeded_seq
-    assert notes(db, "PJ-TYPE-NEW", sysadm, "HRSG 제작") == []
+    assert notes(db, "PJ-TYPE-NEW", sysadm, "보일러 제작") == []
 
 
 def org_sysadmin(db) -> int:

@@ -1,8 +1,11 @@
 """시연 프로젝트 `HRS-260302-001` 청솔복합 2단계 HRSG 제작 (시나리오 4.1·5절, 설계서 02 7.16절).
 
-ERP가 IF-PMS-02로 보낸 본문을 수신 처리에 넣어 프로젝트·호기 4기·납품품목을 만들고(2026-03-02), PM이 PMO를 지정하고 팀을 꾸리고(03-03~),
-표준 템플릿으로 WBS를 만들고(03-16) 02 7.16 ①의 조정을 저장한 뒤 초기계획 BL00을 저장한다. 호기별 실적·게이트·이슈·NCR·Over-run·변경계획은
-뒤 seed(`wk/s910`, `gr/s920`, `mf/s930`, `rp/s940`)가 사건 순서대로 이어 간다. 날짜는 모두 `pms.demo`(옮기기)로 쓴다.
+ERP가 IF-PMS-02로 **실제로 보낸 본문**(`demo_fixture/erp_outbox.json`의 `HRS-260302-001` 한 건, 2026-03-02 10:00)을 수신 처리에 넣어 프로젝트·호기 4기·납품품목을
+만들고, PM이 PMO를 지정하고 팀을 꾸리고(03-03~), 표준 템플릿으로 WBS를 만들고(03-16) 02 7.16 ①의 조정을 저장한 뒤 초기계획 BL00을 저장한다.
+다른 프로젝트 네 개(`BLR-260801-002`, `HRS-261001-001`, `HRS-270111-001`, 완료된 `HRS-250602-001`)의 IF-PMS-02·03도 ERP가 보낸 때에 `rp/s990`이 넣는다.
+호기별 실적·게이트·이슈·NCR·Over-run·변경계획은 뒤 seed(`wk/s910`, `gr/s920`, `mf/s930`, `rp/s940`)가 사건 순서대로 이어 간다. 날짜는 모두 `pms.demo`(옮기기)로 쓴다.
+
+견본을 다시 뽑는 명령(ERP 시연 seed를 고친 뒤): `plant/docs/시연-자료-대조.md` 4.3절.
 """
 
 from __future__ import annotations
@@ -61,17 +64,8 @@ OWNER_BY_PROC = {"설계": "160021", "구매": "200031", "조립": "170031", "�
 
 
 def erp_create_body() -> dict:
-    """ERP `build_create_payload`가 보내는 모양(키·중첩·날짜 글·정수 등급)."""
-    units = [{"unit_order": i + 1, "unit_no": UNIT_NO[i], "unit_name": f"{PJT_NAME} {i + 1}호기", "deliv_plan_date": d(*DUE[i]).isoformat()}
-             for i in range(4)]
-    items = [{"serl": i + 1, "deliv_plan_date": d(*DUE[i]).isoformat(), "item_no": UNIT_NO[i], "item_name": f"{PJT_NAME} {i + 1}호기", "spec": None,
-              "unit_no": UNIT_NO[i], "qty": 1, "non_sales_yn": False} for i in range(4)]
-    return {"pjt_no": PJT_NO, "rev": "00", "pjt_name": PJT_NAME, "type": {"type_seq": None, "type_name": "HRSG 제작(납품기준)"},
-            "sales_basis": {"code": "7001001", "name": "납품기준"}, "cust": {"cust_cd": "C00001", "cust_name": "청솔에너지(주)"},
-            "dom_exp": {"code": "1103001", "name": "국내"}, "plan_from": d(2026, 3, 2).isoformat(), "plan_to": d(2027, 9, 30).isoformat(),
-            "contract_from": d(2026, 3, 2).isoformat(), "contract_to": d(2027, 12, 31).isoformat(), "resp_dept_cd": "D310",
-            "resp_emp_no": "070002", "pm_emp_no": "150012", "deliv_items": items, "units": units, "sec_grade": 3, "data_origin": 1,
-            "changed_at": f"{d(2026, 3, 2).isoformat()}T10:00:00"}
+    """ERP가 이 프로젝트에 대해 실제로 보낸 IF-PMS-02 본문(견본 파일의 한 건)."""
+    return demo.erp_fixture("IF-PMS-02", key=PJT_NO)[0]["payload"]
 
 
 def project(s) -> PjProject:
@@ -154,10 +148,9 @@ def set_pmo(s, p: PjProject, emp_no: str, actor_no: str) -> None:
 
 def run(s) -> None:
     # ---- 2026-03-02 ERP 확정 → IF-PMS-02
-    with demo.at(d(2026, 3, 2), "10:00"):
-        out = demo.receive(s, "IF-PMS-02", erp_create_body())
-        if out.errors:
-            raise RuntimeError(f"IF-PMS-02 오류: {out.errors}")
+    row = demo.erp_fixture("IF-PMS-02", key=PJT_NO)[0]
+    with demo.at(*demo.fixture_time(row)):
+        demo.receive_fixture(s, row)
     p = project(s)
     pm_no = "150012"
 
