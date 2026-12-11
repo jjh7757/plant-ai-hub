@@ -31,7 +31,7 @@ def test_emp_get_9_1(db):  # 9.1 emp_get: 출력 칸
         assert og.emp_get("NOPE", session=s) is None
         ext = og.emp_get("X250031", session=s)
         assert ext["is_external"] and ext["ext_company_name"] == "한울산업(주)" and ext["user_seq"] is None
-        assert ext["dept_cd"] is None and ext["work_dept_cd"] == "D630" and ext["account_status"] is None
+        assert ext["dept_cd"] == "D630" and ext["work_dept_cd"] == "D630" and ext["account_status"] is None
 
 
 def test_user_of_emp_and_emp_of_user_9_1(db):  # 9.1 user_of_emp / emp_of_user
@@ -168,7 +168,7 @@ def test_dept_members_7_7(db, row_emp):  # 9.1 dept_members: 재직 사번, 직�
 def test_emp_search_matches_7_7(db):  # 7.7 검색: 이름·사번·이메일 앞부분·부서명, 두 글자 이상
     with db() as s:
         names = lambda kw, **k: [x["name"] for x in og.emp_search(kw, session=s, **k)]  # noqa: E731
-        assert names("정민") == ["정민아"]
+        assert names("정민") == ["정민아", "정민규"]
         assert names("정") == [] and names("  ") == [] and names("") == []  # 두 글자 미만
         assert names("doyun") == ["김도윤"]  # 이메일 앞부분
         assert names("1500") == ["김도윤"] and names("150012") == ["김도윤"]  # 사번 앞부분

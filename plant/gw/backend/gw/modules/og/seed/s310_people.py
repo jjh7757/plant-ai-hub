@@ -2,7 +2,9 @@
 
 - 사원 행은 IF-GW-01로 들어오는 것과 같은 모양으로 `apply_emp`(요청ID `SEED`)에 넣는다. 계정은 그 안의 7.4절 자동 생성이 만든다.
   사번·부서·직급·직책·직무·이메일은 ERP seed(`hr/seed/s400_people.py`)와 같다(3.9절 표의 열 + ERP가 정한 나머지 아홉 사람).
-  송지호(`X250031`)는 외부직원이라 계정이 없다. 7.17절에 따라 부서코드는 없고 근무부서가 `D630`, 이메일은 없다.
+  외부직원(송지호 `X250031`·구태오 `X260001`·정민규 `X260012`)은 계정이 없다. 값은 **ERP가 IF-GW-01로 실제 보내는 행과 같다**(원천은 ERP):
+  송지호는 부서코드·근무부서 `D630`·이메일 `jiho.song@example.local`, 구태오(한결비파괴검사(주))·정민규(다온비파괴검사(주))는 `D720`(NDE팀).
+  외부직원 행은 ERP의 `changed_at`(구태오 2026-03-30, 정민규 2026-12-24)을 그대로 쓴다. ERP가 같은 행을 다시 보내도 같은 시각은 건너뛴다.
 - **개발용 시연 계정이다.** 모든 시연 계정의 비밀번호는 아래 `DEMO_PASSWORD` 한 곳에서 정한다. 실제 비밀이 아니며 운영에서는 쓰지 않는다
   (ERP·MES 시연과 같은 방식). 3.9절대로 첫 비밀번호 설정을 마친 상태(비밀번호유형 `인증`)로 넣는다.
 - 메일은 보내지 않는다. `apply_emp`가 돌려주는 사건(`계정생성` 설정 링크)을 `fire_og_events`에 넘기지 않기 때문이다.
@@ -58,7 +60,12 @@ PEOPLE = [
     ("090014", "강태민", "D710", "대리", "팀원", "품질검사", "taemin.kang", None),
     ("130027", "윤가람", "D710", "주임", "팀원", "품질검사", "garam.yoon", None),
 ]
-EXT_PEOPLE = [("X250031", "송지호", "D630", "용접", "1640", date(2025, 4, 1), "한울산업(주)")]
+# (사번, 이름, 부서코드, 직무, 사내전화, 입사일, 소속 회사, 이메일, ERP changed_at)
+EXT_PEOPLE = [
+    ("X250031", "송지호", "D630", "용접", "1640", date(2025, 4, 1), "한울산업(주)", "jiho.song@example.local", CHANGED_AT),
+    ("X260001", "구태오", "D720", "NDE", None, None, "한결비파괴검사(주)", "taeo.gu@example.local", "2026-03-30T09:30:00"),
+    ("X260012", "정민규", "D720", "NDE", None, None, "다온비파괴검사(주)", "mingyu.jung@example.local", "2026-12-24T09:30:00"),
+]
 # 3.9절 표: 사번 -> 일반 밖의 권한그룹, 통제기술 등급 자격
 GROUPS = {"090011": "APPRADMIN", "110008": "AUDIT", "120015": "SYSADMIN"}
 CLEARED = ("050001", "070002")
@@ -88,10 +95,11 @@ def run(s):
                            job=_cv(s, "2006", job), join_date=date(2000 + int(no[:2]), 3, 2).isoformat()),
                       SEED_REQUEST, session=s)
         assert r.status == APPLIED and r.account_created, r
-    for no, name, work_dept, job, tel, joined, company in EXT_PEOPLE:
-        r = apply_emp(_row(s, emp_no=no, emp_name=name, email=None, office_tel=tel, dept_cd=None, work_dept_cd=work_dept,
+    for no, name, dept, job, tel, joined, company, mail, changed in EXT_PEOPLE:
+        r = apply_emp(_row(s, emp_no=no, emp_name=name, email=mail, office_tel=tel, dept_cd=dept, work_dept_cd=dept,
                            job=_cv(s, "2006", job), emp_kind=_cv(s, "2001", "외부사원"),
-                           employ_type=_cv(s, "2002", "소속외근로자"), join_date=joined.isoformat(), cust_name=company),
+                           employ_type=_cv(s, "2002", "소속외근로자"), join_date=joined.isoformat() if joined else None,
+                           cust_name=company, changed_at=changed),
                       SEED_REQUEST, session=s)
         assert r.status == APPLIED and not r.account_created, r  # 외부직원은 계정을 만들지 않는다(8.4절)
     s.flush()

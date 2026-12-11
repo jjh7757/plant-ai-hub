@@ -16,11 +16,11 @@ from gw.modules.sy.models import (
 from gw.modules.sy.services import group_members, in_group, user_can_login
 
 
-def test_seed_row_counts_7_17(db):  # 7.17: 부서 21개(ERP 01 3.1절), 사업단위 4, 사원 20(내부 19 + 외부 1), 계정 19(+ 시스템 셋)
+def test_seed_row_counts_7_17(db):  # 7.17: 부서 21개(ERP 01 3.1절), 사업단위 4, 사원 22(내부 19 + 외부 3), 계정 19(+ 시스템 셋)
     with db() as s:
         assert s.scalar(select(func.count()).select_from(OgBizUnit)) == 4
         assert s.scalar(select(func.count()).select_from(OgDept)) == 21
-        assert s.scalar(select(func.count()).select_from(OgEmp)) == 20
+        assert s.scalar(select(func.count()).select_from(OgEmp)) == 22
         assert s.scalar(select(func.count()).select_from(SyUser).where(SyUser.created_kind == "자동")) == 19
         assert s.scalar(select(func.count()).select_from(SyUser)) == 22  # + gwadmin·SYSTEM·SYSTEM-ERP
         assert s.scalar(select(func.count()).select_from(SyUserGroupMember)) == 3
@@ -60,10 +60,10 @@ def test_seed_people_3_9(db):  # 3.9 표: 사번·부서·직급·직책
         assert {emps[n].office_tel for n in ("190027", "160022", "180041", "X250031")} == {"1631", "1632", "1633", "1640"}
 
 
-def test_seed_external_song_7_17(db):  # 7.17: 송지호 `X250031` - 외부직원, 부서코드 없음, 근무부서 D630, 소속업체, 계정 없음
+def test_seed_external_song_7_17(db):  # 7.17: 송지호 `X250031` - 외부직원, 부서코드·근무부서 D630(ERP 실제 값), 이메일, 소속업체, 계정 없음
     with db() as s:
         e = s.scalars(select(OgEmp).where(OgEmp.emp_no == "X250031")).one()
-        assert (e.emp_name, e.dept_cd, e.work_dept_cd, e.email, e.ext_company_name) == ("송지호", None, "D630", None, "한울산업(주)")
+        assert (e.emp_name, e.dept_cd, e.work_dept_cd, e.email, e.ext_company_name) == ("송지호", "D630", "D630", "jiho.song@example.local", "한울산업(주)")
         assert code_name(e.emp_kind) == "외부사원" and code_name(e.employ_type) == "소속외근로자" and e.grade_cd is None
         assert s.scalars(select(SyUser).where(SyUser.emp_seq == e.emp_seq)).first() is None
         assert s.scalars(select(SyUser).where(SyUser.user_id == "X250031")).first() is None

@@ -11,6 +11,7 @@
 | 2027-01-08 | 임수빈의 부재 설정(01-15~01-19, 대결자 조현우). 01-15 05:10 `AL.DAILY`가 `진행`으로 바꾼다 |
 | 2027-01-14~15 | 문서 D 기안서: 상신 → 정민아 승인 → 배성훈 보류 |
 | 2027-01-15 | 문서 C 회계전표: 받기 → 황지민 상신(결재자 임수빈은 부재라 대결자 조현우 차례) |
+| 2026-06-23~2027-01-13 | **ERP가 그룹웨어 결재를 거쳐 확정했다고 가진 나머지 완료 문서 21건**(구매품의 9·회계전표 12): 아래 "ERP 완료 문서" |
 
 - **ERP는 없다.** IF-GW-03 송신은 ERP가 받은 것으로 만든다: 대기열 건을 `성공`으로 바꾸고(커밋 뒤 바로 보내기가 걸리지 않게) 연동 기록 한 줄,
   `ex_on_send_result`(이벤트 `성공`·`ex_link` 반영)를 시각을 바꿔 가며 부른다. 시연 첫 실행에 보낼 건이 남지 않는다.
@@ -20,6 +21,11 @@
 - 채번: 견본 번호(결재 문서 ID의 일련 `000005`·`000007`·`000002`·`000003`, 문서번호 `0004`·`0031`)가 나오도록 `sy_ext_key_seq`에 그 줄기의 직전 값을
   넣어 둔 뒤 처리 함수가 다음 번호를 받게 한다(번호 칸을 덮어쓰지 않는다). 견본과 다르게 나오면 오류로 멈춘다.
 - 시각 고정은 `clock.freeze`(예외가 나도 풀린다).
+- **ERP 완료 문서 21건**(`gw/demo_fixture/erp_appr_docs.json`): ERP 시연 DB가 가진 결재 연동 문서(`sy_appr_link`) 25건 중 A·B-1·B-2·C를 뺀 것이다.
+  원천은 ERP라 문서 번호·금액·기안자·본문(IF-GW-02)·처리자·시각·확정 회신(IF-GW-04)은 ERP 값 그대로이고(견본 파일에 ERP 시연 DB에서 뽑아 둔
+  것), 결재선은 그룹웨어가 이 문서 종류·금액·기안부서에 대해 내는 선을 쓴다. 문서 A·B와 같은 길(받기 → 열기 → 상신 → 결재선 처리 → IF-GW-03 송신 →
+  IF-GW-04 받기)로 만들고, 처리자가 그 자리의 결재자가 아니면(ERP와 그룹웨어 규정이 어긋나면) 오류로 멈춘다.
+  결재 문서 ID·문서번호가 ERP가 가진 것과 다르면 오류로 멈춘다. 문서번호의 일련은 문서마다 완료 직전에 그 줄기의 직전 값을 넣어 맞춘다.
 """
 
 from __future__ import annotations
@@ -30,6 +36,7 @@ import logging
 import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -37,7 +44,7 @@ from sqlalchemy.orm import Session
 
 from plant_common import clock, mail
 from plant_common import context as ctxmod
-from plant_common.codes import code
+from plant_common.codes import code, code_name as N
 from plant_common.integration.iflog import body_for_log
 
 from ....core import user_of_emp
@@ -46,7 +53,7 @@ from ...al.services import absence_save
 from ...ap.actions import ap_act
 from ...ap.drafts import draft_save
 from ...ap.folders import folder_add_docs, folder_save
-from ...ap.models import ApDoc
+from ...ap.models import ApDoc, ApLine
 from ...ap.printing import ap_print
 from ...ap.submit import ap_submit
 from ...ap.view import doc_open, ap_attach_get
@@ -60,6 +67,7 @@ from ...ifm.inbound import sync_summary
 from ...ifm.models import IfKeyState, IfLog, IfOutbox
 from ...ifm.outbound import _key_state
 from ...nt.mailing import send_pending
+from ...nt.models import NtItem
 from ...sy.models import SyAttachFile, SyExtKeyRule, SyExtKeySeq
 from ...sy.services import _render
 
@@ -378,12 +386,11 @@ def run(s: Session) -> None:
     _preload_serial(s, "AP_DOC_ID", date(2026, 11, 18), None, 6)  # B-2 = 000007
     _preload_serial(s, "AP_DOC_ID", date(2027, 1, 14), None, 1)  # D = 000002
     _preload_serial(s, "AP_DOC_ID", date(2027, 1, 15), None, 2)  # C = 000003
-    _preload_serial(s, "AP_DOC_NO", date(2026, 3, 12), "PBG", 3)  # A = PBG-2026-0004
-    _preload_serial(s, "AP_DOC_NO", date(2026, 11, 19), "PPR", 30)  # B-2 = PPR-2026-0031
 
     _doc_a(s)
     b1_seq = _doc_b1(s)
     _doc_b2(s, b1_seq)
+    _erp_done_docs(s)
     _absence(s)
     _doc_d(s)
     _doc_c(s)
@@ -396,6 +403,7 @@ def run(s: Session) -> None:
 
 def _doc_a(s: Session) -> None:
     """실행예산 품의서(연동, 대외비). 03 7.13절 문서 A, 04 7.13절 문서 A."""
+    _preload_serial(s, "AP_DOC_NO", date(2026, 3, 12), "PBG", 3)  # A = PBG-2026-0004
     folder_at = T(2026, 3, 9, 9, 40)
     with _as(s, KIM, folder_at):  # 03-10 개인문서함 묶음: 자동 담기 양식 `실행예산 품의서(연동)`(03 7.13절 개인문서함)
         f = folder_save(_uid(s, KIM), {"name": PJT, "show_progress_yn": True, "show_done_yn": True,
@@ -444,6 +452,7 @@ def _doc_b1(s: Session) -> int:
 
 
 def _doc_b2(s: Session, b1_seq: int) -> None:
+    _preload_serial(s, "AP_DOC_NO", date(2026, 11, 19), "PPR", 30)  # B-2 = PPR-2026-0031
     content = _attachment_bytes()
     p = _purchase(2)
     p["attachments"] = [{"file_name": ATTACH_NAME, "size": len(content), "hash": hashlib.sha256(content).hexdigest(),
@@ -480,6 +489,88 @@ def _attach_view(s: Session, emp: str, when: datetime) -> None:
     """대외비 첨부는 내려받지 않고 화면 보기만(`sy_attach_view_log` 결과 `화면보기`, 01 7.17절)."""
     with _as(s, emp, when):
         ap_attach_get(ID_B2, 1, _uid(s, emp), page=1, client_ip="10.20.1.10", session=s)
+
+
+# ---------------------------------------------------------------- ERP가 가진 나머지 완료 문서
+
+# ERP 시연 seed에는 없으나 그룹웨어 결재선(프로젝트 전표 R3P: 프로젝트 PM 협조 → 재무팀장)이 요구하는 김도윤의 협조(ERP seed가 고칠 일).
+# 문서 ID -> (협조 시각, 의견). 시각은 상신과 임수빈의 승인 사이다. 이 협조 이벤트는 ERP가 가진 이벤트 순번과 한 칸씩 어긋난다.
+GW_ONLY_COOP = {
+    "GW20261218-000001": ("2026-12-18 16:40:00", "동의. 프로젝트 비용으로 처리합니다."),
+    "GW20261222-000001": ("2026-12-22 11:30:00", "동의. 프로젝트 비용으로 처리합니다."),
+    "GW20261226-000001": ("2026-12-26 14:20:00", "동의. 외주 가공비 내역을 확인하였습니다."),
+}
+FIXTURE = Path(__file__).resolve().parents[3] / "demo_fixture" / "erp_appr_docs.json"
+
+
+def erp_done_docs() -> list[dict]:
+    """견본 파일의 ERP 완료 문서 21건을 상신 시각 순서로(같은 날 결재 문서 ID 일련이 상신 순서로 나온다)."""
+    docs = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return sorted(docs, key=lambda d: d["events"][0]["event_at"])
+
+
+def _t(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("T", " ")[:19])
+
+
+def _erp_done_doc(s: Session, d: dict) -> None:
+    """ERP가 가진 문서 하나를 ERP의 처리자·시각 그대로 완료까지 만든다(마지막 `완료` 이벤트는 처리 함수가 만든다)."""
+    p, ev, doc_id = dict(d["draft"]), d["events"], d["appr_doc_id"]
+    # ERP의 프로젝트 없는 회계전표는 등급·출처를 비워(null) 보내는데 그룹웨어는 비면 422로 받지 않는다(`ex/receive.py`). 문서 C 견본과 같이 채운다.
+    if p.get("sec_grade") is None:
+        p["sec_grade"] = "사내"
+    if p.get("data_origin") is None:
+        p["data_origin"] = "자사"
+    drafter, name = p["drafter_emp_no"], f"E{d['erp_link_seq']}"
+    asked = _t(d["requested_at"])
+    r = _receive(s, p, asked + timedelta(seconds=2), [(asked + timedelta(seconds=14), drafter)], doc_name=name)
+    if ev[0]["event_kind"] != "상신" or ev[0]["actor_emp_no"] != drafter:
+        raise RuntimeError(f"시연 seed: ERP 문서 {doc_id}의 첫 이벤트가 기안자의 상신이 아닙니다.")
+    out = _submit(s, r["doc_seq"], drafter, _t(ev[0]["event_at"]))
+    _expect(out["doc_id"], doc_id, f"ERP 문서 {p['erp_doc_no']}의 결재 문서 ID")
+    steps = [e for e in ev[1:] if e["event_kind"] != "완료"]
+    if ev[-1]["event_kind"] != "완료" or not steps:
+        raise RuntimeError(f"시연 seed: ERP 문서 {doc_id}의 이벤트 끝이 완료가 아닙니다.")
+    dd = s.scalars(select(ApDoc).where(ApDoc.doc_id == doc_id)).one()
+    gw_actors = [ln.emp_no for ln in s.scalars(select(ApLine).where(ApLine.doc_seq == dd.doc_seq, ApLine.line_no > 0)
+                                               .order_by(ApLine.line_no))]
+    erp_actors = [e["actor_emp_no"] for e in steps]
+    if gw_actors != erp_actors:
+        extra = GW_ONLY_COOP.get(doc_id)
+        if extra is None or gw_actors != [KIM, *erp_actors]:
+            raise RuntimeError(f"시연 seed: ERP 문서 {doc_id}의 처리자 {erp_actors}가 그룹웨어 결재선 {gw_actors}과 다릅니다. "
+                               "ERP가 가진 처리자를 확인하십시오.")
+        # 프로젝트 전표의 결재선은 프로젝트 PM의 협조 칸이 고정 칸이다(`al/seed/s660_rules.py` R3P). ERP seed에는 그 협조 이벤트가 없다.
+        steps = [{"event_kind": "협조", "actor_emp_no": KIM, "event_at": extra[0], "comment": extra[1]}, *steps]
+    done = None
+    for k, e in enumerate(steps):
+        if k == len(steps) - 1:  # 마지막 처리 직전에 문서번호 줄기를 맞춘다(완료 때 다음 번호를 받는다)
+            prefix, year, serial = d["appr_doc_no"].split("-")
+            _preload_serial(s, "AP_DOC_NO", _t(e["event_at"]).date(), prefix, int(serial) - 1)
+        done = _act(s, doc_id, e["event_kind"], e["actor_emp_no"], _t(e["event_at"]) if isinstance(e["event_at"], str) else e["event_at"], e["comment"],
+                    "동의" if e["event_kind"] == "협조" else None)
+    _expect(done["doc_no"], d["appr_doc_no"], f"ERP 문서 {p['erp_doc_no']}의 문서번호")
+    body = {k: v for k, v in d["reply"].items() if k != "appr_doc_id"}
+    _reply(s, doc_id, _t(d["reply_at"]), body)
+
+
+def _erp_done_docs(s: Session) -> None:
+    for d in erp_done_docs():
+        _erp_done_doc(s, d)
+    # 이미 끝난 지난 일의 알림은 받은 사람이 읽은 것으로 둔다(김도윤·조현우 등 시연 주인공의 알림 종에 옛 알림이 쌓여 보이지 않게).
+    # 문서 A·B·C·D의 알림은 그대로(시연 견본의 카드)다. 처리한 때(닫힌 시각, 없으면 알림이 생긴 시각) 10분 뒤에 읽었다.
+    seqs = list(s.scalars(select(ApDoc.doc_seq).where(ApDoc.doc_id.in_([d["appr_doc_id"] for d in erp_done_docs()]))))
+    for it in s.scalars(select(NtItem).where(NtItem.ref_table == "ap_doc", NtItem.ref_seq.in_(seqs))):
+        it.read_at = (it.closed_at or it.created_at) + timedelta(minutes=10)
+    # 문서마다 완료 직전에 줄기 값을 맞췄으므로 줄기 끝 값은 마지막으로 처리한 문서의 번호다. 그 줄기에서 실제로 나온 가장 큰 일련으로 되돌려
+    # 다음 번호가 이어지게 한다(문서 B-2 `PPR-2026-0031` 뒤에는 0032).
+    top: dict[str, int] = {}
+    for no in s.scalars(select(ApDoc.doc_no).where(ApDoc.doc_no.is_not(None))):
+        prefix, year, serial = no.split("-")
+        top[f"{prefix}-{year}-"] = max(top.get(f"{prefix}-{year}-", 0), int(serial))
+    for row in s.scalars(select(SyExtKeySeq).where(SyExtKeySeq.stem.in_(list(top)))):
+        row.last_serial = max(row.last_serial, top[row.stem])
+    s.flush()
 
 
 # ---------------------------------------------------------------- 부재, 문서 D, 문서 C

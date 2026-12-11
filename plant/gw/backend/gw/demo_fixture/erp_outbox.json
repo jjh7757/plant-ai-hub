@@ -1,0 +1,2389 @@
+[
+ {
+  "created_at": "2026-03-30 09:30:00.000000",
+  "if_key": "employees:X260001",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "즉시",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2026-03-30T09:30:00",
+     "cust_name": "한결비파괴검사(주)",
+     "dept_cd": "D720",
+     "duty": null,
+     "email": "taeo.gu@example.local",
+     "emp_kind": {
+      "code": "2001002",
+      "name": "외부사원"
+     },
+     "emp_name": "구태오",
+     "emp_name_en": null,
+     "emp_no": "X260001",
+     "employ_type": {
+      "code": "2002003",
+      "name": "소속외근로자"
+     },
+     "grade": null,
+     "job": {
+      "code": "2006011",
+      "name": "NDE"
+     },
+     "join_date": null,
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D720",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 1
+ },
+ {
+  "created_at": "2026-12-24 09:30:00.000000",
+  "if_key": "employees:X260012",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "즉시",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2026-12-24T09:30:00",
+     "cust_name": "다온비파괴검사(주)",
+     "dept_cd": "D720",
+     "duty": null,
+     "email": "mingyu.jung@example.local",
+     "emp_kind": {
+      "code": "2001002",
+      "name": "외부사원"
+     },
+     "emp_name": "정민규",
+     "emp_name_en": null,
+     "emp_no": "X260012",
+     "employ_type": {
+      "code": "2002003",
+      "name": "소속외근로자"
+     },
+     "grade": null,
+     "job": {
+      "code": "2006011",
+      "name": "NDE"
+     },
+     "join_date": null,
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D720",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 15
+ },
+ {
+  "created_at": "2026-03-12 14:00:04.000000",
+  "if_key": "GW20260309-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20260309-000001",
+   "appr_round": 1,
+   "confirm_name": "예산확정",
+   "confirmed_at": "2026-03-12T14:00:04",
+   "confirmer_emp_no": "050001",
+   "confirmer_name": "강태호",
+   "doc_kind_cd": "PjtBudget",
+   "erp_doc_no": "202603090001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "budget_no": "202603090001",
+    "confirmer": "강태호",
+    "rev": 0
+   },
+   "slip_no": null
+  },
+  "seq": 86
+ },
+ {
+  "created_at": "2026-06-25 16:05:26.000000",
+  "if_key": "GW20260623-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20260623-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-06-25T16:05:26",
+   "confirmer_emp_no": "050001",
+   "confirmer_name": "강태호",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202606230001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202606230001",
+    "confirmed_at": "2026-06-25T16:05:26",
+    "confirmed_by": 13
+   },
+   "slip_no": null
+  },
+  "seq": 87
+ },
+ {
+  "created_at": "2026-08-20 09:35:26.000000",
+  "if_key": "GW20260818-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20260818-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-08-20T09:35:26",
+   "confirmer_emp_no": "070002",
+   "confirmer_name": "배성훈",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202608180001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202608180001",
+    "confirmed_at": "2026-08-20T09:35:26",
+    "confirmed_by": 14
+   },
+   "slip_no": null
+  },
+  "seq": 89
+ },
+ {
+  "created_at": "2026-09-17 09:30:26.000000",
+  "if_key": "GW20260915-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20260915-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-09-17T09:30:26",
+   "confirmer_emp_no": "070002",
+   "confirmer_name": "배성훈",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202609150001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202609150001",
+    "confirmed_at": "2026-09-17T09:30:26",
+    "confirmed_by": 14
+   },
+   "slip_no": null
+  },
+  "seq": 90
+ },
+ {
+  "created_at": "2026-10-15 10:10:26.000000",
+  "if_key": "GW20261013-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20261013-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-10-15T10:10:26",
+   "confirmer_emp_no": "070002",
+   "confirmer_name": "배성훈",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202610130001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202610130001",
+    "confirmed_at": "2026-10-15T10:10:26",
+    "confirmed_by": 14
+   },
+   "slip_no": null
+  },
+  "seq": 91
+ },
+ {
+  "created_at": "2026-10-21 09:50:26.000000",
+  "if_key": "GW20261020-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20261020-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-10-21T09:50:26",
+   "confirmer_emp_no": "100009",
+   "confirmer_name": "노은정",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202610200001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202610200001",
+    "confirmed_at": "2026-10-21T09:50:26",
+    "confirmed_by": 16
+   },
+   "slip_no": null
+  },
+  "seq": 92
+ },
+ {
+  "created_at": "2026-10-28 10:25:26.000000",
+  "if_key": "GW20261027-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20261027-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-10-28T10:25:26",
+   "confirmer_emp_no": "100009",
+   "confirmer_name": "노은정",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202610270001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202610270001",
+    "confirmed_at": "2026-10-28T10:25:26",
+    "confirmed_by": 16
+   },
+   "slip_no": null
+  },
+  "seq": 93
+ },
+ {
+  "created_at": "2026-11-13 16:05:26.000000",
+  "if_key": "GW20261112-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20261112-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-11-13T16:05:26",
+   "confirmer_emp_no": "070002",
+   "confirmer_name": "배성훈",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202611120001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202611120001",
+    "confirmed_at": "2026-11-13T16:05:26",
+    "confirmed_by": 14
+   },
+   "slip_no": null
+  },
+  "seq": 94
+ },
+ {
+  "created_at": "2026-11-16 09:20:26.000000",
+  "if_key": "GW20261113-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20261113-000001",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-11-16T09:20:26",
+   "confirmer_emp_no": "100009",
+   "confirmer_name": "노은정",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202611130001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202611130001",
+    "confirmed_at": "2026-11-16T09:20:26",
+    "confirmed_by": 16
+   },
+   "slip_no": null
+  },
+  "seq": 95
+ },
+ {
+  "created_at": "2026-11-19 10:02:41.000000",
+  "if_key": "GW20261118-000007",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20261118-000007",
+   "appr_round": 2,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2026-11-19T10:02:41",
+   "confirmer_emp_no": "070002",
+   "confirmer_name": "배성훈",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202611160002",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202611160002",
+    "confirmed_at": "2026-11-19T10:02:41",
+    "confirmed_by": 14
+   },
+   "slip_no": null
+  },
+  "seq": 96
+ },
+ {
+  "created_at": "2027-01-05 09:40:36.000000",
+  "if_key": "GW20270104-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20270104-0001",
+   "appr_doc_id": "GW20270104-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2027-01-05T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20270104-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20270104-0001",
+    "confirmed_at": "2027-01-05T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20270104-0001"
+   },
+   "slip_no": "20270104-0001"
+  },
+  "seq": 98
+ },
+ {
+  "created_at": "2027-01-07 09:40:36.000000",
+  "if_key": "GW20270106-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20270106-0001",
+   "appr_doc_id": "GW20270106-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2027-01-07T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20270106-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20270106-0001",
+    "confirmed_at": "2027-01-07T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20270106-0001"
+   },
+   "slip_no": "20270106-0001"
+  },
+  "seq": 99
+ },
+ {
+  "created_at": "2027-01-09 09:40:36.000000",
+  "if_key": "GW20270108-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20270108-0001",
+   "appr_doc_id": "GW20270108-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2027-01-09T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20270108-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20270108-0001",
+    "confirmed_at": "2027-01-09T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20270108-0001"
+   },
+   "slip_no": "20270108-0001"
+  },
+  "seq": 100
+ },
+ {
+  "created_at": "2027-01-12 09:40:36.000000",
+  "if_key": "GW20270111-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20270111-0001",
+   "appr_doc_id": "GW20270111-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2027-01-12T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20270111-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20270111-0001",
+    "confirmed_at": "2027-01-12T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20270111-0001"
+   },
+   "slip_no": "20270111-0001"
+  },
+  "seq": 101
+ },
+ {
+  "created_at": "2027-01-13 09:40:36.000000",
+  "if_key": "GW20270112-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20270112-0001",
+   "appr_doc_id": "GW20270112-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2027-01-13T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20270112-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20270112-0001",
+    "confirmed_at": "2027-01-13T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20270112-0001"
+   },
+   "slip_no": "20270112-0001"
+  },
+  "seq": 102
+ },
+ {
+  "created_at": "2027-01-14 09:40:36.000000",
+  "if_key": "GW20270113-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20270113-0001",
+   "appr_doc_id": "GW20270113-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2027-01-14T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20270113-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20270113-0001",
+    "confirmed_at": "2027-01-14T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20270113-0001"
+   },
+   "slip_no": "20270113-0001"
+  },
+  "seq": 103
+ },
+ {
+  "created_at": "2026-12-21 09:40:36.000000",
+  "if_key": "GW20261218-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20261218-0001",
+   "appr_doc_id": "GW20261218-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2026-12-21T09:40:36",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20261218-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20261218-0001",
+    "confirmed_at": "2026-12-21T09:40:36",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20261218-0001"
+   },
+   "slip_no": "20261218-0001"
+  },
+  "seq": 174
+ },
+ {
+  "created_at": "2026-12-22 16:20:56.000000",
+  "if_key": "GW20261222-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20261222-0001",
+   "appr_doc_id": "GW20261222-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2026-12-22T16:20:56",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20261222-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20261222-0001",
+    "confirmed_at": "2026-12-22T16:20:56",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20261222-0001"
+   },
+   "slip_no": "20261222-0001"
+  },
+  "seq": 175
+ },
+ {
+  "created_at": "2026-12-24 11:05:26.000000",
+  "if_key": "GW20261224-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20261224-0001",
+   "appr_doc_id": "GW20261224-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2026-12-24T11:05:26",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20261224-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20261224-0001",
+    "confirmed_at": "2026-12-24T11:05:26",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20261224-0001"
+   },
+   "slip_no": "20261224-0001"
+  },
+  "seq": 176
+ },
+ {
+  "created_at": "2026-12-28 09:50:46.000000",
+  "if_key": "GW20261226-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20261226-0001",
+   "appr_doc_id": "GW20261226-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2026-12-28T09:50:46",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20261226-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20261226-0001",
+    "confirmed_at": "2026-12-28T09:50:46",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20261226-0001"
+   },
+   "slip_no": "20261226-0001"
+  },
+  "seq": 177
+ },
+ {
+  "created_at": "2026-12-31 15:30:26.000000",
+  "if_key": "GW20261231-000001",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20261231-0001",
+   "appr_doc_id": "GW20261231-000001",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2026-12-31T15:30:26",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20261231-0001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20261231-0001",
+    "confirmed_at": "2026-12-31T15:30:26",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20261231-0001"
+   },
+   "slip_no": "20261231-0001"
+  },
+  "seq": 178
+ },
+ {
+  "created_at": "2026-12-31 15:31:26.000000",
+  "if_key": "GW20261231-000002",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": "20261231-0002",
+   "appr_doc_id": "GW20261231-000002",
+   "appr_round": 1,
+   "confirm_name": "전표승인",
+   "confirmed_at": "2026-12-31T15:31:26",
+   "confirmer_emp_no": "090011",
+   "confirmer_name": "임수빈",
+   "doc_kind_cd": "Slip",
+   "erp_doc_no": "20261231-0002",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "acct_slip_no": "20261231-0002",
+    "confirmed_at": "2026-12-31T15:31:26",
+    "confirmer": "임수빈",
+    "erp_status": "전자결재진행완료",
+    "slip_no": "20261231-0002"
+   },
+   "slip_no": "20261231-0002"
+  },
+  "seq": 179
+ },
+ {
+  "created_at": "2027-01-12 17:42:26.000000",
+  "if_key": "GW20270112-000002",
+  "if_no": "IF-GW-04",
+  "payload": {
+   "acct_slip_no": null,
+   "appr_doc_id": "GW20270112-000002",
+   "appr_round": 1,
+   "confirm_name": "구매품의확정",
+   "confirmed_at": "2027-01-12T17:42:26",
+   "confirmer_emp_no": "100009",
+   "confirmer_name": "노은정",
+   "doc_kind_cd": "ApprovalReqPMS",
+   "erp_doc_no": "PUApproReq202701120001",
+   "erp_status": "결재완료",
+   "erp_user_name": null,
+   "reason": null,
+   "reply_kind": "확정성공",
+   "reply_serl": 1,
+   "result": {
+    "appro_no": "PUApproReq202701120001",
+    "confirmed_at": "2027-01-12T17:42:26",
+    "confirmed_by": 16
+   },
+   "slip_no": null
+  },
+  "seq": 212
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "biz-units:P1",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "biz-units",
+   "rows": [
+    {
+     "biz_unit_cd": "P1",
+     "biz_unit_name": "본사·1공장",
+     "changed_at": "2027-01-18T13:49:19",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 229
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "biz-units:P2",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "biz-units",
+   "rows": [
+    {
+     "biz_unit_cd": "P2",
+     "biz_unit_name": "2공장",
+     "changed_at": "2027-01-18T13:49:19",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 230
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "biz-units:P3",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "biz-units",
+   "rows": [
+    {
+     "biz_unit_cd": "P3",
+     "biz_unit_name": "3공장",
+     "changed_at": "2027-01-18T13:49:19",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 231
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "biz-units:S1",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "biz-units",
+   "rows": [
+    {
+     "biz_unit_cd": "S1",
+     "biz_unit_name": "서울사무소",
+     "changed_at": "2027-01-18T13:49:19",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 232
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D100",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D100",
+     "dept_name": "경영지원본부",
+     "end_date": null,
+     "head_emp_no": "050001",
+     "sort_order": 1,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 233
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D110",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D110",
+     "dept_name": "인사팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 2,
+     "up_dept_cd": "D100",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 234
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D120",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D120",
+     "dept_name": "재무팀",
+     "end_date": null,
+     "head_emp_no": "090011",
+     "sort_order": 3,
+     "up_dept_cd": "D100",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 235
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D130",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D130",
+     "dept_name": "정보보안팀",
+     "end_date": null,
+     "head_emp_no": "110008",
+     "sort_order": 4,
+     "up_dept_cd": "D100",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 236
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D200",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "S1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D200",
+     "dept_name": "영업본부",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 5,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 237
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D210",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "S1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D210",
+     "dept_name": "국내영업팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 6,
+     "up_dept_cd": "D200",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 238
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D220",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "S1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D220",
+     "dept_name": "해외영업팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 7,
+     "up_dept_cd": "D200",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 239
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D300",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D300",
+     "dept_name": "사업관리본부",
+     "end_date": null,
+     "head_emp_no": "070002",
+     "sort_order": 8,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 240
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D310",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D310",
+     "dept_name": "PM팀",
+     "end_date": null,
+     "head_emp_no": "080003",
+     "sort_order": 9,
+     "up_dept_cd": "D300",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 241
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D400",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D400",
+     "dept_name": "설계본부",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 10,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 242
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D410",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D410",
+     "dept_name": "기계설계팀",
+     "end_date": null,
+     "head_emp_no": "160021",
+     "sort_order": 11,
+     "up_dept_cd": "D400",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 243
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D420",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D420",
+     "dept_name": "전기설계팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 12,
+     "up_dept_cd": "D400",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 244
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D500",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D500",
+     "dept_name": "구매팀",
+     "end_date": null,
+     "head_emp_no": "100009",
+     "sort_order": 13,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 245
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D600",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D600",
+     "dept_name": "생산본부",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 14,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 246
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D610",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D610",
+     "dept_name": "생산관리팀",
+     "end_date": null,
+     "head_emp_no": "170031",
+     "sort_order": 15,
+     "up_dept_cd": "D600",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 247
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D620",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D620",
+     "dept_name": "제관팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 16,
+     "up_dept_cd": "D600",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 248
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D630",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D630",
+     "dept_name": "용접팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 17,
+     "up_dept_cd": "D600",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 249
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D640",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D640",
+     "dept_name": "조립팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 18,
+     "up_dept_cd": "D600",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 250
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D700",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D700",
+     "dept_name": "품질보증팀",
+     "end_date": null,
+     "head_emp_no": null,
+     "sort_order": 19,
+     "up_dept_cd": null,
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 251
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D710",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D710",
+     "dept_name": "검사팀",
+     "end_date": null,
+     "head_emp_no": "090014",
+     "sort_order": 20,
+     "up_dept_cd": "D700",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 252
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "depts:D720",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "depts",
+   "rows": [
+    {
+     "begin_date": "2020-01-01",
+     "biz_unit_cd": "P1",
+     "changed_at": "2027-01-18T13:49:19",
+     "dept_cd": "D720",
+     "dept_name": "NDE팀",
+     "end_date": null,
+     "head_emp_no": "210044",
+     "sort_order": 21,
+     "up_dept_cd": "D700",
+     "use_yn": true
+    }
+   ]
+  },
+  "seq": 253
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:150012",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D310",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "doyun.kim@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "김도윤",
+     "emp_name_en": null,
+     "emp_no": "150012",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004003",
+      "name": "대리"
+     },
+     "job": {
+      "code": "2006002",
+      "name": "PM"
+     },
+     "join_date": "2015-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D310",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 254
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:080003",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D310",
+     "duty": {
+      "code": "2005003",
+      "name": "팀장"
+     },
+     "email": "mina.jung@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "정민아",
+     "emp_name_en": null,
+     "emp_no": "080003",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004006",
+      "name": "부장"
+     },
+     "job": {
+      "code": "2006002",
+      "name": "PM"
+     },
+     "join_date": "2008-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D310",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 255
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:160021",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D410",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "jiwoo.han@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "한지우",
+     "emp_name_en": null,
+     "emp_no": "160021",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004004",
+      "name": "과장"
+     },
+     "job": {
+      "code": "2006003",
+      "name": "기계설계"
+     },
+     "join_date": "2016-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D410",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 256
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:200031",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D500",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "haneul.lee@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "이하늘",
+     "emp_name_en": null,
+     "emp_no": "200031",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004001",
+      "name": "사원"
+     },
+     "job": {
+      "code": "2006005",
+      "name": "구매"
+     },
+     "join_date": "2020-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D500",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 257
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:170031",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D610",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "sehun.oh@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "오세훈",
+     "emp_name_en": null,
+     "emp_no": "170031",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004004",
+      "name": "과장"
+     },
+     "job": {
+      "code": "2006006",
+      "name": "생산관리"
+     },
+     "join_date": "2017-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D610",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 258
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:190027",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D630",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "seojun.park@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "박서준",
+     "emp_name_en": null,
+     "emp_no": "190027",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004001",
+      "name": "사원"
+     },
+     "job": {
+      "code": "2006008",
+      "name": "용접"
+     },
+     "join_date": "2019-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D630",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 259
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:210044",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D720",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "yujin.choi@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "최유진",
+     "emp_name_en": null,
+     "emp_no": "210044",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004002",
+      "name": "주임"
+     },
+     "job": {
+      "code": "2006011",
+      "name": "NDE"
+     },
+     "join_date": "2021-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D720",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 260
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:090014",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D710",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "taemin.kang@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "강태민",
+     "emp_name_en": null,
+     "emp_no": "090014",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004003",
+      "name": "대리"
+     },
+     "job": {
+      "code": "2006010",
+      "name": "품질검사"
+     },
+     "join_date": "2009-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D710",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 261
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:130027",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D710",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "garam.yoon@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "윤가람",
+     "emp_name_en": null,
+     "emp_no": "130027",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004002",
+      "name": "주임"
+     },
+     "job": {
+      "code": "2006010",
+      "name": "품질검사"
+     },
+     "join_date": "2013-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D710",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 262
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:160022",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D630",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "dohyun.lim@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "임도현",
+     "emp_name_en": null,
+     "emp_no": "160022",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004001",
+      "name": "사원"
+     },
+     "job": {
+      "code": "2006008",
+      "name": "용접"
+     },
+     "join_date": "2016-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D630",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 263
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:180041",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D630",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "hajun.jang@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "장하준",
+     "emp_name_en": null,
+     "emp_no": "180041",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004001",
+      "name": "사원"
+     },
+     "job": {
+      "code": "2006008",
+      "name": "용접"
+     },
+     "join_date": "2018-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D630",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 264
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:050001",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D100",
+     "duty": {
+      "code": "2005006",
+      "name": "대표"
+     },
+     "email": "taeho.kang@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "강태호",
+     "emp_name_en": null,
+     "emp_no": "050001",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004010",
+      "name": "대표이사"
+     },
+     "job": null,
+     "join_date": "2005-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D100",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 265
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:070002",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D300",
+     "duty": {
+      "code": "2005005",
+      "name": "본부장"
+     },
+     "email": "sunghoon.bae@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "배성훈",
+     "emp_name_en": null,
+     "emp_no": "070002",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004008",
+      "name": "상무"
+     },
+     "job": {
+      "code": "2006002",
+      "name": "PM"
+     },
+     "join_date": "2007-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D300",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 266
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:090011",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D120",
+     "duty": {
+      "code": "2005003",
+      "name": "팀장"
+     },
+     "email": "subin.lim@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "임수빈",
+     "emp_name_en": null,
+     "emp_no": "090011",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004006",
+      "name": "부장"
+     },
+     "job": {
+      "code": "2006012",
+      "name": "회계"
+     },
+     "join_date": "2009-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D120",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 267
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:100009",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D500",
+     "duty": {
+      "code": "2005003",
+      "name": "팀장"
+     },
+     "email": "eunjung.noh@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "노은정",
+     "emp_name_en": null,
+     "emp_no": "100009",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004005",
+      "name": "차장"
+     },
+     "job": {
+      "code": "2006005",
+      "name": "구매"
+     },
+     "join_date": "2010-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D500",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 268
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:140019",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D120",
+     "duty": {
+      "code": "2005002",
+      "name": "파트장"
+     },
+     "email": "hyunwoo.jo@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "조현우",
+     "emp_name_en": null,
+     "emp_no": "140019",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004004",
+      "name": "과장"
+     },
+     "job": {
+      "code": "2006012",
+      "name": "회계"
+     },
+     "join_date": "2014-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D120",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 269
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:220018",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D120",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "jimin.hwang@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "황지민",
+     "emp_name_en": null,
+     "emp_no": "220018",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004001",
+      "name": "사원"
+     },
+     "job": {
+      "code": "2006012",
+      "name": "회계"
+     },
+     "join_date": "2022-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D120",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 270
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:110008",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D130",
+     "duty": {
+      "code": "2005003",
+      "name": "팀장"
+     },
+     "email": "gayoung.yoon@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "윤가영",
+     "emp_name_en": null,
+     "emp_no": "110008",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004005",
+      "name": "차장"
+     },
+     "job": {
+      "code": "2006014",
+      "name": "정보보안"
+     },
+     "join_date": "2011-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D130",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 271
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:120015",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": null,
+     "dept_cd": "D130",
+     "duty": {
+      "code": "2005001",
+      "name": "팀원"
+     },
+     "email": "dongmin.seo@example.local",
+     "emp_kind": {
+      "code": "2001001",
+      "name": "내부사원"
+     },
+     "emp_name": "서동민",
+     "emp_name_en": null,
+     "emp_no": "120015",
+     "employ_type": {
+      "code": "2002001",
+      "name": "정규직"
+     },
+     "grade": {
+      "code": "2004004",
+      "name": "과장"
+     },
+     "job": {
+      "code": "2006014",
+      "name": "정보보안"
+     },
+     "join_date": "2012-03-02",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D130",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 272
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:X250031",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2027-01-18T13:49:19",
+     "cust_name": "한울산업(주)",
+     "dept_cd": "D630",
+     "duty": null,
+     "email": "jiho.song@example.local",
+     "emp_kind": {
+      "code": "2001002",
+      "name": "외부사원"
+     },
+     "emp_name": "송지호",
+     "emp_name_en": null,
+     "emp_no": "X250031",
+     "employ_type": {
+      "code": "2002003",
+      "name": "소속외근로자"
+     },
+     "grade": null,
+     "job": {
+      "code": "2006008",
+      "name": "용접"
+     },
+     "join_date": "2025-04-01",
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D630",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 273
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:X260001",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2026-03-30T09:30:00",
+     "cust_name": "한결비파괴검사(주)",
+     "dept_cd": "D720",
+     "duty": null,
+     "email": "taeo.gu@example.local",
+     "emp_kind": {
+      "code": "2001002",
+      "name": "외부사원"
+     },
+     "emp_name": "구태오",
+     "emp_name_en": null,
+     "emp_no": "X260001",
+     "employ_type": {
+      "code": "2002003",
+      "name": "소속외근로자"
+     },
+     "grade": null,
+     "job": {
+      "code": "2006011",
+      "name": "NDE"
+     },
+     "join_date": null,
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D720",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 274
+ },
+ {
+  "created_at": "2027-01-18 13:58:24.000000",
+  "if_key": "employees:X260012",
+  "if_no": "IF-GW-01",
+  "payload": {
+   "batch_kind": "전체",
+   "bundle": "employees",
+   "rows": [
+    {
+     "changed_at": "2026-12-24T09:30:00",
+     "cust_name": "다온비파괴검사(주)",
+     "dept_cd": "D720",
+     "duty": null,
+     "email": "mingyu.jung@example.local",
+     "emp_kind": {
+      "code": "2001002",
+      "name": "외부사원"
+     },
+     "emp_name": "정민규",
+     "emp_name_en": null,
+     "emp_no": "X260012",
+     "employ_type": {
+      "code": "2002003",
+      "name": "소속외근로자"
+     },
+     "grade": null,
+     "job": {
+      "code": "2006011",
+      "name": "NDE"
+     },
+     "join_date": null,
+     "office_tel": null,
+     "retire_date": null,
+     "work_dept_cd": "D720",
+     "work_status": {
+      "code": "2003001",
+      "name": "재직"
+     }
+    }
+   ]
+  },
+  "seq": 275
+ }
+]

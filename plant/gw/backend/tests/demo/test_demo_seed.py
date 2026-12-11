@@ -44,7 +44,7 @@ def nm(code_value, s) -> str | None:
 # ---------------------------------------------------------------- 문서 다섯 (03 7.13절 표)
 
 
-def test_five_docs_table(demo_db):  # 03 7.13 문서 다섯: ID·양식·제목·등급·금액·상태/배지·문서번호·전결 규정 판·행·보존 기한, 추천 결재선을 고치지 않았다
+def test_five_docs_table(demo_db):  # 03 7.13 문서 다섯(+ ERP 완료 문서 21건은 `test_erp_done_docs.py`): ID·양식·제목·등급·금액·상태/배지·문서번호·전결 규정 판·행·보존 기한, 추천 결재선을 고치지 않았다
     want = {
         A: ("실행예산 품의서(연동)", "연동", "실행예산_PM팀_202603090001", "대외비", 3280000000, "완료", None, "PBG-2026-0004", (1, 4), date(2036, 3, 12)),
         B1: ("프로젝트 구매품의서(연동)", "연동", "구매품의_구매팀_PUApproReq202611160002", "대외비", 168300000, "반려", None, None, (1, 2),
@@ -62,7 +62,8 @@ def test_five_docs_table(demo_db):  # 03 7.13 문서 다섯: ID·양식·제목�
             assert got == (form, kind, title, grade, amount, st, badge, no, 0), did
             assert (d.reg_rev, d.reg_row_no) == reg, did  # 전결 규정 1판의 행(02 7.13절)
             assert d.retain_until == retain, did
-        assert s.scalar(select(func.count()).select_from(ApDoc)) == 5  # 시연 문서는 다섯뿐(연동 실패 사례 셋은 시험용 seed에 따로 있다)
+        # 시연 문서: 다섯(A·B-1·B-2·C·D) + ERP가 결재를 거쳐 확정했다고 가진 나머지 완료 문서 21건(연동 실패 사례 셋은 시험용 seed에 따로 있다)
+        assert s.scalar(select(func.count()).select_from(ApDoc)) == 26
 
 
 def test_numbering_continues_from_the_sample_numbers(demo_db):  # 개요 10.3·01 7.17: 일련 000005·000007은 채번 줄기의 직전 값에서 이어졌고, 다음 번호가 이어진다
@@ -70,6 +71,8 @@ def test_numbering_continues_from_the_sample_numbers(demo_db):  # 개요 10.3·0
         stems = {r.stem: r.last_serial for r in s.scalars(select(SyExtKeySeq))}
         assert stems["GW20261116-"] == 5 and stems["GW20261118-"] == 7 and stems["GW20270114-"] == 2 and stems["GW20270115-"] == 3
         assert stems["GW20260309-"] == 1 and stems["PBG-2026-"] == 4 and stems["PPR-2026-"] == 31
+        # ERP 완료 문서 21건이 채운 번호: 문서번호 줄기 끝은 그 줄기에서 나온 가장 큰 일련이다(다음 번호가 이어진다)
+        assert stems["PPR-2027-"] == 1 and stems["SLP-2027-"] == 6 and stems["SLP-2026-"] == 434
 
 
 def test_line_cells(demo_db):  # 03 7.13 결재선 칸: A 다섯, B-1 배성훈 `종료`, B-2 대표 칸 없음, C `임수빈 (대결 조현우)`, D 보류
@@ -120,8 +123,10 @@ def test_action_log_and_final_reg_rows(demo_db):  # 03 7.13 B-2 처리 이력: �
 # ---------------------------------------------------------------- 사람별 결재함·대시보드 (03 7.13절, 01 7.17절)
 
 TABLE = {
-    KIM: (0, 1, 0, 1, 1, 1), JO: (1, 0, 0, 0, 0, 0), LIM: (1, 0, 0, 0, 1, 0), BAE: (1, 0, 0, 0, 2, 0), LEE: (0, 0, 0, 1, 0, 1),
-    JUNG: (0, 0, 1, 0, 1, 0), NOH: (0, 0, 0, 0, 1, 1), HWANG: (0, 1, 0, 0, 0, 0), KANG: (0, 0, 0, 0, 1, 0)}
+    # 문서 다섯만 있을 때는 김도윤 완료승인 1·배성훈 2 등이었다. ERP 완료 문서 21건(구매품의 9·회계전표 12)이 완료 칸을 채운다:
+    # 김도윤 협조 13(구매품의 9·B-2·프로젝트 전표 3), 임수빈 승인 13(A 협조 + 전표 12), 노은정 10, 배성훈 7, 강태호 2, 이하늘 완료상신 10, 조현우·황지민 완료상신 6
+    KIM: (0, 1, 0, 1, 13, 1), JO: (1, 0, 0, 6, 0, 0), LIM: (1, 0, 0, 0, 13, 0), BAE: (1, 0, 0, 0, 7, 0), LEE: (0, 0, 0, 10, 0, 1),
+    JUNG: (0, 0, 1, 0, 1, 0), NOH: (0, 0, 0, 0, 10, 1), HWANG: (0, 1, 0, 6, 0, 0), KANG: (0, 0, 0, 0, 2, 0)}
 COLS = ("결재할문서", "진행상신", "진행승인", "완료상신", "완료승인", "완료반려")
 ZERO = ("임시저장", "회수", "진행참조열람", "완료수신", "완료참조열람")
 
@@ -185,7 +190,8 @@ def test_drafts_and_open_log(demo_db):  # 04 7.13 연동 작성 넷: 번호·받
             ("EX20270115-0001", "Slip", "20270115-0012", 1, HWANG, T(2027, 1, 15, 14, 12, 30), T(2027, 1, 15, 14, 42, 30),
              T(2027, 1, 15, 14, 20, 8), C)]
     with demo_db() as s:
-        rows = list(s.scalars(select(ExDraft).order_by(ExDraft.draft_seq)))
+        rows = [d for d in s.scalars(select(ExDraft).order_by(ExDraft.draft_seq))
+                if s.get(ApDoc, d.doc_seq).doc_id in (A, B1, B2, C)]  # ERP 완료 문서 21건의 작성 건은 `test_erp_done_docs.py`
         got = [(d.draft_no, d.doc_kind_cd, d.erp_doc_no, d.appr_round, d.drafter_emp_no, d.received_at, d.expires_at, d.submitted_at,
                 s.get(ApDoc, d.doc_seq).doc_id) for d in rows]
         assert got == want
@@ -230,7 +236,7 @@ def test_events_links_and_replies(demo_db):  # 04 7.13: B-2 순번 상신 1·협
         lc, evc = events(C)
         assert [(x[0], x[1], x[4], x[5]) for x in evc] == [(1, "상신", "성공", T(2027, 1, 15, 14, 20, 8))]
         assert (nm(lc.link_state, s), lc.reply_cnt) == ("진행", 0)
-        assert s.scalar(select(func.count()).select_from(ExReply)) == 2
+        assert s.scalar(select(func.count()).select_from(ExReply)) == 23  # A·B-2 + ERP 완료 문서 21건(회신은 문서마다 하나)
         r = s.scalars(select(ExReply).join(ExLink, ExLink.link_seq == ExReply.link_seq).where(ExLink.doc_id == B2)).one()
         assert (r.reply_serl, nm(r.reply_kind, s), r.confirm_name, r.confirmed_at, r.confirmer_name, r.applied_yn, r.received_at) == (
             1, "확정성공", "구매품의확정", date(2026, 11, 19), "배성훈", True, T(2026, 11, 19, 10, 2, 41))
@@ -313,7 +319,7 @@ def test_nothing_left_to_send(demo_db):  # 시연 첫 실행에 옛 이벤트가
     with clock.freeze(D_DAY), demo_db() as s:
         pending = [nm(st, s) for st in s.scalars(select(IfOutbox.state).where(IfOutbox.state != code_of(s, "1514", "성공")))]
         assert pending == []
-        assert s.scalar(select(func.count()).select_from(IfOutbox)) == 15 and all(
+        assert s.scalar(select(func.count()).select_from(IfOutbox)) == 96 and all(  # 문서 다섯 15건 + ERP 완료 문서 21건 81건
             r.done_at is not None for r in s.scalars(select(IfOutbox)))
         assert {nm(m.status, s) for m in s.scalars(select(NtMail))} == {"기록만"}
         assert {nm(i.mail_status, s) for i in s.scalars(select(NtItem))} == {"기록만"}  # 대기(보낼 메일) 없음
@@ -374,7 +380,8 @@ def test_clock_is_released_and_other_data_untouched(demo_db):  # 시각 고정�
     with demo_db() as s:
         from gw.modules.og.models import OgEmp
 
-        assert s.scalar(select(func.count()).select_from(OgEmp)) == 20 and s.scalar(select(func.count()).select_from(ExDraft)) == 4
+        # 사원 22 = 내부 19 + 외부직원 셋(송지호·구태오·정민규, ERP 실제 동기화와 같다). 작성 건 25 = 다섯 문서의 넷 + ERP 완료 문서 21건
+        assert s.scalar(select(func.count()).select_from(OgEmp)) == 22 and s.scalar(select(func.count()).select_from(ExDraft)) == 25
 
 
 def test_reset_is_one_run_all_clean(tmp_path):  # `reset`은 `run_all` 한 번에 오류 없이 끝난다(seed를 두 번 돌리지 않는다). `--no-demo-docs`는 시연 문서가 없다
@@ -385,7 +392,7 @@ def test_reset_is_one_run_all_clean(tmp_path):  # `reset`은 `run_all` 한 번�
     from gw.main import create_app
     from gw.seed import run_all
 
-    for demo, want in ((True, 5), (False, 0)):
+    for demo, want in ((True, 26), (False, 0)):
         db = Database("sqlite://")
         create_app(Settings(database_url="sqlite://", secret_key="k", enc_key="e", admin_password="Gw!Admin2026", secure_cookie=False,
                             attach_dir=str(tmp_path / f"a{demo}"), mail_log=""), db)

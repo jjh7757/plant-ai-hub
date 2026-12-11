@@ -109,7 +109,8 @@ def test_docs_a_b_c_states_on_demo_day(demo_day_app):  # 문서 A·B-2 완료(�
     assert [(x["doc_id"], x["doc_no"]) for x in done] == [(A, "PBG-2026-0004")]
     lee = _login(demo_day_app, LEE)
     lee_done = lee.get(f"{API}/boxes/완료상신", params={"period": "2026-11-01~2026-11-30"}).json()["items"]
-    assert {x["doc_id"]: x["doc_no"] for x in lee_done} == {B2: "PPR-2026-0031"}
+    assert {x["doc_id"]: x["doc_no"] for x in lee_done} == {  # 11월 완료: ERP 완료 문서 둘(11-13·11-16 확정) + B-2
+        "GW20261112-000001": "PPR-2026-0029", "GW20261113-000001": "PPR-2026-0030", B2: "PPR-2026-0031"}
     lee_rej = lee.get(f"{API}/boxes/완료반려", params={"period": "2026-11-01~2026-11-30"}).json()["items"]
     assert [x["doc_id"] for x in lee_rej] == [B1] or lee_rej == []  # B-1 반려는 기안자(이하늘)의 `완료상신`에 반려로 보인다
     bae = _login(demo_day_app, BAE)
@@ -140,6 +141,6 @@ def test_doc_a_and_c_bodies_match_erp(demo_db):  # 12·13번: 문서 A는 ERP가
         assert sum(r["req_amt"] for r in rows) == 3280000000 == spec["total"]["req_amt"]
         assert {r["budget_acct"]: r["req_amt"] for r in rows}["외주가공비"] == 300000000
         assert "시험검사비" not in a.body_json
-        c = s.scalars(select(ExDraft).where(ExDraft.doc_kind_cd == "Slip")).one()
+        c = s.scalars(select(ExDraft).where(ExDraft.doc_kind_cd == "Slip", ExDraft.erp_doc_no == "20270115-0012")).one()
         assert [r["acct"] for r in next(p for p in json.loads(c.body_json)["parts"] if p.get("cols"))["rows"]] == [
             "(제)소모품비", "부가세대급금", "미지급금"]
