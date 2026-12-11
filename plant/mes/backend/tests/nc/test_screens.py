@@ -69,6 +69,32 @@ def test_05_10_flow_by_screen(d0118, admin, db):  # 5.18: 조회·맥락으로 �
     assert admin.post(f"{P12}/query", json={"cond": {"plant_seq": plant}}).json()["sheets"]["rows"]["rows"][0]["ncr_seq"] == draft
 
 
+def test_05_10_consent_with_signed_copy_from_attach_tab(d0118, admin, db):  # 실연동 점검 D10: [동의 기록]의 서명본을 화면의 첨부 탭으로 올린다
+    """화면 틀의 처리 버튼은 파일을 싣지 못하므로 서명본은 05-10의 첨부파일관리 탭(`attach_source` = `nc_ncr`)으로 올리고 [동의 기록]을 누른다.
+    그 묶음(아직 어느 문서에도 붙지 않은 `nc_ncr` 묶음)을 동의 행이 받아야 한다. 전에는 `nc_consent`로 붙이려다 422 "다른 문서의 첨부 묶음"이었다."""
+    with db() as s:
+        x = scene(s, "S7")
+        n = issued(s, x)
+        plant, seq = n.plant_seq, n.ncr_seq
+        w = make_witness(s, "T문S7", "공인검사원")
+    r = admin.post(f"{P10}/actions/decide", json={"key": {"ncr_seq": seq}, "params": {"disp_kind": "보수", "disp_basis": "보수"}})
+    assert r.status_code == 200, r.text
+    up = admin.post("/api/v1/mes/sy/attach?program_id=05-10", data={"sec_grade": "3", "data_origin": "1"},
+                    files={"file": ("sign.pdf", b"%PDF-1.4 signed")})
+    assert up.status_code == 200, up.text
+    r = admin.post(f"{P10}/actions/consent", json={"key": {"ncr_seq": seq}, "params": {"answer": "동의", "witness_seq": w}})
+    assert r.status_code == 200, r.text
+    q = admin.post(f"{P10}/query", json={"cond": {"plant_seq": plant}, "key": {"ncr_seq": seq}}).json()
+    assert code_name(q["head"]["status"]) == "처리중"
+    from mes.modules.nc.models import NcConsent
+    from mes.modules.sy.models import SyAttachGroup
+
+    with db() as s:
+        c = s.scalars(select(NcConsent).where(NcConsent.ncr_seq == seq)).one()
+        g = s.get(SyAttachGroup, c.attach_group_seq)
+        assert c.attach_group_seq == up.json()["group_seq"] and (g.src_table, g.src_seq) == ("nc_consent", c.consent_seq)
+
+
 def test_write_checks_plant_and_grade(d0118, db, make_user, login_as):  # 8.3 + 검토 지적: 쓰기 버튼은 쓰기 공장·등급, 출력은 등급(403)
     with db() as s:
         x = scene(s, "S2")

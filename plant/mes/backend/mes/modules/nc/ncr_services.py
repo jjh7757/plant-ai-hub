@@ -814,6 +814,13 @@ def ncr_consent(ncr_seq: int, data: dict, a: Actor | None, *, session: Session |
     if g and g != c.attach_group_seq:
         from plant_common import attach as attachmod
 
+        from ..sy.models import SyAttachGroup
+
+        grp = s.get(SyAttachGroup, int(g))
+        if grp is not None and grp.src_table == "nc_ncr" and grp.src_seq is None:
+            # 05-10의 첨부 탭(attach_source = nc_ncr)으로 올린, 아직 어느 문서에도 붙지 않은 서명본 묶음은 이 동의 행의 것으로 넘긴다
+            # (화면 틀의 처리 버튼은 파일을 싣지 못한다). 만든 사람 확인은 claim이 그대로 한다. 실연동 점검 D10
+            grp.src_table = "nc_consent"
         attachmod.claim(int(g), "nc_consent", c.consent_seq, session=s)
         c.attach_group_seq = int(g)
     c.answer, c.answered_at, c.conditions, c.proxy_by = answer, at, (cond[:500] or c.conditions), who_of(a)
