@@ -111,7 +111,7 @@ def gw_key(db) -> bytes:
 
 def gw_event(client, sk, payload: dict, serl: int, kind: str, **extra):
     body = json.dumps({**payload, "event_serl": serl, "event_kind": kind, "event_at": clock.now().isoformat(), **extra}).encode()
-    return client.post("/if/v1/gw/approval-events", content=body, headers=sign_headers("gw-to-erp", sk, body))
+    return client.post("/if/v1/gw/approval-events", content=body, headers=sign_headers("gw-to-erp", sk, body, method="POST", url="/if/v1/gw/approval-events"))
 
 
 def submit_and_complete(client, drafter, sk, budget_seq: int, budget_no: str, *, actor: str, round_: int = 1, serl0: int = 0):

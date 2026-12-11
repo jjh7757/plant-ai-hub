@@ -24,6 +24,7 @@ from ...hr.models import HrEmp
 from .. import result_services as rs
 from ..models import PdWorkorder, PdWorkLabor, PdWorkResult
 from . import mes_common as mc
+from .workorder import mark_mes_received
 
 IF_NO = "IF-MES-04"
 
@@ -69,6 +70,7 @@ def handle_one(s, payload):
     wo = s.get(PdWorkorder, res.wo_seq)
     if wo_no and wo and wo.wo_no != wo_no:
         raise Invalid("실적의 작업지시번호와 다릅니다.", code="key_changed")
+    mark_mes_received(s, wo)
     if rs.production_closed(s, res.biz_unit_seq, res.work_date):
         return hold_inbound(rs.close_reason(res.work_date), key)
     emp = s.scalars(select(HrEmp).where(HrEmp.emp_no == emp_no)).first()

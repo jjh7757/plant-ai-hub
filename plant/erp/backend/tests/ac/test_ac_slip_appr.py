@@ -33,7 +33,7 @@ def gw(db):
 
 def _event(client, sk, base: dict, serl: int, kind: str, **extra):
     body = json.dumps({**base, "event_serl": serl, "event_kind": kind, "event_at": clock.now().isoformat(), **extra}).encode()
-    return client.post("/if/v1/gw/approval-events", content=body, headers=sign_headers("gw-to-erp", sk, body))
+    return client.post("/if/v1/gw/approval-events", content=body, headers=sign_headers("gw-to-erp", sk, body, method="POST", url="/if/v1/gw/approval-events"))
 
 
 def _new_slip(acc, db, *, with_project=True):

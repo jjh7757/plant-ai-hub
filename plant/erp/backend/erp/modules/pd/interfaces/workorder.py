@@ -11,7 +11,8 @@ wo_date, work_date, due_date, work_kind, status, is_stopped, plan_no, pjt_no, pj
 wbs_key, wbs_no, wbs_name, drawing_no, sec_grade, data_origin`.
 `work_kind`는 6011 코드값(char(7)), `sec_grade`·`data_origin`은 정수(구현 공통 지시 4절 7항), 수량은 소수 문자열, 날짜는 `YYYY-MM-DD`다.
 
-MES의 응답이 오면(`_on_response`): 2xx → `mes_status = 수신확인`(MES가 기준정보 대기로 보류했으면 `전송`), 취소 통지가 받아들여지면 작업지시를 지우고
+MES의 응답이 오면(`_on_response`): 2xx → `mes_status = 수신확인`(MES가 기준정보 대기로 보류했으면 `전송`. 보류가 풀린 뒤에는 MES가 그 작업지시로
+보낸 첫 수신이 `수신확인`으로 올린다: `mark_mes_received`), 취소 통지가 받아들여지면 작업지시를 지우고
 그 계획의 작업지시생성을 끈다(7.4절). 409·422 같은 4xx → `mes_status = 오류`, 취소 통지의 409 `result_exists`면 작업지시는 그대로 둔다.
 5xx·시간 초과는 대기열이 간격을 늘려 다시 보내므로 건드리지 않는다.
 """
@@ -113,6 +114,19 @@ def _on_response(s: Session, row: Any, resp: Any) -> None:
         wo.mes_sent_at = clock.now().replace(microsecond=0)
     elif not resp.retryable:
         wo.mes_status = code("6014", "오류", session=s)
+
+
+def mark_mes_received(s: Session, wo: PdWorkorder | None) -> None:
+    """MES가 그 작업지시를 가리키는 통지(IF-MES-03 실적·04 노무·05 입고대상·06 자재투입·07 검사·부적합)를 보냈으면 MES는 작업지시를 받은 것이다.
+
+    MES가 IF-MES-02를 기준정보 대기로 보류하면(`held`) `mes_status`가 `전송`에 머무는데, MES는 보류를 풀 때 ERP에 알리지 않는다.
+    그래서 그 작업지시로 온 MES 수신을 처음 반영할 때 `전송`이면 `수신확인`으로 올린다. `오류`·`미전송`은 건드리지 않는다
+    (`미전송`은 ERP가 새 통지를 쌓은 상태라 그 응답이 정한다). 보류 재처리(`reprocessing`)로 반영될 때도 같은 처리기를 거치므로 같다.
+    """
+    if wo is None:
+        return
+    if wo.mes_status == code("6014", "전송", session=s):
+        wo.mes_status = code("6014", "수신확인", session=s)
 
 
 outbound(IF_NO, path=MES_PATH, on_response=_on_response)

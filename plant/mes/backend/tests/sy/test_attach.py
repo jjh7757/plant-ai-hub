@@ -311,6 +311,16 @@ def test_fetch_pending_success_signed_get(db, erp_account):  # 01 7.11 SY.ATTACH
         req = seen[0]
         assert str(req.url) == "http://erp.test/if/v1/erp/files/9-2"  # 계정의 기준 주소 + 조회 주소(/if/v1 겹침 없음)
         assert req.headers["X-IF-Account"] == "mes-to-erp" and req.headers["X-IF-Signature"] and req.content == b""
+        from plant_common.integration.signing import verify
+
+        from mes.modules.ifm.models import IfAccount
+        from plant_common.integration import accounts as ifaccounts
+
+        acct = s.scalars(select(IfAccount).where(IfAccount.account_id == "mes-to-erp")).one()
+        # 서명 v2: 보낸 메서드·경로로 검증된다(다른 파일 경로로는 통하지 않는다)
+        verify(dict(req.headers), b"", [ifaccounts.sign_key_for_send(acct)], method="GET", path=req.url.path)
+        with pytest.raises(Exception):
+            verify(dict(req.headers), b"", [ifaccounts.sign_key_for_send(acct)], method="GET", path="/if/v1/erp/files/9-3")
         f = s.get(SyAttachFile, (gseq, 1))
         assert f.fetch_status == "완료" and f.file_hash == hashlib.sha256(data).hexdigest() and f.storage_key
         from plant_common import attach as attachmod

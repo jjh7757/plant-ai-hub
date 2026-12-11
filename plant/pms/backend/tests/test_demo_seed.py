@@ -231,12 +231,12 @@ def test_7_9_ncr_mat_alert_and_due_flow(db, w):
 
 
 def test_4_7_cost_labor_snapshots_and_warnings(db, w):
-    """# 06 4.7: 예산 3,280 / 품의 1,806 / 원가 878.08(백만, ERP가 보낸 달별 본문의 합), 실적공수 289.46 MH(ERP 실제 송신), 스냅샷(월말·1월 1일·최근 며칠), 조기 경보 3줄(6001001 하·6001003 중·6001006 중)."""
+    """# 06 4.7: 예산 3,280 / 품의 1,806 / 원가 878.29(백만, ERP가 보낸 달별 본문의 합), 실적공수 290.33 MH(ERP 실제 송신. 2026-12 확정 193.00 = 1호기 115.80 + 2호기 77.20, 2026-12-11 반영), 스냅샷(월말·1월 1일·최근 며칠), 조기 경보 3줄(6001001 하·6001003 중·6001006 중)."""
     with db() as s, clock.freeze(datetime(2027, 1, 18, 9, 0)):
         p1 = CtCostMonth.pjt_seq == w["pjt"]
-        assert s.scalar(select(func.sum(CtCostMonth.cost_amt)).where(p1)) == 878_080_000 and s.scalar(select(func.sum(CtCostMonth.appro_amt)).where(p1)) == 1_806_000_000
+        assert s.scalar(select(func.sum(CtCostMonth.cost_amt)).where(p1)) == 878_286_000 and s.scalar(select(func.sum(CtCostMonth.appro_amt)).where(p1)) == 1_806_000_000
         # 실적공수는 ERP가 MES 노무실적에서 보낸 날별 줄 그대로다(2026-12 확정·2027-01 잠정뿐. 2026-07~11은 ERP가 보낸 적이 없다)
-        assert float(s.scalar(select(func.sum(RsLabor.mh)).where(RsLabor.pjt_seq == w["pjt"]))) == pytest.approx(289.46, abs=0.01)
+        assert float(s.scalar(select(func.sum(RsLabor.mh)).where(RsLabor.pjt_seq == w["pjt"]))) == pytest.approx(290.33, abs=0.01)
         assert s.scalar(select(func.count()).select_from(RsLabor).where(RsLabor.pjt_seq == w["pjt"])) == 45
         days = [x.base_date for x in s.scalars(select(RpPjtDaily).where(RpPjtDaily.pjt_seq == w["pjt"]).order_by(RpPjtDaily.base_date))]
         assert days[0] == date(2026, 3, 31) and date(2027, 1, 1) in days and days[-1] == D and date(2026, 11, 30) in days
@@ -255,14 +255,14 @@ def test_4_7_cost_follows_the_bodies_erp_sends(db, w):
     with db() as s, clock.freeze(datetime(2027, 1, 18, 9, 0)):
         rows = cc.account_rows(s, w["pjt"], "202701")
         assert [(r["sort_no"], r["acct_name"], r["budget_amt"], r["appro_cum"], r["cost_cum"], r["budget_degree"]) for r in rows] == [
-            (2, "직접재료비", 1_800_000_000, 1_650_000_000, 793_880_000, "00"), (3, "간접재료비", 100_000_000, 0, 0, "00"),
+            (2, "직접재료비", 1_800_000_000, 1_650_000_000, 794_086_000, "00"), (3, "간접재료비", 100_000_000, 0, 0, "00"),
             (5, "직접노무비", 480_000_000, 0, 26_000_000, "00"), (6, "간접노무비", 100_000_000, 0, 0, "00"),
             (8, "여비교통비", 100_000_000, 0, 1_200_000, "00"), (9, "운반비", 100_000_000, 0, 0, "00"),
             (10, "검사비", 150_000_000, 156_000_000, 50_000_000, "00"), (11, "기타경비", 100_000_000, 0, 7_000_000, "00"),
             (13, "외주가공비", 300_000_000, 0, 0, "00"), (14, "외주용역비", 50_000_000, 0, 0, "00")]
         t = cc.summarize(rows, cc.month_status(s, w["pjt"], None, "202701"))
         assert (t["budget_total"], t["appro_cum"], t["cost_cum"], t["balance"], t["exec_rate"], t["low_bal_cnt"], t["over_budget_cnt"]) == (
-            3_280_000_000, 1_806_000_000, 878_080_000, 1_439_800_000, 26.8, 2, 1)
+            3_280_000_000, 1_806_000_000, 878_286_000, 1_439_800_000, 26.8, 2, 1)
         assert (t["last_confirmed_ym"], t["first_provisional_ym"]) == ("202612", "202701")
         assert {a.erp_acct_cd: (a.acct_name, a.group_cd) for a in s.scalars(select(CtBudgetAcct))} == {
             "2": ("직접재료비", "1"), "3": ("간접재료비", "1"), "5": ("직접노무비", "4"), "6": ("간접노무비", "4"), "8": ("여비교통비", "7"), "9": ("운반비", "7"),
@@ -273,10 +273,10 @@ def test_4_7_cost_follows_the_bodies_erp_sends(db, w):
             .where(CtCostMonth.pjt_seq == w["pjt"]).group_by(CtCostMonth.ym))}
         assert sorted(months) == ["2026%02d" % m for m in range(3, 13)] + ["202701"]
         assert [months[ym][3] for ym in sorted(months)] == list(range(1, 11)) + [12]  # 송신 순번: 2026-03이 1, 2027-01은 01-12 밤 11·01-17 밤 12
-        assert months["202611"] == (True, 229_470_000, 710_000_000, 9) and months["202612"] == (True, 0, 137_080_000, 10) and months["202701"][:3] == (False, 6_000_000, 31_000_000)
+        assert months["202611"] == (True, 229_470_000, 710_000_000, 9) and months["202612"] == (True, 0, 137_286_000, 10) and months["202701"][:3] == (False, 6_000_000, 31_000_000)
         assert all(months[ym][0] for ym in months if ym != "202701")  # 원가 재시작월 이전의 달도 확정으로 온다
         dec = {r["acct_name"]: r["month_cost"] for r in cc.account_rows(s, w["pjt"], "202612")}
-        assert (dec["여비교통비"], dec["기타경비"], dec["직접노무비"], dec["검사비"], dec["직접재료비"]) == (1_200_000, 7_000_000, 26_000_000, 50_000_000, 52_880_000)
+        assert (dec["여비교통비"], dec["기타경비"], dec["직접노무비"], dec["검사비"], dec["직접재료비"]) == (1_200_000, 7_000_000, 26_000_000, 50_000_000, 53_086_000)
 
 
 # ---------------------------------------------------------------- 알림·연동 기록 (01)
@@ -297,7 +297,7 @@ def test_4_10_notifications_and_integration_log(db, w):
         # ERP가 보낸 본문 89건이 모두 들어왔다(사건 순서 그대로): 연동 기록에 ERP 시연 대기열의 건수만큼 남는다
         got = {n: c for n, c in s.execute(select(IfLog.if_no, func.count()).where(IfLog.direction_cd == code("1202", "받음")).group_by(IfLog.if_no))}
         assert {k: got[k] for k in ("IF-PMS-01", "IF-PMS-02", "IF-PMS-03", "IF-PMS-06", "IF-PMS-07", "IF-PMS-08", "IF-PMS-09", "IF-PMS-10")} == {
-            "IF-PMS-01": 2, "IF-PMS-02": 5, "IF-PMS-03": 1, "IF-PMS-06": 52, "IF-PMS-07": 13, "IF-PMS-08": 12, "IF-PMS-09": 1, "IF-PMS-10": 3}
+            "IF-PMS-01": 2, "IF-PMS-02": 5, "IF-PMS-03": 1, "IF-PMS-06": 52, "IF-PMS-07": 13, "IF-PMS-08": 16, "IF-PMS-09": 1, "IF-PMS-10": 3}
 
 
 # ---------------------------------------------------------------- 화면 API: 시연 로그인

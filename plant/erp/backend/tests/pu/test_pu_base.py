@@ -47,7 +47,7 @@ EXPECT = {
     "pu_req_row": ["req_seq", "serl", *PJT, "item_seq", "unit_code", "req_qty", "due_req_date", "in_out_kind", "wh_seq",
                    "cust_seq", "maker", "budget_acct_seq", "appro_qty", "progress", *STOP, *FROM, "remark"],  # 6.3
     "pu_appro": ["appro_seq", "appro_no", "doc_kind", "appro_date", "dept_seq", "emp_seq", *AMOUNTS, *APPR, "is_confirmed",
-                 "confirmed_at", "confirmed_by", "confirm_fail_msg", "remark"],  # 6.4
+                 "confirmed_at", "confirmed_by", "confirm_fail_msg", "remark", "attach_group_seq"],  # 6.4 (첨부 2026-12-11)
     "pu_appro_row": ["appro_seq", "serl", *PJT, "item_seq", "pu_unit", "in_out_kind", "cust_seq", "maker", "due_req_date",
                      "appro_qty", "cur_code", "ex_rate", *ROW_AMT, "wh_seq", "budget_acct_seq", "po_qty", "progress", *STOP,
                      *FROM],  # 6.5

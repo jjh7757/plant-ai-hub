@@ -27,8 +27,10 @@ def receive_draft(req: InboundRequest) -> dict:                        # 응답 
 | `hold_inbound(사유, rows)` | 200으로 받고 대기열에 `받음`·`보류`로 남김 | 못 쓴다(500과 오류 기록) |
 | `AppError`(`Invalid` 422, `Conflict` 409 …) | 그 상태로 답하고 롤백, `if_log` 실패 | 같다 |
 
-검사 순서(7.13절 "받는 순서"): 계정(받음, 사용, 유효기간, 키 상태) 401 → 허용 인터페이스 403 → 시각 차(`if.sig_skew_sec`)·서명(지금 키, 겹침 안의
-옛 키) 401 → 같은 (계정, 요청ID) 409 → 본문 JSON 400 → 받는 처리 → `if_log`. 같은 요청ID를 대기열 수신이 다시 받으면 처리하지 않고
+검사 순서(7.13절 "받는 순서", 연동 계약 6절 "인증" 2026-12-11): 본문 상한(`if.max_body_bytes`, 기본 1MB) 413 → 계정(받음, 사용, 유효기간,
+키 상태)·시각 차(`if.sig_skew_sec`)·서명 v2(메서드·경로·쿼리·본문, 지금 키와 겹침 안의 옛 키) 401 → 허용 인터페이스 403 → 같은 (계정, 요청ID)
+409 → 본문 JSON 400 → 받는 처리 → `if_log`. 서명까지의 실패는 모두 같은 401·같은 문구이고(계정 존재·허용 인터페이스를 알리지 않는다)
+사유는 연동 기록에만 남는다. 같은 요청ID를 대기열 수신이 다시 받으면 처리하지 않고
 앞의 응답을 그대로 돌려준다(기록의 처리 건수·경고에서 다시 만든다). 동기 호출은 앞의 응답을 저장하지 않으므로 409
 `duplicate_request`다. `secret_response`는 늘 409.
 """
@@ -54,7 +56,8 @@ from plant_common.codes import code
 from plant_common.errors import AppError
 from plant_common.integration import InboundRequest, InboundResult
 from plant_common.integration.iflog import body_for_log
-from plant_common.integration.signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify
+from plant_common.integration.inbound import AUTH_FAILED_MESSAGE, DEFAULT_MAX_BODY_BYTES, read_body_limited
+from plant_common.integration.signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify_request
 from plant_common.system import cfg
 
 from ..sy.services import env_int
@@ -163,11 +166,36 @@ def build_gw_if_router(prefix: str = "/if/v1") -> APIRouter:
     r = APIRouter(prefix=prefix, tags=["if"])
 
     async def handler(rest: str, request: Request):
-        raw = await request.body()
+        limit = _max_body_bytes()
+        raw = await read_body_limited(request, limit)  # 본문 상한을 넘으면 413(연동 계약 6절 "인증")
+        if raw is None:
+            return _too_large(request, "/" + rest, limit)
         return _handle(request, "/" + rest, raw)
 
     r.add_api_route("/{rest:path}", handler, methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
     return r
+
+
+def _max_body_bytes() -> int:
+    """수신 본문 상한(환경설정 `if.max_body_bytes`, 기본 1MB). 설정을 못 읽어도 상한은 지킨다."""
+    try:
+        with cfg().database.session() as s:
+            v = env_int("if.max_body_bytes", DEFAULT_MAX_BODY_BYTES, session=s)
+    except Exception:  # noqa: BLE001
+        return DEFAULT_MAX_BODY_BYTES
+    return v if v > 0 else DEFAULT_MAX_BODY_BYTES
+
+
+def _too_large(request: Request, path: str, limit: int) -> JSONResponse:
+    ep, _, _ = _match(request.method.upper(), path)
+    msg = f"본문이 너무 큽니다(최대 {limit}바이트)."
+    if ep is not None:
+        _write_log(direction=code("1515", "받음"), call_kind=code("1518", "동기" if ep.sync else "대기열"), if_no=ep.if_no,
+                   request_id=request.headers.get(H_REQUEST_ID, "")[:36] or None,
+                   account_id=request.headers.get(H_ACCOUNT, "")[:50] or None, started_at=clock.now_ms(),
+                   client_ip=request.client.host if request.client else None, http_status=413,
+                   agent_result=_result("실패"), agent_detail=msg, body=None, body_is_summary=False)
+    return _err(413, "payload_too_large", msg)
 
 
 def _err(status: int, code_: str, message: str) -> JSONResponse:
@@ -235,13 +263,13 @@ def _check(s: Session, ep: GwEndpoint, request: Request, raw: bytes, account_id:
     why = keys.unusable_reason(a)
     if why:
         return (401, "unauthenticated", why), None
-    if ep.if_no not in {x.strip() for x in (a.allowed_if or "").replace(";", ",").split(",") if x.strip()}:
-        return (403, "forbidden", f"이 계정은 {ep.if_no}를 부를 수 없습니다."), None
+    # 서명을 먼저 본다: 서명이 맞아야 허용 인터페이스를 따진다(서명 전 실패는 모두 같은 401, 연동 계약 6절 "인증")
     try:
-        verify(dict(request.headers), raw, keys.sign_keys_for_verify(a),
-               skew_sec=env_int("if.sig_skew_sec", 300, session=s))
+        verify_request(request, raw, keys.sign_keys_for_verify(a), skew_sec=env_int("if.sig_skew_sec", 300, session=s))
     except SignatureError as e:
         return (401, "unauthenticated", e.reason), None
+    if ep.if_no not in {x.strip() for x in (a.allowed_if or "").replace(";", ",").split(",") if x.strip()}:
+        return (403, "forbidden", f"이 계정은 {ep.if_no}를 부를 수 없습니다."), None
     return None, a
 
 
@@ -293,7 +321,7 @@ def _handle(request: Request, path: str, raw: bytes):
         status, code_, msg = rejected
         _write_log(if_key=key, http_status=status, agent_result=_result("실패"), agent_detail=msg, body=None,
                    body_is_summary=False, **base)
-        return _err(status, code_, msg)
+        return _err(status, code_, AUTH_FAILED_MESSAGE if status == 401 else msg)  # 사유는 기록에만
     if replay is not None:
         _write_log(if_key=key, http_status=replay.status_code, agent_result=_result("경고"),
                    agent_detail="같은 요청 ID를 다시 받아 앞의 응답을 그대로 돌려줬습니다.", body=None,
@@ -319,7 +347,7 @@ def _handle(request: Request, path: str, raw: bytes):
                     raise RuntimeError("동기 호출은 hold_inbound를 쓸 수 없습니다(지금 답해야 합니다).")
                 key = out.if_key or key
                 held_reason = out.reason
-                store_hold(s, ep, key or request_id, payload, out, request_id, path)
+                store_hold(s, ep, key or request_id, payload, out, request_id, path, account_id=account_id)
                 counts["held"] = out.rows if out.rows else 1
                 gw_detail = f"보류: {out.reason}"
                 resp = JSONResponse(status_code=200, content={"result": "ok", "processed": 0, "skipped": 0,
@@ -387,8 +415,10 @@ def _sync_body(out: Any) -> tuple[dict, int, dict]:
 # ================================================================ 보류와 재처리 (7.13절 "보류")
 
 
-def store_hold(s: Session, ep: GwEndpoint, if_key: str, payload: Any, hold: HoldInbound, request_id: str, path: str) -> IfOutbox:
-    """받는 처리가 보류를 돌려준 건을 대기열에 `받음`·`보류`로 남긴다. 같은 연동 키의 옛 보류·대기 건은 새 건으로 대체한다."""
+def store_hold(s: Session, ep: GwEndpoint, if_key: str, payload: Any, hold: HoldInbound, request_id: str, path: str,
+               account_id: str | None = None) -> IfOutbox:
+    """받는 처리가 보류를 돌려준 건을 대기열에 `받음`·`보류`로 남긴다. 같은 연동 키의 옛 보류·대기 건은 새 건으로 대체한다.
+    `account_id`(보낸 연동 계정)는 `hold_account`에 적어 재처리 때 그 계정이 아직 쓸 수 있는지 다시 본다."""
     recv, now = code("1515", "받음"), clock.now()
     for old in s.scalars(select(IfOutbox).where(IfOutbox.direction == recv, IfOutbox.if_no == ep.if_no,
                                                 IfOutbox.if_key == str(if_key)[:100],
@@ -398,6 +428,7 @@ def store_hold(s: Session, ep: GwEndpoint, if_key: str, payload: Any, hold: Hold
     row = IfOutbox(direction=recv, if_no=ep.if_no, if_key=str(if_key)[:100], method=ep.method, path=path,
                    payload=json.dumps(payload, ensure_ascii=False, default=str), request_id=request_id[:36] or None,
                    state=code("1514", "보류"), hold_reason=hold.reason[:200], held_rows=hold.rows, try_count=0,
+                   hold_account=(account_id or None) and account_id[:50],
                    next_try_at=now, created_at=now, wait_prev_yn=False)
     s.add(row)
     s.flush()
@@ -405,7 +436,11 @@ def store_hold(s: Session, ep: GwEndpoint, if_key: str, payload: Any, hold: Hold
 
 
 def reprocess_held(oid: int) -> str | None:
-    """보류였다가 대기로 돌아온(`release_hold`·[재발송]) 받은 건의 받는 처리를 다시 부른다. 'success'·'held'·'failed'."""
+    """보류였다가 대기로 돌아온(`release_hold`·[재발송]) 받은 건의 받는 처리를 다시 부른다. 'success'·'held'·'failed'.
+
+    보류할 때 보낸 계정(`hold_account`)이 아직 쓸 수 있고 그 인터페이스가 허용돼 있어야 반영한다(키 폐기·계정 중지가 보류 건에도 듣는다).
+    아니면 반영하지 않고 `실패`(계정 사용 불가). 반영하면 `req.account_id`는 그 계정, `req.reprocessing`은 참, 행위자는
+    `연동:{계정}(재처리)`다(연동 계약 6절 "재처리", 2026-12-11)."""
     c = cfg()
     started = clock.now_ms()
     with ctxmod.use(actor_kind="system", actor_label="보류 재처리"), c.database.session() as s:
@@ -420,7 +455,20 @@ def reprocess_held(oid: int) -> str | None:
         payload = json.loads(row.payload) if row.payload else None
         base = dict(direction=row.direction, call_kind=code("1518", "대기열"), if_no=row.if_no, if_key=row.if_key,
                     outbox_seq=oid, started_at=started, request_id=row.request_id, http_status=None,
-                    agent_result=_result("성공"), agent_detail="보류 재처리")
+                    agent_result=_result("성공"), agent_detail="보류 재처리", account_id=row.hold_account)
+        acct_id = row.hold_account
+        acct = s.scalars(select(IfAccount).where(IfAccount.account_id == acct_id,
+                                                 IfAccount.direction == code("1515", "받음"))).first() if acct_id else None
+        why = keys.unusable_reason(acct)
+        if why is None and row.if_no not in {x.strip() for x in (acct.allowed_if or "").replace(";", ",").split(",") if x.strip()}:
+            why = f"이 계정은 {row.if_no}를 부를 수 없습니다."
+        if ep is not None and why:
+            row.state = code("1514", "실패")
+            row.last_error = f"계정 사용 불가: {why}" + (f" ({acct_id})" if acct_id else "")
+            row.last_error = row.last_error[:1000]
+            s.add(IfLog(gw_result=_result("실패"), gw_detail=row.last_error, error_count=1, created_at=clock.now(),
+                        ended_at=clock.now_ms(), elapsed_ms=0, **base))
+            return "failed"
         if ep is None:
             row.state, row.last_error = code("1514", "실패"), f"받는 처리가 등록되지 않았습니다: {row.if_no}"
             s.add(IfLog(gw_result=_result("실패"), gw_detail=row.last_error, error_count=1, created_at=clock.now(),
@@ -428,9 +476,9 @@ def reprocess_held(oid: int) -> str | None:
             return "failed"
         outcome, err, warn = "success", None, None
         try:
-            with s.begin_nested():
-                out = ep.fn(InboundRequest(session=s, if_no=row.if_no, account_id="(재처리)", request_id=row.request_id or "",
-                                           payload=payload, path_params=params))
+            with s.begin_nested(), ctxmod.use(actor_kind="if", actor_label=f"연동:{acct_id}(재처리)"):
+                out = ep.fn(InboundRequest(session=s, if_no=row.if_no, account_id=acct_id, request_id=row.request_id or "",
+                                           payload=payload, path_params=params, reprocessing=True))
                 if isinstance(out, HoldInbound):
                     raise out
                 if isinstance(out, InboundResult) and out.warnings:

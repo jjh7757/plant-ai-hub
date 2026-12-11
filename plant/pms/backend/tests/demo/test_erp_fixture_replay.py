@@ -40,9 +40,9 @@ def _snap(db):
 
 
 def test_replaying_every_erp_body_changes_nothing(db):
-    """ERP 본문 89건을 모두 다시 받는다. 처리하지 못한 줄이 없고(오류 0), 뜻이 있는 차이도 없다."""
+    """ERP 본문 93건을 모두 다시 받는다. 처리하지 못한 줄이 없고(오류 0), 뜻이 있는 차이도 없다."""
     rows = demo.erp_fixture()
-    assert len(rows) == 89
+    assert len(rows) == 93
     before = _snap(db)
     out = _replay(db, rows)
     bad = [(r["seq"], r["if_no"], o.errors) for r, o in out if [e for e in (o.errors or []) if not isinstance(e, dict) or e.get("level", "error") == "error"]]
@@ -74,7 +74,7 @@ def test_replay_skips_old_material_batches_and_old_quality_bodies(db):
     kinds = {r["seq"]: (r["payload"]["kind"], o.skipped, o.processed) for r, o in out}
     # 마지막 자재 배치(PU20270117-18)와 같은 번호만 처리, 나머지 옛 배치는 모두 건너뜀(16줄)
     assert [k for k, (kind, sk, pr) in kinds.items() if kind == "materials" and sk == 16] == [97, 104, 105, 106]
-    assert [k for k, (kind, sk, pr) in kinds.items() if kind == "materials" and pr == 16] == [226]
+    assert [k for k, (kind, sk, pr) in kinds.items() if kind == "materials" and pr == 16] == [231]
     with db() as s:
         assert s.scalar(select(MfMatDueHist.due_hist_seq).order_by(MfMatDueHist.due_hist_seq.desc()).limit(1)) == due_hist
         for m in s.scalars(select(MfMat).where(MfMat.item_no.like("PH-HPHDR%"))):
@@ -106,4 +106,4 @@ def test_demo_state_after_seed_matches_what_erp_sent(db):
         ext = {u.emp_no: u for u in s.scalars(select(SyUser).where(SyUser.emp_no.like("X%")))}
         assert sorted(ext) == ["X250031", "X260001", "X260012"] and ext["X260001"].partner_name == "한결비파괴검사(주)"
         got = {n: c for n, c in s.execute(select(IfLog.if_no, func.count()).group_by(IfLog.if_no))}
-        assert got["IF-PMS-06"] == 52 and got["IF-PMS-08"] == 12
+        assert got["IF-PMS-06"] == 52 and got["IF-PMS-08"] == 16

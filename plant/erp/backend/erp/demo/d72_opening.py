@@ -8,15 +8,16 @@
 | 2026-11-02 09:10 | admin(시스템관리자. 사용자그룹등록은 Administrator만 연다) | 임수빈·조현우(재무팀)를 사용자그룹 `원가`에 넣는다(06 8절: 원가 결산·마감 담당) | 사용자그룹등록 저장 |
 | 2026-11-02 09:30 | 임수빈 | 환경설정(원가) 원가 재시작월 202601 → 202611 | 환경설정(원가) 저장 |
 | 2026-11-30 17:00 | 임수빈 | 계정과목 `37500 이월이익잉여금`(자본) 등록 — 기초 잔액 전표의 상대 계정(seed 계정에 자본 계정이 없다) | 계정과목등록 저장 |
-| 2026-11-30 17:10 | 조현우 | 기초 잔액 전표(전표유형 `기초잔액`): 차 재공품 710,000,000, 원재료 37,500,000 / 대 이월이익잉여금 747,500,000 | 전표입력 저장 |
+| 2026-11-30 17:10 | 조현우 | 기초 잔액 전표(전표유형 `기초잔액`): 차 재공품 710,000,000, 원재료 37,500,000, 부재료 206,000 / 대 이월이익잉여금 747,706,000 | 전표입력 저장 |
 | 2026-11-30 17:20 | 임수빈 | 위 전표 승인 | 전표승인 [승인처리] |
 | 2026-11-30 | 시스템 | 강판 `PL-SA516G70-P1` 기초재고 25 TON × 1,500,000 = 37,500,000(P1 재고, Lot `HB2609-P70-0087`): 1호기 16 TON, 2호기 5 TON, 호기 공통 4 TON | 04 수불 기록 처리(`record_ledger`, 기초재고) |
+| 2026-11-30 | 시스템 | 1호기 용접재료 기초재고: `CM-ER70S2-24` 10 KG × 12,000 = 120,000(Lot `HW-70S2-2609-077`), `CM-E7018-32` 20 KG × 4,300 = 86,000(Lot `HW-7018-2609-052`), 모두 1호기 축 | 같은 처리. 12-04 1호기 보강 용접에 출고한다(`d76_matout.py`, 2026-12-11 반영) |
 | 2026-11-30 | 시스템 | 11월 결산 결과(아래 표) | **직접 넣음** |
 
 직접 넣은 표(11월 결산 실행 `co_close_run` 202611, 상태 `마감`):
 - `co_close_step`: 단계 전부 완료(처리결과 "기초 잔액 이관").
 - `co_unit_cost`: P1 호기별 기말재공 1호기 300,000,000 / 2호기 250,000,000 / 3호기 120,000,000 / 4호기 40,000,000(합 710,000,000, 06 7.7절의
-  전월재공). 원가요소는 재료비로 둔다(06 7.9절 예의 원가 단계 누계가 직접재료비 710,000,000 + 12월 52,880,000 = 762,880,000이 되게).
+  전월재공). 원가요소는 재료비로 둔다(06 7.9절 예의 원가 단계 누계가 직접재료비 710,000,000 + 12월 53,086,000 = 763,086,000이 되게. 12월에 1호기 용접재료 206,000이 더해졌다, 2026-12-11).
 - `co_pjt_cost`: 같은 금액을 호기별 재료비(예산과목 직접재료비, 원천 자재출고)로. 12월 예산 대비 실적의 원가 누계가 여기서 이어진다.
 - `co_pjt_stock_price`: 11월 말 수불 원장(구매입고 `d70_receipt.py` + 위 기초재고)의 풀별 수량·금액 그대로(06 7.1절의 12월 기초).
 - `co_close`: 202611 프로젝트제조원가마감.
@@ -56,6 +57,10 @@ WIP = {1: 300_000_000, 2: 250_000_000, 3: 120_000_000, 4: 40_000_000}  # 호기 
 PLATE = ("PL-SA516G70-P1", Decimal(1_500_000), "HB2609-P70-0087", "P70-60871", "HBS-MTC-2609-0087")
 # 강판 기초재고의 재고 축: (호기 순번|None, 수량). 호기에 출고하려면 그 호기 축의 재고가 있어야 한다(04 7.11절, 프로젝트자재대체는 2차)
 PLATE_AXES = [(1, Decimal(16)), (2, Decimal(5)), (None, Decimal(4))]
+# 1호기 용접재료 기초재고(1호기 축): (품번, 단가, LotNo, 용해번호, 성적서번호, 수량). 단가는 11월 구매입고 단가와 같아 풀 단가가 원 단위로 남는다.
+# 1호기 보강 용접(작업지시 `202611240001`, MES 시연 seed가 원천인 용접 기록)에 12-04 출고한다(`d76_matout.py`). 2026-12-11 반영
+CONS = [("CM-ER70S2-24", Decimal(12_000), "HW-70S2-2609-077", "S2-60977", "HBS-MTC-2609-077", Decimal(10)),
+        ("CM-E7018-32", Decimal(4_300), "HW-7018-2609-052", "E7-09052", "HBS-MTC-2609-052", Decimal(20))]
 ADMIN, LIM, CHO = "admin", "090011", "140019"  # 관리자 계정(서동민이 쓰는 Administrator), 임수빈, 조현우
 
 
@@ -93,15 +98,23 @@ def _plate_opening(s) -> None:
             lg.record_ledger(s, src_kind="INIT", src_seq=1, src_serl=n, io_kind="기초재고", io_date=date(2026, 11, 30), wh_seq=wh.wh_seq,
                              item_seq=it.item_seq, qty=qty, lot_seq=lot, pjt_seq=pjt.pjt_seq, unit_seq=units[order] if order else None,
                              unit_price=price, remark="원가 시작월 기초재고(강판, P1)")
+        for n, (no, cprice, clot, cheat, ccert, cqty) in enumerate(CONS, start=1):
+            ci = u.item_by_no(s, no)
+            cl = lg.register_lot(s, item_seq=ci.item_seq, lot_no=clot, src_kind="INIT", src_seq=2, src_serl=n, heat_no=cheat, mill_cert_no=ccert)
+            lg.record_ledger(s, src_kind="INIT", src_seq=2, src_serl=n, io_kind="기초재고", io_date=date(2026, 11, 30), wh_seq=wh.wh_seq,
+                             item_seq=ci.item_seq, qty=cqty, lot_seq=cl, pjt_seq=pjt.pjt_seq, unit_seq=units[1], unit_price=cprice,
+                             remark="원가 시작월 기초재고(1호기 용접재료, P1)")
 
 
 def _opening_slip(s) -> None:
     wip = sum(WIP.values())
     plate = int(sum(q for _o, q in PLATE_AXES) * PLATE[1])
+    cons = int(sum(price * qty for _n, price, _l, _h, _c, qty in CONS))
     slip = sf.enter(s, CHO, "2026-11-30 17:10", "2026-11-30", [
         sf.line(s, "16900", wip, 0, "원가 시작월 기초 재공품(HRS-260302-001 1~4호기)"),
         sf.line(s, "15300", plate, 0, "원가 시작월 기초 원재료(강판 SA-516 Gr.70 25 TON)"),
-        sf.line(s, "37500", 0, wip + plate, "기초 잔액 이관")], kind="기초잔액", remark="2026-11 원가 결산 시작 기초 잔액")
+        sf.line(s, "16200", cons, 0, "원가 시작월 기초 부재료(1호기 용접재료 ER70S-2 10 KG·E7018 20 KG)"),
+        sf.line(s, "37500", 0, wip + plate + cons, "기초 잔액 이관")], kind="기초잔액", remark="2026-11 원가 결산 시작 기초 잔액")
     sf.approve(s, LIM, "2026-11-30 17:20", slip)
 
 

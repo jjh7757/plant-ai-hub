@@ -97,7 +97,7 @@ def setup(app, db, make_user):
 def _event(client, sk, link_or_payload: dict, serl: int, kind: str, **extra):
     body = json.dumps({**link_or_payload, "event_serl": serl, "event_kind": kind,
                        "event_at": clock.now().isoformat(), **extra}).encode()
-    h = sign_headers("gw-to-erp", sk, body)
+    h = sign_headers("gw-to-erp", sk, body, method="POST", url="/if/v1/gw/approval-events")
     return client.post("/if/v1/gw/approval-events", content=body, headers=h)
 
 
@@ -338,15 +338,15 @@ def test_inbound_signature_rules(client, setup):
     base = {"appr_doc_id": "X", "doc_kind_cd": "TestDoc", "erp_doc_no": "none", "appr_round": 1, "event_serl": 1,
             "event_kind": "상신"}
     body = json.dumps(base).encode()
-    bad = sign_headers("gw-to-erp", derive_sign_key("wrong-key-0000000000000"), body)
+    bad = sign_headers("gw-to-erp", derive_sign_key("wrong-key-0000000000000"), body, method="POST", url="/if/v1/gw/approval-events")
     assert client.post("/if/v1/gw/approval-events", content=body, headers=bad).status_code == 401
     rid = str(uuid.uuid4())
-    h = sign_headers("gw-to-erp", setup["sign_key"], body, request_id=rid)
+    h = sign_headers("gw-to-erp", setup["sign_key"], body, method="POST", url="/if/v1/gw/approval-events", request_id=rid)
     assert client.post("/if/v1/gw/approval-events", content=body, headers=h).status_code == 404  # 연동 건 없음
-    h2 = sign_headers("gw-to-erp", setup["sign_key"], body, request_id=rid)
+    h2 = sign_headers("gw-to-erp", setup["sign_key"], body, method="POST", url="/if/v1/gw/approval-events", request_id=rid)
     r = client.post("/if/v1/gw/approval-events", content=body, headers=h2)
     assert r.status_code == 409 and r.json()["code"] == "duplicate_request"
-    h3 = sign_headers("mes-to-erp", setup["sign_key"], body)
+    h3 = sign_headers("mes-to-erp", setup["sign_key"], body, method="POST", url="/if/v1/gw/approval-events")
     assert client.post("/if/v1/gw/approval-events", content=body, headers=h3).status_code == 401
 
 

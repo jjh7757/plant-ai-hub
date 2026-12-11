@@ -26,7 +26,7 @@ from gw.core import InboundResult, if_seq_ok
 
 from ..ap.services import ap_on_erp_result, doc_get
 from ..nt.services import nt_close
-from .mapping import map_by_seq, map_fields
+from .mapping import map_by_seq, map_fields, shown_value
 from .models import ExLink, ExReply
 from .notify import admin_users, audit_users, notify
 from .util import S
@@ -219,7 +219,7 @@ def _display(defs: list[dict], row: ExReply, result: dict) -> tuple[list[dict], 
         v = result.get(f["key"])
         if v in (None, ""):
             v = fallback.get(f["role"])
-        v = v if v is not None else ""
+        v = shown_value(f, v) if v is not None else ""
         if f["show_doc"]:
             out.append({"label": f["label"], "value": v})
         if f["show_list"]:

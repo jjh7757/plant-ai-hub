@@ -709,12 +709,13 @@ def _erp_get(base_url: str, account_id: str, sign_key: bytes, path: str, timeout
     같은 서명·같은 전송 장치(`set_transport`)로 따로 부른다. → (상태 또는 None, 바이트, 요청ID, 오류, 소요 ms)."""
     import time
 
-    headers = sign_headers(account_id, sign_key, b"")
+    url = str(httpx.URL(base_url.rstrip("/") + path))  # 실제로 나가는 주소로 서명한다(서명 v2: 메서드·경로·쿼리)
+    headers = sign_headers(account_id, sign_key, b"", method="GET", url=url)
     rid = headers["X-IF-Request-Id"]
     t0 = time.perf_counter()
     try:
         with httpx.Client(transport=ifclient._transport, timeout=timeout) as c:
-            r = c.get(base_url.rstrip("/") + path, headers=headers)
+            r = c.get(url, headers=headers)
         return r.status_code, r.content, rid, None, int((time.perf_counter() - t0) * 1000)
     except (httpx.TimeoutException, httpx.TransportError) as e:
         return None, b"", rid, f"{type(e).__name__}: {e}", int((time.perf_counter() - t0) * 1000)

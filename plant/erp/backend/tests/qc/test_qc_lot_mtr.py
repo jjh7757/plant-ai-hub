@@ -162,11 +162,12 @@ def test_lot_files_reach_if_mes_09_and_mes_can_fetch(admin, env, db, client):  #
         sk = derive_sign_key(accounts.issue_key(acct))
         other, o_serl = attachmod.add_file(None, "other.pdf", b"nope", src=("lg_lot", None), session=s)
         s.commit()
-    got = client.get(f[0]["url"], headers=sign_headers("mes-to-erp", sk, b""))
+    got = client.get(f[0]["url"], headers=sign_headers("mes-to-erp", sk, b"", method="GET", url=f[0]["url"]))
     assert got.status_code == 200 and got.content == PDF
     assert "HBS-MTC-1" in got.headers["content-disposition"]
     import hashlib
 
     assert hashlib.sha256(got.content).hexdigest() == f[0]["file_hash"]
-    assert client.get(f"/if/v1/erp/files/{other}-{o_serl}", headers=sign_headers("mes-to-erp", sk, b"")).status_code == 404
+    other_url = f"/if/v1/erp/files/{other}-{o_serl}"
+    assert client.get(other_url, headers=sign_headers("mes-to-erp", sk, b"", method="GET", url=other_url)).status_code == 404
     _ = k

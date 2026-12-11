@@ -68,7 +68,8 @@ def key(db):
 
 def post(client, raw, path, payload, *, request_id=None):
     body = json.dumps(payload, ensure_ascii=False).encode()
-    return client.post(path, content=body, headers=sign_headers("erp-to-pms", derive_sign_key(raw), body, request_id=request_id))
+    return client.post(path, content=body, headers=sign_headers("erp-to-pms", derive_sign_key(raw), body, method="POST", url=path,
+                                                                    request_id=request_id))
 
 
 def ev_path(no):

@@ -26,9 +26,9 @@
 |---|---|---|
 | 방법·주소 | `POST {연동계정.base_url}/if/v1/mes/master/{bundle}` | `ifm/interfaces/master.py`: `outbound("IF-MES-01", path=lambda p: f"/if/v1/mes/master/{p['bundle']}")`. 주소 조립은 `IfClient.request`가 `base_url.rstrip("/") + "/" + path.lstrip("/")` |
 | 묶음 이름 | 본문의 `bundle` 값이 곧 주소의 `{bundle}`(소문자·하이픈) | 같은 곳 |
-| `base_url` | seed 값 `http://localhost:8300`, 연동 계정 `erp-to-mes`, 허용 인터페이스 `IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09` | `sy/seed/s190_if_accounts_admin.py` |
+| `base_url` | seed 값 `http://127.0.0.1:8300`, 연동 계정 `erp-to-mes`, 허용 인터페이스 `IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09` | `sy/seed/s190_if_accounts_admin.py` |
 | 헤더 | `X-IF-Account`(= `erp-to-mes`), `X-IF-Request-Id`(UUID, **송신 시도마다 새로 만든다**), `X-IF-Timestamp`(초, KST 기준 epoch), `X-IF-Signature`, `Content-Type: application/json; charset=utf-8` | `signing.sign_headers`, `client.py` |
-| 서명 | HMAC-SHA256(서명 키, `타임스탬프 + "\n" + 요청ID + "\n" + 본문 바이트`)의 16진 소문자. 서명 키 = HMAC-SHA256("IF-SIGN-v1", 인증키). 본문 바이트는 `json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")` 그대로 | `signing.py`, `client.py` |
+| 서명 | HMAC-SHA256(서명 키, `타임스탬프 + "\n" + 요청ID + "\n" + 메서드 + "\n" + 정규 경로 + "\n" + 정규 쿼리 + "\n" + 본문 바이트`)의 16진 소문자(서명식 v2, 연동 계약 6절 "인증". 2026-12-11 반영). 서명 키 = HMAC-SHA256("IF-SIGN-v1", 인증키). 본문 바이트는 `json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")` 그대로 | `signing.py`, `client.py` |
 | 시간 초과 | 10초 | `IfClient(timeout=10.0)` |
 | 재시도 시 요청 ID | 새 UUID라서 "같은 요청 ID 재수신 거절"에 걸리지 않는다 | `client.request`가 `request_id=None`이면 `sign_headers`가 `uuid4()` |
 

@@ -75,7 +75,8 @@ def test_timestamp_skew_401(client, db):  # 7.13 서명: 시각 차 300초 초�
     now = clock.epoch_seconds()
     assert signed_post(client, "/gw/test/results", {}, timestamp=now - 290).status_code == 200  # 경계(300초)에 10초 여유: 느린 기계에서 요청이 늦게 닿아도 흔들리지 않게
     r = signed_post(client, "/gw/test/results", {}, timestamp=now - 400)
-    assert r.status_code == 401 and "허용 범위" in r.json()["message"]
+    assert r.status_code == 401 and r.json()["message"] == "인증에 실패했습니다."  # 서명 전 실패는 모두 같은 문구
+    assert "허용 범위" in _logs(db)[-1][0].agent_detail  # 사유는 연동 기록에만
     assert signed_post(client, "/gw/test/results", {}, timestamp=now + 400).status_code == 401
 
 
@@ -95,6 +96,16 @@ def test_not_allowed_interface_403(client, db):  # 7.13: 허용 인터페이스 
     assert r.status_code == 403 and r.json()["code"] == "forbidden" and not CALLS
     (_, agent, _), = _logs(db)
     assert agent == "실패"
+    # 서명이 틀리면 허용 인터페이스를 따지기 전에 같은 401(계정·인터페이스를 알리지 않는다, 연동 계약 6절)
+    bad = signed_post(client, "/gw/test/forbidden", {}, headers={"X-IF-Signature": "0" * 64})
+    ghost = signed_post(client, "/gw/test/forbidden", {}, account="nobody", key="k" * 64)
+    assert bad.status_code == ghost.status_code == 401 and bad.json() == ghost.json() and "IF-GW" not in bad.text
+
+
+def test_oversized_body_is_413(client, db):  # 연동 계약 6절: 본문 상한 1MB(읽다가 끊는다)
+    r = signed_post(client, "/gw/test/results", {"key": "BIG", "memo": "x" * 1_100_000})
+    assert r.status_code == 413 and r.json()["code"] == "payload_too_large" and not CALLS
+    assert _logs(db)[-1][0].http_status == 413
 
 
 def test_human_session_cannot_call_if(admin):  # 7.14 사람 계정과 분리: 사람 세션(쿠키)만으로는 연동 주소가 열리지 않는다
@@ -321,6 +332,66 @@ def test_hold_replaces_older_same_key(client, db):  # 같은 연동 키의 옛 �
     with db() as s:
         states = [code_name(r.state) for r in s.scalars(select(IfOutbox).order_by(IfOutbox.outbox_seq))]
     assert states == ["취소", "보류"]
+
+
+SEEN_ACCT: list[tuple] = []
+
+
+@if_endpoint("IF-GW-04", "/gw/test/acct")
+def _acct(req: InboundRequest) -> InboundResult:
+    """보류 재처리의 계정 재확인 시험: 처음엔 보류, 재처리 때 계정·행위자를 적는다."""
+    from plant_common import context as ctxmod
+
+    if not req.reprocessing:
+        return hold_inbound("계정 시험 보류", if_key="AC1")
+    c = ctxmod.current()
+    SEEN_ACCT.append((req.account_id, req.reprocessing, c.actor_kind, c.actor_label))
+    return InboundResult(processed=1)
+
+
+def _hold_acct(client, db):
+    SEEN_ACCT.clear()
+    assert signed_post(client, "/gw/test/acct", {"x": 1}).json()["held"] == 1
+    with db() as s:
+        row = s.scalars(select(IfOutbox).where(IfOutbox.path == "/gw/test/acct")).one()
+        assert row.hold_account == "erp-to-gw"  # 보류할 때 보낸 계정을 적는다
+        assert release_hold("계정 시험 보류") == 1
+
+
+def test_reprocess_records_original_account_as_actor(client, db):  # 연동 계약 6절 "재처리": 행위자 연동:{계정}(재처리)
+    _hold_acct(client, db)
+    assert dispatch_due().success == 1
+    assert SEEN_ACCT == [("erp-to-gw", True, "if", "연동:erp-to-gw(재처리)")]
+    lg = _logs(db)[-1][0]
+    assert lg.agent_detail == "보류 재처리" and lg.account_id == "erp-to-gw"
+
+
+def test_reprocess_fails_after_key_revoked(client, db):  # 키를 폐기한 뒤 보류 건 재처리 → 반영하지 않고 실패, 기록
+    _hold_acct(client, db)
+    with db() as s:
+        keys.revoke_key(s, s.scalars(select(IfAccount).where(IfAccount.account_id == "erp-to-gw")).one(), by_user=None,
+                        reason="시험")
+    st = dispatch_due()
+    assert st.failed == 1 and st.success == 0 and SEEN_ACCT == []
+    with db() as s:
+        row = s.scalars(select(IfOutbox).where(IfOutbox.path == "/gw/test/acct")).one()
+        assert code_name(row.state) == "실패" and row.last_error.startswith("계정 사용 불가")
+    lg, _agent, gw = _logs(db)[-1]
+    assert gw == "실패" and "계정 사용 불가" in lg.gw_detail
+
+
+def test_signature_covers_path_query_and_method(client, db):  # 연동 계약 6절 "인증" 서명 v2(2026-12-11)
+    q = {"doc_kind_cd": "Slip", "erp_doc_no": "S1", "req_emp_no": "E9"}
+    assert signed_get(client, "/gw/test/status", q).status_code == 200
+    # 쿼리를 바꾸면(다른 문서·다른 조회자) 401
+    assert signed_get(client, "/gw/test/status", {**q, "erp_doc_no": "S2"}, signed_as=("GET", "/gw/test/status", q)).status_code == 401
+    # 경로를 바꾸면 401
+    assert signed_get(client, "/gw/test/status", q, signed_as=("GET", "/gw/test/other", q)).status_code == 401
+    # 메서드를 바꾸면 401
+    assert signed_get(client, "/gw/test/status", q, signed_as=("POST", "/gw/test/status", q)).status_code == 401
+    # 본문이 있는 POST: 같은 계정에 허용된 다른 주소로 옮기면 401
+    assert signed_post(client, "/gw/test/results", {"key": "MV"}, signed_as=("POST", "/if/v1/gw/test/acct")).status_code == 401
+    assert len(CALLS) == 1
 
 
 # ---------------------------------------------------------------- 인증키 상태와 수신

@@ -31,7 +31,7 @@ from ..services import audit
 
 ORDER = 800
 
-DEMO_PASSWORD = "Demo!2026pw"  # 시연 사용자 전원의 비밀번호(개발용)
+DEMO_PASSWORD = "Demo#pass2027"  # 시연 사용자 전원의 비밀번호(개발용)
 BASE_CHANGED_AT = "2026-03-01T00:00:00"  # seed 행의 `changed_at`: reset 시각이 아니라 고정된 옛 시각(위 설명). 시연의 첫 사건(2026-03-02)보다 앞선다
 
 # ERP 시연 seed(`hr/seed/s300_org.py`)와 같다: (사업단위코드, 이름)

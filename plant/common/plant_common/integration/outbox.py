@@ -13,6 +13,9 @@ enqueue("IF-PMS-02", pjt.pjt_no, payload, src=("pj_project", pjt.pjt_seq), sec_g
   같은 실행 안에서는 등록할 때 준 `rank`(사업단위 → 부서 → 사원 …) 순서를 먼저 지킨다.
 - 2xx 성공. 5xx·시간 초과·연결 오류는 `try_count`+1, 다음 시도 = 지금 + 첫 간격 × 2^(try_count−1),
   최대 횟수에 이르면 `실패`. 4xx는 업무 거절이라 재시도 없이 바로 `실패`.
+- 시도마다 새 요청 ID로 보낸다(`IfClient.request`에 요청 ID를 넘기지 않는다). 같은 건이 두 번 반영되는 것은 받는 쪽의
+  연동 키·통지 순번이 막는다. 409 `duplicate_request`는 재시도하지 않고 `실패`로 두며 `last_error` 앞에
+  "같은 요청 ID 재사용(송신 결함)…"을 붙인다(`client.failure_note`).
 - 받은 건의 보류: 받는 처리가 `hold_inbound(사유)`를 돌려주면 방향 `받음`, 상태 `보류`로 남는다.
   `release_hold(사유)`가 `대기`로 돌리면 송신 작업이 받는 처리를 다시 부른다.
 """
@@ -35,7 +38,7 @@ from ..db.engine import current_session
 from ..settings import logical_env_int
 from ..system import cfg
 from . import accounts
-from .client import IfClient
+from .client import IfClient, failure_note
 from .iflog import body_for_log, result_value, write_if_log
 
 DEFAULT_RETRY_MAX = 6
@@ -355,7 +358,8 @@ def _detail(resp) -> str:
     if isinstance(resp.body, dict):
         msg = resp.body.get("message") or resp.body.get("result")
         code_ = resp.body.get("code")
-        return f"HTTP {resp.status} {code_ or ''} {msg or ''}".strip()[:1000]
+        # 409 duplicate_request는 업무 거절이 아니라 송신 결함(또는 재생)이다: 문구 앞에 드러낸다(연동 계약 6절 "재처리")
+        return failure_note(resp, f"HTTP {resp.status} {code_ or ''} {msg or ''}".strip()[:1000])
     return f"HTTP {resp.status} {resp.text[:500]}"
 
 

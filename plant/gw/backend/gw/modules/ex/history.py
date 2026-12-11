@@ -26,7 +26,7 @@ from ..ap.models import ApDoc
 from ..ap.services import doc_get
 from ..sy.attach_services import attach_import_status
 from ..sy.services import env_int
-from .mapping import map_fields
+from .mapping import map_fields, shown_value
 from .models import ExDocMap, ExDraft, ExDraftReject, ExEvent, ExLink, ExOpenLog, ExReply
 
 GAPS = ("완료인데 회신 없음", "통지 미해결", "ERP 거절로 닫힘", "확정실패 미해결", "확정취소")
@@ -166,7 +166,7 @@ def link_replies(s: Session, l: ExLink) -> list[dict]:
             res = json.loads(r.result_json) if r.result_json else {}
         except ValueError:
             res = {}
-        shown = "; ".join(f"{f['label']} {res[f['key']]}" for f in defs if res.get(f["key"]) not in (None, ""))
+        shown = "; ".join(f"{f['label']} {shown_value(f, res[f['key']])}" for f in defs if res.get(f["key"]) not in (None, ""))
         out.append({"reply_serl": r.reply_serl, "recv_no": r.recv_no, "reply_kind": r.reply_kind, "applied_yn": bool(r.applied_yn),
                     "reason": r.reason, "result_text": shown or None, "received_at": r.received_at, "if_request_id": r.if_request_id})
     return out

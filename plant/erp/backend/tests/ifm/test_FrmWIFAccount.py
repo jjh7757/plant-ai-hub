@@ -31,7 +31,7 @@ def _issue(admin, db, account_id="gw-to-erp", overlap=None):
 
 def _event_status(client, raw: str) -> int:
     """gw-to-erp 계정으로 IF-GW-03을 부른다. 서명이 맞으면 연동 건이 없어 404, 틀리면 401."""
-    h = sign_headers("gw-to-erp", derive_sign_key(raw), EVENT_BODY)
+    h = sign_headers("gw-to-erp", derive_sign_key(raw), EVENT_BODY, method="POST", url="/if/v1/gw/approval-events")
     return client.post("/if/v1/gw/approval-events", content=EVENT_BODY, headers=h).status_code
 
 
@@ -280,7 +280,7 @@ def test_allowed_interfaces_enforced_and_no_login(admin, db, client):
     row = next(r for r in rows if r["account_id"] == "gw-to-erp")
     r = admin.post(f"{P}/save", json={"sheets": {"sheet1": [{**row, "_state": "U", "allowed_if": "IF-GW-02"}]}})
     assert r.status_code == 200, r.text
-    h = sign_headers("gw-to-erp", derive_sign_key(raw), EVENT_BODY)
+    h = sign_headers("gw-to-erp", derive_sign_key(raw), EVENT_BODY, method="POST", url="/if/v1/gw/approval-events")
     assert client.post("/if/v1/gw/approval-events", content=EVENT_BODY, headers=h).status_code == 403
     login = client.post("/api/v1/auth/login", json={"user_id": "gw-to-erp", "password": raw})
     assert login.status_code in (401, 403)

@@ -280,7 +280,7 @@ class PlanScreen(Screen):
         s = ctx.session
         if not rows:
             raise Invalid("처리할 계획 행을 고르십시오.")
-        done, failed = 0, []
+        done, failed, warns = 0, [], []
         for r in rows:
             p = s.get(PdPlan, int(r["plan_seq"])) if r.get("plan_seq") else None
             if p is None:
@@ -289,14 +289,21 @@ class PlanScreen(Screen):
             try:
                 if p.pjt_seq and not pj.has_project_access(s, p.pjt_seq, ctx.user):
                     raise Forbidden("이 프로젝트에 대한 권한이 없습니다.")
-                fn(p)
+                w = fn(p)  # 문자열을 돌려주면 처리는 했지만 알릴 경고다(PMS 완료 작업, 7.3·7.4절)
                 done += 1
+                if isinstance(w, str):
+                    warns.append({"plan_no": p.plan_no, "warning": w})
             except AppError as e:
                 failed.append({"plan_no": p.plan_no, "reason": str(e)})
         msg = f"{label}: {done}건 처리"
         if failed:
             msg += f", {len(failed)}건 못 했습니다(" + "; ".join(f"{f['plan_no']}: {f['reason']}" for f in failed) + ")"
-        return {"message": msg, "result": {"done": done, "failed": failed}}
+        if warns:
+            msg += ". 경고: " + "; ".join(f"{w['plan_no']}: {w['warning']}" for w in warns)
+        res: dict = {"message": msg, "result": {"done": done, "failed": failed}}
+        if warns:
+            res["result"]["warnings"] = warns
+        return res
 
     def action_get_req(self, ctx: ScreenContext, key, rows, params) -> dict:
         if not params.get("use_req"):
@@ -317,7 +324,11 @@ class PlanScreen(Screen):
         return self._each(ctx, rows, lambda p: ps.unconfirm_plan(ctx.session, ctx.user, p), "일괄확정취소")
 
     def action_create_wo(self, ctx: ScreenContext, key, rows, params) -> dict:
-        return self._each(ctx, rows, lambda p: ps.create_workorders(ctx.session, ctx.user, p), "작업지시생성")
+        def one(p: PdPlan) -> str | None:
+            ps.create_workorders(ctx.session, ctx.user, p)
+            return ps.pms_done_warning(ctx.session, p)
+
+        return self._each(ctx, rows, one, "작업지시생성")
 
     def action_cancel_wo(self, ctx: ScreenContext, key, rows, params) -> dict:
         res = self._each(ctx, rows, lambda p: ps.cancel_workorders(ctx.session, ctx.user, p), "작업지시취소 요청")

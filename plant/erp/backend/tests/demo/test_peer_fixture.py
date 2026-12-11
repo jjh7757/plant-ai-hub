@@ -42,7 +42,8 @@ def _fixture_rows():
 def test_fixture_is_the_peers_queue():
     """견본의 건수: 상대 시연 DB 대기열의 보냄 건(PMS 04·05, MES 03~07, 그룹웨어 03)."""
     by = {if_no: len(peer.rows(if_no)) for if_no in ALL_IFS}
-    assert by == {"IF-PMS-04": 2, "IF-PMS-05": 45, "IF-MES-03": 42, "IF-MES-04": 47, "IF-MES-05": 6, "IF-MES-06": 2, "IF-MES-07": 7,
+    # MES: 2026-12-11부터 1호기·P2의 12월 실적 22건·노무 48건·자주검사 4건·식별 확인 3건·생산입고 대상 1건·자재투입 1건이 더해졌다
+    assert by == {"IF-PMS-04": 2, "IF-PMS-05": 45, "IF-MES-03": 64, "IF-MES-04": 95, "IF-MES-05": 10, "IF-MES-06": 3, "IF-MES-07": 11,
                   "IF-GW-03": 96}
 
 
@@ -84,18 +85,18 @@ def test_fixture_notices_were_received_soon_after_the_peer_sent_them(received):
 def test_notices_the_peer_never_sent_are_the_known_ones(received):
     """견본에 없는데 ERP 시연 seed가 지어서 받은 통지(상대 시연 DB에 그 일이 없다)를 못 박는다. 늘어나면 상대 seed와 맞출 것이 생긴 것이다.
 
-    - IF-MES-03·04: 1호기·P2 작업지시의 실적(MES 시연 seed에는 그 작업지시가 없다) 22건·그 작업자별 48건
-    - IF-MES-07: 1호기 최종 공정 공정검사(VT) `QI-2026-01541` 1건
+    - 없다. IF-MES-03·04·07: 1호기·P2 작업지시의 실적 22건·작업자별 48건·자주검사(`QI-2026-01538`~`01541`)도 MES 시연 seed(`pp/seed/s897_demo_dec.py`)가
+      만들고 ERP는 견본으로 받는다(2026-12-11 반영. 전에는 ERP가 그 70건과 `QI-2026-01541`을 지어 받았다)
     - IF-GW-03은 없다: 그룹웨어 시연 seed가 ERP 결재 문서 전부(구매품의 9건·전표 12건 포함 25건)를 만들고, ERP는 그 이벤트 96건(프로젝트 전표의 PM 협조 3건 포함)을 모두 견본으로 받는다
     """
     own = [r for r in received if not r["from_fixture"] and r["if_no"] in ALL_IFS]
     count: dict[str, int] = {}
     for r in own:
         count[r["if_no"]] = count.get(r["if_no"], 0) + 1
-    assert count == {"IF-MES-03": 22, "IF-MES-04": 48, "IF-MES-07": 1}, count
-    assert {r["payload"]["insp_no"] for r in own if r["if_no"] == "IF-MES-07"} == {"QI-2026-01541"}
-    assert {r["payload"]["wo_no"] for r in own if r["if_no"] == "IF-MES-03"} == {
-        "202611240001", "202611260001", "202611260002", "202611260003", "202611260004"}
+    assert count == {}, count
+    got = {r["payload"]["result_no"] for r in received if r["from_fixture"] and r["if_no"] == "IF-MES-03"
+           and r["payload"]["wo_no"] in ("202611240001", "202611260001", "202611260002", "202611260003", "202611260004")}
+    assert len(got) == 22, len(got)
 
 
 # ---------------------------------------------------------------- 2. 단계 파일이 지은 본문과 견본의 값
@@ -173,10 +174,10 @@ def test_receiving_the_peers_notices_again_changes_nothing(demo_db):
             if a[k] != b[k]:
                 changes.append(("변경", name, k, [(x, y) for x, y in zip(b[k], a[k]) if x != y][:3]))
     assert not changes, f"한 번 더 받았더니 ERP 자료가 달라졌습니다 {len(changes)}건: {changes[:6]}"
-    # 보류는 마감된 달(12월)의 노무실적(IF-MES-04)·자재투입(IF-MES-06)뿐이다(생산실적 IF-MES-03은 실적번호 순번이 같아 건너뛴다)
+    # 보류는 마감된 달(12월)의 노무실적(IF-MES-04)·생산입고 대상(IF-MES-05, 1호기 12-10)·자재투입(IF-MES-06)뿐이다(생산실적 IF-MES-03은 실적번호 순번이 같아 건너뛴다)
     held = [x for x in results if x[3]]
     assert {x[3] for x in held} == {"생산실적마감 202612"}, held[:3]
-    assert {x[0] for x in held} == {"IF-MES-04", "IF-MES-06"}, {x[0] for x in held}
+    assert {x[0] for x in held} == {"IF-MES-04", "IF-MES-05", "IF-MES-06"}, {x[0] for x in held}
 
 
 # ---------------------------------------------------------------- 4. 진척 통지가 화면에 보인다
@@ -257,8 +258,8 @@ def test_peer_notices_leave_their_marks_in_erp(demo_db):
         rows = s.scalars(select(QcProcInsp).where(QcProcInsp.mes_insp_no == "QI-2027-00088")).all()
         assert len(rows) == 4 and {r.insp_date.isoformat() for r in rows} == {"2027-01-08"}
         assert len(s.scalars(select(QcProcInspSeq).where(QcProcInspSeq.mes_insp_no == "QI-2027-00088")).all()) == 1
-        # 12월 자재투입 두 건(IF-MES-06)
-        assert len(s.scalars(select(PdMatInput)).all()) == 2
+        # 12월 자재투입 세 건(IF-MES-06): 2호기 튜브 둘, 1호기 보강판(강판 식별표 `MI202612040001` 16 TON, 12-04)
+        assert len(s.scalars(select(PdMatInput)).all()) == 3
         # 사원 사내전화(ERP가 원천): 그룹웨어 조직 동기화가 지우지 않는다
         tel = {e.emp_no: e.office_tel for e in s.scalars(select(HrEmp)) if e.office_tel}
         assert tel == {"190027": "1631", "160022": "1632", "180041": "1633", "X250031": "1640"}

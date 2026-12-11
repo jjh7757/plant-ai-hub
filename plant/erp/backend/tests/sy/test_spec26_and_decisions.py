@@ -79,7 +79,7 @@ def test_pms_accounts_seeded(db):
         inn = s.scalars(select(IfAccount).where(IfAccount.account_id == "pms-to-erp")).one()
     assert out.allowed_if.split(",") == ["IF-PMS-01", "IF-PMS-02", "IF-PMS-03", "IF-PMS-04", "IF-PMS-06", "IF-PMS-07",
                                          "IF-PMS-08", "IF-PMS-09", "IF-PMS-10"]
-    assert out.base_url == "http://localhost:8200" and inn.allowed_if == "IF-PMS-04,IF-PMS-05"
+    assert out.base_url == "http://127.0.0.1:8200" and inn.allowed_if == "IF-PMS-04,IF-PMS-05"
     assert out.peer_system == inn.peer_system == code("1024", "PMS")
 
 

@@ -173,6 +173,7 @@ class PuAppro(Base, CompanyMixin, BizUnitMixin, AuditMixin, _ApprCols, _HeadAmou
     confirmed_by: Mapped[int | None] = mapped_column(Int)
     confirm_fail_msg: Mapped[str | None] = mapped_column(NStr(500))  # 확정 실패 사유(연동 계약 5.1절)
     remark: Mapped[str | None] = mapped_column(NStr(1000))
+    attach_group_seq: Mapped[int | None] = mapped_column(Int)  # 견적비교표 등 첨부(03 5.5절). IF-GW-02 `attachments`로 그룹웨어에 간다 (2026-12-11 반영)
 
 
 class PuApproRow(Base, CompanyMixin, AuditMixin, _ProjectCols, _RowAmounts, _StopCols, _FromCols):

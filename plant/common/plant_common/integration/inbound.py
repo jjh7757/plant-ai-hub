@@ -10,8 +10,8 @@ def receive_work_results(req: InboundRequest) -> InboundResult:
 ```
 
 장식자가 하는 일(순서대로):
-1. 헤더 네 개 확인 → 연동 계정(방향 받음, 사용, 유효기간) → 허용인터페이스 → 시각 차 → 서명(지금 키, 겹침 안의 옛 키).
-   하나라도 틀리면 401/403.
+1. 헤더 네 개 확인 → 연동 계정(방향 받음, 사용, 유효기간) → 시각 차 → 서명 v2(메서드·경로·쿼리·본문, 지금 키와 겹침 안의 옛 키)
+   → 허용인터페이스. 서명까지의 실패는 모두 같은 401·같은 문구, 서명이 맞은 뒤 허용되지 않은 인터페이스는 403.
 2. 같은 (계정, 요청 ID)를 이미 받았으면 409 `duplicate_request`(연동 계약 6절).
 3. 받는 처리를 트랜잭션 하나로 부른다. 업무 거절(`AppError`)은 그 상태로 답한다(4xx).
    `hold_inbound(사유)`면 대기열에 방향 받음·상태 보류로 남기고 200(`held` 1).
@@ -42,7 +42,7 @@ from ..settings import logical_env_int
 from ..system import cfg
 from . import accounts
 from .iflog import body_for_log, payload_grade, result_value, unknown_grade, write_if_log
-from .signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify
+from .signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify_request
 
 log = logging.getLogger("plant.inbound")
 
@@ -179,20 +179,29 @@ def _too_large(ep: Endpoint, request: Request, limit: int) -> JSONResponse:
     return _err(413, "payload_too_large", msg)
 
 
+async def read_body_limited(request: Request, limit: int) -> bytes | None:
+    """본문을 상한까지만 읽는다. 넘으면 `None`(413으로 답한다). Content-Length가 없거나 거짓이어도 읽다가 끊는다.
+    MES·그룹웨어의 자체 수신 장치도 같은 상한을 쓴다(연동 계약 6절 "인증")."""
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        return None
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > limit:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _make_handler(ep: Endpoint):
     async def handler(request: Request):
         limit = _max_body_bytes()
-        declared = request.headers.get("content-length")
-        if declared and declared.isdigit() and int(declared) > limit:
+        raw = await read_body_limited(request, limit)
+        if raw is None:
             return _too_large(ep, request, limit)
-        chunks: list[bytes] = []
-        total = 0
-        async for chunk in request.stream():  # Content-Length가 없거나 거짓이어도 읽다가 끊는다
-            total += len(chunk)
-            if total > limit:
-                return _too_large(ep, request, limit)
-            chunks.append(chunk)
-        return _handle(ep, request, b"".join(chunks))
+        return _handle(ep, request, raw)
 
     return handler
 
@@ -200,7 +209,6 @@ def _make_handler(ep: Endpoint):
 def _handle(ep: Endpoint, request: Request, raw: bytes):
     c = cfg()
     started = clock.now_ms()
-    headers = dict(request.headers)
     account_id = request.headers.get(H_ACCOUNT, "")
     request_id = request.headers.get(H_REQUEST_ID, "")
     client_ip = request.client.host if request.client else None
@@ -229,8 +237,8 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
         else:
             # 서명을 먼저 확인한다: 서명이 맞아야 허용 인터페이스를 따지고, 그 전의 실패는 모두 같은 401이다.
             try:
-                verify(headers, raw, accounts.sign_keys_for_verify(acct),
-                       skew_sec=logical_env_int("if_sign_skew_sec", 300, session=s))
+                verify_request(request, raw, accounts.sign_keys_for_verify(acct),
+                               skew_sec=logical_env_int("if_sign_skew_sec", 300, session=s))
             except SignatureError as e:
                 reason = e.reason
             except Exception:  # 복호 오류 등: 서버 로그에만 원문을 남기고 서명 실패로 닫는다

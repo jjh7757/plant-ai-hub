@@ -25,6 +25,7 @@ from ...da.models import DaItem, DaUnit
 from .. import result_services as rs
 from ..models import PdMatInput, PdWorkorder, PdWorkResult
 from . import mes_common as mc
+from .workorder import mark_mes_received
 
 IF_NO = "IF-MES-06"
 
@@ -59,6 +60,7 @@ def handle(s, payload):
     wo_no = mc.text(d, "wo_no", maxlen=20)
     if wo_no and wo and wo.wo_no != wo_no:
         raise Invalid("실적의 작업지시번호와 다릅니다.", code="key_changed")
+    mark_mes_received(s, wo)
     if rs.production_closed(s, res.biz_unit_seq, res.work_date):
         return hold_inbound(rs.close_reason(res.work_date), key)
     item = s.scalars(select(DaItem).where(DaItem.item_no == item_no)).first()

@@ -285,7 +285,7 @@ def mes_in(client, db):
 
     def call(path: str, payload, request_id: str | None = None):
         body = json.dumps(payload, ensure_ascii=False).encode()
-        h = sign_headers("mes-to-erp", sk, body, request_id=request_id or str(uuid.uuid4()))
+        h = sign_headers("mes-to-erp", sk, body, method="POST", url=path, request_id=request_id or str(uuid.uuid4()))
         return client.post(path, content=body, headers=h)
 
     return call

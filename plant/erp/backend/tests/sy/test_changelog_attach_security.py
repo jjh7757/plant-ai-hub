@@ -156,13 +156,19 @@ def test_if_files_only_sent_keys(app, client, db):
         enqueue("IF-MES-09", "ISSUE-1", {"rows": [{"files": [{"url": f"/if/v1/erp/files/{g}-{serl}"}]}]}, session=s)
 
     def get(key):
-        h = sign_headers("mes-to-erp", sk, b"")
+        h = sign_headers("mes-to-erp", sk, b"", method="GET", url=f"/if/v1/erp/files/{key}")
         return client.get(f"/if/v1/erp/files/{key}", headers=h)
 
     r = get(f"{g}-{serl}")
     assert r.status_code == 200 and r.content == b"PDF"
     assert get(f"{g2}-{serl2}").status_code == 404
     assert get("abc").status_code == 404
+    # 서명 v2(2026-12-11): 가로챈 서명으로 경로·쿼리·메서드를 바꿔 쓸 수 없다
+    sent = f"/if/v1/erp/files/{g}-{serl}"
+    h = sign_headers("mes-to-erp", sk, b"", method="GET", url=sent)
+    assert client.get(f"/if/v1/erp/files/{g2}-{serl2}", headers=h).status_code == 401  # 경로
+    assert client.get(sent + "?download=1", headers=sign_headers("mes-to-erp", sk, b"", method="GET", url=sent)).status_code == 401  # 쿼리
+    assert client.get(sent, headers=sign_headers("mes-to-erp", sk, b"", method="POST", url=sent)).status_code == 401  # 메서드
     with db() as s:
         logs = s.scalars(select(IfLog).where(IfLog.if_no == "IF-MES-09").order_by(IfLog.log_seq)).all()
         assert [(lg.if_key, lg.http_status) for lg in logs[:2]] == [(f"{g}-{serl}", 200), (f"{g2}-{serl2}", 404)]

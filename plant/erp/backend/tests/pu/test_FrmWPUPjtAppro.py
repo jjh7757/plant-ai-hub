@@ -377,7 +377,7 @@ def test_confirm_budget_failure_keeps_reason_and_is_not_confirmed(admin, db, env
 
 def _event(client, sk, payload: dict, serl: int, kind: str, **extra):
     body = json.dumps({**payload, "event_serl": serl, "event_kind": kind, "event_at": clock.now().isoformat(), **extra}).encode()
-    return client.post("/if/v1/gw/approval-events", content=body, headers=sign_headers("gw-to-erp", sk, body))
+    return client.post("/if/v1/gw/approval-events", content=body, headers=sign_headers("gw-to-erp", sk, body, method="POST", url="/if/v1/gw/approval-events"))
 
 
 @pytest.fixture()

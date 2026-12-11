@@ -29,7 +29,7 @@ def issue_key(db) -> str:
 
 def post(client, raw: str, url: str, payload, *, rid: str | None = None):
     body = json.dumps(payload, ensure_ascii=False).encode()
-    return client.post(url, content=body, headers=sign_headers("erp-to-pms", derive_sign_key(raw), body, request_id=rid))
+    return client.post(url, content=body, headers=sign_headers("erp-to-pms", derive_sign_key(raw), body, method="POST", url=url, request_id=rid))
 
 
 def cost_row(pjt_no: str, ym: str, acct: str = "A-MAT", *, name: str | None = None, group: str = "재료비", sort: int = 1, send: int = 1,

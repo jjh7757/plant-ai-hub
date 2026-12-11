@@ -61,3 +61,11 @@ def spec_setup(map_seq: int, *, session: Session | None = None) -> dict:
     s = S(session)
     r = s.get(ExMapField, (map_seq, code("4503", "명세표", session=s), 0))
     return {"has_total": bool(r.sum_yn) if r else False, "row_max": r.width if r else None}
+
+
+def shown_value(f: dict, v):
+    """처리결과 칸에 보일 값. 칸의 역할이 `확정일`이거나 자료형이 `날짜`인데 ERP가 일시 글(`YYYY-MM-DDTHH:MM:SS`)을 실었으면 날짜(`YYYY-MM-DD`)로 줄인다."""
+    if isinstance(v, str) and len(v) > 10 and v[10] in "T " and (f.get("role") == "확정일" or f.get("type") == "날짜") \
+            and v[:4].isdigit() and v[4] == "-" and v[7] == "-":
+        return v[:10]
+    return v

@@ -3,7 +3,8 @@
 두 시스템을 실제로 연결하면 ERP는 연동 대기열의 본문 전부와 기준정보 전체 동기화를 MES로 보낸다. MES 시연 seed가 "ERP에서 받았다"고 넣은 자료가
 그 본문과 다르면 자료가 지워지거나 바뀌고, seed에 없는 기준정보를 기다리는 작업지시·자재출고가 보류된다. 이 시험은
 (1) 시연 seed를 만든 DB에 ERP의 본문 전부를 한 번 더 받는 처리로 넣어 **뜻이 있는 차이(행 추가·값 변경·보류)가 없음**을 보이고,
-(2) 새로 들어간 1호기 작업지시가 실적이 없어도 화면·집계·예약 작업을 깨뜨리지 않음을 본다.
+(2) 새로 들어간 작업지시(실적이 없는 P2 0005·0006 등)가 화면·집계·예약 작업을 깨뜨리지 않음을 본다.
+1호기(`202611240001`)·P2 `202611260001`~`0004`는 2026-12-11부터 `pp/seed/s897_demo_dec.py`가 받고 실적까지 만든다(그 seed의 머리말).
 """
 
 from __future__ import annotations
@@ -102,12 +103,15 @@ def test_erp_work_orders_and_issues_are_in_demo(demo):  # ERP의 작업지시 15
         assert len(wos) == 15
         status = {no: code_name(w.status, session=s) for no, w in wos.items()}
         assert status["202611240001"] == "완료"  # 1호기. ERP는 완료 통지(순번 2)까지 보냈다
-        assert [status[f"20261126000{n}"] for n in range(1, 7)] == ["완료", "완료", "완료", "접수", "접수", "접수"]
+        assert [status[f"20261126000{n}"] for n in range(1, 7)] == ["완료", "완료", "완료", "진행", "접수", "접수"]
         assert status["202612160001"] == "완료" and status["202612160005"] == "배분"  # 앞선 시연 seed의 상태는 그대로
         outs = {(i.erp_out_no, i.erp_out_serl) for i in s.scalars(select(MtIssue))}
-        assert {("202612040001", 1), ("202612090001", 1), ("202612170005", 1)} <= outs and len(outs) == 12
-        # 새 작업지시에는 MES 실적이 없다(이 자료의 범위 밖)
-        assert s.scalar(select(func.count()).select_from(PpResult).where(PpResult.wo_seq == wos["202611240001"].wo_seq)) == 0
+        assert {("202612040001", 1), ("202612040002", 1), ("202612040002", 2), ("202612090001", 1), ("202612170005", 1)} <= outs
+        assert len(outs) == 14
+        # 1호기·P2 실적은 `s897_demo_dec.py`가 만든다(1호기 8건, P2 0001~0003 각 1건, 0004 11건)
+        n = {no: s.scalar(select(func.count()).select_from(PpResult).where(PpResult.wo_seq == wos[no].wo_seq))
+             for no in ("202611240001", "202611260001", "202611260002", "202611260003", "202611260004", "202611260005")}
+        assert n == {"202611240001": 8, "202611260001": 1, "202611260002": 1, "202611260003": 1, "202611260004": 11, "202611260005": 0}
 
 
 def test_completed_wo_without_result_does_not_break_jobs(demo):  # 실적 없는 완료 작업지시가 진행 집계·일일 집계·검사 점검 단계를 깨뜨리지 않는다

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from datetime import date, datetime
 
@@ -253,8 +254,8 @@ def test_result_box_and_notify_state(demo_db):  # 04 9.3: B-2 `ex_result_of` 한
         res = ex_result_of(b2.doc_seq, session=s)
         assert len(res) == 1 and res[0]["kind"] == "확정성공"
         # 회신 본문은 ERP가 실제로 보낸 것이다(`confirmed_at`이 일시 `2026-11-19T10:02:41`, `result`에 확정명·확정자·ERP 상태 키가 없어 최상위 값으로 채운다).
-        # 04-02 `확정일` 칸은 `result.confirmed_at`을 그대로 보이므로 일시 글이 그대로 보인다(ERP 완료 문서 21건의 결과 상자도 같다. 업무 로직 쪽 일, 보고에 적음)
-        assert [(x["label"], x["value"]) for x in res[0]["display"]] == [("확정명", "구매품의확정"), ("확정일", "2026-11-19T10:02:41"), ("확정자", "배성훈"),
+        # 04-02 `확정일` 칸은 일시 글을 날짜로 줄여 보인다(`shown_value`).
+        assert [(x["label"], x["value"]) for x in res[0]["display"]] == [("확정명", "구매품의확정"), ("확정일", "2026-11-19"), ("확정자", "배성훈"),
                                                                        ("ERP 문서 상태", "결재완료")]
         for did in (A, B1, B2, C):
             st = ex_notify_state(doc(s, did).doc_seq, session=s)
@@ -339,7 +340,7 @@ def code_of(s, major, name):
 def test_log_attach_and_views(demo_db):  # 01 7.17 연동 기록(B-2: IF-GW-02 받음·첨부·IF-GW-03 다섯·IF-GW-04 받음), 첨부 견본, 03 7.13 열람·인쇄 기록
     with clock.freeze(D_DAY), demo_db() as s:
         logs = [(l.started_at, nm(l.direction, s), nm(l.call_kind, s), l.if_no, l.http_status, nm(l.gw_result, s)) for l in s.scalars(
-            select(IfLog).where(IfLog.if_key.like("%PUApproReq202611160002|2%") | (IfLog.if_key == B2) | IfLog.if_key.like("GET /if/v1/erp/files/1203-1%"))
+            select(IfLog).where(IfLog.if_key.like("%PUApproReq202611160002|2%") | (IfLog.if_key == B2) | IfLog.if_key.like("GET /if/v1/erp/files/%견적비교표_대성정밀.pdf"))
             .order_by(IfLog.started_at, IfLog.log_seq))]
         assert [(x[0], x[1], x[2], x[3]) for x in logs] == [
             (T(2026, 11, 18, 9, 12, 4), "받음", "동기", "IF-GW-02"), (T(2026, 11, 18, 9, 12, 31), "보냄", "동기", "IF-GW-02"),
@@ -347,9 +348,17 @@ def test_log_attach_and_views(demo_db):  # 01 7.17 연동 기록(B-2: IF-GW-02 �
             (T(2026, 11, 18, 15, 40, 2), "보냄", "대기열", "IF-GW-03"), (T(2026, 11, 19, 10, 2, 15), "보냄", "대기열", "IF-GW-03"),
             (T(2026, 11, 19, 10, 2, 16), "보냄", "대기열", "IF-GW-03"), (T(2026, 11, 19, 10, 2, 41), "받음", "대기열", "IF-GW-04")]
         assert all(x[4] == 200 and x[5] == "성공" for x in logs)
-        # 첨부 견본: 04의 작성 건 묶음, ERP사본, 대외비, 가져오기 완료, 크기 482,113
+        # 첨부: 04의 작성 건 묶음, ERP사본, 대외비, 가져오기 완료. 크기·해시·파일 키는 ERP가 실제로 보낸 참조(erp_drafts.json B-2 본문) 그대로
+        from gw.modules.ap.seed.s950_demo_docs import _erp_draft, _quote_pdf
+
+        draft = _erp_draft("ApprovalReqPMS")
+        ref, = draft["attachments"]
         f = s.scalars(select(SyAttachFile).where(SyAttachFile.file_name == "견적비교표_대성정밀.pdf")).one()
-        assert (nm(f.src_kind, s), nm(f.sec_grade, s), f.fetch_status, f.file_size, f.erp_size) == ("ERP사본", "대외비", "완료", 482113, 482113)
+        assert (nm(f.src_kind, s), nm(f.sec_grade, s), f.fetch_status, f.file_size, f.erp_size) == ("ERP사본", "대외비", "완료", ref["size"], ref["size"])
+        assert f.erp_file_ref == ref["url"].rsplit("/", 1)[-1] and f.erp_hash == ref["hash"]
+        # 내용은 글자가 있는 견적비교표: 받은 본문으로 다시 만든 바이트가 ERP가 알려 준 크기·해시와 같다
+        again = _quote_pdf(draft["body"])
+        assert len(again) == ref["size"] and hashlib.sha256(again).hexdigest() == ref["hash"] and b"/UniKS-UCS2-H" in again
         assert f.storage_key and len(f.file_hash) == 64 and f.file_hash == f.erp_hash.lower()
         # 대외비라 노은정·배성훈은 화면 보기만
         v = [(nm(x.result, s), x.user_seq, x.viewed_at) for x in s.scalars(select(SyAttachViewLog).where(SyAttachViewLog.attach_group_seq == f.attach_group_seq))]

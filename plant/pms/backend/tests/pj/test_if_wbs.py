@@ -31,8 +31,9 @@ def key(db):
 
 
 def get(client, raw, no, *, request_id=None, sign=True, path=None):
-    headers = sign_headers("erp-to-pms", derive_sign_key(raw), b"", request_id=request_id) if sign else {}
-    return client.get(path or f"/if/v1/pms/projects/{no}/wbs", headers=headers)
+    url = path or f"/if/v1/pms/projects/{no}/wbs"
+    headers = sign_headers("erp-to-pms", derive_sign_key(raw), b"", method="GET", url=url, request_id=request_id) if sign else {}
+    return client.get(url, headers=headers)
 
 
 def _wbs(db, make_user, no, *, baselines=1):

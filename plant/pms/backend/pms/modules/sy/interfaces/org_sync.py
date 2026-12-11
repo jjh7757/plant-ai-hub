@@ -31,7 +31,8 @@ def _key_of(payload) -> str | None:
 
 @if_endpoint("IF-PMS-01", "/pms/org-sync", key_of=_key_of)
 def receive_org_sync(req: InboundRequest) -> InboundResult:
-    out = apply_org_sync(req.session, req.payload, actor_label=f"연동:{req.account_id}")
+    out = apply_org_sync(req.session, req.payload,
+                         actor_label=f"연동:{req.account_id}" + ("(재처리)" if req.reprocessing else ""))
     warnings = list(out["warnings"])
     if out["errors"]:
         keys = ", ".join(str(e["key"]) for e in out["errors"][:10] if e.get("key"))

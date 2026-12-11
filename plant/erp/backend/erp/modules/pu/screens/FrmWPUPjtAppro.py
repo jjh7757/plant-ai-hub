@@ -16,6 +16,7 @@
   * [일괄적용](머리 접는 영역 "통화/환율일괄처리"의 통화·환율, 5.5절)은 머리와 시트의 바뀐 행(`send=["head", "sheets"]`)을 받아
     저장된 행과 바뀐 행 모두의 통화·환율과 금액을 다시 계산하고 머리의 금액정보도 바꾼다.
 - 결재상신·결재상태는 정의의 `appr`가 공통 부품으로 단다. 결재 본문·확정·확정취소는 `approvals/appro.py`.
+- 첨부파일관리 탭(견적비교표 등, `pu_appro.attach_group_seq`): 본문 만들기가 묶음을 실어 IF-GW-02 `attachments`로 그룹웨어에 간다(5.5절, 2026-12-11 반영).
 - 만들지 않은 것: [구매품의서출력]. 머리의 "통화/환율일괄처리"는 접는 영역 대신 머리 칸 둘(`bulk_cur_code`·`bulk_ex_rate`, 저장하지 않는다)로 둔다.
 """
 
@@ -25,7 +26,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
-from plant_common import clock
+from plant_common import attach, clock
 from plant_common.codes import code, code_name
 from plant_common.errors import Conflict, Errors, NotFound
 from plant_common.numbering import next_no
@@ -54,6 +55,7 @@ HEAD = [
     F("dept_seq", "품의부서", "help", help="dept", required=True, default="my_dept"),
     F("emp_seq", "품의담당자", "help", help="emp", required=True, default="my_emp", help_ctx=["dept_seq"]),
     F("remark", "특이사항", "textarea", width=6),
+    F("attach_group_seq", "첨부", "int", hidden=True),  # 견적비교표 등. 결재상신 때 IF-GW-02 `attachments`로 간다(5.5절, 2026-12-11 반영)
     F("appr_status", "결재상태", "code", major="1008", readonly=True),
     F("is_confirmed", "확정", "check", readonly=True),
     F("confirmed_at", "확정일", "datetime", readonly=True),
@@ -126,6 +128,12 @@ class PjtApproScreen(Screen):
     ]
     change_log = ChangeLog(tables=["pu_appro", "pu_appro_row"], key="appro_seq")
     appr = Appr(doc_kind_cd=svc.APPR_DOC, key="appro_seq")
+    attach = True
+    attach_source = ("pu_appro", "appro_seq")
+
+    def attach_check(self, s, user, doc: dict, need_rw: bool) -> None:
+        """첨부도 문서의 행 프로젝트 전부에 권한이 있어야 본다(8.1절, 화면 조회와 같은 검사)."""
+        assert_doc_access(s, user, PuApproRow, "appro_seq", int(doc["appro_seq"]))
 
     def change_log_check(self, s, user, table: str, key: str) -> None:
         """변경내역도 문서의 행 프로젝트 전부에 권한이 있어야 본다(8.1절)."""
@@ -258,6 +266,8 @@ class PjtApproScreen(Screen):
         for k, v in dc.head_sums(saved).items():
             setattr(a, k, v)
         sync_req_appro_qty(s, req_keys)
+        if head.get("attach_group_seq"):  # 첨부 탭에서 올린 묶음(남의 미저장 묶음·다른 문서의 묶음은 거절)
+            attach.claim(head["attach_group_seq"], "pu_appro", a.appro_seq, user_seq=user.user_seq, session=s)
         svc.check_budget(s, a.appro_seq)  # 7.8절(옵션). 넘으면 Conflict로 저장하지 않는다
         msg = f"저장했습니다. 품의번호 {a.appro_no}"
         if not self._appr_used(s) and not a.is_confirmed:  # 결재 연동을 쓰지 않는 설정: 저장과 동시에 확정(7.9절)

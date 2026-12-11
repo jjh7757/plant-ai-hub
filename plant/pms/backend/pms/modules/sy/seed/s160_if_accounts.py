@@ -17,7 +17,7 @@ ORDER = 160
 ACCOUNTS = [
     ("ERP", "받음", "erp-to-pms",
      "IF-PMS-01,IF-PMS-02,IF-PMS-03,IF-PMS-04,IF-PMS-06,IF-PMS-07,IF-PMS-08,IF-PMS-09,IF-PMS-10", None),
-    ("ERP", "보냄", "pms-to-erp", "IF-PMS-04,IF-PMS-05", "http://localhost:8100"),
+    ("ERP", "보냄", "pms-to-erp", "IF-PMS-04,IF-PMS-05", "http://127.0.0.1:8100"),
 ]
 
 

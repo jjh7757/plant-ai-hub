@@ -121,10 +121,24 @@ def test_not_allowed_interface_403(erp_call, db):  # 01 7.13 서명: 허용 인�
 def test_bad_signature_and_unknown_account_401(erp_call, db):  # 01 7.13 서명
     erp_call.issue()
     r = erp_call(PATH, _body(), allow=[T1], sign_key=derive_sign_key("wrong-key-1234567890"))
-    assert r.status_code == 401 and "서명" in r.json()["message"]
-    r = erp_call(PATH, _body(), allow=[T1], account="no-such-account")
-    assert r.status_code == 401
+    assert r.status_code == 401 and r.json()["message"] == "인증에 실패했습니다."
+    assert "서명" in _last_log(db).agent_detail  # 사유는 연동 기록에만
+    r2 = erp_call(PATH, _body(), allow=[T1], account="no-such-account")
+    assert r2.status_code == 401 and r2.json()["message"] == r.json()["message"]
     assert _applied(db) == 0
+
+
+def test_bad_signature_is_401_even_when_interface_not_allowed(erp_call, db):  # 연동 계약 6절: 서명 전 실패는 모두 같은 401
+    erp_call.issue()
+    r = erp_call(PATH, _body(), sign_key=derive_sign_key("wrong-key-1234567890"))  # T1을 허용하지 않은 계정 + 틀린 서명
+    assert r.status_code == 401 and r.json()["code"] == "unauthenticated" and "IF-MES" not in r.text
+
+
+def test_oversized_body_is_413(erp_call, db):  # 연동 계약 6절: 본문 상한 1MB
+    big = _body(rows=[{"serl": 1, "seq_no": 1, "qty": 1, "memo": "x" * 1_100_000}])
+    r = erp_call(PATH, big, allow=[T1])
+    assert r.status_code == 413 and r.json()["code"] == "payload_too_large" and _applied(db) == 0
+    assert _last_log(db).http_status == 413
 
 
 def test_time_skew_300(erp_call, db):  # 01 7.13 서명: 시각 차 300초 초과는 거절
@@ -195,6 +209,50 @@ def test_hold_some_rows_then_release(erp_call, db):  # 01 7.13 보류: 행 일�
     assert _applied(db) == 2  # 보류했던 행(순번 1, 이미 올라간 순번)도 재처리에서는 받는다
     lg = _last_log(db)
     assert lg.agent_detail == "보류 재처리" and lg.request_id == ob.request_id and lg.processed_count == 1
+
+
+def _hold_one(erp_call, db):
+    MISSING.add("HPEV-9")
+    rows = [{"serl": 1, "seq_no": 1, "qty": 2, "item": "HPEV-9"}]
+    assert erp_call(PATH, _body(rows=rows), allow=[T1]).json()["held"] == 1
+    [ob] = _outbox(db)
+    assert ob.hold_account == "erp-to-mes"  # 보류할 때 보낸 계정을 적는다
+    MISSING.clear()
+    with db():
+        assert release_hold("기준정보 대기 품목 HPEV-9") == 1
+
+
+def test_hold_reprocess_actor_is_original_account(erp_call, db):  # 연동 계약 6절 "재처리": 행위자 연동:{계정}(재처리)
+    _hold_one(erp_call, db)
+    assert ifs.dispatch_due().success == 1
+    with db() as s:
+        row = s.scalars(select(SyDataChangeLog).where(SyDataChangeLog.table_name == "t1_test")).one()
+        assert row.actor_label == "연동:erp-to-mes(재처리)" and row.actor_kind == "연동"
+    assert _last_log(db).account_id == "erp-to-mes"
+
+
+def test_hold_reprocess_fails_after_key_revoked(erp_call, db):  # 키를 폐기한 뒤 보류 건 재처리 → 반영하지 않고 실패
+    from plant_common.integration import accounts
+
+    _hold_one(erp_call, db)
+    with db() as s:
+        accounts.revoke_key(s.scalars(select(ifs.cfg().b("if_account").model)
+                                      .where(ifs.cfg().b("if_account").col("account_id") == "erp-to-mes")).one())
+    st = ifs.dispatch_due()
+    assert st.failed == 1 and st.success == 0 and _applied(db) == 0
+    [ob] = _outbox(db)
+    assert _name(db, ob.state) == "실패" and "계정 사용 불가" in ob.last_error
+    lg = _last_log(db)
+    assert lg.agent_detail == "보류 재처리" and _name(db, lg.mes_result) == "실패" and "계정 사용 불가" in lg.mes_detail
+
+
+def test_signature_covers_path_query_and_method(erp_call, db):  # 연동 계약 6절 "인증" 서명 v2(2026-12-11)
+    body = _body(doc="SV")
+    assert erp_call(PATH, body, allow=[T1], signed_as=("POST", "/if/v1/mes/other")).status_code == 401  # 경로
+    assert erp_call(PATH + "?x=1", body, allow=[T1], signed_as=("POST", "/if/v1" + PATH)).status_code == 401  # 쿼리
+    assert erp_call(PATH, body, allow=[T1], signed_as=("PUT", "/if/v1" + PATH)).status_code == 401  # 메서드
+    assert _applied(db) == 0
+    assert erp_call(PATH, body, allow=[T1]).status_code == 200
 
 
 def test_hold_whole_request(erp_call, db):  # 01 7.13 보류: rows 없으면 요청 전체, 반영은 되돌아간다

@@ -58,19 +58,25 @@ def remember_key(app, account_id: str, raw: str) -> None:
 
 def signed_post(client, path: str, payload=None, *, account: str = "erp-to-gw", key: str | None = None,
                 request_id: str | None = None, timestamp: int | None = None, raw: bytes | None = None,
-                headers: dict | None = None):
+                headers: dict | None = None, signed_as: tuple[str, str] | None = None):
+    """`signed_as=(메서드, 주소)`: 서명은 그 메서드·주소로 하고 요청은 POST `/if/v1{path}`로 보낸다(가로챈 서명을 옮겨 쓰는 시험)."""
     key = key or issue_key(client.app, account)
     body = raw if raw is not None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    h = sign_headers(account, derive_sign_key(key), body, timestamp=timestamp, request_id=request_id)
+    s_method, s_url = signed_as or ("POST", "/if/v1" + path)
+    h = sign_headers(account, derive_sign_key(key), body, method=s_method, url=s_url, timestamp=timestamp, request_id=request_id)
     h["Content-Type"] = "application/json; charset=utf-8"
     h.update(headers or {})
     return client.post("/if/v1" + path, content=body, headers=h)
 
 
 def signed_get(client, path: str, params: dict | None = None, *, account: str = "erp-to-gw", key: str | None = None,
-               request_id: str | None = None, timestamp: int | None = None, headers: dict | None = None):
+               request_id: str | None = None, timestamp: int | None = None, headers: dict | None = None,
+               signed_as: tuple[str, str, dict | None] | None = None):
+    """`signed_as=(메서드, 경로, 쿼리)`: 서명은 그것으로 하고 요청은 GET `/if/v1{path}?{params}`로 보낸다."""
     key = key or issue_key(client.app, account)
-    h = sign_headers(account, derive_sign_key(key), b"", timestamp=timestamp, request_id=request_id)  # GET은 본문 자리에 빈 문자열
+    s_method, s_path, s_params = signed_as or ("GET", path, params)
+    h = sign_headers(account, derive_sign_key(key), b"", method=s_method, url="/if/v1" + s_path, params=s_params,  # GET은 본문 자리에 빈 문자열
+                     timestamp=timestamp, request_id=request_id)
     h.update(headers or {})
     return client.get("/if/v1" + path, params=params, headers=h)
 

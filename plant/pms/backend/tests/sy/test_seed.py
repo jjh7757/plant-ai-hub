@@ -248,7 +248,7 @@ def test_5_14_if_accounts_have_no_keys(db):
     assert (code_name(send.direction_cd), code_name(send.peer_system_cd)) == ("보냄", "ERP")
     assert recv.allowed_if.split(",") == ["IF-PMS-01", "IF-PMS-02", "IF-PMS-03", "IF-PMS-04", "IF-PMS-06", "IF-PMS-07", "IF-PMS-08",
                                           "IF-PMS-09", "IF-PMS-10"]
-    assert send.allowed_if.split(",") == ["IF-PMS-04", "IF-PMS-05"] and send.base_url == "http://localhost:8100"
+    assert send.allowed_if.split(",") == ["IF-PMS-04", "IF-PMS-05"] and send.base_url == "http://127.0.0.1:8100"
     assert all(a.key_hash is None and a.key_enc is None and a.use_yn for a in accts.values())
 
 

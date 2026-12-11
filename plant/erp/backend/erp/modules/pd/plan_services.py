@@ -30,6 +30,7 @@ from plant_common.web.principal import Principal
 from ...lookups import fill_help
 from ..da.models import DaItem
 from ..pj import services as pj
+from ..pj import wbs_services as pj_wbs
 from ..pj.models import PjBom
 from . import req_services
 from .interfaces.workorder import STATUS_CANCEL, STATUS_CREATE, STATUS_DONE, enqueue_workorder
@@ -176,13 +177,29 @@ def default_workcenter(s: Session, item_seq: int, routing_seq: int, step_no: int
     return s.scalars(q).first()
 
 
-def confirm_plan(s: Session, user: Principal, p: PdPlan) -> None:
-    """확정(7.3절). 사유가 있으면 `Conflict`(문구는 사유를 `; `로 이은 것)."""
+def pms_done_warning(s: Session, p: PdPlan) -> str | None:
+    """그 계획의 작업(WBS)이 PMS에서 이미 완료(100%)면 경고 문구, 아니면 `None`(7.3·7.4절, 연동 계약 2.2절).
+
+    막지 않는다: 재작업·추가 제작처럼 완료 뒤에도 만들 일이 있고, PMS 완료율로 ERP 생산을 막는 것은 원천 경계(작업 진척의 원천은 PMS, 생산의 원천은 ERP)를
+    넘는다. 다만 PMS는 완료 작업의 실적을 `무시(완료 작업)`으로 받으므로 이 생산 실적은 PMS 진척에 반영되지 않는다. ERP가 마지막으로 받은 IF-PMS-05 값을 본다.
+    """
+    if not p.pjt_seq or not p.wbs_key:
+        return None
+    w = pj_wbs.wbs_done_by_pms(s, p.pjt_seq, p.wbs_key)
+    if w is None:
+        return None
+    name = " ".join(x for x in (w.wbs_order, w.wbs_name) if x) or "작업"
+    return f"PMS에서 이 작업({name})은 이미 완료(100%)입니다. 이 실적은 PMS 진척에 반영되지 않습니다."
+
+
+def confirm_plan(s: Session, user: Principal, p: PdPlan) -> str | None:
+    """확정(7.3절). 사유가 있으면 `Conflict`(문구는 사유를 `; `로 이은 것). PMS에서 이미 완료된 작업이면 경고 문구를 돌려준다(확정은 한다)."""
     reasons = confirm_blockers(s, user, p)
     if reasons:
         raise Conflict("; ".join(reasons))
     p.is_confirmed, p.confirmed_at, p.confirmed_by = True, clock.now().replace(microsecond=0), user.user_seq
     log_change("pd_plan", p.plan_seq, "확정", {"is_confirmed": [False, True]}, session=s)
+    return pms_done_warning(s, p)
 
 
 def unconfirm_plan(s: Session, user: Principal, p: PdPlan) -> None:

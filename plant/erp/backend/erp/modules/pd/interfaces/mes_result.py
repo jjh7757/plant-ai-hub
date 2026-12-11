@@ -31,6 +31,7 @@ from ...qc.models import QcDefectType
 from .. import result_services as rs
 from ..models import PdProc, PdWorkcenter, PdWorkorder, PdWorkResult
 from . import mes_common as mc
+from .workorder import mark_mes_received
 
 IF_NO = "IF-MES-03"
 CLOSE_KINDS = ("정상", "자동종료", "강제종료")
@@ -62,6 +63,7 @@ def handle(s, payload):
     wo = s.scalars(select(PdWorkorder).where(PdWorkorder.wo_no == wo_no)).first()
     if wo is None:
         raise NotFound(f"작업지시를 찾을 수 없습니다: {wo_no}", code="wo_not_found")
+    mark_mes_received(s, wo)  # MES가 이 작업지시로 일을 보냈다: 보류됐던 IF-MES-02는 받은 것이다
     res = s.scalars(select(PdWorkResult).where(PdWorkResult.result_no == result_no)).first()
     mark = mc.seq_mark(s, "RESULT", result_no)  # 받은 적 없는 실적의 취소도 순번이 남아 있다(`pd_mes_seq`)
     if res is None and mark is not None and not accept_seq(mark.mes_seq_no, seq_no):

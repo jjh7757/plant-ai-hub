@@ -124,7 +124,8 @@ def test_fetch_success_signed_get_and_log(app, db):  # 7.11 SY.ATTACH.FETCH: 서
     assert req.method == "GET" and req.url.path == "/if/v1/erp/files/12-1" and req.content == b""
     assert req.headers[H_ACCOUNT] == "gw-to-erp"
     ts, rid = req.headers["X-IF-Timestamp"], req.headers["X-IF-Request-Id"]
-    assert req.headers[H_SIGNATURE] == signature(derive_sign_key(ERP_KEY), ts, rid, "")
+    # 서명 v2: 메서드·경로·쿼리가 든다(본문 자리 빈 문자열)
+    assert req.headers[H_SIGNATURE] == signature(derive_sign_key(ERP_KEY), ts, rid, "GET", "/if/v1/erp/files/12-1", "", "")
     f = row(db, gseq)
     assert f.fetch_status == "완료" and f.fetch_try == 1 and f.fetch_error is None and f.file_hash == HASH
     assert f.storage_key

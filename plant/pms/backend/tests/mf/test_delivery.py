@@ -216,7 +216,7 @@ def test_9_3_erp_flat_body_one_row_per_request(client, key, db, ship):
     body = {"inv_no": "INV-2026-0077", "inv_serl": 1, "seq_no": 1, "ship_kind": "출고", "erp_pjt_no": "MFW-1", "erp_unit_no": "MFW-1-01",
             "item_no": "MFW-1-01", "item_name": "HRSG 1호기", "deliv_date": "2026-12-15", "qty": "1", "sec_grade": 2, "data_origin": 1}
     raw = json.dumps(body, ensure_ascii=False).encode()
-    r = client.post(SH, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(key), raw))
+    r = client.post(SH, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(key), raw, method="POST", url=SH))
     assert r.status_code == 200, r.text
     assert r.json()["processed"] == 1
     with db() as s:

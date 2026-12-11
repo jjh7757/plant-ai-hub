@@ -108,9 +108,11 @@ def test_dispatch_order_and_signature(db, erp_mock):  # 7.13 송신 순서 IF-ME
     assert [r.url.path.rsplit("/", 1)[-1] for r in seen] == [
         "work-results", "labor", "material-inputs", "material-ids", "inspections"]
     req = seen[0]
-    assert str(req.url).startswith("http://localhost:8100/if/v1/erp/mes/")
+    assert str(req.url).startswith("http://127.0.0.1:8100/if/v1/erp/mes/")
     assert req.headers["X-IF-Account"] == "mes-to-erp"
-    verify(dict(req.headers), req.content, [derive_sign_key(SEND_KEY)])  # 서명 = HMAC(서명 키, ts\nid\n본문)
+    # 서명 v2 = HMAC(서명 키, ts\nid\n메서드\n경로\n쿼리\n본문)
+    verify(dict(req.headers), req.content, [derive_sign_key(SEND_KEY)], method=req.method, path=req.url.path,
+           query=req.url.query)
     assert json.loads(req.content)["seq_no"] == 1
     assert req.extensions["timeout"]["read"] == 30  # 시간 초과 30초
     with db() as s:

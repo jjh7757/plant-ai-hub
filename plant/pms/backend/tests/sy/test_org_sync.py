@@ -627,7 +627,7 @@ def key(db):
 
 def _post(client, raw, payload, *, request_id=None):
     body = json.dumps(payload, ensure_ascii=False).encode()
-    h = sign_headers("erp-to-pms", derive_sign_key(raw), body, request_id=request_id)
+    h = sign_headers("erp-to-pms", derive_sign_key(raw), body, method="POST", url="/if/v1/pms/org-sync", request_id=request_id)
     return client.post("/if/v1/pms/org-sync", content=body, headers=h)
 
 

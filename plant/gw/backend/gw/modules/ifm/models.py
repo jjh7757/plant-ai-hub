@@ -86,6 +86,7 @@ class IfOutbox(Base, AuditMixin):
     state = req(Code)  # 1514
     hold_reason = opt(NStr(200))
     held_rows = opt(Int)
+    hold_account = opt(Str(50))  # 받음: 보류할 때 보낸 연동 계정. 재처리 때 그 계정이 아직 쓸 수 있는지 다시 본다
     wait_prev_yn = flag()  # 앞 순번이 끝나지 않아 기다림(IF-GW-03은 문서마다 순번 순서로만 보낸다)
     try_count = req(SmallInt, default=0)
     next_try_at = opt(DT)

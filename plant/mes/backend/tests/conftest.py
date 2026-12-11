@@ -232,13 +232,15 @@ def erp_call(app):
 
     def call(path: str, body=None, *, allow=(), request_id: str | None = None, timestamp: int | None = None,
              method: str = "POST", account: str = ERP_RECV_ACCOUNT, raw: bytes | None = None,
-             sign_key: bytes | None = None):
+             sign_key: bytes | None = None, signed_as: tuple[str, str] | None = None):
+        """`signed_as=(메서드, 주소)`: 서명은 그 메서드·주소로 하고 요청은 `method`·`path`로 보낸다(가로챈 서명을 옮겨 쓰는 시험)."""
         _setup(allow, need_key=sign_key is None)
         data = raw if raw is not None else (b"" if body is None else _json.dumps(body, ensure_ascii=False).encode())
         key = sign_key if sign_key is not None else derive_sign_key(state["key"])
-        h = sign_headers(account, key, data, request_id=request_id, timestamp=timestamp)
-        h["Content-Type"] = "application/json; charset=utf-8"
         full = path if path.startswith("/if/v1") else "/if/v1" + path
+        s_method, s_url = signed_as or (method, full)
+        h = sign_headers(account, key, data, method=s_method, url=s_url, request_id=request_id, timestamp=timestamp)
+        h["Content-Type"] = "application/json; charset=utf-8"
         return c.request(method, full, content=data if method != "GET" else None, headers=h)
 
     def _key() -> str:

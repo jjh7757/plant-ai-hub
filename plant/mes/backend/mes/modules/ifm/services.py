@@ -46,6 +46,9 @@ def mt_receive_issue(req: InboundRequest) -> InboundResult:
 - 아무 건수도 쌓지 않고 끝나면 처리 1건으로 본다.
 - 보류가 풀리면(`release_hold(사유)`, 01-32 [재전송]) 송신 작업이 같은 받는 처리를 `req.reprocess = True`,
   `req.request_id` = 원 요청ID로 다시 부른다. 그때 `if_seq_ok`는 같은 순번도 받는다(보류했던 행의 순번).
+  보류할 때 보낸 계정을 대기열 `hold_account`에 적어 두고, 재처리 전에 그 계정이 아직 쓸 수 있고 그 인터페이스가 허용되는지
+  다시 본다. 아니면 반영하지 않고 `실패`(계정 사용 불가)로 둔다. 반영하면 `req.account_id`는 그 계정이고 변경 이력 행위자는
+  `연동:{계정}(재처리)`다(연동 계약 6절 "재처리", 2026-12-11).
 - 받는 처리와 순서 거르기는 같은 트랜잭션이다. 받는 처리는 커밋하지 않는다(`req.session`, 또는 `session=` 생략).
 
 ## 보내는 쪽 (03 IF-MES-03~06, 05 IF-MES-07)
@@ -89,9 +92,10 @@ from plant_common.db import current_session
 from plant_common.db.engine import bind_session
 from plant_common.errors import AppError, Conflict
 from plant_common.integration import accounts
-from plant_common.integration.client import IfClient
+from plant_common.integration.client import IfClient, failure_note
 from plant_common.integration.iflog import scrub, write_if_log
-from plant_common.integration.signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify
+from plant_common.integration.inbound import AUTH_FAILED_MESSAGE, DEFAULT_MAX_BODY_BYTES, read_body_limited
+from plant_common.integration.signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify_request
 from plant_common.system import cfg
 
 from ..sy.job_services import current_run_seq
@@ -496,8 +500,10 @@ def if_endpoint(if_no: str | Sequence[str], path: str, *, method: str = "POST",
                 log_summary: bool | Callable[[InboundRequest], bool] = False):
     """연동 수신 장식자(7.13절 "받는 순서"). `path`는 `/if/v1` 뒤(예 `/mes/work-orders`, 앞에 `/if/v1`을 붙여도 된다).
 
-    - 계정(받음·사용·유효기간)·허용 인터페이스(403)·시각 차·서명(401, 재발급 겹침 안의 옛 키 포함)·요청ID 되풀이(409) →
-      본문 형식(JSON이 아니거나 `validate(body)`가 문구를 돌려주면 422 `invalid_body`) → 받는 처리 → `if_log`.
+    - 본문 상한(`if.max_body_bytes`, 기본 1MB, 넘으면 413) → 계정(받음·사용·유효기간)·시각 차·서명 v2(메서드·경로·쿼리·본문,
+      재발급 겹침 안의 옛 키 포함) → 허용 인터페이스(403) → 요청ID 되풀이(409) → 본문 형식(JSON이 아니거나 `validate(body)`가
+      문구를 돌려주면 422 `invalid_body`) → 받는 처리 → `if_log`. 서명까지의 실패는 모두 같은 401·같은 문구이고 사유는
+      연동 기록에만 남는다(연동 계약 6절 "인증", 2026-12-11).
     - `key_of(body)`: 기록·보류의 연동 키. 받는 처리가 `res.if_key`로 줘도 된다. 경로 변수가 있으면 그 값이 기본 키다.
     - `rows_key`: 행 일부 보류 때 본문에서 행 목록이 든 칸.
     - `log_summary`: 참이면(또는 `fn(req)`가 참이면) 등급과 상관없이 본문을 요약만 남긴다. IF-MES-01의 사원 묶음
@@ -527,9 +533,28 @@ def build_mes_if_router() -> APIRouter:
     return r
 
 
+def _max_body_bytes() -> int:
+    """수신 본문 상한(환경설정 `if.max_body_bytes`, 기본 1MB). 설정을 못 읽어도 상한은 지킨다."""
+    try:
+        with cfg().database.session() as s:
+            v = env_int("if.max_body_bytes", DEFAULT_MAX_BODY_BYTES, session=s)
+    except Exception:  # noqa: BLE001
+        return DEFAULT_MAX_BODY_BYTES
+    return v if v > 0 else DEFAULT_MAX_BODY_BYTES
+
+
 def _make_handler(ep: InEndpoint):
     async def handler(request: Request):
-        raw = await request.body()
+        limit = _max_body_bytes()
+        raw = await read_body_limited(request, limit)  # 본문 상한(기본 1MB)을 넘으면 413(연동 계약 6절 "인증")
+        if raw is None:
+            msg = f"본문이 너무 큽니다(최대 {limit}바이트)."
+            write_if_log(own_session=True, direction=dir_cd("받음"), if_no=ep.if_no,
+                         request_id=request.headers.get(H_REQUEST_ID, "")[:36] or None,
+                         account_id=request.headers.get(H_ACCOUNT, "")[:50] or None, started_at=clock.now_ms(),
+                         client_ip=request.client.host if request.client else None, http_status=413,
+                         agent_result=result_cd("실패"), agent_detail=msg, error_count=1, body=None, body_is_summary=False)
+            return JSONResponse(status_code=413, content=_err_body("payload_too_large", msg))
         return _handle(ep, request, raw)
 
     return handler
@@ -618,6 +643,7 @@ def _new_hold(s: Session, ep: InEndpoint, req: InboundRequest, if_key: str | Non
     row = IfOutbox(direction=dir_cd("받음"), if_no=req.if_no, if_key=k, seq_no=seq, method=ep.method,
                    path=ep.full_path, payload=json.dumps(payload, ensure_ascii=False, default=str),
                    request_id=(req.request_id or None) and req.request_id[:36], sec_grade=_grade(sec_grade),
+                   hold_account=(req.account_id or None) and req.account_id[:50],  # 재처리 때 이 계정을 다시 본다
                    state=state_cd("보류"), hold_reason=reason[:200], held_rows=held_rows, try_count=0,
                    job_run_seq=current_run_seq())
     s.add(row)
@@ -635,7 +661,6 @@ def _system_erp_user(s: Session) -> int | None:
 def _handle(ep: InEndpoint, request: Request, raw: bytes):
     c = cfg()
     started = clock.now_ms()
-    headers = dict(request.headers)
     account_id = request.headers.get(H_ACCOUNT, "")
     request_id = request.headers.get(H_REQUEST_ID, "")
     client_ip = request.client.host if request.client else None
@@ -668,15 +693,17 @@ def _handle(ep: InEndpoint, request: Request, raw: bytes):
         if acct is None or not accounts.is_usable(acct):
             reason = "연동 계정이 없거나 쓸 수 없습니다."
         else:
-            allowed = [n for n in ep.if_nos if n in accounts.allowed_ifs(acct)]
-            if not allowed:
-                reason, status, code_ = f"이 계정은 {ep.if_no}를 부를 수 없습니다.", 403, "forbidden"
+            # 서명을 먼저 본다: 서명이 맞아야 허용 인터페이스를 따지고(403), 그 전의 실패는 모두 같은 401·같은 문구다
+            # (계정 존재·허용 인터페이스를 알리지 않는다. 사유는 연동 기록에만). 서명 v2: 메서드·경로·쿼리·본문(연동 계약 6절 "인증")
+            try:
+                verify_request(request, raw, accounts.sign_keys_for_verify(acct),
+                               skew_sec=env_int("if.sig_skew_sec", 300, session=s))
+            except SignatureError as e:
+                reason = e.reason
             else:
-                try:
-                    verify(headers, raw, accounts.sign_keys_for_verify(acct),
-                           skew_sec=env_int("if.sig_skew_sec", 300, session=s))
-                except SignatureError as e:
-                    reason = e.reason
+                allowed = [n for n in ep.if_nos if n in accounts.allowed_ifs(acct)]
+                if not allowed:
+                    reason, status, code_ = f"이 계정은 {ep.if_no}를 부를 수 없습니다.", 403, "forbidden"
         if reason is None:
             if_no = allowed[0]
             base_log["if_no"] = if_no
@@ -696,7 +723,8 @@ def _handle(ep: InEndpoint, request: Request, raw: bytes):
         # 그 쓰기가 열린 채로 다른 세션이 쓰면 SQLite 파일 DB에서 `database is locked`가 난다.
         write_if_log(own_session=True, if_key=key, http_status=status, agent_result=result_cd("실패"),
                      agent_detail=reason, body=None, body_is_summary=False, error_count=1, **base_log)
-        return JSONResponse(status_code=status, content=_err_body(code_, reason, key))
+        shown = AUTH_FAILED_MESSAGE if status == 401 else reason  # 서명 전 실패는 모두 같은 문구
+        return JSONResponse(status_code=status, content=_err_body(code_, shown, key))
 
     # 2) 받는 처리: 트랜잭션 하나 (순서 거르기·행 보류 포함)
     run_ctx = ctxmod.RunContext(user_seq=run_user, actor_kind="if", actor_label=f"연동:{account_id}", client_ip=client_ip)
@@ -885,7 +913,8 @@ def _resp_detail(resp) -> str:
     if isinstance(resp.body, dict):
         msg = resp.body.get("message") or resp.body.get("result")
         code_ = resp.body.get("code")
-        return f"HTTP {resp.status} {code_ or ''} {msg or ''}".strip()[:1000]
+        # 409 duplicate_request는 업무 거절이 아니라 송신 결함(또는 재생)이다: 앞에 드러낸다(연동 계약 6절 "재처리")
+        return failure_note(resp, f"HTTP {resp.status} {code_ or ''} {msg or ''}".strip()[:1000])
     return f"HTTP {resp.status} {resp.text[:500]}"
 
 
@@ -975,14 +1004,26 @@ def _reprocess(s: Session, row: IfOutbox, stats: DispatchStats, run_seq: int | N
         write_if_log(session=s, mes_result=result_cd("실패"), mes_detail=row.last_error, error_count=1, **log_f)
         notify_if_failed(row, row.last_error, session=s)
         return
+    # 처음 보낸 계정이 아직 쓸 수 있고 이 인터페이스가 허용돼 있어야 반영한다(키 폐기·계정 중지가 보류 건에도 듣는다)
+    acct_id = row.hold_account
+    acct = accounts.find_account(s, acct_id, "받음") if acct_id else None
+    log_f["account_id"] = acct_id
+    if acct is None or not accounts.is_usable(acct) or row.if_no not in accounts.allowed_ifs(acct):
+        row.state = state_cd("실패")
+        row.last_error = ("계정 사용 불가: 보낸 연동 계정이 없거나 쓸 수 없거나 이 인터페이스가 허용되지 않습니다."
+                          + (f" ({acct_id})" if acct_id else ""))[:1000]
+        stats.failed += 1
+        write_if_log(session=s, mes_result=result_cd("실패"), mes_detail=row.last_error, error_count=1, **log_f)
+        notify_if_failed(row, row.last_error, session=s)
+        return
     body = json.loads(row.payload) if row.payload else None
-    req = InboundRequest(session=s, if_no=row.if_no, path=ep.full_path, account_id="(재처리)",
+    req = InboundRequest(session=s, if_no=row.if_no, path=ep.full_path, account_id=acct_id,
                          request_id=row.request_id or "", body=body, if_key=row.if_key, reprocess=True,
                          outbox_seq=row.outbox_seq)
     ictx = _InboundCtx(req)
     outcome, reason, groups = "success", None, []
     try:
-        with s.begin_nested(), bind_session(s), ctxmod.use(actor_kind="system", actor_label="보류 재처리",
+        with s.begin_nested(), bind_session(s), ctxmod.use(actor_kind="if", actor_label=f"연동:{acct_id}(재처리)",
                                                            user_seq=_system_erp_user(s)):
             token = _INBOUND.set(ictx)
             try:

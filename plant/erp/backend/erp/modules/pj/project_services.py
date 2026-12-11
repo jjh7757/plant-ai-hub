@@ -27,7 +27,7 @@ from plant_common.audit import change_history
 from plant_common.codes import code, code_name
 from plant_common.errors import Conflict, FieldError, Invalid, NotFound
 from plant_common.integration import accounts
-from plant_common.integration.client import IfClient
+from plant_common.integration.client import IfClient, failure_note
 from plant_common.integration.iflog import body_for_log, result_value, write_if_log_later
 from plant_common.integration.outbox import enqueue
 from plant_common.settings import env_value
@@ -752,7 +752,7 @@ def pms_event_sync(s: Session, p: PjProject, state: str, state_seq: int, *, acti
     ab.set(acct, "last_used_at", clock.now())
     body_text, summarized = body_for_log(PMS_EVENT, key, payload, p.sec_grade)
     reasons, warns = _split_errors(resp.body)
-    detail = (resp.error if resp.status is None else f"HTTP {resp.status} " + ("; ".join(reasons) or (resp.text or "")[:300]))
+    detail = (resp.error if resp.status is None else failure_note(resp, f"HTTP {resp.status} " + ("; ".join(reasons) or (resp.text or "")[:300])))
     # 보냈다는 기록은 업무가 되돌려져도(PMS 거부로 `PmsRejected`, 여러 프로젝트 중 일부 실패 등) 남아야 한다. 주 세션으로 쓰면 같이 되돌려지고,
     # 지금 따로 연 세션으로 쓰면 앞 프로젝트 처리가 주 세션에 쓴 것이 DB에 나간 채라 SQLite 파일 DB에서 잠긴다.
     # 그래서 모아 두었다가 주 세션의 트랜잭션이 끝난 뒤 따로 쓴다(연동 계약 6절 "기록").

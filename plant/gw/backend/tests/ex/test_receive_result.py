@@ -230,3 +230,11 @@ def test_result_of_empty_for_general_and_unreplied(post, db, app, demo_client): 
     d = make_submitted(post, db, demo_client)
     with db() as s:
         assert ex_result_of(d["doc_seq"], session=s) == [] and ex_result_of(99999, session=s) == []
+
+
+def test_shown_value_일시는_날짜로_줄인다():
+    from gw.modules.ex.mapping import shown_value
+    assert shown_value({"role": "확정일", "type": "글"}, "2026-11-19T10:02:41") == "2026-11-19"
+    assert shown_value({"role": "없음", "type": "날짜"}, "2026-11-19 10:02") == "2026-11-19"
+    assert shown_value({"role": "확정명", "type": "글"}, "2026-11-19T10:02:41") == "2026-11-19T10:02:41"
+    assert shown_value({"role": "확정일", "type": "날짜"}, "2026-11-19") == "2026-11-19"

@@ -26,7 +26,7 @@ from ..filedb import file_app
 def _post(c: TestClient, key: str, *, body=None, request_id=None, bad_sign=False):
     data = json.dumps(body or {"doc_no": "D1", "rows": []}).encode()
     sign_key = derive_sign_key("wrong-key-0123456789" if bad_sign else key)
-    h = sign_headers(ERP_RECV_ACCOUNT, sign_key, data, request_id=request_id)
+    h = sign_headers(ERP_RECV_ACCOUNT, sign_key, data, method="POST", url="/if/v1/mes/material-issues", request_id=request_id)
     h["Content-Type"] = "application/json; charset=utf-8"
     return c.post("/if/v1/mes/material-issues", content=data, headers=h)
 

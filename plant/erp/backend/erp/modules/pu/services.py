@@ -306,7 +306,7 @@ def build_appro_body(s: Session, appro_seq: int):
     grade, origin = doc_attributes(s, rows)
     return ApprBody(head=head, spec={"cols": cols, "rows": out_rows, "total": {"qty": fmt_dec(total_qty), "amount": fmt_dec(amount_sum)}},
                     amount=int(a.krw_amt_sum or 0), title_values={"문서명": "구매품의", "부서": dept_name, "문서번호": a.appro_no},
-                    pjt_no=pjt_no, pjt_pm_emp_no=pm_no, sec_grade=grade, data_origin=origin)
+                    pjt_no=pjt_no, pjt_pm_emp_no=pm_no, sec_grade=grade, data_origin=origin, attach_group_seq=a.attach_group_seq)
 
 
 # ============================================================================ 조달 현황과 가용재고 조회

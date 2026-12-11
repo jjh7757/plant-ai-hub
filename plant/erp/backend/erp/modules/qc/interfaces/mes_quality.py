@@ -42,6 +42,7 @@ from ...lg import services as lg
 from ...lg.models import LgLot
 from ...pd.models import PdProc, PdWorkorder
 from ...pd.interfaces import mes_common as mc
+from ...pd.interfaces.workorder import mark_mes_received
 from ...pj.models import PjProject, PjUnit
 from ..models import QcDefectCause, QcDefectType, QcInspItem, QcNcr, QcProcInsp, QcProcInspItem, QcProcInspSeq
 from . import pms_quality
@@ -104,6 +105,7 @@ def _workorder(s: Session, wo_no: str | None) -> PdWorkorder:
     wo = s.scalars(select(PdWorkorder).where(PdWorkorder.wo_no == wo_no)).first() if wo_no else None
     if wo is None:
         raise NotFound(f"작업지시를 찾을 수 없습니다: {wo_no}", code="wo_not_found")
+    mark_mes_received(s, wo)  # MES가 이 작업지시로 검사·부적합을 보냈다: 보류됐던 IF-MES-02는 받은 것이다
     return wo
 
 

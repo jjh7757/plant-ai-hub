@@ -113,9 +113,12 @@ def test_dispatch_sends_signed_request(app, db):  # 7.13 서명·송신 주소: 
     assert req.headers["X-IF-Account"] == "gw-to-erp"
     body = json.loads(req.content)
     assert body["event_serl"] == 1 and body["event_kind"] == "상신"
-    verify(dict(req.headers), req.content, [derive_sign_key(ERP_KEY)])  # ERP가 같은 키에서 만든 서명 키로 검증된다
+    target = dict(method=req.method, path=req.url.path, query=req.url.query)  # 서명 v2: 메서드·경로·쿼리
+    verify(dict(req.headers), req.content, [derive_sign_key(ERP_KEY)], **target)  # ERP가 같은 키에서 만든 서명 키로 검증된다
     with pytest.raises(SignatureError):
-        verify(dict(req.headers), req.content, [derive_sign_key("another-key-0123456789")])
+        verify(dict(req.headers), req.content, [derive_sign_key("another-key-0123456789")], **target)
+    with pytest.raises(SignatureError):  # 다른 주소로 옮기면 통하지 않는다
+        verify(dict(req.headers), req.content, [derive_sign_key(ERP_KEY)], method="POST", path="/if/v1/gw/approval-results")
     with db() as s:
         r = s.get(IfOutbox, oid)
         assert code_name(r.state) == "성공" and r.try_count == 1 and r.done_at and r.last_error is None

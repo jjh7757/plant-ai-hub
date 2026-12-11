@@ -465,6 +465,8 @@ class IfOutbox(Base, CreatedByMixin):
     sec_grade_cd: Mapped[str | None] = code_col(nullable=True)  # 1008
     state_cd: Mapped[str] = code_col()  # 1203
     hold_reason: Mapped[str | None] = mapped_column(NStr(200))
+    # 받은 건을 보류할 때 보낸 연동 계정 ID. 다시 처리할 때 그 계정이 아직 쓸 수 있고 그 인터페이스가 허용되는지 본다(공용 inbound)
+    hold_account: Mapped[str | None] = mapped_column(Str(50))
     try_count: Mapped[int] = mapped_column(SmallInt, default=0)
     next_try_at: Mapped[datetime | None] = mapped_column(DT)
     last_try_at: Mapped[datetime | None] = mapped_column(DT)

@@ -36,7 +36,7 @@ from plant_common.audit import log_change
 from plant_common.codes import code, code_name
 from plant_common.db import current_session
 from plant_common.errors import Conflict
-from plant_common.integration.client import IfClient, IfResponse
+from plant_common.integration.client import IfClient, IfResponse, failure_note
 from plant_common.integration.iflog import body_for_log
 from plant_common.system import cfg
 
@@ -247,7 +247,8 @@ def _detail(resp: IfResponse) -> str:
     if resp.status is None:
         return resp.error or "연결 오류"
     if isinstance(resp.body, dict):
-        return f"HTTP {resp.status} {resp.body.get('code') or ''} {resp.body.get('message') or resp.body.get('result') or ''}".strip()[:1000]
+        # 409 duplicate_request는 업무 거절이 아니라 송신 결함(또는 재생)이다: 앞에 드러낸다(연동 계약 6절 "재처리")
+        return failure_note(resp, f"HTTP {resp.status} {resp.body.get('code') or ''} {resp.body.get('message') or resp.body.get('result') or ''}".strip()[:1000])
     return f"HTTP {resp.status} {(resp.text or '')[:500]}"
 
 

@@ -643,7 +643,9 @@ def attach_fetch_one(s: Session, f: SyAttachFile, account, *, now: datetime) -> 
 
     ab = cfg().b("if_account")
     url = _erp_url(ab.get(account, "base_url") or "", f.erp_file_ref or "")
-    headers = sign_headers(ab.get(account, "account_id"), ifaccounts.sign_key_for_send(account), b"")  # GET: 빈 본문
+    url = str(httpx.URL(url))  # 실제로 나가는 주소(퍼센트 인코딩)로 서명한다(서명 v2: 메서드·경로·쿼리)
+    headers = sign_headers(ab.get(account, "account_id"), ifaccounts.sign_key_for_send(account), b"",  # GET: 빈 본문
+                           method="GET", url=url)
     try:
         with httpx.Client(transport=ifclient._transport, timeout=30.0) as c:
             r = c.get(url, headers=headers)

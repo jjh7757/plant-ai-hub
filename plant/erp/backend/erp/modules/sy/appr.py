@@ -42,7 +42,7 @@ from plant_common.codes import code, code_name
 from plant_common.db import current_session
 from plant_common.errors import AppError, Conflict, Forbidden, Invalid, NotFound
 from plant_common.integration import accounts
-from plant_common.integration.client import IfClient, IfResponse
+from plant_common.integration.client import IfClient, IfResponse, failure_note
 from plant_common.integration.iflog import result_value, write_if_log
 from plant_common.integration.inbound import InboundRequest, InboundResult, if_endpoint
 from plant_common.integration.outbox import enqueue, outbound
@@ -294,7 +294,10 @@ def submit(doc_kind_cd: str, doc_seq: int, user: Principal, *, session: Session 
     #    커밋이 `database is locked`로 실패한다(500). 여기까지 주 세션은 읽기만 했다. 연동 건은 응답을 본 뒤 쓴다.
     resp = _call_draft(payload)
     if resp.status == 409 and isinstance(resp.body, dict) and resp.body.get("code") == "duplicate_request":
-        resp = _call_draft(payload)  # 새 요청 ID로 한 번 더(그룹웨어 쪽에서 재발급이 된다)
+        # `_call_draft`는 늘 새 요청 ID를 쓰므로 이 409는 송신 결함이 아니면 가로챈 같은 요청이 먼저 도착한 것이다(기록에 드러난다).
+        # IF-GW-02만은 새 요청 ID로 한 번 더 부른다: 그룹웨어가 같은 작성 건의 주소를 재발급해 먼저 나간 주소를 쓸 수 없게 한다
+        # (그룹웨어 04 7.2절 ⑦, 연동 계약 6절 "재처리"). 대기열 송신은 다시 보내지 않고 실패로 둔다.
+        resp = _call_draft(payload)
     if reuse is None:
         link = SyApprLink(biz_unit_seq=doc.row.get("biz_unit_seq"), doc_kind_seq=c.doc_kind_seq, erp_doc_seq=doc_seq,
                           erp_doc_no=doc.doc_no, appr_round=appr_round, link_status=_ls("작성중"),
@@ -388,7 +391,8 @@ def _call_draft(payload: dict) -> IfResponse:
                  if_key=f"{payload['doc_kind_cd']}|{payload['erp_doc_no']}|{payload['appr_round']}",
                  request_id=resp.request_id, account_id="erp-to-gw", started_at=started, http_status=resp.status,
                  agent_result=result_value("성공" if resp.ok else "실패"),
-                 agent_detail=None if resp.ok else ((resp.body or {}).get("message") if isinstance(resp.body, dict) else resp.error),
+                 agent_detail=None if resp.ok else failure_note(
+                     resp, ((resp.body or {}).get("message") if isinstance(resp.body, dict) else resp.error) or ""),
                  body=json.dumps(log_body, ensure_ascii=False), body_is_summary=True)
     return resp
 
@@ -408,7 +412,8 @@ def _call_status(params: dict) -> IfResponse:
     write_if_log(own_session=True, direction=accounts.direction_code("보냄"), if_no="IF-GW-05",
                  peer_system=code("1024", "그룹웨어"), if_key=key, request_id=resp.request_id, account_id="erp-to-gw",
                  started_at=started, http_status=resp.status, agent_result=result_value("성공" if resp.ok else "실패"),
-                 agent_detail=None if resp.ok else ((resp.body or {}).get("message") if isinstance(resp.body, dict) else resp.error),
+                 agent_detail=None if resp.ok else failure_note(
+                     resp, ((resp.body or {}).get("message") if isinstance(resp.body, dict) else resp.error) or ""),
                  body=json.dumps(summary, ensure_ascii=False), body_is_summary=True)
     return resp
 

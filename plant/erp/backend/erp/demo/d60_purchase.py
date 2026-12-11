@@ -41,7 +41,8 @@ L1은 5억 원 이상이라 전결 없이 대표(강태호)까지 결재한다(�
 
 `PUApproReq202611160002`(같은 날 0001이 먼저 있어야 하므로 채번을 맞췄다: 0001은 작성하다 지운 것으로 본다. 그룹웨어 작성 건 번호가
 `EX20261116-0001`이어야 해서 같은 날 상신한 다른 품의를 둘 수 없다). 회차 1 반려 → 회차 2(특이사항에 "견적비교표 첨부(회차 2)") 결재완료·확정.
-견적비교표 파일은 ERP 구매품의에 첨부 칸이 없어(03 설계서 5.5절에 첨부 없음) 붙이지 않았다. 그룹웨어 작성 화면에서 붙이는 일이다.
+견적비교표 파일(`견적비교표_대성정밀.pdf`)은 회차 2 상신 전에 이하늘이 구매품의입력의 첨부 탭으로 올린다(03 5.5절, 2026-12-11 반영).
+그 파일이 IF-GW-02 `attachments`로 그룹웨어에 가고, 그룹웨어는 ERP 파일 조회로 받아 간다(그룹웨어 시연 seed가 지어 붙이지 않는다).
 
 ## IF-PMS-08
 
@@ -57,6 +58,7 @@ from datetime import date, timedelta
 
 from sqlalchemy import select
 
+from plant_common import textpdf
 from plant_common.codes import code
 
 from ..modules.da.models import DaWh
@@ -123,6 +125,25 @@ NOV = [
 
 PRICE_AT = "2026-05-18 10:00"
 APPR_KIND = "ApprovalReqPMS"
+QUOTE_FILE = "견적비교표_대성정밀.pdf"  # 문서 B-2의 첨부(그룹웨어 04 7.13절)
+# 견적비교표의 다른 두 업체 견적: (업체, [품의 행 순서대로 단가], 납기). 선정 업체(대성정밀)의 값은 품의 본문에서 읽는다.
+# 그룹웨어 시연 seed(`s950_demo_docs.py`의 `QUOTE_OTHERS`)와 같아야 한다: 그룹웨어가 같은 입력으로 다시 만들어 크기·해시를 대조한다
+QUOTE_OTHERS = [("세진정밀(주)", [53_500_000, 69_000_000], "2027-01-08"), ("동우기계(주)", [55_200_000, 71_500_000], "2027-01-15")]
+
+
+def quote_pdf(head: list[dict], rows: list[dict]) -> bytes:
+    """구매품의 결재 본문(IF-GW-02 `body`의 머리표·명세 행)으로 견적비교표 PDF를 만든다(`plant_common.textpdf`, 같은 입력이면 같은 바이트).
+    그룹웨어 시연 seed가 받은 본문으로 같은 함수를 부른다."""
+    h = {x["key"]: x["value"] for x in head}
+    items = [(r["item_name"], r["spec"], int(r["qty"])) for r in rows]
+    best = (rows[0]["vendor"], [int(r["price"]) for r in rows], rows[0]["due_date"])
+    return textpdf.quote_sheet_pdf(str(h["appr_no"]), items, [best, *QUOTE_OTHERS], writer=f"{h['appr_dept']} {h['appr_emp']}")
+
+
+def a_grade(s, a: PuAppro) -> int | None:
+    """품의 문서의 등급(행의 프로젝트·품목 중 높은 값, 03 7.13절). 첨부 파일 등급은 이보다 낮게 둘 수 없다."""
+    rows = list(s.scalars(select(PuApproRow).where(PuApproRow.appro_seq == a.appro_seq)))
+    return appro_services.doc_attributes(s, rows)[0]
 
 
 # ---------------------------------------------------------------- 도우미
@@ -265,11 +286,24 @@ def _headers(s, pjt: PjProject, out: dict) -> None:
     a = s.get(PuAppro, a.appro_seq)
     assert code_name_of(a.appr_status) == "반려", code_name_of(a.appr_status)
 
-    # 11-18 09:12 이하늘이 견적비교표를 붙여 다시 [결재상신](회차 2). 특이사항에 적는다
+    # 11-18 09:12 이하늘이 견적비교표를 붙여 다시 [결재상신](회차 2). 첨부 탭으로 올리고(09:05) 특이사항에 적어 저장한다(09:06).
+    # 파일은 IF-GW-02 `attachments`(이름·크기·해시·`/if/v1/erp/files/{묶음}-{순번}`)로 그룹웨어에 가고 그룹웨어가 파일 조회로 받아 간다.
+    # 내용은 품의 본문으로 만든 견적비교표(`quote_pdf`: 업체 셋의 금액·합계·납기)다. 그룹웨어 시연 seed가 받은 본문으로 같은 함수를 불러
+    # ERP가 알려 준 크기·해시와 대조한다.
+    from ..modules.pu.services import build_appro_body
+
+    ab = build_appro_body(s, a.appro_seq)
+    with u.as_user(s, BUYER, "2026-11-18 09:05") as p:
+        from plant_common import attach as attachmod
+
+        gseq, _serl = attachmod.add_file(None, QUOTE_FILE, quote_pdf(ab.head, ab.spec["rows"]), src=("pu_appro", None), sec_grade=a_grade(s, a),
+                                         data_origin=1, content_type="application/pdf", session=s)
     with u.as_user(s, BUYER, "2026-11-18 09:06") as p:
         h = {"appro_seq": a.appro_seq, "biz_unit_seq": a.biz_unit_seq, "appro_date": a.appro_date, "appro_no": a.appro_no,
-             "dept_seq": a.dept_seq, "emp_seq": a.emp_seq, "remark": "견적비교표 첨부(회차 2)", "updated_at": a.updated_at}
+             "dept_seq": a.dept_seq, "emp_seq": a.emp_seq, "remark": "견적비교표 첨부(회차 2)", "attach_group_seq": gseq,
+             "updated_at": a.updated_at}
         u.screen_save(s, p, "FrmWPUPjtAppro", head=h, sheets={})
+    assert s.get(PuAppro, a.appro_seq).attach_group_seq == gseq
     d2 = submit_appro(s, a, "2026-11-18 09:12:00")
     assert d2 == "EX20261118-0001", d2
     approve_flow(s, a, 2, "GW20261118-000007", [

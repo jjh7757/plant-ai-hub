@@ -100,7 +100,11 @@ def test_joints(demo):  # 개요 10.3, 04 7.18: 이음 번호·상태
         assert by_prefix[("HPEV-CW", "합격")] == 29 and by_prefix[("HPEV-CW", "불합격")] == 1 and by_prefix[("HPEV-CW", "검사대기")] == 30
         assert by_prefix[("HPSH-CW", "합격")] == 48
         assert by_prefix[("HPSH3-CW", "미착수")] == 48
-        assert sum(v for (p, _), v in by_prefix.items() if p.startswith("HPHD")) == 10
+        assert sum(v for (p, _), v in by_prefix.items() if p.startswith("HPHD")) == 14  # 2호기 0005의 10개 + 1호기 보강 노즐 4개(2026-12-11)
+        u1 = list(s.execute(select(WdJoint.joint_no, WdJoint.status).join(WoWorkorder, WoWorkorder.wo_seq == WdJoint.wo_seq)
+                            .where(WoWorkorder.erp_wo_no == "202611240001").order_by(WdJoint.joint_no)))
+        assert [no for no, _ in u1] == [f"HPHD-NZ-00{n}" for n in (5, 6, 7, 8)]  # 이음번호 채번은 품목 약어·유형별 순번(2호기 0005가 001~004)
+        assert {code_name(st, session=s) for _no, st in u1} == {"검사대기"}  # 용접·육안 합격, PT(NZ 유형의 비파괴) 기록은 없다
         nos = {no for no, _ in rows}
         assert "HPEV-CW-001" in nos and "HPEV-CW-060" in nos and "HPHD-EP-001" in nos and "HPHD-NZ-004" in nos and "HPHD-FL-002" in nos
         # HPEV-CW-017: 박서준 W-07, 모재 A = -02 · B = -01
@@ -167,8 +171,22 @@ def test_shared_demo_values_match_other_systems(demo):  # 시연-자료-대조 3
         custs = {c.cust_name: c for c in s.scalars(select(MdCust))}
         assert custs["청솔에너지(주)"].cust_cd == "C00001" and custs["누리검사기술(주)"].cust_cd == "C00005"
         assert custs["청솔에너지(주)"].biz_reg_no.startswith("999990021") and custs["누리검사기술(주)"].biz_reg_no.startswith("999990065")
-        r = s.scalars(select(PpResult).where(PpResult.result_no == "WR202612300002")).one()  # 03 7.22절 견본과 같은 값(병합 때 견본을 고침)
-        assert float(r.labor_hr) == 3.61667 and str(r.end_at) == "2026-12-30 16:42:00"
+        r = s.scalars(select(PpResult).where(PpResult.result_no == "WR202612300002")).one()  # 03 7.22절 견본과 같은 값(2026-12-11: 13:02 시작)
+        assert float(r.labor_hr) == 3.66667 and (str(r.start_at), str(r.end_at)) == ("2026-12-30 13:02:00", "2026-12-30 16:42:00")
+        # 12월 용접 WC 공수(ERP 06 7.4절 배부 기준, ERP는 작업자별 노무 IF-MES-04를 더한다): 1호기 115.8 : 2호기 77.2 : P2 193.0 = 3 : 2 : 5
+        # (사람마다 정수 분의 소수 5자리 시간 합. 실적 머리의 공수는 사람 합을 다시 반올림해 2호기 두 사람 실적에서 끝수가 다를 수 있다)
+        from decimal import Decimal
+
+        from mes.modules.pp.models import PpResultWorker
+
+        tot: dict[str, Decimal] = {}
+        for rr in s.scalars(select(PpResult).where(PpResult.result_no.like("WR202612%"))):
+            wo = s.get(WoWorkorder, rr.wo_seq).erp_wo_no
+            if wo in ("202611240001", "202612160001", "202612160003", "202611260004"):
+                k = {"202611240001": "1호기", "202611260004": "P2"}.get(wo, "2호기")
+                for pw in s.scalars(select(PpResultWorker).where(PpResultWorker.result_seq == rr.result_seq)):
+                    tot[k] = tot.get(k, Decimal(0)) + Decimal(str(pw.labor_hr))
+        assert tot == {"1호기": Decimal("115.8"), "2호기": Decimal("77.2"), "P2": Decimal("193")}, tot
 
 
 def test_material_cert_files_are_the_ones_erp_sent(demo):  # IF-MES-09의 성적서 파일: ERP가 실제로 보낸 참조(이름·크기·해시)로 받아 ERP 파일 조회로 가져온다

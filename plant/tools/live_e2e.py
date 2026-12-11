@@ -12,6 +12,7 @@ HTTP API를 로그인한 사용자로 부르고, 보내는 쪽 대기열 송신�
 - 흐름이 만든 문서 번호는 `plant/.live/e2e_state.json`에 남기고, 다시 돌리면 이미 한 단계는 건너뛰고 이어 간다(새 시험용 DB에서
   처음부터 돌리려면 이 파일을 지운다). 시험용 DB(`*_live.db`)에서만 쓴다.
 - 흐름 사이의 의존: 2는 1(헤더 취부 작업지시), 4는 2(부적합), 3은 4(재작업지시)가 만든 것을 쓴다. 순서대로 `1 2 4 3 5 6 7 8 9`가 안전하다.
+  흐름 5는 2호기 납품품목의 재고가 없으면 1과 같은 길(생산계획 → MES 실적 → 생산입고)로 만든 뒤 거래명세서 출고·출고취소를 한다(2026-12-11).
 - POP는 관리 화면 [등록 코드 발급]으로 받은 코드로 단말을 다시 등록한다(그 단말의 앞 키는 무효가 된다). 첨부·서명본·종이 성적서 사진은
   1픽셀 PNG로 대신한다.
 - 각 흐름 앞뒤로 `live_check.py snapshot`을 떠 두면 `live_check.py diff`·`log`로 받는 쪽의 반영을 볼 수 있다(흐름 함수가 단계마다
@@ -340,12 +341,13 @@ def flow1():
 
 
 def production_chain(sk: str, *, unit_order: int, item_sfx: str, wbs_order: str, routing_cd: str, drawing: tuple[str, str],
-                     title: str) -> None:
-    """ERP 생산계획·작업지시 → MES 배분 → ERP 자재출고 → MES 수령·대조·ITP → POP 용접 실적 → ERP 실적·(최종공정이면)생산입고 → IF-PMS-06."""
+                     title: str, item_no: str | None = None) -> None:
+    """ERP 생산계획·작업지시 → MES 배분 → ERP 자재출고 → MES 수령·대조·ITP → POP 용접 실적 → ERP 실적·(최종공정이면)생산입고 → IF-PMS-06.
+    `item_no`를 주면 `{프로젝트}-0{호기}-{item_sfx}` 대신 그 품목을 만든다(흐름 5: 호기 납품품목)."""
     erp = c("erp", ERP_PLANNER)
     pjt_seq = erp_pjt_seq(PJT1)
     unit = one("erp", "select unit_seq, unit_no from pj_unit where pjt_seq=? and unit_order=?", pjt_seq, unit_order)
-    item = erp_item(f"{PJT1}-0{unit_order}-{item_sfx}")
+    item = erp_item(item_no or f"{PJT1}-0{unit_order}-{item_sfx}")
     wbs = one("erp", "select wbs_key, wbs_order, wbs_name from pj_wbs where pjt_seq=? and wbs_order=? and is_deleted=0", pjt_seq, wbs_order)
     routing = one("erp", "select routing_seq from pd_routing_type where routing_cd=?", routing_cd)
     proto = one("erp", "select in_wh_seq, prod_dept_seq from pd_site_item where item_seq=(select item_seq from da_item where item_no=?)",
@@ -610,30 +612,109 @@ def flow3():
 SALES = "220018"  # 1호기 거래명세서를 만든 사람
 
 
+DELIV_UNIT = 2  # 흐름 5가 출고·출고취소해 보는 호기(2호기: 납품예정 2027-03-31, 세금계산서가 없다)
+
+
+def deliv_candidates() -> list[dict]:
+    """잔량이 있는 납품품목과 그 호기 납품품목 품목의 프로젝트·호기 재고(창고별 합이 가장 큰 곳)."""
+    return rows("erp", "select d.pjt_seq, d.serl, d.unit_seq, u.unit_no, u.unit_order, d.item_seq, i.item_no, i.is_stock, d.qty - d.deliv_qty rest, "
+                       "(select coalesce(sum(s.qty),0) from lg_stock s where s.item_seq=d.item_seq and s.pjt_seq=d.pjt_seq and s.unit_seq=d.unit_seq) stock, "
+                       "(select s.wh_seq from lg_stock s where s.item_seq=d.item_seq and s.pjt_seq=d.pjt_seq and s.unit_seq=d.unit_seq "
+                       " group by s.wh_seq order by sum(s.qty) desc limit 1) wh_seq "
+                       "from pj_deliv_item d join pj_unit u on u.unit_seq=d.unit_seq join da_item i on i.item_seq=d.item_seq "
+                       "where d.qty > d.deliv_qty order by u.unit_order")
+
+
+def show_pms_unit(unit_no: str, label: str) -> None:
+    """PMS 호기(`mf_unit`)의 납품·납기 판정 칸. 판정 코드는 PMS 코드표 이름을 곁들인다."""
+    r = rows("pms", "select erp_unit_no, deliv_plan_date, ship_status, deliv_date, deliv_inv_no, base_due_date, judge_ship_date, "
+                    "judge_float_days, due_judge_cd, judged_at from mf_unit where erp_unit_no=?", unit_no)
+    for x in r:
+        nm = one("pms", "select code_name from sy_code where code_cd=?", x["due_judge_cd"]) if x.get("due_judge_cd") else None
+        x["due_judge"] = (nm or {}).get("code_name")
+    say(f"  PMS 호기({label}): {r}")
+
+
 @flow(5, "ERP 프로젝트거래명세서 출고·출고취소 → IF-PMS-09 → PMS 호기 납품·납기 판정")
 def flow5():
-    step("5-1 납품할 수 있는 호기 찾기: 납품품목 잔량이 있고 그 호기 품목의 재고가 있는 것")
-    cand = rows("erp", "select d.pjt_seq, d.serl, d.unit_seq, d.item_seq, d.qty - d.deliv_qty rest, "
-                       "(select coalesce(sum(s.qty),0) from lg_stock s where s.item_seq=d.item_seq and s.pjt_seq=d.pjt_seq and s.unit_seq=d.unit_seq) stock "
-                       "from pj_deliv_item d where d.qty > d.deliv_qty")
-    ok = [x for x in cand if x["stock"] > 0]
-    say(f"  잔량 있는 납품품목 {len(cand)}건, 그중 호기 재고가 있는 것 {len(ok)}건")
-    step("5-2 이미 출고된 1호기 거래명세서의 [출고/취소](출고취소)를 눌러 본다 — 막는 사유와 응답 문구 확인")
-    inv = one("erp", "select inv_seq, inv_no, is_shipped from sl_pjt_invoice where inv_no='202612150001'")
+    """2호기 납품품목을 거래명세서로 출고 → IF-PMS-09(출고) → PMS 호기 납품·납기 판정 → 출고취소 →
+    IF-PMS-09(출고취소) → PMS 되돌림. 세금계산서는 만들지 않는다(세금계산서가 걸리면 출고취소가 막힌다. 1호기가 그 경우라 5-6에서 막히는 것만 본다).
+    납품품목 `HRS-260302-001`은 재고관리 품목이 아니라(`da_item.is_stock = 0`) 생산 없이 출고한다. 재고관리 품목이고 재고가 모자랄 때만
+    흐름 안에서 생산한다. 흐름이 끝나면 2호기는 납품 전으로 돌아가고 출고취소된 거래명세서가 시험용 DB에 남는다."""
+    S = STATE.setdefault("flow5", {})
     erp = c("erp", SALES)
-    p0 = max_log("pms")
-    st, res = erp.req("POST", erp.prefix("pj/FrmWPJInvoice") + "/actions/ship", {"key": {"inv_seq": inv["inv_seq"]}}, ok=())
+
+    step("5-1 납품할 호기 찾기: 2호기 납품품목의 잔량과 그 품목의 프로젝트·호기 재고")
+    cand = deliv_candidates()
+    say(f"  잔량 있는 납품품목: {[(x['unit_no'], x['item_no'], x['rest'], x['stock']) for x in cand]}")
+    d = next((x for x in cand if x["unit_order"] == DELIV_UNIT), None)
+    if d is None and not S.get("inv_no"):
+        raise RuntimeError(f"{DELIV_UNIT}호기 납품품목에 잔량이 없습니다(이미 납품했거나 납품품목이 없다).")
+    if d is not None and not d["is_stock"]:
+        # 호기 납품품목(프로젝트 완제품 `HRS-260302-001`)은 재고관리 품목이 아니다(`da_item.is_stock = 0`): 거래명세서 출고는 원장에만
+        # 남고 현재고를 보지 않는다(1호기 시연 출고와 같다). 창고는 시연 seed `d80_sales.py`처럼 P1 제품창고.
+        d["wh_seq"] = one("erp", "select wh_seq from da_wh where wh_cd='P1-FG'")["wh_seq"]
+        say(f"  {d['unit_no']} 납품품목 {d['item_no']}은 재고관리 품목이 아니라 생산 없이 출고한다(창고 P1-FG)")
+    elif d is not None and d["stock"] < d["rest"] and not S.get("inv_no"):
+        step(f"5-2 {d['unit_no']} 납품품목 {d['item_no']}의 재고가 없다({d['stock']}) → 흐름 안에서 생산: 생산계획·작업지시 → MES 실적 → ERP 생산입고")
+        production_chain("flow5p", unit_order=DELIV_UNIT, item_sfx="DELIV", item_no=d["item_no"], wbs_order="4.5.2", routing_cd="HWELD",
+                         drawing=("D-HRS260302-U02-001", "2호기 HRSG 납품 조립도"), title=f"{d['unit_no']} 납품품목 생산(흐름 5)")
+        d = next(x for x in deliv_candidates() if x["unit_order"] == DELIV_UNIT)
+        say(f"  생산 뒤 재고: {d['stock']} (창고 {d['wh_seq']})")
+        if d["stock"] < d["rest"]:
+            raise RuntimeError(f"{d['unit_no']} 납품품목 재고가 아직 모자랍니다({d['stock']} < {d['rest']}).")
+
+    step("5-3 ERP 납품예정내역조회 → [프로젝트거래명세서] Jump → 저장")
+    if not S.get("inv_no"):
+        init = erp.jump("pj/FrmWPJDelivPlanList", "to_invoice", [{"pjt_seq": d["pjt_seq"], "serl": d["serl"]}])["init"]
+        keep_cd = ("local_cd", "out_kind_cd", "consign_cd", "sales_point_cd", "curr_cd")  # 시연 seed `d80_sales.py`와 같은 칸만 보낸다
+        head = {k: v for k, v in init["head"].items() if not k.endswith("_nm") and (not k.endswith("_cd") or k in keep_cd)}
+        head.update({"_state": "A", "inv_date": erp.user["today"]})  # 거래명세서일 = 시연 기준일(출고일·납품일이 된다)
+        items = [{k: v for k, v in x.items() if not k.endswith("_nm")} | {"_state": "A", "wh_seq": d["wh_seq"]}
+                 for x in init["sheets"]["items"]]
+        r = erp.save("pj/FrmWPJInvoice", head, {"items": items})
+        say(f"  {r.get('message')}")
+        inv = one("erp", "select inv_seq, inv_no from sl_pjt_invoice where inv_seq=?", r["key"]["inv_seq"])
+        S.update({"inv_seq": inv["inv_seq"], "inv_no": inv["inv_no"], "unit_no": d["unit_no"]})
+        save_state()
+    say(f"  거래명세서 {S['inv_no']} ({S['unit_no']})")
+    show_pms_unit(S["unit_no"], "출고 전")
+
+    def ship(label: str) -> None:
+        p0 = max_log("pms")
+        st, res = erp.req("POST", erp.prefix("pj/FrmWPJInvoice") + "/actions/ship", {"key": {"inv_seq": S["inv_seq"]}}, ok=())
+        say(f"  [{label}] HTTP {st}: {res.get('message') if isinstance(res, dict) else res}")
+        if st != 200:
+            raise RuntimeError(f"{label}이 막혔습니다: {res}")
+        say(f"  ERP 거래명세서·호기: {one('erp', 'select inv_no, is_shipped, shipped_at from sl_pjt_invoice where inv_seq=?', S['inv_seq'])} "
+            f"{one('erp', 'select unit_no, is_delivered, deliv_date from pj_unit where unit_no=?', S['unit_no'])}")
+        dispatch("erp")
+        show_logs("pms", p0, "IF-PMS-09")
+
+    shipped = (one("erp", "select is_shipped from sl_pjt_invoice where inv_seq=?", S["inv_seq"]) or {}).get("is_shipped")
+    step("5-4 [출고/취소] 출고 → IF-PMS-09(출고) → PMS 호기 납품·납기 판정")
+    if not shipped and not S.get("cancel_done"):
+        ship("출고")
+        S["ship_done"] = True
+        save_state()
+        live_run("pms", "job", "MF.DAILY", quiet=True)  # 제조 일일 점검(납기 판정 다시 보기). 받는 처리도 바로 판정한다
+        show_pms_unit(S["unit_no"], "출고 뒤")
+    step("5-5 [출고/취소] 출고취소 → IF-PMS-09(출고취소) → PMS 호기 되돌림")
+    shipped = (one("erp", "select is_shipped from sl_pjt_invoice where inv_seq=?", S["inv_seq"]) or {}).get("is_shipped")
+    if shipped:
+        ship("출고취소")
+        S["cancel_done"] = True
+        save_state()
+        live_run("pms", "job", "MF.DAILY", quiet=True)
+    show_pms_unit(S["unit_no"], "출고취소 뒤")
+
+    step("5-6 세금계산서가 걸린 1호기 거래명세서의 출고취소는 막힌다(409)")
+    inv1 = one("erp", "select inv_seq from sl_pjt_invoice where inv_no='202612150001'")
+    st, res = erp.req("POST", erp.prefix("pj/FrmWPJInvoice") + "/actions/ship", {"key": {"inv_seq": inv1["inv_seq"]}}, ok=())
     say(f"  HTTP {st}: {res.get('message') if isinstance(res, dict) else res}")
-    if st == 200:  # 막히지 않았으면 IF-PMS-09(출고취소)를 보내 PMS를 보고 곧바로 다시 출고해 되돌린다
-        dispatch("erp")
-        show_logs("pms", p0, "IF-PMS-09")
-        say(f"  PMS 호기: {rows('pms', 'select erp_unit_no, ship_status, deliv_date, deliv_inv_no, due_judge_cd from mf_unit where erp_unit_no=?', 'HRS-260302-001-01')}")
-        st2, res2 = erp.req("POST", erp.prefix("pj/FrmWPJInvoice") + "/actions/ship", {"key": {"inv_seq": inv["inv_seq"]}}, ok=())
-        say(f"  다시 출고 HTTP {st2}: {res2.get('message')}")
-        dispatch("erp")
-        show_logs("pms", p0, "IF-PMS-09")
-    if not ok:
-        say("  새로 출고할 호기가 없다(2~4호기는 제작 중, 1호기는 2026-12 마감 달에 납품). IF-PMS-09 본문 형식·수신은 대기열 재전송(4.1절)으로만 확인됨")
+    if st == 200:  # 막히지 않았으면 바로 다시 출고해 되돌린다
+        erp.req("POST", erp.prefix("pj/FrmWPJInvoice") + "/actions/ship", {"key": {"inv_seq": inv1["inv_seq"]}})
+        raise RuntimeError("세금계산서가 걸린 1호기 거래명세서의 출고취소가 막히지 않았습니다(다시 출고해 되돌렸다).")
 
 
 ERP_PM = "070002"  # 배성훈(사업관리본부장): 프로젝트 확정권한(완료처리·완료취소)
@@ -1146,9 +1227,12 @@ def mes_weld_joint(pop: PopClient, wo_seq: int, joint_seq: int) -> None:
         say(f"  취부 {r.get('joint_no')} {r.get('judge_name')} 경고 {r.get('warnings')}")
     welder = one("mes", "select worker_seq from md_worker where emp_no=?", POP_WORKER)["worker_seq"]
     issues = {}
+    wo = one("mes", "select pjt_no, unit_no from wo_workorder where wo_seq=?", wo_seq)
     for cls in ("ER70S-2", "E7018"):
+        # 식별표에 프로젝트·호기가 있으면 작업지시와 같아야 불출된다(MES 03 7.16절). 다른 호기 것(예: 1호기 12월 seed)은 고르지 않는다.
         tag = one("mes", "select t.tag_seq, t.tag_no from mt_idtag t join md_item i on i.item_seq=t.item_seq where i.item_name like ? "
-                         "and t.remain_qty > 0 order by t.tag_seq desc", f"%{cls}%")
+                         "and t.remain_qty > 0 and (t.pjt_no is null or t.pjt_no=?) and (t.unit_no is null or t.unit_no=?) "
+                         "order by t.tag_seq desc", f"%{cls}%", wo["pjt_no"], wo["unit_no"])
         open_ = one("mes", "select issue_seq from wd_cons_issue where tag_seq=? and welder_seq=(select welder_seq from wd_welder where "
                            "worker_seq=?) and wo_seq=? and status=?", tag["tag_seq"], welder, wo_seq, mes_code("4512", "사용중"))
         if open_ is None:

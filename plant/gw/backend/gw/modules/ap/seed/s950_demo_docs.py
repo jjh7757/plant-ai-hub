@@ -17,7 +17,11 @@
   `ex_on_send_result`(이벤트 `성공`·`ex_link` 반영)를 시각을 바꿔 가며 부른다. 시연 첫 실행에 보낼 건이 남지 않는다.
 - **IF-GW-02 본문과 IF-GW-04 회신은 ERP가 실제로 보낸 것**이다. 문서 A·B-1·B-2·C의 요청 본문은 `demo_fixture/erp_drafts.json`(ERP가 시연 자료로 만든 본문. B-1은 B-2의 본문에서
   회차 1이라 특이사항·첨부가 비어 있는 것), 문서 A·B-2의 확정 회신은 `demo_fixture/erp_outbox.json`의 IF-GW-04 대기열 건이다. 견본은 `plant/tools/refresh_fixtures.py`가 다시 뽑는다.
-- ERP 첨부(`견적비교표_대성정밀.pdf`)는 `SY.ATTACH.FETCH`가 받아 온 것으로 만든다(받기 → 파일 저장·크기·해시 대조 결과를 같은 칸에).
+- ERP 첨부(`견적비교표_대성정밀.pdf`)는 **ERP가 실제로 보낸 파일 참조**(`erp_drafts.json` B-2 본문의 `attachments`: 이름·크기·해시·
+  `/if/v1/erp/files/{묶음}-{순번}`)를 그대로 받고, `SY.ATTACH.FETCH`가 받아 온 것으로 만든다(받기 → 파일 저장·크기·해시 대조 결과를 같은 칸에).
+  파일은 ERP 시연 seed가 구매품의입력 첨부 탭으로 올린 견적비교표(`erp/demo/d60_purchase.py` `quote_pdf`: 품의 본문 + 다른 두 업체 견적으로 만든
+  글자가 있는 PDF, 공용 `plant_common.textpdf`)이고, 이 seed는 받은 B-2 본문으로 같은 식(`_quote_pdf`)을 불러 내용을 다시 만들어 ERP가 알려 준
+  크기·해시와 맞는지 확인한다(어긋나면 예외. 2026-12-11 반영, 전에는 그룹웨어 seed가 482,113바이트 PDF를 지어 붙였다).
 - 메일은 `NT.MAIL.SEND`를 그 시각에 돌린 것으로 만든다. `nt.smtp_enabled`가 꺼져 있어 `기록만`이고, 메일러는 이 seed 동안 메모리 기록기로 바꿔
   `data/mail.log`에 옛 메일이 쌓이지 않게 한다.
 - 채번: 견본 번호(결재 문서 ID의 일련 `000005`·`000007`·`000002`·`000003`, 문서번호 `0004`·`0031`)가 나오도록 `sy_ext_key_seq`에 그 줄기의 직전 값을
@@ -45,7 +49,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from plant_common import clock, mail
+from plant_common import clock, mail, textpdf
 from plant_common import context as ctxmod
 from plant_common.codes import code, code_name as N
 from plant_common.integration.iflog import body_for_log
@@ -88,8 +92,7 @@ ID_A, ID_B1, ID_B2, ID_C, ID_D = ("GW20260309-000001", "GW20261116-000005", "GW2
                                   "GW20270114-000002")
 NO_A, NO_B2 = "PBG-2026-0004", "PPR-2026-0031"
 
-ATTACH_NAME = "견적비교표_대성정밀.pdf"
-ATTACH_SIZE = 482113  # 04 7.13절의 견본 크기
+ATTACH_NAME = "견적비교표_대성정밀.pdf"  # ERP가 IF-GW-02로 보내는 B-2 첨부의 이름(ERP 시연 seed가 정함)
 
 
 # ================================================================ 도우미
@@ -272,21 +275,19 @@ def _erp_reply(doc_id: str) -> dict:
     return {k: v for k, v in p.items() if k != "appr_doc_id"}
 
 
-def _attachment_bytes() -> bytes:
-    """견적비교표 견본 PDF: 한 쪽짜리 진짜 PDF를 만들고 뒤를 채워 04 7.13절의 크기(482,113바이트)로 맞춘다(화면 보기가 열 수 있어야 한다)."""
-    from PIL import ImageDraw, Image
+# 견적비교표의 다른 두 업체 견적: ERP 시연 seed(`erp/demo/d60_purchase.py`의 `QUOTE_OTHERS`)와 같아야 한다(크기·해시 대조)
+QUOTE_OTHERS = [("세진정밀(주)", [53_500_000, 69_000_000], "2027-01-08"), ("동우기계(주)", [55_200_000, 71_500_000], "2027-01-15")]
 
-    from ...ap import print_draw as pd
 
-    img = Image.new("RGB", (794, 1123), "white")
-    d = ImageDraw.Draw(img)
-    f = pd.font(30)
-    d.text((60, 80), "견적 비교표 (시연용 견본)", fill="black", font=f)
-    d.text((60, 160), "2호기 고압 헤더 가공품 / 대성정밀(주)", fill="black", font=pd.font(22))
-    pdf = pd.to_pdf([img], title=ATTACH_NAME)
-    if len(pdf) > ATTACH_SIZE:
-        raise RuntimeError("시연 첨부 PDF가 견본 크기보다 큽니다.")
-    return pdf + b"\n%" + b"0" * (ATTACH_SIZE - len(pdf) - 2)  # `%%EOF` 뒤의 주석 줄(PDF 읽기 프로그램은 무시한다)
+def _quote_pdf(body: dict) -> bytes:
+    """ERP가 B-2에 붙인 견적비교표를 받은 본문(IF-GW-02 `body`)으로 다시 만든다. ERP `d60_purchase.quote_pdf`와 같은 식이라 **바이트가 같다**
+    (공용 `plant_common.textpdf.quote_sheet_pdf`, 글꼴을 넣지 않아 PC에 따라 달라지지 않는다). ERP 쪽 식이 바뀌면 `_fetch_attachment`의 크기·해시
+    대조가 실패해 seed가 멈춘다."""
+    h = {x["key"]: x["value"] for x in body["head"]}
+    rows = body["spec"]["rows"]
+    items = [(r["item_name"], r["spec"], int(r["qty"])) for r in rows]
+    best = (rows[0]["vendor"], [int(r["price"]) for r in rows], rows[0]["due_date"])
+    return textpdf.quote_sheet_pdf(str(h["appr_no"]), items, [best, *QUOTE_OTHERS], writer=f"{h['appr_dept']} {h['appr_emp']}")
 
 
 # ================================================================ IF-GW-02 받기 → 열기
@@ -416,23 +417,28 @@ def _doc_b1(s: Session) -> int:
 
 def _doc_b2(s: Session, b1_seq: int) -> None:
     _preload_serial(s, "AP_DOC_NO", date(2026, 11, 19), "PPR", 30)  # B-2 = PPR-2026-0031
-    content = _attachment_bytes()
-    p = _purchase(2)
-    p["attachments"] = [{"file_name": ATTACH_NAME, "size": len(content), "hash": hashlib.sha256(content).hexdigest(),
-                         "url": "https://erp.example.local/if/v1/erp/files/1203-1"}]
+    p = _purchase(2)  # ERP가 실제로 보낸 본문: `attachments`에 견적비교표 참조(ERP 파일 키)가 실려 있다
+    names = [a["file_name"] for a in p["attachments"]]
+    if names not in ([ATTACH_NAME], []):
+        raise RuntimeError(f"시연 seed: ERP 구매품의 회차 2 본문의 첨부가 {ATTACH_NAME} 하나가 아닙니다: {p['attachments']}")
+    # 첨부가 빈 본문은 ERP가 첨부를 올리기 전에 뽑은 옛 견본뿐이다(`refresh_fixtures.py`의 첫 바퀴). 그때는 첨부 없이 만들고 다음 바퀴에서 맞는다
+    has_file = bool(names)
     # 09:12:06 로그인 전 주소를 열어 `로그인필요`, 09:13:01 로그인한 뒤 열어 성공(04 7.13절 주소 열기 기록)
     r = _receive(s, p, T(2026, 11, 18, 9, 12, 4), [(T(2026, 11, 18, 9, 12, 6), None), (T(2026, 11, 18, 9, 13, 1), LEE)], doc_name="B2")
-    _fetch_attachment(s, r["draft_seq"], T(2026, 11, 18, 9, 12, 31), content)
+    if has_file:
+        _fetch_attachment(s, r["draft_seq"], T(2026, 11, 18, 9, 12, 31), _quote_pdf(p["body"]))
     out = _submit(s, r["doc_seq"], LEE, T(2026, 11, 18, 9, 20, 11))
     _expect(out["doc_id"], ID_B2, "문서 B-2의 결재 문서 ID")
     _view(s, ID_B2, LEE, T(2026, 11, 18, 9, 20, 40), "결재함")  # 03 7.13절 열람 이력(자체 견본)
     _view(s, ID_B2, KIM, T(2026, 11, 18, 10, 58), "알림")
     _act(s, ID_B2, "협조", KIM, T(2026, 11, 18, 11, 5, 40), "동의. 견적 비교표 확인했습니다.", "동의")
     _view(s, ID_B2, NOH, T(2026, 11, 18, 15, 31), "결재함")
-    _attach_view(s, NOH, T(2026, 11, 18, 15, 33))
+    if has_file:
+        _attach_view(s, NOH, T(2026, 11, 18, 15, 33))
     _act(s, ID_B2, "승인", NOH, T(2026, 11, 18, 15, 40, 2), "해당 기안을 승인합니다.")
     _view(s, ID_B2, BAE, T(2026, 11, 19, 9, 55), "알림")
-    _attach_view(s, BAE, T(2026, 11, 19, 9, 57))
+    if has_file:
+        _attach_view(s, BAE, T(2026, 11, 19, 9, 57))
     done = _act(s, ID_B2, "전결", BAE, T(2026, 11, 19, 10, 2, 15), "전결합니다.")
     _expect(done["doc_no"], NO_B2, "문서 B-2의 문서번호")
     _reply(s, ID_B2, T(2026, 11, 19, 10, 2, 41), _erp_reply(ID_B2))  # ERP가 실제로 보낸 확정 회신 본문

@@ -79,7 +79,7 @@ def insp_row(no="INS-T-0107", *, task_key=None, judge="불합격", ncr_no=None, 
 
 def post(client, raw_key, pjt_no, rows, *, kind="quality", request_id=None, **extra):
     body = json.dumps({"kind": kind, "pjt_no": pjt_no, "rows": rows, **extra}, ensure_ascii=False).encode()
-    h = sign_headers("erp-to-pms", derive_sign_key(raw_key), body, request_id=request_id)
+    h = sign_headers("erp-to-pms", derive_sign_key(raw_key), body, method="POST", url=PQ, request_id=request_id)
     return client.post(PQ, content=body, headers=h)
 
 
@@ -112,7 +112,8 @@ def post_mat(client, raw_key, pjt_no, rows, *, batch_id: str = BATCH, end: bool 
     if end is not False:
         body["batch_end"] = {"batch_id": batch_id, "row_count": len(rows) if end is True else end}
     raw = json.dumps(body, ensure_ascii=False).encode()
-    return client.post(PQ, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(raw_key), raw, request_id=request_id))
+    return client.post(PQ, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(raw_key), raw, method="POST", url=PQ,
+                                                          request_id=request_id))
 
 
 def ship_row(inv_no: str = "INV-T-0042", serl: int = 1, seq: int = 1, kind: str = "출고", unit_no: str | None = "MFW-1-01", item_no: str | None = None,
@@ -126,7 +127,8 @@ def ship_row(inv_no: str = "INV-T-0042", serl: int = 1, seq: int = 1, kind: str 
 def post_ship(client, raw_key, rows, *, erp_pjt_no: str = "MFW-1", request_id=None, **extra):
     body = {"erp_pjt_no": erp_pjt_no, "sec_grade": 2, "data_origin": 1, "rows": rows, **extra}
     raw = json.dumps(body, ensure_ascii=False).encode()
-    return client.post(SH, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(raw_key), raw, request_id=request_id))
+    return client.post(SH, content=raw, headers=sign_headers("erp-to-pms", derive_sign_key(raw_key), raw, method="POST", url=SH,
+                                                          request_id=request_id))
 
 
 def add_deliv_items(s, w, *, spare: bool = False):

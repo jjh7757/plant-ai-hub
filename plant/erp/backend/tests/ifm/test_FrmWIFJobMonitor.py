@@ -41,7 +41,7 @@ def world(admin, db, client):
     with db() as s:
         enqueue("IF-MES-01", "warehouses:W2", {"bundle": "warehouses", "rows": [{"wh_cd": "W2"}]})
     dispatch_due()  # 실행 번호 없이 부른 송신 = 즉시
-    h = sign_headers("gw-to-erp", derive_sign_key(gw_raw), EVENT_BODY)
+    h = sign_headers("gw-to-erp", derive_sign_key(gw_raw), EVENT_BODY, method="POST", url="/if/v1/gw/approval-events")
     assert client.post("/if/v1/gw/approval-events", content=EVENT_BODY, headers=h).status_code == 404
     return {"run_seq": run_seq}
 

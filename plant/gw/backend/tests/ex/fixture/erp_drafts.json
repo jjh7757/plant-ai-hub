@@ -178,7 +178,14 @@
           }
         }
       },
-      "attachments": []
+      "attachments": [
+        {
+          "file_name": "견적비교표_대성정밀.pdf",
+          "size": 5786,
+          "hash": "0bbe07f8f87e1078781374c6d66d90e30db1e9a72d86e6e2f808e10895fff492",
+          "url": "/if/v1/erp/files/1-1"
+        }
+      ]
     },
     {
       "doc_kind_cd": "PjtBudget",

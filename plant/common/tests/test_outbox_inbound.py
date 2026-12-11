@@ -64,6 +64,34 @@ def test_dispatch_success_and_log(system):
         assert log.http_status == 200 and log.peer_result_cd == code("1205", "성공")
 
 
+def test_each_attempt_uses_new_request_id_and_duplicate_request_is_sender_defect(system):
+    """시도마다 새 요청 ID(재시도도). 409 duplicate_request는 재시도하지 않고 실패, last_error에 송신 결함이 드러난다."""
+    rids = []
+    answers = iter([httpx.Response(503, json={"message": "busy"}),
+                    httpx.Response(409, json={"result": "error", "code": "duplicate_request", "message": "같은 요청 ID"})])
+
+    def handler(req: httpx.Request):
+        rids.append(req.headers["X-IF-Request-Id"])
+        return next(answers)
+
+    ifclient.set_transport(httpx.MockTransport(handler))
+    outbound("IF-T-01", path="/if/v1/x")
+    t0 = datetime(2026, 12, 9, 9, 0, 0)
+    with clock.freeze(t0):
+        with system.database.session() as s:
+            _send_account(s)
+            enqueue("IF-T-01", "K1", {"v": 1})
+        assert dispatch_due().retry == 1
+    with clock.freeze(t0 + timedelta(hours=1)):
+        st = dispatch_due()
+    assert st.failed == 1 and len(rids) == 2 and rids[0] != rids[1]
+    with system.database.session() as s:
+        row = s.scalars(select(toy.Outbox)).one()
+        assert row.state_cd == ST("실패") and row.last_error.startswith("같은 요청 ID 재사용(송신 결함)")
+    with clock.freeze(t0 + timedelta(hours=2)):
+        assert dispatch_due().picked == 0  # 다시 보내지 않는다
+
+
 def test_2xx_partial_errors_closed_as_success_with_warning(system):
     ifclient.set_transport(httpx.MockTransport(lambda r: httpx.Response(
         200, json={"result": "partial", "errors": [{"key": "I-1", "message": "모르는 코드"}]})))
@@ -184,7 +212,7 @@ def _recv_account(db, allowed="IF-T-02"):
 
 def _post(c, sk, payload, *, account="mes-to-toy", rid=None, ts=None):
     body = json.dumps(payload).encode()
-    h = sign_headers(account, sk, body, request_id=rid, timestamp=ts)
+    h = sign_headers(account, sk, body, method="POST", url="/if/v1/toy/results", request_id=rid, timestamp=ts)
     return c.post("/if/v1/toy/results", content=body, headers=h)
 
 
@@ -273,7 +301,7 @@ def _recv_reject(req):
 
 def _post_to(c, sk, path, payload):
     body = json.dumps(payload).encode()
-    return c.post(f"/if/v1{path}", content=body, headers=sign_headers("mes-to-toy", sk, body))
+    return c.post(f"/if/v1{path}", content=body, headers=sign_headers("mes-to-toy", sk, body, method="POST", url=f"/if/v1{path}"))
 
 
 def test_held_inbound_reprocessed_by_own_route_with_path_params(system):

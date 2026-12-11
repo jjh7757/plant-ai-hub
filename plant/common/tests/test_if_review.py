@@ -349,9 +349,9 @@ def test_bad_signature_is_401_even_when_interface_not_allowed(system):
         _recv_account(s, allowed="IF-T-99")
     c = _app()
     body = json.dumps({"key": "X"}).encode()
-    wrong = sign_headers("mes-to-toy", derive_sign_key("wrong-key-000000000000"), body)
+    wrong = sign_headers("mes-to-toy", derive_sign_key("wrong-key-000000000000"), body, method="POST", url="/if/v1/toy/results")
     r = c.post("/if/v1/toy/results", content=body, headers=wrong)
-    ghost = sign_headers("nobody", derive_sign_key("wrong-key-000000000000"), body)
+    ghost = sign_headers("nobody", derive_sign_key("wrong-key-000000000000"), body, method="POST", url="/if/v1/toy/results")
     r2 = c.post("/if/v1/toy/results", content=body, headers=ghost)
     assert r.status_code == 401 and r2.status_code == 401
     assert r.json() == r2.json()  # 계정이 있는지 알 수 없다
@@ -363,10 +363,10 @@ def test_oversized_body_is_413(system):
         sk = _recv_account(s, allowed="IF-T-05")
     c = _app()
     big = json.dumps({"key": "BIG", "memo": "x" * 1_100_000}).encode()
-    h = sign_headers("mes-to-toy", sk, big)
+    h = sign_headers("mes-to-toy", sk, big, method="POST", url="/if/v1/toy/graded")
     assert c.post("/if/v1/toy/graded", content=big, headers=h).status_code == 413
     # Content-Length 없이 조각으로 보내도 읽다가 끊는다
-    h2 = sign_headers("mes-to-toy", sk, big)
+    h2 = sign_headers("mes-to-toy", sk, big, method="POST", url="/if/v1/toy/graded")
     r = c.post("/if/v1/toy/graded", content=(big[i:i + 65536] for i in range(0, len(big), 65536)), headers=h2)
     assert r.status_code == 413
     assert _last_log(system).http_status == 413
@@ -386,7 +386,7 @@ def test_non_ascii_signature_is_signature_error_not_typeerror():
     now = clock.epoch_seconds()
     h = {"X-IF-Timestamp": str(now), "X-IF-Request-Id": str(uuid.uuid4()), "X-IF-Signature": "서명é"}
     with pytest.raises(SignatureError):
-        verify(h, b"{}", [b"k" * 32])
+        verify(h, b"{}", [b"k" * 32], method="POST", path="/if/v1/toy/graded")
 
 
 def test_non_ascii_signature_header_over_http_is_401_and_logged(system):
@@ -411,6 +411,41 @@ def test_expired_previous_key_ciphertext_is_cleared_on_verify(system):
         body = json.dumps({"key": "K"}).encode()
         c = _app()
         c.post("/if/v1/toy/graded", content=body,
-               headers=sign_headers("mes-to-toy", derive_sign_key("wrong-key-000000000000"), body))
+               headers=sign_headers("mes-to-toy", derive_sign_key("wrong-key-000000000000"), body, method="POST",
+                                  url="/if/v1/toy/graded"))
     with system.database.session() as s:
         assert accounts.find_account(s, "mes-to-toy").prev_key_enc is None
+
+
+# ---------------- 서명 v2: 메서드·경로·쿼리가 서명에 든다 (2026-12-11) ----------------
+
+@if_endpoint("IF-T-05", "/toy/files/{fid}", method="GET")
+def _recv_file(req):
+    return {"fid": req.path_params["fid"], "q": req.query}
+
+
+def test_signed_get_path_query_and_method_cannot_be_changed(system):
+    with system.database.session() as s:
+        sk = _recv_account(s, allowed="IF-T-05")
+    c = _app()
+
+    def h(url, method="GET"):
+        return sign_headers("mes-to-toy", sk, b"", method=method, url=url)
+
+    ok = c.get("/if/v1/toy/files/A-1?v=1", headers=h("/if/v1/toy/files/A-1?v=1"))
+    assert ok.status_code == 200 and ok.json()["fid"] == "A-1"
+    # 경로를 바꾸면(같은 계정에 허용된 다른 파일) 401
+    r = c.get("/if/v1/toy/files/B-2?v=1", headers=h("/if/v1/toy/files/A-1?v=1"))
+    assert r.status_code == 401 and r.json()["message"] == "인증에 실패했습니다."
+    # 쿼리를 바꾸거나 더하면 401
+    assert c.get("/if/v1/toy/files/A-1?v=2", headers=h("/if/v1/toy/files/A-1?v=1")).status_code == 401
+    assert c.get("/if/v1/toy/files/A-1?v=1&w=1", headers=h("/if/v1/toy/files/A-1?v=1")).status_code == 401
+    # 메서드를 바꾸면 401 (POST로 서명한 것을 GET으로)
+    assert c.get("/if/v1/toy/files/A-1?v=1", headers=h("/if/v1/toy/files/A-1?v=1", "POST")).status_code == 401
+    # 본문이 있는 POST도: 같은 계정이 허용된 다른 주소로 옮기면 401
+    body = json.dumps({"key": "MV"}).encode()
+    moved = sign_headers("mes-to-toy", sk, body, method="POST", url="/if/v1/toy/graded")
+    assert c.post("/if/v1/toy/graded?x=1", content=body, headers=moved).status_code == 401
+    # 퍼센트 인코딩한 경로와 순서가 다른 쿼리도 같은 정규형이면 통한다
+    r = c.get("/if/v1/toy/files/%EA%B0%80%20A?b=2&a=1", headers=h("/if/v1/toy/files/가 A?a=1&b=2"))
+    assert r.status_code == 200 and r.json()["fid"] == "가 A"

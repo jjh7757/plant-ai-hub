@@ -221,12 +221,12 @@ def test_january_provisional_cost_31m_and_inspection_appro(demo_db):
             prov[names[c.budget_acct_seq]] = prov.get(names[c.budget_acct_seq], 0) + int(c.amt)  # 튜브(원자재)·용접봉(부자재)은 원가계정이 달라 두 행
         assert prov == {"직접재료비": 31_000_000}
         rows = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == "202701", CoPjtBudgetActual.pjt_seq == p1))}
-        assert (rows["직접재료비"].cost_amt, rows["직접재료비"].cost_cum, rows["직접재료비"].is_final) == (31_000_000, 793_880_000, False)
+        assert (rows["직접재료비"].cost_amt, rows["직접재료비"].cost_cum, rows["직접재료비"].is_final) == (31_000_000, 794_086_000, False)
         # 검사비: 예산 150,000,000 = 2026-08-18 연간 단가계약 품의 150,000,000 + 01-12 재검사 품의 6,000,000 → 품의 누계 156,000,000(예산 초과 6,000,000)
         assert (rows["검사비"].budget_amt, rows["검사비"].appro_amt, rows["검사비"].appro_cum, rows["검사비"].cost_amt, rows["검사비"].cost_cum) == (
             150_000_000, 6_000_000, 156_000_000, 0, 50_000_000)
         dec = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == "202612", CoPjtBudgetActual.pjt_seq == p1))}
-        assert dec["직접재료비"].is_final and dec["직접재료비"].cost_amt == 52_880_000
+        assert dec["직접재료비"].is_final and dec["직접재료비"].cost_amt == 53_086_000
         first, msg = [o for o in _outbox(s, "IF-PMS-07", f"{P1}:202701")]  # 01-12 밤(품의 확정 날)과 01-17 밤
         fb = json.loads(first.payload)
         assert first.created_at == datetime(2027, 1, 12, 23, 30) and fb["is_confirmed"] is False
@@ -272,7 +272,7 @@ def test_if_pms_08_10_nightly_jobs(demo_db):
     with demo_db() as s:
         nights = {o.created_at for o in _outbox(s, "IF-PMS-08") if o.created_at.hour == 23 and o.created_at >= datetime(2027, 1, 8)}
         assert nights == {datetime(2027, 1, 8, 23, 10), datetime(2027, 1, 11, 23, 10), datetime(2027, 1, 16, 23, 10), datetime(2027, 1, 17, 23, 10)}
-        assert {o.if_key for o in _outbox(s, "IF-PMS-08") if o.created_at == datetime(2027, 1, 17, 23, 10)} == {f"QC:{P1}", f"MAT:{P1}"}
+        assert {o.if_key for o in _outbox(s, "IF-PMS-08") if o.created_at == datetime(2027, 1, 17, 23, 10)} == {f"QC:{P1}", f"MAT:{P1}", f"QC:{P2}"}  # P2: 12월 자주검사 셋(MES, 2026-12-11)
         labor = [(o.if_key, json.loads(o.payload)["is_confirmed"], o.created_at) for o in _outbox(s, "IF-PMS-10")]
         assert (f"{P1}:202612", True, datetime(2027, 1, 4, 14, 0)) in labor and (f"{P2}:202612", True, datetime(2027, 1, 4, 14, 0)) in labor
         jan = [(k, c, t) for k, c, t in labor if k.endswith(":202701")]
@@ -346,20 +346,20 @@ def test_screen_po_due_as_lee(demo_login, demo_db):
 
 
 def test_screen_budget_actual_and_unit1_as_kim(demo_login):
-    """김도윤 프로젝트예산대비실적현황: P1 2026-12 확정, 2027-01 잠정(직접재료비 원가 누계 793,880,000, 검사비 품의 누계 156,000,000 = 예산 150,000,000 초과 6,000,000). 1호기는 납품 완료."""
+    """김도윤 프로젝트예산대비실적현황: P1 2026-12 확정, 2027-01 잠정(직접재료비 원가 누계 794,086,000, 검사비 품의 누계 156,000,000 = 예산 150,000,000 초과 6,000,000). 1호기는 납품 완료."""
     c = demo_login("150012")
     tot = {}
     for ym in ("202612", "202701"):
         r = c.post("/api/v1/co/FrmWCOPjtBudgetActual/query", json={"cond": {"yyyymm": ym, "pjt_no": P1}})
         (row,) = [x for x in _rows(r, "sheet1") if x["pjt_no"] == P1]
         tot[ym] = (row["provisional_nm"], row["mat_budget"], row["mat_actual"], row["tot_budget"], row["tot_actual"])
-    assert tot == {"202612": ("확정", 1_900_000_000, 762_880_000, 3_280_000_000, 847_080_000),
-                   "202701": ("잠정", 1_900_000_000, 793_880_000, 3_280_000_000, 878_080_000)}
+    assert tot == {"202612": ("확정", 1_900_000_000, 763_086_000, 3_280_000_000, 847_286_000),
+                   "202701": ("잠정", 1_900_000_000, 794_086_000, 3_280_000_000, 878_286_000)}
     detail = {}
     for ym in ("202612", "202701"):
         r = c.post("/api/v1/co/FrmWCOPjtBudgetActual/query", json={"cond": {"yyyymm": ym}, "key": {"pjt_seq": 1}})
         detail[ym] = {x["budget_acct_nm"]: (x["budget_amt"], x["appro_cum"], x["cost_cum"]) for x in _rows(r, "detail") if x.get("budget_acct_nm")}
-    assert detail["202701"]["직접재료비"] == (1_800_000_000, 1_650_000_000, 793_880_000)
+    assert detail["202701"]["직접재료비"] == (1_800_000_000, 1_650_000_000, 794_086_000)
     assert detail["202701"]["검사비"] == (150_000_000, 156_000_000, 50_000_000) and detail["202612"]["검사비"] == (150_000_000, 150_000_000, 50_000_000)
     pj = c.post("/api/v1/pj/FrmWPJProject/query", json={"cond": {}, "key": {"pjt_seq": 1}})
     assert pj.status_code == 200, pj.text

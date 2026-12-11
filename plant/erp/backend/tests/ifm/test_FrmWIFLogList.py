@@ -30,7 +30,7 @@ def _recv(req):
 
 def _receive(client, raw: str, payload: dict):
     body = json.dumps(payload, ensure_ascii=False).encode()
-    h = sign_headers("mes-to-erp", derive_sign_key(raw), body)
+    h = sign_headers("mes-to-erp", derive_sign_key(raw), body, method="POST", url="/if/v1/test/log-list")
     return client.post("/if/v1/test/log-list", content=body, headers=h)
 
 

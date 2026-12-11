@@ -34,7 +34,6 @@ from ..services import BUNDLE_NAMES, FAILED, HELD, SKIPPED, ApplyResult, _admins
 log = logging.getLogger("gw.og.receive")
 
 BATCH_KINDS = ("즉시", "매일", "전체")
-REPROCESS = "(재처리)"  # 보류 재처리가 부르는 요청의 계정(`ifm.inbound.reprocess_held`)
 
 
 def _after_commit(session: Session, fn: Callable[[], None]) -> None:
@@ -100,7 +99,7 @@ def og_receive(req: InboundRequest) -> InboundResult:
     if req.payload.get("bundle") not in (None, bundle):
         raise Invalid(f"본문의 bundle({req.payload.get('bundle')})이 주소의 묶음({bundle})과 다릅니다.")
     s, name = req.session, BUNDLE_NAMES[bundle]
-    reprocess = req.account_id == REPROCESS
+    reprocess = req.reprocessing  # 보류 재처리(이때 account_id는 처음 보낸 계정)
 
     out = InboundResult(if_key=f"{bundle} {len(rows)}행")
     if bundle == "employees":
@@ -130,7 +129,8 @@ def og_receive(req: InboundRequest) -> InboundResult:
         path = f"/gw/org/{bundle}"
         ep, _ = endpoint_for("IF-GW-01", path)
         one = {"bundle": bundle, "batch_kind": batch_kind, "rows": [row]}
-        store_hold(s, ep, f"{name} {res.key}", one, HoldInbound(res.reason, rows=1), req.request_id, path)
+        store_hold(s, ep, f"{name} {res.key}", one, HoldInbound(res.reason, rows=1), req.request_id, path,
+                   account_id=req.account_id)
     for res in applied:  # 반영한 행이 풀어 주는 보류(7.5절 "보류 풀기")
         if res.release_reason:
             release_hold(res.release_reason, session=s)

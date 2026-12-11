@@ -33,6 +33,21 @@ def _echo(req):
                          warnings=["부서코드 D310 없음"] if p.get("warn") else [])
 
 
+SEEN: list[tuple] = []
+
+
+@if_endpoint("IF-PMS-96", "/pms/test-acct")
+def _acct_echo(req):
+    """보류 재처리의 계정 재확인 시험: 처음엔 보류, 재처리 때 계정·행위자를 적는다."""
+    from plant_common import context as ctxmod
+
+    if not req.reprocessing:
+        return hold_inbound("계정 시험 보류", (req.payload or {}).get("key"))
+    c = ctxmod.current()
+    SEEN.append((req.account_id, req.reprocessing, c.actor_kind, c.actor_label))
+    return InboundResult(processed=1)
+
+
 @if_endpoint("IF-PMS-97", "/pms/test-denied")
 def _denied(req):
     return InboundResult(processed=1)
@@ -57,7 +72,7 @@ def keys(db):
 
 def _post(client, raw, payload, *, path="/if/v1/pms/test-echo", request_id=None, account="erp-to-pms", timestamp=None):
     body = json.dumps(payload, ensure_ascii=False).encode()
-    h = sign_headers(account, derive_sign_key(raw), body, request_id=request_id, timestamp=timestamp)
+    h = sign_headers(account, derive_sign_key(raw), body, method="POST", url=path, request_id=request_id, timestamp=timestamp)
     return client.post(path, content=body, headers=h)
 
 
@@ -147,6 +162,40 @@ def test_inbound_hold_then_release_reprocesses(client, keys, db):
     assert any(code_name(x.pms_result_cd) == "성공" and x.outbox_seq for x in _logs(db))
 
 
+def _hold_acct(client, keys, db):
+    SEEN.clear()
+    with db() as s:
+        recv = s.scalars(select(IfAccount).where(IfAccount.account_id == "erp-to-pms")).one()
+        recv.allowed_if += ",IF-PMS-96"
+    r = _post(client, keys, {"key": "AC-1"}, path="/if/v1/pms/test-acct")
+    assert r.status_code == 200 and r.json()["held"] == 1
+    with db() as s:
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-96")).one()
+        assert row.hold_account == "erp-to-pms"  # 보류할 때 보낸 계정을 적는다
+        assert release_hold("계정 시험 보류", session=s) == 1
+
+
+def test_held_reprocess_records_original_account_as_actor(client, keys, db):
+    _hold_acct(client, keys, db)
+    assert dispatch_due().success == 1
+    assert SEEN == [("erp-to-pms", True, "if", "연동:erp-to-pms(재처리)")]
+
+
+def test_held_reprocess_fails_after_key_revoked(client, keys, db):
+    """키를 폐기한 뒤 보류 건을 재처리하면 반영하지 않고 실패, 연동 기록에 남는다."""
+    _hold_acct(client, keys, db)
+    with db() as s:
+        accounts.revoke_key(s.scalars(select(IfAccount).where(IfAccount.account_id == "erp-to-pms")).one())
+    st = dispatch_due()
+    assert st.failed == 1 and st.success == 0 and SEEN == []
+    with db() as s:
+        row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-96")).one()
+        assert code_name(row.state_cd) == "실패" and "계정 사용 불가" in row.last_error
+    with db() as s:
+        logs = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-96").order_by(IfLog.log_seq)).all()
+        assert code_name(logs[-1].pms_result_cd) == "실패" and "계정 사용 불가" in logs[-1].pms_detail
+
+
 # ---------------------------------------------------------------- 보냄
 
 
@@ -166,7 +215,7 @@ def test_outbound_success_signed_call_and_log(keys, db):
 
     st = _send(db, handler)
     assert st.success == 1 and seen[0].url.path == "/if/v1/erp/test-echo"
-    assert str(seen[0].url).startswith("http://localhost:8100")  # 보냄 계정 `pms-to-erp`의 상대 주소(ERP)
+    assert str(seen[0].url).startswith("http://127.0.0.1:8100")  # 보냄 계정 `pms-to-erp`의 상대 주소(ERP)
     assert seen[0].headers["X-IF-Account"] == "pms-to-erp" and seen[0].headers["X-IF-Signature"]
     with db() as s:
         row = s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-98")).one()

@@ -19,7 +19,7 @@ ORDER = 170
 # (방향, 계정ID, 허용 인터페이스, 상대 주소)
 ACCOUNTS = [
     ("받음", "erp-to-mes", "IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09", None),
-    ("보냄", "mes-to-erp", "IF-MES-03,IF-MES-04,IF-MES-05,IF-MES-06,IF-MES-07,IF-MES-09", "http://localhost:8100"),
+    ("보냄", "mes-to-erp", "IF-MES-03,IF-MES-04,IF-MES-05,IF-MES-06,IF-MES-07,IF-MES-09", "http://127.0.0.1:8100"),
 ]
 
 

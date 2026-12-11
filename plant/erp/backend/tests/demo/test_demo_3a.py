@@ -85,7 +85,7 @@ def test_opening_balance_november_closed(demo_db):
         plate = s.get(CoPjtStockPrice, (nov.run_seq, util.item_by_no(s, "PL-SA516G70-P1").item_seq, _p(s, P1).pjt_seq))
         assert (plate.end_qty, plate.end_amt, plate.unit_price) == (25, 37_500_000, Decimal(1_500_000))
         op = s.scalars(select(AcSlip).where(AcSlip.acct_date == date(2026, 11, 30), AcSlip.origin_kind.is_(None))).one()
-        assert op.is_approved and op.dr_total == 747_500_000
+        assert op.is_approved and op.dr_total == 747_706_000
         g = s.scalars(select(SyUserGroup).where(SyUserGroup.group_name == "원가")).one()
         members = {s.get(SyUser, m.user_seq).user_id for m in s.scalars(select(SyUserGroupMember).where(SyUserGroupMember.group_seq == g.group_seq))}
         assert {"090011", "140019"} <= members
@@ -152,7 +152,8 @@ def test_material_issues_and_if_mes_09_05(demo_db):
 
 
 def test_mes_labor_gives_3_2_5_on_welding_wc(demo_db):
-    """06 7.4절 2단계: 12월 용접WC 공수 1호기 : 2호기 : P2 = 3 : 2 : 5(정확히). 절단·조립WC의 12월 공수는 P2뿐."""
+    """06 7.4절 2단계: 12월 용접WC 공수 1호기 : 2호기 : P2 = 3 : 2 : 5(정확히, 115.8 : 77.2 : 193.0시간). 절단·조립WC의 12월 공수는 P2뿐.
+    모두 MES가 보낸 노무실적(사람마다 정수 분)이다(2026-12-11 반영, 전에는 2호기 76.84994시간에 1호기·P2를 ERP seed가 맞춰 지었다)."""
     with demo_db() as s:
         u = _units(s)
         wcs = {w.wc_cd: w.wc_seq for w in s.scalars(select(PdWorkcenter))}
@@ -162,7 +163,10 @@ def test_mes_labor_gives_3_2_5_on_welding_wc(demo_db):
             tot[k] = tot.get(k, Decimal(0)) + Decimal(str(lab.labor_hr))
         w150 = {unit: v for (wc, unit), v in tot.items() if wc == wcs["WC150"]}
         a, b, c = w150[u[f"{P1}-01"]], w150[u[f"{P1}-02"]], w150[u[f"{P2}-01"]]
-        assert b == Decimal("76.84994") and a == b * Decimal("1.5") and c == b * Decimal("2.5") and len(w150) == 3
+        assert (a, b, c) == (Decimal("115.8"), Decimal("77.2"), Decimal("193")) and len(w150) == 3
+        assert a == b * Decimal("1.5") and c == b * Decimal("2.5")
+        assert all(Decimal(str(lab.labor_hr)) * 60 == lab.work_min for lab in s.scalars(select(PdWorkLabor).where(
+            PdWorkLabor.work_date >= date(2026, 12, 1), PdWorkLabor.work_date <= date(2026, 12, 17))))  # 1호기·P2는 3의 배수 분(끝수 없음)
         for wc in ("WC110", "WC140"):
             assert {unit for (w, unit) in tot if w == wcs[wc]} == {u[f"{P2}-01"]}
 
@@ -247,7 +251,7 @@ def test_dec_run_closed_and_postcheck_clean(dec_closed):
 
 
 def test_dec_project_cost_75(dec_closed):
-    """P1 당월 원가 137,080,000: 호기·원가요소별(호기배부 전)과 예산과목별."""
+    """P1 당월 원가 137,286,000: 호기·원가요소별(호기배부 전)과 예산과목별."""
     with dec_closed() as s:
         run = ce.get_run(s, _acc(s), YM)
         p1 = _p(s, P1).pjt_seq
@@ -257,7 +261,7 @@ def test_dec_project_cost_75(dec_closed):
         for r in s.scalars(select(CoPjtCost).where(CoPjtCost.run_seq == run.run_seq, CoPjtCost.pjt_seq == p1, CoPjtCost.src_kind != hb)):
             k = ({u[f"{P1}-01"]: 1, u[f"{P1}-02"]: 2}.get(r.unit_seq, 0), code_name(r.cost_elem))
             got[k] = got.get(k, 0) + int(r.amt)
-        assert got == {(1, "재료비"): 24_502_857, (1, "노무비"): 13_800_000, (1, "경비"): 4_200_000,
+        assert got == {(1, "재료비"): 24_708_857, (1, "노무비"): 13_800_000, (1, "경비"): 4_200_000,
                        (2, "재료비"): 18_377_143, (2, "노무비"): 9_200_000, (2, "경비"): 2_800_000,
                        (0, "재료비"): 10_000_000, (0, "노무비"): 3_000_000, (0, "경비"): 51_200_000}
         from erp.modules.pj.models import PjBudgetAcct
@@ -266,8 +270,8 @@ def test_dec_project_cost_75(dec_closed):
         by_ba: dict[str, int] = {}
         for r in s.scalars(select(CoPjtCost).where(CoPjtCost.run_seq == run.run_seq, CoPjtCost.pjt_seq == p1)):
             by_ba[names.get(r.budget_acct_seq, "기타")] = by_ba.get(names.get(r.budget_acct_seq, "기타"), 0) + int(r.amt)
-        assert by_ba == {"직접재료비": 52_880_000, "직접노무비": 26_000_000, "검사비": 50_000_000, "여비교통비": 1_200_000, "기타경비": 7_000_000}
-        assert sum(by_ba.values()) == 137_080_000
+        assert by_ba == {"직접재료비": 53_086_000, "직접노무비": 26_000_000, "검사비": 50_000_000, "여비교통비": 1_200_000, "기타경비": 7_000_000}
+        assert sum(by_ba.values()) == 137_286_000
 
 
 def test_dec_unit_alloc_cogs_and_wip_76_77(dec_closed):
@@ -277,9 +281,9 @@ def test_dec_unit_alloc_cogs_and_wip_76_77(dec_closed):
         u = _units(s)
         t = [_unit_tot(s, run, p1, u[f"{P1}-0{n}"]) for n in (1, 2, 3, 4)]
         assert [x["begin"] for x in t] == [300_000_000, 250_000_000, 120_000_000, 40_000_000]
-        assert [x["direct"] for x in t] == [42_502_857, 30_377_143, 0, 0]
+        assert [x["direct"] for x in t] == [42_708_857, 30_377_143, 0, 0]
         assert [x["alloc"] for x in t] == [19_260_000, 19_260_000, 12_840_000, 12_840_000]
-        assert [x["cogs"] for x in t] == [361_762_857, 0, 0, 0]
+        assert [x["cogs"] for x in t] == [361_968_857, 0, 0, 0]
         assert [x["end"] for x in t] == [0, 299_637_143, 132_840_000, 52_840_000] and sum(x["end"] for x in t) == 485_317_143
         alloc = {code_name(r.cost_elem): int(r.alloc_amt) for r in s.scalars(select(CoUnitCost).where(
             CoUnitCost.run_seq == run.run_seq, CoUnitCost.pjt_seq == p1, CoUnitCost.unit_seq == u[f"{P1}-01"]))}
@@ -292,7 +296,7 @@ def test_dec_unit_alloc_cogs_and_wip_76_77(dec_closed):
 
 
 def test_dec_close_slips(dec_closed):
-    """결산 전표 3종(승인): 재료비대체 52,880,000, 프로젝트원가전표(P1 재공품 137,080,000 + P2 168,000,000), 매출원가(P1 1호기 361,762,857)."""
+    """결산 전표 3종(승인): 재료비대체 53,086,000, 프로젝트원가전표(P1 재공품 137,286,000 + P2 168,000,000), 매출원가(P1 1호기 361,968,857)."""
     from erp.modules.co.models import CoSlipAcct
 
     with dec_closed() as s:
@@ -300,19 +304,19 @@ def test_dec_close_slips(dec_closed):
         p1 = _p(s, P1).pjt_seq
         sl = {x.origin_seq % 10: x for x in s.scalars(select(AcSlip).where(AcSlip.origin_kind == "COCLOSE", AcSlip.close_run_seq == run.run_seq))}
         assert sorted(sl) == [1, 2, 3] and all(x.is_approved and x.acct_date == date(2026, 12, 31) for x in sl.values())
-        assert sl[1].dr_total == 52_880_000
+        assert sl[1].dr_total == 53_086_000
         wip = s.scalars(select(CoSlipAcct).where(CoSlipAcct.item_code == "프로젝트 재공품계정")).first().acct_seq
         cogs = s.scalars(select(CoSlipAcct).where(CoSlipAcct.item_code == "프로젝트 매출원가계정")).first().acct_seq
         p1_wip = sum(int(r.dr_amt or 0) for r in s.scalars(select(AcSlipRow).where(AcSlipRow.slip_seq == sl[2].slip_seq, AcSlipRow.acct_seq == wip,
                                                                                    AcSlipRow.pjt_seq == p1)))
-        assert p1_wip == 137_080_000 and sl[2].dr_total == 137_080_000 + 168_000_000
+        assert p1_wip == 137_286_000 and sl[2].dr_total == 137_286_000 + 168_000_000
         p1_cogs = [(int(r.dr_amt), r.unit_seq) for r in s.scalars(select(AcSlipRow).where(AcSlipRow.slip_seq == sl[3].slip_seq,
                                                                                         AcSlipRow.acct_seq == cogs, AcSlipRow.pjt_seq == p1))]
-        assert p1_cogs == [(361_762_857, _units(s)[f"{P1}-01"])]
+        assert p1_cogs == [(361_968_857, _units(s)[f"{P1}-01"])]
 
 
 def test_dec_budget_actual_and_if_pms_07(dec_closed):
-    """7.9절: P1 직접재료비 품의 누계 1,650,000,000 · 원가 누계 762,880,000(확정). IF-PMS-07 확정 본문에 12월 금액."""
+    """7.9절: P1 직접재료비 품의 누계 1,650,000,000 · 원가 누계 763,086,000(확정). IF-PMS-07 확정 본문에 12월 금액."""
     from erp.modules.pj.models import PjBudgetAcct
 
     with dec_closed() as s:
@@ -321,12 +325,12 @@ def test_dec_budget_actual_and_if_pms_07(dec_closed):
         rows = {names[r.budget_acct_seq]: r for r in s.scalars(select(CoPjtBudgetActual).where(CoPjtBudgetActual.yyyymm == YM,
                                                                                                CoPjtBudgetActual.pjt_seq == p1.pjt_seq))}
         d = rows["직접재료비"]
-        assert (d.appro_cum, d.cost_amt, d.cost_cum, d.is_final) == (1_650_000_000, 52_880_000, 762_880_000, True)
+        assert (d.appro_cum, d.cost_amt, d.cost_cum, d.is_final) == (1_650_000_000, 53_086_000, 763_086_000, True)
         (msg,) = [o for o in _outbox(s, "IF-PMS-07", f"{P1}:{YM}")]
         body = json.loads(msg.payload)
         assert body["is_confirmed"] is True and code_name(msg.state) == "성공"
         amt = {r["acct_name"]: r["cost_amt"] for r in body["rows"] if r["cost_amt"]}
-        assert amt == {"직접재료비": 52_880_000, "직접노무비": 26_000_000, "검사비": 50_000_000, "여비교통비": 1_200_000, "기타경비": 7_000_000}
+        assert amt == {"직접재료비": 53_086_000, "직접노무비": 26_000_000, "검사비": 50_000_000, "여비교통비": 1_200_000, "기타경비": 7_000_000}
 
 
 def test_dec_screens_as_cost_team(dec_closed, demo_login):
@@ -337,7 +341,7 @@ def test_dec_screens_as_cost_team(dec_closed, demo_login):
     cl = c.post("/api/v1/co/FrmWCOPjtCostList/query", json={"cond": {"acc_unit_seq": acc, "ym_from": YM, "ym_to": YM}})
     assert cl.status_code == 200, cl.text
     rows = {r["pjt_no"]: r for r in cl.json()["sheets"][next(iter(cl.json()["sheets"]))]["rows"] if r.get("pjt_no")}
-    assert (rows[P1]["input_amt"], rows[P1]["cogs_amt"], rows[P1]["end_wip"]) == (137_080_000, 361_762_857, 485_317_143)
+    assert (rows[P1]["input_amt"], rows[P1]["cogs_amt"], rows[P1]["end_wip"]) == (137_286_000, 361_968_857, 485_317_143)
     assert (rows[P2]["input_amt"], rows[P2]["cogs_amt"], rows[P2]["end_wip"]) == (168_000_000, 168_000_000, 0)
     wp = c.post("/api/v1/co/FrmWCOPjtWipList/query", json={"cond": {"acc_unit_seq": acc, "yyyymm": YM}})
     assert wp.status_code == 200, wp.text
@@ -361,11 +365,11 @@ def test_dec_screens_as_cost_team(dec_closed, demo_login):
     units = {r["unit_no"]: r for r in ua2.json()["sheets"]["units"]["rows"] if r.get("unit_no")}
     assert [units[f"{P1}-0{n}"]["alloc_sum"] for n in (1, 2, 3, 4)] == [19_260_000, 19_260_000, 12_840_000, 12_840_000]
     assert units[f"{P1}-01"]["deliv_date"] == "2026-12-15"
-    # 결산 전표 화면(프로젝트원가결산전표처리): 매출원가 내역의 P1 1호기 361,762,857
+    # 결산 전표 화면(프로젝트원가결산전표처리): 매출원가 내역의 P1 1호기 361,968,857
     cs_ = c.post("/api/v1/co/FrmWCOCloseSlip/query", json={"cond": {"acc_unit_seq": acc, "yyyymm": YM, "slip_kind": "프로젝트매출원가"}})
     assert cs_.status_code == 200, cs_.text
     p1rows = [r for r in cs_.json()["sheets"]["rows"]["rows"] if r.get("pjt_no") == P1]
-    assert sum(int(r["dr_amt"] or 0) for r in p1rows) == 361_762_857 and all(r.get("slip_row_no") for r in p1rows)
+    assert sum(int(r["dr_amt"] or 0) for r in p1rows) == 361_968_857 and all(r.get("slip_row_no") for r in p1rows)
 
 
 def test_no_pending_outbox_after_demo_3a(dec_closed):
@@ -378,7 +382,7 @@ def test_no_pending_outbox_after_demo_3a(dec_closed):
 
 def test_monthly_cost_bodies_sum_to_cumulative(demo_db):
     """IF-PMS-07은 달마다 그 달의 값을 싣고 PMS가 더해 누계를 만든다. 2026-03부터 달마다 나간 본문을 더하면 ERP의 누계와 같다
-    (P1: 직접재료비 품의 1,650,000,000, 검사비 품의 150,000,000 — 2026-12까지. 원가는 직접재료비 762,880,000, 검사비 50,000,000)."""
+    (P1: 직접재료비 품의 1,650,000,000, 검사비 품의 150,000,000 — 2026-12까지. 원가는 직접재료비 763,086,000, 검사비 50,000,000)."""
     import json
 
     from erp.modules.ifm.models import IfOutbox
@@ -400,6 +404,6 @@ def test_monthly_cost_bodies_sum_to_cumulative(demo_db):
                 appro[x["acct_name"]] = appro.get(x["acct_name"], 0) + x["appro_amt"]
                 cost[x["acct_name"]] = cost.get(x["acct_name"], 0) + x["cost_amt"]
         assert (appro["직접재료비"], appro["검사비"]) == (1_650_000_000, 150_000_000)
-        assert (cost["직접재료비"], cost["검사비"]) == (762_880_000, 50_000_000)
+        assert (cost["직접재료비"], cost["검사비"]) == (763_086_000, 50_000_000)
         send_nos = [b["send_seq"] for _ym, b in sorted(by_ym.items())]
         assert send_nos == sorted(send_nos) and len(set(send_nos)) == len(send_nos)  # 달 순서대로 늘어나는 송신 순번

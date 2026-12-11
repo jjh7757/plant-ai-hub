@@ -21,12 +21,12 @@ ORDER = 190
 
 ACCOUNTS = [
     ("MES", "받음", "mes-to-erp", "IF-MES-03,IF-MES-04,IF-MES-05,IF-MES-06,IF-MES-07,IF-MES-09", None),
-    ("MES", "보냄", "erp-to-mes", "IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09", "http://localhost:8300"),
+    ("MES", "보냄", "erp-to-mes", "IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09", "http://127.0.0.1:8300"),
     ("그룹웨어", "받음", "gw-to-erp", "IF-GW-03,IF-GW-02", None),
-    ("그룹웨어", "보냄", "erp-to-gw", "IF-GW-01,IF-GW-02,IF-GW-04,IF-GW-05", "http://localhost:8400"),
+    ("그룹웨어", "보냄", "erp-to-gw", "IF-GW-01,IF-GW-02,IF-GW-04,IF-GW-05", "http://127.0.0.1:8400"),
     # PMS(연동 계약 4.2절): ERP가 부르는 것 — 01·02·03, WBS 가져오기(04, ERP가 GET), 06~10
     ("PMS", "보냄", "erp-to-pms", "IF-PMS-01,IF-PMS-02,IF-PMS-03,IF-PMS-04,IF-PMS-06,IF-PMS-07,IF-PMS-08,IF-PMS-09,IF-PMS-10",
-     "http://localhost:8200"),
+     "http://127.0.0.1:8200"),
     # PMS가 부르는 것 — 진척 통지(05), 기준선 저장 통지(04)
     ("PMS", "받음", "pms-to-erp", "IF-PMS-04,IF-PMS-05", None),
 ]

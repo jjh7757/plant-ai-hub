@@ -36,7 +36,7 @@ def key(db):
 
 def post(client, raw, payload, *, rid=None):
     body = json.dumps(payload, ensure_ascii=False).encode()
-    return client.post(URL, content=body, headers=sign_headers("erp-to-pms", derive_sign_key(raw), body, request_id=rid))
+    return client.post(URL, content=body, headers=sign_headers("erp-to-pms", derive_sign_key(raw), body, method="POST", url=URL, request_id=rid))
 
 
 def row(task_key, notice=1, rate_raw="0.4", done=2, total=5, rework=0, af="2026-12-21", at=None):

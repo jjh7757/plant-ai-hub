@@ -1,34 +1,22 @@
-"""시연 3가-5. MES가 보낸 12월 작업실적(IF-MES-03)·노무실적(IF-MES-04)을 수신 처리로 받는다 (04 7.5절, MES 03 9.3·9.4절).
+"""시연 3가-5. MES가 보낸 12월 작업실적(IF-MES-03)·노무실적(IF-MES-04)·검사(IF-MES-07)를 수신 처리로 받는다 (04 7.5절, MES 03 9.3·9.4절).
 
-상대가 실제로 보낸 본문은 `peer.py` 견본(`fixture/mes_outbox.json`)이라 `util.receive`가 견본에 있는 실적·노무는 그 본문으로 받는다(이 파일이 지은 본문은 키와 시각을
-정할 뿐이고, 견본에 없는 1호기·P2 실적만 이 파일이 지은 본문 그대로다). 같은 실적의 생산입고 대상(IF-MES-05)·자재투입(IF-MES-06)도 견본에서 같이 받는다.
-본문 모양은 MES의 송신 코드(`mes/modules/pp/outbound.py` `result_payload`·`enqueue_labor`)와 같다. 실적 하나에 IF-MES-03 한 건,
-그 실적의 작업자마다 IF-MES-04 한 건이 온다(실적 종료 1분 뒤 수신). 실적번호는 MES 채번(`WR` + 작업일 + 그날 순번)이다.
+**본문은 모두 MES가 실제로 보낸 것**이다(`peer.py` 견본 `fixture/mes_outbox.json`): 이 단계는 견본에서 12월 작업일의 실적을 MES가 만든 시각 순서로 꺼내
+받는다(MES 대기열 시각 + 20초). 실적 하나에 IF-MES-03 한 건, 그 실적의 작업자마다 IF-MES-04 한 건(+2초), 같은 실적의 생산입고 대상(IF-MES-05)·
+자재투입(IF-MES-06)을 같이(+4초) 받는다. 1호기·P2의 공정완료 전 자주검사(IF-MES-07)도 그 시각에 받는다(2호기 `QI-2026-01568`은 `d86_jan.py`).
+2026-12-11 반영: 전에는 1호기·P2의 실적(IF-MES-03 22건·IF-MES-04 48건·IF-MES-07 1건)을 이 파일이 지어 받았다. 지금은 MES 시연 seed가 원천이다.
 
-## 2호기 (MES 시연 seed `wd/seed/s690_demo.py`의 실적 시각 그대로)
-
-| 작업지시 | 작업일 | 실적 | 작업자 | 비고 |
-|---|---|---|---|---|
-| `202612160001` | 12-18 13:05~16:55 | `WR202612180001` | 박서준(대표)·송지호 | 절단·투입 뒤 용접 |
-| `202612160001` | 12-21~12-29 작업일마다 08:05~11:58, 13:05~16:55 | 그날 `0001`·`0002` | 박서준 | |
-| `202612160001` | 12-30 08:05~11:58, 13:05~16:42 | `WR202612300001`·`0002` | 박서준 | 16:42 공정완료(양품 1) → ERP 작업지시 완료 → IF-MES-02(완료) |
-| `202612160003` | 12-31 08:10~12:00 | `WR202612310001` | 박서준·송지호 | 튜브 절단·투입(MES 시연 seed). 착수는 이 날이다(작업예정일은 12-28이지만 MES 배분이 12-31부터다. 실적의 원천인 MES를 따랐다) |
-
-작업시간(분)은 MES 계산과 같다(조업 휴게 12:00~13:00을 빼고 사람마다). 공수 = 분 ÷ 60(소수 5자리 반올림).
-
-## 1호기·P2 (시연 3가가 정함 — MES 시연 seed에 없는 작업지시)
-
-06 7.4절 2단계(용접WC 배부, 기준 프로젝트 공수)의 공수 비가 1호기 : 2호기 : P2 = 3 : 2 : 5가 되게 1호기·P2의 공수를 2호기 공수에서 정한다
-(1호기 = 2호기 × 1.5, P2 = 2호기 × 2.5). 2호기 공수는 위 실적이 정하므로 1호기·P2의 마지막 작업자 한 명의 공수에서 끝수를 맞췄다
-(그 행은 공수가 작업시간(분) ÷ 60과 1분 안쪽으로 다르다). 절단·성형·조립WC의 12월 공수는 P2뿐이다(06 7.4절 1단계의 절단·조립WC 배부액이 P2로 간다).
-
-| 작업지시 | 공정·워크센터 | 작업일 | 작업자 |
+| 작업지시 | 공정·워크센터 | 작업일 | 작업자(MES 시연 seed) |
 |---|---|---|---|
-| `202611240001`(1호기 고압 헤더 조립체 보강 용접) | P50 WC150 | 12-01~12-04, 12-07~12-10. 12-10 마지막 실적 8분 전 용접부 육안(VT) 자주검사 합격(IF-MES-07 `QI-2026-01541`, 윤가람) → 공정완료 → 자동 생산입고 → 완료 | 임도현·장하준 |
-| `202611260001` (P2 헤더) | P10 절단 WC110 | 12-01 오전 | 송지호 |
-| `202611260002` | P20 성형 WC120 | 12-01 오후 | 박서준·송지호 |
-| `202611260003` | P40 조립 WC140 | 12-02 | 박서준·송지호 |
-| `202611260004` | P50 용접 WC150 | 12-03~12-17 작업일(12-11부터 장하준 합류) | 박서준·송지호·장하준 |
+| `202611240001`(1호기 고압 헤더 조립체 보강 용접) | P50 WC150 | 12-01~12-10 작업일, 08:00~16:15(12-10은 16:09 공정완료, 8분 전 VT 자주검사 `QI-2026-01541`) → 자동 생산입고 → 완료 | 임도현·장하준 (`pp/seed/s897_demo_dec.py`) |
+| `202611260001`~`0003`(P2 헤더 절단·성형·조립) | P10 WC110 / P20 WC120 / P40 WC140 | 12-01 오전·오후, 12-02 (각 공정완료, 자주검사 `QI-2026-01538`~`01540`) | 송지호 / 박서준·송지호 |
+| `202611260004`(P2 헤더 용접) | P50 WC150 | 12-03~12-17 작업일(12-11부터 장하준 합류) | 박서준·송지호(·장하준) |
+| `202612160001`·`0003`(2호기 과열기·증발기) | P50 WC150 | 12-18~12-31 (`wd/seed/s690_demo.py`) | 박서준(·송지호) |
+
+06 7.4절 2단계(용접WC 배부, 기준 프로젝트 공수) 1호기 : 2호기 : P2 = 115.80000 : 77.20000 : 193.00000시간 = 3 : 2 : 5. 모두 MES 공수 그대로다
+(사람마다 정수 분, 시간 = 분 ÷ 60 소수 5자리. 1호기·P2는 행마다 3의 배수 분이라 끝수가 없고, 2호기는 끝수가 서로 지워진다).
+
+견본에 1호기 실적이 아직 없을 때(견본을 다시 뽑는 첫 바퀴)만 `_bootstrap`이 1호기·P2 실적을 지어 받는다(2호기 공수의 1.5배·2.5배). 다음 바퀴의
+MES 견본으로 바뀌고, `tests/demo/test_peer_fixture.py`가 지어 받은 통지가 없음을 본다.
 """
 
 from __future__ import annotations
@@ -96,22 +84,6 @@ def _people_same(start: str, end: str, emps: list[str]) -> tuple[datetime, datet
     s0, s1 = u.dt(start), u.dt(end)
     m = net_minutes(s0, s1)
     return s0, s1, [(e, m, hours(m)) for e in emps]
-
-
-def unit2_results() -> list[Res]:
-    """MES 시연 seed의 2호기 실적(12월분)."""
-    out: list[Res] = []
-    a, b, pp = _people_same("2026-12-18 13:05", "2026-12-18 16:55", ["190027", "X250031"])
-    out.append(Res("202612160001", a, b, pp))
-    for d in ("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-28", "2026-12-29", "2026-12-30"):
-        a, b, pp = _people_same(f"{d} 08:05", f"{d} 11:58", ["190027"])
-        out.append(Res("202612160001", a, b, pp))
-        last = d == "2026-12-30"
-        a, b, pp = _people_same(f"{d} 13:05", f"{d} {'16:42' if last else '16:55'}", ["190027"])
-        out.append(Res("202612160001", a, b, pp, proc_done=last))
-    a, b, pp = _people_same("2026-12-31 08:10", "2026-12-31 12:00", ["190027", "X250031"])
-    out.append(Res("202612160003", a, b, pp))
-    return out
 
 
 def spread(wo_no: str, slots: list[tuple[str, list[str]]], target: Decimal, *, last_done: bool = False, start: str = "08:00") -> list[Res]:
@@ -184,35 +156,74 @@ def receive_followups(s, result_no: str, at: datetime) -> None:
                 u.receive(s, if_no, row["payload"], account_id=MES, at=at, path=peer.path_of(row))
 
 
-def run(s) -> None:
+U1_WO = "202611240001"
+DEC_WOS = {U1_WO, "202611260001", "202611260002", "202611260003", "202611260004"}  # 이 단계가 자주검사(IF-MES-07)도 받는 작업지시
+
+
+def _at(row: dict) -> datetime:
+    return datetime.fromisoformat(row["created_at"][:19])
+
+
+def receive_result(s, row: dict) -> None:
+    """견본의 실적 한 건(IF-MES-03)과 그 노무(IF-MES-04)·생산입고 대상·자재투입을 받는다."""
+    p = row["payload"]
+    at = _at(row) + timedelta(seconds=20)
+    u.receive(s, "IF-MES-03", p, account_id=MES, at=at, path=peer.path_of(row))
+    for lb in peer.rows("IF-MES-04"):
+        if lb["payload"]["result_no"] == p["result_no"] and lb["payload"].get("result_seq_no") == p.get("seq_no"):
+            u.receive(s, "IF-MES-04", lb["payload"], account_id=MES, at=at + timedelta(seconds=2), path=peer.path_of(lb))
+    receive_followups(s, p["result_no"], at + timedelta(seconds=4))
+
+
+def _bootstrap(s, dec: list[dict]) -> list[tuple[datetime, int, object]]:
+    """견본에 1호기 실적이 없을 때만: 1호기·P2 실적을 2호기 공수(견본)의 1.5배·2.5배로 지어 낸다(옛 방식). [(시각, 순서, Res)]."""
+    u2 = {r["payload"]["result_no"] for r in dec if r["payload"]["wo_no"] in ("202612160001", "202612160003")}
+    w2 = sum((Decimal(lb["payload"]["labor_hr"]) for lb in peer.rows("IF-MES-04") if lb["payload"]["result_no"] in u2), Decimal(0))
+    print(f"  d78: MES 견본에 1호기 실적이 없어 1호기·P2 실적을 지어 받습니다(견본을 다시 뽑는 첫 바퀴, 2호기 {w2}시간)")
+    days1 = _workdays("2026-12-01", "2026-12-10")
+    r1 = spread(U1_WO, [(d, ["160022", "180041"]) for d in days1], w2 * Decimal("1.5"), last_done=True)
+    weld = [(d, ["190027", "X250031"] + (["180041"] if d >= "2026-12-11" else [])) for d in _workdays("2026-12-03", "2026-12-17")]
+    rp = spread("202611260004", weld, w2 * Decimal("2.5"))
+    for wo, a, b, emps in (("202611260001", "2026-12-01 08:00", "2026-12-01 12:00", ["X250031"]),
+                           ("202611260002", "2026-12-01 13:00", "2026-12-01 17:00", ["190027", "X250031"]),
+                           ("202611260003", "2026-12-02 08:00", "2026-12-02 17:00", ["190027", "X250031"])):
+        x, y, pp = _people_same(a, b, emps)
+        rp.append(Res(wo, x, y, pp, proc_done=True))
+    allr = r1 + rp
+    number(allr)
+    return [(r.end, 1, r) for r in allr]
+
+
+def _send_synthetic(s, r: Res) -> None:
     from ..modules.pd.models import PdProc, PdWorkcenter
     from ..modules.pj.models import PjProject, PjUnit
 
-    u2 = unit2_results()
-    w2 = sum((h for r in u2 for _e, _m, h in r.people), Decimal(0))
-    days1 = _workdays("2026-12-01", "2026-12-10")
-    r1 = spread("202611240001", [(d, ["160022", "180041"]) for d in days1], w2 * Decimal("1.5"), last_done=True)
-    weld = [(d, ["190027", "X250031"] + (["180041"] if d >= "2026-12-11" else [])) for d in _workdays("2026-12-03", "2026-12-17")]
-    rp = spread("202611260004", weld, w2 * Decimal("2.5"))
-    a, b, pp = _people_same("2026-12-01 08:00", "2026-12-01 12:00", ["X250031"])
-    rp.append(Res("202611260001", a, b, pp, proc_done=True))
-    a, b, pp = _people_same("2026-12-01 13:00", "2026-12-01 17:00", ["190027", "X250031"])
-    rp.append(Res("202611260002", a, b, pp, proc_done=True))
-    a, b, pp = _people_same("2026-12-02 08:00", "2026-12-02 17:00", ["190027", "X250031"])
-    rp.append(Res("202611260003", a, b, pp, proc_done=True))
-    allr = u2 + r1 + rp
-    number(allr)
-    assert [r.result_no for r in u2][-1] == "WR202612310001" and u2[0].result_no == "WR202612180001"
-    for r in sorted(allr, key=lambda x: x.end):
-        wo = s.scalars(select(PdWorkorder).where(PdWorkorder.wo_no == r.wo_no)).one()
-        if r.wo_no == "202611240001" and r.proc_done:  # 1호기 최종 공정: 공정검사(VT) 합격이 있어야 생산입고된다(04 7.5절)
-            pjt = s.scalars(select(PjProject).where(PjProject.pjt_seq == wo.pjt_seq, PjProject.is_current.is_(True))).one()
-            vt_at = r.end - timedelta(minutes=8)
-            u.receive(s, "IF-MES-07", {
-                "insp_no": "QI-2026-01541", "seq_no": 1, "insp_date": vt_at.date().isoformat(), "wo_no": r.wo_no, "pjt_no": pjt.pjt_no,
-                "unit_no": s.get(PjUnit, wo.unit_seq).unit_no, "wbs_key": wo.wbs_key, "proc_cd": "P50", "insp_kind": "공정검사",
-                "insp_party": "자체", "judge": "합격", "inspector_emp_no": "130027", "sec_grade": wo.sec_grade, "data_origin": wo.data_origin,
-                "items": [{"insp_item_cd": "VT", "result_value": "이상 없음", "item_judge": "합격"}]}, account_id=MES, at=vt_at + timedelta(seconds=20))
-        send(s, r, wo, s.get(PdProc, wo.proc_seq).proc_cd, s.get(PdWorkcenter, wo.wc_seq).wc_cd)
+    wo = s.scalars(select(PdWorkorder).where(PdWorkorder.wo_no == r.wo_no)).one()
+    if r.wo_no == U1_WO and r.proc_done:  # 1호기 최종 공정: 공정검사(VT) 합격이 있어야 생산입고된다(04 7.5절)
+        pjt = s.scalars(select(PjProject).where(PjProject.pjt_seq == wo.pjt_seq, PjProject.is_current.is_(True))).one()
+        vt_at = r.end - timedelta(minutes=8)
+        u.receive(s, "IF-MES-07", {
+            "insp_no": "QI-2026-01541", "seq_no": 1, "insp_date": vt_at.date().isoformat(), "wo_no": r.wo_no, "pjt_no": pjt.pjt_no,
+            "unit_no": s.get(PjUnit, wo.unit_seq).unit_no, "wbs_key": wo.wbs_key, "proc_cd": "P50", "insp_kind": "공정검사",
+            "insp_party": "자체", "judge": "합격", "inspector_emp_no": "160022", "sec_grade": wo.sec_grade, "data_origin": wo.data_origin,
+            "items": [{"insp_item_cd": "VT", "result_value": "이상 없음", "item_judge": "합격"}]}, account_id=MES, at=vt_at + timedelta(seconds=20))
+    send(s, r, wo, s.get(PdProc, wo.proc_seq).proc_cd, s.get(PdWorkcenter, wo.wc_seq).wc_cd)
+
+
+def run(s) -> None:
+    dec = [r for r in peer.rows("IF-MES-03") if str(r["payload"].get("work_date", "")).startswith("2026-12")]
+    events: list[tuple[datetime, int, object]] = [(_at(r), 1, r) for r in dec]
+    events += [(_at(r), 0, r) for r in peer.rows("IF-MES-07")
+               if r["payload"].get("insp_no") and r["payload"].get("wo_no") in DEC_WOS and r["created_at"][:7] == "2026-12"]
+    if not any(r["payload"]["wo_no"] == U1_WO for r in dec):
+        events = [e for e in events if not (e[1] == 0)] + _bootstrap(s, dec)
+    for _t, kind, obj in sorted(events, key=lambda e: (e[0], e[1])):
+        if isinstance(obj, Res):
+            _send_synthetic(s, obj)
+        elif kind == 0:
+            u.receive(s, "IF-MES-07", obj["payload"], account_id=MES, at=_at(obj) + timedelta(seconds=20), path=peer.path_of(obj))
+            continue
+        else:
+            receive_result(s, obj)
         u.mark_outbox_sent(s, delay=timedelta(seconds=30))
     s.flush()

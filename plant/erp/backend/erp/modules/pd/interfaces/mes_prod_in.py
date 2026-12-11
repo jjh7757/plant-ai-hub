@@ -26,6 +26,7 @@ from plant_common.integration.inbound import InboundRequest, InboundResult, acce
 from .. import result_services as rs
 from ..models import PdWorkorder, PdWorkResult
 from . import mes_common as mc
+from .workorder import mark_mes_received
 
 IF_NO = "IF-MES-05"
 KINDS = ("대상", "대상취소")
@@ -53,6 +54,7 @@ def receive_prod_in_target(req: InboundRequest):
     wo_no = mc.text(d, "wo_no", maxlen=20)
     if wo_no and wo is not None and wo.wo_no != wo_no:
         raise Invalid("실적의 작업지시번호와 다릅니다.", code="key_changed")
+    mark_mes_received(s, wo)
     if rs.production_closed(s, res.biz_unit_seq, res.work_date):  # 7.5절 마감월 실적은 보류한다
         return hold_inbound(rs.close_reason(res.work_date), result_no)
     if not accept_seq(res.mes_in_seq_no, seq_no):

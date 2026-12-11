@@ -33,7 +33,7 @@ from plant_common.audit import change_history, log_change
 from plant_common.codes import code
 from plant_common.errors import Conflict, Invalid, NotFound
 from plant_common.integration import accounts
-from plant_common.integration.client import IfClient
+from plant_common.integration.client import IfClient, failure_note
 from plant_common.integration.iflog import result_value, write_if_log
 from plant_common.system import cfg
 
@@ -301,7 +301,8 @@ def pull_wbs(s: Session, pjt_no: str, *, pjt_seq: int) -> WbsResult:
     resp = client.request("GET", f"/if/v1/pms/projects/{quote(pjt_no, safe='')}/wbs")
     used_at = clock.now()
     ok = resp.ok and isinstance(resp.body, dict)
-    detail = None if ok else (resp.error if resp.status is None else f"HTTP {resp.status} " + (_reason(resp.body) or (resp.text or "")[:300]))
+    detail = None if ok else (resp.error if resp.status is None
+                              else failure_note(resp, f"HTTP {resp.status} " + (_reason(resp.body) or (resp.text or "")[:300])))
     write_if_log(own_session=True, direction=accounts.direction_code("보냄"), if_no=PMS_WBS,
                  peer_system=code(c.major("peer_system"), "PMS"), if_key=pjt_no, request_id=resp.request_id,
                  account_id=ab.get(acct, "account_id"), started_at=started, http_status=resp.status, elapsed_ms=resp.elapsed_ms,
@@ -511,6 +512,26 @@ def receive_progress(s: Session, payload: dict) -> ProgressResult:
     rep.plan_rate, rep.prog_rate, rep.achv_rate = plan, prog, achv
     s.flush()
     return ProgressResult(report_seq=rep.report_seq, rows=len(rows_in), warnings=warnings)
+
+
+def latest_wbs_row(s: Session, pjt_seq: int, wbs_key: str) -> PjProgressReportRow | None:
+    """그 작업(WBS)이 들어 있는 가장 최근 진척보고의 줄(보고일·받은 시각·보고서 번호 순). 한 번도 보고되지 않았으면 `None`.
+    즉시 통지는 바뀐 줄만 오므로 작업마다 보고서가 다를 수 있다."""
+    q = (select(PjProgressReportRow).join(PjProgressReport, PjProgressReport.report_seq == PjProgressReportRow.report_seq)
+         .where(PjProgressReport.pjt_seq == pjt_seq, PjProgressReportRow.wbs_key == wbs_key)
+         .order_by(PjProgressReport.report_date.desc(), PjProgressReport.recv_at.desc(), PjProgressReport.report_seq.desc()))
+    return s.scalars(q).first()
+
+
+def wbs_done_by_pms(s: Session, pjt_seq: int, wbs_key: str) -> PjWbs | None:
+    """PMS가 마지막으로 보낸 진척에서 그 작업이 완료(완료 여부 또는 진척률 100)면 그 WBS 줄을, 아니면 `None`(삭제된 작업도 `None`)."""
+    w = s.scalars(select(PjWbs).where(PjWbs.pjt_seq == pjt_seq, PjWbs.wbs_key == wbs_key)).first()
+    if w is None or w.is_deleted:
+        return None
+    r = latest_wbs_row(s, pjt_seq, wbs_key)
+    if r is None:
+        return None
+    return w if (r.is_done or (r.prog_rate is not None and Decimal(r.prog_rate) >= HUNDRED)) else None
 
 
 def report_rows(s: Session, report_seq: int) -> dict[str, PjProgressReportRow]:
