@@ -226,6 +226,7 @@ def test_initial_saved_with_type(admin, db, mh):
     # 이니셜을 바꾸면 따라 바뀌고 비우면 지워진다
     h = _open(admin, seq)["head"]
     assert _save(admin, {**h, "no_initial": "TQB"}).status_code == 200
+    h = _open(admin, seq)["head"]  # 방금 저장으로 최종작업일시가 바뀌었다(초가 넘어가면 옛 값은 409)
     assert _save(admin, {**h, "no_initial": None, "auto_no_yn": False}).status_code == 200
     with db() as s:
         assert s.scalars(select(SyCodeInitial).where(SyCodeInitial.ref_seq == seq, SyCodeInitial.initial_kind == code("1016", "프로젝트유형"))).first() is None
