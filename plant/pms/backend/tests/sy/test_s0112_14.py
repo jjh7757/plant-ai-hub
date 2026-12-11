@@ -225,7 +225,7 @@ def test_s0113_body_button_summary_rules(admin, db):  # 01 5.13 [본문 보기] 
 
 def test_s0113_is_write_only_no_save_or_delete(admin, db):  # 01 5.13 "기록은 쓰기만 하고 고치거나 지우는 화면이 없다"
     seq = _log(db, "ro-1")
-    assert admin.post(f"{Q13}/save", json={"head": None, "sheets": {"sheet1": [{"_state": "U", "log_seq": seq, "if_key": "x"}]}}).status_code == 403
+    assert admin.post(f"{Q13}/save", json={"head": None, "sheets": {"sheet1": [{"_state": "U", "log_seq": seq, "if_key": "x"}]}}).status_code == 422  # 화면 틀이 editable=False를 막는다
     assert admin.post(f"{Q13}/delete", json={"key": {"log_seq": seq}}).status_code == 403
     with db() as s:
         assert s.get(IfLog, seq).if_key == "ro-1"

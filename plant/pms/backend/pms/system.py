@@ -34,6 +34,30 @@ def peer_of_if(if_no: str) -> str:
     raise ValueError(f"상대시스템을 알 수 없는 인터페이스: {if_no}")
 
 
+def is_secret_grade(grade) -> bool:
+    """등급 값이 대외비 이상인가. PMS의 등급은 코드(1008)이고, 연동 본문에서 읽은 정수 수준이 오면 3 이상으로 본다."""
+    if isinstance(grade, int) and not isinstance(grade, bool):
+        return grade >= 3
+    from .modules.sy.services import grade_level
+
+    return grade_level(grade) >= 3
+
+
+def grade_of_level(level: int) -> str | None:
+    """연동 본문의 등급 수준(정수) → 등급 코드(1008, 숫자값이 그 수준인 코드). 1 미만은 등급 없음, 4를 넘으면 가장 높은 등급."""
+    if level < 1:
+        return None
+    from sqlalchemy import select
+
+    from plant_common.db import current_session
+
+    from .modules.sy.models import SyCode
+
+    rows = current_session().execute(select(SyCode.code_cd, SyCode.num_val).where(SyCode.major_cd == "1008")).all()
+    by_level = {int(n or 0): cd for cd, n in rows}
+    return by_level.get(min(level, max(by_level, default=level)))
+
+
 def build_system(settings: Settings, database: Database | None = None) -> SystemConfig:
     load_models()
     from .modules.sy.models import IfAccount, IfLog, IfOutbox, SyCode, SyConfig, SyJob, SyJobRun
@@ -68,7 +92,8 @@ def build_system(settings: Settings, database: Database | None = None) -> System
         peer_of_if=peer_of_if,
         result_is_code=True,  # PMS는 처리결과를 코드값(1205)으로 저장한다(6.6·6.8절)
         # 등급은 코드값(1008)이다. 대외비 이상 = 숫자값 3 이상(3.2절). 비교는 코드가 아니라 숫자값으로 한다.
-        is_secret=lambda g: grade_level(g) >= 3,
+        is_secret=is_secret_grade,
+        grade_of_level=grade_of_level,
         env_keys={
             "if_retry_max": "01.if.retry_max",
             # PMS 설정은 초 단위다(`01.if.retry_first_sec`). 공용의 분 단위 키 `if_retry_first_min`은 주지 않는다.

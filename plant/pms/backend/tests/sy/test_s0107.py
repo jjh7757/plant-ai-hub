@@ -110,8 +110,8 @@ def test_5_7_1_other_columns_are_ignored_and_rows_cannot_be_added_or_deleted(adm
     r = row(admin, "DSH01")
     assert (r["url"], r["screen_id"], r["owner_doc"], r["phase"]) == ("/dashboard/total", "06-01", "06", 1)
     assert "바꾼" not in r["tree_name"]
-    assert save(admin, [{**row(admin, "DSH01"), "_state": "D"}]).status_code == 409
-    assert save(admin, [{**row(admin, "DSH01"), "menu_cd": "NEW01", "_state": "A"}]).status_code == 409
+    assert save(admin, [{**row(admin, "DSH01"), "_state": "D"}]).status_code == 422  # 화면 틀이 막는다
+    assert save(admin, [{**row(admin, "DSH01"), "menu_cd": "NEW01", "_state": "A"}]).status_code == 422
 
 
 # ---------------------------------------------------------------- 규칙 2~4 체크 칸

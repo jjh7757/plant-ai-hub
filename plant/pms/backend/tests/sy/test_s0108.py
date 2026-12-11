@@ -89,7 +89,7 @@ def test_5_8_only_settings_menu_holders_open_it(make_user, login_as):
 def test_5_8_1_majors_cannot_be_created_here(admin, db):
     n = len(majors(admin))
     r = admin.post(f"{P}/save", json={"head": None, "sheets": {"majors": [{"_state": "A", "major_cd": "1999", "major_name": "몰래"}]}})
-    assert r.status_code == 200 and "바뀐 내용이 없습니다" in r.json()["message"]
+    assert r.status_code == 422  # 화면 틀이 row_add=False를 강제한다(전에는 조용히 버렸다)
     assert len(majors(admin)) == n
     with db() as s:
         assert s.get(SyCodeMajor, "1999") is None

@@ -89,7 +89,7 @@ def test_integrated_search_screen_01_19_shows_only_visible_rows(db, login_as, wo
 def test_codehelp_pjt_lists_only_visible_projects_and_searches(db, login_as, world):
     """# 구현 안내 2절 코드도움 `pjt`: 프로젝트번호·이름 일부로 찾고, 볼 수 있는 프로젝트만 낸다. 칸은 `pjt_seq`·`pjt_no`·`pjt_nm`."""
     def help_(who, q=""):
-        r = login_as(who).get("/api/v1/pms/sy/codehelp/pjt", params={"q": q})
+        r = login_as(who).get("/api/v1/pms/sy/codehelp/pjt", params={"q": q, "program_id": "02-01"})  # 협력업체는 화면을 밝혀야 한다
         assert r.status_code == 200, r.text
         return r.json()
 

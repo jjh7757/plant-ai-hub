@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from plant_common import clock
 from plant_common.codes import code, code_name
 from plant_common.errors import Conflict, Invalid, NotFound
-from plant_common.jobs import JOBS, LOCK_MIN, next_run_of, run_job
+from plant_common.jobs import JOBS, JobAlreadyRunning, next_run_of, run_job
 from plant_common.screen.model import Field
 from plant_common.system import cfg
 
@@ -206,9 +206,11 @@ def _step(job_seq: int, now: datetime) -> int | None:
             warnings.append(f"선행 미완료({who}): {waited}분 기다린 뒤 실행.")
         if failed:
             warnings.append(f"선행 실패({', '.join(failed)}): 선행 작업이 실패로 끝났지만 실행.")
-        j.locked_until = now + timedelta(minutes=LOCK_MIN)
         wait = waited if (pending or failed or prereq_names(j)) else 0
-    run_seq = run_job(job_seq, now=now)
+    try:
+        run_seq = run_job(job_seq, now=now)  # 잠금은 공용 run_job이 조건부 UPDATE로 잡는다(여기서 먼저 잡으면 자기 잠금에 걸린다)
+    except JobAlreadyRunning:
+        return None  # 그 사이 다른 실행기가 잡았다
     _annotate(run_seq, wait_min=wait, warnings=warnings)
     return run_seq
 

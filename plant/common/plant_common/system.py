@@ -43,6 +43,9 @@ class SystemConfig:
     result_is_code: bool = False
     # 등급 값이 대외비 이상인지 (기록 본문을 요약할지)
     is_secret: Callable[[Any], bool] = lambda g: (g or 0) >= 3
+    # 연동 본문에서 읽은 등급 수준(정수 1 공개 ~ 4 통제기술)을 이 시스템이 저장하는 등급 값으로 바꾼다.
+    # 등급을 코드로 저장하는 시스템(PMS·MES·그룹웨어)이 준다. `is_secret`은 수준(정수)과 저장 값을 모두 받아야 한다.
+    grade_of_level: Callable[[int], Any] = lambda n: n
     # 환경설정 키 (연동 재시도 등). 시스템마다 키 이름이 다르면 바꾼다.
     # 첫 재시도 간격이 초 단위인 시스템은 `if_retry_first_min` 대신 `if_retry_first_sec`을 넣는다(PMS).
     env_keys: dict[str, str] = field(

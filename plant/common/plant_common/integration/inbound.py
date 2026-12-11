@@ -282,7 +282,8 @@ def _handle(ep: Endpoint, request: Request, raw: bytes):
                 from .outbox import enqueue
 
                 held_row = enqueue(if_no, key or request_id, payload, session=s, direction="받음", state="보류",
-                                   hold_reason=out.reason[:200], sec_grade=pre_grade or None)
+                                   hold_reason=out.reason[:200],
+                                   sec_grade=c.grade_of_level(pre_grade) if pre_grade else None)
                 ob = c.b("outbox")
                 if ob.has("hold_account"):  # 다시 처리할 때 그 계정이 아직 쓸 수 있는지 보려고 적어 둔다
                     ob.set(held_row, "hold_account", account_id[:50])

@@ -319,6 +319,24 @@ def test_held_inbound_without_hold_route_column_uses_by_if(system):
     assert [(k, pp) for k, pp, _ in SEEN] == [("A", {})]
 
 
+def test_held_inbound_stores_grade_as_this_systems_value(system):
+    """보류 건의 등급: 본문에서 읽은 수준(정수)을 `grade_of_level`로 이 시스템이 저장하는 값으로 바꿔 넣는다.
+
+    등급을 코드로 저장하는 시스템(PMS·MES·그룹웨어)은 정수를 그대로 넣으면 코드 칸에 맞지 않는다."""
+    SEEN.clear()
+    HOLD_ON["on"] = True
+    system.grade_of_level = lambda n: n * 10  # 이 시스템의 저장 값(시험용)
+    system.is_secret = lambda g: (g or 0) >= 3  # 수준(정수)도 저장 값도 받는다
+    with system.database.session() as s:
+        sk = _recv_account(s, allowed="IF-T-03")
+    c = _app()
+    assert _post_to(c, sk, "/toy/b", {"key": "KG", "sec_grade": 2}).json()["held"] == 1
+    assert _post_to(c, sk, "/toy/b", {"key": "KN"}).json()["held"] == 1
+    with system.database.session() as s:
+        got = {r.if_key: r.sec_grade for r in s.scalars(select(toy.Outbox))}
+    assert got == {"KG": 20, "KN": None}  # 등급이 없는 본문은 비워 둔다(변환을 부르지 않는다)
+
+
 def test_inbound_app_error_details_in_errors(system):
     with system.database.session() as s:
         sk = _recv_account(s, allowed="IF-T-04")

@@ -56,7 +56,7 @@ def test_perm5_ncr_link_checks_project_before_anything_else(client, key, db, mfw
 def test_perm7_codehelps_need_mf_view(mfw, par, login_as):
     """권한 점검 7: 코드도움 `unit`·`mf_task`·`mat_proc_task`·`mat_use_task`는 `visible_projects`에 더해 그 프로젝트의 `MF_VIEW`를 본다. 협력업체는 빈 목록, PM·팀원은 그대로."""
     w = mfw
-    help_rows = lambda who, kind, **ctx: login_as(who).get(f"/api/v1/pms/sy/codehelp/{kind}", params={"ctx": json.dumps(ctx)}).json()["rows"]  # noqa: E731
+    help_rows = lambda who, kind, **ctx: login_as(who).get(f"/api/v1/pms/sy/codehelp/{kind}", params={"program_id": "02-01", "ctx": json.dumps(ctx)}).json()["rows"]  # noqa: E731  (협력업체는 화면을 밝혀야 한다)
     ctx = dict(pjt_seq=w["pjt"], all=True)
     for kind in ("unit", "mf_task", "mat_proc_task", "mat_use_task"):
         assert help_rows("mfpar", kind, **ctx) == [], kind

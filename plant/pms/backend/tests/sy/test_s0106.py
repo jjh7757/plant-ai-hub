@@ -417,4 +417,4 @@ def test_5_7_4_level_one_rows_have_no_check(admin, db):
     assert r.status_code == 409 and "1단계" in r.json()["message"]
     # 체크 없는 행(null → false)을 그대로 보내는 것은 바뀐 것이 없다
     assert save(admin, menus=[{**menu_row(admin, gs, "PRJ"), "granted": False, "_state": "U"}]).status_code == 200
-    assert save(admin, menus=[{**menu_row(admin, gs, "PRJ05"), "_state": "D"}]).status_code == 409  # 메뉴를 지울 수 없다
+    assert save(admin, menus=[{**menu_row(admin, gs, "PRJ05"), "_state": "D"}]).status_code == 422  # 메뉴를 지울 수 없다(화면 틀이 row_delete=False를 강제)

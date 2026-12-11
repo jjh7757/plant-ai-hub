@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from plant_common.codes import code_name
+from plant_common.codes import code, code_name
 from plant_common.db import Binding, Database
 from plant_common.system import SystemConfig, configure
 
@@ -40,6 +40,16 @@ def is_secret_grade(grade: Any) -> bool:
     if isinstance(grade, int):
         return grade >= 3
     return code_name(str(grade)) in SECRET_GRADE_NAMES
+
+
+GRADE_NAME_OF_LEVEL = {1: "공개", 2: "사내", 3: "대외비", 4: "통제기술"}
+
+
+def grade_of_level(level: int) -> str | None:
+    """연동 본문의 등급 수준(정수) → 등급 코드(1508). 1 미만은 등급 없음, 4를 넘으면 가장 높은 등급."""
+    if level < 1:
+        return None
+    return code("1508", GRADE_NAME_OF_LEVEL[min(level, 4)])
 
 
 def build_system(settings: Settings, database: Database | None = None) -> SystemConfig:
@@ -93,6 +103,7 @@ def build_system(settings: Settings, database: Database | None = None) -> System
         peer_of_if=peer_of_if,
         result_is_code=True,  # `if_log`·`sy_job_run`의 처리결과는 코드 1517(6.5·6.9절)
         is_secret=is_secret_grade,
+        grade_of_level=grade_of_level,
         # 환경설정 키(01 3.4절). 공용 논리 이름 -> 그룹웨어 키
         env_keys={
             "if_retry_max": "if.retry_max",

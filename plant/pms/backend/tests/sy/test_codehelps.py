@@ -10,10 +10,15 @@ from pms.lookups import LOOKUPS, fill_help
 from pms.modules.sy.models import SyBizUnit, SyDept, SyRoleGroup, SyUser
 
 H = "/api/v1/pms/sy/codehelp"
+PARTNER_SCREEN = "02-01"  # 협력업체가 여는 화면(프로젝트 센터)
 
 
-def help_(c, kind, q="", **ctx):
-    r = c.get(f"{H}/{kind}", params={"q": q, "ctx": json.dumps(ctx)} if ctx else {"q": q})
+def help_(c, kind, q="", program_id=None, **ctx):
+    """`program_id`: 협력업체 계정은 코드도움을 쓰는 화면을 밝혀야 한다(공용 화면 틀, 화면-정의-규격 2.7절)."""
+    params = {"q": q, "ctx": json.dumps(ctx)} if ctx else {"q": q}
+    if program_id:
+        params["program_id"] = program_id
+    r = c.get(f"{H}/{kind}", params=params)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -118,8 +123,9 @@ def test_8_5_user_help_is_empty_for_partner_accounts(make_user, login_as):
     make_user("chu09", ["GENERAL"], name="내부직원")
     make_user("chp09", ["PARTNER"], kind="협력업체")
     c = login_as("chp09")
-    assert help_(c, "user", "내부직원")["rows"] == []
-    assert help_(c, "user", "내부직원", include_partner=True)["rows"] == []
+    assert c.get(f"{H}/user", params={"q": "내부직원"}).status_code == 403  # 화면을 밝히지 않으면 거절
+    assert help_(c, "user", "내부직원", PARTNER_SCREEN)["rows"] == []
+    assert help_(c, "user", "내부직원", PARTNER_SCREEN, include_partner=True)["rows"] == []
     assert names(help_(login_as_internal(login_as, make_user), "user", "내부직원"), "user_no") == ["chu09"]
 
 
@@ -148,6 +154,6 @@ def test_perm_4_group_help_is_empty_for_partner_accounts_but_dept_and_biz_unit_s
     make_user("chp41", ["PARTNER"], kind="협력업체")
     make_user("chi41", ["GENERAL"])
     p, i = login_as("chp41"), login_as("chi41")
-    assert help_(p, "group", "")["rows"] == []
+    assert help_(p, "group", "", PARTNER_SCREEN)["rows"] == []
     assert "SYSADMIN" in names(help_(i, "group", "SYSADMIN"), "group_cd")
-    assert help_(p, "dept", "CHP4")["rows"] != [] and help_(p, "biz_unit", "")["rows"] != []
+    assert help_(p, "dept", "CHP4", PARTNER_SCREEN)["rows"] != [] and help_(p, "biz_unit", "", PARTNER_SCREEN)["rows"] != []

@@ -156,7 +156,7 @@ def test_no_way_to_edit_or_delete_records(admin, db):  # 01 5.17 규칙 1
     with db() as s:
         seq = audit("계정생성", "sy_user", 1, "고치면 안 되는 기록", session=s)
     r = admin.post(f"{Q}/save", json={"head": None, "sheets": {"change": [{"_state": "U", "audit_seq": seq, "target_label": "고쳐 봄"}]}})
-    assert r.status_code == 403
+    assert r.status_code == 422  # 화면 틀이 editable=False를 막는다
     assert admin.post(f"{Q}/delete", json={"key": {"audit_seq": seq}}).status_code == 403
     for a in ("resend", "x"):
         assert admin.post(f"{Q}/actions/{a}", json={}).status_code == 404  # 버튼이 없다

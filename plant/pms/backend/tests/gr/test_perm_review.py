@@ -280,7 +280,7 @@ def test_perm7_dv_task_help_narrows_partner_to_own_tasks(world, login_as):
     """권한 점검 7: 코드도움 `dv_task`(04-15 작업 고르기)는 협력업체에게 자기 담당 작업만 내준다(산출물 올리기가 담당 작업만이라서). 팀원·PM은 전체, 프로젝트 밖 사람은 빈 목록."""
     import json
 
-    rows = lambda who: login_as(who).get("/api/v1/pms/sy/codehelp/dv_task", params={"ctx": json.dumps({"pjt_seq": world["pjt"]})}).json()["rows"]  # noqa: E731
+    rows = lambda who: login_as(who).get("/api/v1/pms/sy/codehelp/dv_task", params={"program_id": "04-15", "ctx": json.dumps({"pjt_seq": world["pjt"]})}).json()["rows"]  # noqa: E731  (협력업체는 화면을 밝혀야 한다)
     assert {r["task_seq"] for r in rows("dvpar")} == {world["weld"]}
     assert {world["weld"], world["draw"], world["free"], world["key"]} <= {r["task_seq"] for r in rows("dvdev")}
     assert {world["weld"], world["draw"]} <= {r["task_seq"] for r in rows("dvpm")}
