@@ -32,6 +32,9 @@ locals {
 }
 
 resource "aws_s3_bucket" "this" {
+  #checkov:skip=CKV2_AWS_62:이벤트 알림을 받을 소비자가 없다(앵커·백업·추적 보관 전용)
+  #checkov:skip=CKV_AWS_18:서버 접근 로깅용 버킷을 따로 두지 않는다. 접근은 CloudTrail 관리 이벤트와 버킷 정책으로 본다(1차)
+  #checkov:skip=CKV_AWS_144:리전 간 복제는 서울 단일 리전 설계와 맞지 않는다. 다른 계정 복제는 2차(설계 03 2절)
   for_each = local.buckets
 
   bucket              = each.value.name
@@ -259,6 +262,9 @@ resource "aws_s3_bucket_policy" "this" {
 # 이벤트 선택기를 정한다(설계 3.3). 지금은 기본(관리 이벤트 전부)이다.
 # 단일 리전 추적: 조직 SCP 가 서울 밖 리전을 막고, 전역 서비스 이벤트는 홈 리전 추적에 포함한다.
 resource "aws_cloudtrail" "this" {
+  #checkov:skip=CKV_AWS_67:서울 단일 리전. 서울 밖 리전은 SCP region-seoul-only가 막는다(설계 03 2절)
+  #checkov:skip=CKV_AWS_252:시연은 SNS 알림 없이 S3 + 로그 파일 검증. 경보는 운영 수집기·아침 점검이 본다
+  #checkov:skip=CKV2_AWS_10:CloudWatch Logs 연동은 비용 때문에 1차 제외. S3 객체 잠금과 로그 파일 검증으로 변조를 막는다
   name                          = "${var.name_prefix}-trail"
   s3_bucket_name                = aws_s3_bucket.this["trail"].id
   kms_key_id                    = var.log_key_arn

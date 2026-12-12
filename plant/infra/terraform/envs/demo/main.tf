@@ -10,8 +10,10 @@ terraform {
     }
   }
 
-  # 상태 파일은 로컬(.gitignore 대상). 상태에는 민감한 값이 섞일 수 있으니 커밋하지 않는다.
-  # 운영 설계는 원격 상태(잠금 포함)를 쓴다.
+  # 원격 상태: S3(버전 관리·암호화·공개 차단) + S3 잠금 파일(use_lockfile). 버킷·키는 init 때 -backend-config 로 준다
+  # (GitHub Actions `infra.yml`이 저장소 변수로 채운다). 로컬 검증은 `terraform init -backend=false`.
+  # 상태에는 민감한 값이 섞일 수 있으니 저장소에 두지 않는다.
+  backend "s3" {}
 }
 
 provider "aws" {
@@ -99,7 +101,7 @@ module "iam" {
   offsite_bucket_arns     = local.offsite_bucket_arns
   offsite_kms_key_arns    = [module.kms.log_key_arn, module.kms.backup_key_arn]
 
-  ca_certificate_pem         = file(var.ca_certificate_pem_path)
+  ca_certificate_pem         = var.ca_certificate_pem != "" ? var.ca_certificate_pem : file(var.ca_certificate_pem_path)
   hub_cert_cn                = var.hub_cert_cn
   backup_cert_cn             = var.backup_cert_cn
   dev_trusted_principal_arns = var.dev_trusted_principal_arns

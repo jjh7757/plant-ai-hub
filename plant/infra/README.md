@@ -1,7 +1,7 @@
 # plant/infra — AWS 인프라 코드, 조직 정책(SCP), 스크립트
 
 설계: `docs/설계/50-AI/03-인프라와-백업.md` 2~4절. 1차 순서 7의 산출물이다.
-**이 폴더의 어떤 것도 아직 AWS에 적용하지 않았다.** terraform·checkov가 설치되지 않은 PC에서 작성했고, 자격 증명 없이 할 수 있는 검증만 했다.
+배포는 GitHub Actions(`.github/workflows/infra.yml`)가 OIDC 임시 자격 증명으로 한다. 장기 액세스 키는 없다. 절차와 권한은 [ci/README.md](ci/README.md), 실제 배포 기록은 아래 "실제 배포 기록".
 
 ## 구성
 
@@ -88,7 +88,7 @@ terraform plan                         # 만들지 않고 차이만 본다
 | `terraform fmt -check -recursive` | 통과(Terraform v1.17.3, winget `Hashicorp.Terraform`) |
 | `terraform init -backend=false` → `terraform validate`(`envs/demo`) | `Success! The configuration is valid.` 원격 상태 없음, AWS 공급자만 받음 |
 | `terraform plan` | 하지 않음(시연자 tfvars·CA가 필요하고 계정을 읽는다) |
-| `checkov` | 설치하지 않아 하지 않음 |
+| `checkov` 3.4.14 | 통과 158, 실패 0, 예외 10(자원마다 `#checkov:skip`에 사유. 키 정책 문법 3, CloudTrail 단일 리전·SNS·CloudWatch Logs 3, S3 알림·접근 로깅·리전 복제 3, 다른 모듈에서 건 흐름 기록 1). CI가 푸시마다 돌린다 |
 | `validate_policies.ps1` | 하지 않음 |
 | 보존 모드(`scripts/bedrock_retention.ps1`의 1~2단계와 같은 명령) | 서울 리전 계정 모드 `inherit` → `none`, 다시 읽어 `none` 확인 |
 | 모델 1회 호출 | 허브 게이트웨이(`provider = "bedrock"`)로 아침 점검 통합 점검을 돌려 실제 호출. **`AccessDeniedException`: "anthropic.claude-sonnet-5 is not available for this account"**. `get-foundation-model-availability`가 `agreementAvailability = NOT_AVAILABLE`(권한·지역·자격은 AVAILABLE)이고, Anthropic 사용 사례 양식이 제출되지 않았다. 계정 주인이 콘솔에서 양식 제출과 모델 약관 수락을 해야 한다. 게이트웨이는 `공급자오류`로 남기고 차단기를 열지 않았으며, 아침 점검은 규칙 요약만으로 브리핑·메일을 냈다(대체 경로 실측) |

@@ -28,6 +28,10 @@ locals {
 }
 
 data "aws_iam_policy_document" "key" {
+  # checkov 예외(사유는 infra README "checkov 예외"): 키 정책의 Resource "*"는 '이 키 자신'을 뜻한다(키 정책 문법).
+  #checkov:skip=CKV_AWS_109:키 정책 문법상 Resource는 이 키. 관리 동작은 관리자 ARN, 삭제 예약은 SCP protect-logs
+  #checkov:skip=CKV_AWS_111:키 정책 문법상 Resource는 이 키. 사용 권한은 IAM 정책(백업 역할)이 준다
+  #checkov:skip=CKV_AWS_356:키 정책 문법상 Resource는 이 키
   for_each = local.keys
 
   statement {

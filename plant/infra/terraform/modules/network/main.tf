@@ -12,6 +12,7 @@ terraform {
 }
 
 resource "aws_vpc" "this" {
+  #checkov:skip=CKV2_AWS_11:흐름 기록은 logging 모듈이 이 VPC에 건다(모듈 순환 회피). checkov가 모듈 사이 연결을 보지 못한다
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true

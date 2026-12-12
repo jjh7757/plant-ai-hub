@@ -26,6 +26,12 @@ variable "ca_certificate_pem_path" {
   default     = "../../../scripts/out/ca.pem"
 }
 
+variable "ca_certificate_pem" {
+  type        = string
+  description = "CA 인증서 PEM 본문(공개 정보). 비어 있지 않으면 ca_certificate_pem_path 대신 쓴다. GitHub Actions는 저장소 변수로 준다"
+  default     = ""
+}
+
 variable "hub_cert_cn" {
   type    = string
   default = "plant-hub"
@@ -73,7 +79,8 @@ variable "monthly_budget_usd" {
 
 variable "budget_emails" {
   type        = list(string)
-  description = "예산 경보 메일(실제 주소는 tfvars 에)"
+  description = "예산 경보 메일(실제 주소는 tfvars 나 Actions 비밀값에만). 공개 저장소의 Actions 기록에 나오지 않게 sensitive"
+  sensitive   = true
 }
 
 variable "enable_vpn" {
