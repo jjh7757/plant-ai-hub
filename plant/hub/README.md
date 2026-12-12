@@ -270,6 +270,8 @@ npm run test:hub         # vitest(화면 계산 함수)
 1-1. **모델 이용 자격을 연다(계정 주인이 콘솔에서).** 2026-12-12 실제 호출은 `AccessDeniedException`("is not available for this account")이었다.
    `aws bedrock get-foundation-model-availability --model-id anthropic.claude-sonnet-5 --region ap-northeast-2`가 `agreementAvailability.status = NOT_AVAILABLE`이면
    Bedrock 콘솔의 모델 접근 화면에서 Anthropic 사용 사례 양식을 내고 모델 약관(Marketplace 제안)을 수락해야 한다. 회사 정보 입력과 약관 수락이라 사람이 한다.
+   콘솔에 양식 창이 뜨지 않으면 CLI로 낸다: `aws bedrock put-use-case-for-model-access --form-data "<양식 JSON의 base64>"`(JSON 칸: companyName, companyWebsite(`https://`로 시작), intendedUsers `"0"`=내부, industryOption, otherIndustryOption, useCases) → `list-foundation-model-agreement-offers` → `create-foundation-model-agreement --offer-token …`.
+   2026-12-12 실측(개인 계정): 양식 제출과 약관 수락 뒤 네 상태(agreement·authorization·entitlement·region)가 모두 AVAILABLE·AUTHORIZED가 됐지만, 20분 동안 2분 간격 호출이 계속 `AccessDeniedException`("is not available for this account")이었다. 이 경우 AWS Support 사례(계정 및 결제)로 계정의 Anthropic 모델 이용 자격을 문의한다.
 2. **개발 역할을 준비한다.** 권한은 `anthropic.claude-sonnet-5` 기본 모델 ARN에 대한 `bedrock:InvokeModel`뿐이고, 세션은 1시간이다. 시연이 끝나면 지운다.
    모델 접근(Model access)에서 Claude Sonnet 5가 서울 리전에 켜져 있는지도 본다.
 3. **허브로 한 번 부른다.** `hub.toml`에서 `provider = "bedrock"`으로 바꾼다. `model_id`는 그대로 두고, `endpoint_url`은 비워 둔다(공개 엔드포인트).
