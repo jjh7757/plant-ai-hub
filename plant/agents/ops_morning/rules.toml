@@ -1,0 +1,75 @@
+# IT 운영 아침 점검의 판정 규칙(AI 02 3.2절). 허브가 아니라 에이전트가 가진다: 허브가 강제할 "통제"가 아니라 "판단"이다.
+# 숫자와 문구는 여기서만 정한다(코드에 박지 않는다). 모델은 숫자를 만들지 않는다. 문구의 {칸}은 규칙이 채운다.
+
+[window]
+backup_hours = 24            # ops.backups 조회 기간(시간)
+alert_min_severity = "정보"   # 정보까지 받아 서버·메일 요약(숫자 표)에 쓴다. 판정은 상·중·하만 한다
+default_since_hours = 24     # since를 못 받았을 때
+
+[queue]                      # 연동 대기열
+hold_stale_hours = 24        # 보류·대기가 이 시간을 넘으면 중
+
+[if_log]                     # 연동 기록
+unauthorized_high = 5        # 같은 계정의 401이 이 건수 이상이면 상
+server_error_mid = 3         # 5xx가 이 건수 이상이면 중
+
+[logins]
+fail_per_account_mid = 10    # 한 계정 실패 횟수
+business_hours = [7, 20]     # 관리자 로그인이 [시작, 끝) 밖이면 중
+
+[access]
+denied_per_user_mid = 3      # 같은 사용자 거부 횟수
+
+[keys]                       # 연동 키가 끝나기까지 남은 날
+high_days = 3
+mid_days = 14
+low_days = 30
+
+[backup]
+targets = ["erp", "pms", "mes", "gw", "hub"]
+full_within_hours = 24       # 이 안에 전체 백업 성공이 없으면 상
+restore_test_max_days = 7    # 복구 시험이 이보다 오래되면 중
+
+[model]
+max_findings = 40            # 모델에 보낼 상·중 항목 상한(자료 참조 수 제한 200 안에서)
+
+[text]
+queue_failed = "{system} 연동 대기열 실패 {n}건 ({if_nos})"
+queue_hold_old = "{system} 연동 보류 {n}건이 {hours}시간을 넘김 ({if_nos})"
+queue_wait_old = "{system} 연동 대기 {n}건이 {hours}시간을 넘김 ({if_nos})"
+queue_hold = "{system} 연동 보류 {n}건"
+if_401 = "{system} 연동 계정 {account}에서 401 {n}건 (키 불일치 또는 공격 의심)"
+if_5xx = "{system} 연동 5xx 응답 {n}건"
+job_failed = "{system} 예약 작업 실패 {n}건 ({jobs})"
+job_warned = "{system} 예약 작업 경고 {n}건 ({jobs})"
+login_fail = "{system} {user} 로그인 실패 {n}회"
+login_admin_off = "{system} 관리자 로그인이 업무시간({start:02d}~{end:02d}시) 밖: {user} {at}"
+login_mfa_fail = "{system} 관리자 2단계 인증 실패: {user} {at}"
+login_mes_admin = "{system} 관리자 로그인(2단계 인증 없는 시스템): {user} {at}"
+login_locked = "{system} 잠긴 계정 {n}개"
+access_g4_down = "{system} 통제기술 자료 내려받기 {n}건"
+access_g4_denied = "{system} 통제기술 자료 열람 거부 {n}건"
+access_user_denied = "{system} {user} 열람 거부 {n}회"
+access_denied = "{system} 열람 거부 {n}건"
+mail_failed = "{system} 알림 메일 실패 {n}건"
+mail_log_only = "{system} 메일 기록만 {n}건"
+key_expiring = "{system} 연동 키 {account}가 {days}일 뒤 끝남"
+alert = "[{source}] {title}{who}{sample}"
+alert_who = " (대상 {user})"
+alert_suspect = "[{source}] 주입 의심 문구가 든 경보({category}){sample}. 원문은 허브 H03에서만 본다"
+backup_failed = "{target} {kind} 백업 {result}"
+backup_no_full = "{target} {hours}시간 안에 전체 백업 성공이 없음"
+restore_failed = "복구 시험 실패 ({target})"
+restore_old = "마지막 복구 시험이 {days}일 전 ({at})"
+restore_none = "복구 시험 기록이 없음"
+hub_verify_failed = "허브 감사 무결성 검사 실패({at})"
+hub_anchor = "허브 감사 앵커를 한 시간 넘게 백업 서버가 가져가지 않음"
+hub_job_failed = "허브 예약 작업 실패 {n}건 ({jobs})"
+hub_suspect = "주입 의심 {n}건(경보·자료에 AI를 겨냥한 문구)"
+hub_leak = "모델에 보내기 전 거른 글 {n}건"
+hub_quota = "모델 호출 한도 소진 {n}건"
+hub_breaker = "모델 회로 차단기 {state}"
+hub_switch = "모델 차단 스위치가 꺼져 있음"
+hub_suspended = "정지된 에이전트: {names}"
+hub_excluded = "모델·에이전트 경로에서 제외된 자료 {n}건"
+tool_error = "{tool} 조회 오류 {detail}"

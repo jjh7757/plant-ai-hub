@@ -1,0 +1,13 @@
+{
+  "agent_cd": "ops_morning",
+  "name": "IT 운영 아침 점검",
+  "description": "매일 아침 네 시스템 운영 요약·백업·경보·허브 상태를 규칙으로 판정해 IT-OPS에게 브리핑한다",
+  "version": "1.0.0",
+  "maker": "정보보안팀",
+  "call_url": "http://127.0.0.1:9510",
+  "tools": ["ops.summary", "ops.backups", "ops.alerts", "hub.status", "llm.converse"],
+  "purpose": "briefing.compose",
+  "run_mode": "일정",
+  "schedule": "매일 07:30",
+  "audience": ["IT-OPS"]
+}

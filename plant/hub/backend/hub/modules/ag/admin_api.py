@@ -17,7 +17,7 @@ IT-OPS(그리고 관리자 `hubadmin`):
 |---|---|
 | `POST /api/v1/hd/conversations` | `{agent_cd}` 대화 시작. 그 에이전트가 설치돼 있고 내 그룹이 사용 대상이어야 한다(아니면 403 `agent_not_available`) |
 | `POST /api/v1/hd/conversations/{id}/messages` | `{text}` 한 턴. 비밀번호 꼴은 저장 전에 가리고(`민감정보입력`), 위임 토큰(10분)을 발급해 에이전트 `/turn`으로 서명해 보낸다 |
-| `GET /api/v1/hd/conversations/{id}` | 내 대화의 턴 |
+| `GET /api/v1/hd/conversations/{id}` | 내 대화의 턴. 에이전트 턴에 제안이 있으면 허브가 그린 확인 버튼 `button {label, kind, system, turn_id, request}` |
 | `POST /api/v1/hd/conversations/{id}/close` | 대화 끝내기(위임 토큰도 끊긴다) |
 """
 
@@ -31,6 +31,7 @@ from plant_common.codes import code_name
 from plant_common.errors import Forbidden, Invalid, NotFound
 from plant_common.web import Principal, SessionAuth
 
+from ..ap.services import button_for
 from ..au import services as au
 from ..sy.deps import require_groups
 from ..sy.models import SyUser
@@ -176,6 +177,8 @@ def build_admin_router(database, sa: SessionAuth) -> APIRouter:
             return {"conversation_id": conv.conversation_seq, "ended_at": conv.ended_at.isoformat() if conv.ended_at else None,
                     "turns": [{"turn_id": t.turn_seq, "speaker": t.speaker, "text": ag.turn_text(t), "masked": t.masked,
                                "template_id": t.template_id, "proposal": t.proposal,
+                               # 확인 버튼은 허브가 그린다. 누르면 POST /api/v1/hd/turns/{turn_id}/request (ap/api.py)
+                               "button": button_for(s, t.turn_seq, t.proposal, conv.emp_no) if t.speaker == "에이전트" else None,
                                "created_at": t.created_at.isoformat()} for t in turns]}
 
     @r.post("/api/v1/hd/conversations/{conv_id}/close", summary="대화 끝내기")

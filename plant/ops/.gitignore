@@ -7,3 +7,9 @@ mail/certs/
 __pycache__/
 .pytest_cache/
 *.pyc
+# 백업 서버 도구(plantbackup): 백업 사본·앵커 보관·키·인증서(개인키)·환경 파일은 저장소에 넣지 않는다
+backup/data*/
+backup/certs/
+backup/.venv/
+backup/*.local.env
+backup/.env

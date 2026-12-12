@@ -59,6 +59,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router
+    from .modules.ap.api import build_ap_router
     from .modules.lg.api import build_lg_router
     from .modules.sy.login import build_auth_router, load_principal
 
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_admin_router(cfg.database, sa))
+    app.include_router(build_ap_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_lg_router(cfg.database, sa))
     app.include_router(build_agent_router(cfg.database))
     app.include_router(build_if_router())

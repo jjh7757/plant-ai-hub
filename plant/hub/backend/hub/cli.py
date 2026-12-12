@@ -1,4 +1,4 @@
-"""`uv run hub reset | serve | worker | ifkey issue|input <계정ID> | audit verify | sync-employees | unlock <사용자ID>`.
+"""`uv run hub reset | serve | worker | executor | ifkey issue|input <계정ID> | audit verify | sync-employees | unlock <사용자ID>`.
 
 - reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다. DB는 `HUB_OWNER_DATABASE_URL`(SQL Server의 `hub_owner`, db_owner)이 있으면 그것,
   없으면 `HUB_DATABASE_URL`. SQL Server면 만든 뒤 런타임 로그인 `hub_app`에 `au_event`·`au_anchor`의 UPDATE·DELETE를 DENY 하고
@@ -6,12 +6,16 @@
   `--yes-i-know`가 없으면 멈춘다.
 - serve: http://127.0.0.1:8500. 시작 때 `hub.toml`의 해시와 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절).
   서버 프로세스는 `HUB_EXEC_ENC_KEY`를 갖지 않는다: 환경에 있으면 지우고 경고한다(01 5.3절).
-- worker: 예약 작업 실행기(`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`).
+- worker: 예약 작업 실행기(`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`).
+- executor [--interval 10] [--once]: 승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`가 있어야 뜬다. `승인` 건을 집어 실행 계정
+  `hubx-to-{sys}`로 IF-AI-11·12를 한 번 부른다(재시도 없음).
 - ifkey: 다른 시스템과 같은 설치 길이다. `issue <받음 계정>`은 표준 출력에 키 원문 한 줄만, `input <보냄 계정>`은 환경 변수
   `PLANT_IF_KEY`로만 키를 받는다. 실행 계정(`hubx-to-*`)은 `HUB_EXEC_ENC_KEY`가 있어야 넣을 수 있다.
 - audit verify [--from YYYY-MM-DD]: 해시 사슬·앵커·백업 구역 사본 대조. 실패면 종료 코드 1.
 - sync-employees [--full]: 사원 동기화를 지금 한 번(IF-AI-03).
 - unlock: 잠긴 허브 사용자를 푼다(서버에 들어갈 수 있는 사람만).
+- job run <작업> [--since]: 예약 작업 하나를 지금 수동 실행(`OPS.MORNING`은 에이전트에 `/run`을 통지한다).
+- agent setup <매니페스트> --env-file <에이전트 .env>: 시연용 등록·설치. 비밀은 화면에 내지 않고 .env에만 쓴다(`agent_setup.py`).
 """
 
 from __future__ import annotations
@@ -25,19 +29,30 @@ from datetime import datetime, timedelta
 
 from plant_common.db import Database
 
+from .modules.ap.models import EXEC_COLUMNS
+
 log = logging.getLogger("hub.cli")
 
 MSSQL_PERMISSIONS = [
     # 런타임 로그인: 감사 표를 고치거나 지울 수 없다. TRUNCATE는 ALTER가 있어야 해서 원래 못 한다(01 6.2절)
     "IF USER_ID(N'hub_app') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_event TO hub_app",
     "IF USER_ID(N'hub_app') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_anchor TO hub_app",
-    # 실행 로그인(자리만, 승인 실행기는 순서 5): 실행 계정 행만 보이는 보기와 감사 기록 추가. ap_request 권한은 순서 5에서 더한다
+    # 실행 로그인 hub_exec(승인 실행기, 01 5.3절). 아래에 적은 것만 할 수 있다(db_datareader·db_datawriter 없음):
+    # - 실행 계정 행만 보이는 보기 읽기(if_account 자체는 못 읽는다)
     "IF OBJECT_ID(N'dbo.v_exec_account', N'V') IS NOT NULL DROP VIEW dbo.v_exec_account",
     "CREATE VIEW dbo.v_exec_account AS SELECT acct_seq, account_id, peer_system, base_url, allowed_if, key_enc, key_wrap, "
     "use_yn, valid_from, valid_to FROM dbo.if_account WHERE key_wrap = N'실행'",
     "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.v_exec_account TO hub_exec",
+    # - 감사 기록 추가(해시 사슬을 잇느라 마지막 줄을 읽는다). 고치기·지우기는 DENY
     "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT, INSERT ON dbo.au_event TO hub_exec",
     "IF USER_ID(N'hub_exec') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_event TO hub_exec",
+    # - 승인 건 읽기와 상태·실행 칸만 고치기(ap/models.py EXEC_COLUMNS). 승인자·근거 칸은 못 고친다
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.ap_request TO hub_exec",
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT UPDATE (" + ", ".join(EXEC_COLUMNS) + ") ON dbo.ap_request TO hub_exec",
+    "IF USER_ID(N'hub_exec') IS NOT NULL DENY INSERT, DELETE ON dbo.ap_request TO hub_exec",
+    # - 보낸 기록(if_log) 추가와 코드 읽기(상태 코드·연동 방향)
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT, INSERT ON dbo.if_log TO hub_exec",  # INSERT의 OUTPUT(새 번호)에 SELECT가 필요하다
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.sy_minor_code TO hub_exec",
 ]
 
 
@@ -82,7 +97,7 @@ def _reset(confirmed: bool = False, demo: bool = True) -> int:
     where = (settings.owner_database_url or settings.database_url).split("@")[-1]
     print(f"스키마 {len(Base.metadata.tables)}개 테이블을 다시 만들고 seed {len(done)}개 파일을 넣었습니다. ({where})")
     if n_perm:
-        print(f"SQL Server 권한 {n_perm}건을 걸었습니다(hub_app 감사 표 UPDATE·DELETE DENY, hub_exec 자리).")
+        print(f"SQL Server 권한 {n_perm}건을 걸었습니다(hub_app 감사 표 UPDATE·DELETE DENY, hub_exec 실행기 권한).")
     return 0
 
 
@@ -159,6 +174,16 @@ def _worker(interval: int, once: bool) -> int:
         time.sleep(interval)
 
 
+def _executor(interval: int, once: bool) -> int:
+    """승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`를 받는 유일한 상주 프로세스다. 받는 포트가 없다."""
+    from .config import exec_enc_key
+    from .modules.ap.executor import serve_forever
+
+    key = exec_enc_key()  # 없거나 HUB_ENC_KEY와 같으면 SystemExit
+    _boot()
+    return serve_forever(key, interval=interval, once=once)
+
+
 def _fail(msg: str) -> int:
     print(msg, file=sys.stderr)
     return 1
@@ -228,6 +253,35 @@ def _sync(full: bool) -> int:
     return 0
 
 
+def _agent_setup(a) -> int:
+    from pathlib import Path
+
+    from .agent_setup import setup_agent
+
+    cfg = _boot()
+    r = setup_agent(cfg.database, Path(a.manifest), Path(a.env_file), prefix=a.prefix, hub_url=a.hub_url)
+    print(f"에이전트 {r['agent_cd']} {r['version']} 등록·설치(도구 {', '.join(r['tools'])}). 비밀은 {a.env_file}에만 썼습니다.")
+    return 0
+
+
+def _job_run(task: str, since: str | None) -> int:
+    from sqlalchemy import select
+
+    from plant_common.jobs import run_job
+
+    from .modules.sy.models import SyJob
+
+    cfg = _boot()
+    with cfg.database.session() as s:
+        j = s.scalars(select(SyJob).where(SyJob.task_name == task)).first()
+        seq = j.job_seq if j else None
+    if seq is None:
+        return _fail(f"예약 작업 '{task}'이(가) 없습니다.")
+    run_seq = run_job(seq, manual_by=0, params={"since": since} if since else None)
+    print(f"{task} 수동 실행 끝(실행 번호 {run_seq})")
+    return 0
+
+
 def _unlock(user_id: str) -> int:
     from .modules.sy.login import unlock_user
 
@@ -256,6 +310,9 @@ def main(argv: list[str] | None = None) -> int:
     wp = sub.add_parser("worker", help="예약 작업 실행기")
     wp.add_argument("--interval", type=int, default=20)
     wp.add_argument("--once", action="store_true")
+    ep = sub.add_parser("executor", help="승인 실행기(HUB_EXEC_ENC_KEY 필요)")
+    ep.add_argument("--interval", type=int, default=10)
+    ep.add_argument("--once", action="store_true")
     ikp = sub.add_parser("ifkey", help="연동 계정의 인증키를 발급(받음)하거나 넣는다(보냄)")
     iks = ikp.add_subparsers(dest="ifkey_cmd", required=True)
     iki = iks.add_parser("issue")
@@ -269,6 +326,18 @@ def main(argv: list[str] | None = None) -> int:
     av.add_argument("--from", dest="from_date", default=None, help="이 날(YYYY-MM-DD)부터 검사한다(앞 줄 해시로 잇는다)")
     syp = sub.add_parser("sync-employees", help="사원 동기화(IF-AI-03)")
     syp.add_argument("--full", action="store_true")
+    agp = sub.add_parser("agent", help="에이전트 시연 설정")
+    ags = agp.add_subparsers(dest="agent_cmd", required=True)
+    agset = ags.add_parser("setup", help="매니페스트로 등록·설치하고 비밀을 에이전트 .env에 쓴다")
+    agset.add_argument("manifest")
+    agset.add_argument("--env-file", dest="env_file", required=True)
+    agset.add_argument("--prefix", default="OPS_MORNING")
+    agset.add_argument("--hub-url", dest="hub_url", default="http://127.0.0.1:8500")
+    jp = sub.add_parser("job", help="예약 작업")
+    jps = jp.add_subparsers(dest="job_cmd", required=True)
+    jrun = jps.add_parser("run", help="작업을 지금 한 번 실행한다(수동)")
+    jrun.add_argument("task")
+    jrun.add_argument("--since", default=None, help="OPS.MORNING: 이 시각부터(ISO, 48시간 이하)")
     up = sub.add_parser("unlock", help="잠긴 허브 사용자를 푼다")
     up.add_argument("user_id")
     a = p.parse_args(argv)
@@ -278,12 +347,18 @@ def main(argv: list[str] | None = None) -> int:
         return _serve(a.host, a.port)
     if a.cmd == "worker":
         return _worker(a.interval, a.once)
+    if a.cmd == "executor":
+        return _executor(a.interval, a.once)
     if a.cmd == "ifkey":
         return _ifkey(a)
     if a.cmd == "audit":
         return _audit_verify(a.from_date)
     if a.cmd == "sync-employees":
         return _sync(a.full)
+    if a.cmd == "agent":
+        return _agent_setup(a)
+    if a.cmd == "job":
+        return _job_run(a.task, a.since)
     return _unlock(a.user_id)
 
 

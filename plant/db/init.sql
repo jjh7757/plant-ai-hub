@@ -37,7 +37,7 @@ GO
 --   hub_owner: db_owner. 스키마 생성·마이그레이션(`hub reset`이 HUB_OWNER_DATABASE_URL로 쓴다).
 --   hub_app:   런타임. 읽기·쓰기·실행만, DDL 없음. au_event·au_anchor의 UPDATE·DELETE DENY는 표가 생긴 뒤
 --              `hub reset`이 건다(표가 없으면 DENY를 걸 수 없다).
---   hub_exec:  승인 실행기(순서 5) 자리. 권한은 `hub reset`이 실행 계정 보기(v_exec_account)와 감사 기록 추가만 준다.
+--   hub_exec:  승인 실행기 `hub executor`. 권한은 `hub reset`이 준다: 실행 계정 보기(v_exec_account) 읽기, 승인 건 읽기와 상태·실행 칸 갱신, au_event 추가, if_log 기록, 코드 읽기(`hub/cli.py` MSSQL_PERMISSIONS).
 IF DB_ID(N'hub') IS NULL CREATE DATABASE hub COLLATE Korean_Wansung_CI_AS;
 GO
 
@@ -66,4 +66,61 @@ GO
 USE msdb;
 IF USER_ID(N'monitor_op') IS NULL CREATE USER monitor_op FOR LOGIN monitor_op;
 GRANT SELECT ON OBJECT::dbo.backupset TO monitor_op;
+GO
+
+-- ---------------------------------------------------------------------------------------------
+-- 백업(AI 03 5절). plantbackup이 쓴다.
+--  1) 다섯 DB의 복구 모델 FULL(로그 백업·시점 복구). 전체 백업이 한 번 있어야 로그가 쌓이기 시작한다.
+--  2) 백업 인증서 plant_backup_cert: .bak을 AES_256으로 암호화한다(BACKUP … ENCRYPTION). 마스터 키는 master에 만든다.
+--     인증서와 개인키는 `plantbackup cert-export`가 파일로 내보내 백업과 다른 곳(저장소에서 무시되는 로컬 경로)에 둔다.
+--     봉인 보관 절차는 plant/ops/README.md. 인증서가 없으면 백업을 풀 수 없다.
+--  3) 로그인 backup_op: 각 DB의 db_backupoperator만(BACKUP DATABASE·BACKUP LOG). dbcreator를 주지 않는다 —
+--     dbcreator는 모든 DB를 만들고 지우고 복원할 수 있다. 데이터는 읽지 못한다(db_datareader 없음).
+--     예외로 목록(manifest)의 행 수를 위해 VIEW DEFINITION·VIEW DATABASE STATE(메타데이터·상태 뷰만, 데이터 아님)를 준다.
+-- ---------------------------------------------------------------------------------------------
+ALTER DATABASE erp SET RECOVERY FULL;
+ALTER DATABASE pms SET RECOVERY FULL;
+ALTER DATABASE mes SET RECOVERY FULL;
+ALTER DATABASE gw  SET RECOVERY FULL;
+ALTER DATABASE hub SET RECOVERY FULL;
+GO
+
+USE master;
+IF NOT EXISTS (SELECT 1 FROM sys.symmetric_keys WHERE name = N'##MS_DatabaseMasterKey##')
+    CREATE MASTER KEY ENCRYPTION BY PASSWORD = N'$(MSSQL_DMK_PASSWORD)';
+IF NOT EXISTS (SELECT 1 FROM sys.certificates WHERE name = N'plant_backup_cert')
+    CREATE CERTIFICATE plant_backup_cert WITH SUBJECT = N'plant backup encryption', EXPIRY_DATE = '20291231';
+IF SUSER_ID(N'backup_op') IS NULL CREATE LOGIN backup_op WITH PASSWORD = N'$(BACKUP_OP_DB_PASSWORD)', DEFAULT_DATABASE = master, CHECK_POLICY = ON;
+IF USER_ID(N'backup_op') IS NULL CREATE USER backup_op FOR LOGIN backup_op;
+GRANT VIEW DEFINITION ON CERTIFICATE::plant_backup_cert TO backup_op;
+GO
+USE erp;
+IF USER_ID(N'backup_op') IS NULL CREATE USER backup_op FOR LOGIN backup_op;
+ALTER ROLE db_backupoperator ADD MEMBER backup_op;
+GRANT VIEW DEFINITION TO backup_op;
+GRANT VIEW DATABASE STATE TO backup_op;
+GO
+USE pms;
+IF USER_ID(N'backup_op') IS NULL CREATE USER backup_op FOR LOGIN backup_op;
+ALTER ROLE db_backupoperator ADD MEMBER backup_op;
+GRANT VIEW DEFINITION TO backup_op;
+GRANT VIEW DATABASE STATE TO backup_op;
+GO
+USE mes;
+IF USER_ID(N'backup_op') IS NULL CREATE USER backup_op FOR LOGIN backup_op;
+ALTER ROLE db_backupoperator ADD MEMBER backup_op;
+GRANT VIEW DEFINITION TO backup_op;
+GRANT VIEW DATABASE STATE TO backup_op;
+GO
+USE gw;
+IF USER_ID(N'backup_op') IS NULL CREATE USER backup_op FOR LOGIN backup_op;
+ALTER ROLE db_backupoperator ADD MEMBER backup_op;
+GRANT VIEW DEFINITION TO backup_op;
+GRANT VIEW DATABASE STATE TO backup_op;
+GO
+USE hub;
+IF USER_ID(N'backup_op') IS NULL CREATE USER backup_op FOR LOGIN backup_op;
+ALTER ROLE db_backupoperator ADD MEMBER backup_op;
+GRANT VIEW DEFINITION TO backup_op;
+GRANT VIEW DATABASE STATE TO backup_op;
 GO

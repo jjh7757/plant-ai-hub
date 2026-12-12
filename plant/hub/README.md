@@ -11,6 +11,9 @@ uv sync                                  # SQL Server는 uv sync --extra mssql
 uv run hub reset                         # 스키마 + seed (data/hub.db). 시연 seed 빼기: --no-demo
 uv run hub serve                         # http://127.0.0.1:8500  (HUB_DOCS=1이면 /docs)
 uv run hub worker                        # 예약 작업 실행기 (--once 한 번만)
+$env:HUB_EXEC_ENC_KEY="…"; uv run hub executor   # 승인 실행기(10초 간격, --once 한 번만). 이 키는 이 프로세스에만 준다
+uv run hub job run OPS.MORNING [--since 2027-01-18T00:00:00]   # 예약 작업 하나를 지금 수동 실행
+uv run hub agent setup ../../agents/ops_morning/manifest.json --env-file ../../agents/ops_morning/.env   # 시연: 등록·설치, 비밀은 .env에만
 uv run hub sync-employees [--full]       # 사원 동기화 지금 한 번 (ERP IF-AI-03)
 uv run hub audit verify [--from 2027-01-18]   # 감사 기록 무결성 검사, 실패면 종료 코드 1
 uv run hub ifkey issue backup-to-hub     # 받음 계정 키 발급(표준 출력에 키 한 줄)
@@ -32,11 +35,12 @@ uv run pytest
 |---|---|
 | `HUB_SECRET_KEY` | 서버·작업자(세션·CSRF·2단계 인증 표) |
 | `HUB_ENC_KEY` | 서버·작업자(읽기·받음 계정 서명 키, 에이전트 서명 키, 자료 보관함 원값) |
-| `HUB_EXEC_ENC_KEY` | 승인 실행기(순서 5)와 `hub ifkey input hubx-to-*`만. `serve`·`worker`는 환경에 있으면 지우고 시작한다 |
+| `HUB_EXEC_ENC_KEY` | 승인 실행기(`hub executor`)와 `hub ifkey input hubx-to-*`만. `serve`·`worker`는 환경에 있으면 지우고 시작한다 |
 
 SQL Server(`plant/db/init.sql`, `plant/docker-compose.yml`): DB `hub`, 로그인 `hub_owner`(db_owner, `HUB_OWNER_DATABASE_URL`, `reset`만),
-`hub_app`(런타임, 읽기·쓰기·실행, DDL 없음), `hub_exec`(자리만). `hub reset`이 표를 만든 뒤 `hub_app`에 `au_event`·`au_anchor`
-UPDATE·DELETE DENY를 걸고, `hub_exec`에는 실행 계정만 보이는 보기 `v_exec_account`와 감사 기록 추가 권한만 준다(`hub/cli.py`의 `MSSQL_PERMISSIONS`).
+`hub_app`(런타임, 읽기·쓰기·실행, DDL 없음), `hub_exec`(승인 실행기). `hub reset`이 표를 만든 뒤 `hub_app`에 `au_event`·`au_anchor`
+UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의 `MSSQL_PERMISSIONS`): 실행 계정만 보이는 보기 `v_exec_account` 읽기,
+`au_event` 읽기·추가(고치기·지우기 DENY), `ap_request` 읽기와 상태·실행 칸(`ap/models.py` `EXEC_COLUMNS`)만 UPDATE, `if_log` 읽기·추가, `sy_minor_code` 읽기.
 
 ## 모듈
 
@@ -49,17 +53,20 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 실행 계정만 보이는 보�
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
 | `op` | 백업 결과·운영 경보 수신(IF-AI-21·22) | `op_backup_run` `op_alert` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock)·출력 정리 | `lg_switch` `lg_breaker` `lg_quota` (+ `au_llm_body`) |
-| `bf` | 아침 점검 결과 보관 | `bf_briefing` |
+| `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
+| `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
 
 ## 주소
 
 - 사람: `/api/v1/auth/{login,mfa,setup,password,logout,me}`, `/api/v1/ag/agents[/{cd}/{install,suspend,resume,retire,secret}]`(IT-OPS),
-  `/api/v1/au/verify`(IT-OPS·AUDIT), `/api/v1/lg/{status,switch}`(IT-OPS), `/api/v1/hd/conversations[/{id}/{messages,close}]`(직원).
+  `/api/v1/au/verify`(IT-OPS·AUDIT), `/api/v1/lg/{status,switch}`(IT-OPS), `/api/v1/hd/conversations[/{id}/{messages,close}]`(직원),
+  승인 게이트 `/api/v1/hd/turns/{turn_id}/{request,confirm}`·`/api/v1/hd/requests[/{no}/cancel]`(직원),
+  `/api/v1/ap/requests[/{no}[/{conversation,mfa,approve,reject}]]`(IT-OPS, 아래 절).
 - 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(게이트웨이, 아래 절),
-  `/agent/v1/briefings`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`(헤더 `X-Hub-*` 서명).
+  `/agent/v1/briefings`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`·`/event`(헤더 `X-Hub-*` 서명).
 - 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/alerts`(IF-AI-22, `ops-to-hub`),
   `GET /if/v1/hub/audit/anchors?after_seq=`(IF-AI-23, `backup-to-hub`).
-- 송신: `hub-to-{erp,pms,mes,gw}`(IF-AI-01·02, ERP는 03), `hubx-to-*`(IF-AI-11·12, 순서 5).
+- 송신: `hub-to-{erp,pms,mes,gw}`(IF-AI-01·02, ERP는 03), `hubx-to-*`(IF-AI-11·12, 승인 실행기만).
 
 ## 예약 작업
 
@@ -69,8 +76,65 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 실행 계정만 보이는 보�
 | `AU.ANCHOR` | 매시 정각 | 마지막 사건 해시를 `au_anchor`에 남긴다(백업 서버가 IF-AI-23으로 가져간다) |
 | `AU.VERIFY` | 매일 00:20 | 어제 00:00부터 해시 사슬·앵커·백업 구역 사본 대조 |
 | `AU.BODY.PURGE` | 매일 03:00 | 모델 본문(90일)·자료 보관함·가명 토큰(24시간)·지난 토큰 정리 |
+| `OPS.MORNING` | 매일 07:30 | `ops_morning`에 `POST {call_url}/run`(서명)을 통지한다. 에이전트가 판정해 `/agent/v1/briefings`로 올리면 허브가 저장하고 IT-OPS에게 메일을 보낸다(`HUB_SMTP_HOST`가 있으면 사내 중계, 없으면 `mail.log`). 에이전트가 없거나 꺼져 있으면 작업이 실패로 남는다 |
+| `AP.EXPIRE` | 5분마다 | 2시간 지난 `요청됨`을 `만료`(감사 `만료`), 30분 지난 대기를 IT-OPS에게 한 번 다시 알림 |
+| `AP.NOTIFY` | 1분마다 | 끝난 승인 건의 결과를 요청자 화면 알림·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`로 알린다(한 번) |
 
-`OPS.MORNING`(순서 4)과 `AP.EXPIRE`(순서 5)는 아직 넣지 않았다.
+아침 점검 에이전트는 `plant/agents/ops_morning/`(README 참고).
+
+## 승인 게이트와 승인 실행기 (순서 5)
+
+설계는 AI 01 5절(승인 건·규칙·실행기), 02 5.1절(헬프데스크 흐름). 코드는 `hub/modules/ap/`.
+
+**흐름.**
+
+1. 에이전트는 reply에 `proposal {kind: unlock·password_reset(=계정잠금해제·비밀번호재설정), system: erp·pms·mes·gw, emp_no?}`를 붙일 뿐이다.
+   대상은 허브가 대화 상대 사번으로 채운다. 대상을 넣었는데 대화 상대(사번 또는 그 대화의 가명 토큰 `P001`)가 아니면 422 `proposal_target_mismatch`,
+   다른 종류·시스템·칸이면 422 `invalid_proposal`.
+2. 허브가 그 턴에 확인 버튼을 그린다(`GET /api/v1/hd/conversations/{id}`의 `turns[].button {label, kind, system, turn_id, request}`).
+3. 직원 본인이 버튼을 누른다(`POST /api/v1/hd/turns/{turn_id}/request`). 같은 대상·종류의 열린 건(요청됨·승인·실행중)이 있으면
+   `{existing: true, approval_no}`를 돌려주고, 없으면 그 턴에 묶인 메일 인증번호를 보낸다.
+4. 인증번호를 넣으면(`…/confirm {code}`) 허브가 다시 확인한다.
+   - ERP 재직: 동기화본(`sy_emp`)과 ERP IF-AI-02의 `employment`. 아니면 403 `not_employed`, ERP를 못 보면 503 `system_unavailable`.
+   - 그 시스템 계정 상태: IF-AI-02. 잠금 해제는 잠김만, 재설정은 사용·잠김만. 아니면 409 `not_locked`·`not_allowed`.
+   - 통과하면 승인 건 `A-YYYYMMDD-NNN`(채번 `AP_NO`)을 만들고, 감사 `승인요청`, IT-OPS 화면 알림, 대화에 허브 턴을 남긴다.
+     거절도 `승인요청`에 결과 코드로 남는다.
+5. IT-OPS가 승인한다(사번이 있는 IT-OPS만, `hubadmin`은 안 된다).
+   - 요청자 본인은 승인·반려할 수 없다(403 `self_approval`).
+   - 승인마다 그 건에 묶인 인증번호를 다시 받는다(`…/mfa` → `…/approve {code}`). 로그인 때의 2단계 인증으로 대신하지 않는다.
+   - 승인 직전에 IF-AI-02로 다시 본다. 이미 풀렸으면 `취소`(사유 "이미 해결", 감사 `취소`)하고 409 `already_resolved`를 돌려준다.
+6. `hub executor`가 10초마다 `승인` 건을 조건부 UPDATE로 `실행중`으로 집는다. 그리고 `hubx-to-{sys}`로 IF-AI-11·12를 **한 번** 부른다(서명 v2).
+   결과는 `실행됨` 또는 `실행실패`(시스템 응답 코드·메시지)이고, 감사 `실행`·`실행실패`가 남는다. 다시 부르지 않는다.
+7. 작업자의 `AP.NOTIFY`가 결과를 알린다: 요청자 화면 알림(`sy_notice`)·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`.
+   `/event` 본문은 `{event: "approval.resolved", conversation_id, approval_no, kind, system, state, result_code}`이고 사번은 없다.
+   실행 실패는 IT-OPS에게도 알린다. 반려·만료·취소도 같은 길로 알린다.
+
+**상태.**
+
+```
+요청됨 ─승인(IT-OPS, 2FA)─▶ 승인 ─(실행기)─▶ 실행중 ─▶ 실행됨 / 실행실패
+  ├─ 반려(IT-OPS)   ├─ 만료(2시간, AP.EXPIRE·승인 시도 때)   └─ 취소(요청자, 또는 승인 직전 "이미 해결")
+```
+
+**실행기를 나눈 이유와 권한.** 실행 계정 키는 `HUB_EXEC_ENC_KEY`로만 풀린다.
+`serve`·`worker`는 이 키를 지우고 시작하고, 서버 송신 길(`tl/peers.py`)은 `hubx-to-*`를 거부한다. 실행기는 받는 포트가 없다.
+
+실행기는 결과 알림을 하지 않는다. 알림에는 `sy_notice`·`ag_turn` 쓰기 권한과 에이전트 서명 키(`HUB_ENC_KEY`)가 필요한데,
+`hub_exec`에 그 권한을 주지 않으려고 알림은 작업자(`AP.NOTIFY`)가 맡았다.
+
+실행 중에 실행기가 죽으면 그 건은 `실행중`으로 남는다. 재시도가 없으므로 IT-OPS가 대상 시스템에서 결과를 확인한다.
+
+**환경설정.** `AP_EXPIRE_MIN`(120), `AP_REMIND_MIN`(30). seed는 `ap/seed/s200_ap_codes.py`(코드 1050 승인상태·1051 조치종류, 작업 둘).
+
+**실제 확인(2026-12-12).** ERP·PMS·허브를 SQLite 점검 DB와 별도 포트로 띄워 한 번 돌렸다. 짝짓기는 `pair_systems.run_ifkey`로 했다.
+
+- 김도윤(150012)이 PMS 로그인을 5회 틀려 잠겼다.
+- 대화에서 `account.status`가 잠김을 보였다. 남의 사번 제안은 422였다.
+- [PMS 잠금 해제 요청] → 인증번호 → `A-20270119-001`이 만들어졌다.
+- 서동민(120015)이 2단계 인증 뒤 승인했다.
+- `hub executor --once`가 실행했다(`실행됨`). PMS `sy_audit_log`에 행위자 `연동:hubx-to-pms(승인 A-20270119-001)`가 남았다.
+- `AP.NOTIFY` 뒤 대화에 "잠금이 풀렸습니다"가 남고, 에이전트 `/event`가 갔다. PMS 로그인은 200이었다.
+- `hub audit verify`를 통과했다.
 
 ## LLM 게이트웨이 (순서 3)
 

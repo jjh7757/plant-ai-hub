@@ -1,0 +1,132 @@
+"""브리핑 한 번(가짜 허브): 규칙 먼저, 모델은 상·중 항목 참조로만, 게이트웨이 실패면 규칙 요약만. 서버 `/run` 서명."""
+
+import json
+import time
+import uuid
+from datetime import datetime
+
+import httpx
+from fastapi.testclient import TestClient
+
+from plant_common.integration.signing import signature, split_url
+
+from ops_morning.config import Settings, load_rules
+from ops_morning.hubclient import HubClient
+from ops_morning.run import run
+from ops_morning.server import create_app, derive_sign_key
+
+RULES = load_rules()
+NOW = "2027-01-19T07:30:00"
+
+
+class FakeHub:
+    def __init__(self, converse=None):
+        self.calls: list[tuple[str, dict]] = []
+        self.briefing: dict | None = None
+        self.converse_resp = converse or (200, {"text": "1. 백업 확인 (RB1)", "route": {"sent": 2, "meta_only": 0, "excluded": 0},
+                                                "provider": "stub", "model": "stub.deterministic-1"})
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        path = req.url.path
+        body = json.loads(req.content) if req.content else {}
+        if path == "/agent/v1/token":
+            return httpx.Response(200, json={"access_token": "tok"})
+        assert req.headers["authorization"] == "Bearer tok"
+        self.calls.append((path, body))
+        if path == "/agent/v1/tools/hub.status":
+            return httpx.Response(200, json={"items": [{"as_of": NOW, "ref": "RH", "llm_breaker": "닫힘", "llm_enabled": True,
+                                                        "gateway_24h": {}, "last_verify": {"result": "성공"}}], "counts": {}})
+        if path == "/agent/v1/tools/ops.summary":
+            return httpx.Response(200, json={"items": [{"system": "erp", "section": "if_queue", "list": "items", "ref": "RQ1",
+                                                        "state": "실패", "if_no": "IF-MES-01", "created_at": "2027-01-19T01:00:00"}],
+                                             "counts": {"systems": {"erp": {"sections": {"if_queue": {"by_state": {"실패": 1}}}}},
+                                                        "errors": {"pms": {"code": "connection_error"}}}})
+        if path == "/agent/v1/tools/ops.backups":
+            return httpx.Response(200, json={"items": [], "counts": {}})
+        if path == "/agent/v1/tools/ops.alerts":
+            return httpx.Response(200, json={"items": [], "counts": {}})
+        if path == "/agent/v1/llm/converse":
+            code, payload = self.converse_resp
+            return httpx.Response(code, json=payload)
+        if path == "/agent/v1/briefings":
+            self.briefing = body
+            return httpx.Response(200, json={"briefing_seq": 7, "send_result": "기록만"})
+        return httpx.Response(404, json={"code": "not_found"})
+
+
+def client(hub):
+    return HubClient("http://hub", "ops_morning", "s", transport=httpx.MockTransport(hub))
+
+
+def titles(sections):
+    return [s["title"] for s in sections]
+
+
+def test_model_used_with_only_high_mid_refs():
+    hub = FakeHub()
+    out = run(client(hub), RULES, "r1", datetime(2027, 1, 18))
+    assert out.briefing_seq == 7 and out.model_used and out.counts["상"] >= 1
+    conv = [b for p, b in hub.calls if p == "/agent/v1/llm/converse"][0]
+    assert conv["purpose"] == "briefing.compose" and conv["run_id"] == "r1" and "RQ1" in conv["data_refs"]
+    assert "messages" not in conv  # 에이전트가 모델에 쓰는 글은 없다. 문장틀과 자료 참조만
+    sent = hub.briefing
+    assert titles(sent["sections"])[0].startswith("[IT 운영 아침 점검] 2027-01-19 (화)")
+    assert "[모델 의견] 먼저 볼 것" in titles(sent["sections"]) and sent["model_note"].startswith("stub/")
+    assert any("조회 오류" == t for t in titles(sent["sections"]))  # pms 조회 오류가 구역으로 남는다
+    assert "RQ1" in sent["refs"]
+    # 숫자 표는 규칙이 만든 것
+    tbl = [s for s in sent["sections"] if s["title"] == "숫자 표"][0]["table"]
+    assert tbl["rows"][0][:2] == ["ERP", 1]
+
+
+def test_gateway_failure_falls_back_to_rules_only():
+    for resp in [(503, {"code": "llm_disabled", "message": "x", "fallback": True}),
+                 (429, {"code": "quota_exceeded", "message": "x", "fallback": True}),
+                 (503, {"code": "llm_unavailable", "message": "x", "fallback": True}),
+                 (422, {"code": "leak_suspect", "message": "x"})]:
+        hub = FakeHub(converse=resp)
+        out = run(client(hub), RULES, "r1", datetime(2027, 1, 18))
+        assert out.briefing_seq == 7 and not out.model_used
+        assert "model_note" not in hub.briefing
+        sec = [s for s in hub.briefing["sections"] if s["title"] == "[모델 의견]"][0]
+        assert "모델을 쓰지 않았음(" in sec["lines"][0]
+        assert any(s["title"] == "상" and "IF-MES-01" in "".join(s["lines"]) for s in hub.briefing["sections"])  # 규칙 요약은 그대로
+
+
+def test_no_model_call_without_refs_or_when_disabled():
+    hub = FakeHub()
+    out = run(client(hub), RULES, "r2", datetime(2027, 1, 18), use_model=False)
+    assert not out.model_used and not any(p.endswith("converse") for p, _ in hub.calls)
+
+
+class Capture:
+    """서버 시험용: 허브 호출을 모아 두고 /run 처리 결과를 본다."""
+
+
+def signed_post(c: TestClient, secret: str, body: dict, *, agent="ops_morning", key_secret=None):
+    raw = json.dumps(body).encode()
+    ts, rid = str(int(time.time())), str(uuid.uuid4())
+    path, q = split_url("http://testserver/run")
+    sig = signature(derive_sign_key(key_secret or secret), ts, rid, "POST", path, q, raw)
+    return c.post("/run", content=raw, headers={"X-Hub-Agent": agent, "X-Hub-Request-Id": rid, "X-Hub-Timestamp": ts,
+                                                "X-Hub-Signature": sig, "Content-Type": "application/json"}), rid
+
+
+def test_server_run_verifies_signature_and_runs():
+    from pathlib import Path
+
+    st = Settings("http://hub", "ops_morning", "the-secret", 9510, Path("rules.toml"))
+    hub = FakeHub()
+    app = create_app(st, client(hub), RULES)
+    c = TestClient(app)
+    assert c.get("/health").json()["status"] == "ok"
+    bad, _ = signed_post(c, "the-secret", {"run_id": "r1"}, key_secret="other-secret")
+    assert bad.status_code == 401 and not app.state.runs
+    wrong_agent, _ = signed_post(c, "the-secret", {"run_id": "r1"}, agent="helpdesk")
+    assert wrong_agent.status_code == 401
+    ok, rid = signed_post(c, "the-secret", {"run_id": "r1", "since": "2027-01-18T00:00:00"})
+    assert ok.status_code == 200, ok.text  # 200을 먼저 답하고(TestClient는 끝나면 배경 작업까지 돈다)
+    assert app.state.runs and app.state.runs[0].run_id == "r1" and hub.briefing is not None
+    assert [b for p, b in hub.calls if p.endswith("ops.summary")][0]["args"]["since"] == "2027-01-18T00:00:00"
+    st2 = Settings("http://hub", "ops_morning", "", 9510, Path("rules.toml"))
+    assert TestClient(create_app(st2, client(hub), RULES)).post("/run", content=b"{}").status_code == 503

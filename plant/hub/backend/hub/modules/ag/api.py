@@ -9,7 +9,7 @@
 | `POST /agent/v1/tools/{tool_cd}` | `{args, run_id?}` → `{tool, items[], counts, refs[]}` |
 | `POST /agent/v1/llm/converse` | 도구 `llm.converse`와 같다. 본문 `{purpose, template_id?, messages[], data_refs[], max_tokens?, run_id?}`. 처리는 게이트웨이(`lg/gateway.py`, 4.2절) |
 | `POST /agent/v1/briefings` | `{run_id, sections[], model_note?, refs[]}` (일정 에이전트) |
-| `POST /agent/v1/conversations/{id}/reply` | `{text, template_id?, proposal?}` (대화 에이전트, 위임 토큰 필요) |
+| `POST /agent/v1/conversations/{id}/reply` | `{text, template_id?, proposal?}` (대화 에이전트, 위임 토큰 필요). `proposal`은 `{kind: 계정잠금해제·비밀번호재설정(unlock·password_reset), system, emp_no?}`. 대상을 넣으면 대화 상대 본인(사번·가명 토큰)이어야 한다(아니면 422 `proposal_target_mismatch`) |
 
 도구 호출마다 허브가 확인하는 것(01 4.1절): ① 토큰과 설치 범위(범위 밖·없는 도구는 `403 tool_not_granted`) ② 에이전트 상태(정지면
 `403 agent_suspended`) ③ 위임(필요한데 없으면 `401 delegation_required`. 대화 에이전트는 늘 사람을 대신하므로 늘 필요) ④ 인자 형식.
@@ -30,9 +30,9 @@ from sqlalchemy import select
 from plant_common import clock
 from plant_common.errors import AppError, Forbidden, Invalid, NotFound, Unauthenticated
 
-from ...system import SYSTEMS
 from ..au import services as au
 from ..bf.models import BfBriefing
+from ..ap.services import normalize_proposal
 from ..lg import gateway as lg
 from ..tl.models import TlItem
 from ..tl.registry import TOOLS, describe, validate_args
@@ -42,7 +42,7 @@ from .models import AgConversation
 
 H_DELEGATION = "X-Hub-Delegation"
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9._:\-]{1,64}$")
-PROPOSAL_KINDS = ("계정잠금해제", "비밀번호재설정")
+PROPOSAL_KINDS = ("계정잠금해제", "비밀번호재설정")  # 검사는 ap.services.normalize_proposal
 MAX_TEXT = 2000
 
 
@@ -187,7 +187,11 @@ def build_agent_router(database) -> APIRouter:
                            refs=json.dumps(refs), model_used=isinstance(note, str) and bool(note), created_at=clock.now())
             s.add(b)
             s.flush()
-            return {"briefing_seq": b.briefing_seq}
+            seq = b.briefing_seq
+        # 저장을 커밋한 뒤 가명 토큰을 되돌려 IT-OPS에게 메일로 보낸다(bf/services.py). 메일이 실패해도 저장은 남는다.
+        from ..bf import services as bf
+
+        return {"briefing_seq": seq, **bf.deliver(database, seq)}
 
     @r.post("/conversations/{conversation_id}/reply", summary="대화 답 올리기 (대화 에이전트)")
     def reply(conversation_id: int, request: Request, body: dict = Body(...)):
@@ -205,14 +209,13 @@ def build_agent_router(database) -> APIRouter:
             tid = body.get("template_id")
             if tid is not None and (not isinstance(tid, str) or len(tid) > 30):
                 raise Invalid("template_id 형식이 맞지 않습니다.")
-            proposal = body.get("proposal")
-            if proposal is not None:
-                if (not isinstance(proposal, dict) or proposal.get("kind") not in PROPOSAL_KINDS
-                        or proposal.get("system") not in SYSTEMS or set(proposal) - {"kind", "system"}):
-                    raise Invalid(f"proposal은 {{kind: {'·'.join(PROPOSAL_KINDS)}, system: {'·'.join(SYSTEMS)}}}입니다.")
             conv = s.get(AgConversation, conversation_id)
             if conv is None:
                 raise NotFound("대화가 없습니다.")
+            proposal = body.get("proposal")
+            if proposal is not None:
+                # 제안은 버튼을 그릴 재료일 뿐이다. 요청은 직원이 버튼과 메일 인증번호로 만든다(01 5.2절, ap/services.py)
+                proposal = normalize_proposal(s, proposal, conversation_seq=conv.conversation_seq, emp_no=d.emp_no)
             t, _ = ag.add_turn(s, conv, "에이전트", text, template_id=tid, proposal=proposal)
             return {"turn_id": t.turn_seq}
 

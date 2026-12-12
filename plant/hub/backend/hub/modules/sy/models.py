@@ -223,7 +223,8 @@ class SyMfaChallenge(Base, CompanyMixin, CreatedMixin):
     __tablename__ = "sy_mfa_challenge"
     challenge_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     user_seq: Mapped[int] = mapped_column(Int, ForeignKey("sy_user.user_seq"))
-    purpose: Mapped[str] = mapped_column(NStr(10), default="로그인")  # 로그인 · 계정조치(순서 5) · 승인(순서 5)
+    purpose: Mapped[str] = mapped_column(NStr(10), default="로그인")  # 로그인 · 계정조치 · 승인(01 5.2절)
+    ref_key: Mapped[str | None] = mapped_column(Str(40))  # 계정조치 `turn:{턴}`, 승인 `ap:{승인 번호}`. 다른 건에 쓸 수 없다
     code_hash: Mapped[str] = mapped_column(Str(200))
     sent_to: Mapped[str | None] = mapped_column(Str(100))
     expires_at: Mapped[datetime] = mapped_column(DT)

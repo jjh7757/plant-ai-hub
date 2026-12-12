@@ -1,11 +1,12 @@
 # plant/ops — 운영 도구
 
 AI 계층 설계 `docs/설계/50-AI/02` 4.4절(운영 수집기), `03` 1.2절(흐름)·5.2절(`monitor_op`)·6.2절(메일 중계)의 구현이다.
-백업·복구 시험(`plantbackup`)과 감사 앵커 수거는 아직 없다(AI 1차 순서 4의 나머지).
+백업·복구 시험·감사 앵커 수거(`plantbackup`)는 3절(AI 03 5절, 1차 순서 6)이다.
 
 ```
 plant/ops/
   collector/   운영 수집기 plantcollect (독립 Python 패키지, uv)
+  backup/      백업 서버 도구 plantbackup (독립 Python 패키지, uv)
   mail/        메일 중계용 자체 서명 인증서 생성(make_cert.py). certs/는 저장소에서 무시된다
 ```
 
@@ -88,10 +89,123 @@ docker logs plant-mail-relay | Select-String "status=sent"       # status=sent (
 - **PMS·MES·그룹웨어**: 시스템 설정 화면의 알림·메일 항목(PMS `01.nt.smtp_host`·`smtp_port` 등)에 호스트 `127.0.0.1`, 포트 `2525`, 사용자·비밀번호 없음. 중계가 인증 없이 사내 대역을 받는다.
 - **ERP·AI 허브**: 공용 `SmtpMailer`(2026-12-12)를 쓴다. 각 환경 파일에 `ERP_SMTP_HOST=127.0.0.1`·`ERP_SMTP_PORT=2525`(허브는 `HUB_`)를 넣으면 중계로 보내고, 없으면 지금처럼 `mail.log`에 기록한다. 공용 메일러로 중계 → 메일함 도착을 확인했다.
 
-## 3. 남은 것
+## 3. 백업과 복구 시험 `plantbackup` (AI 03 5절)
 
+`plant/ops/backup/`. 백업 서버가 운영 SQL Server에 암호화 백업을 내리고, 대기 볼륨에서 **읽기 전용으로 가져와** 백업 저장소에 두고, 별도 SQL Server(복구 시험 인스턴스)에서 복원해 본 뒤 결과를 허브 IF-AI-21로 보낸다. 감사 앵커는 IF-AI-23으로 가져와 추가 전용 파일에 쌓는다.
+
+### 3.1 구성
+
+| 구성요소 | 내용 |
+|---|---|
+| 운영 `plant-mssql` | 데이터 볼륨 `mssql-data`와 **백업 대기 볼륨 `mssql-backup`**(`/var/opt/mssql/backup`)을 따로 둔다. 다섯 DB는 복구 모델 FULL |
+| 복구 시험 `plant-mssql-rt` | 별도 SQL Server(`127.0.0.1:1434`), 자기 볼륨 `mssql-rt-data`, `mssql-backup`을 **읽기 전용(`:ro`) 마운트**(읽기 전용 공유의 대용) |
+| 로그인 `backup_op`(운영) | 각 DB `db_backupoperator`**만**. `dbcreator`·`db_datareader` 없음. 목록의 행 수를 위해 메타데이터 보기(VIEW DEFINITION·VIEW DATABASE STATE)만 더했다. master의 인증서 `plant_backup_cert`에 VIEW DEFINITION |
+| 로그인 `restore_rt`(복구 시험) | 그 인스턴스 안에서만 sysadmin(아래 3.6 "설계와 다른 점"). 운영 인스턴스에는 없는 로그인 |
+| 인증서 `plant_backup_cert` | 운영 master에 만들어 .bak을 AES_256으로 암호화한다. 개인키는 내보내 봉인 보관, 복구 시험 인스턴스에는 들여와 쓴다 |
+| 백업 저장소 | `plant/ops/backup/data/store/`(저장소에서 무시). 운영에서는 백업 서버의 별도 디스크 |
+| 앵커 보관 | `data/anchors/anchors.jsonl`(추가 전용, 줄마다 앞 줄 해시로 잇는다) |
+
+```powershell
+cd plant
+docker compose up -d                       # 운영 + 복구 시험 + 메일(처음에 mssql-init·mssql-rt-init이 로그인·인증서를 만든다)
+# 이미 만든 볼륨에 백업 로그인·인증서만 더할 때: docker compose run --rm mssql-init ; docker compose run --rm mssql-rt-init
+cd ops/backup
+uv sync
+# 환경 파일 backup.local.env(저장소에서 무시): PLANTBACKUP_ENC_KEY(Fernet 키), PLANTBACKUP_MSSQL_PASSWORD(=BACKUP_OP_DB_PASSWORD),
+#   PLANTBACKUP_RT_PASSWORD(=RESTORE_RT_DB_PASSWORD), PLANTBACKUP_ATTACH(erp=경로,…). 나머지는 plantbackup/config.py 머리말 표. 비밀번호는 화면에 내지 않는다.
+$E = "--env-file", "../../.env", "--env-file", "backup.local.env"
+uv run @E plantbackup cert-export          # 한 번: 운영 인증서·개인키를 certs/로(3.3절 봉인 보관). 컨테이너 안 파일은 지운다
+uv run @E plantbackup cert-import          # 한 번(또는 복구 시험 ⓪이 알아서): 복구 시험 인스턴스에 들여오고 restore_rt에 권한
+cd ../../..; python plant/tools/pair_systems.py --env-file <허브 환경 파일> --only backup-to-hub   # (--backup-env-file backup.local.env, --hub-port 8500) 허브 reset 뒤
+cd plant/ops/backup
+uv run @E plantbackup full | diff | log [--only erp,hub] [--no-report]
+uv run @E plantbackup files [--only erp]
+uv run @E plantbackup restore-test [--only hub]
+uv run @E plantbackup anchors [--report] [--from-start]
+uv run @E plantbackup report               # 허브가 안 받아 대기열에 남은 보고를 다시 보낸다
+uv run @E plantbackup offsite              # 기본 --dry-run. 실제 전송은 --upload(설정과 자격 증명이 있을 때만)
+uv run @E plantbackup status ; uv run @E plantbackup prune --days 14
+uv run pytest
+```
+
+### 3.2 무엇을 어떻게 하나
+
+- **백업(`full`·`diff`·`log`)**: `BACKUP DATABASE/LOG … WITH CHECKSUM, COMPRESSION, ENCRYPTION (AES_256, SERVER CERTIFICATE = plant_backup_cert)`를 대기 볼륨에 쓰게 하고, 백업 서버가 읽기 전용으로 가져와(`PLANTBACKUP_STAGING_DIR`가 있으면 그 공유 경로에서 복사, 없으면 `docker cp`) SHA-256·크기·표별 행 수를 **목록(manifest)** 에 적는다(`data/store/mssql/manifests/`, 목록 해시는 `manifest_hash`로 보고). 실패한 백업은 저장소에 남기지 않고 보고만 한다.
+- **첨부(`files`)**: 첨부 폴더를 읽어 SHA-256 목록을 만들고, 지난 목록과 해시·크기가 같은 파일은 다시 복사하지 않는다.
+- **복구 시험(`restore-test`)**: 설계 5.3절 ⓪~⑧. ⓪ 인증서 확인(없으면 봉인 사본에서 들여온다) → ① 사본 해시 확인 후 `RESTORE VERIFYONLY … WITH CHECKSUM`과 헤더(`aes_256`) 확인 → ② `{db}_rt`로 전체+차등+로그 복원(로그는 LSN으로 이미 포함된 것을 거른다) → ③ `DBCC CHECKDB` → ④ 행 수 대조(허용: 표별 `max(5행, 1%)`, 차이는 결과에 적는다) → ⑤ 첨부 표본 20개 해시 대조와 DB 첨부 행이 가리키는 파일 존재(`sy_attach_file.file_hash`, `dv_file_ver.sha256`) → ⑥ 허브만: 감사 사슬을 다시 계산하고 보관한 앵커와 대조(백업 이후의 앵커는 "어긋남"이 아니라 "백업 이후") → ⑦ `{db}_rt` 삭제, ②~⑦의 시간이 `rto_sec` → ⑧ 보고(`kind=복구시험`). 하나라도 실패면 종료 코드 1이다.
+- **앵커(`anchors`)**: IF-AI-23(`after_seq`)로 쪽 단위 수거, 이미 쌓은 순번은 건너뛰고 같은 순번에 다른 해시가 오면 "어긋남"으로 알린다(보관본은 그대로). 하루 한 번(또는 `--report`) 목록 전체를 IF-AI-21 `kind=앵커`로 보고한다(허브는 가장 최근 보고 하나를 사본으로 쓴다). 어긋남·보관 파일 훼손이 있으면 목록을 보내지 않고 `실패`로 알린다.
+- **보고(`report`)**: 모든 명령이 끝에 IF-AI-21을 부르고, 보내지 못한 것은 `data/outbox/`에 남긴다. 실행 ID가 같아 다시 보내도 허브가 건너뛴다. 연동 서명 v2, 계정 `backup-to-hub`, 키 저장은 수집기와 같다(인증키 원문은 저장하지 않고 서명 키만 `PLANTBACKUP_ENC_KEY`로 암호화).
+- **엔진 `sqlite`**(`PLANTBACKUP_ENGINE=sqlite`, `PLANTBACKUP_SQLITE=erp=경로,…`): 개발·점검(`*_live.db`)용 같은 절차. SQLite 백업 API, `PRAGMA integrity_check`, 행 수, 첨부 표본, 허브 감사 사슬 + 앵커. **차이**: 전체 사본뿐(차등·로그·시점 복구 없음), 암호화 없음(`encrypted` = 안함), `RESTORE VERIFYONLY` 대신 사본 해시 확인.
+- **오프사이트(`offsite`)**: `put_object`만 쓴다(백업 역할은 `PutObject`·`GenerateDataKey`만, 지우기·덮어쓰기 없음). `ObjectLockMode`(시연 GOVERNANCE)와 `ObjectLockRetainUntilDate`(백업 35일, 앵커 5년), `ChecksumAlgorithm=SHA256`, KMS 암호화를 헤더로 보낸다. 엔드포인트는 `PLANTBACKUP_S3_ENDPOINT_URL`(S3 인터페이스 엔드포인트 DNS). 같은 해시는 다시 보내지 않는다. **기본은 `--dry-run`이고 이번에는 한 번도 보내지 않았다.**
+
+### 3.3 키·인증서 봉인 보관 절차
+
+백업은 인증서 없이는 풀 수 없고, 연동 키·감사 본문은 `*_ENC_KEY` 없이는 열 수 없다(AI 03 5.1절·7절 #8).
+
+1. 인증서 발급·교체 때 `plantbackup cert-export`로 `plant_backup_cert.cer`와 개인키 `plant_backup_cert.pvk`를 만든다(운영 컨테이너 안의 파일은 지워진다). 개인키 암호는 `BACKUP_CERT_KEY_PASSWORD`.
+2. **파일과 암호를 따로 봉인한다.** (가) 인증서·개인키 파일(.cer·.pvk), (나) 개인키 암호, (다) 시스템별 `*_ENC_KEY`·`*_SECRET_KEY`와 허브 `HUB_ENC_KEY`·`HUB_EXEC_ENC_KEY`를 각각 봉투 둘 이상으로 나눠 **서로 다른 두 사람**이 보관한다(한 사람이 파일과 암호를 함께 갖지 않는다). 백업 저장소·오프사이트와 같은 곳에 두지 않는다(오프라인 매체, 금고).
+3. 보관 뒤 `certs/`의 사본은 지운다(작업용이다). 복구 시험 ⓪이 "봉인 사본에서 들여오기"를 정기적으로 시험한다: 시험 때 보관자가 파일을 내주고, `cert-import`가 성공해야 한다.
+4. 교체: 인증서는 1년마다 새로 만든다(AI 03 8절). 새 인증서로 바꿔도 **옛 인증서는 그 인증서로 만든 백업의 보관 기간(오프사이트 35일) 동안 봉인 보관**한다. 교체를 하면 옛 사본의 보관 기록(날짜·보관자)을 남긴다.
+5. 인증서 만료일을 넘겨도 복원은 된다(만료 인증서로 새 백업을 만들 수 없을 뿐). 개인키를 잃으면 그 인증서로 만든 백업은 영영 풀 수 없다.
+
+### 3.4 예약(AI 03 5.1절 주기)
+
+백업 서버의 예약 작업이 부른다. `uv run --directory <경로>/plant/ops/backup --env-file … plantbackup …`.
+
+| 작업 | 주기 | 명령 |
+|---|---|---|
+| 전체 | 매일 01:30 | `plantbackup full` |
+| 첨부 | 매일 02:00 | `plantbackup files` |
+| 차등 | 매일 13:30 | `plantbackup diff` |
+| 로그 | 30분마다 | `plantbackup log` |
+| 앵커 수거 | 매시 5분 | `plantbackup anchors` (하루 한 번 목록 보고는 자동) |
+| 복구 시험 | 매주 일요일 03:00 | `plantbackup restore-test` |
+| 오프사이트 | 매일 04:00 | `plantbackup offsite --upload` |
+| 정리 | 매일 05:00 | `plantbackup prune --days 14` |
+
+```powershell
+# Windows 작업 스케줄러(예: 전체 백업 매일 01:30)
+$a = New-ScheduledTaskAction -Execute "uv" -Argument "run --directory C:\plant\ops\backup --env-file C:\plant\ops\backup\backup.local.env plantbackup full"
+Register-ScheduledTask -TaskName "plantbackup-full" -Action $a -Trigger (New-ScheduledTaskTrigger -Daily -At 01:30) -User "SYSTEM"
+# 로그 백업은 -Once -At 00:00 -RepetitionInterval (New-TimeSpan -Minutes 30), 복구 시험은 -Weekly -DaysOfWeek Sunday -At 03:00
+```
+
+```cron
+# cron(백업 서버가 리눅스일 때). PLANTBACKUP_*는 /etc/plantbackup.env에서 읽는다
+30 1 * * *   cd /opt/plant/ops/backup && uv run --env-file /etc/plantbackup.env plantbackup full
+0  2 * * *   cd /opt/plant/ops/backup && uv run --env-file /etc/plantbackup.env plantbackup files
+30 13 * * *  cd /opt/plant/ops/backup && uv run --env-file /etc/plantbackup.env plantbackup diff
+*/30 * * * * cd /opt/plant/ops/backup && uv run --env-file /etc/plantbackup.env plantbackup log
+5  * * * *   cd /opt/plant/ops/backup && uv run --env-file /etc/plantbackup.env plantbackup anchors
+0  3 * * 0   cd /opt/plant/ops/backup && uv run --env-file /etc/plantbackup.env plantbackup restore-test
+```
+
+운영 서버의 **대기 볼륨 정리**(2일 지난 .bak)는 운영 쪽 작업이다(백업 서버는 읽기 전용이라 지울 수 없다): `find /var/opt/mssql/backup -name '*.bak' -mtime +2 -delete`. 로그 백업은 전체 백업이 한 번 있어야 시작되고, 전체 백업 사이에 차등이 없으면 복원 사슬은 전체 + 로그다. 수집기(`plantcollect`)는 로그 백업이 1시간 넘게 없으면 `중`으로 알린다.
+
+### 3.5 분기 재해 복구 리허설(사람이 한다, 분기마다)
+
+1차는 절차 문서만 있다(실행은 미룸). 목표 RTO 4시간, RPO 30분.
+
+1. 빈 서버(또는 새 컨테이너 쌍)에 SQL Server 2022를 설치한다. 운영 데이터 볼륨과 백업 저장소는 **쓰지 않는다**(재해로 잃었다고 가정).
+2. 오프사이트 버킷에서 최근 전체·차등·로그와 첨부 사본, 앵커 버킷의 `anchors.jsonl`을 내려받는다(조회 권한이 있는 복구 담당자 자격으로. 백업 역할에는 읽기가 없다).
+3. 봉인 보관자 두 사람이 인증서·개인키·암호·`*_ENC_KEY`를 꺼낸다. 새 서버 master에 마스터 키를 만들고 `CREATE CERTIFICATE … FROM FILE … WITH PRIVATE KEY`로 인증서를 들여온다(`cert-import` 참고).
+4. 다섯 DB를 전체 → 차등 → 로그(NORECOVERY 사슬) → RECOVERY로 복원한다(`restore-test` ②와 같은 순서). 로그인(`*_app`·`hub_*`)과 권한을 `plant/db/init.sql`·`hub reset` 권한 단계로 맞춘다.
+5. 첨부 폴더를 사본에서 되돌리고 목록의 SHA-256로 확인한다. 환경 변수에 봉인했던 키를 넣고 다섯 시스템을 띄운다.
+6. 확인: 각 시스템 로그인, 연동(`/health`와 IF 시험 한 건), 허브 `hub audit verify`(앵커 사본과 사슬 일치), 아침 점검 한 번.
+7. 걸린 시간(복원 시작~로그인 가능)을 RTO 실측으로 적고, 막힌 곳을 이 문서에 고친다. 리허설 기록(날짜, 담당, 시간, 문제)을 남긴다.
+
+### 3.6 설계와 다르게 한 것
+
+- `restore_rt`를 복구 시험 인스턴스 안에서 **sysadmin**으로 했다(설계 5.2절은 dbcreator + 인증서). 복원한 DB의 소유자 SID가 백업 원본(sa)으로 남아 dbcreator 로그인은 복원한 DB에 들어가지 못해(`Failed to open the explicitly specified database`, 확인함) CHECKDB·행 수 대조를 할 수 없었다. 운영 인스턴스에는 이 로그인이 없다.
+- `backup_op`에 메타데이터 읽기(VIEW DEFINITION·VIEW DATABASE STATE)를 더했다. 목록에 표별 행 수를 적으려면 필요하고, 데이터는 읽지 못한다(SELECT 거부 확인).
+- 대기 볼륨에서 가져오는 길은 `docker cp`(복구 시험 컨테이너의 읽기 전용 마운트)다. 운영은 읽기 전용 공유(`PLANTBACKUP_STAGING_DIR`).
+- 복구 시험 ④의 기준 행 수는 사슬의 **마지막 백업이 적은 값**이다(전체 백업 시점 값이 아니다. 로그 적용분 차이를 줄이려는 것).
+
+## 4. 남은 것
+
+- 백업: 첨부 폴더·대기 볼륨의 디스크 점검 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 허브가 mssql일 때 앵커 보고는 허브의 실제 앵커 수거와 이어서 확인한다(3절).
 - **운영 모드 기동 거부**(AI 03 7절 #3·#4): `*_ENV=prod`에서 `LogMailer`·개발 키로 뜨면 기동을 거부하는 것은 네 시스템 코드 수정이 필요해 이번에 하지 않았다.
-- 에이전트 둘(9510·9520)의 `/health`: 에이전트가 생기면 `PLANTCOLLECT_SERVICES`에 더한다.
+- 에이전트 `/health`: 아침 점검(9510)이 생겼다. `PLANTCOLLECT_SERVICES`에 `http://127.0.0.1:9510/health`를 더한다. 헬프데스크(9520)는 만들어지면 같은 방식으로.
 - 디스크: 데이터 볼륨·백업 대기 볼륨·백업 저장소의 실제 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 지금은 수집기의 작업 드라이브 하나다.
 - 메일 판정에서 "반송 주소 상위"는 `metrics.top_bounced`로 가고, 지연 건수는 큐 길이로만 판정한다.
 - 서비스 점검의 응답 확인은 HTTP 200뿐이다(내용 검사 없음).
