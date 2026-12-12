@@ -1,0 +1,23 @@
+@import "tailwindcss";
+@import "../../../ui/src/styles.css";
+/* 공용 화면 틀의 클래스를 Tailwind가 훑게 한다 (패키지가 이 폴더 밖에 있다) */
+@source "../../../ui/src";
+
+/* 허브 화면에서만 쓰는 작은 모양 */
+.card { background: var(--color-panel); border: 1px solid var(--color-line); }
+.card-head { padding: 6px 10px; background: var(--color-head); border-bottom: 1px solid var(--color-line); font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.card-body { padding: 8px 10px; }
+.tbl { width: 100%; border-collapse: collapse; background: var(--color-panel); }
+.tbl th, .tbl td { border: 1px solid var(--color-line-soft); padding: 3px 6px; text-align: left; vertical-align: top; }
+.tbl th { background: var(--color-head); font-weight: 600; white-space: nowrap; }
+.tbl tr.sel td { background: var(--color-accent-soft); }
+.tbl tr.click:hover td { background: #f7f8f9; cursor: pointer; }
+.kv { display: grid; grid-template-columns: 130px 1fr; gap: 3px 8px; }
+.kv > dt { color: var(--color-ink-2); }
+.badge { display: inline-block; padding: 0 6px; border: 1px solid var(--color-line); background: var(--color-ground); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.badge-ok { border-color: #9cc9a9; background: #e8f5ec; color: #1b6b34; }
+.badge-warn { border-color: #e2c77a; background: var(--color-warn-soft); color: #7a5b00; }
+.badge-bad { border-color: #e3a6a1; background: var(--color-danger-soft); color: var(--color-danger); }
+.badge-info { border-color: #a9c1da; background: var(--color-accent-soft); color: var(--color-accent-dark); }
+.pre { white-space: pre-wrap; word-break: break-all; font-family: Consolas, "D2Coding", monospace; font-size: 12px; background: var(--color-ro); border: 1px solid var(--color-line-soft); padding: 6px; margin: 0; }
+.note-agent { border: 1px dashed #b9a24b; background: #fffbea; padding: 6px 8px; }

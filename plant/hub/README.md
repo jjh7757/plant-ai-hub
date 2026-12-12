@@ -1,7 +1,7 @@
 # AI 허브 (다섯 번째 시스템, 포트 8500)
 
 ERP·PMS·MES·그룹웨어 옆에 서는 AI 계층의 허브다. 설계는 `docs/설계/50-AI/`(00 개요, 01 허브와 게이트웨이, 02 읽기 경로와 에이전트)가 정답이고,
-이 문서는 코드가 어디에 있는지만 적는다. 지금은 **AI 계층 1차 순서 3(LLM 게이트웨이, 백엔드만)**까지다.
+이 문서는 코드가 어디에 있는지만 적는다. 지금은 **AI 계층 1차 순서 0~7**(허브 백엔드·화면, 게이트웨이, 승인 게이트·실행기, 브리핑)까지다. 에이전트는 `plant/agents/`, 운영 도구는 `plant/ops/`, 인프라 코드는 `plant/infra/`.
 
 ## 실행
 
@@ -62,11 +62,62 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
   `/api/v1/au/verify`(IT-OPS·AUDIT), `/api/v1/lg/{status,switch}`(IT-OPS), `/api/v1/hd/conversations[/{id}/{messages,close}]`(직원),
   승인 게이트 `/api/v1/hd/turns/{turn_id}/{request,confirm}`·`/api/v1/hd/requests[/{no}/cancel]`(직원),
   `/api/v1/ap/requests[/{no}[/{conversation,mfa,approve,reject}]]`(IT-OPS, 아래 절).
+- 화면용 읽기: `/api/v1/{sy,bf,op,au,lg,ag,hd}/…`(`hub/modules/*/screen_api.py`, 아래 "화면" 절). 화면 앱은 `/`.
 - 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(게이트웨이, 아래 절),
   `/agent/v1/briefings`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`·`/event`(헤더 `X-Hub-*` 서명).
 - 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/alerts`(IF-AI-22, `ops-to-hub`),
   `GET /if/v1/hub/audit/anchors?after_seq=`(IF-AI-23, `backup-to-hub`).
 - 송신: `hub-to-{erp,pms,mes,gw}`(IF-AI-01·02, ERP는 03), `hubx-to-*`(IF-AI-11·12, 승인 실행기만).
+
+## 화면 (`plant/hub/frontend`)
+
+React 19 + Vite + Tailwind, 공용 틀 `@plant/ui`(로그인 상태·API 클라이언트·대화상자)를 쓴다. 허브에는 화면 정의 API가 없어서
+01 7절 화면을 따로 만들었다. 화면 주소는 경로 꼴이다(설정 링크가 `/setup#토큰`이다). 백엔드가 `frontend/dist`를 `/`에서 주고,
+`/api`·`/agent`·`/if` 밖의 모든 경로에 `index.html`을 준다(`hub/main.py` `mount_frontend`).
+
+```powershell
+cd plant
+npm run build:hub        # tsc + vite build → hub/frontend/dist (허브가 / 에서 제공)
+npm run dev:hub          # http://127.0.0.1:5500, /api 는 8500으로 넘긴다
+npm run test:hub         # vitest(화면 계산 함수)
+```
+
+| 주소 | 화면 | 누가 | 쓰는 API |
+|---|---|---|---|
+| `/login`, `/setup#토큰` | H01 로그인·2단계 인증·첫 비밀번호 | 전원 | `auth/{login,mfa,setup,logout,me}` |
+| `/dashboard` | H02 대시보드 | IT-OPS | `sy/dashboard` |
+| `/briefings[/{seq}]` | H03 아침 점검 결과 | IT-OPS | `bf/briefings[/{seq}]` |
+| `/approvals[/{no}]` | H07 승인함 | IT-OPS | `ap/requests…` (승인은 [인증번호 받기] → [승인] 두 단계) |
+| `/agents[/{cd}]` | H04·H05 에이전트 관리·설치 | IT-OPS | `ag/agents…`, `ag/tools` |
+| `/gateway` | H06 게이트웨이 | IT-OPS | `lg/status`, `lg/switch`, `lg/rules` |
+| `/audit` | H08 감사 기록 | IT-OPS·AUDIT | `au/events…`, `au/status`, `au/verify` |
+| `/ops` | H09 운영 자료 | IT-OPS | `op/backup-runs`, `op/alerts` |
+| `/helpdesk[/{id}]` | H10 헬프데스크 | EMP·EXT·IT-OPS 본인(사번 있는 사람) | `hd/agents`, `hd/conversations…`, `hd/turns/{id}/{request,confirm}`, `hd/requests…` |
+| `/notices` | 알림함 | 전원 | `sy/notices…` |
+
+- 메뉴는 서버가 그룹으로 정한다(`GET /api/v1/sy/me`의 `menu`). 메뉴에 없는 주소를 열면 첫 화면으로 보내고, API도 403이다.
+- H03은 서버가 되돌린 본문(`shown`)을 먼저 보이고 [저장된 본문(가명 토큰)]으로 바꿔 볼 수 있다. 대응표가 지난 뒤(24시간)에는 토큰이 그대로 보인다.
+  모델 의견 표시는 에이전트가 `model: true`를 단 구역에만 붙는다(대체 경로의 "[모델 의견] 모델을 쓰지 않았음" 구역은 표시하지 않는다).
+- H07은 근거(요청 시점 계정 상태·재직)와 에이전트 의견(참고용)을 따로 보인다. [직원 대화 열기]는 확인을 받고 열며 `본문열람`이 남는다.
+- H04·H05의 비밀(설치 때 처음·재발급)은 한 번만 보이는 창에 띄우고, 복사하지 않고 닫으면 한 번 더 묻는다.
+- H08의 [모델 호출 본문 열기]는 확인을 받고 `POST …/llm-body`로 연다(`본문열람`).
+- H10은 보낸 뒤 2초마다 15번까지 대화를 다시 읽어 에이전트 답을 기다린다(답은 에이전트가 따로 올린다).
+- H11(사용자·그룹)·H12(연동 관리)는 아직 없다.
+
+**화면용 읽기 API**(`hub/modules/*/screen_api.py`). 기존 API의 동작은 바꾸지 않았다.
+
+| 주소 | 누가 | 하는 일 |
+|---|---|---|
+| `GET /api/v1/sy/me` | 로그인한 사람 | 사용자·그룹·메뉴·`can_approve`(사번 있는 IT-OPS)·안 읽은 알림 수 |
+| `GET /api/v1/sy/notices?unread=`, `POST /api/v1/sy/notices/{seq}/read` | 로그인한 사람 | 나에게 온 것 + 내 그룹에 온 `sy_notice`. 읽음 표시(그룹 알림은 한 번) |
+| `GET /api/v1/sy/dashboard` | IT-OPS | H02 (`tl.tools.hub_status_data`를 함께 쓴다) |
+| `GET /api/v1/bf/briefings?from=&to=`, `GET /api/v1/bf/briefings/{seq}` | IT-OPS | 저장된 본문과 되돌린 본문, 근거 항목(에이전트에게 준 값을 되돌려 보인다. 제외 항목의 원값은 보이지 않는다) |
+| `GET /api/v1/op/backup-runs?days=&kind=&target=`, `GET /api/v1/op/alerts?days=&min_severity=` | IT-OPS | 백업·복구 시험, 경보(견본·주입 의심 표시) |
+| `GET /api/v1/au/events?event=&actor=&agent_cd=&from=&to=&before_seq=&limit=`, `GET /api/v1/au/events/{seq}`, `GET /api/v1/au/status` | IT-OPS·AUDIT | 감사 기록 조회·세부·무결성 상태 |
+| `POST /api/v1/au/events/{seq}/llm-body` | IT-OPS·AUDIT | 모델 호출 본문을 풀어 보인다. 감사 `본문열람` |
+| `GET /api/v1/lg/rules` | IT-OPS | 지금 경로 규칙과 출처(보기만) |
+| `GET /api/v1/ag/tools`, `GET /api/v1/ag/agents/{cd}` | IT-OPS | 도구 목록, 에이전트 상세(매니페스트·설치 기록. 비밀은 싣지 않는다) |
+| `GET /api/v1/hd/agents`, `GET /api/v1/hd/conversations` | 사번 있는 직원 | 쓸 수 있는 대화 에이전트, 내 대화 목록(글 없음) |
 
 ## 예약 작업
 

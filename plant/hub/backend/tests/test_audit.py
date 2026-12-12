@@ -110,7 +110,7 @@ def test_verify_from_date_joins_previous_hash(db):
         fill(3)
     assert check(db, from_at=t0 - timedelta(hours=1)).checked == 3
     with db() as s:
-        s.execute(text("UPDATE au_event SET row_hash = 'f' || substr(row_hash, 2) WHERE seq = 3"))
+        s.execute(text("UPDATE au_event SET row_hash = (CASE substr(row_hash, 1, 1) WHEN 'f' THEN '0' ELSE 'f' END) || substr(row_hash, 2) WHERE seq = 3"))
     r = check(db, from_at=t0 - timedelta(hours=1))
     assert not r.ok  # 앞 구간의 마지막 줄과 이어지지 않는다
 

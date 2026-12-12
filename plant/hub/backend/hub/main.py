@@ -3,12 +3,17 @@
 - `/api/v1/auth/…` 로그인(ERP에서 옮김), `/api/v1/ag/…`·`/api/v1/hd/…`·`/api/v1/au/…`·`/api/v1/lg/…` 사람이 부르는 허브 API
 - `/agent/v1/…` 에이전트 API(01 3.4절)
 - `/if/v1/hub/…` 연동 수신 IF-AI-21·22·23(공용 `@if_endpoint`)
-- 화면(React)은 다음 단계다.
+- `/api/v1/{sy,bf,op,au,lg,ag,hd}/…` 화면용 읽기 API(`hub/modules/*/screen_api.py`)
+- `/` 화면 앱(`plant/hub/frontend/dist`가 있으면). 화면 주소가 경로 꼴이라 `/api`·`/agent`·`/if` 밖의 모든 경로에 `index.html`을 준다.
 """
 
 from __future__ import annotations
 
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from plant_common.db import Database
 from plant_common.errors import install_error_handlers
@@ -18,6 +23,10 @@ from plant_common.web import SessionAuth
 
 from .config import Settings, load_settings
 from .system import build_system
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIST = BACKEND_DIR.parent / "frontend" / "dist"
+API_PREFIXES = ("api/", "agent/", "if/")
 
 SECURITY_HEADERS = [(b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"), (b"referrer-policy", b"same-origin"),
                     (b"cache-control", b"no-store")]
@@ -84,4 +93,35 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(build_lg_router(cfg.database, sa))
     app.include_router(build_agent_router(cfg.database))
     app.include_router(build_if_router())
+    # 화면용 읽기 API(목록·상세). 위 API의 동작은 바꾸지 않는다
+    from .modules.ag.screen_api import build_ag_screen_router
+    from .modules.au.screen_api import build_au_screen_router
+    from .modules.bf.screen_api import build_bf_screen_router
+    from .modules.lg.screen_api import build_lg_screen_router
+    from .modules.op.screen_api import build_op_screen_router
+    from .modules.sy.screen_api import build_sy_screen_router
+
+    for build in (build_sy_screen_router, build_bf_screen_router, build_op_screen_router, build_au_screen_router,
+                  build_lg_screen_router, build_ag_screen_router):
+        app.include_router(build(cfg.database, sa))
+    mount_frontend(app, FRONTEND_DIST)
     return app
+
+
+def mount_frontend(app: FastAPI, dist: Path) -> None:
+    """화면 앱 빌드 결과를 `/`에서 준다(그룹웨어 `gw/main.py`와 같은 방식). 빌드하지 않았으면 아무것도 하지 않는다."""
+    if not dist.is_dir():
+        return
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+    index = dist / "index.html"
+    root = dist.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith(API_PREFIXES) or path in ("api", "agent", "if"):
+            raise HTTPException(404, "찾을 수 없습니다.")
+        f = (dist / path).resolve()
+        if path and f.is_file() and root in f.parents:
+            return FileResponse(f)
+        return FileResponse(index)
