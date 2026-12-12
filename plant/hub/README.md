@@ -266,6 +266,10 @@ npm run test:hub         # vitest(화면 계산 함수)
    ```
    위 하위 명령 이름은 AWS 문서의 데이터 보존 쪽 이름을 따랐다. 실행하기 전에 `aws bedrock help`로 이름을 확인한다.
    결과는 기록에 남긴다. 그 뒤 SCP로 바꾸지 못하게 막는다(AI 03 4절).
+   2026-12-12 실측: 서울 리전 계정 모드를 `inherit` → `none`으로 바꾸고 다시 읽어 확인했다(위 명령 이름이 맞다).
+1-1. **모델 이용 자격을 연다(계정 주인이 콘솔에서).** 2026-12-12 실제 호출은 `AccessDeniedException`("is not available for this account")이었다.
+   `aws bedrock get-foundation-model-availability --model-id anthropic.claude-sonnet-5 --region ap-northeast-2`가 `agreementAvailability.status = NOT_AVAILABLE`이면
+   Bedrock 콘솔의 모델 접근 화면에서 Anthropic 사용 사례 양식을 내고 모델 약관(Marketplace 제안)을 수락해야 한다. 회사 정보 입력과 약관 수락이라 사람이 한다.
 2. **개발 역할을 준비한다.** 권한은 `anthropic.claude-sonnet-5` 기본 모델 ARN에 대한 `bedrock:InvokeModel`뿐이고, 세션은 1시간이다. 시연이 끝나면 지운다.
    모델 접근(Model access)에서 Claude Sonnet 5가 서울 리전에 켜져 있는지도 본다.
 3. **허브로 한 번 부른다.** `hub.toml`에서 `provider = "bedrock"`으로 바꾼다. `model_id`는 그대로 두고, `endpoint_url`은 비워 둔다(공개 엔드포인트).

@@ -80,6 +80,19 @@ checkov -d plant/infra/terraform      # 설치되어 있다면. 통과 못한 �
 terraform plan                         # 만들지 않고 차이만 본다
 ```
 
+### 검증 결과 (2026-12-12)
+
+| 검증 | 결과 |
+|---|---|
+| `check_scp_local.py` | SCP 여섯 개 JSON 문법·5,120자 한도 통과, 설계 4절 표와 대조 일치 |
+| `terraform fmt -check -recursive` | 통과(Terraform v1.17.3, winget `Hashicorp.Terraform`) |
+| `terraform init -backend=false` → `terraform validate`(`envs/demo`) | `Success! The configuration is valid.` 원격 상태 없음, AWS 공급자만 받음 |
+| `terraform plan` | 하지 않음(시연자 tfvars·CA가 필요하고 계정을 읽는다) |
+| `checkov` | 설치하지 않아 하지 않음 |
+| `validate_policies.ps1` | 하지 않음 |
+| 보존 모드(`scripts/bedrock_retention.ps1`의 1~2단계와 같은 명령) | 서울 리전 계정 모드 `inherit` → `none`, 다시 읽어 `none` 확인 |
+| 모델 1회 호출 | 허브 게이트웨이(`provider = "bedrock"`)로 아침 점검 통합 점검을 돌려 실제 호출. **`AccessDeniedException`: "anthropic.claude-sonnet-5 is not available for this account"**. `get-foundation-model-availability`가 `agreementAvailability = NOT_AVAILABLE`(권한·지역·자격은 AVAILABLE)이고, Anthropic 사용 사례 양식이 제출되지 않았다. 계정 주인이 콘솔에서 양식 제출과 모델 약관 수락을 해야 한다. 게이트웨이는 `공급자오류`로 남기고 차단기를 열지 않았으며, 아침 점검은 규칙 요약만으로 브리핑·메일을 냈다(대체 경로 실측) |
+
 예상되는 checkov 예외 후보: CloudTrail 단일 리전(SCP로 서울 외 리전을 막는 설계), S3 이벤트 알림·교차 리전 복제 없음, 엔드포인트 정책의 `Principal *`(조건으로 역할을 좁힘).
 
 ## 실제 배포 절차 (사용자 결정 사항)

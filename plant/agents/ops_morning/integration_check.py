@@ -167,7 +167,12 @@ def main() -> int:
             check(bool(row[2]), "모델 문장 구역 포함(stub)")
             check(row[3] in ("발송", "기록만"), f"메일 처리 결과 {row[3]}")
             check(row[4] and json.loads(row[4]), "수신자(IT-OPS)가 있음")
-        ev = con.execute("select result, detail from au_event where event='브리핑발송' order by seq desc").fetchone()
+        ev = None
+        for _ in range(20):  # 브리핑 저장 뒤 메일 발송·감사가 이어서 끝난다(모델 호출이 길면 늦게 남는다)
+            ev = con.execute("select result, detail from au_event where event='브리핑발송' order by seq desc").fetchone()
+            if ev:
+                break
+            time.sleep(0.5)
         check(ev is not None, "감사 기록 브리핑발송")
         if ev:
             say(f"  감사: {ev[0]} {ev[1][:160]}")
