@@ -229,3 +229,16 @@ docker compose --env-file .local/local.conf --env-file .secrets/showcase.env dow
 
 서버(t3.xlarge, 2코어 4스레드)는 이 PC보다 CPU 추론이 몇 배 느리다(이 PC 4스레드: 프롬프트 약 45토큰/초, 생성 약 7.5토큰/초).
 그래서 허브 `[lg.local] timeout_sec=600`, 에이전트 `*_HUB_TIMEOUT_SEC=600`으로 늘렸다(에이전트 기본 60초로는 브리핑이 모델 없이 나간다, 처음 시드에서 확인).
+
+## AWS 배포 기록 (2026-12-12)
+
+| 차례 | 한 일 | 결과 |
+|---|---|---|
+| 1 | `bootstrap_ci.py --apply`: 권한 경계 정책 `plant-workload-boundary`, 배포 역할 `github-actions-plant-showcase`, GitHub 환경 `showcase`(main만)·변수 | 만듦. Access Analyzer 지적 없음 |
+| 2 | Actions `infra` apply(데모 인프라) | 역할 셋(hub·backup·dev 없음)에 권한 경계가 붙음, `0 added, 3 changed` |
+| 3 | Actions `showcase` up | 22개 중 인스턴스 세부 모니터링에서 `ec2:MonitorInstances` 거부 → CI 정책에 `MonitorInstances`·`UnmonitorInstances`(태그 `Project=plant-showcase` 조건) 추가 |
+| 4 | `showcase` up 다시 | `2 added, 1 destroyed`(실패한 인스턴스 교체). t3.xlarge, IMDSv2 필수, SSM Online, EIP 붙음 |
+| 5 | 모델 GGUF를 모델 버킷에(`aws s3 cp`, 관리자 PC) | 3,734,222,368바이트, `aws:kms` |
+| 6 | `showcase` stop(배포 역할 경로 확인) | `stopped` |
+
+남은 것: 가비아 DNS A 레코드(`plant`, `*.plant`) → 전파 확인 → `start` → `deploy`(첫 배포는 시드까지) → 화면 확인 → `stop`.
