@@ -4,74 +4,163 @@
     {
       "Sid": "TerraformState",
       "Effect": "Allow",
-      "Action": ["s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": ["arn:aws:s3:::${STATE_BUCKET}", "arn:aws:s3:::${STATE_BUCKET}/plant/*"]
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::${STATE_BUCKET}",
+        "arn:aws:s3:::${STATE_BUCKET}/plant/*"
+      ]
     },
     {
       "Sid": "NetworkAndEndpoints",
       "Effect": "Allow",
       "Action": [
-        "ec2:Describe*", "ec2:*Vpc", "ec2:*VpcAttribute", "ec2:*Subnet", "ec2:*SubnetAttribute",
-        "ec2:*RouteTable", "ec2:*Route", "ec2:*SecurityGroup*", "ec2:*VpcEndpoint*", "ec2:*FlowLogs",
-        "ec2:CreateTags", "ec2:DeleteTags", "ec2:*VpnGateway", "ec2:*CustomerGateway", "ec2:*VpnConnection*",
-        "ec2:*VgwRoutePropagation", "route53:AssociateVPCWithHostedZone", "route53:DisassociateVPCFromHostedZone",
-        "logs:CreateLogDelivery", "logs:DeleteLogDelivery"
+        "ec2:Describe*",
+        "ec2:*Vpc",
+        "ec2:*VpcAttribute",
+        "ec2:*Subnet",
+        "ec2:*SubnetAttribute",
+        "ec2:*RouteTable",
+        "ec2:*Route",
+        "ec2:*SecurityGroup*",
+        "ec2:*VpcEndpoint*",
+        "ec2:*FlowLogs",
+        "ec2:CreateTags",
+        "ec2:DeleteTags",
+        "ec2:*VpnGateway",
+        "ec2:*CustomerGateway",
+        "ec2:*VpnConnection*",
+        "ec2:*VgwRoutePropagation",
+        "route53:AssociateVPCWithHostedZone",
+        "route53:DisassociateVPCFromHostedZone",
+        "logs:CreateLogDelivery",
+        "logs:DeleteLogDelivery"
       ],
       "Resource": "*",
-      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2"
+        }
+      }
     },
     {
       "Sid": "Kms",
       "Effect": "Allow",
       "Action": [
-        "kms:CreateKey", "kms:CreateAlias", "kms:DeleteAlias", "kms:UpdateAlias", "kms:DescribeKey", "kms:GetKeyPolicy",
-        "kms:PutKeyPolicy", "kms:GetKeyRotationStatus", "kms:EnableKeyRotation", "kms:ListAliases", "kms:ListResourceTags",
-        "kms:TagResource", "kms:UntagResource", "kms:ScheduleKeyDeletion"
+        "kms:CreateKey",
+        "kms:CreateAlias",
+        "kms:DeleteAlias",
+        "kms:UpdateAlias",
+        "kms:DescribeKey",
+        "kms:GetKeyPolicy",
+        "kms:PutKeyPolicy",
+        "kms:GetKeyRotationStatus",
+        "kms:EnableKeyRotation",
+        "kms:ListAliases",
+        "kms:ListResourceTags",
+        "kms:TagResource",
+        "kms:UntagResource",
+        "kms:ScheduleKeyDeletion"
       ],
       "Resource": "*",
-      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2"
+        }
+      }
     },
     {
       "Sid": "DemoBuckets",
       "Effect": "Allow",
       "Action": "s3:*",
-      "Resource": ["arn:aws:s3:::plant-demo-*"]
+      "Resource": [
+        "arn:aws:s3:::plant-demo-*"
+      ]
     },
     {
       "Sid": "DemoBucketObjectsForDestroy",
       "Effect": "Allow",
-      "Action": ["s3:ListBucketVersions", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:BypassGovernanceRetention", "s3:GetObjectRetention"],
-      "Resource": ["arn:aws:s3:::plant-demo-*/*"]
+      "Action": [
+        "s3:ListBucketVersions",
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion",
+        "s3:BypassGovernanceRetention",
+        "s3:GetObjectRetention"
+      ],
+      "Resource": [
+        "arn:aws:s3:::plant-demo-*/*"
+      ]
     },
     {
       "Sid": "Trail",
       "Effect": "Allow",
       "Action": "cloudtrail:*",
       "Resource": "*",
-      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2"
+        }
+      }
     },
     {
       "Sid": "RolesAnywhere",
       "Effect": "Allow",
       "Action": "rolesanywhere:*",
       "Resource": "*",
-      "Condition": {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2"
+        }
+      }
     },
     {
       "Sid": "DemoRoles",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole", "iam:DeleteRole", "iam:GetRole", "iam:UpdateRole", "iam:UpdateAssumeRolePolicy", "iam:TagRole",
-        "iam:UntagRole", "iam:ListRoleTags", "iam:PutRolePolicy", "iam:GetRolePolicy", "iam:DeleteRolePolicy",
-        "iam:ListRolePolicies", "iam:ListAttachedRolePolicies", "iam:ListInstanceProfilesForRole", "iam:PassRole"
+        "iam:CreateRole",
+        "iam:DeleteRole",
+        "iam:GetRole",
+        "iam:UpdateRole",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:ListRoleTags",
+        "iam:PutRolePolicy",
+        "iam:GetRolePolicy",
+        "iam:DeleteRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfilesForRole",
+        "iam:PassRole"
       ],
       "Resource": "arn:aws:iam::${ACCOUNT}:role/plant-demo-*"
     },
     {
       "Sid": "Budget",
       "Effect": "Allow",
-      "Action": ["budgets:ViewBudget", "budgets:ModifyBudget", "budgets:ListTagsForResource", "budgets:TagResource", "budgets:UntagResource"],
+      "Action": [
+        "budgets:ViewBudget",
+        "budgets:ModifyBudget",
+        "budgets:ListTagsForResource",
+        "budgets:TagResource",
+        "budgets:UntagResource"
+      ],
       "Resource": "arn:aws:budgets::${ACCOUNT}:budget/plant-demo-*"
+    },
+    {
+      "Sid": "RolesAnywhereServiceLinkedRole",
+      "Effect": "Allow",
+      "Action": "iam:CreateServiceLinkedRole",
+      "Resource": "arn:aws:iam::${ACCOUNT}:role/aws-service-role/rolesanywhere.amazonaws.com/*",
+      "Condition": {
+        "StringEquals": {
+          "iam:AWSServiceName": "rolesanywhere.amazonaws.com"
+        }
+      }
     }
   ]
 }
