@@ -66,6 +66,7 @@ def app():
     ifclient.set_transport(None)
     agsvc.set_agent_transport(None)
     lg_gateway.set_provider(None)
+    lg_gateway.set_local_provider(None)
     lg_config.set_override(None)
     clock.set_frozen(None)
     database.dispose()

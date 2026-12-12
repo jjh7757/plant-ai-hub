@@ -11,7 +11,7 @@ export function MeProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeResp | null>(null);
   const [error, setError] = useState("");
   const reload = useCallback(async () => {
-    try { setMe(await get<MeResp>("sy/me")); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "내 정보를 받지 못했습니다."); }
+    try { const r = await get<MeResp>("sy/me"); setMe(r); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "내 정보를 받지 못했습니다."); }
   }, []);
   useEffect(() => {
     void reload();

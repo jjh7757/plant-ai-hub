@@ -149,6 +149,10 @@ def _check_code(s: Session, user_seq: int, *, purpose: str, ref_key: str, digits
     return ch
 
 
+# 다른 모듈의 재인증(사내 모델 반입 승인·중지, lg/screen_api.py)이 같은 메일 인증번호를 쓴다
+send_code, check_code = _send_code, _check_code
+
+
 # ---------------------------------------------------------------- 상태 재조회 (IF-AI-02, 읽기 계정)
 
 

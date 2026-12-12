@@ -1,4 +1,4 @@
-"""`uv run hub reset | serve | worker | executor | ifkey issue|input <계정ID> | audit verify | sync-employees | unlock <사용자ID>`.
+"""`uv run hub reset | serve | worker | executor | ifkey issue|input <계정ID> | audit verify | sync-employees | unlock <사용자ID> | model …`.
 
 - reset: 스키마를 지우고 다시 만든 뒤 seed를 넣는다. DB는 `HUB_OWNER_DATABASE_URL`(SQL Server의 `hub_owner`, db_owner)이 있으면 그것,
   없으면 `HUB_DATABASE_URL`. SQL Server면 만든 뒤 런타임 로그인 `hub_app`에 `au_event`·`au_anchor`의 UPDATE·DELETE를 DENY 하고
@@ -16,6 +16,12 @@
 - unlock: 잠긴 허브 사용자를 푼다(서버에 들어갈 수 있는 사람만).
 - job run <작업> [--since]: 예약 작업 하나를 지금 수동 실행(`OPS.MORNING`은 에이전트에 `/run`을 통지한다).
 - agent setup <매니페스트> --env-file <에이전트 .env>: 시연용 등록·설치. 비밀은 화면에 내지 않고 .env에만 쓴다(`agent_setup.py`).
+- model upstream|intake|eval|verify: 사내 모델 반입 심사(AI 04 6.4절, `lg/intake.py`).
+  - upstream --repo R --revision V [--out F]: (반입 단말) 저장소 API로 파일 목록·LFS 해시·라이선스 원문을 적는다. DB를 쓰지 않는다.
+  - intake --manifest F --dir D [--artifact F] [--converter "…"] [--model-cd C] [--requested-by 사번]: 원본 해시를 모두 대조하고
+    반입 기록을 `심사중`으로. 하나라도 다르면 기록을 만들지 않고 종료 코드 1.
+  - eval MODEL_CD: 떠 있는 추론 서버(`[lg.local]`)로 반입 시험 묶음(4.2절). 실패면 종료 코드 1.
+  - verify MODEL_CD --file F: 승인 해시와 비교. 다르면 `중지`·감사 `해시불일치`, 종료 코드 1.
 """
 
 from __future__ import annotations
@@ -264,6 +270,64 @@ def _agent_setup(a) -> int:
     return 0
 
 
+def _model(a) -> int:
+    import getpass
+    import json
+    from pathlib import Path
+
+    from plant_common.errors import AppError
+
+    from .modules.lg import intake
+
+    if a.model_cmd == "upstream":
+        try:
+            m = intake.upstream(a.repo, a.revision, developer=a.developer, country=a.country, architecture=a.architecture,
+                                license_name=a.license_name)
+        except intake.IntakeError as e:
+            return _fail(f"upstream 실패: {e.message}")
+        text = json.dumps(m, ensure_ascii=False, indent=2)
+        if a.out:
+            Path(a.out).write_text(text + "\n", encoding="utf-8")
+            print(f"{a.repo}@{a.revision[:12]}: 파일 {len(m['files'])}개, 라이선스 {m['license']['file'] or '없음'} → {a.out}",
+                  file=sys.stderr)
+        else:
+            print(text)
+        return 0
+    cfg = _boot()
+    try:
+        if a.model_cmd == "intake":
+            manifest = json.loads(Path(a.manifest).read_text(encoding="utf-8-sig"))
+            who = a.requested_by or getpass.getuser()
+            r = intake.intake(cfg.database, manifest, Path(a.dir), artifact=Path(a.artifact) if a.artifact else None,
+                              converter=a.converter, model_cd=a.model_cd, requested_by=who, license_note=a.license_note)
+            print(f"반입 기록 {r.model_cd}: 심사중. 원본 {len(r.files)}개 대조 통과, 산출물 {r.artifact_name} "
+                  f"sha256 {r.artifact_sha256} ({r.artifact_bytes:,} bytes). 신청자 {who}")
+            for w in r.warnings:
+                print(f"  ! {w}")
+            return 0
+        if a.model_cmd == "eval":
+            ev = intake.run_eval(cfg.database, a.model_cd)
+            print(f"반입 시험 {a.model_cd}: {ev['result']}")
+            for t in ev["tests"]:
+                print(f"  - {t['name']}: {t['result']} {json.dumps(t.get('detail'), ensure_ascii=False)[:200]}")
+            return 1 if ev["result"] == intake.EVAL_FAIL else 0
+        r = intake.verify(cfg.database, a.model_cd, Path(a.file))
+        if r.ok:
+            print(f"재검사 통과: {a.model_cd} sha256 {r.actual} (상태 {r.status_after})")
+            return 0
+        print(f"해시 불일치: {a.model_cd} 상태 {r.status_before} → {r.status_after}", file=sys.stderr)
+        for p in r.problems[:20]:
+            print(f"  ✗ {p}", file=sys.stderr)
+        return 1
+    except intake.IntakeError as e:
+        print(e.message, file=sys.stderr)
+        for p in e.problems:
+            print(f"  ✗ {p}", file=sys.stderr)
+        return 1
+    except (AppError, OSError, ValueError) as e:
+        return _fail(getattr(e, "message", None) or str(e))
+
+
 def _job_run(task: str, since: str | None) -> int:
     from sqlalchemy import select
 
@@ -333,6 +397,29 @@ def main(argv: list[str] | None = None) -> int:
     agset.add_argument("--env-file", dest="env_file", required=True)
     agset.add_argument("--prefix", default="OPS_MORNING")
     agset.add_argument("--hub-url", dest="hub_url", default="http://127.0.0.1:8500")
+    mdp = sub.add_parser("model", help="사내 모델 반입 심사(AI 04)")
+    mds = mdp.add_subparsers(dest="model_cmd", required=True)
+    mup = mds.add_parser("upstream", help="(반입 단말) 저장소의 파일 목록·해시·라이선스를 적는다")
+    mup.add_argument("--repo", required=True)
+    mup.add_argument("--revision", required=True, help="커밋 해시 40자")
+    mup.add_argument("--developer", default=None)
+    mup.add_argument("--country", default=None, help="개발사 소재국")
+    mup.add_argument("--architecture", default=None, help="없으면 config.json의 architectures")
+    mup.add_argument("--license-name", dest="license_name", default=None)
+    mup.add_argument("--out", default=None, help="파일로 쓴다(UTF-8). 없으면 표준 출력")
+    mit = mds.add_parser("intake", help="원본 해시 대조 → 반입 기록 심사중")
+    mit.add_argument("--manifest", required=True)
+    mit.add_argument("--dir", required=True)
+    mit.add_argument("--artifact", default=None, help="변환 결과 파일(GGUF). 없으면 원본 폴더를 그대로 쓴다")
+    mit.add_argument("--converter", default=None, help="변환 도구와 판, 명령")
+    mit.add_argument("--model-cd", dest="model_cd", default=None)
+    mit.add_argument("--requested-by", dest="requested_by", default=None)
+    mit.add_argument("--license-note", dest="license_note", default=None, help="라이선스 판단")
+    mev = mds.add_parser("eval", help="반입 시험 묶음(떠 있는 추론 서버)")
+    mev.add_argument("model_cd")
+    mvf = mds.add_parser("verify", help="승인 해시 재검사")
+    mvf.add_argument("model_cd")
+    mvf.add_argument("--file", required=True, help="GGUF 파일 또는 원본 폴더")
     jp = sub.add_parser("job", help="예약 작업")
     jps = jp.add_subparsers(dest="job_cmd", required=True)
     jrun = jps.add_parser("run", help="작업을 지금 한 번 실행한다(수동)")
@@ -359,6 +446,8 @@ def main(argv: list[str] | None = None) -> int:
         return _agent_setup(a)
     if a.cmd == "job":
         return _job_run(a.task, a.since)
+    if a.cmd == "model":
+        return _model(a)
     return _unlock(a.user_id)
 
 

@@ -125,10 +125,54 @@ export interface VerifyResult {
 }
 
 // ---- 게이트웨이 (lg) ----
-export interface LgStatus {
+export interface LgStatus extends LgStatusLocal {
   switch: { enabled: boolean; file_enabled: boolean; screen_enabled: boolean; changed_by: string | null; changed_at: string | null; reason: string | null };
   breaker: { provider: string; state: string; changed_at: string | null; open_until: string | null; stats: Record<string, unknown> | null };
   model: { provider: string; region: string; model_id: string; endpoint: string; thinking: string; max_tokens: Record<string, number> };
   calls_24h: Record<string, number>;
   agents: { agent_cd: string; purpose: string; limits: Record<string, number>; today: Record<string, number> }[];
+}
+
+// 게이트웨이 상태에 사내 모델 경로(AI 04)가 더한 칸. 백엔드 `lg/gateway.py` `status()`.
+export interface LgBreaker { provider: string; state: string; changed_at: string | null; open_until: string | null; stats: Record<string, unknown> | null }
+
+export interface LgTierCalls { total: number; ok: number; provider_fail: number; provider_error: number; refused: number }
+
+export interface LgLocal {
+  enabled: boolean; provider: string; base_url: string; model_cd: string; model_status: string | null; timeout_sec: number;
+  full_text_purposes: string[]; usable: boolean; unusable_reason: string | null; thinking: string;
+}
+
+export interface LgStatusLocal {
+  breakers: { external: LgBreaker; local: LgBreaker };
+  local: LgLocal;
+  routing: Record<string, string>;
+  calls_24h_by_tier: Record<string, LgTierCalls>;
+}
+
+// ---- 사내 모델 반입 기록 (lg, 04 6.4절). 백엔드 `lg/intake.py` `model_json`, `lg/screen_api.py` ----
+export interface ModelRow {
+  model_cd: string; status: string; source_repo: string; source_revision: string; developer: string | null; developer_country: string | null;
+  architecture: string | null; license_name: string | null; artifact_name: string | null; artifact_sha256: string | null;
+  artifact_bytes: number | null; eval_result: string | null; requested_by: string; requested_at: string | null;
+  decided_by: string | null; decided_at: string | null; reason: string | null;
+}
+
+export interface UpstreamFile { name: string; size: number | null; hash_kind: string; expected: string; sha256: string | null; git_sha1?: string; ok: boolean }
+
+export interface EvalTest { name: string; result: string; detail?: Record<string, unknown>; output?: string }
+
+export interface ModelEval { at?: string; result: string; model_cd?: string; provider?: string; tests?: EvalTest[] }
+
+export interface ModelDetail extends ModelRow {
+  upstream_files: UpstreamFile[]; license_sha256: string | null; license_note: string | null; converter: string | null;
+  eval: ModelEval | null; actions: ("approve" | "stop" | "retire")[]; history: ModelHistory[];
+}
+
+/** 상태 이력: 감사 `모델반입` 중 이 모델의 것(오래된 것부터) */
+export interface ModelHistory { seq: number; at: string | null; actor_kind: string; actor_id: string | null; result: string; note: string | null }
+
+export interface ModelList {
+  models: ModelRow[];
+  local: { enabled: boolean; model_cd: string; provider: string };
 }

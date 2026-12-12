@@ -24,7 +24,7 @@ from typing import Any
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BACKEND_DIR / "data"
-TOML_PATH = BACKEND_DIR / "hub.toml"
+TOML_PATH = BACKEND_DIR / "hub.toml"  # 환경 변수 `HUB_TOML`이 있으면 그 경로를 읽는다(`toml_path()`)
 log = logging.getLogger("hub.config")
 
 DEV_SECRET = "hub-dev-only-secret-do-not-use-in-production"
@@ -64,10 +64,19 @@ def env_name() -> str:
     return "prod" if env in ("prod", "production") else "dev"
 
 
-def load_toml(path: Path = TOML_PATH) -> tuple[dict[str, Any], str]:
+def toml_path() -> Path:
+    """`HUB_TOML`이 있으면 그 파일, 없으면 저장소의 `hub.toml`(점검이 임시 설정을 쓰는 길)."""
+    env = (os.environ.get("HUB_TOML") or "").strip()
+    if env and not Path(env).is_file():
+        raise SystemExit(f"HUB_TOML이 가리키는 파일이 없습니다: {env}")
+    return Path(env) if env else TOML_PATH
+
+
+def load_toml(path: Path | None = None) -> tuple[dict[str, Any], str]:
     """`hub.toml`을 읽어 (값, 파일 해시)를 돌려준다. 없으면 기본값과 해시 `없음`.
     시작 때마다 이 해시를 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절)."""
     merged = {k: dict(v) for k, v in TOML_DEFAULTS.items()}
+    path = path or toml_path()
     if not path.is_file():
         return merged, "없음"
     raw = path.read_bytes()

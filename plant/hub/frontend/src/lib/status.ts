@@ -4,7 +4,7 @@ export type Tone = "ok" | "warn" | "bad" | "info" | "";
 
 const TONES: Record<string, Tone> = {
   // 승인 건 (01 5.1절)
-  요청됨: "warn", 승인: "info", 실행중: "info", 실행됨: "ok", 실행실패: "bad", 반려: "bad", 만료: "", 취소: "",
+  요청됨: "warn", 심사중: "warn", 중지: "bad", 승인: "info", 실행중: "info", 실행됨: "ok", 실행실패: "bad", 반려: "bad", 만료: "", 취소: "",
   // 에이전트 (01 3.2절)
   등록: "warn", 설치: "ok", 정지: "bad", 폐기: "",
   // 처리 결과·심각도

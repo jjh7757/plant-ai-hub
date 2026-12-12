@@ -8,10 +8,18 @@
 - 엔드포인트 URL은 비우거나(공개 엔드포인트) 그 리전의 `bedrock-runtime` https 주소(VPC 엔드포인트 DNS 이름 포함)만.
 - 생각 기능은 끔만(`thinking = false`). 켜면 `maxTokens`가 생각에 쓰일 수 있다.
 - 목적별 `max_tokens`는 1 이상 4,000 이하로 반드시 있다(호출마다 `maxTokens`를 명시한다).
+
+사내 모델(AI 04 6.1절, 2026-12-12 추가):
+
+- `[lg.local]`: `base_url`의 호스트는 루프백(127.0.0.0/8, `localhost`)·사설 IPv4(10/8, 172.16/12, 192.168/16)만. 도메인 이름은 받지 않는다
+  (DNS가 바뀌면 밖을 가리킬 수 있다). 경로는 `/v1`로 끝나는 꼴만. API 키 값은 `api_key_env`가 가리키는 환경 변수에만 있다.
+- `full_text_purposes`: 사내 경로에서 대외비 본문을 허용하는 목적. `helpdesk.reply`는 넣을 수 없다(04 3.2절: 결과가 묻는 직원에게 간다).
+- `[lg.routing]`: 목적마다 `external`·`local`·`auto`. 없으면 `external`(지금 동작 그대로).
 """
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -19,6 +27,13 @@ from urllib.parse import urlsplit
 
 PURPOSES = ("briefing.compose", "helpdesk.reply")
 PROVIDERS = ("stub", "bedrock")
+LOCAL_PROVIDERS = ("openai_compat", "stub")
+ROUTING_MODES = ("external", "local", "auto")
+NO_FULL_TEXT_PURPOSES = ("helpdesk.reply",)  # 04 3.2절: 파일로도 열 수 없다
+LOCAL_NETS = tuple(ipaddress.ip_network(n) for n in ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
+_MODEL_CD_RE = re.compile(r"^[a-z0-9][a-z0-9._\-]{1,31}$")  # 승인 인증번호 묶음 키(`lm:a:{model_cd}`, 40자)에 들어가야 한다
+_ENV_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
+_V1_PATH_RE = re.compile(r"^(?:/[A-Za-z0-9._\-]+)*/v1/?$")
 REGION = "ap-northeast-2"
 # 교차 리전 추론 프로필의 지역 접두어(AWS 문서의 목록 + 앞으로 생길 것을 막기 위해 "점 앞이 모델 공급자가 아니면 거부"도 한다)
 GEO_PREFIXES = ("us", "eu", "apac", "global", "us-gov", "au", "jp", "ca", "kr", "ap")
@@ -59,6 +74,32 @@ class BreakerConfig:
     open_min: int = 10
 
 
+LOCAL_DEFAULTS: dict[str, Any] = {
+    "enabled": False,
+    "provider": "openai_compat",
+    "base_url": "http://127.0.0.1:8600/v1",
+    "model_cd": "kanana-2-3b-instruct-q8",
+    "api_key_env": "HUB_LOCAL_LLM_KEY",
+    "timeout_sec": 120,
+    "connect_timeout_sec": 5,
+    "full_text_purposes": ["briefing.compose"],
+}
+
+
+@dataclass(frozen=True)
+class LocalConfig:
+    """`[lg.local]` 사내 모델(04 6.1절). 키 값은 들고 있지 않다(환경 변수 이름만)."""
+
+    enabled: bool = False
+    provider: str = "openai_compat"
+    base_url: str = "http://127.0.0.1:8600/v1"
+    model_cd: str = "kanana-2-3b-instruct-q8"
+    api_key_env: str = "HUB_LOCAL_LLM_KEY"
+    timeout_sec: int = 120
+    connect_timeout_sec: int = 5
+    full_text_purposes: tuple[str, ...] = ("briefing.compose",)
+
+
 @dataclass(frozen=True)
 class LgConfig:
     enabled: bool = True
@@ -75,6 +116,11 @@ class LgConfig:
     output_chars: dict[str, int] = field(default_factory=lambda: dict(DEFAULTS["output_chars"]))
     breaker: BreakerConfig = field(default_factory=BreakerConfig)
     route_rules: dict[str, Any] | None = None  # [lg.route_rules] — 없으면 코드의 ROUTE_RULES
+    local: LocalConfig = field(default_factory=LocalConfig)
+    routing: dict[str, str] = field(default_factory=lambda: {p: "external" for p in PURPOSES})
+
+    def routing_for(self, purpose: str) -> str:
+        return self.routing.get(purpose, "external")
 
     def max_tokens_for(self, purpose: str) -> int:
         return int(self.max_tokens[purpose])
@@ -140,9 +186,97 @@ def check_route_rules(raw: Any) -> dict[str, Any] | None:
             raise ConfigError("exclude_origins는 출처 번호(1~3) 목록입니다.")
         out["exclude_origins"] = tuple(v)
     for k, lo, hi in (("exclude_grade_min", 1, 5), ("meta_only_grade_min", 1, 5), ("unknown_grade_as", 1, 4),
-                      ("unknown_origin_as", 1, 3)):
+                      ("unknown_origin_as", 1, 3), ("local_full_text_grade_max", 1, 3)):
+        # local_full_text_grade_max는 3(대외비)까지만: 통제기술(4)은 사내 모델에도 파일로도 열 수 없다(04 2절)
         if k in raw:
             out[k] = _int(raw[k], k, lo, hi)
+    return out
+
+
+def check_model_cd(v: Any, name: str = "model_cd") -> str:
+    if not isinstance(v, str) or not _MODEL_CD_RE.match(v):
+        raise ConfigError(f"{name}은(는) 영문 소문자·숫자·.-_로 된 2~32자입니다(추론 서버의 alias와 같아야 한다).")
+    return v
+
+
+def check_base_url(url: Any) -> str:
+    """사내 추론 서버 주소. 호스트는 루프백·사설 IPv4 숫자 주소만(도메인 이름 거부), 경로는 `/v1`로 끝나는 꼴만."""
+    if not isinstance(url, str) or not url.strip():
+        raise ConfigError("[lg.local] base_url이 없습니다.")
+    u = url.strip()
+    if any(ch.isspace() for ch in u) or "\\" in u or "@" in u:
+        raise ConfigError("[lg.local] base_url에 공백·역빗금·사용자 정보를 넣지 않습니다.")
+    parts = urlsplit(u)
+    if parts.scheme not in ("http", "https"):
+        raise ConfigError("[lg.local] base_url은 http 또는 https 주소입니다.")
+    if parts.query or parts.fragment or parts.username or parts.password:
+        raise ConfigError("[lg.local] base_url에는 쿼리·조각·사용자 정보를 넣지 않습니다.")
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError:
+        raise ConfigError("[lg.local] base_url의 포트가 잘못됐습니다.") from None
+    if host != "localhost":
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            raise ConfigError(f"[lg.local] base_url의 호스트 '{host}'은(는) 숫자 IP 주소가 아닙니다. 도메인 이름은 받지 않습니다"
+                              "(DNS가 바뀌면 밖을 가리킬 수 있다, 04 6.1절).") from None
+        if ip.version != 4 or not any(ip in n for n in LOCAL_NETS):
+            raise ConfigError(f"[lg.local] base_url의 호스트 {host}은(는) 루프백(127.0.0.0/8)·사설 IP(10/8, 172.16/12, 192.168/16)가 "
+                              "아닙니다. 사내 모델이라는 이름으로 외부 API를 붙이지 않습니다(04 6.1절).")
+    if not _V1_PATH_RE.match(parts.path or ""):
+        raise ConfigError("[lg.local] base_url의 경로는 /v1로 끝나야 합니다(예 http://127.0.0.1:8600/v1).")
+    path = parts.path.rstrip("/")
+    return f"{parts.scheme}://{host}" + (f":{port}" if port else "") + path
+
+
+def check_local(raw: Any) -> LocalConfig:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ConfigError("[lg.local]은 표여야 합니다.")
+    extra = set(raw) - set(LOCAL_DEFAULTS)
+    if extra:
+        raise ConfigError(f"[lg.local]에 모르는 키: {', '.join(sorted(extra))}")
+    r = {**LOCAL_DEFAULTS, **raw}
+    if not isinstance(r["enabled"], bool):
+        raise ConfigError("[lg.local] enabled는 true 또는 false입니다.")
+    if r["provider"] not in LOCAL_PROVIDERS:
+        raise ConfigError(f"[lg.local] provider는 {', '.join(LOCAL_PROVIDERS)} 중 하나입니다.")
+    env = r["api_key_env"]
+    if not isinstance(env, str) or not _ENV_NAME_RE.match(env):
+        raise ConfigError("[lg.local] api_key_env는 환경 변수 이름(영문 대문자·숫자·_)입니다. 키 값은 이 파일에 넣지 않습니다.")
+    ftp = r["full_text_purposes"]
+    if not isinstance(ftp, list) or any(not isinstance(x, str) for x in ftp):
+        raise ConfigError("[lg.local] full_text_purposes는 목적 이름 목록입니다.")
+    unknown = [x for x in ftp if x not in PURPOSES]
+    if unknown:
+        raise ConfigError(f"[lg.local] full_text_purposes에 모르는 목적: {', '.join(unknown)}")
+    banned = [x for x in ftp if x in NO_FULL_TEXT_PURPOSES]
+    if banned:
+        raise ConfigError(f"[lg.local] full_text_purposes에 {', '.join(banned)}을(를) 넣을 수 없습니다. 결과가 묻는 직원에게 가고, "
+                          "그 직원이 대외비를 볼 권한이 있는지 허브가 판단하지 않습니다(04 3.2절).")
+    return LocalConfig(enabled=r["enabled"], provider=r["provider"], base_url=check_base_url(r["base_url"]),
+                       model_cd=check_model_cd(r["model_cd"], "[lg.local] model_cd"), api_key_env=env,
+                       timeout_sec=_int(r["timeout_sec"], "[lg.local] timeout_sec", 1, 600),
+                       connect_timeout_sec=_int(r["connect_timeout_sec"], "[lg.local] connect_timeout_sec", 1, 60),
+                       full_text_purposes=tuple(dict.fromkeys(ftp)))
+
+
+def check_routing(raw: Any) -> dict[str, str]:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ConfigError("[lg.routing]은 표여야 합니다.")
+    extra = set(raw) - set(PURPOSES)
+    if extra:
+        raise ConfigError(f"[lg.routing]에 모르는 목적: {', '.join(sorted(extra))}")
+    out = {p: "external" for p in PURPOSES}
+    for p, mode in raw.items():
+        if mode not in ROUTING_MODES:
+            raise ConfigError(f"[lg.routing] {p}는 {', '.join(ROUTING_MODES)} 중 하나입니다.")
+        out[p] = mode
     return out
 
 
@@ -181,7 +315,8 @@ def parse(raw: dict[str, Any] | None) -> LgConfig:
                     throttle_retries=_int(r.get("throttle_retries"), "throttle_retries", 0, 5),
                     body_keep_days=_int(r.get("body_keep_days"), "body_keep_days", 1, 3650),
                     max_tokens=max_tokens, output_chars=output_chars, breaker=breaker,
-                    route_rules=check_route_rules(r.get("route_rules")))
+                    route_rules=check_route_rules(r.get("route_rules")), local=check_local(r.get("local")),
+                    routing=check_routing(r.get("routing")))
 
 
 def from_settings(settings: Any) -> LgConfig:

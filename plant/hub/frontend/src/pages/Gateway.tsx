@@ -1,11 +1,20 @@
 // H06 게이트웨이(IT-OPS): 경로 규칙(보기), 한도, 차단 스위치, 회로 차단기 상태, 모델 설정(보기) (01 4.3~4.5절).
+// 04 6.4절: 사외·사내 두 공급자 카드, 목적별 경로 방식, 24시간 호출의 사외/사내 구분을 더했다(기존 칸은 그대로).
 // 차단 스위치는 파일(hub.toml)과 화면 둘 다 켬이어야 켜진다. 파일에서 끈 것은 화면에서 켤 수 없다(409 switch_locked_by_file).
 // 경로 규칙을 강화하는 입력은 만들지 않았다(지금은 hub.toml [lg.route_rules]로만 바뀐다).
 import { get, post, useDialogs } from "@plant/ui";
 import { useState } from "react";
+import { Link } from "react-router";
 import type { LgStatus } from "../api";
 import { dt, pretty } from "../lib/format";
 import { Badge, Card, ErrorLine, Kv, PageTitle, errText, useLoad } from "../parts/Parts";
+
+const UNUSABLE: Record<string, string> = {
+  local_disabled: "hub.toml [lg.local] enabled가 꺼져 있음", local_breaker_open: "사내 차단기가 열려 있음",
+};
+const MODE_NOTE: Record<string, string> = {
+  external: "항상 사외", local: "항상 사내(못 쓰면 거절)", auto: "대외비 자료가 있거나 사외 차단기가 열리면 사내",
+};
 
 interface Rules { rules: Record<string, unknown>; source: string; lines: string[] }
 
@@ -63,6 +72,48 @@ export default function Gateway() {
             <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
               {CALLS.map(([k, label]) => <div key={k} className="flex justify-between"><span className="text-ink-2">{label}</span><b>{d.calls_24h[k] ?? 0}</b></div>)}
             </div>
+          </Card>
+          <Card title="공급자 두 곳(사외·사내)" className="xl:col-span-2" right={<Link className="text-accent underline" to="/models">사내 모델</Link>}>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div>
+                <div className="mb-1 font-semibold">사외 공급자 <Badge name={d.breakers.external.state} /></div>
+                <Kv rows={[
+                  ["공급자", d.model.provider], ["모델 ID", d.model.model_id], ["차단기 키", d.breakers.external.provider],
+                  ["차단기 바뀐 시각", dt(d.breakers.external.changed_at, true)], ["열림 끝", dt(d.breakers.external.open_until, true)],
+                ]} />
+              </div>
+              <div>
+                <div className="mb-1 font-semibold">
+                  사내 공급자 <Badge name={d.breakers.local.state} /> {d.local.usable ? <span className="badge badge-ok">사용 가능</span> : <span className="badge badge-bad">사용 못 함</span>}
+                </div>
+                <Kv rows={[
+                  ["사내 경로(hub.toml)", d.local.enabled ? `켬 (${d.local.provider})` : "끔"],
+                  ["model_cd", d.local.model_cd], ["반입 기록 상태", d.local.model_status ? <Badge key="s" name={d.local.model_status} /> : "기록 없음"],
+                  ["못 쓰는 이유", d.local.usable ? "" : <span key="u">{d.local.unusable_reason ?? ""}{UNUSABLE[d.local.unusable_reason ?? ""] ? `: ${UNUSABLE[d.local.unusable_reason ?? ""]}` : ""}</span>],
+                  ["본문을 허용하는 목적", d.local.full_text_purposes.join(" · ") || "없음"],
+                  ["차단기 바뀐 시각", dt(d.breakers.local.changed_at, true)], ["열림 끝", dt(d.breakers.local.open_until, true)],
+                ]} />
+              </div>
+            </div>
+            <div className="mt-1 text-[12px] text-ink-2">차단기는 공급자마다 따로 셉니다. 사내 호출이 실패해도 사외로 바꿔 보내지 않습니다(04 3.1절).</div>
+          </Card>
+          <Card title="목적별 경로 방식">
+            <table className="tbl">
+              <thead><tr><th>목적</th><th>방식</th></tr></thead>
+              <tbody>{Object.entries(d.routing).map(([p, m]) => <tr key={p}><td>{p}</td><td><span className="badge">{m}</span> <span className="text-[12px] text-ink-2">{MODE_NOTE[m] ?? ""}</span></td></tr>)}</tbody>
+            </table>
+            <div className="mt-1 text-[12px] text-ink-2">hub.toml [lg.routing]에서만 바뀝니다.</div>
+          </Card>
+          <Card title="모델 호출(24시간): 사외·사내">
+            <table className="tbl">
+              <thead><tr><th>구분</th><th>전체</th><th>성공</th><th>공급자 실패</th><th>공급자 오류</th><th>거절</th></tr></thead>
+              <tbody>
+                {["사외", "사내"].map((t) => {
+                  const c = d.calls_24h_by_tier[t];
+                  return <tr key={t}><td>{t}</td><td>{c?.total ?? 0}</td><td>{c?.ok ?? 0}</td><td>{c?.provider_fail ?? 0}</td><td>{c?.provider_error ?? 0}</td><td>{c?.refused ?? 0}</td></tr>;
+                })}
+              </tbody>
+            </table>
           </Card>
           <Card title="모델 설정(보기)" right={<span className="text-[12px] text-ink-2">hub.toml에서만 바뀝니다</span>}>
             <Kv rows={[

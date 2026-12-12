@@ -41,6 +41,8 @@ class TlItem(Base, CompanyMixin):
     agent_view: Mapped[str | None] = mapped_column(NText)  # 에이전트에게 준 값(JSON). 제외면 없음
     field_kinds: Mapped[str | None] = mapped_column(NText)
     grade: Mapped[int] = mapped_column(SmallInt)  # 판정에 쓴 등급(모르면 3)
+    # 등급을 읽지 못해 3으로 본 항목. 사내 모델 경로에서도 본문을 채우지 않는다(실제로는 통제기술일 수 있다, 04 2절)
+    grade_unknown: Mapped[bool] = mapped_column(Bit, default=False)
     origin: Mapped[int] = mapped_column(SmallInt)  # 판정에 쓴 출처(모르면 2)
     route: Mapped[str] = mapped_column(NStr(10))  # 보냄·메타데이터만·제외
     exclude_reason: Mapped[str | None] = mapped_column(NStr(20))  # 발주처 제공·라이선서 제공·통제기술

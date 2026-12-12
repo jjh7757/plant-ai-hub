@@ -20,6 +20,18 @@
 
 가명 토큰은 되돌리지 않는다(에이전트는 토큰으로 받는다). 사람에게 보일 때 허브 화면·메일이 `tl.route.reveal`로 되돌린다.
 공급자 호출 동안은 DB 세션을 잡지 않는다(①~⑦ 세션을 커밋한 뒤 부르고, ⑪은 새 세션에 쓴다).
+
+사내 모델 경로(AI 04 6.2절, 2026-12-12 추가):
+
+```
+ ④ 자료 조립 전에 공급자를 고른다(choose, 04 3.1절): 사내 전용 범위 → 사내 / 대외비 자사 + 본문 허용 목적 + 사내 가능 → 사내 /
+    외부 차단기 열림 + 사내 가능 → 사내(자료는 외부 기준) / 나머지 외부.  사내에서 외부로 넘기는 대체는 없다.
+    사내이고 목적이 본문을 허용하면 대외비 자사 항목의 자유글을 보관함 원값에서 가려(mask_free) 채운다. 에이전트 값은 그대로다
+ ⑧ 회로 차단기: 공급자마다 따로(stub·bedrock·local). 창 통계도 그 공급자의 호출만 센다
+ ⑨ 사내는 OpenAI 호환 chat/completions. 응답 model ≠ model_cd면 공급자오류(model_mismatch)
+ ⑪ 감사 세부에 tier·model_cd·full_text·scope_pinned. 대외비 본문을 넣은 사내 호출이 성공하면 그 범위를 사내 전용으로 표시(lg_scope_pin)
+응답에 tier("사외"·"사내"), grade(사내 본문·사내 전용 범위면 3, 아니면 None), full_text
+```
 """
 
 from __future__ import annotations
@@ -52,9 +64,11 @@ from ..tl.route import (
 from . import config as lgconfig
 from . import providers, sanitize
 from .config import PURPOSES, LgConfig
-from .models import LgBreaker, LgQuota, LgSwitch
+from .models import MODEL_APPROVED, LgBreaker, LgModel, LgQuota, LgScopePin, LgSwitch
 from .templates import DEFAULT_TEMPLATE, HEADERS, TEMPLATES
 
+TIER_EXTERNAL, TIER_LOCAL = "사외", "사내"
+PIN_HOURS = 24  # 자료 보관함과 같은 수명(04 3.3절)
 SWITCH_CD = "llm"
 ST_CLOSED, ST_OPEN, ST_HALF = "닫힘", "열림", "반닫힘"
 RES_OK, RES_PROVIDER_FAIL, RES_PROVIDER_ERROR = "성공", "공급자실패", "공급자오류"
@@ -89,6 +103,7 @@ def set_provider(p: providers.Provider | None) -> None:
 
 
 def provider() -> providers.Provider:
+    """외부 공급자(`[lg] provider`: stub·bedrock)."""
     global _provider, _provider_for
     if _forced is not None:
         return _forced
@@ -96,6 +111,28 @@ def provider() -> providers.Provider:
     if _provider is None or _provider_for is not c:
         _provider, _provider_for = providers.build(c), c
     return _provider
+
+
+_local: providers.Provider | None = None
+_local_for: LgConfig | None = None
+_local_forced: providers.Provider | None = None
+
+
+def set_local_provider(p: providers.Provider | None) -> None:
+    """시험용: 사내 공급자를 바꿔 끼운다. None이면 `[lg.local]`대로 다시 만든다."""
+    global _local_forced, _local, _local_for
+    _local_forced, _local, _local_for = p, None, None
+
+
+def local_provider() -> providers.Provider:
+    """사내 공급자(`[lg.local]`: openai_compat·stub). 이름(차단기 키)은 `local`."""
+    global _local, _local_for
+    if _local_forced is not None:
+        return _local_forced
+    c = lgconfig.current()
+    if _local is None or _local_for is not c:
+        _local, _local_for = providers.build_local(c.local), c
+    return _local
 
 
 def startup_check(settings: Any) -> LgConfig:
@@ -191,7 +228,9 @@ def breaker_admit(database, name: str) -> bool | None:
                 return None
             _transition(s, row, ST_HALF)
         if row.state == ST_HALF:
-            stale = now - timedelta(seconds=c.timeout_sec * (c.throttle_retries + 1) + 30)
+            longest = (c.local.timeout_sec if name == providers.LOCAL_NAME
+                       else c.timeout_sec * (c.throttle_retries + 1))
+            stale = now - timedelta(seconds=longest + 30)
             n = s.execute(update(LgBreaker).where(LgBreaker.breaker_cd == name, LgBreaker.state == ST_HALF,
                                                   (LgBreaker.probe_at.is_(None)) | (LgBreaker.probe_at < stale))
                           .values(probe_at=now)).rowcount
@@ -199,10 +238,19 @@ def breaker_admit(database, name: str) -> bool | None:
         return False
 
 
-def window_stats(s: Session, since: datetime) -> dict:
-    rows = s.execute(select(AuEvent.result, func.count()).where(AuEvent.event == "LLM호출", AuEvent.at >= since,
-                                                                AuEvent.result.in_((RES_OK, RES_PROVIDER_FAIL)))
-                     .group_by(AuEvent.result)).all()
+def _detail_has(key: str, value: str):
+    """감사 세부(정규형 JSON, 구분자 `,` `:`)에 `"key":"value"`가 있는 줄. 글 값 안의 따옴표는 `\\"`로 바뀌어 있어 다른 칸이 맞지 않는다."""
+    pat = json.dumps({key: value}, ensure_ascii=False, separators=(",", ":"))[1:-1]
+    return AuEvent.detail.like("%" + pat.replace("%", "\\%").replace("_", "\\_") + "%", escape="\\")
+
+
+def window_stats(s: Session, since: datetime, name: str | None = None) -> dict:
+    """차단기 창 통계. `name`을 주면 그 공급자의 호출만 센다(04 6.2절 ⑧)."""
+    q = select(AuEvent.result, func.count()).where(AuEvent.event == "LLM호출", AuEvent.at >= since,
+                                                    AuEvent.result.in_((RES_OK, RES_PROVIDER_FAIL)))
+    if name:
+        q = q.where(_detail_has("provider", name))
+    rows = s.execute(q.group_by(AuEvent.result)).all()
     d = {r: int(n) for r, n in rows}
     total = d.get(RES_OK, 0) + d.get(RES_PROVIDER_FAIL, 0)
     return {"since": since.isoformat(), "calls": total, "failures": d.get(RES_PROVIDER_FAIL, 0)}
@@ -220,7 +268,7 @@ def breaker_report(database, name: str, *, failed: bool, probe: bool) -> None:
         if row.state != ST_CLOSED:
             return
         since = max(now - timedelta(minutes=c.breaker.window_min), row.changed_at)
-        st = window_stats(s, since)
+        st = window_stats(s, since, name)
         row.stats = json.dumps(st, ensure_ascii=False)
         if st["calls"] >= c.breaker.min_calls and st["failures"] / st["calls"] >= c.breaker.fail_ratio:
             _transition(s, row, ST_OPEN, stats=st)
@@ -334,6 +382,120 @@ def parse_request(auth: AgentAuth, args: dict, c: LgConfig) -> Request:
                    max_tokens=min(mt or cap, cap))
 
 
+# ---------------------------------------------------------------- 공급자 고르기 (04 3절)
+
+
+def _rules() -> Any:
+    from ..tl.route import active_rules
+
+    return active_rules()
+
+
+def _effective_route(item: TlItem, rules: Any) -> tuple[str, Any]:
+    v = judge(item.grade, item.origin, rules)
+    return (item.route if _SEVERITY.get(item.route, 2) >= _SEVERITY[v.route] else v.route), v
+
+
+def full_text_ok(item: TlItem, rules: Any) -> bool:
+    """사내 경로에서 본문까지 채울 항목인가(04 2절): 지금 규칙으로 메타데이터만, 출처 자사, 등급 ≤ `local_full_text_grade_max`(최대 3).
+    등급을 읽지 못해 대외비로 본 항목은 넣지 않는다(실제 등급이 통제기술일 수 있다)."""
+    route, v = _effective_route(item, rules)
+    gmax = min(int(rules.get("local_full_text_grade_max", 3)), 3)
+    return (route == META_ONLY and item.agent_view is not None and v.origin == 1 and item.origin == 1
+            and not getattr(item, "grade_unknown", False) and v.grade <= gmax and item.grade <= gmax)
+
+
+def _breaker_blocked(s: Session, name: str) -> bool:
+    row = s.get(LgBreaker, name)
+    return bool(row is not None and row.state == ST_OPEN and row.open_until and clock.now() < row.open_until)
+
+
+def model_status(s: Session, model_cd: str) -> str | None:
+    row = s.get(LgModel, model_cd)
+    return row.status if row else None
+
+
+def local_usable(s: Session, c: LgConfig | None = None) -> tuple[bool, str]:
+    """사내 모델을 쓸 수 있는가(04 3.1절): `[lg.local] enabled`, 반입 기록이 `승인`, 사내 차단기가 열려 있지 않음. (가능, 이유)."""
+    c = c or lgconfig.current()
+    if not c.local.enabled:
+        return False, "local_disabled"
+    st = model_status(s, c.local.model_cd)
+    if st != MODEL_APPROVED:
+        return False, f"model_not_approved({st or '기록 없음'})"
+    if _breaker_blocked(s, providers.LOCAL_NAME):
+        return False, "local_breaker_open"
+    return True, "ok"
+
+
+def active_pin(s: Session, scope: str) -> LgScopePin | None:
+    row = s.get(LgScopePin, scope)
+    return row if row is not None and row.expires_at > clock.now() else None
+
+
+def pin_scope(s: Session, scope: str, *, model_cd: str, event_seq: int, full_text: int) -> str:
+    """사내 전용 표시를 남기거나(생성) 만료를 늘린다(연장). 24시간."""
+    now = clock.now()
+    row = s.get(LgScopePin, scope)
+    created = row is None or row.expires_at <= now
+    if row is None:
+        row = LgScopePin(scope=scope)
+        s.add(row)
+    if created:
+        row.reason = f"대외비 본문 {full_text}건을 넣은 사내 모델 호출(감사 {event_seq})"[:200]
+        row.model_cd, row.event_seq, row.pinned_at = model_cd, event_seq, now
+    row.expires_at = now + timedelta(hours=PIN_HOURS)
+    s.flush()
+    return "생성" if created else "연장"
+
+
+@dataclass
+class Choice:
+    tier: str  # 사외·사내
+    provider: providers.Provider
+    full_text: bool  # 대외비 자사 항목을 본문까지 채운다
+    mode: str  # external·local·auto
+    why: str  # 고른 까닭(감사 세부)
+    pinned: bool  # 이미 사내 전용으로 표시된 범위
+
+
+def choose(s: Session, c: LgConfig, req: Request, scope: str) -> Choice:
+    """04 3.1절의 순서 그대로. 사내에서 외부로 넘기는 대체는 없다."""
+    mode = c.routing_for(req.purpose)
+    allow_full = req.purpose in c.local.full_text_purposes
+    usable, why_not = local_usable(s, c)
+
+    def local(why: str, full: bool, pinned: bool = False) -> Choice:
+        return Choice(TIER_LOCAL, local_provider(), full and allow_full, mode, why, pinned)
+
+    def external(why: str) -> Choice:
+        return Choice(TIER_EXTERNAL, provider(), False, mode, why, False)
+
+    # 1. 사내 전용 범위(방식이 external이어도)
+    if active_pin(s, scope) is not None:
+        if not usable:
+            raise Conflict("이 실행 범위는 사내 모델이 대외비 본문을 본 뒤라 사내 모델로만 부를 수 있는데, 지금 사내 모델을 쓸 수 없습니다. "
+                           "모델 없이 결과를 만드십시오.", code="scope_local_only", fallback=True, reason=why_not,
+                           tier=TIER_LOCAL)
+        return local("scope_pinned", True, pinned=True)
+    if mode == "external":
+        return external("routing_external")
+    if mode == "local":
+        if not usable:
+            raise Unavailable("사내 모델을 쓸 수 없습니다. 모델 없이 결과를 만드십시오.", code="llm_unavailable", fallback=True,
+                              reason=why_not, tier=TIER_LOCAL)
+        return local("routing_local", True)
+    # auto
+    if usable and allow_full and req.data_refs:
+        rules = _rules()
+        items = s.scalars(select(TlItem).where(TlItem.ref.in_(req.data_refs), TlItem.scope == scope))
+        if any(full_text_ok(it, rules) for it in items):
+            return local("auto_full_text", True)
+    if usable and _breaker_blocked(s, provider().name):
+        return local("auto_external_breaker_open", False)  # 자료는 외부 기준(대외비는 메타데이터만)
+    return external("auto_external")
+
+
 # ---------------------------------------------------------------- ④ 자료 조립
 
 
@@ -344,17 +506,27 @@ class Assembled:
     sent: int = 0
     meta_only: int = 0
     excluded: int = 0
+    full_text: int = 0  # 메타데이터만 항목 중 사내 모델에 본문까지 채운 건수(meta_only에도 센다)
     placeholders: list[str] = field(default_factory=list)
     suspects: list[str] = field(default_factory=list)
 
 
-def _rules() -> Any:
-    from ..tl.route import active_rules
+def _full_view(s: Session, item: TlItem, view: dict, kinds: dict, scope: str, agent_cd: str) -> dict | None:
+    """보관함 원값에서 자유글 칸을 가려(정규식·사원 사전) 채운다. 식별자·거래처·운영 칸은 에이전트에게 준 값(가명 토큰) 그대로."""
+    try:
+        raw = json.loads(_cipher().decrypt(item.raw_enc.encode("ascii")).decode("utf-8"))
+    except ValueError:
+        return None
+    sh = Shaper(s, scope=scope, agent_cd=agent_cd, tool_cd="llm.converse")
+    out = dict(view)
+    for k, kd in kinds.items():
+        if kd == KIND_FREE and k in raw:
+            out[k] = sh.mask_free(raw[k])
+    out["withheld"] = False
+    return out
 
-    return active_rules()
 
-
-def assemble(s: Session, scope: str, refs: list[str]) -> Assembled:
+def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False, agent_cd: str = "") -> Assembled:
     now = clock.now()
     rows = {r.ref: r for r in s.scalars(select(TlItem).where(TlItem.ref.in_(refs), TlItem.scope == scope))} if refs else {}
     bad = [r for r in refs if r not in rows or rows[r].expires_at < now]
@@ -365,8 +537,7 @@ def assemble(s: Session, scope: str, refs: list[str]) -> Assembled:
     total = 0
     for ref in refs:
         item = rows[ref]
-        v = judge(item.grade, item.origin, rules)
-        route = item.route if _SEVERITY.get(item.route, 2) >= _SEVERITY[v.route] else v.route
+        route, v = _effective_route(item, rules)
         kind = f"{item.tool_cd}/{item.section or '-'}"
         if route == EXCLUDED or item.agent_view is None:
             reason = item.exclude_reason or v.reason or "기타"
@@ -382,7 +553,11 @@ def assemble(s: Session, scope: str, refs: list[str]) -> Assembled:
         except ValueError:
             kinds = {}
         if route == META_ONLY:
-            if item.route == SENT:  # 그 사이 규칙이 강화됐다: 자유글을 생략한다
+            full = _full_view(s, item, view, kinds, scope, agent_cd) if full_text and full_text_ok(item, rules) else None
+            if full is not None:  # 사내 모델: 대외비 자사 본문까지(04 2절)
+                view = full
+                out.full_text += 1
+            elif item.route == SENT:  # 그 사이 규칙이 강화됐다: 자유글을 생략한다
                 for k, kd in kinds.items():
                     if kd == KIND_FREE and view.get(k) not in (None, ""):
                         view[k] = WITHHELD_TEXT
@@ -416,22 +591,27 @@ def _cipher() -> Cipher:
     return Cipher(cfg().enc_key)
 
 
-def find_leaks(s: Session, scope: str, messages: list[str]) -> list[LeakHit]:
+def find_leaks(s: Session, scope: str, messages: list[str], *, full_text: bool = False) -> list[LeakHit]:
     """그 범위에서 제외·메타데이터만 처리된 항목의 원값(에이전트가 받지 않은 값)이 에이전트 글에 보이는지 본다.
 
     - 제외 항목: 식별자 칸을 뺀 모든 칸(식별자는 사람이라 ⑤의 사전이 가명 토큰으로 바꾼다)
     - 메타데이터만 항목: 자유글 칸과 칸 종류가 없어 버린 칸
     - 그 범위에서 에이전트가 받은 값(에이전트에게 준 값 전체)에 들어 있는 값은 빼고 센다(같은 연동 번호 같은 운영 값의 오탐을 막는다)
+    - `full_text`(사내 모델, 본문 허용 목적): 사내에 본문까지 보낼 수 있는 대외비 자사 항목은 보지 않는다. 사내 전용 범위에서
+      사내 모델의 앞 응답(대외비가 섞일 수 있다)을 다음 사내 호출에 옮겨 쓰는 길이다. 제외 항목은 그대로 본다(04 2절·3.3절)
     """
     if not messages:
         return []
     items = list(s.scalars(select(TlItem).where(TlItem.scope == scope)))
     corpus = "\u0001".join(sanitize.squash(x) for it in items if it.agent_view
                            for x in sanitize.flatten(json.loads(it.agent_view)))
+    rules = _rules() if full_text else None
     c = _cipher()
     watch: list[tuple[str, str]] = []  # (값, ref)
     for it in items:
         if it.route not in (EXCLUDED, META_ONLY):
+            continue
+        if rules is not None and full_text_ok(it, rules):
             continue
         try:
             raw = json.loads(c.decrypt(it.raw_enc.encode("ascii")).decode("utf-8"))
@@ -507,6 +687,8 @@ class Caller:
 
 
 def _audit_refusal(caller: Caller, args: Any, e: AppError, detail: dict | None = None) -> None:
+    if "tier" in e.extra and not (detail or {}).get("tier"):
+        detail = {**(detail or {}), "tier": e.extra["tier"]}
     au.record("LLM호출", actor_kind=au.AGENT, actor_id=caller.auth.agent_cd, agent_cd=caller.auth.agent_cd,
               on_behalf=caller.delegation.emp_no if caller.delegation else None,
               target=str((args or {}).get("purpose") or "")[:40] or None, args=args, result=e.code[:30],
@@ -527,10 +709,11 @@ def converse(database, caller: Caller, args: dict) -> dict:
             req = parse_request(auth, args, c)
             # ③
             check_quota(s, auth.agent_cd, emp_no)
-            # ④
-            data = assemble(s, caller.scope, req.data_refs)
+            # ④ 공급자를 먼저 고른다(04 3.1절). 사내이고 목적이 허용하면 대외비 자사 본문까지
+            choice = choose(s, c, req, caller.scope)
+            data = assemble(s, caller.scope, req.data_refs, full_text=choice.full_text, agent_cd=auth.agent_cd)
             # ⑤
-            hits = find_leaks(s, caller.scope, req.messages)
+            hits = find_leaks(s, caller.scope, req.messages, full_text=choice.full_text)
             if hits:
                 raise _Leak(hits)
             masked, filtered = [], 0
@@ -555,13 +738,14 @@ def converse(database, caller: Caller, args: dict) -> dict:
         _audit_refusal(caller, args, e)
         raise
 
-    # ⑧
-    p = provider()
+    # ⑧ 공급자마다 따로(stub·bedrock·local)
+    p = choice.provider
+    tier_detail = {"tier": choice.tier, "routing": choice.mode, "route_why": choice.why}
     probe = breaker_admit(database, p.name)
     if probe is None:
         e = Unavailable("모델 공급자가 불안정해 회로 차단기가 열려 있습니다. 모델 없이 결과를 만드십시오.", code="llm_unavailable",
                         fallback=True, breaker=ST_OPEN)
-        _audit_refusal(caller, args, e, {"breaker": ST_OPEN})
+        _audit_refusal(caller, args, e, {"breaker": ST_OPEN, "provider": p.name, **tier_detail})
         raise e
     # ⑨
     started = time.monotonic()
@@ -587,12 +771,21 @@ def converse(database, caller: Caller, args: dict) -> dict:
               "aliases": aliases, "filtered": filtered, "output_removed": removed, "suspects": len(suspects),
               "input_tokens": result.input_tokens if result else 0, "output_tokens": result.output_tokens if result else 0,
               "elapsed_ms": elapsed_ms, "attempts": result.attempts if result else perr.attempts, "probe": bool(probe),
-              "body_sha256": body_hash}
+              "body_sha256": body_hash, **tier_detail, "full_text": data.full_text,
+              "scope_pinned": "적용" if choice.pinned else False}
+    if choice.tier == TIER_LOCAL:
+        detail["model_cd"] = p.model_id
     if perr is not None:
         detail["error"] = perr.kind[:60]
+    pin = result is not None and choice.tier == TIER_LOCAL and data.full_text > 0
+    if pin and not choice.pinned:
+        detail["scope_pinned"] = "생성"
     with database.session() as s:
         seq = au.record("LLM호출", actor_kind=au.AGENT, actor_id=auth.agent_cd, agent_cd=auth.agent_cd, on_behalf=emp_no,
                         target=req.purpose, args=args, result=outcome, detail=detail, session=s)
+        if pin:
+            # 사내 전용 표시(04 3.3절): 대외비 본문을 본 응답을 다음 호출에 옮겨 외부로 보내는 길을 막는다
+            pin_scope(s, caller.scope, model_cd=p.model_id, event_seq=seq, full_text=data.full_text)
         cph = _cipher()
         s.add(AuLlmBody(event_seq=seq, purpose=req.purpose,
                         prompt_enc=cph.encrypt(json.dumps(body["prompt"], ensure_ascii=False).encode("utf-8")).decode("ascii"),
@@ -604,10 +797,12 @@ def converse(database, caller: Caller, args: dict) -> dict:
     if result is None:
         raise Unavailable("모델 공급자 호출에 실패했습니다. 모델 없이 결과를 만드십시오.", code="llm_unavailable", fallback=True,
                           reason=perr.kind[:60])
+    confidential = choice.tier == TIER_LOCAL and (data.full_text > 0 or choice.pinned)
     return {"text": text, "usage": {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens},
             "route": route, "placeholders": data.placeholders, "filtered": filtered, "output_removed": removed,
             "suspects": suspects, "model": p.model_id, "provider": p.name, "template_id": req.template_id,
-            "stop_reason": result.stop_reason}
+            "stop_reason": result.stop_reason, "tier": choice.tier, "grade": 3 if confidential else None,
+            "full_text": data.full_text}
 
 
 class _Leak(Exception):
@@ -625,7 +820,26 @@ def status(s: Session) -> dict:
     rows = s.execute(select(AuEvent.result, func.count()).where(AuEvent.event == "LLM호출", AuEvent.at >= since)
                      .group_by(AuEvent.result)).all()
     by = {r: int(n) for r, n in rows}
+    usable, why = local_usable(s, c)
+    by_tier = {}
+    for tier in (TIER_EXTERNAL, TIER_LOCAL):
+        t_rows = s.execute(select(AuEvent.result, func.count()).where(AuEvent.event == "LLM호출", AuEvent.at >= since,
+                                                                      _detail_has("tier", tier))
+                           .group_by(AuEvent.result)).all()
+        t = {r: int(n) for r, n in t_rows}
+        by_tier[tier] = {"total": sum(t.values()), "ok": t.get(RES_OK, 0), "provider_fail": t.get(RES_PROVIDER_FAIL, 0),
+                         "provider_error": t.get(RES_PROVIDER_ERROR, 0),
+                         "refused": sum(n for r, n in t.items() if r not in (RES_OK, RES_PROVIDER_FAIL, RES_PROVIDER_ERROR))}
+    ext_name = provider().name
     return {"switch": switch_state(s), "breaker": breaker_view(s),
+            # 04 6.4절 화면 "LLM 게이트웨이": 두 공급자, 목적별 경로 방식, 24시간 호출의 사외/사내 구분(추가 칸)
+            "breakers": {"external": breaker_view(s, ext_name), "local": breaker_view(s, providers.LOCAL_NAME)},
+            "local": {"enabled": c.local.enabled, "provider": c.local.provider, "base_url": c.local.base_url,
+                      "model_cd": c.local.model_cd, "model_status": model_status(s, c.local.model_cd),
+                      "timeout_sec": c.local.timeout_sec, "full_text_purposes": list(c.local.full_text_purposes),
+                      "usable": usable, "unusable_reason": None if usable else why, "thinking": "끔"},
+            "routing": {p: c.routing_for(p) for p in PURPOSES},
+            "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens)},
             "calls_24h": {"total": sum(by.values()), "ok": by.get(RES_OK, 0), "provider_fail": by.get(RES_PROVIDER_FAIL, 0),

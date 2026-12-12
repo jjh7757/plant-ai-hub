@@ -38,6 +38,7 @@ MENU: list[tuple[str, str, str, str | None, frozenset[str] | None, bool]] = [
     ("approvals", "/approvals", "승인함", "H07", frozenset({IT_OPS}), False),
     ("agents", "/agents", "에이전트 관리", "H04", frozenset({IT_OPS}), False),
     ("gateway", "/gateway", "게이트웨이", "H06", frozenset({IT_OPS}), False),
+    ("models", "/models", "사내 모델", "H13", frozenset({IT_OPS}), False),  # 04 6.4절 반입 기록
     ("audit", "/audit", "감사 기록", "H08", frozenset({IT_OPS, AUDIT}), False),
     ("ops", "/ops", "운영 자료", "H09", frozenset({IT_OPS}), False),
     ("helpdesk", "/helpdesk", "헬프데스크", "H10", frozenset({EMP, EXT, IT_OPS}), True),

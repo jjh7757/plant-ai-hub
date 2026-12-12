@@ -48,3 +48,27 @@ open_min = 10
 # meta_only_grade_min = 3
 # unknown_grade_as = 3
 # unknown_origin_as = 2
+# local_full_text_grade_max = 3   # 사내 모델에 본문까지 보낼 자사 자료의 최고 등급(1~3. 4 통제기술 이상은 기동 거부, AI 04 2절)
+
+# 사내 모델(AI 04 6.1절). 사내 추론 서버의 모델을 둘째 공급자로 쓴다. 기본은 끔(지금 동작 그대로).
+# 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 쓴다(`hub model intake → eval → 화면 승인`, 허브 README "사내 모델 경로(04)").
+[lg.local]
+enabled = false
+# openai_compat(llama-server·vLLM의 /v1/chat/completions) 또는 stub(시험, 네트워크 없음)
+provider = "openai_compat"
+# 호스트는 루프백(127.0.0.0/8, localhost)·사설 IP(10/8, 172.16/12, 192.168/16) 숫자 주소만. 도메인 이름·공인 IP는 기동 거부. 경로는 /v1로 끝난다
+base_url = "http://127.0.0.1:8600/v1"
+# 허브 안의 모델 이름. 추론 서버의 alias(--alias, vLLM --served-model-name)와 같아야 한다. 응답 model이 다르면 공급자오류(model_mismatch)
+model_cd = "kanana-2-3b-instruct-q8"
+# API 키 값은 이 환경 변수에만 둔다(이 파일·감사·로그에 남기지 않는다)
+api_key_env = "HUB_LOCAL_LLM_KEY"
+timeout_sec = 120
+connect_timeout_sec = 5
+# 사내 경로에서 대외비 자사 본문을 허용하는 목적. helpdesk.reply는 넣을 수 없다(기동 거부, 04 3.2절)
+full_text_purposes = ["briefing.compose"]
+
+# 목적별 경로 방식(AI 04 3.1절): external(외부 [lg] provider만) · local(사내만) · auto(사내 전용 범위 → 대외비 본문 → 외부 차단기 열림 → 외부)
+# 사내 → 외부 대체는 없다. [lg.local]이 꺼져 있으면 auto는 external과 같다.
+[lg.routing]
+"briefing.compose" = "auto"
+"helpdesk.reply" = "external"

@@ -53,6 +53,9 @@ ROUTE_RULES: dict[str, Any] = {
     "meta_only_grade_min": 3,  # 대외비: 메타데이터만
     "unknown_grade_as": 3,  # 등급을 읽지 못하면 대외비
     "unknown_origin_as": 2,  # 출처를 읽지 못하면 발주처 제공
+    # 사내 모델(04 2절): 이 등급 이하의 자사 자료는 사내 모델에 본문까지(메타데이터만 항목의 자유글을 보관함 원값에서 가려 채운다).
+    # 에이전트에게 주는 값은 바뀌지 않는다. hub.toml에서도 3을 넘길 수 없다(통제기술은 파일로도 못 연다)
+    "local_full_text_grade_max": 3,
 }
 
 # 4.4절 의심 표시 사전(막지 않고 표시만 한다)
@@ -281,7 +284,8 @@ class Shaper:
                                                       .encode("utf-8")).decode("ascii"),
                           agent_view=json.dumps(view, ensure_ascii=False, default=str) if view is not None else None,
                           field_kinds=json.dumps(dict(field_kinds), ensure_ascii=False),
-                          grade=v.grade, origin=v.origin, route=v.route, exclude_reason=v.reason, suspect=suspect,
+                          grade=v.grade, grade_unknown=v.unknown_grade, origin=v.origin, route=v.route,
+                          exclude_reason=v.reason, suspect=suspect,
                           created_at=self.now, expires_at=self.expires))
         if view is None:
             return None

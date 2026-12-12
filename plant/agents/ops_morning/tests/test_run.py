@@ -83,6 +83,7 @@ def test_gateway_failure_falls_back_to_rules_only():
     for resp in [(503, {"code": "llm_disabled", "message": "x", "fallback": True}),
                  (429, {"code": "quota_exceeded", "message": "x", "fallback": True}),
                  (503, {"code": "llm_unavailable", "message": "x", "fallback": True}),
+                 (409, {"code": "scope_local_only", "message": "x", "fallback": True}),
                  (422, {"code": "leak_suspect", "message": "x"})]:
         hub = FakeHub(converse=resp)
         out = run(client(hub), RULES, "r1", datetime(2027, 1, 18))
@@ -91,6 +92,19 @@ def test_gateway_failure_falls_back_to_rules_only():
         sec = [s for s in hub.briefing["sections"] if s["title"] == "[모델 의견]"][0]
         assert "모델을 쓰지 않았음(" in sec["lines"][0]
         assert any(s["title"] == "상" and "IF-MES-01" in "".join(s["lines"]) for s in hub.briefing["sections"])  # 규칙 요약은 그대로
+
+
+def test_local_model_tier_marks_section_title():
+    """허브가 사내 모델로 보냈으면(AI 04 3.3절, tier 사내) 모델 구역 머리줄에 (사내 모델)을 붙인다."""
+    hub = FakeHub(converse=(200, {"text": "1. 백업 확인 (RB1)", "route": {"sent": 1, "meta_only": 1, "excluded": 0},
+                                  "provider": "local", "model": "kanana-2-3b-instruct-q8", "tier": "사내", "grade": 3,
+                                  "full_text": 1}))
+    run(client(hub), RULES, "r1", datetime(2027, 1, 18))
+    assert "[모델 의견] 먼저 볼 것 (사내 모델)" in titles(hub.briefing["sections"])
+    assert hub.briefing["model_note"].startswith("local/kanana-2-3b-instruct-q8")
+    hub = FakeHub(converse=(200, {"text": "1. 백업 확인 (RB1)", "route": {}, "provider": "stub", "model": "m", "tier": "사외"}))
+    run(client(hub), RULES, "r1", datetime(2027, 1, 18))
+    assert "[모델 의견] 먼저 볼 것" in titles(hub.briefing["sections"])
 
 
 def test_no_model_call_without_refs_or_when_disabled():

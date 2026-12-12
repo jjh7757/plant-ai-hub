@@ -79,7 +79,8 @@ def model_section(client: HubClient | None, findings: list[Finding], run_id: str
         out = client.converse({"purpose": "briefing.compose", "template_id": "ops.morning", "data_refs": refs}, run_id)
     except HubError as e:
         why = {"llm_disabled": "차단 스위치가 꺼져 있음", "quota_exceeded": "한도 소진",
-               "llm_unavailable": "모델 공급자를 쓸 수 없음", "leak_suspect": "허브가 글을 거름"}.get(e.code, f"{e.status or '연결 실패'} {e.code}")
+               "llm_unavailable": "모델 공급자를 쓸 수 없음", "leak_suspect": "허브가 글을 거름",
+               "scope_local_only": "사내 전용 실행인데 사내 모델을 쓸 수 없음"}.get(e.code, f"{e.status or '연결 실패'} {e.code}")
         return _no_model(why), None, False, refs
     text = str(out.get("text") or "").strip()
     if not text:
@@ -87,7 +88,9 @@ def model_section(client: HubClient | None, findings: list[Finding], run_id: str
     route = out.get("route") or {}
     note = (f"{out.get('provider')}/{out.get('model')} · 보냄 {route.get('sent', 0)} · 메타데이터만 {route.get('meta_only', 0)}"
             f" · 제외 {route.get('excluded', 0)}")
-    return ({"title": "[모델 의견] 먼저 볼 것", "lines": text.splitlines() + ["(모델이 쓴 글입니다. 숫자는 위 규칙 표가 정답입니다.)"],
+    # 허브가 사내 모델로 보냈으면(AI 04 3.3절, 대외비 본문이 섞일 수 있다) 머리줄에 표시한다. 이 브리핑은 원래 IT-OPS에게만 간다
+    title = "[모델 의견] 먼저 볼 것" + (" (사내 모델)" if out.get("tier") == "사내" else "")
+    return ({"title": title, "lines": text.splitlines() + ["(모델이 쓴 글입니다. 숫자는 위 규칙 표가 정답입니다.)"],
              "model": True}, note, True, refs)
 
 

@@ -232,6 +232,34 @@
         "serve"
       ],
       "port": 8400
+    },
+    {
+      "name": "local-llm",
+      "runtimeExecutable": "C:/Users/jjh7757/plant-llm/llama-b13171-vulkan/llama-server.exe",
+      "runtimeArgs": [
+        "-m",
+        "C:/Users/jjh7757/plant-llm/models/kanana-2-3b-instruct-q8_0.gguf",
+        "--alias",
+        "kanana-2-3b-instruct-q8",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8600",
+        "--api-key-file",
+        "C:/Users/jjh7757/plant-llm/secrets/llm-api-key.txt",
+        "--no-webui",
+        "--no-slots",
+        "--offline",
+        "-ngl",
+        "99",
+        "-c",
+        "16384",
+        "-np",
+        "1",
+        "--chat-template-kwargs",
+        "{\"thinking_mode\":\"no_think\"}"
+      ],
+      "port": 8600
     }
   ]
 }
