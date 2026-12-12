@@ -198,7 +198,9 @@
         "ec2:AttachInternetGateway",
         "ec2:DetachInternetGateway",
         "ec2:DeleteInternetGateway",
-        "ec2:ModifyVolume"
+        "ec2:ModifyVolume",
+        "ec2:MonitorInstances",
+        "ec2:UnmonitorInstances"
       ],
       "Resource": "*",
       "Condition": {
