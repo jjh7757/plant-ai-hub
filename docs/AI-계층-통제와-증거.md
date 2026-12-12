@@ -34,7 +34,7 @@ flowchart LR
     BK["백업 서버<br/>복구 시험 인스턴스·앵커 보관"]
     COL["운영 수집기"]
   end
-  subgraph A["AWS 서울 (설계·Terraform)"]
+  subgraph A["AWS 서울 (Terraform, GitHub Actions OIDC로 배포·실측)"]
     BR["Bedrock<br/>리전 내 추론·무보존"]
   end
   PC -->|HTTPS| ERP & PMS & MES & GW
@@ -155,7 +155,8 @@ flowchart LR
 | 백업·복구 시험, 감사 앵커 대조 | 4.7 |
 | 사내 모델: 반입·시험·승인·아침 점검 실제 호출·무결성 | 4.8, `plant/hub/README.md` 실측 기록 |
 | 시연 절차 전체(준비 → 다음 날 → 아침 점검 → 헬프데스크 잠금 해제), 다섯 DB 모두 SQL Server, 사내 모델·메일 중계·승인 실행기 포함. 재실행 통과 112·실패 0·견본과 다름 0(약 7.5분) | 4.9 |
-| Terraform `validate`, SCP 문법 검사 | `plant/infra/README.md` 검증 결과 |
+| Terraform `validate`, checkov(통과 158·실패 0·예외 10, 사유 기록), SCP 문법 검사. CI가 푸시마다 | `plant/infra/README.md` 검증 결과, `.github/workflows/infra.yml` |
+| AWS 실제 배포(GitHub Actions, OIDC, 환경 승인)와 배포 뒤 점검 23/23: 인터넷 경로 없음, 엔드포인트 정책, 객체 잠금, **VPC 밖에서 백업·허브 역할 자격 증명이 막힘**, 인증서 CN과 역할 묶음, CloudTrail 관리 이벤트 | `plant/infra/README.md` "실제 배포 기록", `plant/infra/scripts/verify_deployed.py` |
 | Bedrock 보존 모드 `none` 설정 | `plant/hub/README.md` "실제 Bedrock 확인" |
 
 ## 5. 아직 설계상으로만 있는 것
@@ -165,9 +166,9 @@ flowchart LR
 | 항목 | 상태 | 이유 |
 |---|---|---|
 | Bedrock 실제 모델 호출 | 계정 이용 자격 문제로 `AccessDeniedException`(설정 네 상태는 모두 열림) | 개인 계정. AWS Support 문의 필요 |
-| AWS 배포(VPC·VPN·PrivateLink·KMS·객체 잠금 버킷) | `terraform validate`까지 | 비용·계정. 배포 여부는 사용자 결정 |
-| SCP 적용, `checkov`, IAM Access Analyzer 정책 검사 | 문법 검사만 | 조직 계정 없음, 도구 미설치 |
-| 오프사이트 백업 업로드 | 기본 꺼짐(dry-run) | AWS 미배포 |
+| VPN 너머 성공 경로(사내 → 엔드포인트) | VPC·엔드포인트·KMS·객체 잠금 버킷·CloudTrail은 배포·실측(VPC 밖 거부까지). VPN은 끔 | 집에 공인 IP IPsec 장비가 없음 |
+| SCP 적용 | 문법 검사만. 그래서 관리자는 객체 잠금 우회(`BypassGovernanceRetention`)가 가능하다 | 조직 구성원 계정 없음 |
+| 오프사이트 백업 업로드 | 기본 꺼짐(dry-run). VPC 밖 업로드가 거부되는 것은 실측 | VPN 없음 |
 | 사내 모델 해시 재검사의 자동화(수집기가 매일) | CLI로 손으로만 | 2차 |
 | SSO, DKIM·DMARC, 실제 보안 제품(EDR·SIEM) 연동 | 범위 밖 | 00 8절 "미루는 것" |
 | 운영 GPU 서버 사양·비용 | 정하지 않음 | 시연은 노트북 내장 GPU(kanana 3B) |

@@ -39,11 +39,11 @@ Bedrock 모델 호출 로깅은 일부러 만들지 않는다(켜면 프롬프�
 | 보존 모드 조건 키 이름(`bedrock:DataRetentionMode`, `bedrock-mantle:DataRetentionMode`). 설계는 "DataRetentionMode ≠ none"이라고만 적었고 서비스 접두사는 문서 예시 SCP와 대조해야 한다 | `scp/bedrock-zero-retention.json` |
 | API 키 차단 조건 키(`iam:ServiceSpecificCredentialServiceName`), `bedrock:CallWithBearerToken` 이름 | `scp/bedrock-no-api-key.json` |
 | `put-account-data-retention`·`get-account-data-retention` 명령 이름과 응답 형태 | `scripts/bedrock_retention.ps1` (`aws bedrock help`) |
-| CloudTrail이 Bedrock 런타임 호출을 관리 이벤트로 남기는지 데이터 이벤트인지 → 이벤트 선택기 | `modules/logging` |
-| Roles Anywhere 세션 태그 조건 `aws:PrincipalTag/x509Subject/CN`, CreateSession 엔드포인트 정책 리소스 | `modules/iam`, `modules/endpoints` |
+| ~~CloudTrail이 Bedrock 런타임 호출을 관리 이벤트로 남기는지 데이터 이벤트인지~~ → **관리 이벤트**(2026-12-12 실측: `Converse` 거부가 `eventCategory Management`로 `lookup-events`에 나옴). 이벤트 선택기 추가 불필요 | `modules/logging` |
+| ~~Roles Anywhere 세션 태그 조건 `aws:PrincipalTag/x509Subject/CN`~~ → 표기대로 동작(실측: CN=plant-hub 인증서로 백업 역할 요청은 403, CN=plant-backup은 성공). CreateSession 엔드포인트 정책 리소스는 VPN이 없어 미확인 | `modules/iam`, `modules/endpoints` |
 | 모델 ID `anthropic.claude-sonnet-5`(추론 프로필 ID 금지), 서울 리전 내 호출 지원 | `envs/demo` 변수 `model_ids` |
 | 거버넌스 객체가 든 버킷을 `force_destroy`가 지우는지(안 되면 바이패스 권한으로 수동 정리) | `modules/logging` |
-| S3 인터페이스 엔드포인트 사설 DNS 끔(엔드포인트별 DNS 이름 사용) 동작 | `modules/endpoints` |
+| ~~S3 인터페이스 엔드포인트 사설 DNS 끔~~ → 만들어짐(`PrivateDnsEnabled False`, 엔드포인트별 DNS). VPN 너머 실제 업로드는 미확인 | `modules/endpoints` |
 
 ## SCP 여섯 개
 
@@ -94,6 +94,36 @@ terraform plan                         # 만들지 않고 차이만 본다
 | 모델 1회 호출 | 허브 게이트웨이(`provider = "bedrock"`)로 아침 점검 통합 점검을 돌려 실제 호출. **`AccessDeniedException`: "anthropic.claude-sonnet-5 is not available for this account"**. `get-foundation-model-availability`가 `agreementAvailability = NOT_AVAILABLE`(권한·지역·자격은 AVAILABLE)이고, Anthropic 사용 사례 양식이 제출되지 않았다. 계정 주인이 콘솔에서 양식 제출과 모델 약관 수락을 해야 한다. 게이트웨이는 `공급자오류`로 남기고 차단기를 열지 않았으며, 아침 점검은 규칙 요약만으로 브리핑·메일을 냈다(대체 경로 실측) |
 
 예상되는 checkov 예외 후보: CloudTrail 단일 리전(SCP로 서울 외 리전을 막는 설계), S3 이벤트 알림·교차 리전 복제 없음, 엔드포인트 정책의 `Principal *`(조건으로 역할을 좁힘).
+
+## 실제 배포 기록 (2026-12-12)
+
+GitHub Actions `infra.yml` → `aws-infra` 환경 승인 → OIDC 역할 `github-actions-plant-infra` → `terraform apply`(원격 상태 S3).
+공개 저장소 https://github.com/jjh7757/plant-ai-hub 의 Actions 기록에 남는다.
+
+| 차례 | 결과 | 고친 것 |
+|---|---|---|
+| 1 | OIDC 단계에서 `Not authorized to perform sts:AssumeRoleWithWebIdentity` | 이 계정의 저장소는 `sub`가 불변 식별자 형식(`repo:<owner>@<id>/<repo>@<id>:…`)이다. 신뢰 정책을 그 형식으로만 받게 고침(이름 형식은 같은 이름의 저장소를 다시 만들면 맞으므로 받지 않는다) |
+| 2 | VPC·엔드포인트·KMS·버킷·CloudTrail·예산까지 만들고, Roles Anywhere 신뢰 앵커에서 `iam:CreateServiceLinkedRole` 거부 | 그 권한을 `iam:AWSServiceName = rolesanywhere.amazonaws.com` 조건으로만 더함 |
+| 3 | 나머지 8개 추가, `Apply complete` | — |
+
+배포 뒤 점검: `scripts/verify_deployed.py`(관리자 자격 증명은 읽기만, 거부 시험은 Roles Anywhere 임시 자격 증명). **23/23 통과.**
+
+| 갈래 | 확인한 것 | 결과 |
+|---|---|---|
+| 설정 | VPC | 1개(10.80.0.0/16), IGW 0·NAT 0, 경로는 local뿐 |
+| 설정 | 엔드포인트 셋 | bedrock-runtime·s3·rolesanywhere 모두 Interface, 서브넷 2, 정책 좁힘(기본 전체 허용 아님), s3만 사설 DNS 끔 |
+| 설정 | 버킷 셋(앵커·백업·추적) | 공개 차단, 버전 관리, 객체 잠금 GOVERNANCE 1일, 고객 관리 KMS 키 |
+| 설정 | KMS 키 둘, CloudTrail, 예산, Roles Anywhere | 자동 순환 켜짐 / 기록 중·로그 파일 검증·KMS / 20 USD / 신뢰 앵커 사용·프로필 둘 |
+| VPC 밖에서 | 백업 인증서(CN=plant-backup)로 세션 | 받음(서명 도우미 없이 AWS4-X509-RSA-SHA256을 직접 구현) |
+| VPC 밖에서 | 그 자격 증명으로 백업·앵커 버킷에 올리기, 지우기 | 모두 `AccessDenied … with an explicit deny in a resource-based policy`(버킷 정책의 `aws:SourceVpce` 조건) |
+| VPC 밖에서 | 허브 인증서로 **백업** 역할 받기 | `403 Unable to assume role`(신뢰 정책의 `x509Subject/CN`) |
+| VPC 밖에서 | 허브 역할로 Bedrock `Converse` | `AccessDeniedException … because no identity-based policy allows the bedrock:InvokeModel action`(역할 정책의 `aws:SourceVpce` 조건. 계정 이용 자격 문제보다 먼저 막힘) |
+| 객체 잠금 | 관리자가 CloudTrail 기록 버전 지우기 | `Access Denied because object protected by object lock` |
+| 전송 보호 | TLS 없는 요청 | 버킷 정책의 명시적 거부 |
+| 기록 | CloudTrail `lookup-events` | Roles Anywhere `CreateSession` 성공 4·거부 2, Bedrock `Converse` 거부 2가 관리 이벤트로 남음 |
+
+아직 실측하지 못한 것: VPN 너머(사내 → 엔드포인트) 성공 경로, SCP(조직 구성원 계정이 없어 붙이지 않음. 그래서 관리자는 `BypassGovernanceRetention`으로 잠금을 우회할 수 있다), Bedrock 실제 호출(계정 이용 자격).
+정리: Actions `destroy`(거버넌스 1일이 지난 뒤). 상태 버킷과 CI 역할은 `ci/bootstrap_ci.py --destroy`.
 
 ## 실제 배포 절차 (사용자 결정 사항)
 
