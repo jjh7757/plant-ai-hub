@@ -158,6 +158,7 @@ flowchart LR
 | Terraform `validate`, checkov(통과 158·실패 0·예외 10, 사유 기록), SCP 문법 검사. CI가 푸시마다 | `plant/infra/README.md` 검증 결과, `.github/workflows/infra.yml` |
 | AWS 실제 배포(GitHub Actions, OIDC, 환경 승인)와 배포 뒤 점검 23/23: 인터넷 경로 없음, 엔드포인트 정책, 객체 잠금, **VPC 밖에서 백업·허브 역할 자격 증명이 막힘**, 인증서 CN과 역할 묶음, CloudTrail 관리 이벤트 | `plant/infra/README.md` "실제 배포 기록", `plant/infra/scripts/verify_deployed.py` |
 | Bedrock 보존 모드 `none` 설정 | `plant/hub/README.md` "실제 Bedrock 확인" |
+| 공개 시연 서버(EC2 한 대, 다섯 시스템·허브·SQL Server·사내 모델 CPU): GitHub OIDC → ECR → SSM 배포, 서버 시드 대조 통과 82·실패 0, HTTPS·내부 API 바깥 차단, 작업 역할 권한 경계 | `plant/showcase/README.md` "AWS 배포 기록" |
 
 ## 5. 아직 설계상으로만 있는 것
 

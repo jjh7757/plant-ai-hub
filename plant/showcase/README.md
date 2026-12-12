@@ -241,4 +241,9 @@ docker compose --env-file .local/local.conf --env-file .secrets/showcase.env dow
 | 5 | 모델 GGUF를 모델 버킷에(`aws s3 cp`, 관리자 PC) | 3,734,222,368바이트, `aws:kms` |
 | 6 | `showcase` stop(배포 역할 경로 확인) | `stopped` |
 
-남은 것: 가비아 DNS A 레코드(`plant`, `*.plant`) → 전파 확인 → `start` → `deploy`(첫 배포는 시드까지) → 화면 확인 → `stop`.
+| 7 | 가비아 DNS A 레코드 `plant`·`*.plant` → 3.39.67.33(사용자), 공용 DNS 두 곳에서 전파 확인 | — |
+| 8 | `start` → `deploy`(첫 배포) | 빌드(llama 8분, 앱 2분)·ECR 푸시는 됨. 서버 시드에서 `운영 인스턴스에 백업 인증서가 없습니다` → 실패. **원인**: 운영 DB 초기화(`mssql-init`, 로그인·마스터 키·백업 인증서)가 앱의 depends_on으로만 돌게 되어 있었는데, 첫 배포는 앱보다 시드를 먼저 해서 한 번도 안 돌았다(로컬은 이전 볼륨에 이미 있어 드러나지 않음). 또 SSM은 출력 앞 24,000자만 돌려줘 실패 줄이 잘렸다 |
+| 9 | `deploy.sh`·`reseed.sh`가 `mssql-init`을 직접 돌리게(다시 돌려도 안전), 서버 기록은 `/var/log/plant-showcase/`에 남기고 SSM에는 잡음 뺀 끝 150줄 | 배포 성공. 재시드 20분(시드 17.3분), 시드 대조 **통과 82 · 실패 0 · 견본과 다름 0 · 해당 없음 1**(메일 중계). 하위 도메인 여섯 HTTPS 200, **안내 페이지만 404** |
+| 10 | 원인: 배포마다 앱 폴더를 통째로 바꾸는데 Caddy가 옛 폴더(안내 페이지)를 붙잡고 있었다 → 배포 때 Caddy를 다시 만들게, HSTS 추가 | 다시 배포: 일곱 주소 모두 HTTPS 200(Let's Encrypt), http → https 308, HSTS, `/if/*`·`/agent/*`·`/docs`·`/openapi.json` 바깥 404 |
+
+주소: https://plant.ai-agent-develop.cloud/ (켜 둔 동안만). 켜기·끄기는 Actions `showcase`의 `start`·`stop`.
