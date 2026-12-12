@@ -76,6 +76,9 @@ echo "== docker compose up -d"
 # 운영 DB의 로그인·DB·마스터 키·백업 인증서(plant/db/init.sql, 다시 돌려도 안전). 앱의 depends_on으로도 돌지만,
 # 첫 배포는 앱보다 시드를 먼저 하므로 여기서 직접 돌린다(2026-12-12 첫 배포에서 인증서가 없어 복구 시험 준비가 멈춤)
 "${C[@]}" run --rm mssql-init
+# 앱 폴더($BASE/app)는 배포마다 통째로 바뀐다. Caddy가 붙잡은 옛 폴더(안내 페이지·Caddyfile)를 놓도록 다시 만든다
+# (2026-12-12 두 번째 배포에서 안내 페이지만 404였던 원인)
+"${C[@]}" up -d --force-recreate --no-deps caddy
 if [ ! -f "$BASE/.seeded" ]; then
   echo "== 처음 배포: 시드"
   bash "$APPDIR/server/reseed.sh"
