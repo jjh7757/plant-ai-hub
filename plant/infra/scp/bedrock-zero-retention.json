@@ -1,0 +1,35 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyBedrockRetentionOtherThanNone",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:PutAccountDataRetention",
+        "bedrock:CreateProject",
+        "bedrock:UpdateProject"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "bedrock:DataRetentionMode": "none"
+        }
+      }
+    },
+    {
+      "Sid": "DenyBedrockMantleRetentionOtherThanNone",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock-mantle:PutAccountDataRetention",
+        "bedrock-mantle:CreateProject",
+        "bedrock-mantle:UpdateProject"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "bedrock-mantle:DataRetentionMode": "none"
+        }
+      }
+    }
+  ]
+}

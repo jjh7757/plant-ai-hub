@@ -205,7 +205,7 @@ Register-ScheduledTask -TaskName "plantbackup-full" -Action $a -Trigger (New-Sch
 
 - 백업: 첨부 폴더·대기 볼륨의 디스크 점검 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 허브가 mssql일 때 앵커 보고는 허브의 실제 앵커 수거와 이어서 확인한다(3절).
 - **운영 모드 기동 거부**(AI 03 7절 #3·#4): `*_ENV=prod`에서 `LogMailer`·개발 키로 뜨면 기동을 거부하는 것은 네 시스템 코드 수정이 필요해 이번에 하지 않았다.
-- 에이전트 `/health`: 아침 점검(9510)이 생겼다. `PLANTCOLLECT_SERVICES`에 `http://127.0.0.1:9510/health`를 더한다. 헬프데스크(9520)는 만들어지면 같은 방식으로.
+- 에이전트 `/health`: 아침 점검(9510)과 헬프데스크(9520)가 생겼다. `PLANTCOLLECT_SERVICES`에 `http://127.0.0.1:9510/health`와 `http://127.0.0.1:9520/health`를 더한다.
 - 디스크: 데이터 볼륨·백업 대기 볼륨·백업 저장소의 실제 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 지금은 수집기의 작업 드라이브 하나다.
 - 메일 판정에서 "반송 주소 상위"는 `metrics.top_bounced`로 가고, 지연 건수는 큐 길이로만 판정한다.
 - 서비스 점검의 응답 확인은 HTTP 200뿐이다(내용 검사 없음).

@@ -1,0 +1,106 @@
+# plant/infra — AWS 인프라 코드, 조직 정책(SCP), 스크립트
+
+설계: `docs/설계/50-AI/03-인프라와-백업.md` 2~4절. 1차 순서 7의 산출물이다.
+**이 폴더의 어떤 것도 아직 AWS에 적용하지 않았다.** terraform·checkov가 설치되지 않은 PC에서 작성했고, 자격 증명 없이 할 수 있는 검증만 했다.
+
+## 구성
+
+```
+terraform/
+  modules/
+    network/    VPC 10.80.0.0/16, 사설 서브넷 a·c, 경로 없는 라우팅 테이블, 기본 보안그룹 닫기 (IGW·NAT 없음)
+    endpoints/  인터페이스 엔드포인트 셋(bedrock-runtime, s3, rolesanywhere)과 엔드포인트 정책, 보안그룹(443, 사내 대역만)
+    iam/        허브·백업·개발 역할, Roles Anywhere 신뢰 앵커·프로필(허브용, 백업용)
+    kms/        고객 관리 키 둘(로그용·백업용), 자동 순환
+    logging/    앵커·백업·추적 버킷(버전·객체 잠금·공개 차단·TLS만·KMS), CloudTrail, VPC 흐름 기록
+    budget/     월 20 USD 예산, 80%·100% 경보
+    vpn/        Site-to-Site VPN (enable_vpn=false 기본)
+  envs/demo/    위 모듈을 묶은 시연 환경. 실제 값은 terraform.tfvars(.gitignore), 예시는 terraform.tfvars.example
+scp/            조직 정책 JSON 여섯 개
+scripts/        bedrock_retention.ps1, validate_policies.ps1, check_scp_local.py, make_demo_ca.py
+```
+
+Bedrock 모델 호출 로깅은 일부러 만들지 않는다(켜면 프롬프트·응답 원문이 남는다). 장기 액세스 키도 만들지 않는다.
+
+## 설계와 다르게 한 곳
+
+| 설계 | 구현 | 이유 |
+|---|---|---|
+| `network`가 흐름 기록을 가진다 | 흐름 기록은 `logging` 모듈에 둔다 | 추적 버킷과 정책이 먼저 있어야 하고, 그 버킷 정책이 s3 엔드포인트(network 의존)를 참조한다. 모듈 순환을 피하려는 배치 |
+| 키 정책에서 관리자·사용자를 나눈다 | 계정 루트에 `kms:*`를 두고, 관리자(`key_admin_arns`)에게 관리 동작만 따로 준다. 사용 권한은 IAM 정책(백업 역할)이 준다 | 잠금 방지와 iam 모듈과의 순환 회피. 루트가 `kms:*`이므로 완전한 분리는 아니다. 삭제 예약은 SCP(`protect-logs`)가 막는다 |
+| `rolesanywhere` 엔드포인트 정책은 우리 신뢰 앵커·프로필만 | 앵커·프로필 ARN을 `Resource`로 넣었다 | CreateSession의 리소스 지정 방식은 **배포 전 확인** |
+| 백업 역할은 `PutObject`·`GenerateDataKey`만 | 그대로. 대신 앵커 버킷에도 쓸 수 있게 `PutObject` 대상에 앵커·백업 버킷을 둔다 | 설계 5.1 "감사 앵커 오프사이트 5년". 큰 .bak 멀티파트는 `kms:Decrypt`도 필요할 수 있다(큰 파일 시험 뒤 판단) |
+| `protect-logs`에 CloudTrail·버킷 정책·객체 잠금·바이패스·KMS 삭제 예약 | 거기에 `s3:PutBucketVersioning`, `PutLifecycleConfiguration`, `PutObjectRetention`, `PutObjectLegalHold`, `kms:DisableKey`를 더했다 | 보존을 줄이거나 우회하는 같은 종류의 길. S3 자원은 `plant-*` 이름만 대상 |
+
+## "배포 전 확인" 목록 (설계서에 확인 필요로 적힌 것을 그대로 두었다)
+
+| 항목 | 위치 |
+|---|---|
+| 보존 모드 조건 키 이름(`bedrock:DataRetentionMode`, `bedrock-mantle:DataRetentionMode`). 설계는 "DataRetentionMode ≠ none"이라고만 적었고 서비스 접두사는 문서 예시 SCP와 대조해야 한다 | `scp/bedrock-zero-retention.json` |
+| API 키 차단 조건 키(`iam:ServiceSpecificCredentialServiceName`), `bedrock:CallWithBearerToken` 이름 | `scp/bedrock-no-api-key.json` |
+| `put-account-data-retention`·`get-account-data-retention` 명령 이름과 응답 형태 | `scripts/bedrock_retention.ps1` (`aws bedrock help`) |
+| CloudTrail이 Bedrock 런타임 호출을 관리 이벤트로 남기는지 데이터 이벤트인지 → 이벤트 선택기 | `modules/logging` |
+| Roles Anywhere 세션 태그 조건 `aws:PrincipalTag/x509Subject/CN`, CreateSession 엔드포인트 정책 리소스 | `modules/iam`, `modules/endpoints` |
+| 모델 ID `anthropic.claude-sonnet-5`(추론 프로필 ID 금지), 서울 리전 내 호출 지원 | `envs/demo` 변수 `model_ids` |
+| 거버넌스 객체가 든 버킷을 `force_destroy`가 지우는지(안 되면 바이패스 권한으로 수동 정리) | `modules/logging` |
+| S3 인터페이스 엔드포인트 사설 DNS 끔(엔드포인트별 DNS 이름 사용) 동작 | `modules/endpoints` |
+
+## SCP 여섯 개
+
+조직의 **구성원 계정**에 붙인다. **SCP는 관리(조직) 계정에는 적용되지 않는다.** 그래서 워크로드를 관리 계정에 두면 이 정책이 듣지 않는다(설계 2절). 1차는 붙이지 않고 문법만 검증한다.
+
+| 파일 | Effect | 막는 것 | 조건 |
+|---|---|---|---|
+| `region-seoul-only` | Deny(NotAction: 전역 서비스 예외) | 서울 밖 리전 | `aws:RequestedRegion` ≠ `ap-northeast-2`. 예외: account·billing·budgets·ce·cloudfront·cur·iam·organizations·route53·sts·support·waf 등 |
+| `bedrock-no-inference-profile` | Deny | `InvokeModel`·`InvokeModelWithResponseStream`을 `inference-profile/*`·`application-inference-profile/*`로 | 없음(자원 ARN으로 거른다) |
+| `bedrock-zero-retention` | Deny | `bedrock:`·`bedrock-mantle:`의 `PutAccountDataRetention`·`CreateProject`·`UpdateProject` | `DataRetentionMode` ≠ `none` |
+| `bedrock-no-invocation-logging` | Deny | `bedrock:PutModelInvocationLoggingConfiguration` | 없음 |
+| `bedrock-no-api-key` | Deny | `iam:CreateServiceSpecificCredential`(서비스 이름 bedrock), `bedrock:CallWithBearerToken` | 서비스 이름 조건 |
+| `protect-logs` | Deny | CloudTrail 끄기·지우기·바꾸기, 버킷 정책·객체 잠금 변경, `s3:BypassGovernanceRetention`, KMS 삭제 예약 | 없음 |
+
+메모
+- 시연은 거버넌스 모드이므로 `protect-logs`를 붙이면 `terraform destroy`도 막힌다. 붙였다면 정리 전에 떼어 낸다.
+- `bedrock-zero-retention`은 바꾸는 것을 막을 뿐 모드를 정하지 않는다. 먼저 `scripts/bedrock_retention.ps1`로 `none`을 정한다.
+
+## 검증 (자격 증명 없이)
+
+```powershell
+cd plant/infra/scripts
+$env:PYTHONIOENCODING="utf-8"
+python check_scp_local.py            # SCP JSON 문법, 5,120자 한도, Effect·Action·Condition 요약표
+
+# terraform 이 설치되어 있다면
+cd ../terraform
+terraform fmt -check -recursive
+# terraform init/validate 는 공급자 플러그인을 내려받으므로 설치와 네트워크 사용을 이해한 뒤에 한다
+checkov -d plant/infra/terraform      # 설치되어 있다면. 통과 못한 항목은 이유와 함께 예외로 적는다
+
+# 자격 증명이 있을 때(읽기 전용, 비용 없음)
+./validate_policies.ps1                # accessanalyzer validate-policy
+terraform plan                         # 만들지 않고 차이만 본다
+```
+
+예상되는 checkov 예외 후보: CloudTrail 단일 리전(SCP로 서울 외 리전을 막는 설계), S3 이벤트 알림·교차 리전 복제 없음, 엔드포인트 정책의 `Principal *`(조건으로 역할을 좁힘).
+
+## 실제 배포 절차 (사용자 결정 사항)
+
+비용이 나오므로 사용자가 정한다. 인터페이스 엔드포인트 3개 x AZ 2, VPN(켜면), KMS 키 2개, CloudTrail·S3 소량, 모델 호출이 대상이다. 가격은 배포 전에 AWS 가격표로 채운다(설계 9절).
+
+1. 시연용 CA 만들기: `python scripts/make_demo_ca.py` (출력은 `scripts/out/`, 저장소에 올라가지 않는다)
+2. `terraform/envs/demo/terraform.tfvars.example`을 `terraform.tfvars`로 복사해 채운다(예산 메일, 시연자 IAM 주체 ARN 등).
+3. `terraform plan` 으로 차이 확인 → `terraform apply`
+4. `scripts/bedrock_retention.ps1`을 먼저 인수 없이 실행해 계획을 보고, 확인한 뒤 `-Run`(보존 모드 `none` 설정, 읽기 확인, 모델 1회 호출, 기록)
+5. 개발 역할(`dev_role_arn`)로 `assume-role` 한 자격 증명으로 허브가 Bedrock을 호출한다(허브 `lg.endpoint_url`은 공개 엔드포인트)
+6. 시연이 끝나면 개발 역할을 지우고 `terraform destroy`(거버넌스 1일이므로 하루 안에 가능)
+
+VPN을 켜는 시연(`enable_vpn = true`, `onprem_public_ip`)은 별도로 정한다. 켜지 않아도 모델 호출 시연은 개발 역할로 된다.
+
+## Azure 대응 (설계 3.1)
+
+| 모듈 | AWS(1차) | Azure(2차, 참고) |
+|---|---|---|
+| `network` | VPC, 사설 서브넷 | VNet, 서브넷 |
+| `endpoints` | 인터페이스 엔드포인트(PrivateLink) | Private Endpoint |
+| `logging` | S3 객체 잠금 | Storage 불변 정책(immutable blob) |
+| `kms` | KMS 고객 관리 키 | Key Vault 키 |
+| `vpn` | Site-to-Site VPN | VPN Gateway |

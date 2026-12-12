@@ -1,0 +1,19 @@
+# Terraform: 실제 변수 파일과 상태 파일은 커밋하지 않는다(예시 파일만 저장소에)
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+# 공급자 잠금 파일은 init 을 했을 때 생긴다. 시연 저장소에서는 커밋 대상으로 둔다(.terraform.lock.hcl).
+
+# 시연용 CA·서버 인증서·개인키 출력 폴더
+scripts/out/
+*.pem
+*.key

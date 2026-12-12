@@ -1,0 +1,39 @@
+# 복사해서 terraform.tfvars 로 쓴다(terraform.tfvars 는 .gitignore 대상, 커밋 금지).
+# 비밀값은 여기에 넣지 않는다. 인증서는 공개 정보(CA 인증서)만 경로로 받는다.
+
+region      = "ap-northeast-2"
+name_prefix = "plant-demo"
+
+# 사내 대역(VPN 너머)
+onprem_cidr = "192.168.0.0/16"
+
+# 허용 모델(리전 내 기본 모델 ID). 배포 전에 모델 카드로 확인한다.
+model_ids = ["anthropic.claude-sonnet-5"]
+
+# scripts/make_demo_ca.py 가 만든 시연용 CA 인증서
+ca_certificate_pem_path = "../../../scripts/out/ca.pem"
+hub_cert_cn             = "plant-hub"
+backup_cert_cn          = "plant-backup"
+
+# 시연자 IAM 주체(개발 역할을 가정할 사람). 비우면 개발 역할 없음.
+dev_trusted_principal_arns = [
+  # "arn:aws:iam::123456789012:user/demo-user",
+]
+
+# 예산 경보 메일
+monthly_budget_usd = 20
+budget_emails      = ["you@example.com"]
+
+# 시연 정리를 쉽게(거버넌스 1일). 버킷 안 객체까지 destroy 가 지우는지는 배포 전 확인.
+force_destroy = true
+
+# 설계 3.4절. 시연 값(아래)이 기본이다. 운영 설계 값은 주석 참고.
+retention = {
+  anchor = { mode = "GOVERNANCE", days = 1, expire_days = 1825 } # 운영: COMPLIANCE, days = 1825
+  backup = { mode = "GOVERNANCE", days = 1, expire_days = 35 }   # 운영: COMPLIANCE, days = 35
+  trail  = { mode = "GOVERNANCE", days = 1, expire_days = 365 }  # 운영: COMPLIANCE, days = 365
+}
+
+# VPN: 시간 요금이 있어 기본은 끈다.
+enable_vpn       = false
+onprem_public_ip = ""

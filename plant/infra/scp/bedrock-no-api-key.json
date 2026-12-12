@@ -1,0 +1,26 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyBedrockServiceSpecificCredentials",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreateServiceSpecificCredential"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "iam:ServiceSpecificCredentialServiceName": "bedrock.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "DenyBedrockBearerTokenUse",
+      "Effect": "Deny",
+      "Action": [
+        "bedrock:CallWithBearerToken"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
