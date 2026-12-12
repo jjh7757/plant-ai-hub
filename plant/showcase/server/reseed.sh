@@ -7,6 +7,16 @@
 # 5. 복구 시험 인스턴스를 내리고 상시 앱 컨테이너를 다시 띄운다(시연 날짜 2027-01-19).
 # 로컬 확인은 SHOWCASE_APPDIR·SHOWCASE_RUNTIME_ENV·SHOWCASE_SECRETS_ENV·SHOWCASE_BASE로 경로를 바꾼다.
 set -euo pipefail
+# 전체 출력은 서버 로그 파일에 남기고, 끝날 때 잡음(이미지 받기 진행) 줄을 뺀 끝부분만 내보낸다.
+# SSM은 출력 앞쪽 24,000자만 돌려주므로, 그대로 두면 실패한 뒷부분이 잘린다(2026-12-12 첫 배포에서 겪음).
+# 바깥 스크립트가 이미 기록 중이면(SHOWCASE_LOGGING) 같은 파일에 이어 쓴다.
+LOGDIR=${SHOWCASE_LOG_DIR:-/var/log/plant-showcase}
+if [ -z "${SHOWCASE_LOGGING:-}" ] && mkdir -p "$LOGDIR" 2>/dev/null && [ -w "$LOGDIR" ]; then
+  export SHOWCASE_LOGGING=1
+  LOG="$LOGDIR/$(basename "$0" .sh)-$(date +%Y%m%dT%H%M%S).log"
+  exec 3>&1 >"$LOG" 2>&1
+  trap 'rc=$?; { echo "----- 전체 기록: $LOG (잡음 줄을 뺀 끝 150줄) -----"; grep -vE "Pulling|Pull complete|Download|Extracting|Waiting|Verifying|Already exists|Digest:|Status: " "$LOG" | tail -n 150; echo "종료 코드 $rc"; } >&3; exit $rc' EXIT
+fi
 BASE=${SHOWCASE_BASE:-/opt/plant-showcase}
 APPDIR=${SHOWCASE_APPDIR:-$BASE/app/showcase}
 RUNTIME=${SHOWCASE_RUNTIME_ENV:-$BASE/runtime.env}
@@ -20,6 +30,7 @@ echo "== 1. 상시 앱 멈춤"
 "${C[@]}" stop "${APPS[@]}" >/dev/null 2>&1 || true
 echo "== 2. DB·메일함·추론 서버, 복구 시험 인스턴스"
 "${C[@]}" --profile reseed up -d --wait --wait-timeout 900 mssql mailpit llama mssql-rt
+"${C[@]}" run --rm mssql-init   # 운영 DB 로그인·백업 인증서(다시 돌려도 안전). 복구 시험 준비가 이 인증서를 넘긴다
 "${C[@]}" --profile reseed run --rm mssql-rt-init
 echo "== 3. 모델 원본 받기"
 "${C[@]}" --profile fetch run --rm model-fetch

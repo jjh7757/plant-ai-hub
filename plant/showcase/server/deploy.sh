@@ -6,6 +6,16 @@
 # 3. runtime.env(이미지·경로, 비밀 아님)를 쓰고 docker compose up -d.
 # 4. 처음 배포(시드한 적 없음)면 reseed.sh로 이어서 시드한다.
 set -euo pipefail
+# 전체 출력은 서버 로그 파일에 남기고, 끝날 때 잡음(이미지 받기 진행) 줄을 뺀 끝부분만 내보낸다.
+# SSM은 출력 앞쪽 24,000자만 돌려주므로, 그대로 두면 실패한 뒷부분이 잘린다(2026-12-12 첫 배포에서 겪음).
+# 바깥 스크립트가 이미 기록 중이면(SHOWCASE_LOGGING) 같은 파일에 이어 쓴다.
+LOGDIR=${SHOWCASE_LOG_DIR:-/var/log/plant-showcase}
+if [ -z "${SHOWCASE_LOGGING:-}" ] && mkdir -p "$LOGDIR" 2>/dev/null && [ -w "$LOGDIR" ]; then
+  export SHOWCASE_LOGGING=1
+  LOG="$LOGDIR/$(basename "$0" .sh)-$(date +%Y%m%dT%H%M%S).log"
+  exec 3>&1 >"$LOG" 2>&1
+  trap 'rc=$?; { echo "----- 전체 기록: $LOG (잡음 줄을 뺀 끝 150줄) -----"; grep -vE "Pulling|Pull complete|Download|Extracting|Waiting|Verifying|Already exists|Digest:|Status: " "$LOG" | tail -n 150; echo "종료 코드 $rc"; } >&3; exit $rc' EXIT
+fi
 
 APP_IMAGE=${1:?앱 이미지}
 LLAMA_IMAGE=${2:?추론 서버 이미지}
@@ -63,9 +73,13 @@ cd "$APPDIR"
 C=(docker compose --env-file "$BASE/runtime.env" --env-file "$SECRETS/showcase.env")
 echo "== docker compose up -d"
 "${C[@]}" up -d --remove-orphans --wait --wait-timeout 600 mssql mailpit llama caddy
+# 운영 DB의 로그인·DB·마스터 키·백업 인증서(plant/db/init.sql, 다시 돌려도 안전). 앱의 depends_on으로도 돌지만,
+# 첫 배포는 앱보다 시드를 먼저 하므로 여기서 직접 돌린다(2026-12-12 첫 배포에서 인증서가 없어 복구 시험 준비가 멈춤)
+"${C[@]}" run --rm mssql-init
 if [ ! -f "$BASE/.seeded" ]; then
   echo "== 처음 배포: 시드"
-  exec bash "$APPDIR/server/reseed.sh"
+  bash "$APPDIR/server/reseed.sh"
+  exit 0
 fi
 "${C[@]}" up -d --remove-orphans
 bash "$APPDIR/server/health.sh"
