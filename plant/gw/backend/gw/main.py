@@ -47,7 +47,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.sy.services import GwAuthProvider, install_secret_redaction
 
     # 메일 서버가 없다(1차). 보낸 메일은 기억하고 `GW_MAIL_LOG` 파일에 남긴다. 알림 엔진(nt)의 메일 보내기가 이 메일러에 맡긴다.
-    mail.set_mailer(mail.LogMailer(settings.mail_log or None))
+    # `GW_SMTP_HOST`가 있으면 그 SMTP(사내 메일 중계)로 보낸다(ERP·허브와 같은 공용 메일러, 시연 서버 plant/showcase).
+    mail.set_mailer(mail.mailer_from_env("GW", settings.mail_log or None))
     install_secret_redaction(cfg.database.SessionLocal)
     install_nt_hooks()  # 알림 엔진을 og·ifm·sy의 알림 자리에 잇는다(01 7.12절). 여러 번 불러도 겹쳐 걸리지 않는다
 

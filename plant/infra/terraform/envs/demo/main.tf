@@ -51,6 +51,9 @@ locals {
     "arn:aws:s3:::${local.bucket_names.backup}",
   ]
   all_bucket_arns = [for n in values(local.bucket_names) : "arn:aws:s3:::${n}"]
+
+  # 작업 역할 권한 경계: CI 준비 스크립트(plant/infra/ci/bootstrap_ci.py)가 만들고, CI 역할은 고치지 못한다
+  permissions_boundary_arn = "arn:aws:iam::${local.account_id}:policy/plant-workload-boundary"
 }
 
 module "network" {
@@ -105,6 +108,7 @@ module "iam" {
   hub_cert_cn                = var.hub_cert_cn
   backup_cert_cn             = var.backup_cert_cn
   dev_trusted_principal_arns = var.dev_trusted_principal_arns
+  permissions_boundary_arn   = local.permissions_boundary_arn
 }
 
 module "logging" {

@@ -235,7 +235,22 @@ def _chain(cfg: Config, target: str) -> list[dict]:
     return chain
 
 
+def rt_in(cfg: Config) -> str:
+    """복구 시험 인스턴스가 사본을 읽는 폴더(그 인스턴스 쪽 경로). 나눠 쓰는 폴더가 있으면 그 경로."""
+    return cfg.rt_share_path if cfg.rt_share_dir else RT_IN
+
+
 def _stage(cfg: Config, files: list[tuple[Path, str]]) -> None:
+    if cfg.rt_share_dir:
+        # 나눠 쓰는 폴더(시연 서버): 백업 서버 쪽에서 복사한다. 복구 시험 인스턴스(mssql 계정)가 읽도록 0644
+        share = Path(cfg.rt_share_dir)
+        _unstage(cfg)
+        share.mkdir(parents=True, exist_ok=True)
+        for local, name in files:
+            dest = share / name
+            shutil.copyfile(local, dest)
+            dest.chmod(0o644)
+        return
     c = cfg.rt_container
     _docker("exec", "-u", "0", c, "bash", "-c", f"rm -rf {RT_IN} && mkdir -p {RT_IN} && chown mssql:root {RT_IN}")
     for local, name in files:
@@ -244,6 +259,13 @@ def _stage(cfg: Config, files: list[tuple[Path, str]]) -> None:
 
 
 def _unstage(cfg: Config) -> None:
+    if cfg.rt_share_dir:
+        share = Path(cfg.rt_share_dir)
+        if share.is_dir():
+            for f in share.iterdir():
+                if f.is_file():
+                    f.unlink()
+        return
     _docker("exec", "-u", "0", cfg.rt_container, "rm", "-rf", RT_IN, check=False)
 
 
@@ -284,7 +306,7 @@ def restore_test(cfg: Config, target: str, *, now_fn=now) -> dict:
         _stage(cfg, [(p, n) for p, n, _ in locals_])
         headers = []
         for p, n, m in locals_:
-            path = f"{RT_IN}/{n}"
+            path = f"{rt_in(cfg)}/{n}"
             _drain(_exec(conn, f"RESTORE VERIFYONLY FROM DISK = {_lit(path)} WITH CHECKSUM"))
             headers.append(_header(conn, path))
         checks["checksum"] = checks["verifyonly"] = "통과"
@@ -297,7 +319,7 @@ def restore_test(cfg: Config, target: str, *, now_fn=now) -> dict:
         t_restore = time.perf_counter()
         db = _q(rt_db)
         _drain(_exec(conn, f"IF DB_ID({_lit(rt_db)}) IS NOT NULL DROP DATABASE {db}"))
-        first = f"{RT_IN}/{locals_[0][1]}"
+        first = f"{rt_in(cfg)}/{locals_[0][1]}"
         cur = _exec(conn, f"RESTORE FILELISTONLY FROM DISK = {_lit(first)}")
         cols = [d[0] for d in cur.description]
         fl = [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -316,7 +338,7 @@ def restore_test(cfg: Config, target: str, *, now_fn=now) -> dict:
         _drain(_exec(conn, f"RESTORE DATABASE {db} FROM DISK = {_lit(first)} WITH {move_sql}, NORECOVERY, REPLACE"))
         base_lsn = int(base["LastLSN"])
         for (p, n, m), h in zip(locals_[1:], headers[1:]):
-            path = f"{RT_IN}/{n}"
+            path = f"{rt_in(cfg)}/{n}"
             if m["kind"] == "차등":
                 _drain(_exec(conn, f"RESTORE DATABASE {db} FROM DISK = {_lit(path)} WITH NORECOVERY"))
                 base_lsn = int(h["LastLSN"])

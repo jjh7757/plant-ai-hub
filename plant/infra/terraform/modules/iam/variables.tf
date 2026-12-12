@@ -59,3 +59,8 @@ variable "dev_trusted_principal_arns" {
   description = "개발 역할을 가정할 수 있는 IAM 주체 ARN. 비우면 개발 역할을 만들지 않는다"
   default     = []
 }
+
+variable "permissions_boundary_arn" {
+  type        = string
+  description = "작업 역할 권한 경계(plant-workload-boundary). CI 역할은 이 경계가 붙은 역할만 만들고 고칠 수 있다(plant/infra/ci)"
+}

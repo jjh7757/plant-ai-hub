@@ -64,6 +64,7 @@ resource "aws_iam_role" "hub" {
   description          = "AI hub: Bedrock InvokeModel via bedrock-runtime VPC endpoint only"
   assume_role_policy   = data.aws_iam_policy_document.trust["hub"].json
   max_session_duration = 3600
+  permissions_boundary = var.permissions_boundary_arn
 }
 
 data "aws_iam_policy_document" "hub" {
@@ -92,6 +93,7 @@ resource "aws_iam_role" "backup" {
   description          = "Backup server: PutObject to offsite buckets, no delete/overwrite/lock-change"
   assume_role_policy   = data.aws_iam_policy_document.trust["backup"].json
   max_session_duration = 3600
+  permissions_boundary = var.permissions_boundary_arn
 }
 
 data "aws_iam_policy_document" "backup" {
@@ -125,6 +127,7 @@ resource "aws_iam_role" "dev" {
   name                 = var.dev_role_name
   description          = "Demo PC role: same model permission, no SourceVpce condition. Delete after the demo"
   max_session_duration = 3600
+  permissions_boundary = var.permissions_boundary_arn
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"

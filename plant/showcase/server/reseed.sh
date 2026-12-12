@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# 재시드(서버, root): 방문자가 바꾼 것을 모두 처음 시연 상태로 되돌린다. 로컬 실측 9분, t3.xlarge는 CPU 추론이 느려 더 걸린다.
+# 1. 상시 앱 컨테이너를 멈춘다(시드가 같은 포트로 임시 서버를 띄운다). DB·메일함·추론 서버·Caddy는 그대로.
+# 2. 복구 시험 인스턴스(mssql-rt)와 그 준비(마스터 키·restore_rt·백업 인증서 넘기기)를 켠다.
+# 3. 모델 원본 받기(model-fetch: 고정 revision 목록을 다시 받고, 없는 원본 파일만 받는다).
+# 4. 시드(seeder): DB reset → 짝짓기 → 새 거래 → 경보 → 백업·복구 시험 → 수집기 → 모델 반입 → 에이전트 → 아침 점검 → 대조.
+# 5. 복구 시험 인스턴스를 내리고 상시 앱 컨테이너를 다시 띄운다(시연 날짜 2027-01-19).
+# 로컬 확인은 SHOWCASE_APPDIR·SHOWCASE_RUNTIME_ENV·SHOWCASE_SECRETS_ENV·SHOWCASE_BASE로 경로를 바꾼다.
+set -euo pipefail
+BASE=${SHOWCASE_BASE:-/opt/plant-showcase}
+APPDIR=${SHOWCASE_APPDIR:-$BASE/app/showcase}
+RUNTIME=${SHOWCASE_RUNTIME_ENV:-$BASE/runtime.env}
+SECRETS_ENV=${SHOWCASE_SECRETS_ENV:-$BASE/secrets/showcase.env}
+cd "$APPDIR"
+C=(docker compose --env-file "$RUNTIME" --env-file "$SECRETS_ENV")
+APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor ops-morning helpdesk collector)
+
+t0=$(date +%s)
+echo "== 1. 상시 앱 멈춤"
+"${C[@]}" stop "${APPS[@]}" >/dev/null 2>&1 || true
+echo "== 2. DB·메일함·추론 서버, 복구 시험 인스턴스"
+"${C[@]}" --profile reseed up -d --wait --wait-timeout 900 mssql mailpit llama mssql-rt
+"${C[@]}" --profile reseed run --rm mssql-rt-init
+echo "== 3. 모델 원본 받기"
+"${C[@]}" --profile fetch run --rm model-fetch
+echo "== 4. 시드"
+t1=$(date +%s)
+rc=0
+"${C[@]}" --profile reseed run --rm seeder || rc=$?
+echo "시드 $(( ($(date +%s) - t1) / 60 ))분, 종료 코드 $rc"
+echo "== 5. 복구 시험 인스턴스 내림, 상시 앱 기동"
+"${C[@]}" --profile reseed rm -sf mssql-rt mssql-rt-init >/dev/null 2>&1 || true
+"${C[@]}" up -d --remove-orphans
+bash "$APPDIR/server/health.sh" || rc=1
+echo "재시드 $(( ($(date +%s) - t0) / 60 ))분, 종료 코드 $rc"
+if [ $rc = 0 ]; then date -Is > "$BASE/.seeded" 2>/dev/null || true; fi
+exit $rc

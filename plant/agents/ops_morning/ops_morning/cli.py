@@ -43,7 +43,7 @@ def _run(a) -> int:
         print("OPS_MORNING_AGENT_SECRET이 없습니다. `ops-morning setup`을 먼저 실행하십시오.", file=sys.stderr)
         return 1
     rules = load_rules(st.rules_path)
-    client = HubClient(st.hub_url, st.agent_cd, st.secret)
+    client = HubClient(st.hub_url, st.agent_cd, st.secret, timeout=st.hub_timeout)
     run_id = a.run_id or f"m{clock.now():%Y%m%d-%H%M%S}"
     since = datetime.fromisoformat(a.since) if a.since else None
     try:

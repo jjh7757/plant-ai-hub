@@ -20,7 +20,7 @@
 from __future__ import annotations
 
 from plant_common.db import Binding, Database
-from plant_common.mail import LogMailer, set_mailer
+from plant_common.mail import mailer_from_env, set_mailer
 from plant_common.system import SystemConfig, configure
 
 from .config import Settings
@@ -113,5 +113,6 @@ def build_system(settings: Settings, database: Database | None = None) -> System
         extra={"settings": settings},
     )
     configure(cfg)
-    set_mailer(LogMailer(settings.mail_log))
+    # `PMS_SMTP_HOST`가 있으면 그 SMTP(사내 메일 중계)로 보내고, 없으면 지금처럼 기록만 한다(ERP·허브와 같은 공용 메일러)
+    set_mailer(mailer_from_env("PMS", settings.mail_log))
     return cfg

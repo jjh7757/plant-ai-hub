@@ -1,0 +1,7 @@
+# 컨테이너 안에서 도는 스크립트·설정은 Windows에서 받아도 LF로 둔다
+*.sh text eol=lf
+Caddyfile text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.html text eol=lf
+Dockerfile text eol=lf

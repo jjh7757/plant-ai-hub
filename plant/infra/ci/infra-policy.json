@@ -121,7 +121,6 @@
       "Sid": "DemoRoles",
       "Effect": "Allow",
       "Action": [
-        "iam:CreateRole",
         "iam:DeleteRole",
         "iam:GetRole",
         "iam:UpdateRole",
@@ -129,9 +128,7 @@
         "iam:TagRole",
         "iam:UntagRole",
         "iam:ListRoleTags",
-        "iam:PutRolePolicy",
         "iam:GetRolePolicy",
-        "iam:DeleteRolePolicy",
         "iam:ListRolePolicies",
         "iam:ListAttachedRolePolicies",
         "iam:ListInstanceProfilesForRole",
@@ -152,6 +149,193 @@
       "Resource": "arn:aws:budgets::${ACCOUNT}:budget/plant-demo-*"
     },
     {
+      "Sid": "ShowcaseEc2CreateTagged",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:RunInstances",
+        "ec2:CreateInternetGateway",
+        "ec2:AllocateAddress"
+      ],
+      "Resource": [
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:instance/*",
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:internet-gateway/*",
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:elastic-ip/*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestTag/Project": "plant-showcase"
+        }
+      }
+    },
+    {
+      "Sid": "ShowcaseRunInstancesParts",
+      "Effect": "Allow",
+      "Action": "ec2:RunInstances",
+      "Resource": [
+        "arn:aws:ec2:ap-northeast-2::image/*",
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:subnet/*",
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:security-group/*",
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:network-interface/*",
+        "arn:aws:ec2:ap-northeast-2:${ACCOUNT}:volume/*"
+      ]
+    },
+    {
+      "Sid": "ShowcaseEc2Manage",
+      "Effect": "Allow",
+      "Action": [
+        "ec2:TerminateInstances",
+        "ec2:StartInstances",
+        "ec2:StopInstances",
+        "ec2:ModifyInstanceAttribute",
+        "ec2:ModifyInstanceMetadataOptions",
+        "ec2:ModifyInstanceCreditSpecification",
+        "ec2:AssociateIamInstanceProfile",
+        "ec2:DisassociateIamInstanceProfile",
+        "ec2:ReplaceIamInstanceProfileAssociation",
+        "ec2:AssociateAddress",
+        "ec2:DisassociateAddress",
+        "ec2:ReleaseAddress",
+        "ec2:AttachInternetGateway",
+        "ec2:DetachInternetGateway",
+        "ec2:DeleteInternetGateway",
+        "ec2:ModifyVolume"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2",
+          "aws:ResourceTag/Project": "plant-showcase"
+        }
+      }
+    },
+    {
+      "Sid": "ShowcaseAmiParameter",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParameters"
+      ],
+      "Resource": "arn:aws:ssm:ap-northeast-2::parameter/aws/service/canonical/ubuntu/*"
+    },
+    {
+      "Sid": "ShowcaseEcr",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:CreateRepository",
+        "ecr:DeleteRepository",
+        "ecr:DescribeRepositories",
+        "ecr:PutImageScanningConfiguration",
+        "ecr:PutImageTagMutability",
+        "ecr:PutLifecyclePolicy",
+        "ecr:GetLifecyclePolicy",
+        "ecr:DeleteLifecyclePolicy",
+        "ecr:ListImages",
+        "ecr:DescribeImages",
+        "ecr:BatchDeleteImage",
+        "ecr:TagResource",
+        "ecr:UntagResource",
+        "ecr:ListTagsForResource"
+      ],
+      "Resource": "arn:aws:ecr:ap-northeast-2:${ACCOUNT}:repository/plant-showcase*"
+    },
+    {
+      "Sid": "ShowcaseEcrKms",
+      "Effect": "Allow",
+      "Action": [
+        "kms:CreateGrant",
+        "kms:RetireGrant",
+        "kms:DescribeKey"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-northeast-2",
+          "kms:ViaService": "ecr.ap-northeast-2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ShowcaseBuckets",
+      "Effect": "Allow",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::plant-showcase-*"
+      ]
+    },
+    {
+      "Sid": "ShowcaseBucketObjectsForDestroy",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucketVersions",
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": [
+        "arn:aws:s3:::plant-showcase-*/*"
+      ]
+    },
+    {
+      "Sid": "ShowcaseRoles",
+      "Effect": "Allow",
+      "Action": [
+        "iam:DeleteRole",
+        "iam:GetRole",
+        "iam:UpdateRole",
+        "iam:UpdateAssumeRolePolicy",
+        "iam:TagRole",
+        "iam:UntagRole",
+        "iam:ListRoleTags",
+        "iam:GetRolePolicy",
+        "iam:ListRolePolicies",
+        "iam:ListAttachedRolePolicies",
+        "iam:ListInstanceProfilesForRole"
+      ],
+      "Resource": "arn:aws:iam::${ACCOUNT}:role/plant-showcase-*"
+    },
+    {
+      "Sid": "ShowcaseRoleSsmCoreOnly",
+      "Effect": "Allow",
+      "Action": [
+        "iam:AttachRolePolicy",
+        "iam:DetachRolePolicy"
+      ],
+      "Resource": "arn:aws:iam::${ACCOUNT}:role/plant-showcase-*",
+      "Condition": {
+        "ArnEquals": {
+          "iam:PolicyARN": "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+        },
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::${ACCOUNT}:policy/plant-workload-boundary"
+        }
+      }
+    },
+    {
+      "Sid": "ShowcasePassRoleToEc2",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::${ACCOUNT}:role/plant-showcase-*",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ec2.amazonaws.com"
+        }
+      }
+    },
+    {
+      "Sid": "ShowcaseInstanceProfile",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateInstanceProfile",
+        "iam:DeleteInstanceProfile",
+        "iam:GetInstanceProfile",
+        "iam:AddRoleToInstanceProfile",
+        "iam:RemoveRoleFromInstanceProfile",
+        "iam:TagInstanceProfile",
+        "iam:UntagInstanceProfile",
+        "iam:ListInstanceProfileTags"
+      ],
+      "Resource": "arn:aws:iam::${ACCOUNT}:instance-profile/plant-showcase-*"
+    },
+    {
       "Sid": "RolesAnywhereServiceLinkedRole",
       "Effect": "Allow",
       "Action": "iam:CreateServiceLinkedRole",
@@ -161,6 +345,56 @@
           "iam:AWSServiceName": "rolesanywhere.amazonaws.com"
         }
       }
+    },
+    {
+      "Sid": "WorkloadRolesOnlyWithBoundary",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateRole",
+        "iam:PutRolePermissionsBoundary",
+        "iam:PutRolePolicy",
+        "iam:DeleteRolePolicy"
+      ],
+      "Resource": [
+        "arn:aws:iam::${ACCOUNT}:role/plant-demo-*",
+        "arn:aws:iam::${ACCOUNT}:role/plant-showcase-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::${ACCOUNT}:policy/plant-workload-boundary"
+        }
+      }
+    },
+    {
+      "Sid": "DemoRoleDetachOnlyWithBoundary",
+      "Effect": "Allow",
+      "Action": "iam:DetachRolePolicy",
+      "Resource": [
+        "arn:aws:iam::${ACCOUNT}:role/plant-demo-*",
+        "arn:aws:iam::${ACCOUNT}:role/plant-showcase-*"
+      ],
+      "Condition": {
+        "StringEquals": {
+          "iam:PermissionsBoundary": "arn:aws:iam::${ACCOUNT}:policy/plant-workload-boundary"
+        }
+      }
+    },
+    {
+      "Sid": "NeverRemoveBoundary",
+      "Effect": "Deny",
+      "Action": "iam:DeleteRolePermissionsBoundary",
+      "Resource": "*"
+    },
+    {
+      "Sid": "NeverTouchBoundaryPolicy",
+      "Effect": "Deny",
+      "Action": [
+        "iam:CreatePolicyVersion",
+        "iam:DeletePolicyVersion",
+        "iam:SetDefaultPolicyVersion",
+        "iam:DeletePolicy"
+      ],
+      "Resource": "arn:aws:iam::${ACCOUNT}:policy/plant-workload-boundary"
     }
   ]
 }

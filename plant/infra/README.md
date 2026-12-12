@@ -16,6 +16,7 @@ terraform/
     budget/     월 20 USD 예산, 80%·100% 경보
     vpn/        Site-to-Site VPN (enable_vpn=false 기본)
   envs/demo/    위 모듈을 묶은 시연 환경. 실제 값은 terraform.tfvars(.gitignore), 예시는 terraform.tfvars.example
+  envs/showcase/ 공개 시연 서버(EC2 한 대, 전용 VPC, plant-showcase-*). demo와 섞지 않는다. 설명은 ../showcase/README.md
 scp/            조직 정책 JSON 여섯 개
 scripts/        bedrock_retention.ps1, validate_policies.ps1, check_scp_local.py, make_demo_ca.py
 ```

@@ -6,6 +6,7 @@
 | `OPS_MORNING_AGENT_CD` | 에이전트 코드(기본 `ops_morning`) |
 | `OPS_MORNING_AGENT_SECRET` | 설치 때 한 번 받은 비밀. 토큰 발급과 허브가 보내는 `/run`의 서명 검증에 쓴다 |
 | `OPS_MORNING_PORT` | 서버 포트(기본 9510) |
+| `OPS_MORNING_HUB_TIMEOUT_SEC` | 허브 호출 응답 대기(기본 60초). CPU로 사내 모델을 돌리는 서버(plant/showcase)는 모델 호출이 몇 분 걸려 늘린다 |
 | `OPS_MORNING_RULES` | 규칙 파일 경로(기본 `rules.toml`) |
 | `OPS_MORNING_DEMO_TODAY` | 시연 날짜(`2027-01-19`). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
 """
@@ -41,6 +42,7 @@ class Settings:
     secret: str
     port: int
     rules_path: Path
+    hub_timeout: float = 60.0
 
     def secret_missing(self) -> bool:
         return not self.secret
@@ -57,7 +59,8 @@ def load_settings() -> Settings:
         clock.set_today(date.fromisoformat(g("OPS_MORNING_DEMO_TODAY").strip()))
     return Settings(hub_url=(g("OPS_MORNING_HUB_URL") or "http://127.0.0.1:8500").rstrip("/"),
                     agent_cd=g("OPS_MORNING_AGENT_CD") or "ops_morning", secret=g("OPS_MORNING_AGENT_SECRET") or "",
-                    port=int(g("OPS_MORNING_PORT") or 9510), rules_path=Path(g("OPS_MORNING_RULES") or AGENT_DIR / "rules.toml"))
+                    port=int(g("OPS_MORNING_PORT") or 9510), rules_path=Path(g("OPS_MORNING_RULES") or AGENT_DIR / "rules.toml"),
+                    hub_timeout=float(g("OPS_MORNING_HUB_TIMEOUT_SEC") or 60))
 
 
 def load_rules(path: Path | None = None) -> dict[str, Any]:

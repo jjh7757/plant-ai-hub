@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>(가칭) 발전기자재 주식회사 사내 시스템 — 공개 시연 서버</title>
+<style>
+  :root { --fg:#1d2733; --muted:#5b6876; --line:#d9dee4; --accent:#1f5fa8; --warn:#8a5a00; --warnbg:#fff6e0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; color:var(--fg); background:#f6f8fa; line-height:1.6; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 32px 0 10px; }
+  p.sub { margin: 0; color: var(--muted); }
+  .notice { margin: 20px 0; padding: 14px 16px; border: 1px solid #f0d38a; background: var(--warnbg); color: var(--warn); border-radius: 8px; }
+  .notice strong { color: #6b4500; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .card { display:block; background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; text-decoration:none; color:inherit; }
+  .card:hover { border-color: var(--accent); }
+  .card b { color: var(--accent); }
+  .card span { display:block; color: var(--muted); font-size: .92rem; }
+  table { width:100%; border-collapse: collapse; background:#fff; border:1px solid var(--line); border-radius: 8px; overflow:hidden; }
+  th, td { text-align:left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .95rem; vertical-align: top; }
+  th { background:#eef2f6; font-weight:600; }
+  code { background:#eef2f6; padding: 1px 6px; border-radius: 4px; font-size: .95em; }
+  ol li, ul li { margin: 4px 0; }
+  footer { margin-top: 40px; color: var(--muted); font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+  {{- $scheme := env "SHOWCASE_SCHEME" | default "https" -}}
+  {{- $domain := env "SHOWCASE_DOMAIN" -}}
+  {{- $suffix := env "SHOWCASE_URL_SUFFIX" -}}
+  <h1>(가칭) 발전기자재 주식회사 — 사내 시스템과 AI 허브</h1>
+  <p class="sub">ERP · PMS · MES · 그룹웨어 결재 · AI 허브(아침 점검·헬프데스크) 공개 시연 서버</p>
+
+  <div class="notice">
+    <strong>가상 회사·가상 자료입니다.</strong> 이 서버의 회사·사람·거래처·금액·메일은 모두 시연용으로 지어낸 것이며 실제 회사와 관계가 없습니다.
+    <strong>누구나 들어오는 공개 시연 서버</strong>라 다른 방문자가 자료를 바꿀 수 있고, 운영자가 재시드하면 처음 상태로 돌아갑니다.
+    실제 개인정보·비밀번호·업무 자료를 넣지 마십시오.
+  </div>
+
+  <h2>시스템</h2>
+  <div class="grid">
+    <a class="card" href="{{$scheme}}://erp.{{$domain}}{{$suffix}}/"><b>ERP</b><span>영업·구매·생산·회계·인사. 원천 시스템</span></a>
+    <a class="card" href="{{$scheme}}://pms.{{$domain}}{{$suffix}}/"><b>PMS</b><span>프로젝트·WBS·제조 일정(호기별)</span></a>
+    <a class="card" href="{{$scheme}}://mes.{{$domain}}{{$suffix}}/"><b>MES</b><span>작업지시·실적·품질. 현장 단말은 <code>/pop/</code></span></a>
+    <a class="card" href="{{$scheme}}://gw.{{$domain}}{{$suffix}}/"><b>그룹웨어 결재</b><span>ERP 문서 결재, 근태</span></a>
+    <a class="card" href="{{$scheme}}://hub.{{$domain}}{{$suffix}}/"><b>AI 허브</b><span>아침 점검 브리핑, 헬프데스크, 승인함, 감사 기록, 사내 모델 반입</span></a>
+    <a class="card" href="{{$scheme}}://mail.{{$domain}}{{$suffix}}/"><b>메일함</b><span>모든 시연 메일이 여기로 옵니다. 2단계 인증번호를 여기서 확인합니다</span></a>
+  </div>
+
+  <h2>시연 계정</h2>
+  <p>사용자ID는 사원번호입니다. 아래 계정의 비밀번호는 모두 <code>{{env "SHOWCASE_DEMO_PASSWORD" | default "Demo#pass2027"}}</code> 입니다.
+     2단계 인증을 묻는 화면이 나오면 <a href="{{$scheme}}://mail.{{$domain}}{{$suffix}}/">메일함</a>에서 그 사람 앞으로 온 인증번호를 확인하십시오.</p>
+  <table>
+    <thead><tr><th>사원번호</th><th>이름·부서</th><th>보면 좋은 곳</th></tr></thead>
+    <tbody>
+      <tr><td><code>120015</code></td><td>서동민 과장 · 정보보안팀(IT 운영)</td><td>AI 허브: 아침 점검 결과, 승인함, 감사 기록, 게이트웨이·사내 모델. MES 시스템관리자, PMS 시스템관리자(2단계 인증)</td></tr>
+      <tr><td><code>110008</code></td><td>윤가영 차장 · 정보보안팀장(IT 운영)</td><td>AI 허브: 사내 모델 반입을 승인한 두 번째 IT 운영 담당</td></tr>
+      <tr><td><code>150012</code></td><td>김도윤 대리 · 프로젝트팀(PM)</td><td>AI 허브 헬프데스크(“PMS 로그인이 안 돼요”), PMS 프로젝트, ERP</td></tr>
+      <tr><td><code>080003</code></td><td>정민아 부장 · 프로젝트팀장</td><td>그룹웨어 결재(결재자), PMS</td></tr>
+      <tr><td><code>170031</code></td><td>오세훈 과장 · 생산관리</td><td>ERP 생산계획, MES 작업지시</td></tr>
+      <tr><td><code>200031</code></td><td>이하늘 사원 · 구매팀</td><td>ERP 구매요청·발주, 그룹웨어 결재 상신</td></tr>
+    </tbody>
+  </table>
+  <p>AI 허브에는 위의 서동민·윤가영·김도윤 계정만 비밀번호가 정해져 있습니다. 시스템 관리자(<code>admin</code>·<code>hubadmin</code>) 계정은 공개하지 않습니다.</p>
+
+  <h2>둘러보는 순서(예)</h2>
+  <ol>
+    <li>AI 허브에 <code>120015</code>로 로그인 → 메일함에서 인증번호 확인 → <b>아침 점검 결과</b>: 네 시스템·백업·보안 경보를 규칙으로 판정하고 사내 모델(kanana-2-3b, CPU)이 의견을 붙인 브리핑</li>
+    <li>같은 화면의 <b>감사 기록</b>: 모델 호출마다 경로(사내/사외)·가린 항목·주입 의심 생략 건수가 해시 사슬로 남습니다</li>
+    <li>AI 허브에 <code>150012</code>로 로그인 → <b>헬프데스크</b>에 “PMS 로그인이 안 돼요”. 계정이 잠겨 있으면 잠금 해제 요청 버튼 → 메일 인증번호 → IT 운영(<code>120015</code>)이 승인함에서 승인하면 승인 실행기가 PMS에 반영합니다</li>
+    <li>ERP·MES·그룹웨어: 새 거래(구매요청 → 결재 → 발주, 작업지시 → 실적)가 시스템 사이 연동으로 흘러갑니다</li>
+  </ol>
+
+  <h2>알아 둘 것</h2>
+  <ul>
+    <li>시연 날짜는 <code>2027-01-19</code>로 고정되어 있습니다(화면의 “오늘”).</li>
+    <li>사내 모델은 이 서버의 CPU로 돕니다. 헬프데스크 답이 수십 초 걸릴 수 있고, 하루·시간당 호출 한도가 있습니다.</li>
+    <li>이 서버는 필요할 때만 켭니다. 꺼져 있으면 접속되지 않습니다.</li>
+    <li>소스: <a href="https://github.com/jjh7757/plant-ai-hub">github.com/jjh7757/plant-ai-hub</a></li>
+  </ul>
+
+  <footer>가상 회사 “(가칭) 발전기자재 주식회사” 공개 시연 서버. 메일 도메인 garampower.example은 예시용 도메인입니다.</footer>
+</main>
+</body>
+</html>

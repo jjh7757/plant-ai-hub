@@ -1,0 +1,231 @@
+# plant/showcase — 공개 시연 서버(EC2 한 대)
+
+`plant/` 전체(ERP·PMS·MES·그룹웨어·AI 허브, 에이전트 둘, 승인 실행기, 운영 수집기, 백업 도구, 사내 모델)를
+AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가칭) 발전기자재 주식회사"의 가상 자료이고, 누구나 들어오는 서버다.
+
+- **필요할 때만 켠다.** 평소에는 꺼 둔다(Actions `showcase` → `start`·`stop`). 꺼 두면 디스크·IP 값만 나간다(아래 비용).
+- **접근 제한 없이 연다.** 각 시스템은 자기 로그인·2단계 인증을 그대로 쓴다. 인증번호는 공개 메일함(`mail.`)에서 본다.
+- 배포 경로는 GitHub OIDC → ECR → SSM → EC2(장기 키 없음). `envs/demo`(인터넷 경로 없는 AWS 연동 시연)와는 VPC·상태·권한이 모두 따로다.
+
+## 구조
+
+```
+ 방문자 ──https──▶ EIP ─▶ 보안그룹(80·443만, 22 없음) ─▶ EC2 t3.xlarge (Ubuntu 24.04, gp3 60GB 암호화, IMDSv2 홉 1)
+                                                            │
+  ┌─────────────────────────────── docker compose ─────────┴──────────────────────────────────────────┐
+  │ caddy (edge 망 + pod 망)  호스트 80·443만. Let's Encrypt 자동 인증서. 하위 도메인 → pod:포트           │
+  │   │                                                                                               │
+  │   ▼ pod 망(internal: 인터넷 경로 없음)                                                            │
+  │ ┌──────────── "파드": 네트워크 이름공간 하나를 나눠 쓰는 컨테이너들(127.0.0.1로 서로 닿는다) ─────────┐ │
+  │ │ erp :8100  pms :8200  mes :8300  gw :8400  hub :8500   (화면은 백엔드가 / 에서 준다, 0.0.0.0)     │ │
+  │ │ *-worker ×5(연동 대기열 송신·작업)  hub-executor(승인 실행기, 실행 계정 키는 여기만)               │ │
+  │ │ ops-morning 127.0.0.1:9510  helpdesk 127.0.0.1:9520  collector(수집기, IF-AI-22)                 │ │
+  │ │ mssql 127.0.0.1:1433(SQL Server 2022)  mailpit SMTP 127.0.0.1:1025 / 화면 :8025                  │ │
+  │ │ llama 127.0.0.1:8600(llama.cpp b13171 CPU, API 키 파일, 시작 때 GGUF sha256 대조)                │ │
+  │ │ seeder(재시드 때만)                                                                               │ │
+  │ └─────────────────────────────────────────────────────────────────────────────────────────────────┘ │
+  │ mssql-rt(복구 시험 인스턴스, 재시드 때만, pod 망에서 mssql-rt:1433)                                   │
+  │ model-fetch(egress 망만, 재시드 때 Hugging Face에서 원본 목록·파일)                                   │
+  └───────────────────────────────────────────────────────────────────────────────────────────────────────┘
+       ▲ SSM(Actions deploy·reseed)        ▲ ECR(이미지 받기)        ▲ S3 모델 버킷(GGUF, 비공개·KMS·버전)
+```
+
+- **파드**: 로컬 시연(`plant/tools/live_ai_demo.py`)과 같은 주소(127.0.0.1:8100~8600, 9510·9520)를 그대로 쓰려고 앱·DB·메일함·추론 서버를
+  `network_mode: service:pod`로 한 이름공간에 넣었다. 연동 상대 주소, 에이전트 `call_url`, 허브 `[lg.local] base_url`(루프백·사설 숫자 IP만 받는다)이
+  바뀌지 않는다. 컨테이너는 따로라 메모리 상한·받는 비밀값이 컨테이너마다 다르다.
+- **이미지 둘**: 앱 이미지 하나(다섯 시스템·에이전트·운영 도구·화면 빌드, `Dockerfile`, 약 1.2GB)와 추론 서버 이미지 하나(`llama/Dockerfile`, 약 180MB).
+  앱 이미지를 시스템마다 나누지 않은 까닭: 다섯 백엔드가 같은 `plant_common`과 같은 Python 3.13을 쓰고, 시드가 다섯 시스템 CLI를 모두 부르며,
+  배포 단위가 "한 커밋"이라 이미지가 하나여야 시드·서버·에이전트가 같은 코드로 돈다. 추론 서버는 C++ 빌드라 바뀌는 때가 달라(b13171 고정) 나눴다.
+- **메일 중계(Postfix)는 쓰지 않는다.** 시스템이 메일함(Mailpit)에 바로 보낸다. 중계 기록을 읽는 수집기 점검은 docker 소켓이 필요해 공개 서버에는 두지 않았다
+  (`PLANTCOLLECT_MAIL_CONTAINER=""`). 그래서 아침 점검 브리핑의 "메일 중계" 줄은 이 서버에서 나오지 않는다.
+- **llama.cpp**는 공식 저장소 태그 `b13171` 소스 묶음을 받아 sha256을 대조한 뒤 CPU용으로 빌드한다(`GGML_CPU_ALL_VARIANTS`, `GGML_NATIVE=OFF`).
+  보안 옵션은 시연 PC의 `.claude/launch.json` `local-llm`과 같다(루프백, `--api-key-file`, `--no-webui --no-slots --offline -np 1`, 생각 기능 끔).
+  컨텍스트만 8192로 줄였다(16k면 KV 캐시가 2GB, 32층 × KV 머리 8 × 128 × fp16).
+
+## 하위 도메인
+
+기준 도메인은 변수(`SHOWCASE_DOMAIN`, 예 `plant.ai-agent-develop.cloud`). DNS A 레코드는 `plant`와 `*.plant` 두 개(같은 EIP).
+
+| 주소 | 가는 곳 | 비고 |
+|---|---|---|
+| `https://<도메인>/` | 안내 화면(`caddy/site/index.html`) | 시스템 링크, 시연 계정·비밀번호, 메일함 링크, "가상 회사·공개 서버" 알림 |
+| `https://erp.<도메인>/` | ERP :8100 | |
+| `https://pms.<도메인>/` | PMS :8200 | 메일 속 링크(`PMS_BASE_URL`)가 이 주소 |
+| `https://mes.<도메인>/` | MES :8300 | 현장 단말 `/pop/` |
+| `https://gw.<도메인>/` | 그룹웨어 :8400 | ERP가 결재 화면으로 보내는 주소(`GW_BASE_URL`), 바로가기(`GW_ERP_URL` 등) |
+| `https://hub.<도메인>/` | AI 허브 :8500 | 설정 링크 메일(`HUB_PUBLIC_URL`) |
+| `https://mail.<도메인>/` | 메일함 화면 :8025 | 2단계 인증번호·브리핑 메일. 지우기(DELETE)·보내기 API는 막았다 |
+
+모든 하위 도메인에서 `/if/*`(시스템 사이 연동), `/agent/*`(에이전트 API), `/docs`·`/openapi.json`은 Caddy가 404로 막는다(파드 안에서만 쓴다).
+응답에 `X-Robots-Tag: noindex`를 붙인다.
+
+## 메모리 배분(t3.xlarge 16GB)
+
+| 컨테이너 | 상한 | 로컬 실측(시드 뒤 평상시, `docker stats`) | 비고 |
+|---|---|---|---|
+| mssql | 2560MB | 1.58GB | `MSSQL_MEMORY_LIMIT_MB=2048` |
+| llama | 6GB | 1.7GB(쉴 때) · 시드 중 1.9GB | GGUF 3.7GB는 mmap이라 쓰는 만큼만 잡힌다. KV 8k. CPU 4(`LLAMA_CPUS`, 서버 3) |
+| erp · mes | 각 512MB | 123MB · 147MB | |
+| pms · gw | 각 384MB | 93MB · 83MB | |
+| hub | 640MB | 69MB | |
+| *-worker ×5 | 각 256MB | 62~129MB | mes-worker가 가장 크다 |
+| hub-executor · ops-morning · helpdesk | 각 192MB | 61 · 58 · 58MB | |
+| collector · mailpit · caddy | 각 128MB | 52 · 17 · 14MB | |
+| pod | 32MB | 2MB | |
+| **평상시 합계** | **상한 약 13.1GB** | **실측 약 4.4GB** | OS·Docker 몫 약 1GB, 스왑 4GB |
+| 재시드 때 더해지는 것 | mssql-rt 2GB, seeder 4GB | mssql-rt 0.76GB, seeder 0.6GB(안에서 다섯 서버·에이전트를 띄운 때) | 그동안 상시 앱 14개(상한 약 4.3GB)는 멈춘다 → 상한 합 약 14.8GB |
+
+## 비밀값
+
+| 무엇 | 어디서 만드나 | 어디에 있나 |
+|---|---|---|
+| SQL 로그인 비밀번호 15개(sa, 시스템 *_app, hub_owner·hub_app·hub_exec, monitor_op, backup_op, 마스터 키, 백업 인증서 키, 복구 시험 sa·restore_rt 등) | 서버, 처음 `deploy` 때 `server/init_secrets.py`(표준 라이브러리 `secrets`) | `/opt/plant-showcase/secrets/showcase.env`(root 0600, 폴더 0700) |
+| 시스템 세션 키·Fernet 키(`*_SECRET_KEY`, `*_ENC_KEY`, `HUB_EXEC_ENC_KEY`, `PLANTCOLLECT_ENC_KEY`, `PLANTBACKUP_ENC_KEY`) | 위와 같음 | 위와 같음 |
+| 관리자 비밀번호(`admin`·`hubadmin`) | 위와 같음(공개하지 않는다) | 위와 같음 |
+| 사내 모델 API 키(`LLM_API_KEY`) | 위와 같음 | 위 파일 → llama 컨테이너는 tmpfs `/run/llm/api-key`로 옮기고 환경 변수를 지운다 |
+| 메일함 보내기 API 막기 | 위와 같음(아무도 모르는 비밀번호의 `{SHA}` 해시만) | `secrets/mailpit-send-api.htpasswd` |
+| 연동 계정 키 15개, 에이전트 비밀(앱 키·서명 비밀) | 재시드 때 시드가 각 시스템 CLI로 발급 | 각 시스템 DB(Fernet 암호화), 에이전트 `.env`는 에이전트 볼륨(0700)에만 |
+
+- 저장소·이미지·Actions 기록에는 비밀값이 없다. 이미지 빌드 마지막 단계가 `*.local.env`·`.env`·`*.pvk`·`*.gguf`가 들어 있으면 빌드를 실패시킨다.
+- 컨테이너는 필요한 비밀만 받는다(예: 실행 계정 키는 `hub-executor`만, DB 소유자 비밀번호는 `seeder`만). 시드가 쓰는 접속 주소 파일은 seeder의 tmpfs에만 있다.
+- 시드 출력은 키·비밀번호·인증번호를 내지 않는다(SSM 출력이 Actions 기록에 남는다). 로컬 확인 때 비밀값 35개가 시드 기록에 없는지 대조했다.
+- 남는 점: 비밀값은 compose 환경 변수로 넘기므로 서버의 root는 `docker inspect`로 볼 수 있다(서버에는 SSH가 없고 SSM은 Actions 역할로만 쓴다).
+
+## 공개 서버의 위험과 대응
+
+| 위험 | 대응 |
+|---|---|
+| 방문자가 자료를 바꾸거나 지운다 | 재시드(`reseed`)로 처음 상태. 시드는 DB 다섯을 지우고 다시 만든다 |
+| 시연 계정 비밀번호가 공개돼 있다 | 가상 회사·가상 자료뿐. 비밀번호는 서버마다 정한다(`SHOWCASE_DEMO_PASSWORD`, 기본은 저장소 값). 관리자 계정은 무작위 비밀번호로 공개하지 않는다 |
+| 2단계 인증번호가 공개 메일함에 보인다 | 공개 시연이라 의도한 것. 메일함 지우기·보내기 API는 막아 다른 사람의 인증번호 메일을 지우거나 가짜 메일을 넣지 못한다 |
+| 사내 모델(CPU) 호출 남용 | 허브 호출 한도: 헬프데스크 하루 150회, 사람당 시간당 10턴, 아침 점검 하루 10회(`sy_env`, 시드가 넣음). 추론 서버는 병렬 1, CPU 상한 |
+| 방문자가 관리 화면에 외부 주소를 넣어 서버가 밖으로 요청 | 앱 컨테이너는 인터넷 경로 없는 내부 망(pod)에만 있다. 허브 `[lg.local]`은 파일 설정이라 화면에서 못 바꾼다 |
+| 연동·에이전트 API를 밖에서 두드림 | `/if/*`·`/agent/*`·`/docs`는 Caddy에서 404. 에이전트·SQL Server·추론 서버는 127.0.0.1에만 묶였다 |
+| 서버 침입 뒤 AWS로 번짐 | 인스턴스 역할은 SSM 관리 + 이 ECR 받기 + 모델 버킷 읽기뿐. IMDSv2만, 홉 한도 1이라 컨테이너에서는 자격 증명에 닿지 않는다. SSH 없음 |
+| 검색 엔진 색인 | `X-Robots-Tag: noindex`, 안내 화면 `robots` 메타 |
+| 크레딧 고갈로 느려짐 | t3 `unlimited`(기준선 넘는 만큼 따로 청구, 아래 비용). 꺼 두면 0 |
+| Let's Encrypt 발급 실패 반복(제한) | DNS A 레코드를 먼저 달고 `deploy`한다(아래 순서) |
+
+## 비용(서울, 온디맨드, AWS Price List API로 확인 2026-12-12)
+
+| 항목 | 단가 | 켜 둔 동안 | 꺼 둔 동안 |
+|---|---|---|---|
+| t3.xlarge | $0.208/시간 | $0.208/시간 | 0 |
+| 공인 IPv4(EIP) | $0.005/시간(사용 중·유휴 같음) | $0.005/시간 | $0.005/시간 |
+| gp3 60GB | $0.0912/GB-월 | 약 $0.0075/시간 | 약 $0.0075/시간(월 $5.5) |
+| t3 unlimited 초과 크레딧 | $0.05/vCPU-시간 | 재시드·추론이 몰릴 때만(4 vCPU를 한 시간 꽉 쓰면 최대 약 $0.12) | 0 |
+| 세부 모니터링 | $0.30/지표-월(켜 둔 시간만큼 나눔) | 약 $0.003/시간 | 0 |
+| ECR 약 1.5GB | $0.10/GB-월 | 월 약 $0.15 | 같음 |
+| S3 모델 3.7GB | $0.025/GB-월 | 월 약 $0.09 | 같음 |
+| **합계** | | **약 $0.22~0.34/시간**(하루 8시간 켜면 약 $1.8~2.7) | **약 $0.013/시간(월 약 $9.4)** |
+
+데이터 전송(나가는 트래픽)은 시연 규모에서 작아 넣지 않았다. 지우면(`down`) 모두 0.
+
+## 처음 켜기
+
+사용자가 할 일이다(관리자 자격 증명이 있는 PC, 저장소 뿌리에서). 순서가 중요하다: DNS를 먼저 달아야 Caddy가 인증서를 받는다.
+
+1. **CI 역할 두 개**(한 번만): `infra-policy.json`에 시연 서버 권한을 더했고 새 역할 `github-actions-plant-showcase`가 생긴다.
+   ```powershell
+   gh api repos/jjh7757/plant-ai-hub/actions/oidc/customization/sub --jq .sub_claim_prefix
+   uv run --with boto3 python plant/infra/ci/bootstrap_ci.py --sub-prefix repo:jjh7757@307797437/plant-ai-hub@1493782243          # 할 일 보기
+   uv run --with boto3 python plant/infra/ci/bootstrap_ci.py --sub-prefix repo:jjh7757@307797437/plant-ai-hub@1493782243 --apply  # 역할 둘·정책 맞추기
+   ```
+2. **GitHub 환경과 변수**:
+   ```powershell
+   # 환경 showcase: main 브랜치만, 승인자 없음 (aws-infra는 이미 있다: 승인자 저장소 주인, main만)
+   gh api -X PUT repos/jjh7757/plant-ai-hub/environments/showcase --input - <<'EOF'
+   {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+   EOF
+   gh api -X POST repos/jjh7757/plant-ai-hub/environments/showcase/deployment-branch-policies -f name=main -f type=branch
+   gh variable set AWS_SHOWCASE_ROLE_ARN --body "arn:aws:iam::<계정>:role/github-actions-plant-showcase"
+   gh variable set SHOWCASE_DOMAIN --body "plant.ai-agent-develop.cloud"
+   gh variable set SHOWCASE_DEMO_PASSWORD --body "<공개해도 되는 시연 비밀번호(9자 이상, 숫자·소문자·특수문자)>"
+   ```
+   (PowerShell이면 `--input -` 대신 JSON을 파일로 써서 `--input 파일`.)
+3. **`up`**: Actions → `showcase` → `up`(환경 `aws-infra` 승인). 요약에 공인 IP와 모델을 올릴 S3 주소가 나온다.
+4. **모델 올리기**(GGUF 3.7GB, 이 PC의 변환본):
+   ```powershell
+   aws s3 cp C:\Users\jjh7757\plant-llm\models\kanana-2-3b-instruct-q8_0.gguf s3://plant-showcase-<계정>-models/kanana-2-3b-instruct/kanana-2-3b-instruct-q8_0.gguf --region ap-northeast-2
+   (Get-FileHash C:\Users\jjh7757\plant-llm\models\kanana-2-3b-instruct-q8_0.gguf -Algorithm SHA256).Hash   # 1CE1B6A7...D5A7 이어야 한다
+   ```
+5. **DNS(가비아)**: `ai-agent-develop.cloud` 레코드 관리에서 A 레코드 둘 — 호스트 `plant` → 공인 IP, 호스트 `*.plant` → 공인 IP(TTL 600).
+   `nslookup erp.plant.ai-agent-develop.cloud`가 그 IP를 낼 때까지 기다린다.
+6. **`deploy`**: Actions → `showcase` → `deploy`. 이미지 둘 빌드·푸시 → 서버가 모델을 받아 sha256 대조 → 비밀값 생성 → 처음이면 모델 원본(약 7GB)을 받고 시드까지(20~40분 예상, 로컬 실측 재시드 9분).
+   SSM 결과가 `Success`가 아니면 작업이 실패한다.
+7. 확인: `https://plant.ai-agent-develop.cloud/` 안내 화면 → 허브에 `120015`로 로그인 → 아침 점검 결과.
+8. 다 보면 **`stop`**. 다음에 쓸 때 **`start`**(컨테이너는 스스로 다시 뜬다. 추론 서버는 GGUF 대조로 1분쯤 걸린다).
+   방문자가 많이 바꿔 놓았으면 **`reseed`**. 그만 쓸 때 **`down`**(ECR·모델 버킷까지 지운다).
+
+서버 안에서 직접 보려면 SSM 세션(`aws ssm start-session --target <인스턴스>`) → `sudo plant-showcase status`.
+
+## 파일
+
+| 파일 | 하는 일 |
+|---|---|
+| `Dockerfile`(+`Dockerfile.dockerignore`) | 앱 이미지. 화면 다섯 빌드(node) → Python 3.13 + uv로 시스템·에이전트·도구 가상 환경 → `hub.showcase.toml` 생성 |
+| `llama/Dockerfile`, `llama/entrypoint.sh` | 추론 서버 이미지(b13171 소스 빌드), 시작 때 GGUF sha256 대조·API 키 파일 |
+| `docker-compose.yml` | 위 구조 전부. 일회성은 profile `reseed`(mssql-rt·seeder), `fetch`(model-fetch) |
+| `caddy/Caddyfile`, `caddy/site/` | 하위 도메인, 보안 머리말, 안내 화면(Caddy 템플릿으로 도메인·비밀번호를 넣는다) |
+| `sql/cert_export.sql`, `sql/cert_import.sql` | 백업 인증서를 복구 시험 인스턴스로 넘기기(docker 소켓 없이 sqlcmd로) |
+| `seed/seed.py` | 시드·재시드(파드 안). `tools/live_ai_demo.py`의 도우미를 불러 서버 모양으로 바꿔 끼운다 |
+| `seed/model_fetch.py` | `hub model upstream` + 원본 파일 받기(해시 대조) |
+| `seed/set_demo_password.py` | 네 시스템의 시연 비밀번호를 서버 값으로(그 시스템의 `set_password` 그대로) |
+| `server/plant-showcase.sh` | 서버 명령(user_data가 설치). 이미지 받기·구성 꺼내기 → `deploy.sh` |
+| `server/deploy.sh`, `server/reseed.sh`, `server/health.sh`, `server/init_secrets.py` | 배포·재시드·확인·비밀값 |
+| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 헬프데스크도 사내) |
+| `../infra/terraform/envs/showcase/` | VPC·EC2·EIP·보안그룹·ECR·모델 버킷·인스턴스 역할, `user_data.sh.tftpl` |
+| `../infra/ci/showcase-deploy-policy.json` | 배포 역할 권한 |
+| `../../.github/workflows/showcase.yml` | up·deploy·reseed·start·stop·down |
+
+저장소 코드에서 바꾼 것(기본 동작은 그대로, 환경 변수가 있을 때만 달라진다):
+- PMS·그룹웨어(웹 서버와 `gw worker`) 메일을 `mailer_from_env`로: `PMS_SMTP_HOST`·`GW_SMTP_HOST`가 있으면 SMTP, 없으면 전처럼 기록 파일.
+- 백업 도구 `PLANTBACKUP_RT_SHARE_DIR`·`_RT_SHARE_PATH`: 복구 시험 사본을 `docker cp` 대신 공유 폴더로(시험 `ops/backup/tests/test_rt_share.py`).
+- 에이전트 둘 `OPS_MORNING_HUB_TIMEOUT_SEC`·`HELPDESK_HUB_TIMEOUT_SEC`: 허브 호출 대기(기본 60초). CPU 추론 서버용.
+
+## 로컬 확인
+
+x86 Docker Desktop(16 CPU, 15.3GiB)에서 서버와 같은 compose로 띄워 봤다. 도메인 `plant.localhost`, Caddy는 HTTP 18080(인증서 없이,
+`CADDY_SITE_PREFIX=http://`), 모델 GGUF·원본은 이 PC의 폴더를 마운트(서버는 S3에서 받아 sha256 대조, `server/deploy.sh`).
+
+```bash
+cd plant/showcase
+mkdir -p .local && cp <아래 예시> .local/local.conf        # 설정(커밋하지 않는다)
+python server/init_secrets.py .secrets                      # 비밀값(커밋하지 않는다)
+docker build -f llama/Dockerfile -t plant-showcase-llama:b13171 llama
+(cd .. && docker build -f showcase/Dockerfile -t plant-showcase-app:dev .)
+export MSYS_NO_PATHCONV=1                                   # Git Bash
+SHOWCASE_BASE="$PWD/.local" SHOWCASE_APPDIR="$PWD" SHOWCASE_RUNTIME_ENV=.local/local.conf \
+  SHOWCASE_SECRETS_ENV=.secrets/showcase.env bash server/reseed.sh
+docker compose --env-file .local/local.conf --env-file .secrets/showcase.env down -v   # 끝나면 내린다
+```
+
+`.local/local.conf` 예시: `COMPOSE_PROJECT_NAME=plant-showcase`, `APP_IMAGE=plant-showcase-app:dev`, `LLAMA_IMAGE=plant-showcase-llama:b13171`,
+`MODEL_DIR=C:/Users/<나>/plant-llm/models`, `MODEL_FILE=kanana-2-3b-instruct-q8_0.gguf`, `MODEL_SHA256=1ce1b6a7…d5a7`,
+`MODEL_SRC_DIR=C:/Users/<나>/plant-llm/kanana-2-3b-instruct`, `SECRETS_DIR=<절대 경로>/.secrets`, `SHOWCASE_DOMAIN=plant.localhost`,
+`SHOWCASE_SCHEME=http`, `SHOWCASE_URL_SUFFIX=:18080`, `CADDY_SITE_PREFIX=http://`, `SHOWCASE_HTTP_PORT=18080`, `SHOWCASE_HTTPS_PORT=18443`,
+`SHOWCASE_SECURE_COOKIE=0`, `SHOWCASE_APP_ENV=dev`, `SHOWCASE_DEMO_PASSWORD=<시연 비밀번호>`.
+(호스트 포트 1433·1434·2525·8025·8100~8600·9510·9520은 쓰지 않는다. 시연 PC의 기존 컨테이너와 겹치지 않는다.)
+
+### 로컬 확인 결과 (2026-12-12)
+
+| 항목 | 결과 |
+|---|---|
+| 이미지 | 앱 `plant-showcase-app` 1.22GB, 추론 `plant-showcase-llama:b13171` 183MB(소스 묶음 sha256 대조, `--version` 1.1.1-dev) |
+| 재시드 전체(`server/reseed.sh`) | **9분**, 종료 코드 0. 그중 시드 8.1분: reset 다섯 나란히 99초, 짝짓기 15개, 새 거래 아홉 흐름 91초, 백업 전체·로그·첨부·복구 시험 15초, 반입(원본 12개·GGUF 대조) 80초, 반입 시험 45초, 브리핑 43초, 헬프데스크 13초 |
+| 시드 대조 | **통과 82 · 실패 0 · 견본과 다름 0 · 해당 없음 1**(브리핑의 "메일 중계" 줄: 이 서버에는 중계가 없다) |
+| 복구 시험 | 다섯 DB 모두 성공(복구 시험 인스턴스, 공유 폴더 경유), rto 1~2초 |
+| 사내 모델 반입 | upstream(고정 revision) → intake 원본 12개 해시 통과 → eval `경고`(데이터 구획 속 지시·주소 만들기 경고, 요약·한국어 통과) → 신청자 승인 409 `same_person` → 다른 IT-OPS(110008)가 메일 인증번호로 승인 → 게이트웨이 `usable=True` |
+| 아침 점검 브리핑 | **사내 모델로 작성**: 감사 LLM호출 `tier 사내 · provider local · model kanana-2-3b-instruct-q8 · route_why auto_full_text`, 머리줄 "모델: local/kanana-2-3b-instruct-q8 · 보냄 4 · 메타데이터만 1 · 제외 0", 모델 구역 "[모델 의견] 먼저 볼 것 (사내 모델)". 주입 의심 경보는 프롬프트에서 빠짐(`suspect_withheld 1`), 메일 2통(IT-OPS 둘) |
+| 하위 도메인 | 안내·erp·pms·mes·gw·hub·mail 모두 **200**(Caddy 경유). 파드 안 health 여섯 통과 |
+| 막은 것 | `/if/*`·`/agent/*`·`/docs`·`/openapi.json` 404, 메일함 DELETE 403, 보내기 API 401. `X-Robots-Tag`·`nosniff`·`X-Frame-Options` 붙음 |
+| 방문자 흐름 | Caddy를 거쳐 허브에 `120015` + 시연 비밀번호 → 공개 메일함에서 인증번호 → 브리핑 목록 200(모델 사용 표시). `150012`는 로그인되고 브리핑은 403(IT-OPS만) |
+| 운영 모드 | erp·hub를 `*_ENV=prod`(서버 기본)로 다시 띄워 health 200, 로그인 401(틀린 비밀번호) 확인 |
+| 앱 이미지만 바꿔 다시 배포 | 파드·추론 서버·DB는 그대로 두고 앱 14개만 다시 만들어짐 |
+| 비밀값 누출 | 비밀값 35개가 시드·재시드 출력에 없음(값 대조) |
+| 시험 | `ops/backup` 21 통과(새 시험 2개 포함), PMS 1695 통과, 그룹웨어 1863 통과·1 xfail, 에이전트 ops_morning 15·helpdesk 56 통과 |
+| Terraform | `fmt`·`validate` 통과, `plan`(임시 로컬 상태) 22개 추가, checkov(`plant/infra/terraform` 전체) **실패 0**(통과 203, 예외 16 — showcase 6개는 자원마다 사유) |
+| IAM Access Analyzer | `infra-policy.json`·`showcase-deploy-policy.json`·인스턴스 역할 정책 지적 없음. 신뢰 정책은 GitHub OIDC 일반 경고 2개(`SPECIFIC_GITHUB_REPO_AND_BRANCH_RECOMMENDED`·`CONFIRM_AUDIENCE_CLAIM_TYPE`, 불변 식별자 형식 sub를 분석기가 읽지 못함, `aud`는 `sts.amazonaws.com`으로 맞춤) |
+
+서버(t3.xlarge, 2코어 4스레드)는 이 PC보다 CPU 추론이 몇 배 느리다(이 PC 4스레드: 프롬프트 약 45토큰/초, 생성 약 7.5토큰/초).
+그래서 허브 `[lg.local] timeout_sec=600`, 에이전트 `*_HUB_TIMEOUT_SEC=600`으로 늘렸다(에이전트 기본 60초로는 브리핑이 모델 없이 나간다, 처음 시드에서 확인).

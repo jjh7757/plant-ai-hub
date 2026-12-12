@@ -1,0 +1,56 @@
+#!/bin/bash
+# 시연 서버 처음 켜기(cloud-init user_data, 처음 부팅 때 한 번). 비밀값은 여기 없다(서버가 deploy 때 만든다, plant/showcase/server/init_secrets.py).
+# 하는 일: 스왑, Docker(공식 apt 저장소) + compose, AWS CLI, Docker 로그 순환, 설정 파일, 명령 plant-showcase.
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+# 스왑(SQL Server 둘 + CPU 추론이 겹치는 재시드 때의 여유)
+if [ ! -f /swapfile ]; then
+  fallocate -l ${swap_gb}G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  sysctl -w vm.swappiness=10
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-plant-showcase.conf
+fi
+
+# Docker Engine + compose 플러그인(Docker 공식 apt 저장소, 서명 키 확인)
+apt-get update -y
+apt-get install -y ca-certificates curl python3 unzip
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu noble stable" > /etc/apt/sources.list.d/docker.list
+apt-get update -y
+apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+
+# Docker 로그 순환(컨테이너마다 10MB × 3)
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" }, "live-restore": true }
+JSON
+systemctl enable --now docker
+systemctl restart docker
+
+# AWS CLI v2(ECR 로그인·S3 모델 받기). SSM 에이전트는 우분투 AMI에 들어 있다(snap amazon-ssm-agent)
+snap install aws-cli --classic
+
+# 설정(비밀 아님)과 명령
+install -d -m 0755 /opt/plant-showcase
+install -d -m 0700 /opt/plant-showcase/secrets
+cat > /opt/plant-showcase/showcase.conf <<'CONF'
+# terraform envs/showcase user_data가 썼다(비밀 아님). 바꾸려면 down → up 또는 이 파일을 고치고 deploy
+AWS_REGION=${region}
+ECR_REPO_URL=${ecr_repo_url}
+MODEL_BUCKET=${model_bucket}
+MODEL_KEY=${model_key}
+MODEL_FILE=${model_file}
+MODEL_SHA256=${model_sha256}
+SHOWCASE_DOMAIN=${domain}
+SHOWCASE_DEMO_PASSWORD='${demo_password}'
+CONF
+chmod 0644 /opt/plant-showcase/showcase.conf
+echo '${dispatcher_b64}' | base64 -d > /usr/local/bin/plant-showcase
+chmod 0755 /usr/local/bin/plant-showcase
+echo "plant-showcase bootstrap done" > /opt/plant-showcase/.bootstrapped

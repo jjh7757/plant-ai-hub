@@ -1,0 +1,25 @@
+# 앱 이미지(plant/showcase/Dockerfile, 맥락 plant/)에 넣지 않는 것. 비밀값·실행 자료·빌드 산출물·모델.
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.pyc
+**/*.tsbuildinfo
+**/.env
+**/*.local.env
+**/*.db
+**/*.gguf
+**/data
+**/data_*
+**/certs
+.live
+infra
+docs
+showcase/.secrets
+showcase/.local
+ops/mail/certs
+ops/collector/ops.local.env
+ops/backup/backup.local.env
+agents/*/.env
+tools/__pycache__

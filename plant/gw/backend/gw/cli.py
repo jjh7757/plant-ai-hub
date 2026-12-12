@@ -161,13 +161,17 @@ def _serve(host: str, port: int) -> int:
 
 
 def _worker(interval: int, once: bool) -> int:
+    from plant_common import mail
     from plant_common.jobs import run_due
     from plant_common.screen import autodiscover
 
     from .config import load_settings
     from .system import build_system
 
-    build_system(load_settings())
+    settings = load_settings()
+    build_system(settings)
+    # 웹 서버(main.py)와 같은 메일러: `GW_SMTP_HOST`가 있으면 SMTP, 없으면 `GW_MAIL_LOG` 기록
+    mail.set_mailer(mail.mailer_from_env("GW", settings.mail_log or None))
     autodiscover("gw.modules")
     log = logging.getLogger("gw.worker")
     log.info("예약 작업 실행기를 시작합니다(%s초 간격).", interval)

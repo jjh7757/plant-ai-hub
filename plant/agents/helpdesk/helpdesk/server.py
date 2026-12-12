@@ -71,7 +71,7 @@ def create_app(settings: Settings | None = None, rules: dict | None = None, tran
         return {"status": "ok", "agent": st.agent_cd}
 
     def do_turn(body: dict) -> None:
-        hub = HubClient(st.hub_url, st.agent_cd, st.secret, body["delegation"], transport=transport)
+        hub = HubClient(st.hub_url, st.agent_cd, st.secret, body["delegation"], transport=transport, timeout=st.hub_timeout)
         try:
             out = Flow(hub, rl).handle(body["conversation_id"], body["text"])
             app.state.outcomes.append(out)

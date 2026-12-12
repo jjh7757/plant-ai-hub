@@ -12,6 +12,7 @@
 | `PLANTBACKUP_RT_CONTAINER` | `plant-mssql-rt` | 복구 시험 컨테이너. 대기 볼륨의 읽기 전용 마운트에서 .bak을 가져오는 길이기도 하다 |
 | `PLANTBACKUP_STAGING_DIR` | (빔) | 백업 대기 볼륨을 읽기 전용 공유로 연 경로. 있으면 그 경로에서 복사하고, 없으면 `docker cp`로 컨테이너의 마운트에서 가져온다 |
 | `PLANTBACKUP_STAGING_PATH` | `/var/opt/mssql/backup` | SQL Server 쪽에서 본 대기 볼륨 경로 |
+| `PLANTBACKUP_RT_SHARE_DIR`·`_RT_SHARE_PATH` | (빔)·`/var/opt/mssql/rtin` | 복구 시험 인스턴스와 나눠 쓰는 작업 폴더(백업 서버 쪽 경로·복구 시험 인스턴스 쪽 경로). 있으면 복구 시험 사본을 `docker cp` 대신 이 폴더로 옮긴다(시연 서버 `plant/showcase`처럼 `docker` 명령이 없는 곳) |
 | `PLANTBACKUP_ATTACH` | (빔) | `erp=경로,pms=경로,…` 첨부 폴더(읽기 전용 공유) |
 | `PLANTBACKUP_SQLITE` | (빔) | sqlite 엔진: `erp=경로,…` DB 파일 |
 | `PLANTBACKUP_CERT_DIR` | `./certs` | 백업 인증서·개인키 파일(봉인 사본 작업용). 저장소에서 무시된다 |
@@ -59,6 +60,8 @@ class Config:
     rt_container: str = "plant-mssql-rt"
     staging_dir: str = ""
     staging_path: str = "/var/opt/mssql/backup"
+    rt_share_dir: str = ""
+    rt_share_path: str = "/var/opt/mssql/rtin"
     attach: dict[str, str] = field(default_factory=dict)
     sqlite: dict[str, str] = field(default_factory=dict)
     cert_dir: Path = Path("certs")
@@ -124,6 +127,7 @@ class Config:
             rt_host=g("RT_HOST", "127.0.0.1"), rt_port=int(g("RT_PORT", "1434")), rt_user=g("RT_USER", "restore_rt"),
             rt_password=g("RT_PASSWORD"), rt_container=g("RT_CONTAINER", "plant-mssql-rt"),
             staging_dir=g("STAGING_DIR"), staging_path=g("STAGING_PATH", "/var/opt/mssql/backup").rstrip("/"),
+            rt_share_dir=g("RT_SHARE_DIR"), rt_share_path=g("RT_SHARE_PATH", "/var/opt/mssql/rtin").rstrip("/"),
             attach=_pairs(g("ATTACH")), sqlite=_pairs(g("SQLITE")), cert_dir=Path(g("CERT_DIR", "certs")),
             row_tolerance=float(g("ROW_TOLERANCE", "0.01")), attach_link_strict=g("ATTACH_LINK_STRICT", "1") != "0",
             s3_bucket=g("S3_BUCKET"), s3_endpoint_url=g("S3_ENDPOINT_URL"), s3_prefix=g("S3_PREFIX", "backup/"),

@@ -65,7 +65,7 @@ def create_app(settings: Settings | None = None, client: HubClient | None = None
     app.state.runs = []  # 시험용: 받은 /run 처리 결과
 
     def hub() -> HubClient:
-        return client or HubClient(st.hub_url, st.agent_cd, st.secret)
+        return client or HubClient(st.hub_url, st.agent_cd, st.secret, timeout=st.hub_timeout)
 
     @app.get("/health")
     def health():

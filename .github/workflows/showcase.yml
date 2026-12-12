@@ -1,0 +1,220 @@
+# 공개 시연 서버(plant/showcase): EC2 한 대에 plant/ 전체. 설명·처음 켜기: plant/showcase/README.md
+# 수동 실행만. 장기 액세스 키 없이 GitHub OIDC로 역할을 가정한다(plant/infra/ci).
+# - up·down : Terraform(envs/showcase) 만들기·지우기. 환경 aws-infra(저장소 주인 승인), 역할 github-actions-plant-infra
+# - deploy  : 이미지 빌드(x86) → ECR → SSM으로 서버의 plant-showcase deploy(처음이면 시드까지)
+# - reseed  : SSM으로 plant-showcase reseed(방문자가 바꾼 것을 처음 상태로)
+# - start·stop : 인스턴스 켜기·끄기(필요할 때만 켠다)
+#   deploy·reseed·start·stop은 환경 showcase(main 브랜치만, 승인자 없음), 역할 github-actions-plant-showcase
+name: showcase
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "up: 만들기 / deploy: 배포 / reseed: 재시드 / start: 켜기 / stop: 끄기 / down: 지우기"
+        type: choice
+        options: [deploy, reseed, start, stop, up, down]
+        default: deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: showcase
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: ap-northeast-2
+  TF_VERSION: "1.17.3"
+  TF_DIR: plant/infra/terraform/envs/showcase
+  TF_IN_AUTOMATION: "1"
+  ECR_REPO: plant-showcase
+  LLAMA_TAG_PREFIX: llama-b13171
+
+jobs:
+  # ---------------------------------------------------------------- up·down (Terraform)
+  infra:
+    if: inputs.action == 'up' || inputs.action == 'down'
+    runs-on: ubuntu-latest
+    environment: aws-infra
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      TF_VAR_domain: ${{ vars.SHOWCASE_DOMAIN }}
+      TF_VAR_demo_password: ${{ vars.SHOWCASE_DEMO_PASSWORD }}
+      TF_VAR_force_destroy: "true"
+    defaults:
+      run:
+        working-directory: ${{ env.TF_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+      - name: 변수 확인
+        run: |
+          test -n "$TF_VAR_domain" || { echo "저장소 변수 SHOWCASE_DOMAIN이 없습니다"; exit 1; }
+          test -n "$TF_VAR_demo_password" || { echo "저장소 변수 SHOWCASE_DEMO_PASSWORD가 없습니다"; exit 1; }
+      - name: AWS 자격 증명 (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_INFRA_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: plant-showcase-infra-${{ github.run_id }}
+      - name: init (원격 상태 S3, 키 plant/showcase.tfstate)
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=plant/showcase.tfstate" \
+            -backend-config="region=${AWS_REGION}" \
+            -backend-config="encrypt=true" \
+            -backend-config="use_lockfile=true"
+      - name: up (plan → apply)
+        if: inputs.action == 'up'
+        run: |
+          terraform plan -input=false -no-color -out=tfplan | tee plan.txt
+          terraform apply -input=false -no-color tfplan
+          {
+            echo '### 시연 서버'
+            echo "- 공인 IP: \`$(terraform output -raw public_ip)\` → 가비아 DNS에 A 레코드 \`plant\`, \`*.plant\` 두 개"
+            echo "- 모델 올릴 곳: \`$(terraform output -raw model_s3_uri)\`"
+            echo "- 다음: 모델 업로드 → DNS → Actions showcase \`deploy\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: down (destroy)
+        if: inputs.action == 'down'
+        run: terraform destroy -input=false -no-color -auto-approve
+
+  # ---------------------------------------------------------------- deploy·reseed·start·stop
+  ops:
+    if: inputs.action != 'up' && inputs.action != 'down'
+    runs-on: ubuntu-latest
+    environment: showcase
+    timeout-minutes: 150
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AWS 자격 증명 (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_SHOWCASE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: plant-showcase-${{ inputs.action }}-${{ github.run_id }}
+
+      - name: 인스턴스 찾기(태그 Project=plant-showcase)
+        id: inst
+        run: |
+          set -euo pipefail
+          ID=$(aws ec2 describe-instances \
+            --filters Name=tag:Project,Values=plant-showcase Name=tag:Name,Values=plant-showcase-app \
+                      Name=instance-state-name,Values=pending,running,stopping,stopped \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          test -n "$ID" && [ "$(echo "$ID" | wc -w)" = 1 ] || { echo "인스턴스를 하나로 찾지 못했습니다: '$ID' (먼저 up)"; exit 1; }
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: stop
+        if: inputs.action == 'stop'
+        env:
+          ID: ${{ steps.inst.outputs.id }}
+        run: |
+          aws ec2 stop-instances --instance-ids "$ID" --output text >/dev/null
+          aws ec2 wait instance-stopped --instance-ids "$ID"
+          echo "꺼짐: $ID (EBS·탄력적 IP 비용만 나간다)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 켜기·SSM 연결 기다리기
+        if: inputs.action != 'stop'
+        env:
+          ID: ${{ steps.inst.outputs.id }}
+        run: |
+          set -euo pipefail
+          aws ec2 start-instances --instance-ids "$ID" --output text >/dev/null
+          aws ec2 wait instance-running --instance-ids "$ID"
+          for i in $(seq 1 60); do
+            PING=$(aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$ID" \
+              --query 'InstanceInformationList[0].PingStatus' --output text 2>/dev/null || true)
+            [ "$PING" = "Online" ] && { echo "SSM 연결됨"; exit 0; }
+            sleep 10
+          done
+          echo "SSM 에이전트가 10분 안에 연결되지 않았습니다"; exit 1
+
+      - name: ECR 로그인
+        if: inputs.action == 'deploy'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.action == 'deploy'
+
+      - name: 이미지 태그(이미 있으면 다시 빌드하지 않는다, 태그 변경 불가 저장소)
+        if: inputs.action == 'deploy'
+        id: tags
+        env:
+          LLAMA_HASH: ${{ hashFiles('plant/showcase/llama/**') }}
+        run: |
+          set -euo pipefail
+          APP_TAG="app-${GITHUB_SHA::12}"
+          LLAMA_TAG="${LLAMA_TAG_PREFIX}-${LLAMA_HASH::12}"
+          has() { aws ecr describe-images --repository-name "$ECR_REPO" --image-ids "imageTag=$1" >/dev/null 2>&1 && echo 1 || echo 0; }
+          {
+            echo "app=$APP_TAG"; echo "llama=$LLAMA_TAG"
+            echo "app_exists=$(has "$APP_TAG")"; echo "llama_exists=$(has "$LLAMA_TAG")"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: 빌드·푸시 추론 서버(llama.cpp b13171 소스 빌드, CPU)
+        if: inputs.action == 'deploy' && steps.tags.outputs.llama_exists == '0'
+        uses: docker/build-push-action@v6
+        with:
+          context: plant/showcase/llama
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ steps.tags.outputs.llama }}
+          cache-from: type=gha,scope=llama
+          cache-to: type=gha,scope=llama,mode=max
+
+      - name: 빌드·푸시 앱(다섯 시스템·에이전트·운영 도구, 화면은 빌드해 백엔드가 준다)
+        if: inputs.action == 'deploy' && steps.tags.outputs.app_exists == '0'
+        uses: docker/build-push-action@v6
+        with:
+          context: plant
+          file: plant/showcase/Dockerfile
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          build-args: GIT_SHA=${{ github.sha }}
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ steps.tags.outputs.app }}
+          cache-from: type=gha,scope=app
+          cache-to: type=gha,scope=app,mode=max
+
+      - name: SSM으로 서버 명령(성공이 아니면 실패)
+        if: inputs.action == 'deploy' || inputs.action == 'reseed'
+        env:
+          ID: ${{ steps.inst.outputs.id }}
+          ACTION: ${{ inputs.action }}
+          APP_TAG: ${{ steps.tags.outputs.app }}
+          LLAMA_TAG: ${{ steps.tags.outputs.llama }}
+        run: |
+          set -euo pipefail
+          if [ "$ACTION" = deploy ]; then CMD="/usr/local/bin/plant-showcase deploy $APP_TAG $LLAMA_TAG"; else CMD="/usr/local/bin/plant-showcase reseed"; fi
+          CMD_ID=$(aws ssm send-command --instance-ids "$ID" --document-name AWS-RunShellScript \
+            --comment "plant-showcase $ACTION ${GITHUB_RUN_ID}" --timeout-seconds 600 \
+            --parameters "{\"commands\":[\"$CMD\"],\"executionTimeout\":[\"7200\"]}" \
+            --query Command.CommandId --output text)
+          echo "CommandId: $CMD_ID"
+          # aws ssm wait command-executed는 100초쯤에 포기한다. 시드는 수십 분이라 직접 기다린다
+          STATUS=Pending
+          for i in $(seq 1 480); do
+            sleep 15
+            STATUS=$(aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in Pending|InProgress|Delayed) continue ;; *) break ;; esac
+          done
+          echo "----- 서버 출력(끝부분) -----"
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$ID" --query StandardOutputContent --output text | tail -n 120
+          aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$ID" --query StandardErrorContent --output text | tail -n 40 >&2
+          echo "-----------------------------"
+          echo "### $ACTION: $STATUS" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$STATUS" != "Success" ]; then echo "서버 명령 실패: $STATUS"; exit 1; fi
