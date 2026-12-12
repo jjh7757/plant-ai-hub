@@ -62,7 +62,7 @@ def run(client: HubClient, rules: dict, run_id: str, since: datetime | None = No
     data, now, since, errors = collect(client, rules, run_id, since)
     findings = rules_mod.evaluate(data, rules, now)
     model = compose.model_section(client if use_model else None, findings, run_id, rules["model"]["max_findings"])
-    sections, note, _ = compose.build(now, since, findings, data, errors, model)
+    sections, note, _ = compose.build(now, since, findings, data, errors, model, rules)
     all_refs = list(dict.fromkeys(r for f in findings for r in f.refs))[:200]
     res = client.briefing(run_id, sections, all_refs, note)
     counts = {s: sum(1 for f in findings if f.severity == s) for s in (rules_mod.HIGH, rules_mod.MID, rules_mod.LOW)}

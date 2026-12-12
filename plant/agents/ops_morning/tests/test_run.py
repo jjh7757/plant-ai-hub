@@ -35,7 +35,8 @@ class FakeHub:
         self.calls.append((path, body))
         if path == "/agent/v1/tools/hub.status":
             return httpx.Response(200, json={"items": [{"as_of": NOW, "ref": "RH", "llm_breaker": "닫힘", "llm_enabled": True,
-                                                        "gateway_24h": {}, "last_verify": {"result": "성공"}}], "counts": {}})
+                                                        "gateway_24h": {}, "last_verify": {"at": "2027-01-19T07:00:00", "result": "통과"},
+                                                        "anchor_collected_count": 3}], "counts": {}})
         if path == "/agent/v1/tools/ops.summary":
             return httpx.Response(200, json={"items": [{"system": "erp", "section": "if_queue", "list": "items", "ref": "RQ1",
                                                         "state": "실패", "if_no": "IF-MES-01", "created_at": "2027-01-19T01:00:00"}],
@@ -77,6 +78,9 @@ def test_model_used_with_only_high_mid_refs():
     # 숫자 표는 규칙이 만든 것
     tbl = [s for s in sent["sections"] if s["title"] == "숫자 표"][0]["table"]
     assert tbl["rows"][0][:2] == ["ERP", 1]
+    # 허브 감사 한 줄은 통과여도 늘 보인다(02 7.2절, 실연동 점검 4.9 S6)
+    srv = [s for s in sent["sections"] if s["title"] == "서버·백업"][0]
+    assert "허브 감사: 무결성 검사 통과(01-19 07:00) · 앵커 수거 3개" in srv["lines"]
 
 
 def test_gateway_failure_falls_back_to_rules_only():

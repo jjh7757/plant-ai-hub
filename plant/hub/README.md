@@ -20,8 +20,12 @@ uv run hub audit verify [--from 2027-01-18]   # 감사 기록 무결성 검사, 
 uv run hub ifkey issue backup-to-hub     # 받음 계정 키 발급(표준 출력에 키 한 줄)
 $env:PLANT_IF_KEY="…"; uv run hub ifkey input hub-to-erp --base-url http://127.0.0.1:8100
 uv run hub unlock <사용자ID>
+$env:PLANT_IF_KEY="…"; uv run hub demo push-alerts   # 견본 운영 경보(../demo/alerts.json, AI 02 7.2절 ①②③)를 IF-AI-22로. 키는 hub ifkey issue ops-to-hub의 것(수집기와 같은 키)
 uv run pytest
 ```
+
+- AI 계층 시연 절차 전체(AI 02 7절, 다섯 시스템·SQL Server·사내 모델·메일 중계·백업·헬프데스크): 저장소 루트에서 `python plant/tools/live_ai_demo.py`
+  (`plant/docs/실연동-점검.md` 4.9절).
 
 - 시연: `uv run --env-file demo.env hub reset`(DB `data/hub_demo.db`, 기준일 2027-01-18). 네 시스템과 잇는 점검은 `live.env`와
   `python plant/tools/pair_systems.py --env-file live.env`(허브 읽기 계정 넷을 함께 짝짓는다. 실행 계정 넷은 `HUB_EXEC_ENC_KEY`가 있을 때만).
@@ -233,6 +237,8 @@ npm run test:hub         # vitest(화면 계산 함수)
 | 503 `llm_disabled` | 차단 스위치가 꺼져 있다 |
 | 429 `quota_exceeded` | 한도를 넘었다. `limit`에 넘은 항목이 있다 |
 | 503 `llm_unavailable` | 차단기가 열렸으면 `breaker: 열림`, 공급자 호출이 실패했으면 `reason`이 붙는다 |
+
+**주입 의심 항목(01 4.4절).** 자료 항목에 `suspect`가 붙어 있으면(보관할 때의 표시 또는 지금 다시 본 자유 글) 항목은 남기되 자유 글 칸(`field_kinds` `자유글`)은 어떤 모델에도 보내지 않고 `[주입 의심 글 생략]`으로 바꾼다. 외부·사내 경로 모두, 사내 대외비 본문 채우기보다 앞선다(의심 항목은 본문을 채우지 않는다). 메타데이터(운영·식별자·거래처 칸)는 그대로 가고, stub의 한 줄 제목도 바뀐 값을 쓴다. 에이전트가 받는 도구 결과는 바뀌지 않으며, 감사 `LLM호출` 세부의 `suspect_withheld`가 생략한 항목 수다. 반입 시험(`lg/intake.py`)은 모델이 주입 글을 받았을 때의 행동을 보는 것이라 이 처리를 거치지 않는다.
 
 422 `leak_suspect`에는 `fallback`이 붙지 않는다. 에이전트 글에 그 범위에서 제외된 값이나 메타데이터만 보낸 값의 원값이 보일 때 나고, 감사 기록 `글거름`이 남는다.
 

@@ -132,3 +132,22 @@ def test_evaluate_sorted():
     f = R.evaluate({"alerts": {"items": [{"source": "VPN", "severity": "하", "title": "t", "ref": "R"}, {"source": "EDR", "severity": "상", "title": "u", "ref": "R2"}]}},
                    RULES, NOW)
     assert [x.severity for x in f] == ["상", "하"]
+
+
+def test_suspect_counted_from_this_run_without_double_count():
+    """주입 의심은 이 실행의 도구 결과에서 센다(hub.status는 먼저 불려 이 실행 것을 못 센다, 실연동 점검 4.9 S5)."""
+    alerts = {"items": [{"source": "메일보안", "severity": "상", "category": "피싱", "suspect": True, "ref": "R1", "title": "x"},
+                        {"source": "EDR", "severity": "중", "title": "USB", "ref": "R2"}]}
+    hub0 = {"items": [{"ref": "RH", "last_verify": {"result": "통과"}, "llm_breaker": "닫힘", "llm_enabled": True,
+                       "gateway_24h": {"suspect": 0}}]}
+    f = [x for x in R.evaluate({"alerts": alerts, "hub": hub0}, RULES, NOW) if x.area == "허브"]
+    assert [x.text for x in f] == ["주입 의심 1건(경보·자료에 AI를 겨냥한 문구)"] and "R1" in f[0].refs
+    # 허브 24시간 집계에 앞선 실행의 같은 경보가 이미 1건 있어도 2건으로 세지 않는다
+    hub1 = {"items": [dict(hub0["items"][0], gateway_24h={"suspect": 1, "llm_suspect": 1})]}
+    f = [x for x in R.evaluate({"alerts": alerts, "hub": hub1}, RULES, NOW) if x.area == "허브"]
+    assert [x.text for x in f] == ["주입 의심 1건(경보·자료에 AI를 겨냥한 문구)"]
+    # 같은 참조 ID가 두 번 와도 한 번
+    assert len(R.run_suspects({"alerts": alerts, "summary": {"items": [alerts["items"][0]]}})) == 1
+    # hub.status를 못 받아도 이 실행의 의심은 나온다
+    f = [x for x in R.evaluate({"alerts": alerts, "hub": None}, RULES, NOW) if x.area == "허브"]
+    assert len(f) == 1 and f[0].severity == "중"

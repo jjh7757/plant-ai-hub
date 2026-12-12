@@ -9,7 +9,8 @@
  ④ 자료 조립: data_refs → 자료 보관함(그 실행·대화 범위만) → 경로 규칙 다시 적용(그 사이 강화됐으면 더 센 쪽)
  ⑤ 에이전트 글 거르기: 그 범위에서 제외·메타데이터만 처리된 원값이 보이면 422 leak_suspect + 감사 `글거름`.
     사원 사전(성명·사번·메일)·그 범위의 가명 대응표(사용자 ID·거래처)에 맞는 값은 가명 토큰으로, 남은 자유 글은 정규식 가림
- ⑥ 주입 의심 표시(막지 않는다)
+ ⑥ 주입 의심 표시: 항목은 남기되 그 항목의 자유글 칸은 어떤 모델에도 보내지 않는다(`[주입 의심 글 생략]`, 01 4.4절).
+    외부·사내 모두, 사내 대외비 본문 채우기보다 앞선다. 메타데이터(운영·식별자·거래처 칸)는 그대로 간다
  ⑦ 프롬프트: 허브 머리말(system) + 문장틀 + 데이터 구획 + 에이전트 글
  ⑧ 회로 차단기                                               열림 → 503 llm_unavailable (fallback)
  ⑨ 공급자 호출(maxTokens 명시)                                실패 → 503 llm_unavailable (fallback)
@@ -75,6 +76,7 @@ RES_OK, RES_PROVIDER_FAIL, RES_PROVIDER_ERROR = "성공", "공급자실패", "�
 MAX_MESSAGES, MAX_MESSAGE_CHARS, MAX_MESSAGES_TOTAL = 10, 2000, 4000
 MAX_REFS, MAX_DATA_CHARS = 200, 120_000
 _SEVERITY = {SENT: 0, META_ONLY: 1, EXCLUDED: 2}
+SUSPECT_WITHHELD_TEXT = "[주입 의심 글 생략]"
 _TOKEN_RE = re.compile(r"\b[PC]\d{3,}\b")
 _MASK_RE = re.compile(r"\[(?:전화|주민번호|메일)\]")
 
@@ -398,7 +400,9 @@ def _effective_route(item: TlItem, rules: Any) -> tuple[str, Any]:
 
 def full_text_ok(item: TlItem, rules: Any) -> bool:
     """사내 경로에서 본문까지 채울 항목인가(04 2절): 지금 규칙으로 메타데이터만, 출처 자사, 등급 ≤ `local_full_text_grade_max`(최대 3).
-    등급을 읽지 못해 대외비로 본 항목은 넣지 않는다(실제 등급이 통제기술일 수 있다)."""
+    등급을 읽지 못해 대외비로 본 항목은 넣지 않는다(실제 등급이 통제기술일 수 있다). 주입 의심 항목도 넣지 않는다(01 4.4절)."""
+    if item.suspect:
+        return False
     route, v = _effective_route(item, rules)
     gmax = min(int(rules.get("local_full_text_grade_max", 3)), 3)
     return (route == META_ONLY and item.agent_view is not None and v.origin == 1 and item.origin == 1
@@ -507,6 +511,7 @@ class Assembled:
     meta_only: int = 0
     excluded: int = 0
     full_text: int = 0  # 메타데이터만 항목 중 사내 모델에 본문까지 채운 건수(meta_only에도 센다)
+    suspect_withheld: int = 0  # 주입 의심이라 자유글 칸을 모델에 보내지 않은 항목 수(01 4.4절)
     placeholders: list[str] = field(default_factory=list)
     suspects: list[str] = field(default_factory=list)
 
@@ -524,6 +529,19 @@ def _full_view(s: Session, item: TlItem, view: dict, kinds: dict, scope: str, ag
             out[k] = sh.mask_free(raw[k])
     out["withheld"] = False
     return out
+
+
+def _suspect_now(item: TlItem, view: dict, kinds: dict) -> bool:
+    """보관할 때의 표시(`suspect`, 원값 기준) 또는 지금 다시 본 자유글 칸."""
+    return bool(item.suspect) or any(is_suspect(view.get(k)) for k, kd in kinds.items() if kd == KIND_FREE)
+
+
+def withhold_suspect(view: dict, kinds: dict) -> None:
+    """주입 의심 항목의 자유글 칸을 모두 `[주입 의심 글 생략]`으로 바꾼다(빈 값은 그대로). 메타데이터 칸은 건드리지 않는다."""
+    for k, kd in kinds.items():
+        if kd == KIND_FREE and view.get(k) not in (None, ""):
+            view[k] = SUSPECT_WITHHELD_TEXT
+    view["suspect"] = True
 
 
 def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False, agent_cd: str = "") -> Assembled:
@@ -552,8 +570,13 @@ def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False
             kinds = json.loads(item.field_kinds or "{}")
         except ValueError:
             kinds = {}
+        # ⑥ 주입 의심(01 4.4절): 대외비 본문 채우기보다 먼저 본다. 의심 항목은 본문을 채우지 않는다
+        suspect = _suspect_now(item, view, kinds)
         if route == META_ONLY:
-            full = _full_view(s, item, view, kinds, scope, agent_cd) if full_text and full_text_ok(item, rules) else None
+            full = (_full_view(s, item, view, kinds, scope, agent_cd)
+                    if full_text and not suspect and full_text_ok(item, rules) else None)
+            if full is not None and _suspect_now(item, full, kinds):
+                full, suspect = None, True
             if full is not None:  # 사내 모델: 대외비 자사 본문까지(04 2절)
                 view = full
                 out.full_text += 1
@@ -565,10 +588,10 @@ def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False
             out.meta_only += 1
         else:
             out.sent += 1
-        free = [view.get(k) for k, kd in kinds.items() if kd == KIND_FREE]
-        if item.suspect or any(is_suspect(x) for x in free):
+        if suspect:  # 항목은 남기고 자유글은 어떤 모델에도 보내지 않는다. stub의 한 줄 제목(one_line)도 이 값을 쓴다
             out.suspects.append(ref)
-            view["suspect"] = True
+            withhold_suspect(view, kinds)
+            out.suspect_withheld += 1
         body = json.dumps(view, ensure_ascii=False, default=str)
         total += len(body)
         if total > MAX_DATA_CHARS:
@@ -769,6 +792,7 @@ def converse(database, caller: Caller, args: dict) -> dict:
     detail = {"scope": caller.scope, "purpose": req.purpose, "template_id": req.template_id, "provider": p.name,
               "model_id": p.model_id, "max_tokens": req.max_tokens, "refs": len(req.data_refs), **route,
               "aliases": aliases, "filtered": filtered, "output_removed": removed, "suspects": len(suspects),
+              "suspect_withheld": data.suspect_withheld,
               "input_tokens": result.input_tokens if result else 0, "output_tokens": result.output_tokens if result else 0,
               "elapsed_ms": elapsed_ms, "attempts": result.attempts if result else perr.attempts, "probe": bool(probe),
               "body_sha256": body_hash, **tier_detail, "full_text": data.full_text,

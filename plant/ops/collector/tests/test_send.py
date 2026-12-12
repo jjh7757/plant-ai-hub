@@ -178,3 +178,27 @@ def test_메일_창은_읽었을_때만_앞으로(cfg, state):
                                  ok_title="o", fail_threshold=2)], None))
     run_cycle(cfg, state, now=at(15), only={"mail"}, force=True, hooks=h2, send=False)
     assert state.data["mail_cursor"] == "2027-01-18T06:00:00" and state.data["mail_acc"]["sent"] == 3  # 못 읽은 창은 안 옮김
+
+
+def test_시연_날짜는_사건과_요약에만_메일_창은_실제_시계(cfg, state):
+    """`PLANTCOLLECT_DEMO_TODAY`: 사건 시각·요약 날짜만 시연 날로 옮기고, 메일 중계 읽기 창은 실제 시각(중계 기록이 실제 시각)."""
+    from datetime import date
+
+    from plantcollect.config import Config
+
+    assert Config.from_env({"PLANTCOLLECT_DEMO_TODAY": "2027-01-19"}).demo_today == date(2027, 1, 19)
+    assert Config.from_env({}).demo_today is None
+    cfg.mail_container = "x"
+    cfg.demo_today = date(2027, 1, 19)
+    windows = []
+    sent = []
+    h = hooks([bad_result()])
+    h.mail = lambda c, s, u: windows.append((s, u)) or ([], mailmod.MailStats(sent=4))
+    h.client = client(lambda r: sent.append(json.loads(r.content)) or httpx.Response(200, json={}))
+    run_cycle(cfg, state, now=at(90), force=True, summary_now=True, hooks=h)  # 실제 2027-01-18 07:30
+    assert windows[0][1] == at(90) and state.data["mail_cursor"] == "2027-01-18T07:30:00"  # 창은 실제 시계
+    ev = [s for s in sent if s["category"] == "서비스"][0]
+    assert ev["occurred_at"] == "2027-01-19T07:30:00"
+    summ = {s["source"]: s for s in sent if s["category"] == "요약"}
+    assert summ["서버점검"]["title"] == "서버 점검 요약 2027-01-19" and summ["서버점검"]["source_event_id"] == "summary|2027-01-19"
+    assert summ["메일중계"]["detail"].startswith("2027-01-19T07:15:00 이후 보냄 4")

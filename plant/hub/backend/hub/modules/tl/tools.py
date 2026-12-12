@@ -230,6 +230,9 @@ def hub_status_data(s: Session) -> dict:
         failed.append({"job": j.task_name, "started_at": _iso(r.started_at)})
     last_anchor = s.scalars(select(AuAnchor).order_by(AuAnchor.anchor_seq.desc()).limit(1)).first()
     collected, collected_at = au.collected_upto(s)
+    # 백업 서버가 가져간 앵커 개수(아침 점검 "앵커 수거 n개", 02 7.2절). 순번이 1부터 이어지지 않아도 맞게 센다
+    collected_count = int(s.scalar(select(func.count()).select_from(AuAnchor).where(AuAnchor.anchor_seq <= collected)) or 0) \
+        if collected else 0
     agg = {"tool_calls": 0, "sent": 0, "meta_only": 0, "excluded": 0, "suspect": 0, "refused": 0}
     for ev in s.scalars(select(AuEvent).where(AuEvent.event == "도구호출", AuEvent.at >= since)):
         agg["tool_calls"] += 1
@@ -269,6 +272,7 @@ def hub_status_data(s: Session) -> dict:
         "last_anchor_at": _iso(last_anchor.anchored_at) if last_anchor else None,
         "anchor_collected_upto": collected or None,
         "anchor_collected_at": _iso(collected_at),
+        "anchor_collected_count": collected_count,
         "anchor_uncollected_over_1h": anchor_uncollected,
         "llm_enabled": sw["enabled"],
         # 누가 바꿨는지(사번)는 싣지 않는다: 이 칸은 모두 운영 칸이라 가명 토큰을 거치지 않는다
@@ -285,7 +289,7 @@ def hub_status_data(s: Session) -> dict:
 
 HUB_STATUS_KINDS = {k: KIND_OPS for k in (
     "as_of", "job_failures", "job_failure_count", "last_verify", "last_anchor_seq", "last_anchor_at",
-    "anchor_collected_upto", "anchor_collected_at", "anchor_uncollected_over_1h", "llm_enabled", "llm_switch",
+    "anchor_collected_upto", "anchor_collected_at", "anchor_collected_count", "anchor_uncollected_over_1h", "llm_enabled", "llm_switch",
     "llm_breaker", "llm_breaker_detail", "suspended_agents", "gateway_24h")}
 
 

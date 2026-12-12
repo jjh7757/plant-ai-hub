@@ -12,13 +12,14 @@
 | `PLANTCOLLECT_MSSQL_HOST`·`_PORT`·`_USER`·`_PASSWORD` | `127.0.0.1`·`1433`·`monitor_op`·(필수) | SQL Server 점검 로그인. 호스트가 비면 SQL 점검을 건너뜀 |
 | `PLANTCOLLECT_MAIL_CONTAINER` | `plant-mail-relay` | 중계 기록을 `docker logs`·`docker exec postqueue`로 읽을 컨테이너. 빈 값이면 메일 점검을 건너뜀 |
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
+| `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
 """
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from datetime import time
+from datetime import date, time
 from pathlib import Path
 
 DEFAULT_SERVICES = ("erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,"
@@ -52,6 +53,7 @@ class Config:
     mssql_password: str = ""
     mail_container: str = "plant-mail-relay"
     summary_at: time = time(7, 0)
+    demo_today: date | None = None
 
     @property
     def state_path(self) -> Path:
@@ -66,6 +68,7 @@ class Config:
         e = os.environ if env is None else env
         g = lambda k, d="": e.get("PLANTCOLLECT_" + k, d)  # noqa: E731
         hh, _, mm = g("SUMMARY_AT", "07:00").partition(":")
+        demo = g("DEMO_TODAY").strip()
         return cls(
             hub_url=g("HUB_URL", "http://127.0.0.1:8500").rstrip("/"), account=g("ACCOUNT", "ops-to-hub"),
             enc_key=g("ENC_KEY"), data_dir=Path(g("DATA_DIR", "data")),
@@ -73,4 +76,4 @@ class Config:
             disks=_pairs(g("DISKS", "작업볼륨=.")) or [], mssql_host=g("MSSQL_HOST", "127.0.0.1"),
             mssql_port=int(g("MSSQL_PORT", "1433")), mssql_user=g("MSSQL_USER", "monitor_op"),
             mssql_password=g("MSSQL_PASSWORD"), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),
-            summary_at=time(int(hh), int(mm or 0)))
+            summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None)

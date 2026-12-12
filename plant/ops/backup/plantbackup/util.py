@@ -4,15 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 KST = timezone(timedelta(hours=9), "KST")
 
 
 def now() -> datetime:
-    return datetime.now(KST).replace(microsecond=0)
+    """한국 표준시. 시연에서는 `PLANTBACKUP_DEMO_TODAY`(다섯 시스템·허브의 `*_DEMO_TODAY`와 같은 날)로 날짜만 옮긴다.
+    시각은 실제대로 흐른다(공용 `clock.set_today`와 같은 규칙). 보고의 시각을 허브의 "지금"과 맞추려는 것이다."""
+    t = datetime.now(KST)
+    d = os.environ.get("PLANTBACKUP_DEMO_TODAY", "").strip()
+    if d:
+        t += timedelta(days=(date.fromisoformat(d) - t.date()).days)
+    return t.replace(microsecond=0)
 
 
 def stamp(t: datetime | None = None) -> str:

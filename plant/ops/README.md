@@ -25,6 +25,7 @@ plant/ops/
 - **매일 07:00 요약.** 출처마다 한 건(`서버점검` 요약, `메일중계` 요약), 심각도 `정보`, 출처 사건 ID `summary|날짜`. 07:00 이후 처음 도는 주기에 보내고, 하루 한 번이다.
 - **출처 사건 ID** = `점검ID|새단계|시각(초)`. 보냄이 실패하면(5xx·연결 오류) 같은 사건을 대기열에 두고 같은 ID로 다시 보내므로 허브가 중복을 건너뛴다. 4xx(업무 거절)는 `dead`로 옮기고 다음 건으로 간다.
 - 상태 파일 `collector/data/state.json`과 암호화한 키는 저장소에서 무시된다.
+- **시연 날짜.** `PLANTCOLLECT_DEMO_TODAY`(백업 도구의 `PLANTBACKUP_DEMO_TODAY`와 같은 규칙)를 주면 보내는 사건의 시각·요약 날짜·"…이후" 시각만 그날로 옮긴다. 점검 주기와 메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이다). 첫 메일 창은 "지금 − 15분"이라 바로 앞 실행의 메일도 센다. 시연(`plant/tools/live_ai_demo.py`)은 실행마다 새 `PLANTCOLLECT_DATA_DIR`에 상태 파일을 미리 두고 `mail_cursor`를 그 실행의 시작 시각으로 적어 이 실행의 메일만 센다.
 
 ### 설치와 실행
 
@@ -203,7 +204,7 @@ Register-ScheduledTask -TaskName "plantbackup-full" -Action $a -Trigger (New-Sch
 
 ## 4. 남은 것
 
-- 백업: 첨부 폴더·대기 볼륨의 디스크 점검 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 허브가 mssql일 때 앵커 보고는 허브의 실제 앵커 수거와 이어서 확인한다(3절).
+- 백업: 첨부 폴더·대기 볼륨의 디스크 점검 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. ~~허브가 mssql일 때 앵커 보고는 허브의 실제 앵커 수거와 이어서 확인한다(3절).~~ SQL Server 허브에서 수거·보고·`hub audit verify` 사본 대조까지 확인했다(`plant/docs/실연동-점검.md` 4.9절). 시연 날짜로 떠 있는 허브에 보고할 때는 `PLANTBACKUP_DEMO_TODAY`를 허브와 같은 날로 준다.
 - **운영 모드 기동 거부**(AI 03 7절 #3·#4): `*_ENV=prod`에서 `LogMailer`·개발 키로 뜨면 기동을 거부하는 것은 네 시스템 코드 수정이 필요해 이번에 하지 않았다.
 - 에이전트 `/health`: 아침 점검(9510)과 헬프데스크(9520)가 생겼다. `PLANTCOLLECT_SERVICES`에 `http://127.0.0.1:9510/health`와 `http://127.0.0.1:9520/health`를 더한다.
 - 디스크: 데이터 볼륨·백업 대기 볼륨·백업 저장소의 실제 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 지금은 수집기의 작업 드라이브 하나다.

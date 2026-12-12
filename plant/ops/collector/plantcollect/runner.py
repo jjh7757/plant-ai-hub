@@ -12,7 +12,7 @@ from typing import Any
 from . import summary, tracker
 from .checks import disk, mail, services, sqlserver
 from .config import Config
-from .model import CheckResult, iso, now_kst
+from .model import CheckResult, iso, now_kst, shift_to
 from .sender import KeyMissing, SendReport, send_pending
 from .state import State
 
@@ -58,6 +58,7 @@ def _mail_window(state: State, now: datetime) -> tuple[datetime, datetime]:
 def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: set[str] | None = None, force: bool = False,
               summary_now: bool = False, send: bool = True, hooks: Hooks | None = None) -> CycleReport:
     now = now or now_kst()
+    at = shift_to(now, cfg.demo_today)  # 사건·요약에 찍는 시각(시연 날짜). 주기·메일 창은 실제 시계(now)
     h = hooks or Hooks()
     rep = CycleReport()
     for name in INTERVALS:
@@ -76,7 +77,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                 if stats is not None:  # 읽었을 때만 창을 앞으로 옮긴다(못 읽은 창은 다음에 다시 읽는다)
                     state.data["mail_cursor"] = iso(until)
                     acc = state.data["mail_acc"]
-                    acc["since"] = acc["since"] or iso(since)
+                    acc["since"] = acc["since"] or iso(shift_to(since, cfg.demo_today))  # 요약에 보이는 값
                     for k in ("sent", "deferred", "bounced"):
                         acc[k] += getattr(stats, k)
             else:
@@ -87,13 +88,13 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
             continue
         rep.ran.append(name)
         state.last_run[name] = iso(now)
-        rep.new_events += tracker.apply(state, results, now)
-    due_summary = summary_now or (now.time() >= cfg.summary_at and state.data.get("last_summary") != now.date().isoformat())
+        rep.new_events += tracker.apply(state, results, at)
+    due_summary = summary_now or (at.time() >= cfg.summary_at and state.data.get("last_summary") != at.date().isoformat())
     if due_summary:
-        evs = summary.build(state, now)
+        evs = summary.build(state, at)
         state.pending.extend(evs)
         rep.summary_events = evs
-        state.data["last_summary"] = now.date().isoformat()
+        state.data["last_summary"] = at.date().isoformat()
         acc = state.data["mail_acc"]
         acc.update(sent=0, deferred=0, bounced=0, since=None)
     if send:

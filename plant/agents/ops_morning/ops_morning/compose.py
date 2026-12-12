@@ -41,7 +41,26 @@ def numbers_table(summary: dict | None, systems: list[str]) -> dict:
     return {"title": "숫자 표", "lines": [], "table": {"columns": cols, "rows": rows}}
 
 
-def server_backup_section(backups: dict | None, alerts: dict | None) -> dict:
+def hub_audit_line(hub: dict | None, rules: dict | None) -> str | None:
+    """"허브 감사: 무결성 검사 통과(시각) · 앵커 수거 n개" 한 줄(02 7.2절). 통과여도 늘 보인다. 실패는 상 항목이 따로 있다."""
+    items = (hub or {}).get("items") or []
+    if not items or not rules:
+        return None
+    h, tx = items[0], rules["text"]
+    v = h.get("last_verify")
+    if not isinstance(v, dict) or not v.get("result"):
+        verify = tx["hub_verify_none"]
+    else:
+        at = parse_time(v.get("at"))
+        at_s = at.strftime("%m-%d %H:%M") if at else str(v.get("at") or "-")
+        verify = tx["hub_verify_ok" if v.get("result") in ("통과", "성공") else "hub_verify_bad"].format(at=at_s, result=v.get("result"))
+    n = h.get("anchor_collected_count")
+    if not isinstance(n, int):
+        n = h.get("anchor_collected_upto") or 0  # 개수 칸이 없는 허브: 순번(1부터)을 개수로 본다
+    return tx["hub_audit"].format(verify=verify, n=n)
+
+
+def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict | None = None, rules: dict | None = None) -> dict:
     lines: list[str] = []
     rows: list[list[Any]] = []
     for r in (backups or {}).get("items") or []:
@@ -61,6 +80,9 @@ def server_backup_section(backups: dict | None, alerts: dict | None) -> dict:
     for r in (alerts or {}).get("items") or []:
         if r.get("severity") == "정보" and r.get("category") == "요약" and r.get("source") in ("서버점검", "메일중계"):
             lines.append(f"[{r['source']}] {r.get('detail') or r.get('title')}")
+    audit = hub_audit_line(hub, rules)
+    if audit:
+        lines.append(audit)
     sec: dict[str, Any] = {"title": "서버·백업", "lines": lines}
     if rows:
         sec["table"] = {"columns": ["대상", "종류", "결과", "끝난 시각", "위치"], "rows": rows}
@@ -99,7 +121,7 @@ def _no_model(why: str) -> dict:
 
 
 def build(now: datetime, since: datetime | None, findings: list[Finding], data: dict[str, dict | None], errors: list[str],
-          model: tuple[dict, str | None, bool, list[str]]) -> tuple[list[dict], str | None, list[str]]:
+          model: tuple[dict, str | None, bool, list[str]], rules: dict | None = None) -> tuple[list[dict], str | None, list[str]]:
     sec_model, note, used, refs = model
     counts = {s: sum(1 for f in findings if f.severity == s) for s in (HIGH, MID, LOW)}
     summary = data.get("summary")
@@ -116,7 +138,7 @@ def build(now: datetime, since: datetime | None, findings: list[Finding], data: 
         sections.append({"title": label, "lines": finding_lines(sel) or ["없음"]})
     if systems:
         sections.append(numbers_table(summary, systems))
-    sections.append(server_backup_section(data.get("backups"), data.get("alerts")))
+    sections.append(server_backup_section(data.get("backups"), data.get("alerts"), data.get("hub"), rules))
     sections.append(sec_model)
     sections.append({"title": "근거", "lines": ["허브 H03 화면에서 항목별 원자료를 연다(자료 보관함, 24시간 안)."]})
     return sections, note, refs

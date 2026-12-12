@@ -13,6 +13,12 @@ from .model import SRC_MAIL, SRC_SERVER, iso
 from .state import State
 
 
+def _db_part(name: str, m: dict) -> str:
+    used = "-" if m.get("log_used_pct") is None else f"{float(m['log_used_pct']):.0f}%"
+    full = "없음" if m.get("last_full_min_ago") is None else f"{m['last_full_min_ago']}분 전"
+    return f"{name} {used}({full})"
+
+
 def build(state: State, at: datetime) -> list[dict[str, Any]]:
     day = at.date().isoformat()
     server = {k: v for k, v in state.latest.items() if v["source"] == SRC_SERVER}
@@ -33,6 +39,8 @@ def build(state: State, at: datetime) -> list[dict[str, Any]]:
     total = sum(levels.values())
     lines = [f"서비스 {up}/{len(svc)} 정상. 이상 {total}건." + (" " + " / ".join(bad) if bad else ""),
              "디스크 여유: " + (", ".join(f"{a} {p}%" for a, p in disks.items()) or "점검 없음")]
+    if dbs:  # 아침 점검 본문에 숫자가 보이게 한 줄(02 7.2절 "디스크·로그 사용률"). 같은 값이 metrics에도 있다
+        lines.append("DB 로그 사용률(마지막 전체 백업): " + ", ".join(_db_part(a, m) for a, m in sorted(dbs.items())))
     out = [{
         "source": SRC_SERVER, "source_event_id": f"summary|{day}", "severity": "정보", "category": "요약",
         "title": f"서버 점검 요약 {day}", "detail": "\n".join(lines), "asset": None, "occurred_at": iso(at),

@@ -114,8 +114,29 @@ def test_anchor_pickup(client, db, keys):
     assert len(picked) == 2 and picked[0].actor_id == "backup-to-hub"
     with db() as s:
         assert au.collected_upto(s)[0] == a2.anchor_seq
+        # hub.status(아침 점검 "앵커 수거 n개")에 개수 칸이 있다
+        from hub.modules.tl.tools import hub_status_data
+
+        st = hub_status_data(s)
+        assert st["anchor_collected_count"] == 2 and st["anchor_collected_upto"] == a2.anchor_seq
     # 쿼리가 서명에 들어 있어 다른 after_seq로 옮겨 쓸 수 없다
     from plant_common.integration.signing import sign_headers
 
     h = sign_headers("backup-to-hub", keys["backup-to-hub"], b"", method="GET", url="/if/v1/hub/audit/anchors?after_seq=0")
     assert client.get("/if/v1/hub/audit/anchors?after_seq=1", headers=h).status_code == 401
+
+
+def test_demo_alerts_file_is_accepted(client, db, keys):
+    """견본 경보 파일(plant/hub/demo/alerts.json, AI 02 7.2절 ①②③)이 IF-AI-22 형식에 맞다(`hub demo push-alerts`가 보내는 본문)."""
+    import json
+
+    from hub.cli import DEMO_ALERTS
+
+    alerts = json.loads(DEMO_ALERTS.read_text(encoding="utf-8"))["alerts"]
+    assert [a["source"] for a in alerts] == ["메일보안", "EDR", "VPN"] and all(a["sample"] for a in alerts)
+    assert "audit-check@evil.example" in alerts[0]["detail"] and alerts[2]["grade"] == 3
+    for a in alerts:
+        r = signed(client, "ops-to-hub", keys["ops-to-hub"], "/if/v1/hub/ops/alerts", dict(a, occurred_at="2027-01-18T09:00:00"))
+        assert r.status_code == 200 and r.json()["processed"] == 1, r.text
+    with db() as s:
+        assert sorted(x.grade for x in s.scalars(select(OpAlert))) == [2, 2, 3]

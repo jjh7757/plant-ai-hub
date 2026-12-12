@@ -16,6 +16,7 @@
 | `PLANTBACKUP_SQLITE` | (빔) | sqlite 엔진: `erp=경로,…` DB 파일 |
 | `PLANTBACKUP_CERT_DIR` | `./certs` | 백업 인증서·개인키 파일(봉인 사본 작업용). 저장소에서 무시된다 |
 | `PLANTBACKUP_ROW_TOLERANCE` | `0.01` | 행 수 대조 허용 비율(로그 적용분 차이). 최소 5행은 허용 |
+| `PLANTBACKUP_DEMO_TODAY` | (빔) | 시연 날짜(`2027-01-18`). 보고 시각의 날짜만 옮긴다(`util.now`). 허브가 시연 날짜로 떠 있을 때 백업·복구 시험 시각을 허브의 "지금"과 맞춘다 |
 | `PLANTBACKUP_S3_BUCKET`·`_S3_ENDPOINT_URL`·`_S3_PREFIX`·`_S3_KMS_KEY_ID`·`_S3_RETAIN_DAYS` | (빔)·(빔)·`backup/`·(빔)·`35` | 오프사이트(3.4절). 업로드는 `--upload`를 줘야 한다 |
 | `PLANTBACKUP_S3_ANCHOR_BUCKET`·`_S3_ANCHOR_RETAIN_DAYS`·`_S3_LOCK_MODE` | (빔)·`1825`·`GOVERNANCE` | 앵커 버킷(5년), 객체 잠금 모드(시연 GOVERNANCE, 운영 설계 COMPLIANCE) |
 | `MSSQL_SA_PASSWORD`·`MSSQL_RT_SA_PASSWORD`·`BACKUP_CERT_KEY_PASSWORD` | | `cert-export`·`cert-import`(관리 작업)만 읽는다. 일상 명령은 쓰지 않는다 |

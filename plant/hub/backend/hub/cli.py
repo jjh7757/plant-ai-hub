@@ -22,6 +22,8 @@
     반입 기록을 `심사중`으로. 하나라도 다르면 기록을 만들지 않고 종료 코드 1.
   - eval MODEL_CD: 떠 있는 추론 서버(`[lg.local]`)로 반입 시험 묶음(4.2절). 실패면 종료 코드 1.
   - verify MODEL_CD --file F: 승인 해시와 비교. 다르면 `중지`·감사 `해시불일치`, 종료 코드 1.
+- demo push-alerts [--file F] [--hub-url U]: 견본 운영 경보(`plant/hub/demo/alerts.json`, AI 02 4.2·7.2절)를 IF-AI-22로 서명해
+  떠 있는 허브에 보낸다. 키는 `hub ifkey issue ops-to-hub`의 것을 환경 변수 `PLANT_IF_KEY`로만 받는다(수집기와 같은 키).
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ import os
 import sys
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from plant_common.db import Database
 
@@ -226,6 +229,51 @@ def _ifkey(a) -> int:
         print(raw)  # 키 원문은 이 한 줄뿐이다(저장이 끝난 뒤에만 낸다)
     print(msg, file=sys.stderr)
     return 0
+
+
+DEMO_ALERTS = Path(__file__).resolve().parents[2] / "demo" / "alerts.json"
+
+
+def _demo_push_alerts(file: str | None, hub_url: str) -> int:
+    """견본 운영 경보(AI 02 4.2·7.2절)를 IF-AI-22로 서명해 떠 있는 허브에 보낸다(계정 `ops-to-hub`).
+
+    키는 `hub ifkey issue ops-to-hub`가 낸 것을 환경 변수 `PLANT_IF_KEY`로만 받는다(수집기와 같은 키를 쓴다. 여기서 새로 발급하면
+    수집기의 키가 무효가 된다). `occurred_at`이 없으면 지금(시연 날짜)으로 채운다."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    from plant_common import clock
+    from plant_common.integration.signing import derive_sign_key, sign_headers
+
+    raw = (os.environ.get("PLANT_IF_KEY") or "").strip()
+    if not raw:
+        return _fail("환경 변수 PLANT_IF_KEY에 ops-to-hub 인증키를 담아 실행하십시오(hub ifkey issue ops-to-hub).")
+    _boot()  # 시연 날짜(HUB_DEMO_TODAY)를 시계에 건다
+    path = Path(file) if file else DEMO_ALERTS
+    data = json.loads(path.read_text(encoding="utf-8"))
+    alerts = data["alerts"] if isinstance(data, dict) else data
+    sign_key = derive_sign_key(raw)
+    url = "/if/v1/hub/ops/alerts"
+    bad = 0
+    for a in alerts:
+        a = {k: v for k, v in a.items() if not k.startswith("_")}
+        a.setdefault("occurred_at", clock.now().isoformat())
+        body = json.dumps(a, ensure_ascii=False).encode("utf-8")
+        h = sign_headers("ops-to-hub", sign_key, body, method="POST", url=url)
+        req = urllib.request.Request(hub_url.rstrip("/") + url, data=body, method="POST",
+                                     headers={**h, "Content-Type": "application/json; charset=utf-8"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as r:
+                st, out = r.status, json.loads(r.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as e:
+            st, out = e.code, {"raw": e.read().decode("utf-8", "replace")[:300]}
+        except OSError as e:
+            st, out = 0, {"raw": str(e)}
+        bad += st != 200
+        what = "건너뜀(이미 받음)" if out.get("skipped") else ("받음" if st == 200 else f"거절 {st} {out}")
+        print(f"[{a.get('source')}] {a.get('source_event_id')} {a.get('severity')}{' 견본' if a.get('sample') else ''}: {what}")
+    return 1 if bad else 0
 
 
 def _audit_verify(from_date: str | None) -> int:
@@ -425,6 +473,11 @@ def main(argv: list[str] | None = None) -> int:
     jrun = jps.add_parser("run", help="작업을 지금 한 번 실행한다(수동)")
     jrun.add_argument("task")
     jrun.add_argument("--since", default=None, help="OPS.MORNING: 이 시각부터(ISO, 48시간 이하)")
+    dmp = sub.add_parser("demo", help="시연 도구")
+    dms = dmp.add_subparsers(dest="demo_cmd", required=True)
+    dpa = dms.add_parser("push-alerts", help="견본 운영 경보를 IF-AI-22로 보낸다(키는 PLANT_IF_KEY)")
+    dpa.add_argument("--file", default=None, help="경보 JSON(기본 plant/hub/demo/alerts.json)")
+    dpa.add_argument("--hub-url", dest="hub_url", default="http://127.0.0.1:8500")
     up = sub.add_parser("unlock", help="잠긴 허브 사용자를 푼다")
     up.add_argument("user_id")
     a = p.parse_args(argv)
@@ -448,6 +501,8 @@ def main(argv: list[str] | None = None) -> int:
         return _job_run(a.task, a.since)
     if a.cmd == "model":
         return _model(a)
+    if a.cmd == "demo":
+        return _demo_push_alerts(a.file, a.hub_url)
     return _unlock(a.user_id)
 
 

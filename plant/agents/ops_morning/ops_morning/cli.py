@@ -51,7 +51,7 @@ def _run(a) -> int:
             data, now, since, errors = collect(client, rules, run_id, since)
             findings = rules_mod.evaluate(data, rules, now)
             model = compose.model_section(None, findings, run_id, rules["model"]["max_findings"])
-            _print(compose.build(now, since, findings, data, errors, model)[0])
+            _print(compose.build(now, since, findings, data, errors, model, rules)[0])
             return 0
         out = run(client, rules, run_id, since, use_model=not a.no_model)
     except HubError as e:

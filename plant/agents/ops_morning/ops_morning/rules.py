@@ -286,9 +286,26 @@ def judge_backups(backups: dict | None, rules: dict, now: datetime) -> list[Find
 # ---------------------------------------------------------------- 허브 자신
 
 
-def judge_hub(hub: dict | None, rules: dict) -> list[Finding]:
+def run_suspects(data: dict[str, dict | None]) -> list[dict]:
+    """이 실행에서 받은 도구 결과 중 주입 의심 표시(`suspect`)가 붙은 항목(참조 ID로 겹침 없이).
+
+    허브 `hub.status`의 24시간 집계는 에이전트가 그것을 먼저 부르므로 이 실행의 의심 항목을 아직 세지 못한다(실연동 점검 4.9, S5).
+    """
+    seen: dict[str, dict] = {}
+    for key in ("summary", "backups", "alerts"):
+        for it in (data.get(key) or {}).get("items") or []:
+            if isinstance(it, dict) and it.get("suspect"):
+                seen.setdefault(str(it.get("ref") or id(it)), it)
+    return list(seen.values())
+
+
+def judge_hub(hub: dict | None, rules: dict, suspects: list[dict] | None = None) -> list[Finding]:
+    """허브 자신. `suspects`는 이 실행의 도구 결과에서 찾은 주입 의심 항목(`run_suspects`)."""
     items = (hub or {}).get("items") or []
+    suspects = suspects or []
     if not items:
+        if suspects:  # hub.status를 못 받아도 이 실행에서 본 의심은 적는다
+            return [Finding(MID, "허브", _fmt(rules, "hub_suspect", n=len(suspects)), None, _refs(suspects))]
         return []
     h = items[0]
     ref = _refs([h])
@@ -303,8 +320,10 @@ def judge_hub(hub: dict | None, rules: dict) -> list[Finding]:
         out.append(Finding(HIGH, "허브", _fmt(rules, "hub_job_failed", n=max(_num(h.get("job_failure_count")), len(fails)),
                                               jobs=_join([f.get("job") for f in fails if isinstance(f, dict)])), None, ref))
     g = h.get("gateway_24h") or {}
-    if _num(g.get("suspect")) + _num(g.get("llm_suspect")):
-        out.append(Finding(MID, "허브", _fmt(rules, "hub_suspect", n=max(_num(g.get("suspect")), _num(g.get("llm_suspect"))) or 1), None, ref))
+    # 이 실행에서 본 것과 허브 24시간 집계(앞선 실행·다른 에이전트)는 같은 경보를 가리킬 수 있어 더하지 않고 큰 쪽을 쓴다
+    n_susp = max(len(suspects), _num(g.get("suspect")), _num(g.get("llm_suspect")))
+    if n_susp:
+        out.append(Finding(MID, "허브", _fmt(rules, "hub_suspect", n=n_susp), None, _refs(suspects) + ref))
     if _num(g.get("leak_suspect")):
         out.append(Finding(MID, "허브", _fmt(rules, "hub_leak", n=_num(g["leak_suspect"])), None, ref))
     if _num(g.get("quota_exhausted")):
@@ -323,5 +342,5 @@ def judge_hub(hub: dict | None, rules: dict) -> list[Finding]:
 def evaluate(data: dict[str, dict | None], rules: dict, now: datetime) -> list[Finding]:
     """도구 결과 → 항목 전체. 상·중·하 순, 같은 심각도는 영역 순으로 정렬한다."""
     found = (judge_summary(data.get("summary"), rules, now) + judge_alerts(data.get("alerts"), rules)
-             + judge_backups(data.get("backups"), rules, now) + judge_hub(data.get("hub"), rules))
+             + judge_backups(data.get("backups"), rules, now) + judge_hub(data.get("hub"), rules, run_suspects(data)))
     return sorted(found, key=lambda f: (ORDER[f.severity], f.area))
