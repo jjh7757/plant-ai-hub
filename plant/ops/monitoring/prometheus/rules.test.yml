@@ -1,0 +1,65 @@
+# 경보 규칙 시험: docker compose exec prometheus promtool test rules /etc/prometheus/rules.test.yml
+rule_files: [rules.yml]
+evaluation_interval: 15s
+tests:
+  - name: 서버가 2분 넘게 응답하지 않으면 알린다
+    interval: 15s
+    input_series:
+      - {series: 'up{job="windows", instance="dc01"}', values: "1x4 0x20"}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: 서버응답없음, exp_alerts: []}
+      - eval_time: 4m
+        alertname: 서버응답없음
+        exp_alerts:
+          - exp_labels: {severity: 상, job: windows, instance: dc01}
+            exp_annotations: {summary: dc01 지표를 2분 넘게 읽지 못함}
+
+  - name: CPU가 잠깐 치솟는 것은 알리지 않고, 10분 넘게 이어지면 알린다
+    interval: 1m
+    input_series:
+      - {series: 'node_cpu_seconds_total{instance="docker01", cpu="0", mode="idle"}', values: "0x40"}
+      - {series: 'windows_cpu_time_seconds_total{instance="dc01", core="0,0", mode="idle"}', values: "0+60x10 600x5 660+60x30"}
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CPU높음
+        exp_alerts:
+          - exp_labels: {severity: 중, instance: docker01}
+            exp_annotations: {summary: docker01 CPU 100%가 10분 넘게 이어짐}
+
+  - name: 디스크 여유가 10% 아래면 알린다
+    interval: 1m
+    input_series:
+      - {series: 'windows_logical_disk_free_bytes{instance="dc01", volume="C:"}', values: "5x20"}
+      - {series: 'windows_logical_disk_size_bytes{instance="dc01", volume="C:"}', values: "100x20"}
+      - {series: 'node_filesystem_avail_bytes{instance="docker01", mountpoint="/", fstype="ext4"}', values: "50x20"}
+      - {series: 'node_filesystem_size_bytes{instance="docker01", mountpoint="/", fstype="ext4"}', values: "100x20"}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: 디스크부족
+        exp_alerts:
+          - exp_labels: {severity: 중, instance: dc01, volume: "C:"}
+            exp_annotations: {summary: "dc01 C: 여유 5%"}
+
+  - name: 메모리를 90% 넘게 쓰면 알린다
+    interval: 1m
+    input_series:
+      - {series: 'node_memory_MemAvailable_bytes{instance="docker01"}', values: "5x20"}
+      - {series: 'node_memory_MemTotal_bytes{instance="docker01"}', values: "100x20"}
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: 메모리부족
+        exp_alerts:
+          - exp_labels: {severity: 중, instance: docker01}
+            exp_annotations: {summary: docker01 메모리 95% 사용}
+
+  - name: 도메인 컨트롤러의 서비스가 멈추면 알린다
+    interval: 15s
+    input_series:
+      - {series: 'windows_service_state{instance="dc01", service="NTDS", state="running"}', values: "1x4 0x20"}
+      - {series: 'windows_service_state{instance="dc01", service="Spooler", state="running"}', values: "0x24"}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: AD서비스멈춤
+        exp_alerts:
+          - exp_labels: {severity: 상, instance: dc01, service: NTDS, state: running}
+            exp_annotations: {summary: "dc01의 NTDS 서비스가 멈춤(로그인·이름 풀이에 영향)"}

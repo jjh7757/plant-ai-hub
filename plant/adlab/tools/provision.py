@@ -85,7 +85,9 @@ def org() -> None:
 
 def monitor() -> None:
     print(ps("""
-$a = '/i C:\\adlab\\windows_exporter.msi /qn ENABLED_COLLECTORS=cpu,memory LISTEN_PORT=9182'
+# 수집 항목은 설치할 때 정한다. 바꿔서 다시 돌려도 되게, 있으면 지우고 새로 설치한다
+if (Get-Service windows_exporter -ErrorAction SilentlyContinue) { Start-Process msiexec -ArgumentList '/x C:\\adlab\\windows_exporter.msi /qn' -Wait }
+$a = '/i C:\\adlab\\windows_exporter.msi /qn ENABLED_COLLECTORS=cpu,memory,logical_disk,physical_disk,net,os,system,process,service,time,ad,dns LISTEN_PORT=9182'
 $r = (Start-Process msiexec -ArgumentList $a -Wait -PassThru).ExitCode
 if ($r -notin 0, 3010) { throw "msiexec $r" }
 # 로그인이 없는 서비스다. 수집기(백업·운영 구역)와 이 PC의 관리 길에서만 닿게 한다

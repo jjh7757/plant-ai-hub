@@ -1,0 +1,91 @@
+# 서버 지표: Prometheus(모으기·경보 규칙)와 Grafana(보기). 설명은 README.md.
+# 먼저 `python setup.py`로 대시보드를 받고 관리자 비밀번호를 만든다. 화면과 주소는 이 PC에서만 열린다.
+name: monitoring
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=5GB
+    read_only: true
+    tmpfs: [/tmp] # promtool 시험용
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      default: {ipv4_address: 172.28.20.10}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_LANGUAGE: ko-KR
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: Asia/Seoul
+      # 바깥으로 나가는 것을 끈다: 사용 통계, 새 버전 확인, 소식, 플러그인 자동 설치
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    secrets: [grafana_admin]
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./.generated/dashboards:/var/lib/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+  # 이 PC의 Docker가 도는 Linux(WSL2 VM) 전체의 지표. plant/docker-compose.yml의 node-exporter는 CPU·메모리만 내보내
+  # 운영 수집기가 쓰고, 이쪽은 디스크·네트워크·프로세스까지 내보낸다.
+  # 로그인이 없는 서비스라 감시용 망의 주소(172.28.20.1)에만 연다.
+  node:
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      - --web.listen-address=172.28.20.1:9100
+      - --path.rootfs=/host
+      - --collector.processes
+      - --collector.tcpstat
+      - --collector.interrupts
+      - --collector.filesystem.fs-types-include=^(ext4|xfs|btrfs|overlay)$$
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+|mnt.*|parent-distro.*|usr/.+)($$|/)
+      - --collector.netclass.ignored-devices=^(veth|br-|docker).*
+      - --collector.netdev.device-exclude=^(veth|br-|docker).*
+    network_mode: host
+    pid: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    volumes:
+      - /:/host:ro
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config: [{subnet: 172.28.20.0/24, gateway: 172.28.20.1}]
+
+volumes:
+  prometheus:
+  grafana:
+
+secrets:
+  grafana_admin:
+    file: ./.secrets/grafana_admin

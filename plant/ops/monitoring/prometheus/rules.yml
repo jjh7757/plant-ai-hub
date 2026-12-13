@@ -1,0 +1,41 @@
+# 서버 경보. 기준은 운영 수집기(plant/ops/collector)와 맞춘다. 시험은 rules.test.yml.
+groups:
+  - name: server
+    rules:
+      - alert: 서버응답없음
+        expr: up == 0
+        for: 2m
+        labels: {severity: 상}
+        annotations: {summary: "{{ $labels.instance }} 지표를 2분 넘게 읽지 못함"}
+
+      - alert: CPU높음
+        expr: >-
+          100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 90
+          or 100 * (1 - avg by (instance) (rate(windows_cpu_time_seconds_total{mode="idle"}[5m]))) > 90
+        for: 10m
+        labels: {severity: 중}
+        annotations: {summary: "{{ $labels.instance }} CPU {{ $value | printf \"%.0f\" }}%가 10분 넘게 이어짐"}
+
+      - alert: 메모리부족
+        expr: >-
+          100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 90
+          or 100 * (1 - windows_memory_available_bytes / windows_memory_physical_total_bytes) > 90
+        for: 10m
+        labels: {severity: 중}
+        annotations: {summary: "{{ $labels.instance }} 메모리 {{ $value | printf \"%.0f\" }}% 사용"}
+
+      - alert: 디스크부족
+        expr: >-
+          100 * node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"} / node_filesystem_size_bytes < 10
+          or 100 * windows_logical_disk_free_bytes{volume=~"[A-Z]:"} / windows_logical_disk_size_bytes < 10
+        for: 5m
+        labels: {severity: 중}
+        annotations: {summary: "{{ $labels.instance }} {{ or $labels.volume $labels.mountpoint }} 여유 {{ $value | printf \"%.0f\" }}%"}
+
+  - name: domain-controller
+    rules:
+      - alert: AD서비스멈춤
+        expr: windows_service_state{service=~"NTDS|DNS|Kdc|Netlogon|W32Time", state="running"} == 0
+        for: 1m
+        labels: {severity: 상}
+        annotations: {summary: "{{ $labels.instance }}의 {{ $labels.service }} 서비스가 멈춤(로그인·이름 풀이에 영향)"}
