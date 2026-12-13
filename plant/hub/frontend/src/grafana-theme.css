@@ -60,7 +60,6 @@
 
 .gf svg text { font-size: 12px; fill: var(--color-ink); }
 .gf svg text.dim { fill: var(--color-ink-2); }
-.gf svg text.on { fill: #111217; font-weight: 500; pointer-events: none; }
 
 .gf-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 .gf-tbl th { position: sticky; top: -8px; padding: 4px 8px; background: var(--color-panel); color: var(--color-ink-2); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }

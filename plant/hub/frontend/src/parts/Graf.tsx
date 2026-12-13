@@ -121,7 +121,6 @@ export function Timeline({ start, end, rows }: { start: string; end: number; row
                 return (
                   <g key={a}>
                     <rect x={x} y={i * RH} width={w} height={BH} fill={stateColor(level)} fillOpacity={cur === r && hit?.[0] === a ? 0.9 : 0.7} />
-                    {w > 34 && <text className="on" x={x + 6} y={i * RH + BH / 2 + 4}>{level}</text>}
                   </g>
                 );
               })}
