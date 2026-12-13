@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>사내 인프라 구축·운영 실습 — 요약</title>
+<style>
+  @page { size: A4; margin: 13mm 15mm 12mm; }
+  * { box-sizing: border-box; }
+  body { font: 9.2pt/1.5 "Malgun Gothic", "Noto Sans KR", sans-serif; color: #1a1a1a; margin: 0 auto; max-width: 180mm; word-break: keep-all; }
+  h1 { font-size: 16pt; line-height: 1.3; margin: 0 0 1mm; }
+  h2 { font-size: 10.8pt; margin: 4.6mm 0 1.6mm; padding-bottom: .8mm; border-bottom: .35mm solid #1a1a1a; }
+  p { margin: 0 0 1.6mm; }
+  .sub { color: #444; margin-bottom: 2.4mm; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: 1.15mm 2mm 1.15mm 0; border-bottom: .15mm solid #b5b5b5; }
+  thead th { font-size: 8.4pt; color: #555; font-weight: 600; }
+  tbody th { white-space: nowrap; width: 17mm; }
+  .work td:nth-child(2) { width: 82mm; padding-right: 4mm; }
+  .trouble td:first-child { width: 52mm; font-weight: 600; padding-right: 4mm; }
+  ul { margin: 0; padding-left: 4.4mm; } li { margin-bottom: .6mm; }
+  figure { margin: 0; } figcaption { font-size: 8pt; color: #555; margin-top: .8mm; }
+  img { width: 100%; display: block; border: .15mm solid #999; }
+  .vdi { display: grid; grid-template-columns: 62mm 1fr; gap: 6mm; align-items: start; margin-top: 4mm; } .vdi p { font-size: 8.4pt; margin: 0 0 2.4mm; } code { font-family: Consolas, "Malgun Gothic", monospace; font-size: 95%; }
+  .next { break-before: page; }
+  svg { width: 100%; display: block; } svg text { font: 11px "Malgun Gothic", "Noto Sans KR", sans-serif; fill: #1a1a1a; }
+  svg .z { font-weight: 700; } svg .s { font-size: 10px; fill: #444; }
+  a { color: inherit; }
+</style>
+
+<h1>사내 인프라 구축·운영 실습</h1>
+<p class="sub">서버 · 네트워크 · VDI · 메일 · 보안 · 백업 &nbsp;|&nbsp; 1인 프로젝트, 2026년 12월 &nbsp;|&nbsp; github.com/jjh7757/plant-ai-hub</p>
+<p>가상의 발전 기자재 제조사를 정해 사내 서버와 망, 가상 데스크톱, 메일, 백업을 세우고, <b>일부러 고장 내고 공격하며 동작을 확인한 기록</b>입니다. 개인 PC의 실습 환경이며 실무 운영이나 상용 장비 경험은 아닙니다. 아래 결과는 저장소의 검증 스크립트로 다시 확인할 수 있습니다. AI 코딩 도구(Claude Code)를 써서 만들었습니다.</p>
+
+<h2>업무별로 한 일과 확인한 결과</h2>
+<table class="work">
+<thead><tr><th>업무</th><th>한 일</th><th>확인한 결과</th></tr></thead>
+<tbody>
+<tr><th>서버</th><td>Windows Server 2022에 Active Directory 구축. 부서별 OU와 그룹, 비밀번호·잠금 규칙, 관리 계정 분리, 헬프데스크 위임, 그룹 정책. Prometheus·Grafana로 Windows·Linux 서버 감시</td><td>검증 21가지 통과. 5회 실패 시 잠금과 기록, 위임 계정의 관리자 승격 거절, 삭제한 계정 복구. AD 서버의 서비스를 멈추자 64초 뒤 경보</td></tr>
+<tr><th>네트워크</th><td>구역별 방화벽(기본 차단). VLAN·트렁크·LACP·RSTP, 게이트웨이(VRRP)·라우팅(OSPF·BFD)·인터넷 회선 이중화</td><td>허용 50건만 열리고 444건 차단. 장애 10가지에서 끊긴 시간 측정: 코어 전원 꺼짐 0.6~0.7초, 통신사 내부 장애 0.7초, 선이 붙은 채 먹통 3.4~4.9초</td></tr>
+<tr><th>VDI</th><td>표준 이미지 하나로 Linux 데스크톱 3대. AD 계정과 2단계 인증, 빈 데스크톱 자동 배정, 로그아웃 시 초기화, 개인 폴더 유지</td><td>검증 29가지 통과. 로그아웃 약 9초 뒤 새 데스크톱. 이미지를 바꾸는 동안 사용 중인 사람은 끊기지 않고, 이전 이미지로 되돌림</td></tr>
+<tr><th>메일</th><td>사내 시스템의 메일을 한 중계 서버로 모음. SPF·DKIM·DMARC, 지연·반송 감시</td><td>검증 7가지 통과. 사내 도메인 사칭과 중계 남용 거절</td></tr>
+<tr><th>보안</th><td>방화벽·메일·원격 접속 기록을 15분마다 판정해 경보, 모니터링 화면, 매일 아침 점검 보고. 감사 기록 위변조 탐지</td><td>공격 4가지와 설정 실수 2가지가 모두 점검 보고에 나옴. 가장 높은 등급은 수집 57초 뒤 담당자 메일로 도착</td></tr>
+<tr><th>백업</th><td>SQL Server DB 5개의 전체·차등·로그 백업(AES-256). 백업 서버가 읽기 전용으로 가져가 운영 서버에서는 백업을 지울 수 없음</td><td>별도 인스턴스에 5개 모두 복구해 무결성 검사 통과, 표 행 수 차이 0. 백업 계정은 데이터를 읽거나 지우지 못함</td></tr>
+<tr><th>새 기술</th><td>AI 에이전트가 정해진 권한을 넘지 못하게 하는 사내 허브. 자료 등급에 따라 사내 모델만 사용. AWS 구성은 Terraform과 GitHub Actions로 배포</td><td>계정 잠금 해제까지의 전체 시연 112개 항목 통과. 다른 담당자의 승인 없이는 실행되지 않음. AWS 배포 뒤 점검 23가지 통과</td></tr>
+</tbody></table>
+
+<h2>구성</h2>
+<svg viewBox="0 0 720 180" role="img" aria-label="구역별 구성도. 모든 구역 사이의 통신은 가운데 구역 방화벽을 지난다">
+  <g fill="none" stroke="#1a1a1a" stroke-width="1">
+    <rect x="1" y="6" width="150" height="44"/><rect x="190" y="6" width="150" height="44"/><rect x="379" y="6" width="150" height="44"/><rect x="568" y="6" width="151" height="44"/>
+    <rect x="1" y="122" width="150" height="54"/><rect x="190" y="122" width="150" height="54"/><rect x="379" y="122" width="150" height="54"/><rect x="568" y="122" width="151" height="54"/>
+    <path d="M76 50V66M265 50V66M454 50V66M643 50V66M76 106V122M265 106V122M454 106V122M643 106V122"/>
+  </g>
+  <rect x="1" y="66" width="718" height="40" fill="#1a1a1a"/>
+  <text x="360" y="83" text-anchor="middle" style="fill:#fff;font-weight:700">구역 방화벽 — 기본 차단, 사유를 적은 흐름만 허용</text>
+  <text x="360" y="98" text-anchor="middle" class="s" style="fill:#ddd">스위치·게이트웨이·회선 이중화는 별도 실습망에서 시험</text>
+  <g text-anchor="middle">
+    <text class="z" x="76" y="24">원격 접속·외부 메일</text><text class="s" x="76" y="40">게이트웨이, 2단계 인증</text>
+    <text class="z" x="265" y="24">가상 데스크톱</text><text class="s" x="265" y="40">표준 이미지, 3대</text>
+    <text class="z" x="454" y="24">사용자 PC</text><text class="s" x="454" y="40">업무 화면 접속만</text>
+    <text class="z" x="643" y="24">공장 단말</text><text class="s" x="643" y="40">생산 실적 입력만</text>
+    <text class="z" x="76" y="142">업무 서버</text><text class="s" x="76" y="157">ERP 등 4개 시스템, DB</text><text class="s" x="76" y="170">AD(Windows), 메일 중계</text>
+    <text class="z" x="265" y="142">백업·운영</text><text class="s" x="265" y="157">백업, 복구 시험</text><text class="s" x="265" y="170">기록 수집과 경보</text>
+    <text class="z" x="454" y="142">AI 허브·사내 모델</text><text class="s" x="454" y="157">권한·승인·감사 기록</text><text class="s" x="454" y="170">모델은 허브만 접속</text>
+    <text class="z" x="643" y="142">관리</text><text class="s" x="643" y="157">점프 서버</text><text class="s" x="643" y="170">서버 원격 관리는 여기서만</text>
+  </g>
+</svg>
+
+<h2>하지 못한 것</h2>
+<ul>
+<li><b>실제 장비와 상용 제품:</b> Cisco 스위치, 상용 방화벽, VMware Horizon·Citrix를 다뤄 보지 않았습니다. 같은 표준과 개념을 Open vSwitch, FRR, nftables, KVM, Guacamole로 실습했습니다.</li>
+<li><b>서버 이중화:</b> AD 서버와 VDI 호스트, 구역 방화벽은 한 대씩입니다. 이중화는 스위치·게이트웨이·회선까지입니다.</li>
+<li><b>운영 규모:</b> DB가 몇 MB라 복구가 2~4초에 끝났습니다. 실제 복구 시간을 예측하는 근거는 되지 못합니다.</li>
+<li><b>외부 연동:</b> 공인 도메인의 메일 평판, EDR·SIEM 연동, 원격지 백업 전송은 해 보지 않았습니다.</li>
+</ul>
+
+<h2 class="next">문제를 찾아 고친 과정</h2>
+<table class="trouble">
+<thead><tr><th>증상</th><th>원인과 조치</th></tr></thead>
+<tbody>
+<tr><td>코어 스위치의 전원을 껐는데 끊김이 0초로 측정됨</td><td>설정상 감지에만 0.6초가 걸려야 해서 결과를 의심했습니다. 예비 게이트웨이가 대기 중에도 패킷을 전달하고 있었습니다. VRRP 표준대로 버리게 하니 0.6~0.7초로, 계산한 값과 맞았습니다.</td></tr>
+<tr><td>장애보다 복구할 때 더 오래 끊김(12.6초)</td><td>되살아난 코어가 외부 경로를 배우기 전에 게이트웨이를 되찾았습니다. 경로를 배운 뒤 맡도록 순서를 바꿔 약 1초로 줄였습니다.</td></tr>
+<tr><td>가상 데스크톱이 도메인에 연결되지 않았는데 "준비됨"으로 표시됨</td><td>3대가 똑같이 70초 걸린 점이 단서였습니다. 제한 시간이 지나면 무조건 준비됨으로 바꾸고 있었습니다. 실제로 로그인할 수 있는지 확인한 뒤 알리게 했고, 준비 시간은 10초가 됐습니다.</td></tr>
+<tr><td>AD 도메인을 만들었는데 아무도 서버를 찾지 못함</td><td>Windows DNS 서버가 <code>.example</code> 영역을 거절했습니다. 다른 최상위 이름과 하나씩 비교해 확인하고, 사설용으로 예약된 <code>.internal</code>로 다시 구축했습니다.</td></tr>
+</tbody></table>
+
+<h2>화면</h2>
+<figure><img src="모니터링.png" alt="모니터링 화면"><figcaption>모니터링 화면. 실습 서버 2대(Windows·Linux)와 서비스, 방화벽·메일·원격 접속에서 실제로 수집한 값입니다. 실습망에 공격을 흉내 낸 뒤의 모습입니다(날짜는 시연용).</figcaption></figure>
+<div class="vdi"><img src="가상-데스크톱.png" alt="가상 데스크톱 화면"><div><p>브라우저로 연 가상 데스크톱. 가상의 직원이 AD 계정으로 로그인했고, 파일 서버의 개인 폴더가 자동으로 연결돼 있습니다. 이 폴더 밖에 둔 파일은 로그아웃하면 사라집니다.</p><p class="more"><b>저장소에서 자세히 보기</b><br>서버 <code>plant/adlab</code> · 방화벽·메일 <code>plant/netlab</code><br>VDI <code>plant/vdilab</code> · 네트워크 이중화 <code>plant/corelab</code><br>백업·감시 <code>plant/ops</code> · 실행 기록 <code>plant/docs/실연동-점검.md</code></p></div></div>
+</html>
