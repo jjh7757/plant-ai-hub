@@ -12,7 +12,7 @@ plant/ops/
 
 ## 1. 운영 수집기 `plantcollect`
 
-점검 네 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
+점검 일곱 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
 
 | 점검 | 주기 | 출처 | 내용과 판정 |
 |---|---|---|---|
@@ -20,9 +20,18 @@ plant/ops/
 | 디스크 | 1시간 | 서버점검 | 여유율 10% 미만 상, 20% 미만 중 |
 | SQL Server | 1시간 | 서버점검 | 로그인 `monitor_op`. 연결 불가 상, DB 로그 사용률 80% 이상 중, 마지막 로그 백업 1시간 초과 중(복구 모델 FULL이고 전체 백업이 있는 DB만). 마지막 전체·로그 백업 시각과 파일 크기는 숫자로 요약에 싣는다 |
 | 메일 중계 | 15분 | 메일중계 | 보냄·지연·반송 건수, 큐 길이, 반송 주소 상위. 반송률 20% 이상 상(시도 5건 이상일 때), 큐 50건 이상 중 |
+| 방화벽 `fw` | 15분 | 방화벽 | 차단 기록. 사내에서 포트 탐색 상, 밖에서 탐색·같은 곳으로 반복 차단·출발지 위조 중 |
+| 메일 인증 `mailauth` | 15분 | 메일보안 | 수신 검사 기록. 사칭 거절 하(10통 이상 중), 우리 메일의 SPF·DKIM 실패 중, DMARC까지 실패 상 |
+| 원격 접속 `remote` | 15분 | VPN | 게이트웨이 로그와 접속 이력. 실패 반복 중, 실패 뒤 성공 상, 업무 시간 밖 접속 하 |
+
+마지막 셋은 망 실습 환경(`plant/netlab`)의 기록을 읽는다. 컨테이너 이름을 정해야 돌고(기본은 꺼짐), 설정은 `netlab`의 `gen.py`가 `.generated/collector.env`로 만든다. 기준과 이유는 AI 05 5절이다.
+
+```powershell
+uv run --env-file ops.local.env --env-file ../../netlab/.generated/collector.env plantcollect once --only fw,mailauth,remote --dry-run
+```
 
 - **바뀔 때만 보낸다.** 점검 대상마다 지난 단계(정상·하·중·상)를 상태 파일에 두고, 달라질 때 한 건 보낸다. 정상으로 돌아오면 심각도 `정보`의 "(복구)" 한 건이다. 같은 상태가 이어지면 보내지 않는다.
-- **매일 07:00 요약.** 출처마다 한 건(`서버점검` 요약, `메일중계` 요약), 심각도 `정보`, 출처 사건 ID `summary|날짜`. 07:00 이후 처음 도는 주기에 보내고, 하루 한 번이다.
+- **매일 07:00 요약.** 출처마다 한 건(`서버점검`·`메일중계`, 켰으면 `방화벽`·`메일보안`·`VPN`), 심각도 `정보`, 출처 사건 ID `summary|날짜`. 07:00 이후 처음 도는 주기에 보내고, 하루 한 번이다.
 - **출처 사건 ID** = `점검ID|새단계|시각(초)`. 보냄이 실패하면(5xx·연결 오류) 같은 사건을 대기열에 두고 같은 ID로 다시 보내므로 허브가 중복을 건너뛴다. 4xx(업무 거절)는 `dead`로 옮기고 다음 건으로 간다.
 - 상태 파일 `collector/data/state.json`과 암호화한 키는 저장소에서 무시된다.
 - **시연 날짜.** `PLANTCOLLECT_DEMO_TODAY`(백업 도구의 `PLANTBACKUP_DEMO_TODAY`와 같은 규칙)를 주면 보내는 사건의 시각·요약 날짜·"…이후" 시각만 그날로 옮긴다. 점검 주기와 메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이다). 첫 메일 창은 "지금 − 15분"이라 바로 앞 실행의 메일도 센다. 시연(`plant/tools/live_ai_demo.py`)은 실행마다 새 `PLANTCOLLECT_DATA_DIR`에 상태 파일을 미리 두고 `mail_cursor`를 그 실행의 시작 시각으로 적어 이 실행의 메일만 센다.
@@ -40,7 +49,7 @@ uv sync
 cd ../..; python plant/tools/pair_systems.py --env-file live.env --only ops-to-hub   # (--ops-env-file ops.local.env, --hub-port 8500)
 cd plant/ops/collector
 uv run --env-file ops.local.env plantcollect once --dry-run   # 사건만 보여 준다
-uv run --env-file ops.local.env plantcollect once [--only services,disk,sql,mail] [--summary]
+uv run --env-file ops.local.env plantcollect once [--only services,disk,sql,mail,fw,mailauth,remote] [--summary]
 uv run --env-file ops.local.env plantcollect run              # 주기대로 계속
 uv run --env-file ops.local.env plantcollect status
 uv run pytest

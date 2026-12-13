@@ -11,6 +11,12 @@
 | `PLANTCOLLECT_DISKS` | `작업볼륨=.` | `라벨=경로,…` 여유율을 볼 경로 |
 | `PLANTCOLLECT_MSSQL_HOST`·`_PORT`·`_USER`·`_PASSWORD` | `127.0.0.1`·`1433`·`monitor_op`·(필수) | SQL Server 점검 로그인. 호스트가 비면 SQL 점검을 건너뜀 |
 | `PLANTCOLLECT_MAIL_CONTAINER` | `plant-mail-relay` | 중계 기록을 `docker logs`·`docker exec postqueue`로 읽을 컨테이너. 빈 값이면 메일 점검을 건너뜀 |
+| `PLANTCOLLECT_FW_CONTAINER` | (빈 값) | 방화벽 차단 기록(`/var/log/fw/drops.log`·`spoof.log`)을 읽을 컨테이너. 빈 값이면 건너뜀 |
+| `PLANTCOLLECT_FW_EXTERNAL` | (빈 값) | 회사 밖 대역(`10.90.90.0/24,…`). 여기서 온 탐색은 사내보다 낮게 본다 |
+| `PLANTCOLLECT_FW_HOSTS` | (빈 값) | `주소=이름,…` 경보에 이름을 같이 적는다 |
+| `PLANTCOLLECT_MAILAUTH_CONTAINER`·`_MAILAUTH_OWN` | (빈 값) | 수신 메일 검사기(rspamd) 컨테이너, 우리 발신 서버 주소들. 빈 값이면 건너뜀 |
+| `PLANTCOLLECT_REMOTE_CONTAINER`·`_REMOTE_DB_CONTAINER` | (빈 값) | 원격 접속 게이트웨이(Guacamole)와 그 DB 컨테이너. 빈 값이면 건너뜀 |
+| `PLANTCOLLECT_BUSINESS_HOURS` | `7-20` | 업무 시간(평일). 밖의 원격 접속을 하로 알린다 |
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
 | `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
 """
@@ -52,6 +58,14 @@ class Config:
     mssql_user: str = "monitor_op"
     mssql_password: str = ""
     mail_container: str = "plant-mail-relay"
+    fw_container: str = ""
+    fw_external: list[str] = field(default_factory=list)
+    fw_hosts: list[tuple[str, str]] = field(default_factory=list)
+    mailauth_container: str = ""
+    mailauth_own: list[str] = field(default_factory=list)
+    remote_container: str = ""
+    remote_db_container: str = ""
+    business_hours: tuple[int, int] = (7, 20)
     summary_at: time = time(7, 0)
     demo_today: date | None = None
 
@@ -69,6 +83,8 @@ class Config:
         g = lambda k, d="": e.get("PLANTCOLLECT_" + k, d)  # noqa: E731
         hh, _, mm = g("SUMMARY_AT", "07:00").partition(":")
         demo = g("DEMO_TODAY").strip()
+        items = lambda k: [x.strip() for x in g(k).split(",") if x.strip()]  # noqa: E731
+        start, _, end = g("BUSINESS_HOURS", "7-20").partition("-")
         return cls(
             hub_url=g("HUB_URL", "http://127.0.0.1:8500").rstrip("/"), account=g("ACCOUNT", "ops-to-hub"),
             enc_key=g("ENC_KEY"), data_dir=Path(g("DATA_DIR", "data")),
@@ -76,4 +92,8 @@ class Config:
             disks=_pairs(g("DISKS", "작업볼륨=.")) or [], mssql_host=g("MSSQL_HOST", "127.0.0.1"),
             mssql_port=int(g("MSSQL_PORT", "1433")), mssql_user=g("MSSQL_USER", "monitor_op"),
             mssql_password=g("MSSQL_PASSWORD"), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),
+            fw_container=g("FW_CONTAINER"), fw_external=items("FW_EXTERNAL"), fw_hosts=_pairs(g("FW_HOSTS")),
+            mailauth_container=g("MAILAUTH_CONTAINER"), mailauth_own=items("MAILAUTH_OWN"),
+            remote_container=g("REMOTE_CONTAINER"), remote_db_container=g("REMOTE_DB_CONTAINER"),
+            business_hours=(int(start), int(end)),
             summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None)

@@ -20,6 +20,7 @@ def event_for(r: CheckResult, new: str, prev: str, at: datetime) -> dict[str, An
         "title": f"{r.ok_title} (복구)" if recovered else r.title,
         "detail": r.detail,
         "asset": r.asset,
+        **({"user": r.user} if r.user and not recovered else {}),
         "occurred_at": iso(at),
         "metrics": {**r.metrics, "level": new, "previous_level": prev},
         "sample": False,

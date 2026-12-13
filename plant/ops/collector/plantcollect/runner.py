@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from . import summary, tracker
-from .checks import disk, mail, services, sqlserver
+from .checks import disk, firewall, mail, mailauth, remote, services, sqlserver
 from .config import Config
 from .model import CheckResult, iso, now_kst, shift_to
 from .sender import KeyMissing, SendReport, send_pending
@@ -18,8 +18,10 @@ from .state import State
 
 log = logging.getLogger("plantcollect")
 
-# 이름 → 주기(초). 서비스 5분, 디스크 1시간, SQL Server 1시간, 메일 중계 15분(AI 02 4.4절)
-INTERVALS = {"services": 300, "disk": 3600, "sql": 3600, "mail": 900}
+# 이름 → 주기(초). 서비스 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분(AI 02 4.4절)
+INTERVALS = {"services": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900}
+# 망 기록 점검 → 그 컨테이너 설정. 비어 있으면 건너뛴다
+NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote_container"}
 TICK_SEC = 30
 
 
@@ -31,6 +33,9 @@ class Hooks:
     disk: Callable[[Config], list[CheckResult]] = disk.check_disks
     sql: Callable[[Config], list[CheckResult]] = sqlserver.check_sql
     mail: Callable[..., Any] = mail.check_mail
+    fw: Callable[..., Any] = firewall.check_firewall
+    mailauth: Callable[..., Any] = mailauth.check_mailauth
+    remote: Callable[..., Any] = remote.check_remote
     client: Any = None  # IfClient. None이면 키 파일에서 만든다
 
 
@@ -48,9 +53,8 @@ def _due(state: State, name: str, now: datetime) -> bool:
     return last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= INTERVALS[name]
 
 
-def _mail_window(state: State, now: datetime) -> tuple[datetime, datetime]:
+def _window(cur: str | None, now: datetime) -> tuple[datetime, datetime]:
     """지난 읽기 끝부터 지금까지. 처음이면 한 주기(15분) 전부터."""
-    cur = state.data.get("mail_cursor")
     since = datetime.fromisoformat(cur).replace(tzinfo=now.tzinfo) if cur else now - timedelta(seconds=INTERVALS["mail"])
     return since, now
 
@@ -70,9 +74,11 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
             continue
         if name == "sql" and not cfg.mssql_host:
             continue
+        if name in NET and not getattr(cfg, NET[name]):
+            continue
         try:
             if name == "mail":
-                since, until = _mail_window(state, now)
+                since, until = _window(state.data.get("mail_cursor"), now)
                 results, stats = h.mail(cfg, since, until)
                 if stats is not None:  # 읽었을 때만 창을 앞으로 옮긴다(못 읽은 창은 다음에 다시 읽는다)
                     state.data["mail_cursor"] = iso(until)
@@ -80,6 +86,14 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                     acc["since"] = acc["since"] or iso(shift_to(since, cfg.demo_today))  # 요약에 보이는 값
                     for k in ("sent", "deferred", "bounced"):
                         acc[k] += getattr(stats, k)
+            elif name in NET:
+                since, until = _window(state.data["net_cursor"].get(name), now)
+                results, counts = getattr(h, name)(cfg, since, until)
+                if counts is not None:
+                    state.data["net_cursor"][name] = iso(until)
+                    acc = state.data["net_acc"].setdefault(name, {"since": iso(shift_to(since, cfg.demo_today))})
+                    for k, v in counts.items():
+                        acc[k] = acc.get(k, 0) + v
             else:
                 results = getattr(h, name)(cfg)
         except Exception as e:  # noqa: BLE001 - 점검 하나가 죽어도 나머지는 돈다
@@ -97,6 +111,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
         state.data["last_summary"] = at.date().isoformat()
         acc = state.data["mail_acc"]
         acc.update(sent=0, deferred=0, bounced=0, since=None)
+        state.data["net_acc"] = {}
     if send:
         try:
             rep.send = send_pending(cfg, state, h.client)
@@ -107,7 +122,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
 
 def run_forever(cfg: Config, *, hooks: Hooks | None = None, sleep: Callable[[float], None] = time.sleep,
                 stop: Callable[[], bool] = lambda: False) -> None:
-    log.info("수집기 시작: 서비스 5분, 디스크 1시간, SQL Server 1시간, 메일 중계 15분, 요약 %s", cfg.summary_at.strftime("%H:%M"))
+    log.info("수집기 시작: 서비스 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분, 요약 %s", cfg.summary_at.strftime("%H:%M"))
     while not stop():
         state = State.load(cfg.state_path)
         rep = run_cycle(cfg, state, hooks=hooks)

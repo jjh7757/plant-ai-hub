@@ -84,8 +84,9 @@ table inet lab {{
     chain forward {{
         type filter hook forward priority filter; policy drop;
 
-        # 출발지 위조: 그 주소로 돌아가는 길이 들어온 인터페이스와 다르면 버린다
-        fib saddr . iif oif missing log group 1 counter drop comment "spoof"
+        # 출발지 위조: 그 주소로 돌아가는 길이 들어온 인터페이스와 다르면 버린다.
+        # 기록의 출발지가 거짓이라 다른 차단과 섞지 않는다(그룹 2 → spoof.log)
+        fib saddr . iif oif missing log group 2 counter drop comment "spoof"
         ct state invalid log group 1 counter drop comment "invalid"
         ct state established,related accept
 
@@ -373,6 +374,20 @@ INSERT INTO guacamole_connection_permission (entity_id, connection_id, permissio
 """
 
 
+def collector_env(lab: dict) -> str:
+    """운영 수집기(plant/ops/collector)가 이 실습 환경의 기록을 읽는 설정. 비밀값은 없다."""
+    addr = {h["name"]: h["addr"] for h in lab["host"]}
+    return f"""# tools/gen.py 가 lab.toml 에서 만든 파일. plantcollect 에 --env-file 로 함께 준다.
+PLANTCOLLECT_FW_CONTAINER=netlab-fw-1
+PLANTCOLLECT_FW_EXTERNAL=10.90.{lab['zones']['outside']}.0/24
+PLANTCOLLECT_FW_HOSTS={','.join(f'{a}={n}' for n, a in addr.items())}
+PLANTCOLLECT_MAILAUTH_CONTAINER=netlab-rspamd-1
+PLANTCOLLECT_MAILAUTH_OWN={addr['relay']}
+PLANTCOLLECT_REMOTE_CONTAINER=netlab-remote-1
+PLANTCOLLECT_REMOTE_DB_CONTAINER=netlab-guac-db-1
+"""
+
+
 def main() -> None:
     lab = load()
     env = lab_env()
@@ -380,6 +395,7 @@ def main() -> None:
     write(ROOT / "fw" / "nftables.conf", nftables(lab))
     write(ROOT / "compose.yaml", compose(lab))
     write(GEN / "dnsmasq.conf", dnsmasq(lab, dkim_pub))
+    write(GEN / "collector.env", collector_env(lab))
     schema = SECRETS / "guac-init" / "01-schema.sql"
     if not schema.exists():
         out = subprocess.run(["docker", "run", "--rm", "guacamole/guacamole:1.6.0",

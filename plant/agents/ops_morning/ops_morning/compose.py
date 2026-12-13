@@ -60,6 +60,9 @@ def hub_audit_line(hub: dict | None, rules: dict | None) -> str | None:
     return tx["hub_audit"].format(verify=verify, n=n)
 
 
+SUMMARY_SOURCES = ("서버점검", "메일중계", "방화벽", "메일보안", "VPN")  # 수집기가 매일 보내는 숫자 요약
+
+
 def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict | None = None, rules: dict | None = None) -> dict:
     lines: list[str] = []
     rows: list[list[Any]] = []
@@ -78,7 +81,7 @@ def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict |
     else:
         lines.append("백업 자료를 받지 못했습니다.")
     for r in (alerts or {}).get("items") or []:
-        if r.get("severity") == "정보" and r.get("category") == "요약" and r.get("source") in ("서버점검", "메일중계"):
+        if r.get("severity") == "정보" and r.get("category") == "요약" and r.get("source") in SUMMARY_SOURCES:
             lines.append(f"[{r['source']}] {r.get('detail') or r.get('title')}")
     audit = hub_audit_line(hub, rules)
     if audit:

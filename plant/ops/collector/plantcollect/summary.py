@@ -1,6 +1,7 @@
 """매일 07:00 요약(AI 02 4.4절). 변화가 없는 날에도 아침 점검에 숫자가 있게 한다.
 
-요약은 출처마다 한 건이다: `서버점검`(서비스·디스크·SQL Server의 지금 상태)과 `메일중계`(지난 요약 이후의 보냄·지연·반송 합계).
+요약은 출처마다 한 건이다: `서버점검`(서비스·디스크·SQL Server의 지금 상태), `메일중계`(지난 요약 이후의 보냄·지연·반송 합계),
+점검을 켰으면 `방화벽`·`메일보안`·`VPN`(지난 요약 이후의 합계).
 심각도는 `정보`이고 출처 사건 ID는 `summary|날짜`라 다시 보내도 허브가 건너뛴다.
 """
 
@@ -9,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from .model import SRC_MAIL, SRC_SERVER, iso
+from .model import SRC_FW, SRC_MAIL, SRC_MAILSEC, SRC_SERVER, SRC_VPN, iso
 from .state import State
 
 
@@ -17,6 +18,14 @@ def _db_part(name: str, m: dict) -> str:
     used = "-" if m.get("log_used_pct") is None else f"{float(m['log_used_pct']):.0f}%"
     full = "없음" if m.get("last_full_min_ago") is None else f"{m['last_full_min_ago']}분 전"
     return f"{name} {used}({full})"
+
+
+# 망 기록 점검 → (출처, 제목, 문장). {칸}은 runner가 모은 합계다
+NET_LINES = {
+    "fw": (SRC_FW, "방화벽 요약", "막은 연결 사내 {inside}·밖 {outside}, 출발지 위조 {spoofed}"),
+    "mailauth": (SRC_MAILSEC, "메일 인증 요약", "검사 {checked}통, 사칭 거절 {spoof}통, 우리 발신 {own}통 중 인증 실패 {own_bad}통"),
+    "remote": (SRC_VPN, "원격 접속 요약", "로그인 {logins}번(업무 시간 밖 {off_hours}), 실패 {failed}번(막은 시도 {blocked} 포함)"),
+}
 
 
 def build(state: State, at: datetime) -> list[dict[str, Any]]:
@@ -59,4 +68,11 @@ def build(state: State, at: datetime) -> list[dict[str, Any]]:
             "metrics": {"sent": acc["sent"], "deferred": acc["deferred"], "bounced": acc["bounced"], "queue": queue,
                         "bounce_rate_pct": round(acc["bounced"] / att * 100, 1) if att else 0.0, "since": acc["since"]},
             "sample": False})
+    for name, (source, title, text) in NET_LINES.items():
+        net = state.data["net_acc"].get(name)
+        if net:
+            out.append({
+                "source": source, "source_event_id": f"summary|{day}", "severity": "정보", "category": "요약", "title": f"{title} {day}",
+                "detail": f"{net['since']} 이후 " + text.format(**net), "asset": None, "occurred_at": iso(at), "metrics": dict(net),
+                "sample": False})
     return out

@@ -11,6 +11,9 @@ LEVELS = ("정상", "하", "중", "상")  # 나쁜 쪽이 뒤. 허브 심각도�
 
 SRC_SERVER = "서버점검"
 SRC_MAIL = "메일중계"
+SRC_FW = "방화벽"
+SRC_MAILSEC = "메일보안"
+SRC_VPN = "VPN"  # 원격 접속 게이트웨이도 이 출처로 보낸다(허브 공통코드 1041)
 
 
 def now_kst() -> datetime:
@@ -43,6 +46,7 @@ class CheckResult:
     ok_title: str  # 정상으로 돌아왔을 때의 제목
     detail: str = ""
     asset: str | None = None
+    user: str | None = None  # 실제 있는 계정일 때만 넣는다(로그에 상대가 적은 글은 넣지 않는다)
     metrics: dict[str, Any] = field(default_factory=dict)
     failed: bool = False
     fail_threshold: int = 1
