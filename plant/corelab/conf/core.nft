@@ -1,0 +1,16 @@
+# 두 코어에 똑같이 넣는 VLAN 사이 접근 제한(L3 스위치의 ACL에 해당)
+flush ruleset
+table inet acl {
+  set inside { type ipv4_addr; flags interval; elements = { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } }
+  set backup { type ifname; } # 지금 예비인 가상 게이트웨이. guard.py가 채운다
+  chain pre {
+    type filter hook prerouting priority raw; policy accept;
+    iifname @backup drop comment "예비는 가상 MAC으로 온 것을 버린다(RFC 5798)"
+  }
+  chain forward {
+    type filter hook forward priority 0; policy accept;
+    ip saddr 10.90.99.0/24 ip daddr @inside counter drop comment "손님 무선은 인터넷만"
+    ip saddr 10.90.30.0/24 ip daddr != @inside counter drop comment "공장 단말은 인터넷 없음"
+    ip saddr != 10.90.70.0/24 ip daddr 10.90.70.0/24 ct state new counter drop comment "관리 VLAN으로는 아무도 먼저 못 들어감"
+  }
+}

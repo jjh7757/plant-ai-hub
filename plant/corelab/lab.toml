@@ -1,0 +1,61 @@
+# 사내망 이중화 실습의 원본: VLAN, 스위치, 선, 단말. 라우터 설정은 conf/ 에 있다.
+# 주소는 plant/netlab 과 같은 계획이다(10.90.<VLAN>.0/24, 게이트웨이 .254)
+
+[vlan]
+10 = "사용자"
+30 = "공장"
+40 = "업무 서버"
+70 = "관리"
+99 = "손님 무선"
+100 = "코어 사이 라우팅"
+
+# RSTP 우선순위: 낮을수록 뿌리. 뿌리(core1)와 평소 게이트웨이(core1)를 같은 장비에 둔다
+[switch]
+core1 = 4096
+core2 = 8192
+acc1 = 32768 # 사무동
+acc2 = 32768 # 공장동
+
+# 스위치 사이 선(모두 802.1Q 트렁크). 둘 이상이면 LACP로 묶는다
+[[trunk]]
+between = ["core1", "core2"]
+cables = 2
+[[trunk]]
+between = ["acc1", "core1"]
+vlans = [10, 70, 99]
+[[trunk]]
+between = ["acc1", "core2"]
+vlans = [10, 70, 99]
+[[trunk]]
+between = ["acc2", "core1"]
+vlans = [10, 30, 70]
+[[trunk]]
+between = ["acc2", "core2"]
+vlans = [10, 30, 70]
+
+# 단말. at 이 둘이면 두 스위치에 걸친 이중 연결(active-backup)
+[host]
+pc1 = { vlan = 10, ip = 11, at = ["acc1"] }
+pc2 = { vlan = 10, ip = 12, at = ["acc2"] }
+pop = { vlan = 30, ip = 11, at = ["acc2"] }
+srv = { vlan = 40, ip = 11, at = ["core1", "core2"] }
+guest = { vlan = 99, ip = 11, at = ["acc1"] }
+
+# 라우터 사이 선(스위치를 거치지 않는 /30)
+[[wire]]
+ends = ["core1:up1=10.90.101.1/30", "edge1:c1=10.90.101.2/30"]
+[[wire]]
+ends = ["core1:up2=10.90.101.5/30", "edge2:c1=10.90.101.6/30"]
+[[wire]]
+ends = ["core2:up1=10.90.101.9/30", "edge1:c2=10.90.101.10/30"]
+[[wire]]
+ends = ["core2:up2=10.90.101.13/30", "edge2:c2=10.90.101.14/30"]
+# 회선 둘과 그 너머. 주소는 문서용 대역(RFC 5737)
+[[wire]]
+ends = ["edge1:wan=192.0.2.2/30", "isp1:cust=192.0.2.1/30"]
+[[wire]]
+ends = ["edge2:wan=203.0.113.2/30", "isp2:cust=203.0.113.1/30"]
+[[wire]]
+ends = ["isp1:core=192.0.2.5/30", "inet:p1=192.0.2.6/30"]
+[[wire]]
+ends = ["isp2:core=203.0.113.5/30", "inet:p2=203.0.113.6/30"]

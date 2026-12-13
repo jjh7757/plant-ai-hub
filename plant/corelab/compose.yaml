@@ -1,0 +1,10 @@
+# 사내망 이중화 실습. 설명은 README.md
+name: corelab
+services:
+  lab:
+    build: .
+    network_mode: none # 밖으로 나가는 길이 없다. "인터넷"도 이 안에 있다
+    cap_add: [NET_ADMIN, NET_RAW, SYS_ADMIN, SYS_NICE] # 이름 공간과 가상 스위치를 만든다
+    security_opt: ["apparmor:unconfined", "seccomp:unconfined"]
+    mem_limit: 1g
+    volumes: ["./.generated:/lab/.generated"]

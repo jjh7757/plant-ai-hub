@@ -1,6 +1,6 @@
 # plant/netlab — 망 분리·방화벽, 메일 인증, 원격 접속 실습 환경
 
-설계와 한계는 `docs/설계/50-AI/05-망-메일-원격접속.md`. 업무 서버 구역에는 Windows Server 도메인 컨트롤러(`plant/adlab`)가, VDI 구역에는 데스크톱 풀(`plant/vdilab`)이 붙는다. 꺼져 있으면 검증이 건너뛰고 그렇다고 적는다. **실제 장비나 상용 VDI가 아니다.** 구역은 Docker 브리지, 방화벽은 nftables 컨테이너, 원격 접속은 Apache Guacamole + 리눅스 데스크톱이다.
+설계와 한계는 `docs/설계/50-AI/05-망-메일-원격접속.md`. 업무 서버 구역에는 Windows Server 도메인 컨트롤러(`plant/adlab`)가, VDI 구역에는 데스크톱 풀(`plant/vdilab`)이 붙는다. 꺼져 있으면 검증이 건너뛰고 그렇다고 적는다. VLAN·스위치·회선 이중화는 `plant/corelab`에서 따로 다룬다. **실제 장비나 상용 VDI가 아니다.** 구역은 Docker 브리지, 방화벽은 nftables 컨테이너, 원격 접속은 Apache Guacamole + 리눅스 데스크톱이다.
 
 ## 구성
 
