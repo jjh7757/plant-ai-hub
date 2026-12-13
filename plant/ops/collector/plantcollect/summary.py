@@ -40,6 +40,10 @@ def build(state: State, at: datetime) -> list[dict[str, Any]]:
     svc = [v for k, v in server.items() if k.startswith("svc:")]
     up = sum(1 for v in svc if v["level"] == "정상")
     disks = {v["asset"]: v["metrics"].get("free_pct") for k, v in server.items() if k.startswith("disk:")}
+    hosts: dict[str, dict] = {}
+    for k, v in server.items():
+        if k.startswith("host:"):
+            hosts.setdefault(v["asset"], {}).update({x: v["metrics"][x] for x in ("cpu_pct", "mem_pct") if x in v["metrics"]})
     dbs: dict[str, dict] = {}
     for k, v in server.items():
         if k.startswith("sql:") and v["metrics"].get("recovery"):
@@ -48,13 +52,15 @@ def build(state: State, at: datetime) -> list[dict[str, Any]]:
     total = sum(levels.values())
     lines = [f"서비스 {up}/{len(svc)} 정상. 이상 {total}건." + (" " + " / ".join(bad) if bad else ""),
              "디스크 여유: " + (", ".join(f"{a} {p}%" for a, p in disks.items()) or "점검 없음")]
+    if hosts:
+        lines.append("서버 CPU·메모리 사용률: " + ", ".join(f"{a} {m.get('cpu_pct', '-')}%·{m.get('mem_pct', '-')}%" for a, m in sorted(hosts.items())))
     if dbs:  # 아침 점검 본문에 숫자가 보이게 한 줄(02 7.2절 "디스크·로그 사용률"). 같은 값이 metrics에도 있다
         lines.append("DB 로그 사용률(마지막 전체 백업): " + ", ".join(_db_part(a, m) for a, m in sorted(dbs.items())))
     out = [{
         "source": SRC_SERVER, "source_event_id": f"summary|{day}", "severity": "정보", "category": "요약",
         "title": f"서버 점검 요약 {day}", "detail": "\n".join(lines), "asset": None, "occurred_at": iso(at),
         "metrics": {"services_up": up, "services_total": len(svc), "abnormal": total, "levels": levels,
-                    "disk_free_pct": disks, "databases": dbs}, "sample": False}]
+                    "disk_free_pct": disks, "hosts": hosts, "databases": dbs}, "sample": False}]
     acc = state.data["mail_acc"]
     queue = (state.latest.get("mail:queue") or {}).get("metrics", {}).get("queue")
     if acc.get("since"):

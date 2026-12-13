@@ -1,6 +1,6 @@
 """`uv run plantcollect run | once | status | ifkey input <계정ID>`.
 
-    run                   주기대로 계속 돈다(서비스 5분·디스크 1시간·SQL Server 1시간·메일 중계·방화벽·메일 인증·원격 접속 15분, 매일 07:00 요약)
+    run                   주기대로 계속 돈다(서비스·서버 5분·디스크 1시간·SQL Server 1시간·메일 중계·방화벽·메일 인증·원격 접속 15분, 매일 07:00 요약)
     once [--only …]       때와 상관없이 점검을 한 번 돌려 상태 변화를 보낸다. `--summary`는 요약도, `--dry-run`은 보내지도 저장하지도 않고 보여 준다
     status                지난 상태, 보낼 것(대기)과 거절된 것을 본다
     ifkey input <계정ID>  허브가 `hub ifkey issue ops-to-hub`로 발급한 인증키를 환경 변수 PLANT_IF_KEY로 받아 암호화해 둔다

@@ -107,12 +107,14 @@ function Board({ d }: { d: MonitorData }) {
           )}
         </Panel>
 
-        <Panel title="서비스 응답 시간" w={8} half><TimeSeries id="latency" start={start} end={end} chart={charts.latency} unit=" ms" /></Panel>
-        <Panel title="디스크 여유" w={8} half><TimeSeries id="disk" start={start} end={end} chart={charts.disk} unit="%" max={100} limit={20} /></Panel>
-        <Panel title="방화벽 차단" w={8} half><TimeSeries id="firewall" start={start} end={end} chart={charts.firewall} unit="건" bars /></Panel>
-        <Panel title="메일" w={8} half><TimeSeries id="mail" start={start} end={end} chart={charts.mail} unit="통" bars /></Panel>
-        <Panel title="원격 접속 로그인 실패" w={8} half><TimeSeries id="remote" start={start} end={end} chart={charts.remote} unit="번" bars /></Panel>
-        <Panel title="DB 로그 사용률" w={8} half><TimeSeries id="db" start={start} end={end} chart={charts.db} unit="%" max={100} limit={80} /></Panel>
+        <Panel title="서버 CPU" w={6} half><TimeSeries id="cpu" start={start} end={end} chart={charts.cpu} unit="%" max={100} limit={90} /></Panel>
+        <Panel title="서버 메모리" w={6} half><TimeSeries id="memory" start={start} end={end} chart={charts.memory} unit="%" max={100} limit={90} /></Panel>
+        <Panel title="서비스 응답 시간" w={6} half><TimeSeries id="latency" start={start} end={end} chart={charts.latency} unit=" ms" /></Panel>
+        <Panel title="디스크 여유" w={6} half><TimeSeries id="disk" start={start} end={end} chart={charts.disk} unit="%" max={100} limit={20} /></Panel>
+        <Panel title="방화벽 차단" w={6} half><TimeSeries id="firewall" start={start} end={end} chart={charts.firewall} unit="건" bars /></Panel>
+        <Panel title="메일" w={6} half><TimeSeries id="mail" start={start} end={end} chart={charts.mail} unit="통" bars /></Panel>
+        <Panel title="원격 접속 로그인 실패" w={6} half><TimeSeries id="remote" start={start} end={end} chart={charts.remote} unit="번" bars /></Panel>
+        <Panel title="DB 로그 사용률" w={6} half><TimeSeries id="db" start={start} end={end} chart={charts.db} unit="%" max={100} limit={80} /></Panel>
 
         <Panel title="최근 24시간 변화" w={10} h={320} scroll>
           {d.recent.length === 0 ? <div className="gf-none">없음</div> : (

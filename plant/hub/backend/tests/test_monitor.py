@@ -190,6 +190,17 @@ def test_그래프는_길면_묶고_없는_때를_0으로_채우지_않는다(db
     assert min(p[1] for p in long["disk"]["lines"][0]["points"]) == 40  # 여유는 가장 적은 것
 
 
+def test_서버는_CPU와_메모리를_대마다_그린다(send, itops):  # noqa: F811
+    host = lambda name, kind, **kw: chk(f"host:{name}:{kind}", category="서버", asset=name, title=f"서버 {name}", **kw)  # noqa: E731
+    send(host("dc01", "up"), host("dc01", "cpu", metrics={"cpu_pct": 12.5, "cores": 2}), host("dc01", "mem", level="중", metrics={"mem_pct": 93.0}),
+         host("app01", "up"), host("app01", "cpu", metrics={"cpu_pct": 40.0, "cores": 8}))
+    d = itops.get("/api/v1/op/monitor").json()
+    assert area(d, "host")["level"] == "중" and area(d, "host")["fact"] == "서버 2대, CPU·메모리 최대 93%"
+    lines = lambda k: {x["name"]: x["points"][0][1] for x in d["history"]["charts"][k]["lines"]}  # noqa: E731
+    assert lines("cpu") == {"dc01": 12.5, "app01": 40.0} and lines("memory") == {"dc01": 93.0}
+    assert not d["history"]["charts"]["latency"]["lines"] and not d["history"]["charts"]["disk"]["lines"]
+
+
 def test_기간은_정해진_것만_받는다(itops):  # noqa: F811
     assert itops.get("/api/v1/op/monitor?hours=5").status_code == 422
     assert itops.get("/api/v1/op/monitor?hours=336").json()["history"]["end_sec"] == 336 * 3600

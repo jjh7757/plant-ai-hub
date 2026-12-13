@@ -14,7 +14,7 @@ MAX_DEAD = 100
 def _empty() -> dict[str, Any]:
     return {"levels": {}, "latest": {}, "last_run": {}, "pending": [], "dead": [], "mail_cursor": None,
             "mail_acc": {"sent": 0, "deferred": 0, "bounced": 0, "since": None},
-            "net_cursor": {}, "net_acc": {}, "last_summary": None, "last_status": None}
+            "net_cursor": {}, "net_acc": {}, "host_prev": {}, "last_summary": None, "last_status": None}
 
 
 class State:

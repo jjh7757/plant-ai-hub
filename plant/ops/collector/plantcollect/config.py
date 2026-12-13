@@ -9,6 +9,7 @@
 | `PLANTCOLLECT_SERVICES` | 다섯 시스템 | `이름=주소,…`. 에이전트(9510·9520)가 생기면 여기에 더한다 |
 | `PLANTCOLLECT_MAIL_SMTP` | `127.0.0.1:2525` | 메일 중계의 SMTP 응답 확인(EHLO) 주소. 빈 값이면 건너뜀 |
 | `PLANTCOLLECT_DISKS` | `작업볼륨=.` | `라벨=경로,…` 여유율을 볼 경로 |
+| `PLANTCOLLECT_HOSTS` | (빈 값) | `이름=http://서버:9100/metrics,…` CPU·메모리를 읽을 exporter(Linux node_exporter, Windows windows_exporter 9182). 빈 값이면 건너뜀 |
 | `PLANTCOLLECT_MSSQL_HOST`·`_PORT`·`_USER`·`_PASSWORD` | `127.0.0.1`·`1433`·`monitor_op`·(필수) | SQL Server 점검 로그인. 호스트가 비면 SQL 점검을 건너뜀 |
 | `PLANTCOLLECT_MAIL_CONTAINER` | `plant-mail-relay` | 중계 기록을 `docker logs`·`docker exec postqueue`로 읽을 컨테이너. 빈 값이면 메일 점검을 건너뜀 |
 | `PLANTCOLLECT_FW_CONTAINER` | (빈 값) | 방화벽 차단 기록(`/var/log/fw/drops.log`·`spoof.log`)을 읽을 컨테이너. 빈 값이면 건너뜀 |
@@ -53,6 +54,7 @@ class Config:
     services: list[tuple[str, str]] = field(default_factory=lambda: _pairs(DEFAULT_SERVICES))
     mail_smtp: str = "127.0.0.1:2525"
     disks: list[tuple[str, str]] = field(default_factory=lambda: [("작업볼륨", ".")])
+    hosts: list[tuple[str, str]] = field(default_factory=list)
     mssql_host: str = "127.0.0.1"
     mssql_port: int = 1433
     mssql_user: str = "monitor_op"
@@ -89,7 +91,7 @@ class Config:
             hub_url=g("HUB_URL", "http://127.0.0.1:8500").rstrip("/"), account=g("ACCOUNT", "ops-to-hub"),
             enc_key=g("ENC_KEY"), data_dir=Path(g("DATA_DIR", "data")),
             services=_pairs(g("SERVICES", DEFAULT_SERVICES)), mail_smtp=g("MAIL_SMTP", "127.0.0.1:2525"),
-            disks=_pairs(g("DISKS", "작업볼륨=.")) or [], mssql_host=g("MSSQL_HOST", "127.0.0.1"),
+            disks=_pairs(g("DISKS", "작업볼륨=.")) or [], hosts=_pairs(g("HOSTS")), mssql_host=g("MSSQL_HOST", "127.0.0.1"),
             mssql_port=int(g("MSSQL_PORT", "1433")), mssql_user=g("MSSQL_USER", "monitor_op"),
             mssql_password=g("MSSQL_PASSWORD"), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),
             fw_container=g("FW_CONTAINER"), fw_external=items("FW_EXTERNAL"), fw_hosts=_pairs(g("FW_HOSTS")),

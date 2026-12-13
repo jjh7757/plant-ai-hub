@@ -171,7 +171,7 @@ def alerts(req: InboundRequest) -> InboundResult:
 LEVELS = ("정상", "하", "중", "상")
 MAX_CHECKS = 200
 # 그래프에 쓰는 숫자만 이력에 남긴다(주소·계정 같은 글은 남기지 않는다)
-LOG_KEYS = ("elapsed_ms", "free_pct", "log_used_pct", "sent", "bounced", "queue", "blocked_inside", "blocked_outside", "failed")
+LOG_KEYS = ("elapsed_ms", "cpu_pct", "mem_pct", "free_pct", "log_used_pct", "sent", "bounced", "queue", "blocked_inside", "blocked_outside", "failed")
 SAME_RUN_SEC = 5  # 5분마다 오는 보고에는 아직 다시 돌지 않은 점검도 들어 있다. 점검 시각이 이만큼 안이면 같은 실행이다
 
 

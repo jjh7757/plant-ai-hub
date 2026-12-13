@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from . import summary, tracker
-from .checks import disk, firewall, mail, mailauth, remote, services, sqlserver
+from .checks import disk, firewall, host, mail, mailauth, remote, services, sqlserver
 from .config import Config
 from .model import CheckResult, iso, now_kst, shift_to
 from .sender import KeyMissing, SendReport, send_pending, send_status
@@ -18,8 +18,8 @@ from .state import State
 
 log = logging.getLogger("plantcollect")
 
-# 이름 → 주기(초). 서비스 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분(AI 02 4.4절)
-INTERVALS = {"services": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900}
+# 이름 → 주기(초). 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분(AI 02 4.4절)
+INTERVALS = {"services": 300, "host": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900}
 # 망 기록 점검 → 그 컨테이너 설정. 비어 있으면 건너뛴다
 NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote_container"}
 TICK_SEC = 30
@@ -32,6 +32,7 @@ class Hooks:
     """시험이 바꿔 끼우는 곳. 기본은 실제 점검이다."""
 
     services: Callable[[Config], list[CheckResult]] = services.check_services
+    host: Callable[..., list[CheckResult]] = host.check_hosts
     disk: Callable[[Config], list[CheckResult]] = disk.check_disks
     sql: Callable[[Config], list[CheckResult]] = sqlserver.check_sql
     mail: Callable[..., Any] = mail.check_mail
@@ -60,6 +61,8 @@ def enabled(cfg: Config, name: str) -> bool:
     """설정하지 않은 점검은 건너뛴다."""
     if name == "mail":
         return bool(cfg.mail_container)
+    if name == "host":
+        return bool(cfg.hosts)
     if name == "sql":
         return bool(cfg.mssql_host)
     return name not in NET or bool(getattr(cfg, NET[name]))
@@ -107,6 +110,8 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                     acc["since"] = acc["since"] or iso(shift_to(since, cfg.demo_today))  # 요약에 보이는 값
                     for k in ("sent", "deferred", "bounced"):
                         acc[k] += getattr(stats, k)
+            elif name == "host":
+                results = h.host(cfg, state.data["host_prev"])
             elif name in NET:
                 since, until = _window(state.data["net_cursor"].get(name), now)
                 results, counts = getattr(h, name)(cfg, since, until)
@@ -123,11 +128,18 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
             continue
         rep.ran.append(name)
         state.last_run[name] = iso(now)
+        known = {r.check_id: (state.latest.get(r.check_id) or {}).get("checked") for r in results}
         rep.new_events += tracker.apply(state, results, at)
         for r in results:
-            state.latest[r.check_id].update(group=name, checked=iso(now))
+            v = state.latest[r.check_id]
+            # 실패했지만 아직 연속 횟수가 모자란 점검: 정상을 확인한 것이 아니므로 마지막으로 확인한 시각을 그대로 둔다(확인한 적이 없으면 보고하지 않는다)
+            waiting = r.failed and v["level"] != r.level
+            v.update(group=name, checked=known[r.check_id] if waiting else iso(now))
         if name in WHOLE:
             for cid in [k for k, v in state.latest.items() if v.get("group") == name and k not in {r.check_id for r in results}]:
+                del state.latest[cid]
+        if name == "host":  # 응답이 없을 때는 CPU·메모리 결과가 빠진다. 설정에서 지운 서버만 지운다
+            for cid in [k for k, v in state.latest.items() if v.get("group") == name and v["asset"] not in dict(cfg.hosts)]:
                 del state.latest[cid]
     due_summary = summary_now or (at.time() >= cfg.summary_at and state.data.get("last_summary") != at.date().isoformat())
     if due_summary:
@@ -157,7 +169,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
 
 def run_forever(cfg: Config, *, hooks: Hooks | None = None, sleep: Callable[[float], None] = time.sleep,
                 stop: Callable[[], bool] = lambda: False) -> None:
-    log.info("수집기 시작: 서비스 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분, 요약 %s", cfg.summary_at.strftime("%H:%M"))
+    log.info("수집기 시작: 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분, 요약 %s", cfg.summary_at.strftime("%H:%M"))
     while not stop():
         state = State.load(cfg.state_path)
         rep = run_cycle(cfg, state, hooks=hooks)

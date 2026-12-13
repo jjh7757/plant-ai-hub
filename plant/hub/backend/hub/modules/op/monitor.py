@@ -1,6 +1,6 @@
 """모니터링 화면(H14)의 자료. `GET /api/v1/op/monitor` 하나로 준다(AI 02 4.6절).
 
-- **상태판**: 수집기의 지금 상태(IF-AI-24)를 여덟 구역으로 묶는다. 백업은 IF-AI-21의 마지막 결과로 판정한다.
+- **상태판**: 수집기의 지금 상태(IF-AI-24)를 구역으로 묶는다. 백업은 IF-AI-21의 마지막 결과로 판정한다.
 - **모르는 것을 정상이라고 하지 않는다**: 점검을 두 번 거르거나 수집기 소식이 끊기면 그 점검은 "수집 안 됨"이고 구역도 초록이 아니다.
   상·중이었던 것은 소식이 끊겨도 상·중으로 둔다(마지막으로 안 이상을 가리지 않는다).
 - **시간대별 상태와 그래프**: 점검 이력(`op_check_log`, 14일). 점검이 없던 때는 정상도 0도 아니라 빈칸이다.
@@ -53,6 +53,7 @@ def _num(v) -> float | int | None:
 # (키, 이름, 그 구역의 점검 ID인가)
 AREAS = (
     ("services", "서비스", lambda c: c.startswith("svc:")),
+    ("host", "서버", lambda c: c.startswith("host:")),
     ("disk", "디스크", lambda c: c.startswith("disk:")),
     ("db", "데이터베이스", lambda c: c.startswith("sql:")),
     ("mail", "메일 중계", lambda c: c.startswith("mail:")),
@@ -78,6 +79,9 @@ def _fact(key: str, checks: list[dict]) -> str:
     """구역 칸의 한 줄 숫자."""
     if key == "services":
         return f"{sum(1 for c in checks if c['level'] == OK and not c['stale'])}/{len(checks)} 응답"
+    if key == "host":
+        top = [max(v) for k in ("cpu_pct", "mem_pct") if (v := [x for c in checks if (x := _num(c["metrics"].get(k))) is not None])]
+        return f"서버 {len({c['asset'] for c in checks})}대" + (f", CPU·메모리 최대 {max(top):.0f}%" if top else "")
     if key == "disk":
         free = [(v, c["asset"]) for c in checks if (v := _num(c["metrics"].get("free_pct"))) is not None]
         return f"가장 적은 여유 {min(free)[0]}% ({min(free)[1]})" if free else ""
@@ -206,6 +210,8 @@ def _mean(v: list) -> float:
 # (키, 점검 머리, [(숫자, 이름)], 묶는 법). 이름이 없으면 대상마다 선 하나다
 SERIES = (
     ("latency", "svc:", (("elapsed_ms", None),), _mean),
+    ("cpu", "host:", (("cpu_pct", None),), _mean),
+    ("memory", "host:", (("mem_pct", None),), max),
     ("disk", "disk:", (("free_pct", None),), min),
     ("db", "sql:", (("log_used_pct", None),), max),
     ("mail", "mail:bounce", (("sent", "보냄"), ("bounced", "반송")), sum),

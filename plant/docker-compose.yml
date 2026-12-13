@@ -170,6 +170,20 @@ services:
       - plant-mail
     restart: unless-stopped
 
+  # 서버 CPU·메모리 지표(AI 02 4.4절). 컨테이너가 아니라 Docker가 도는 Linux(이 PC에서는 WSL2 VM)의 값이다.
+  # 로그인이 없는 서비스라 루프백에만 열고 CPU·메모리만 내보낸다. 실제 서버에서는 서버마다 하나씩 두고 수집기만 닿게 방화벽으로 막는다.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    container_name: plant-node-exporter
+    command: ["--collector.disable-defaults", "--collector.cpu", "--collector.meminfo", "--web.disable-exporter-metrics"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:9110:9100"
+    restart: unless-stopped
+
 networks:
   plant-mail:
     name: plant-mail

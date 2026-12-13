@@ -12,11 +12,12 @@ plant/ops/
 
 ## 1. 운영 수집기 `plantcollect`
 
-점검 일곱 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
+점검 여덟 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
 
 | 점검 | 주기 | 출처 | 내용과 판정 |
 |---|---|---|---|
 | 서비스 | 5분 | 서버점검 | 시스템 `/health`(ERP·MES·그룹웨어·허브는 `/api/v1/health`, PMS는 `/api/v1/pms/health`)와 메일 중계 SMTP(EHLO). **2회 연속** 응답이 없으면 상 |
+| 서버 `host` | 5분 | 서버점검 | 서버마다 도는 exporter(`node_exporter`·`windows_exporter`)의 `/metrics`. 응답 없음 2회 연속 상, CPU 5분 평균 90% 이상이 3회 이어지면 중, 쓸 수 있는 메모리 10% 미만 중·5% 미만 상. `PLANTCOLLECT_HOSTS`를 정해야 돈다 |
 | 디스크 | 1시간 | 서버점검 | 여유율 10% 미만 상, 20% 미만 중 |
 | SQL Server | 1시간 | 서버점검 | 로그인 `monitor_op`. 연결 불가 상, DB 로그 사용률 80% 이상 중, 마지막 로그 백업 1시간 초과 중(복구 모델 FULL이고 전체 백업이 있는 DB만). 마지막 전체·로그 백업 시각과 파일 크기는 숫자로 요약에 싣는다 |
 | 메일 중계 | 15분 | 메일중계 | 보냄·지연·반송 건수, 큐 길이, 반송 주소 상위. 반송률 20% 이상 상(시도 5건 이상일 때), 큐 50건 이상 중 |
@@ -26,6 +27,11 @@ plant/ops/
 
 마지막 셋은 망 실습 환경(`plant/netlab`)의 기록을 읽는다. 컨테이너 이름을 정해야 돌고(기본은 꺼짐), 설정은 `netlab`의 `gen.py`가 `.generated/collector.env`로 만든다. 기준과 이유는 AI 05 5절이다.
 
+서버 점검은 `PLANTCOLLECT_HOSTS=docker01=http://127.0.0.1:9110/metrics,dc01=http://<주소>:9182/metrics`처럼 정한다. `plant/docker-compose.yml`의 `node-exporter`가 9110에 뜬다. **컨테이너가 아니라 Docker가 도는 Linux(이 PC에서는 WSL2 VM)의 값**이고, Windows 호스트의 값이 아니다. exporter에는 로그인이 없으므로 수집기에서만 닿게 막는다(AI 03 1.2절).
+
+- CPU 값 확인(2026-12-13): 같은 30초 동안 `/proc/stat`을 따로 읽어 비교했다. 쉴 때 5.2% 대 5.0%, 8코어에 부하를 줬을 때 72.9% 대 72.6%.
+- 첫 점검에는 CPU가 없다. 지난번과의 차이로 계산하기 때문이다. 재부팅했거나 15분 넘게 쉰 뒤에도 한 번 건너뛴다.
+
 ```powershell
 uv run --env-file ops.local.env --env-file ../../netlab/.generated/collector.env plantcollect once --only fw,mailauth,remote --dry-run
 ```
@@ -34,6 +40,7 @@ uv run --env-file ops.local.env --env-file ../../netlab/.generated/collector.env
 - **매일 07:00 요약.** 출처마다 한 건(`서버점검`·`메일중계`, 켰으면 `방화벽`·`메일보안`·`VPN`), 심각도 `정보`, 출처 사건 ID `summary|날짜`. 07:00 이후 처음 도는 주기에 보내고, 하루 한 번이다.
 - **출처 사건 ID** = `점검ID|새단계|시각(초)`. 보냄이 실패하면(5xx·연결 오류) 같은 사건을 대기열에 두고 같은 ID로 다시 보내므로 허브가 중복을 건너뛴다. 4xx(업무 거절)는 `dead`로 옮기고 다음 건으로 간다.
 - **지금 상태는 따로 보낸다(IF-AI-24, `POST /if/v1/hub/ops/status`).** 5분마다, 바뀌면 바로. 허브의 모니터링 화면(H14)이 쓴다. 허브가 예전 판이라 거절해도 경보는 그대로 간다. 받음 계정의 허용 인터페이스에 24가 있어야 하므로 이미 만든 허브는 `hub reset`을 해야 한다.
+- 한 번 실패해 아직 알리지 않은 점검(2회 연속 규칙)은 정상을 **마지막으로 확인한 시각**을 그대로 보낸다. 한 번도 확인하지 못한 대상은 보고하지 않는다.
 - 상태 파일 `collector/data/state.json`과 암호화한 키는 저장소에서 무시된다.
 - **시연 날짜.** `PLANTCOLLECT_DEMO_TODAY`(백업 도구의 `PLANTBACKUP_DEMO_TODAY`와 같은 규칙)를 주면 보내는 사건의 시각·요약 날짜·"…이후" 시각만 그날로 옮긴다. 점검 주기와 메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이다). 첫 메일 창은 "지금 − 15분"이라 바로 앞 실행의 메일도 센다. 시연(`plant/tools/live_ai_demo.py`)은 실행마다 새 `PLANTCOLLECT_DATA_DIR`에 상태 파일을 미리 두고 `mail_cursor`를 그 실행의 시작 시각으로 적어 이 실행의 메일만 센다.
 
@@ -50,7 +57,7 @@ uv sync
 cd ../..; python plant/tools/pair_systems.py --env-file live.env --only ops-to-hub   # (--ops-env-file ops.local.env, --hub-port 8500)
 cd plant/ops/collector
 uv run --env-file ops.local.env plantcollect once --dry-run   # 사건만 보여 준다
-uv run --env-file ops.local.env plantcollect once [--only services,disk,sql,mail,fw,mailauth,remote] [--summary]
+uv run --env-file ops.local.env plantcollect once [--only services,host,disk,sql,mail,fw,mailauth,remote] [--summary]
 uv run --env-file ops.local.env plantcollect run              # 주기대로 계속
 uv run --env-file ops.local.env plantcollect status
 uv run pytest

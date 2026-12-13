@@ -1,7 +1,7 @@
 [project]
 name = "plantcollect"
 version = "0.1.0"
-description = "운영 수집기: 서비스·디스크·SQL Server·메일 중계를 점검해 상태가 바뀔 때 AI 허브(IF-AI-22)로 보낸다"
+description = "운영 수집기: 서비스·서버·디스크·SQL Server·메일 중계를 점검해 상태가 바뀔 때 AI 허브(IF-AI-22)로 보낸다"
 requires-python = ">=3.13"
 dependencies = [
     "plant-common",
