@@ -17,7 +17,7 @@ mgmt    = 70
 infer   = 80
 
 # kind: node = 대역(포트만 여는 alpine), 그 밖은 gen.py 가 아는 실제 서비스
-# 대역 서버는 ports 에 적은 TCP 포트를 연다. 검증은 모든 서버의 모든 포트를 시도한다.
+# 대역 서버는 ports 에 적은 TCP 포트를 연다. 검증은 여기 적은 포트와 서버에서 실제로 열려 있는 포트를 모두 시도한다.
 [[host]]
 name = "attacker"
 zone = "outside"
@@ -144,8 +144,8 @@ why = "사내 발신 메일을 회사 메일 시스템으로"
 [[flow]]
 id = "F13"
 from = ["outside"]
-to = ["remote:8080"]
-why = "원격 접속 게이트웨이(2단계 인증)"
+to = ["remote:443"]
+why = "원격 접속 게이트웨이(TLS, 2단계 인증)"
 
 [[flow]]
 id = "F14"
@@ -186,7 +186,7 @@ name = "remote"
 zone = "dmz"
 ip = 80
 kind = "remote"
-ports = [8080]
+ports = [443]
 
 [[host]]
 name = "desktop"

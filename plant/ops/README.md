@@ -68,7 +68,7 @@ uv run pytest
 - 중계는 `plant-mail` 망(172.28.10.0/24)에서만 받는다(`mynetworks`). 밖에서 오면 `Client host rejected`(루프백에서 시험해 확인). 수신지는 `reject_unauth_destination`이라 open relay가 아니다.
 - **한계**: Docker Desktop은 호스트에서 게시된 포트로 오는 연결의 출발지를 망 게이트웨이(172.28.10.1)로 바꿔서, 이 PC에서는 "호스트의 어떤 프로세스든 받음"이 된다. 포트를 `127.0.0.1`에만 연 것이 그 대응이다. 운영에서는 중계가 사내 대역 IP로 직접 받는다.
 - 중계 → 메일함은 **STARTTLS 필수**(`smtp_tls_security_level = encrypt`, 메일함은 `MP_SMTP_REQUIRE_STARTTLS`). 인증서는 자체 서명이라 검증은 하지 않는다(`encrypt`는 암호화만 요구). 운영은 사내 CA 인증서와 `verify`로 바꾼다.
-- 발신 도메인은 `ALLOWED_SENDER_DOMAINS`(기본 `garampower.example`, 환경 변수 `MAIL_SENDER_DOMAINS`로 바꿈). SPF·DKIM·DMARC는 2차다.
+- 발신 도메인은 `ALLOWED_SENDER_DOMAINS`(기본 `garampower.example`, 환경 변수 `MAIL_SENDER_DOMAINS`로 바꿈). SPF·DKIM·DMARC는 이 중계에는 2차다(실습 환경 `plant/netlab`에서만 적용·검증했다).
 
 ```powershell
 cd plant

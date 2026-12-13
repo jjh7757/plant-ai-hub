@@ -22,6 +22,12 @@ DKIM_SELECTOR = "mail"
 GUAC_USER = "ext01"
 DESKTOP_USER = "extworker"
 
+# 같은 결과가 다시 나오도록 버전을 고정한다
+POSTFIX_IMAGE = "boky/postfix:v5.2.1"
+RSPAMD_IMAGE = "rspamd/rspamd:4.3.3"
+MAILPIT_IMAGE = "axllent/mailpit:v1.35.0"
+CADDY_IMAGE = "caddy:2.11.9-alpine"
+
 
 def load() -> dict:
     lab = tomllib.loads((ROOT / "lab.toml").read_text(encoding="utf-8"))
@@ -80,7 +86,7 @@ table inet lab {{
 
         # 출발지 위조: 그 주소로 돌아가는 길이 들어온 인터페이스와 다르면 버린다
         fib saddr . iif oif missing log group 1 counter drop comment "spoof"
-        ct state invalid counter drop
+        ct state invalid log group 1 counter drop comment "invalid"
         ct state established,related accept
 
 {body}
@@ -122,8 +128,11 @@ def netns(lab: dict, host: dict, extra: str = "") -> str:
 
 
 def shared(name: str, host: str) -> str:
+    """서비스 컨테이너의 공통 부분. NET_RAW 도 뺀다: 이 권한이 있으면 방화벽(.254) 대신 도커 브리지(.1)로
+    패킷을 직접 보내 다른 구역에 닿을 수 있다."""
     return f"""  {name}:
     network_mode: "service:{host}-net"
+    cap_drop: [NET_RAW]
     depends_on:
       {host}-net: {{condition: service_healthy}}
 """
@@ -146,7 +155,7 @@ def services(lab: dict, host: dict) -> str:
 """
     if kind == "relay":
         trusted = ",".join(f"10.90.{lab['zones'][z]}.0/24" for z in ("server", "hub", "backup"))
-        return netns(lab, host) + shared(name, name) + f"""    image: boky/postfix:latest
+        return netns(lab, host) + shared(name, name) + f"""    image: {POSTFIX_IMAGE}
     environment:
       ALLOWED_SENDER_DOMAINS: {MAIL_DOMAIN}
       RELAYHOST: "[10.90.15.25]:25"
@@ -161,7 +170,7 @@ def services(lab: dict, host: dict) -> str:
 """
     if kind == "mx":
         ports = '\n    ports: ["127.0.0.1:8026:8025"]'
-        return netns(lab, host, ports) + shared(name, name) + f"""    image: boky/postfix:latest
+        return netns(lab, host, ports) + shared(name, name) + f"""    image: {POSTFIX_IMAGE}
     environment:
       ALLOW_EMPTY_SENDER_DOMAINS: "true"
       RELAYHOST: "[127.0.0.1]:1025"
@@ -181,18 +190,18 @@ def services(lab: dict, host: dict) -> str:
       POSTFIX_smtpd_tls_key_file: /certs/mx.key
       TZ: Asia/Seoul
     volumes: ["./.secrets/mx:/certs:ro"]
-""" + shared("rspamd", name) + """    image: rspamd/rspamd:latest
+""" + shared("rspamd", name) + f"""    image: {RSPAMD_IMAGE}
     volumes:
       - ./rspamd:/etc/rspamd/local.d:ro
       - ./rspamd/override.d:/etc/rspamd/override.d:ro
-""" + shared("mailbox", name) + """    image: axllent/mailpit:latest
+""" + shared("mailbox", name) + f"""    image: {MAILPIT_IMAGE}
     environment:
       MP_SMTP_BIND_ADDR: 127.0.0.1:1025
       MP_UI_BIND_ADDR: 0.0.0.0:8025
       TZ: Asia/Seoul
 """
     if kind == "remote":
-        ports = '\n    ports: ["127.0.0.1:8088:8080"]'
+        ports = '\n    ports: ["127.0.0.1:8443:443"]'
         return netns(lab, host, ports) + shared("guac-db", name) + """    image: postgres:16-alpine
     environment:
       POSTGRES_DB: guacamole
@@ -209,6 +218,7 @@ def services(lab: dict, host: dict) -> str:
 """ + f"""  {name}:
     image: guacamole/guacamole:1.6.0
     network_mode: "service:{name}-net"
+    cap_drop: [NET_RAW]
     depends_on:
       {name}-net: {{condition: service_healthy}}
       guac-db: {{condition: service_healthy}}
@@ -220,7 +230,13 @@ def services(lab: dict, host: dict) -> str:
       POSTGRESQL_PASSWORD: ${{GUAC_DB_PASSWORD}}
       TOTP_ENABLED: "true"
       WEBAPP_CONTEXT: ROOT
+      # 접속 기록에 프록시가 아니라 실제 접속자 주소를 남긴다
+      REMOTE_IP_VALVE_ENABLED: "true"
       TZ: Asia/Seoul
+""" + shared("remote-tls", name) + f"""    image: {CADDY_IMAGE}
+    volumes:
+      - ./remote/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.secrets/remote:/certs:ro
 """
     if kind == "desktop":
         return netns(lab, host) + shared(name, name) + f"""    build: ./desktop
@@ -243,7 +259,7 @@ def compose(lab: dict) -> str:
     ipam: {{config: [{{subnet: 10.90.{n}.0/24}}]}}""" for z, n in lab["zones"].items())
     hosts = "".join(services(lab, h) for h in lab["host"])
     return f"""# tools/gen.py 가 lab.toml 에서 만든 파일. 손으로 고치지 않는다.
-# 실행: docker compose --env-file .secrets/lab.env up -d --build
+# 실행: docker compose --env-file .secrets/lab.env up -d --build --wait
 name: netlab
 services:
   fw:
@@ -282,7 +298,7 @@ def lab_env() -> dict[str, str]:
 
 
 def keys() -> str:
-    """DKIM 키와 MX 인증서를 한 번 만들고, DNS 에 올릴 DKIM 공개키를 돌려준다."""
+    """DKIM 키와 MX·원격 접속 인증서(자체 서명)를 한 번 만들고, DNS 에 올릴 DKIM 공개키를 돌려준다."""
     dkim = SECRETS / "dkim" / f"{MAIL_DOMAIN}.private"
     if not dkim.exists():
         dkim.parent.mkdir(parents=True, exist_ok=True)
@@ -291,6 +307,14 @@ def keys() -> str:
     if not crt.exists():
         crt.parent.mkdir(parents=True, exist_ok=True)
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-subj", f"/CN=mx.{MAIL_DOMAIN}",
+                "-keyout", str(key), "-out", str(crt))
+    crt, key = SECRETS / "remote" / "remote.crt", SECRETS / "remote" / "remote.key"
+    if not crt.exists():
+        crt.parent.mkdir(parents=True, exist_ok=True)
+        openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-subj", f"/CN=remote.{MAIL_DOMAIN}",
+                "-addext", f"subjectAltName=DNS:remote.{MAIL_DOMAIN},DNS:localhost,IP:127.0.0.1",
+                "-addext", "keyUsage=critical,digitalSignature,keyCertSign",
+                "-addext", "extendedKeyUsage=serverAuth",
                 "-keyout", str(key), "-out", str(crt))
     pem = openssl("rsa", "-in", str(dkim), "-pubout")
     return "".join(line for line in pem.splitlines() if "-----" not in line)

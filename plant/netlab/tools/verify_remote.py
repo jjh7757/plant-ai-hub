@@ -1,8 +1,9 @@
-"""원격 접속 검증: 비밀번호만으로는 못 들어오고, 2단계 인증 뒤 게이트웨이를 거쳐 가상 데스크톱 화면이 열려야 한다.
+"""원격 접속 검증: 암호화된 주소로만 열리고, 비밀번호만으로는 못 들어오고, 2단계 인증 뒤 게이트웨이를 거쳐 가상 데스크톱 화면이 열려야 한다.
 
     python tools/verify_remote.py     # 실습 환경이 떠 있어야 한다
 
 처음 실행에서 시험 계정의 TOTP 를 등록하고 비밀을 .secrets/totp 에 둔다(다시 만들려면 `docker compose down -v`).
+휴대전화 인증 앱으로 먼저 등록한 계정은 이 스크립트가 비밀을 모르므로 검증할 수 없다.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import json
+import ssl
 import struct
 import subprocess
 import sys
@@ -21,8 +23,11 @@ import urllib.request
 
 from gen import GEN, GUAC_USER, ROOT, SECRETS, lab_env, write
 
-BASE = "http://127.0.0.1:8088"
+BASE = "https://127.0.0.1:8443"
 TOTP_FILE = SECRETS / "totp"
+# 자체 서명 인증서를 믿는 곳에 넣고 이름·서명을 그대로 검사한다(검사를 끄지 않는다)
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(
+    context=ssl.create_default_context(cafile=str(SECRETS / "remote" / "remote.crt")))))
 
 
 def post(path: str, data: dict, timeout: int = 30) -> tuple[int, str]:
@@ -72,6 +77,15 @@ def main() -> int:
     password = lab_env()["GUAC_USER_PASSWORD"]
     checks: list[tuple[str, bool, str]] = []
 
+    try:
+        with urllib.request.urlopen(BASE.replace("https", "http"), timeout=10) as res:
+            plain = res.status
+    except urllib.error.HTTPError as e:
+        plain = e.code
+    except OSError as e:
+        plain = type(e).__name__
+    checks.append(("평문 HTTP 로는 열리지 않음", plain != 200, str(plain)))
+
     status, _ = post("/api/tokens", {"username": "guacadmin", "password": "guacadmin"})
     checks.append(("기본 계정 guacadmin 로그인 거부", status in (400, 403), str(status)))
 
@@ -82,6 +96,8 @@ def main() -> int:
 
     if challenge and challenge[0].get("secret"):  # 첫 로그인: 등록 화면이 비밀을 준다
         TOTP_FILE.write_text(challenge[0]["secret"], encoding="ascii")
+    if not TOTP_FILE.exists():
+        raise SystemExit("이 계정의 TOTP 는 다른 곳(휴대전화)에서 등록했다. `down -v` 뒤 다시 만들어야 검증할 수 있다.")
     secret = TOTP_FILE.read_text(encoding="ascii").strip()
 
     status, body = post("/api/tokens", {"username": GUAC_USER, "password": password, "guac-totp": "000000"})

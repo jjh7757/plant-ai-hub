@@ -6,7 +6,7 @@
 
 ```
 밖(outside)  attacker          ─┐
-DMZ          mx(수신·검사), remote(원격 접속 게이트웨이)
+DMZ          mx(수신·검사), remote(원격 접속 게이트웨이, TLS)
 VDI          desktop            │
 사용자 pc · 공장 pop             ├─ 모든 구역 간 통신은 fw(nftables, 기본 차단)를 지난다
 업무 서버    app, db, relay(메일 중계), dns
@@ -19,32 +19,35 @@ AI 허브 aihub · 백업 backupsrv · 관리 jump · 사내 추론 llm
 | 파일 | 내용 |
 |---|---|
 | `lab.toml` | 구역·서버·허용 흐름의 **원본**(흐름마다 사유) |
-| `tools/gen.py` | `compose.yaml`, `fw/nftables.conf`, DNS 레코드, 키·비밀값 생성 |
-| `tools/verify.py` | 모든 서버 → 다른 구역의 모든 포트를 시도해 `lab.toml`과 대조 |
+| `tools/gen.py` | `compose.yaml`, `fw/nftables.conf`, DNS 레코드, 키·인증서·비밀값 생성 |
+| `tools/verify.py` | 모든 서버 → 다른 구역 서버의 TCP 포트(`lab.toml`에 적은 것 + 실제로 열려 있는 것)를 시도해 `lab.toml`과 대조. 컨테이너 권한, 방화벽 우회, 출발지 위조, 차단 기록도 확인. 같은 구역 안은 보지 않는다 |
 | `tools/verify_mail.py` | SPF·DKIM·DMARC 통과, 사칭·중계 남용 거절 |
-| `tools/verify_remote.py` | 2단계 인증, 데스크톱 화면, 녹화 |
+| `tools/verify_remote.py` | TLS, 2단계 인증, 데스크톱 화면, 녹화 |
 
 ## 실행
 
 ```powershell
 cd plant/netlab
 python tools/gen.py
-docker compose --env-file .secrets/lab.env up -d --build
+docker compose --env-file .secrets/lab.env up -d --build --wait   # 다 뜰 때까지 기다린다
 python tools/verify.py
 python tools/verify_mail.py
 python tools/verify_remote.py
 docker compose --env-file .secrets/lab.env down -v   # 끝낼 때
 ```
 
-- 원격 접속 화면: http://127.0.0.1:8088/ (계정 `ext01`, 비밀번호는 `.secrets/lab.env`의 `GUAC_USER_PASSWORD`)
+- 원격 접속 화면: https://127.0.0.1:8443/ (자체 서명 인증서라 브라우저가 경고한다. 계정 `ext01`, 비밀번호는 `.secrets/lab.env`의 `GUAC_USER_PASSWORD`)
 - 수신 메일함: http://127.0.0.1:8026/
-- `verify_remote.py`가 시험 계정의 TOTP를 등록해 비밀을 `.secrets/totp`에 둔다. **휴대전화 인증 앱으로 시연하려면** `down -v` 뒤에 `up` 하고, 스크립트보다 먼저 브라우저에서 로그인해 QR을 찍는다.
+- `verify_remote.py`가 시험 계정의 TOTP를 등록해 비밀을 `.secrets/totp`에 둔다. **휴대전화 인증 앱으로 시연하려면** `down -v` 뒤에 `up` 하고, 스크립트보다 먼저 브라우저에서 로그인해 QR을 찍는다. 이때는 스크립트가 비밀을 모르므로 `verify_remote.py`가 실패한다. 둘 다 하려면 스크립트를 먼저 돌리고 `.secrets/totp`의 값을 인증 앱에 손으로 넣는다.
 - 방화벽 차단 기록: `docker compose --env-file .secrets/lab.env exec fw tail /var/log/fw/drops.log`
 
 ## 직접 해 볼 것
 
-1. `lab.toml`에서 F07(백업 → DB)을 지우고 `gen.py` → `up -d --force-recreate fw` → `verify.py`. 무엇이 실패하는지, 차단 기록에 어떻게 남는지 본다. 되돌린다.
-2. `.generated/dnsmasq.conf`의 SPF에서 중계 주소를 바꾸고 `restart dns` → `verify_mail.py`. DKIM이 살아 있으면 DMARC는 왜 통과하는지 설명해 본다.
+아래 `up`·`restart`·`logs`는 모두 `docker compose --env-file .secrets/lab.env` 뒤에 붙인다.
+
+1. 설정과 정의가 어긋난 경우: `fw/nftables.conf`에서만 F07(백업 → DB) 줄을 지우고 `up -d --force-recreate --wait fw` → `verify.py`. `db:445`·`db:1433` 두 건이 실패하고 차단 기록에 남는다. `gen.py`를 다시 돌리고 `fw`를 다시 만들어 되돌린다.
+   이번에는 `lab.toml`에서 F07을 지우고 `gen.py`부터 똑같이 해 본다. 백업이 끊겼는데도 **실패 0**이다. 검증의 기대값이 `lab.toml`이기 때문이다. 정의의 검토가 왜 따로 필요한지 설명해 본다.
+2. `.generated/dnsmasq.conf`의 SPF에서 중계 주소를 바꾸고 `restart dns` → `verify_mail.py`. SPF만 실패하고 DKIM·DMARC는 통과한다. DKIM이 살아 있으면 DMARC는 왜 통과하는지 설명해 본다. `gen.py` → `restart dns`로 되돌린다.
 3. 수신 서버 로그(`logs rspamd`)에서 거절된 메일 한 통의 판정 항목을 읽는다.
 
 ## 만들면서 걸린 것
@@ -54,6 +57,8 @@ docker compose --env-file .secrets/lab.env down -v   # 끝낼 때
 | 방화벽을 거치는 통신이 전부 끊김 | Docker 브리지의 격리 규칙이 다른 대역으로 가는 패킷을 버림 | 브리지를 `gateway_mode_ipv4: nat-unprotected`, 마스커레이드 끔 |
 | 수신 서버가 정상 메일까지 `Client host rejected` | Postfix 이미지 기본값이 `mynetworks` 밖을 모두 거절. 처음 시험은 사칭 거절이 "통과"로 나왔으나 사유가 틀렸다 | 수신 서버만 client·sender 제한 해제, 검증은 거절 **사유**까지 확인 |
 | 사칭 메일이 그대로 도착 | rspamd가 10.x 대역을 내부 발신으로 보고 SPF·DMARC를 건너뜀(`LOCAL_OUTBOUND`). `local.d`의 목록은 기본값에 합쳐짐 | `override.d`에서 `local_addrs`를 루프백으로 덮어씀 |
+| 막힌 구역에 패킷이 도착(검토에서 발견) | Docker 기본 권한 `NET_RAW`로 방화벽 대신 브리지 주소(.1)에 프레임을 직접 보낼 수 있음. 경로를 못 바꾸는 것만으로는 부족했다 | 서비스 컨테이너에 `cap_drop: [NET_RAW]`, `verify.py`가 권한과 우회를 시험 |
+| 서비스가 덜 떴는데 "막힘"이 통과로 셈해짐 | 열려 있지 않은 포트는 방화벽이 없어도 연결되지 않음 | 적은 포트가 실제로 열려 있는지부터 확인, `up --wait` |
 
 ## 실측
 
@@ -61,6 +66,6 @@ docker compose --env-file .secrets/lab.env down -v   # 끝낼 때
 
 | 검증 | 결과 |
 |---|---|
-| `verify.py` | 허용 36건 열림, 차단 202건 막힘, 실패 0. 서버 컨테이너는 경로 변경 불가, 차단 기록 남음 |
+| `verify.py` | 허용 36건 열림, 차단 296건 막힘, 실패 0. 서비스 컨테이너의 경로 변경·방화벽 우회 불가, 출발지 위조 버림, 방화벽 자체 접속 불가, 차단 기록 남음. 위조 검사 규칙을 일부러 지우면 실패로 잡힌다 |
 | `verify_mail.py` | 7/7. 정상 발신 SPF·DKIM·DMARC pass, 사칭 2종은 `DMARC_POLICY_REJECT`로 거절, 중계 남용·직접 접속 거절 |
-| `verify_remote.py` | 6/6. 기본 계정 거부, 2단계 인증, 데스크톱 화면 수신, 녹화 파일 |
+| `verify_remote.py` | 7/7. 평문 HTTP 거부(인증서 검사를 켠 채 접속), 기본 계정 거부, 2단계 인증, 데스크톱 화면 수신, 녹화 파일 |

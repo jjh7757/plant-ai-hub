@@ -139,9 +139,10 @@ flowchart LR
 
 | 통제 | 강제하는 곳 | 시험 | 실측(2026-12-13) |
 |---|---|---|---|
-| 구역 간 기본 차단, 적은 흐름만 허용. 서버는 경로를 바꾸지 못함 | `fw/nftables.conf`(`lab.toml`에서 생성) | `tools/verify.py` | 허용 36·차단 202·실패 0 |
+| 구역 간 기본 차단, 적은 흐름만 허용, 출발지 위조 버림 | `fw/nftables.conf`(`lab.toml`에서 생성) | `tools/verify.py` | 허용 36·차단 296·실패 0. 같은 구역 안은 통제하지 않는다 |
+| 침해된 서버가 경로를 바꾸거나 패킷을 직접 만들어 방화벽을 돌아가지 못함 | 컨테이너 권한(`compose.yaml`: `NET_ADMIN` 없음, `NET_RAW` 제거) | `tools/verify.py` | 서비스 컨테이너 모두 권한 없음, 우회 시도 거부 |
 | 사내 도메인 사칭 메일 거절(SPF·DKIM·DMARC), 중계 남용 거절 | 사내 DNS, 중계 서명, 수신 서버 rspamd | `tools/verify_mail.py` | 7/7 |
-| 원격 접속은 2단계 인증 뒤 게이트웨이를 거쳐서만, 화면 녹화, 복사·드라이브 차단 설정 | Guacamole, 방화벽 F13·F14 | `tools/verify_remote.py` | 6/6. 복사·드라이브 차단은 **설정만, 동작 시험 안 함** |
+| 원격 접속은 TLS·2단계 인증 뒤 게이트웨이를 거쳐서만, 화면 녹화, 복사·드라이브 차단 설정 | Caddy(TLS), Guacamole, 방화벽 F13·F14 | `tools/verify_remote.py` | 7/7. 복사·드라이브 차단은 **설정만, 동작 시험 안 함** |
 
 ## 3. 위협 모델 요약
 
