@@ -39,6 +39,7 @@ plant/
   ops/                   백업 서버(plantbackup), 운영 수집기(plantcollect), 사내 메일 중계
   infra/                 AWS Terraform·SCP (검증까지, 배포하지 않음)
   common/ ui/            네 시스템 공용 파이썬 패키지와 화면 부품
+  netlab/                망 분리·방화벽, 메일 인증(SPF·DKIM·DMARC), 원격 접속 실습 환경(Docker)
   tools/                 짝짓기·실연동 점검·시연 절차 스크립트
   docs/                  실연동 점검 기록, 구현 규칙
 docs/설계/               설계서 (근거 표시: [제품]·[계열]·[자체], AI 계층은 [조사]·[자체]·[추정])

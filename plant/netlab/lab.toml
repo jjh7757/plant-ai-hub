@@ -1,0 +1,196 @@
+# 사내망 실습 환경의 원본. 구역·서버·허용 흐름을 여기서만 고친다.
+# `python tools/gen.py` 가 이 파일에서 compose.yaml 과 fw/nftables.conf 를 만든다(만든 파일은 손으로 고치지 않는다).
+# 근거: docs/설계/50-AI/03-인프라와-백업.md 1절(구역·흐름), docs/설계/50-AI/05-망-메일-원격접속.md(보완)
+# 원칙: 기본은 막힘. 아래 [[flow]] 에 적은 것만 연다.
+
+[zones]
+# 이름 = 셋째 옥텟 (10.90.<n>.0/24, 방화벽은 .254)
+outside = 90    # 회사 밖(원격 근무자, 외부 메일 서버, 공격자)
+dmz     = 15    # 밖에서 닿는 유일한 구역
+vdi     = 20
+user    = 10
+factory = 30
+server  = 40
+hub     = 50
+backup  = 60
+mgmt    = 70
+infer   = 80
+
+# kind: node = 대역(포트만 여는 alpine), 그 밖은 gen.py 가 아는 실제 서비스
+# 대역 서버는 ports 에 적은 TCP 포트를 연다. 검증은 모든 서버의 모든 포트를 시도한다.
+[[host]]
+name = "attacker"
+zone = "outside"
+ip = 66
+ports = [25]
+
+[[host]]
+name = "pc"
+zone = "user"
+ip = 11
+
+[[host]]
+name = "pop"
+zone = "factory"
+ip = 11
+
+[[host]]
+name = "app"
+zone = "server"
+ip = 11
+ports = [22, 443, 8100, 8200, 8300, 8400]
+
+[[host]]
+name = "db"
+zone = "server"
+ip = 12
+ports = [22, 445, 1433]
+
+[[host]]
+name = "aihub"
+zone = "hub"
+ip = 11
+ports = [22, 443, 8500]
+
+[[host]]
+name = "backupsrv"
+zone = "backup"
+ip = 11
+ports = [22]
+
+[[host]]
+name = "jump"
+zone = "mgmt"
+ip = 11
+
+[[host]]
+name = "llm"
+zone = "infer"
+ip = 11
+ports = [22, 8600]
+
+[[flow]]
+id = "F01"
+from = ["user", "vdi"]
+to = ["app:443"]
+why = "업무 화면(역방향 프록시)"
+
+[[flow]]
+id = "F02"
+from = ["user", "vdi"]
+to = ["aihub:443"]
+why = "허브 화면(헬프데스크, IT-OPS)"
+
+[[flow]]
+id = "F03"
+from = ["factory"]
+to = ["app:443"]
+why = "POP(MES). 실제로는 프록시가 /mes 경로만 연다"
+
+[[flow]]
+id = "F04"
+from = ["hub"]
+to = ["app:8100,8200,8300,8400"]
+why = "IF-AI 읽기·실행. 경로 제한은 프록시 몫"
+
+[[flow]]
+id = "F05"
+from = ["hub"]
+to = ["llm:8600"]
+why = "사내 모델 호출"
+
+[[flow]]
+id = "F06"
+from = ["server", "hub"]
+to = ["relay:587"]
+why = "알림·인증번호 메일"
+
+[[flow]]
+id = "F07"
+from = ["backup"]
+to = ["db:445,1433"]
+why = "백업 명령과 .bak 가져오기"
+
+[[flow]]
+id = "F08"
+from = ["backup"]
+to = ["aihub:8500"]
+why = "백업 결과·감사 앵커, 운영 점검 보고"
+
+[[flow]]
+id = "F09"
+from = ["backup"]
+to = ["app:8100,8200,8300,8400", "relay:587"]
+why = "운영 수집기의 상태 점검"
+
+[[flow]]
+id = "F10"
+from = ["mgmt"]
+to = ["app:22", "db:22", "aihub:22", "backupsrv:22", "llm:22"]
+why = "서버 관리 접속은 점프 서버에서만"
+
+[[flow]]
+id = "F11"
+from = ["outside"]
+to = ["mx:25"]
+why = "외부 메일 수신(스팸·인증 검사 서버)"
+
+[[flow]]
+id = "F12"
+from = ["relay"]
+to = ["mx:25"]
+why = "사내 발신 메일을 회사 메일 시스템으로"
+
+[[flow]]
+id = "F13"
+from = ["outside"]
+to = ["remote:8080"]
+why = "원격 접속 게이트웨이(2단계 인증)"
+
+[[flow]]
+id = "F14"
+from = ["remote"]
+to = ["desktop:3389"]
+why = "게이트웨이만 가상 데스크톱에 붙는다"
+
+[[flow]]
+id = "F15"
+from = ["user", "vdi", "factory", "server", "hub", "backup", "mgmt", "dmz"]
+to = ["dns:53"]
+why = "사내 DNS"
+
+# ---- 실제 서비스(대역이 아닌 것) ----
+[[host]]
+name = "dns"
+zone = "server"
+ip = 53
+kind = "dns"
+ports = [53]
+
+[[host]]
+name = "relay"
+zone = "server"
+ip = 25
+kind = "relay"
+ports = [587]
+
+[[host]]
+name = "mx"
+zone = "dmz"
+ip = 25
+kind = "mx"
+ports = [25]
+
+[[host]]
+name = "remote"
+zone = "dmz"
+ip = 80
+kind = "remote"
+ports = [8080]
+
+[[host]]
+name = "desktop"
+zone = "vdi"
+ip = 11
+kind = "desktop"
+ports = [3389]
