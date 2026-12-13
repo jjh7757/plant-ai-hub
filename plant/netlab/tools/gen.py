@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SECRETS = ROOT / ".secrets"
 GEN = ROOT / ".generated"
 MAIL_DOMAIN = "garampower.example"
+AD_DOMAIN = "corp.garampower.internal"  # plant/adlab 의 도메인
 DKIM_SELECTOR = "mail"
 GUAC_USER = "ext01"
 DESKTOP_USER = "extworker"
@@ -71,7 +72,7 @@ def nftables(lab: dict) -> str:
         src = ", ".join(sources(lab, s) for s in f["from"])
         for host, ports in flow_targets(lab, f):
             dport = ", ".join(map(str, ports))
-            protos = ["tcp", "udp"] if ports == [53] else ["tcp"]
+            protos = f.get("proto") or (["tcp", "udp"] if ports == [53] else ["tcp"])
             for proto in protos:
                 rules.append(f'        ip saddr {{ {src} }} ip daddr {host["addr"]} {proto} dport {{ {dport} }} '
                              f'counter accept comment "{f["id"]}"')
@@ -141,6 +142,8 @@ def shared(name: str, host: str) -> str:
 
 def services(lab: dict, host: dict) -> str:
     name, kind = host["name"], host["kind"]
+    if kind == "vm":
+        return ""
     if kind == "node":
         out = netns(lab, host)
         if host["ports"]:
@@ -333,6 +336,7 @@ def dnsmasq(lab: dict, dkim_pub: str) -> str:
     for h in lab["host"]:
         fqdn = f"{h['name']}.{MAIL_DOMAIN}"
         lines.append(f"host-record={fqdn},{h['name']},{h['addr']}")
+    lines += [f"server=/{AD_DOMAIN}/{h['addr']}" for h in lab["host"] if h["name"] == "dc01"]  # AD 이름은 도메인 컨트롤러가 답한다
     lines += [
         f"mx-host={MAIL_DOMAIN},mx.{MAIL_DOMAIN},10",
         # SPF: 사내 중계만 이 도메인으로 보낼 수 있다

@@ -5,7 +5,9 @@
 시도하는 포트는 lab.toml 에 적은 것과 서버에서 실제로 열려 있는 TCP 포트 전부다.
 허용한 것이 막혀도, 적지 않은 것이 열려도 실패다. 결과는 .generated/verify-flows.txt 에도 남긴다.
 
-보지 않는 것: lab.toml 자체가 옳은지(기대값도 거기서 나온다), 같은 구역 안의 통신(방화벽을 거치지 않는다).
+kind = "vm" 인 서버(도메인 컨트롤러)는 켜져 있을 때만 목적지로 본다. 같은 구역의 app 에서 닿는 포트를 열려 있는 것으로 친다.
+
+보지 않는 것: lab.toml 자체가 옳은지(기대값도 거기서 나온다), 같은 구역 안의 통신(방화벽을 거치지 않는다), 가상머신이 출발지인 통신.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ def compose(*args: str) -> subprocess.CompletedProcess:
 def expected(lab: dict, src: dict, dst: dict, port: int) -> str | None:
     """이 접속을 여는 흐름 ID. 없으면 None(막혀야 한다)."""
     for f in lab["flow"]:
-        if src["zone"] not in f["from"] and src["name"] not in f["from"]:
+        if (src["zone"] not in f["from"] and src["name"] not in f["from"]) or "tcp" not in f.get("proto", ["tcp"]):
             continue
         for t in f["to"]:
             name, ports = t.split(":")
@@ -40,6 +42,11 @@ def listening(host: dict) -> set[int]:
     r = compose("exec", "-T", f"{host['name']}-net", "netstat", "-ltn")
     addrs = [line.split()[3] for line in r.stdout.splitlines() if line.startswith("tcp")]
     return {int(a.rsplit(":", 1)[1]) for a in addrs if not a.startswith(("127.", "::1:", "::ffff:127."))}
+
+
+def vm_up(host: dict) -> bool:
+    """가상머신이 켜져 있나: 같은 구역의 app 에서 첫 포트가 닿는지 본다."""
+    return compose("exec", "-T", "app-net", "nc", "-z", "-w", "2", host["addr"], str(host["ports"][0])).returncode == 0
 
 
 def probe(lab: dict, src: dict) -> list[tuple[dict, int, bool]]:
@@ -110,13 +117,19 @@ def main() -> int:
     lab = load()
     before = drop_lines()
     silent = []
+    off = [h["name"] for h in lab["host"] if h["kind"] == "vm" and not vm_up(h)]
+    lab["host"] = [h for h in lab["host"] if h["name"] not in off]
     for h in lab["host"]:
+        if h["kind"] == "vm":  # 안에 들어가 볼 수 없다. Windows 방화벽이 막는 포트도 있어 적은 포트를 그대로 쓴다
+            h["all_ports"] = h["ports"]
+            continue
         opened_ports = listening(h)
         h["all_ports"] = sorted(set(h["ports"]) | opened_ports)
         silent += [f"실패 {h['name']}:{p} 가 열려 있지 않음(서비스가 안 떠 있으면 '막힘'을 믿을 수 없다)"
                    for p in sorted(set(h["ports"]) - opened_ports)]
     with ThreadPoolExecutor(6) as ex:
-        results = list(zip(lab["host"], ex.map(lambda s: probe(lab, s), lab["host"])))
+        sources = [h for h in lab["host"] if h["kind"] != "vm"]
+        results = list(zip(sources, ex.map(lambda s: probe(lab, s), sources)))
 
     lines, fails, opened, closed = silent, len(silent), 0, 0
     for src, rows in results:
@@ -139,6 +152,8 @@ def main() -> int:
     summary = f"허용 {opened}건 열림, 차단 {closed}건 막힘, 실패 {fails}건"
     write(GEN / "verify-flows.txt", "\n".join([summary, *sorted(lines)]) + "\n")
     print(summary)
+    if off:
+        print(f"꺼져 있어 보지 않음: {', '.join(off)} (plant/adlab)")
     for line in lines:
         if not line.startswith("허용"):
             print(line)

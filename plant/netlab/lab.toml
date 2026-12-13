@@ -16,7 +16,8 @@ backup  = 60
 mgmt    = 70
 infer   = 80
 
-# kind: node = 대역(포트만 여는 alpine), 그 밖은 gen.py 가 아는 실제 서비스
+# kind: node = 대역(포트만 여는 alpine), vm = 다른 곳에서 띄우는 가상머신(규칙과 DNS만 만든다), 그 밖은 gen.py 가 아는 실제 서비스
+# flow 의 proto 를 적지 않으면 tcp 다(53 하나면 tcp·udp)
 # 대역 서버는 ports 에 적은 TCP 포트를 연다. 검증은 여기 적은 포트와 서버에서 실제로 열려 있는 포트를 모두 시도한다.
 [[host]]
 name = "attacker"
@@ -194,3 +195,36 @@ zone = "vdi"
 ip = 11
 kind = "desktop"
 ports = [3389]
+
+# ---- Windows Server 도메인 컨트롤러(plant/adlab). 이 compose가 아니라 adlab이 가상머신으로 띄운다 ----
+[[host]]
+name = "dc01"
+zone = "server"
+ip = 21
+kind = "vm"
+ports = [53, 88, 135, 389, 445, 464, 636, 3268, 3389, 5985, 9182]
+
+[[flow]]
+id = "F16"
+from = ["vdi"]
+to = ["dc01:53,88,389,445,464,3268"]
+why = "가상 데스크톱의 도메인 로그인(DNS, Kerberos, LDAP)과 그룹 정책 읽기(SMB). RPC(135)와 원격 관리는 열지 않는다"
+
+[[flow]]
+id = "F16U"
+from = ["vdi"]
+to = ["dc01:53,88,389,464"]
+proto = ["udp"]
+why = "위와 같음. DNS, Kerberos, 도메인 컨트롤러 찾기(CLDAP), 비밀번호 변경"
+
+[[flow]]
+id = "F17"
+from = ["backup"]
+to = ["dc01:9182"]
+why = "운영 수집기의 CPU·메모리 점검(windows_exporter)"
+
+[[flow]]
+id = "F18"
+from = ["mgmt"]
+to = ["dc01:3389,5985"]
+why = "서버 관리 접속은 점프 서버에서만(원격 데스크톱, WinRM)"

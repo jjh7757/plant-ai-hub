@@ -131,7 +131,7 @@ flowchart LR
 | 통제 | 강제하는 곳 | 시험 | 실측 |
 |---|---|---|---|
 | 서비스 기동, 디스크 여유, SQL Server 백업 이력·로그 공간 점검 | `plant/ops/collector` | `test_디스크_여유율_경계`, `test_SQL_판정`, `test_SQL_연결_실패는_바로_상` | 실연동 4.9 |
-| 서버 CPU·메모리 감시(Linux·Windows exporter). 확인하지 못한 서버를 정상이라고 하지 않음 | 수집기 `checks/host` | `ops/collector/tests/test_host.py` | 2026-12-13: `/proc/stat`과 비교(쉴 때 5.2% 대 5.0%, 부하 72.9% 대 72.6%). Windows는 지표 이름만 확인했고 실제 서버로는 아직 |
+| 서버 CPU·메모리 감시(Linux·Windows exporter). 확인하지 못한 서버를 정상이라고 하지 않음 | 수집기 `checks/host` | `ops/collector/tests/test_host.py` | 2026-12-13: `/proc/stat`과 비교(쉴 때 5.2% 대 5.0%, 부하 72.9% 대 72.6%). Windows Server 2022는 2코어 부하에서 50.3% 대 성능 카운터 50.0% |
 | 방화벽 차단·메일 인증·원격 접속 기록을 판정해 아침 점검까지. 상대가 꾸민 로그 줄에 속지 않음 | 수집기 `checks/firewall`·`mailauth`·`remote` | `tests/test_netsec.py` | `plant/netlab/tools/live_check.py`(2026-12-13): 공격·설정 실수 여섯 가지가 모두 브리핑에 나옴. 실습 환경의 기록이다 |
 | 심각도 상 경보를 바로 메일로. 한 번만, 쏟아지면 모아서, 바깥에서 온 글은 가려서 | 허브 작업 `OP.ALERT.NOTIFY`(`op/services.py`), 감사 `경보발송` | `hub/backend/tests/test_alert_notify.py` | `live_check.py`(2026-12-13): 수집 57초 뒤 허브 작업자가 한 통 발송, 사내 중계로 메일함 도착. 수집 주기(15분)만큼은 늦다 |
 | 지금 상태를 한 화면에. 수집이 멈추면 초록으로 남지 않고, 자동 갱신이 로그인 시간을 늘리지 않음 | 모니터링 화면 H14(`op/monitor.py`), 수신 IF-AI-24, `sy/login.py` `undo_access` | `hub/backend/tests/test_monitor.py`, `ops/collector/tests/test_send.py` | 2026-12-13 시험 허브와 실제 수집기: 실습망 공격, ERP 중단, 수집기 중단이 화면에 나오는 것을 봄 |
@@ -147,6 +147,7 @@ flowchart LR
 | 침해된 서버가 경로를 바꾸거나 패킷을 직접 만들어 방화벽을 돌아가지 못함 | 컨테이너 권한(`compose.yaml`: `NET_ADMIN` 없음, `NET_RAW` 제거) | `tools/verify.py` | 서비스 컨테이너 모두 권한 없음, 우회 시도 거부 |
 | 사내 도메인 사칭 메일 거절(SPF·DKIM·DMARC), 중계 남용 거절 | 사내 DNS, 중계 서명, 수신 서버 rspamd | `tools/verify_mail.py` | 7/7 |
 | 원격 접속은 TLS·2단계 인증 뒤 게이트웨이를 거쳐서만, 화면 녹화, 복사·드라이브 차단 설정 | Caddy(TLS), Guacamole, 방화벽 F13·F14 | `tools/verify_remote.py` | 7/7. 복사·드라이브 차단은 **설정만, 동작 시험 안 함** |
+| 계정·권한: 부서 단위 조직, 비밀번호·잠금 규칙, 관리 계정 분리, 헬프데스크에 꼭 필요한 권한만, 지운 계정 복구 | Windows Server 2022 Active Directory(`plant/adlab`) | `adlab/tools/verify.py` 21가지 | 2026-12-13 21/21. 위임받은 계정으로 관리 계정 변경·스스로 승격을 시도해 거절, 지운 계정이 같은 SID·그룹으로 복구. DC 한 대의 실습이다 |
 
 ## 3. 위협 모델 요약
 
