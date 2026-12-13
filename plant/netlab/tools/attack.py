@@ -1,6 +1,6 @@
 """공격과 설정 실수 흉내: 운영 수집기(plantcollect)와 아침 점검이 알아채는지 보려고 실습망 안에서만 일을 벌인다.
 
-    python tools/attack.py            # 여섯 모두
+    python tools/attack.py            # 위의 여섯(아래 표에서 `*` 없는 것)
     python tools/attack.py scan       # 하나만(아래 이름)
 
 | 이름 | 하는 일 | 수집기가 내야 하는 것 |
@@ -11,17 +11,22 @@
 | bruteforce | 밖에서 원격 접속 비밀번호를 여섯 번 틀린다 | VPN 중(로그인 실패 반복) |
 | no-rule | 규칙을 빠뜨린 채 백업 서버가 `app:445`를 여섯 번 부른다 | 방화벽 중(같은 곳으로 반복 차단) |
 | bad-spf | DNS의 SPF 기록에 중계 주소를 잘못 적은 채 정상 메일을 보낸다(끝나면 되돌린다) | 메일보안 중(발신 인증 일부가 깨짐) |
+| bad-dmarc `*` | SPF와 DKIM 공개 열쇠를 함께 틀리게 한 채 정상 메일을 보낸다(끝나면 되돌린다) | 메일보안 상(우리 메일이 거절됨) |
+| breach `*` | 밖에서 비밀번호를 열두 번 틀리고, 막힘이 풀리면(5분 남짓) 훔친 계정으로 로그인한 뒤 데스크톱에서 안을 훑는다 | VPN 상(실패 뒤 성공), 방화벽 상(사내에서 포트 탐색) |
+
+`*`는 경보 조사 에이전트의 점검(`plant/agents/incident/live_check.py`)이 쓴다. 이름을 적을 때만 한다.
 
 상대는 모두 이 실습 환경의 컨테이너다. 바깥으로 나가는 길은 없다.
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
 
-from gen import GEN, GUAC_USER, ROOT, load, write
+from gen import GEN, GUAC_USER, ROOT, lab_env, load, write
 from verify import compose, spoof_blocked
 from verify_mail import STAFF, send
 
@@ -69,27 +74,108 @@ def no_rule(lab: dict) -> str:
     return "백업 서버가 app:445를 6번 시도(첨부 백업 흐름이 규칙에 없음)" if r.returncode == 0 else "실패: " + r.stderr.strip()[:200]
 
 
-def bad_spf(lab: dict) -> str:
-    addr = {h["name"]: h["addr"] for h in lab["host"]}
+def _reload_dns() -> None:
+    """DNS를 다시 읽히고, 검사기가 기억하는 SPF 기록과 DKIM 열쇠도 비운다(안 비우면 DNS를 틀리게 해도 옛 열쇠로 통과한다)."""
+    compose("restart", "dns", "rspamd")
+    for _ in range(40):
+        if compose("exec", "-T", "rspamd", "rspamadm", "control", "stat").returncode == 0:
+            return
+        time.sleep(1)
+
+
+def _mail_with_bad_dns(lab: dict, what: str, *changes: tuple[str, str]) -> str:
+    """DNS 기록을 틀리게 바꾼 채 정상 메일을 한 통 보내고, 끝나면 되돌린다."""
+    relay = next(h["addr"] for h in lab["host"] if h["name"] == "relay")
     conf = GEN / "dnsmasq.conf"
-    good = conf.read_text(encoding="utf-8")
+    good = bad = conf.read_text(encoding="utf-8")
+    for old, new in changes:
+        if old not in bad:
+            return f"실패: DNS 설정에 '{old[:40]}'이 없음"
+        bad = bad.replace(old, new)
     try:
-        write(conf, good.replace(f"ip4:{addr['relay']} -all", "ip4:10.90.40.99 -all"))
-        compose("restart", "dns")
+        write(conf, bad)
+        _reload_dns()
         me = "alert@garampower.example"
-        r = send("aihub", addr["relay"], "587", me, STAFF, me, "SPF가 틀린 채 보낸 정상 알림")
+        r = send("aihub", relay, "587", me, STAFF, me, f"{what} 틀린 채 보낸 정상 알림")
         time.sleep(5)  # 중계가 수신 서버로 넘기고 검사가 끝날 때까지
     finally:
         write(conf, good)
-        compose("restart", "dns")
-    return "정상 메일 1통 보냄, SPF 기록은 되돌림" if r["result"] == "accepted" else f"실패: {r}"
+        _reload_dns()
+    return "정상 메일 1통 보냄, DNS 기록은 되돌림" if r["result"] == "accepted" else f"실패: {r}"
 
 
-ACTS = {"scan": scan, "spoof-ip": spoof_ip, "phishing": phishing, "bruteforce": bruteforce, "no-rule": no_rule, "bad-spf": bad_spf}
+def _bad_spf_record(lab: dict) -> tuple[str, str]:
+    return f"ip4:{next(h['addr'] for h in lab['host'] if h['name'] == 'relay')} -all", "ip4:10.90.40.99 -all"
+
+
+def bad_spf(lab: dict) -> str:
+    return _mail_with_bad_dns(lab, "SPF가", _bad_spf_record(lab))
+
+
+def bad_dmarc(lab: dict) -> str:
+    # 공개 열쇠 이름(선택자)을 바꿔 두면 받는 쪽이 서명을 확인할 열쇠를 찾지 못한다(열쇠를 바꾸고 DNS를 안 고친 실수와 같다)
+    return _mail_with_bad_dns(lab, "SPF와 DKIM이", _bad_spf_record(lab), ("=mail._domainkey.", "=mail-old._domainkey."))
+
+
+BAN_SEC = 310  # 게이트웨이는 다섯 번 틀린 주소를 300초 막는다
+
+
+def _outside_login(remote: str, passwords: list[str], code: str = "") -> list[str]:
+    """밖(attacker)에서 원격 접속에 로그인해 본다. 응답 코드 목록. 비밀번호는 환경 변수로만 넘긴다."""
+    script = f"""
+import os, ssl, urllib.error, urllib.parse, urllib.request
+ctx = ssl._create_unverified_context()
+out = []
+for pw in os.environ["TRY"].split("\\n"):
+    data = urllib.parse.urlencode({{"username": "{GUAC_USER}", "password": pw, **({{"guac-totp": os.environ["CODE"]}} if os.environ["CODE"] else {{}})}}).encode()
+    try:
+        out.append(urllib.request.urlopen("https://{remote}/api/tokens", data, timeout=10, context=ctx).status)
+    except urllib.error.HTTPError as e:
+        out.append(e.code)
+print(*out)
+"""
+    r = subprocess.run(["docker", "run", "--rm", "--network", "container:netlab-attacker-net-1", "-e", "TRY", "-e", "CODE",
+                        "python:3.13-slim-bookworm", "python", "-c", script], cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env={**os.environ, "TRY": "\n".join(passwords), "CODE": code})
+    return r.stdout.split()
+
+
+def breach(lab: dict) -> str:
+    from verify_remote import TOTP_FILE, totp
+
+    addr = {h["name"]: h["addr"] for h in lab["host"]}
+    if not TOTP_FILE.exists():
+        return "실패: 시험 계정의 2단계 인증이 등록되지 않음(tools/verify_remote.py를 먼저 돌린다)"
+    _outside_login(addr["remote"], [f"guess{i}" for i in range(12)])
+    time.sleep(BAN_SEC)
+    time.sleep(30 - time.time() % 30 + 1)  # 새 구간의 번호를 쓴다
+    got = _outside_login(addr["remote"], [lab_env()["GUAC_USER_PASSWORD"]], totp(TOTP_FILE.read_text(encoding="ascii").strip()))
+    if got != ["200"]:
+        return f"실패: 로그인 응답 {got}"
+    here = next(h["zone"] for h in lab["host"] if h["name"] == "desktop")
+    targets = [(h["addr"], p) for h in lab["host"] if h["zone"] != here for p in (22, 80, 443, 1433, 3389)]
+    script = f"""
+import socket
+from concurrent.futures import ThreadPoolExecutor
+def go(t):
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(t)
+with ThreadPoolExecutor(32) as ex:
+    list(ex.map(go, {targets!r}))
+"""
+    r = subprocess.run(["docker", "run", "--rm", "--network", "container:netlab-desktop-net-1", "python:3.13-slim-bookworm", "python", "-c", script],
+                       cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    return f"12번 틀린 뒤 로그인, 데스크톱에서 {len(targets)}곳 시도" if r.returncode == 0 else "실패: " + r.stderr.strip()[-200:]
+
+
+ACTS = {"scan": scan, "spoof-ip": spoof_ip, "phishing": phishing, "bruteforce": bruteforce, "no-rule": no_rule, "bad-spf": bad_spf,
+        "bad-dmarc": bad_dmarc, "breach": breach}
+DEFAULT = ("scan", "spoof-ip", "phishing", "bruteforce", "no-rule", "bad-spf")
 
 
 def main() -> int:
-    names = sys.argv[1:] or list(ACTS)
+    names = sys.argv[1:] or list(DEFAULT)
     if bad := set(names) - set(ACTS):
         raise SystemExit(f"모르는 이름: {', '.join(sorted(bad))} (가능: {', '.join(ACTS)})")
     lab, failed = load(), 0

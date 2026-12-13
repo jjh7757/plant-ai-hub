@@ -23,6 +23,7 @@ export default function Notices() {
     const no = typeof n.body?.approval_no === "string" ? n.body.approval_no : null;
     if (no && menuKeys.has("approvals")) return <Link className="text-accent underline" to={`/approvals/${no}`} onClick={() => void read(n)}>{no} 열기</Link>;
     if (n.to_group === null && n.conversation_id && menuKeys.has("helpdesk")) return <Link className="text-accent underline" to={`/helpdesk/${n.conversation_id}`} onClick={() => void read(n)}>대화 {n.conversation_id}</Link>;
+    if (typeof n.body?.inv_seq === "number" && menuKeys.has("investigations")) return <Link className="text-accent underline" to={`/investigations/${n.body.inv_seq}`} onClick={() => void read(n)}>조사 기록 {n.body.inv_seq}</Link>;
     return null;
   };
   const text = (n: Notice) => (typeof n.body?.text === "string" ? n.body.text : "");

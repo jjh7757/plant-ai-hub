@@ -29,7 +29,7 @@ class AgAgent(Base, CompanyMixin, AuditMixin):
     manifest: Mapped[str] = mapped_column(NText)  # 올린 매니페스트(JSON)
     requested_tools: Mapped[str] = mapped_column(Str(500))  # 쉼표 구분
     purpose: Mapped[str | None] = mapped_column(Str(40))  # 모델 호출 목적(4.2절)
-    run_mode: Mapped[str] = mapped_column(Code)  # 1031 일정·대화
+    run_mode: Mapped[str] = mapped_column(Code)  # 1031 일정·대화·경보
     schedule: Mapped[str | None] = mapped_column(NStr(50))  # 예 "매일 07:30"
     audience: Mapped[str] = mapped_column(Str(100))  # 사용 대상 그룹(쉼표 구분)
     status: Mapped[str] = mapped_column(Code)  # 1030 등록·설치·정지·폐기

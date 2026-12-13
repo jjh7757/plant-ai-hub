@@ -1,0 +1,79 @@
+"""조사 한 번(AI 02 9.1절): ① 도구 ② 규칙 판정 ③ 모델 요약 ④ 허브에 올리기.
+
+어느 경보를 볼지는 허브가 `/run`으로 정해 준다. 도구가 하나 실패해도 나머지로 기록을 만들고, 실패는 "확인하지 못한 것"에 적는다.
+경보 원문조차 읽지 못하면 예외를 낸다(허브가 기한이 지난 조사 건을 실패로 닫는다).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from . import compose
+from .hubclient import HubClient, HubError
+from .judge import Case, Finding, evaluate, find_playbook
+
+MAX_HISTORY = timedelta(hours=47)  # ops.history·ops.summary는 48시간까지
+
+
+@dataclass
+class Outcome:
+    inv_seq: int | None
+    findings: list[Finding]
+    sections: list[dict]
+    model_used: bool
+    send_result: str | None
+
+
+def _needs_logins(triggers: list[dict], books: list[dict]) -> bool:
+    used = [pb for a in triggers if (pb := find_playbook(a, books)[1])]
+    return any(sig["test"] == "login" for pb in used for x in pb.get("cause") or [] for sig in [*(x.get("for") or []), *(x.get("against") or [])])
+
+
+def collect(client: HubClient, rules: dict, job: dict) -> tuple[Case, list[str]]:
+    run_id, now = job["run_id"], datetime.fromisoformat(job["requested_at"])
+    start = datetime.fromisoformat(job["first_at"]) - timedelta(hours=rules["window"]["before_hours"])
+    errors: list[str] = []
+    items = client.tool("ops.alerts", {"since": start.isoformat(), "min_severity": "정보"}, run_id).get("items") or []
+    wanted = set(job["alert_seqs"])
+    triggers = [a for a in items if a.get("alert_seq") in wanted]
+    if not triggers:
+        raise HubError(None, "alert_missing", "조사할 경보를 읽지 못했습니다.")
+    if len(triggers) < len(wanted):
+        errors.append(f"경보 {len(wanted) - len(triggers)}건의 원문")
+    # 견본은 시연 자료이고 하루 요약은 사건이 아니다. 실제 일의 근거로 쓰지 않는다
+    alerts = [a for a in items if a.get("alert_seq") in wanted or (not a.get("sample") and a.get("category") != "요약")]
+
+    since = max(start, now - MAX_HISTORY).isoformat()
+    checks, history_ok = {}, True
+    try:
+        checks = {x["check_id"]: x for x in client.tool("ops.history", {"since": since}, run_id).get("items") or []}
+    except HubError as e:
+        history_ok = False
+        errors.append(f"점검 이력({e.code})")
+
+    logins: list[dict] = []
+    if _needs_logins(triggers, rules["playbook"]):  # 필요한 조사에서만 업무 시스템을 본다
+        try:
+            out = client.tool("ops.summary", {"since": since, "until": now.isoformat()}, run_id)
+            logins = [x for x in out.get("items") or [] if x.get("section") == "logins"]
+            if bad := sorted((out.get("counts") or {}).get("errors") or {}):
+                errors.append(f"업무 시스템 로그인 기록({', '.join(bad)})")
+        except HubError as e:
+            errors.append(f"업무 시스템 로그인 기록({e.code})")
+    return Case(triggers=triggers, alerts=alerts, checks=checks, logins=logins, start=start, now=now,
+                lag=timedelta(minutes=rules["window"]["lag_min"]), history_ok=history_ok), errors
+
+
+def run(client: HubClient, rules: dict, job: dict) -> Outcome:
+    case, errors = collect(client, rules, job)
+    findings = evaluate(case, rules)
+    refs = [r for a in case.triggers if (r := a.get("ref"))] + [r for f in findings for x in f.causes for r in x.refs]
+    refs = list(dict.fromkeys(refs))
+    unknowns = compose.unknown_section(case, findings, errors)
+    model, note = compose.model_section(client, job["run_id"], findings, unknowns, refs[: rules["limits"]["model_refs"]])
+    sections = [compose.header(case, findings), *(compose.cause_section(f, len(findings) > 1) for f in findings[:5]),
+                compose.timeline(case, rules["limits"]["timeline"]), compose.step_section(findings), unknowns, model]
+    causes = [{"name": x.name, "likelihood": x.likelihood} for x in findings[0].causes]
+    res = client.investigation(job["run_id"], sections, causes, refs[:200], note)
+    return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"))

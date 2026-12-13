@@ -45,6 +45,8 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"since": _TIME}), False, "허브 op_backup_run", "사내"),
     Tool("ops.alerts", "운영 경보·점검(min_severity 기본 중)",
          _obj({"since": _TIME, "min_severity": {"type": "string", "enum": list(SEVERITIES)}}), False, "허브 op_alert", "항목마다"),
+    Tool("ops.history", "점검 이력: 점검마다 기간 처음·지금 단계, 바뀐 시각, 숫자의 처음·최소·최대·마지막(48시간 이하, 정상이던 것도 준다)",
+         _obj({"since": _TIME, "until": _TIME}, ("since",)), False, "허브 op_check_log", "사내"),
     Tool("hub.status", "허브 자신: 작업 실패, 무결성 검사, 앵커와 수거, 차단 스위치, 게이트웨이 판정 집계",
          _obj({}), False, "허브 sy_job_run·au_*·lg_*", "사내"),
     Tool("ticket.forward", "처리하지 못한 증상을 IT-OPS 화면 알림으로 넘긴다(정해진 칸만. 직원 원문은 허브가 대화 기록에서 붙인다)",

@@ -3,7 +3,7 @@
 - `ops.summary`: IF-AI-01을 `hub-to-{sys}`로 부르고 네 시스템을 합친다. 한 시스템이 실패해도 나머지는 돌려주고
   `counts.errors`에 적는다. 구역의 건수 칸은 숫자만 남긴다(`sanitize_counts`), 목록 항목은 하나하나 판정한다.
 - `account.status`: IF-AI-02. 대상·요청자 사번은 **위임 토큰의 사번**으로 채운다(인자에 사번이 없다).
-- `ops.backups`·`ops.alerts`·`hub.status`: 허브 자신의 표.
+- `ops.backups`·`ops.alerts`·`ops.history`·`hub.status`: 허브 자신의 표.
 - `ticket.forward`: IT-OPS 화면 알림(`sy_notice`). 정해진 칸만 받는다.
 - `llm.converse`: 여기서 실행하지 않는다. 에이전트 API가 게이트웨이(`lg/gateway.py`, 01 4.2절)로 보낸다.
 """
@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from plant_common import clock
 from plant_common.codes import code, code_name
+from plant_common.errors import Invalid
 from plant_common.integration.ai_read import parse_time
 
 from ...system import SYSTEMS
@@ -212,6 +213,46 @@ def ops_alerts(ctx: ToolContext, args: dict) -> dict:
     return _result(sh, items, since=since.isoformat(), min_severity=floor)
 
 
+# ---------------------------------------------------------------- ops.history (op_check_log)
+
+HISTORY_KINDS = {k: KIND_OPS for k in ("check_id", "asset", "level_first", "level_last", "worst", "changes", "last_at", "every_sec", "stale", "values")}
+HISTORY_MAX = timedelta(hours=48)
+MAX_CHANGES = 20
+
+
+def ops_history(ctx: ToolContext, args: dict) -> dict:
+    """점검마다 한 줄. 점검 이력에는 숫자와 단계만 있다(주소·계정·제목은 남기지 않는다, op/interfaces/ops.py `LOG_KEYS`)."""
+    from ..op.models import OpCheckLog
+    from ..op.monitor import RANK, SLACK_SEC
+
+    s, now = ctx.s, clock.now()
+    since = parse_time(args["since"], "since")
+    until = min(parse_time(args["until"], "until") if args.get("until") else now, now)
+    if until <= since or until - since > HISTORY_MAX:
+        raise Invalid("since~until은 0보다 길고 48시간 이하입니다.", code="invalid_args")
+    by_check: dict[str, list] = {}
+    for r in s.execute(select(OpCheckLog.at, OpCheckLog.check_id, OpCheckLog.asset, OpCheckLog.level, OpCheckLog.every_sec, OpCheckLog.vals)
+                       .where(OpCheckLog.at >= since, OpCheckLog.at <= until).order_by(OpCheckLog.at, OpCheckLog.log_seq)):
+        by_check.setdefault(r.check_id, []).append(r)
+    sh = Shaper(s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
+    items = []
+    for cid, rows in sorted(by_check.items()):
+        changes = [{"at": _iso(b.at), "from": a.level, "to": b.level} for a, b in zip(rows, rows[1:]) if a.level != b.level]
+        series: dict[str, list] = {}
+        for r in rows:
+            for k, v in (json.loads(r.vals) if r.vals else {}).items():
+                series.setdefault(k, []).append(v)
+        last = rows[-1]
+        row = {"check_id": cid, "asset": last.asset, "level_first": rows[0].level, "level_last": last.level,
+               "worst": max((r.level for r in rows), key=RANK.__getitem__), "changes": changes[-MAX_CHANGES:], "last_at": _iso(last.at),
+               "every_sec": last.every_sec, "stale": (until - last.at).total_seconds() > 2 * last.every_sec + SLACK_SEC,
+               "values": {k: {"first": v[0], "min": min(v), "max": max(v), "last": v[-1]} for k, v in series.items()}}
+        v = sh.shape(row, HISTORY_KINDS, grade=GRADE_INTERNAL, origin=ORIGIN_OWN, source_system="hub", section="history")
+        if v is not None:
+            items.append(v)
+    return _result(sh, items, since=_iso(since), until=_iso(until))
+
+
 # ---------------------------------------------------------------- hub.status
 
 
@@ -326,6 +367,7 @@ RUNNERS = {
     "account.status": account_status,
     "ops.backups": ops_backups,
     "ops.alerts": ops_alerts,
+    "ops.history": ops_history,
     "hub.status": hub_status,
     "ticket.forward": ticket_forward,
 }

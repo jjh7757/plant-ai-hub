@@ -1,0 +1,13 @@
+{
+  "agent_cd": "incident",
+  "name": "경보 조사",
+  "description": "심각도 상 경보가 오면 같은 때의 다른 기록을 모아 시간 순서·원인 후보·확인 순서를 적은 조사 기록을 남긴다. 조치는 하지 않는다",
+  "version": "1.0.0",
+  "maker": "정보보안팀",
+  "call_url": "http://127.0.0.1:9530",
+  "tools": ["ops.alerts", "ops.history", "ops.summary", "llm.converse"],
+  "purpose": "incident.compose",
+  "run_mode": "경보",
+  "schedule": "상 경보가 올 때",
+  "audience": ["IT-OPS"]
+}

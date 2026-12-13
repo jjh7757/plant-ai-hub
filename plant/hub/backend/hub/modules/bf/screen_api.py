@@ -53,12 +53,15 @@ def _date(v: str | None, name: str) -> date | None:
 
 
 def evidence_items(s, b: BfBriefing) -> list[dict]:
+    return evidence_rows(s, _json(b.refs, []), scope_of(b))
+
+
+def evidence_rows(s, refs: list[str], scope: str) -> list[dict]:
+    """근거 참조 → 화면에 보일 항목. 브리핑(H03)과 경보 조사(H15)가 같이 쓴다."""
     from ..tl.models import TlItem
 
-    refs = _json(b.refs, [])
     if not refs:
         return []
-    scope = scope_of(b)
     now = clock.now()
     rows = {x.ref: x for x in s.scalars(select(TlItem).where(TlItem.ref.in_(refs), TlItem.scope == scope))}
     out = []

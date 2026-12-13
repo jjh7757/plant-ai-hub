@@ -50,7 +50,7 @@ def keys(menu):
 
 def test_menu_follows_groups(people, admin):
     me = people["itops"].get("/api/v1/sy/me").json()
-    assert keys(me["menu"])[:4] == ["dashboard", "monitor", "briefings", "approvals"]
+    assert keys(me["menu"])[:5] == ["dashboard", "monitor", "investigations", "briefings", "approvals"]
     assert "helpdesk" in keys(me["menu"]) and me["can_approve"] is True and me["home"] == "/dashboard"
     emp = people["emp"].get("/api/v1/sy/me").json()
     assert keys(emp["menu"]) == ["helpdesk", "notices"] and emp["can_approve"] is False and emp["home"] == "/helpdesk"

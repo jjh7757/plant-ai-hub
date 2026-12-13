@@ -56,7 +56,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -69,7 +69,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
   `/api/v1/ap/requests[/{no}[/{conversation,mfa,approve,reject}]]`(IT-OPS, 아래 절).
 - 화면용 읽기: `/api/v1/{sy,bf,op,au,lg,ag,hd}/…`(`hub/modules/*/screen_api.py`, 아래 "화면" 절). 화면 앱은 `/`.
 - 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(게이트웨이, 아래 절),
-  `/agent/v1/briefings`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`·`/event`(헤더 `X-Hub-*` 서명).
+  `/agent/v1/briefings`, `/agent/v1/investigations`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`·`/event`(헤더 `X-Hub-*` 서명).
 - 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/{alerts,status}`(IF-AI-22·24, `ops-to-hub`),
   `GET /if/v1/hub/audit/anchors?after_seq=`(IF-AI-23, `backup-to-hub`).
 - 송신: `hub-to-{erp,pms,mes,gw}`(IF-AI-01·02, ERP는 03), `hubx-to-*`(IF-AI-11·12, 승인 실행기만).
@@ -92,6 +92,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `/login`, `/setup#토큰` | H01 로그인·2단계 인증·첫 비밀번호 | 전원 | `auth/{login,mfa,setup,logout,me}` |
 | `/dashboard` | H02 대시보드 | IT-OPS | `sy/dashboard` |
 | `/monitor` | H14 모니터링(숫자·시간대별 상태·그래프·진행 중인 이상, 1분마다 갱신). 이 화면만 어두운 테마이고 값은 Grafana에서 옮겼다(`frontend/THIRD_PARTY.md`) | IT-OPS | `op/monitor` |
+| `/investigations[/{seq}]` | H15 경보 조사(조사 기록·조사한 경보·근거, 원인 판정) | IT-OPS | `op/investigations[/{seq}[/verdict]]` |
 | `/briefings[/{seq}]` | H03 아침 점검 결과 | IT-OPS | `bf/briefings[/{seq}]` |
 | `/approvals[/{no}]` | H07 승인함 | IT-OPS | `ap/requests…` (승인은 [인증번호 받기] → [승인] 두 단계) |
 | `/agents[/{cd}]` | H04·H05 에이전트 관리·설치 | IT-OPS | `ag/agents…`, `ag/tools` |
@@ -137,11 +138,12 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `AU.BODY.PURGE` | 매일 03:00 | 모델 본문(90일)·자료 보관함·가명 토큰(24시간)·지난 토큰 정리 |
 | `OPS.MORNING` | 매일 07:30 | `ops_morning`에 `POST {call_url}/run`(서명)을 통지한다. 에이전트가 판정해 `/agent/v1/briefings`로 올리면 허브가 저장하고 IT-OPS에게 메일을 보낸다(`HUB_SMTP_HOST`가 있으면 사내 중계, 없으면 `mail.log`). 에이전트가 없거나 꺼져 있으면 작업이 실패로 남는다 |
 | `OP.ALERT.NOTIFY` | 1분마다 | 심각도 상 경보(견본 제외)를 IT-OPS에게 화면 알림·메일로 한 번 알린다. 한 시간 `OP_ALERT_MAIL_PER_HOUR`(6)통까지, 넘으면 모아서 보낸다(감사 `경보발송`, AI 02 4.5절) |
+| `OP.ALERT.INVESTIGATE` | 1분마다 | 상 경보(견본 제외)를 조사 건으로 묶어 실행 방식 `경보` 에이전트에 `POST {call_url}/run`(서명)을 통지한다. 30분 안에 결과가 없거나 세 번 부르지 못하면 실패로 닫는다. 한 시간 `OP_INVESTIGATE_PER_HOUR`(6)건까지. 설치한 경보 에이전트가 없으면 아무것도 하지 않는다(AI 02 9절) |
 | `OP.CHECK.PURGE` | 매일 00:40 | `OP_CHECK_LOG_DAYS`(14)일 지난 점검 이력 `op_check_log`를 지운다 |
 | `AP.EXPIRE` | 5분마다 | 2시간 지난 `요청됨`을 `만료`(감사 `만료`), 30분 지난 대기를 IT-OPS에게 한 번 다시 알림 |
 | `AP.NOTIFY` | 1분마다 | 끝난 승인 건의 결과를 요청자 화면 알림·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`로 알린다(한 번) |
 
-아침 점검 에이전트는 `plant/agents/ops_morning/`(README 참고).
+아침 점검 에이전트는 `plant/agents/ops_morning/`, 경보 조사 에이전트는 `plant/agents/incident/`(README 참고). 2026-12-13 전에 만든 허브 DB에는 조사 표와 코드값이 없다. `hub reset`으로 다시 만든다(모든 자료가 지워진다).
 
 ## 승인 게이트와 승인 실행기 (순서 5)
 
@@ -230,6 +232,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 - `purpose`: 에이전트에 등록한 목적만 받는다. 다른 목적이면 403 `purpose_not_allowed`.
 - 문장틀: 목적마다 정해져 있다.
   - `briefing.compose`: `ops.morning`(기본값)
+  - `incident.compose`: `alert.investigate`(기본값)
   - `helpdesk.reply`: `T-LOCKED`, `T-STOPPED`, `T-DORMANT`, `T-PW-EXPIRED`, `T-NO-ACCOUNT`, `T-OK`, `T-PW-FORGOT`, `T-NO-PERM`, `T-FORWARDED`, `T-OUT-OF-SCOPE`, `T-OTHER-PERSON`. 반드시 넣어야 한다.
 - `helpdesk.reply`에 `messages`가 있으면 422 `messages_not_allowed`.
 - `max_tokens`: 목적별 상한(`[lg.max_tokens]`)까지만 줄일 수 있다. 어댑터는 호출마다 `maxTokens`를 명시한다.
@@ -321,7 +324,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `api_key_env` | 키 값이 든 환경 변수 이름(기본 `HUB_LOCAL_LLM_KEY`). 값은 파일·감사·로그에 남지 않는다. 없으면 `공급자오류`(`api_key_missing`) |
 | `timeout_sec`·`connect_timeout_sec` | 120초·5초. 다시 시도하지 않는다 |
 | `full_text_purposes` | 사내 경로에서 대외비 본문을 허용하는 목적. `helpdesk.reply`를 넣으면 기동 거부(04 3.2절) |
-| `[lg.routing]` | 목적마다 `external`·`local`·`auto`. 없으면 `external`. 저장소 값: 아침 점검 `auto`, 헬프데스크 `external` |
+| `[lg.routing]` | 목적마다 `external`·`local`·`auto`. 없으면 `external`. 저장소 값: 아침 점검·경보 조사 `auto`, 헬프데스크 `external` |
 | `[lg.route_rules] local_full_text_grade_max` | 코드 기본 3(대외비). 1~3만 받는다(4 통제기술 이상은 기동 거부) |
 
 `[lg.local]`·`[lg.routing]`도 시작 때 감사 기록 `설정변경`의 `lg` 값과 파일 해시에 들어간다.

@@ -27,11 +27,13 @@ body_keep_days = 90
 [lg.max_tokens]
 "briefing.compose" = 1500
 "helpdesk.reply" = 400
+"incident.compose" = 700
 
 # 목적별 출력 글자 상한(출력 정리 ⑩)
 [lg.output_chars]
 "briefing.compose" = 3000
 "helpdesk.reply" = 600
+"incident.compose" = 1200
 
 # 회로 차단기(AI 01 4.5절): window_min분 동안 호출이 min_calls건 이상이고 실패율이 fail_ratio 이상이면 open_min분 열린다
 [lg.breaker]
@@ -65,10 +67,11 @@ api_key_env = "HUB_LOCAL_LLM_KEY"
 timeout_sec = 120
 connect_timeout_sec = 5
 # 사내 경로에서 대외비 자사 본문을 허용하는 목적. helpdesk.reply는 넣을 수 없다(기동 거부, 04 3.2절)
-full_text_purposes = ["briefing.compose"]
+full_text_purposes = ["briefing.compose", "incident.compose"]
 
 # 목적별 경로 방식(AI 04 3.1절): external(외부 [lg] provider만) · local(사내만) · auto(사내 전용 범위 → 대외비 본문 → 외부 차단기 열림 → 외부)
 # 사내 → 외부 대체는 없다. [lg.local]이 꺼져 있으면 auto는 external과 같다.
 [lg.routing]
 "briefing.compose" = "auto"
 "helpdesk.reply" = "external"
+"incident.compose" = "auto"

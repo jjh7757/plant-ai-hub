@@ -22,7 +22,7 @@ AI 허브 aihub · 백업 backupsrv · 관리 jump · 사내 추론 llm
 | `tools/gen.py` | `compose.yaml`, `fw/nftables.conf`, DNS 레코드, 키·인증서·비밀값 생성 |
 | `tools/verify.py` | 모든 서버 → 다른 구역 서버의 TCP 포트(`lab.toml`에 적은 것 + 실제로 열려 있는 것)를 시도해 `lab.toml`과 대조. 컨테이너 권한, 방화벽 우회, 출발지 위조, 차단 기록도 확인. 같은 구역 안은 보지 않는다 |
 | `tools/verify_mail.py` | SPF·DKIM·DMARC 통과, 사칭·중계 남용 거절 |
-| `tools/attack.py` | 공격 넷(포트 탐색·출발지 위조·사칭 메일·비밀번호 추측)과 설정 실수 둘(규칙 누락·SPF 오류)을 흉내 낸다 |
+| `tools/attack.py` | 공격 넷(포트 탐색·출발지 위조·사칭 메일·비밀번호 추측)과 설정 실수 둘(규칙 누락·SPF 오류)을 흉내 낸다. 이름을 적으면 `bad-dmarc`(SPF·DKIM을 함께 틀림), `breach`(비밀번호를 여러 번 틀린 뒤 로그인하고 데스크톱에서 안을 훑음)도 한다 |
 | `tools/live_check.py` | 위의 일을 벌이고 운영 수집기 → 허브 → 상 경보 메일, 아침 점검 브리핑에 나오는지 확인(약 4분) |
 | `tools/verify_remote.py` | TLS, 2단계 인증, 데스크톱 화면, 녹화 |
 

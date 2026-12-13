@@ -115,13 +115,13 @@ def test_local_config_accepts_private(url, norm):
 
 def test_defaults_keep_current_behavior():
     c = lgconfig.parse({})
-    assert c.local.enabled is False and c.routing == {"briefing.compose": "external", "helpdesk.reply": "external"}
+    assert c.local.enabled is False and c.routing == {p: "external" for p in ("briefing.compose", "helpdesk.reply", "incident.compose")}
     from hub.config import load_toml
 
     toml, _ = load_toml()
     rc = lgconfig.parse(toml["lg"])
-    assert rc.local.enabled is False and rc.local.full_text_purposes == ("briefing.compose",)
-    assert rc.routing == {"briefing.compose": "auto", "helpdesk.reply": "external"}
+    assert rc.local.enabled is False and rc.local.full_text_purposes == ("briefing.compose", "incident.compose")
+    assert rc.routing == {"briefing.compose": "auto", "helpdesk.reply": "external", "incident.compose": "auto"}
     assert rc.local.base_url == "http://127.0.0.1:8600/v1" and rc.local.api_key_env == "HUB_LOCAL_LLM_KEY"
 
 
@@ -476,7 +476,7 @@ def test_breaker_per_provider(db, client, morning, stub, itops):
     st = itops.get("/api/v1/lg/status").json()
     assert st["breaker"]["provider"] == "stub"  # 기존 칸은 그대로(외부)
     assert st["breakers"]["local"]["state"] == "열림" and st["breakers"]["external"]["state"] == "닫힘"
-    assert st["routing"] == {"briefing.compose": "auto", "helpdesk.reply": "external"}
+    assert st["routing"] == {"briefing.compose": "auto", "helpdesk.reply": "external", "incident.compose": "external"}
     assert st["local"]["usable"] is False and st["local"]["unusable_reason"] == "local_breaker_open"
     assert st["local"]["model_status"] == "승인"
     assert st["calls_24h_by_tier"]["사내"]["provider_fail"] == 3 and st["calls_24h_by_tier"]["사외"]["ok"] == 3

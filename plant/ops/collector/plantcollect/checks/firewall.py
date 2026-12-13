@@ -82,7 +82,9 @@ def evaluate(st: FwStats, cfg: Config, window_min: float) -> list[CheckResult]:
             check_id=check_id, source=SRC_FW, category="포트 탐색", level=level if hit else "정상",
             asset=label(hit[0][1]) if hit else None, title=f"{where} 포트 탐색 의심: {top}", ok_title=f"{where} 포트 탐색",
             detail=span + (f"여러 목적지·포트에서 막힌 출발지 {len(hit)}곳. {top}" if hit else "탐색 없음"),
-            metrics={**metrics, "scanners": [{"src": ip, "targets": n} for n, ip in hit[:5]]})
+            # 출발지 수와 노린 포트는 경보 조사(AI 02 9절)가 쓴다. 허브는 숫자만 에이전트에게 주므로 따로 센다
+            metrics={**metrics, "scanners": [{"src": ip, "targets": n} for n, ip in hit[:5]], "scanner_count": len(hit),
+                     "ports": dict(Counter(str(p) for _, p in st.targets[hit[0][1]]).most_common(10)) if hit else {}})
 
     busy = {ip for _, ip in scanners}
     rep = [(n, k) for k, n in st.repeats.most_common()

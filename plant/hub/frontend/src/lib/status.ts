@@ -10,6 +10,8 @@ const TONES: Record<string, Tone> = {
   // 처리 결과·심각도
   성공: "ok", 경고: "warn", 실패: "bad", 통과: "ok",
   상: "bad", 중: "warn", 하: "info", 정보: "",
+  // 경보 조사 (02 9절)
+  대기: "warn", 조사중: "info", "판정 전": "warn", 맞음: "ok", 다름: "bad", 모름: "",
   // 회로 차단기
   닫힘: "ok", 반닫힘: "warn", 열림: "bad",
   // 브리핑 발송

@@ -25,7 +25,9 @@ plant/ops/
 | 메일 인증 `mailauth` | 15분 | 메일보안 | 수신 검사 기록. 사칭 거절 하(10통 이상 중), 우리 메일의 SPF·DKIM 실패 중, DMARC까지 실패 상 |
 | 원격 접속 `remote` | 15분 | VPN | 게이트웨이 로그와 접속 이력. 실패 반복 중, 실패 뒤 성공 상, 업무 시간 밖 접속 하 |
 
-마지막 셋은 망 실습 환경(`plant/netlab`)의 기록을 읽는다. 컨테이너 이름을 정해야 돌고(기본은 꺼짐), 설정은 `netlab`의 `gen.py`가 `.generated/collector.env`로 만든다. 기준과 이유는 AI 05 5절이다.
+포트 탐색 경보의 숫자에는 탐색한 출발지 수 `scanner_count`와 첫 출발지가 노린 포트 `ports`(상위 10)가 있다. 경보 조사 에이전트가 침해와 점검 도구를 가르는 데 쓴다(AI 02 9절).
+
+방화벽·메일 인증·원격 접속은 망 실습 환경(`plant/netlab`)의 기록을 읽는다. 컨테이너 이름을 정해야 돌고(기본은 꺼짐), 설정은 `netlab`의 `gen.py`가 `.generated/collector.env`로 만든다. 기준과 이유는 AI 05 5절이다.
 
 서버 점검은 `PLANTCOLLECT_HOSTS=docker01=http://127.0.0.1:9110/metrics,dc01=http://<주소>:9182/metrics`처럼 정한다. `plant/docker-compose.yml`의 `node-exporter`가 9110에 뜬다. **컨테이너가 아니라 Docker가 도는 Linux(이 PC에서는 WSL2 VM)의 값**이고, Windows 호스트의 값이 아니다. exporter에는 로그인이 없으므로 수집기에서만 닿게 막는다(AI 03 1.2절).
 

@@ -108,3 +108,38 @@ class OpAlertNotice(Base, CompanyMixin):
     noticed_at: Mapped[datetime] = mapped_column(DT)  # 화면 알림을 남긴 시각
     mailed_at: Mapped[datetime | None] = mapped_column(DT, index=True)
     result: Mapped[str] = mapped_column(NStr(20))  # 대기·발송·기록만·일부실패·실패·수신자없음
+
+
+class OpInvestigation(Base, CompanyMixin):
+    """경보 조사 건(AI 02 9절). 허브가 열고, 열려 있는 동안만 조사 에이전트가 도구를 쓴다. 결과는 한 번만 받는다."""
+
+    __tablename__ = "op_investigation"
+    inv_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(Str(64), unique=True)
+    agent_cd: Mapped[str] = mapped_column(Str(40))
+    status: Mapped[str] = mapped_column(NStr(10), index=True)  # 대기(아직 못 부름)·조사중·완료·실패
+    tries: Mapped[int] = mapped_column(Int, default=0)  # 부르지 못한 횟수
+    opened_at: Mapped[datetime] = mapped_column(DT, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DT)  # 이때까지만 도구·결과를 받는다
+    done_at: Mapped[datetime | None] = mapped_column(DT)
+    title: Mapped[str | None] = mapped_column(NStr(300))
+    top_cause: Mapped[str | None] = mapped_column(NStr(100))
+    causes: Mapped[str | None] = mapped_column(NText)  # JSON [{name, likelihood}]
+    body: Mapped[str | None] = mapped_column(NText)  # JSON sections[] (가명 토큰 그대로)
+    refs: Mapped[str | None] = mapped_column(NText)  # JSON
+    model_used: Mapped[bool] = mapped_column(Bit, default=False)
+    model_note: Mapped[str | None] = mapped_column(NText)
+    recipients: Mapped[str | None] = mapped_column(NText)
+    send_result: Mapped[str | None] = mapped_column(NStr(20))
+    verdict: Mapped[str | None] = mapped_column(NStr(10))  # 사람의 판정: 맞음·다름·모름
+    verdict_note: Mapped[str | None] = mapped_column(NStr(500))
+    verdict_by: Mapped[str | None] = mapped_column(Str(50))
+    verdict_at: Mapped[datetime | None] = mapped_column(DT)
+
+
+class OpInvestigationAlert(Base, CompanyMixin):
+    """어느 경보를 어느 조사 건에서 다뤘나. 경보는 한 번만 조사한다."""
+
+    __tablename__ = "op_investigation_alert"
+    alert_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_alert.alert_seq"), primary_key=True, autoincrement=False)
+    inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), index=True)

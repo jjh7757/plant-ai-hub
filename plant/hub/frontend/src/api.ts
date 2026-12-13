@@ -108,6 +108,19 @@ export interface OpAlert {
   metrics: Record<string, unknown> | null; grade: number; sample: boolean; received_at: string | null; suspect: boolean;
 }
 
+// ---- 경보 조사 (op/investigations, H15) ----
+export interface InvestigationRow {
+  inv_seq: number; run_id: string; agent_cd: string; status: string; title: string | null; top_cause: string | null;
+  causes: { name: string; likelihood: string }[]; opened_at: string; done_at: string | null; model_used: boolean; send_result: string | null;
+  verdict: string | null; verdict_note: string | null; verdict_by: string | null; verdict_at: string | null; alerts: number;
+}
+
+export interface InvestigationDetail extends Omit<InvestigationRow, "alerts"> {
+  sections: BriefSection[]; shown: BriefSection[]; model_note: string | null; recipients: string[]; alerts: OpAlert[]; evidence: EvidenceItem[];
+}
+
+export interface VerdictCount { cause: string; total: number; 맞음: number; 다름: number; 모름: number }
+
 // ---- 모니터링 (op/monitor, H14) ----
 export interface MonitorCheck {
   check_id: string; source: string; category: string | null; asset: string | null; level: string; title: string;

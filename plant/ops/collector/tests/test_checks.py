@@ -20,6 +20,20 @@ def test_서비스_응답과_메일_중계_SMTP(cfg):
     assert by["svc:mail-relay"].failed and "2525" in by["svc:mail-relay"].detail
 
 
+def test_서버점검_경보에는_링크를_적지_않는다(cfg):
+    """허브는 글에 링크가 있는 경보를 주입 의심으로 보고 제목까지 가린다. 우리 점검의 경보가 그렇게 가려지면 안 된다."""
+    from plantcollect.checks import host
+
+    def boom(req):
+        raise httpx.ConnectError("x")
+
+    cfg.hosts = [("docker01", "http://127.0.0.1:9110/metrics")]
+    res = services.check_services(cfg, transport=httpx.MockTransport(boom), probe=lambda h, p: (False, "거부"))
+    res += host.check_hosts(cfg, {}, transport=httpx.MockTransport(boom))
+    assert len(res) >= 2 and not [r.detail for r in res if "://" in r.detail + r.title]
+    assert res[-1].detail == "127.0.0.1:9110/metrics → ConnectError"
+
+
 def test_서비스_연결_오류도_실패(cfg):
     def boom(req):
         raise httpx.ConnectError("x")

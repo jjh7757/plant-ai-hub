@@ -22,7 +22,7 @@ from typing import Any
 import httpx
 
 from ..config import Config
-from ..model import SRC_SERVER, CheckResult
+from ..model import SRC_SERVER, CheckResult, no_scheme
 
 TIMEOUT = 5.0
 MAX_BYTES = 5_000_000
@@ -107,7 +107,7 @@ def check_hosts(cfg: Config, prev: dict[str, Any], *, transport: httpx.BaseTrans
             except NotExporter as e:
                 why = str(e)
             if why:
-                add("up", "상", f"서버 {name} 상태를 읽지 못함(2회 연속)", f"서버 {name} 응답", f"{url} → {why}", failed=True, fail_threshold=2)
+                add("up", "상", f"서버 {name} 상태를 읽지 못함(2회 연속)", f"서버 {name} 응답", f"{no_scheme(url)} → {why}", failed=True, fail_threshold=2)
                 continue  # CPU·메모리는 모르는 것이다. 지난 값은 시간이 지나면 허브가 "수집 안 됨"으로 본다
             old = prev.get(name)
             pct = cpu_pct(old, cur)

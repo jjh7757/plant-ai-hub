@@ -30,6 +30,11 @@ def iso(t: datetime) -> str:
     return t.astimezone(KST).replace(tzinfo=None, microsecond=0).isoformat()
 
 
+def no_scheme(url: str) -> str:
+    """경보에 적을 주소. `http://`를 뗀다: 허브는 경보 글에 링크가 있으면 주입 의심으로 보고 제목까지 가린다(AI 01 4.4절)."""
+    return url.partition("://")[2] or url
+
+
 @dataclass
 class CheckResult:
     """점검 하나의 결과. `check_id`가 같으면 같은 대상이다(상태 변화는 이 단위로 본다).

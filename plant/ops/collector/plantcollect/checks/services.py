@@ -9,7 +9,7 @@ from collections.abc import Callable
 import httpx
 
 from ..config import LABELS, Config
-from ..model import SRC_SERVER, CheckResult
+from ..model import SRC_SERVER, CheckResult, no_scheme
 
 TIMEOUT = 5.0
 
@@ -41,7 +41,7 @@ def check_services(cfg: Config, *, transport: httpx.BaseTransport | None = None,
                 check_id=f"svc:{name}", source=SRC_SERVER, category="서비스", asset=name,
                 level="정상" if ok else "상", failed=not ok, fail_threshold=2,
                 title=f"{label} 응답 없음(2회 연속)", ok_title=f"{label} 응답",
-                detail=f"{url} → {why}", metrics={"ok": ok, "elapsed_ms": ms}))
+                detail=f"{no_scheme(url)} → {why}", metrics={"ok": ok, "elapsed_ms": ms}))
     if cfg.mail_smtp:
         host, _, port = cfg.mail_smtp.partition(":")
         ok, why = probe(host, int(port or 25))

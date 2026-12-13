@@ -41,8 +41,8 @@ from ..sy.services import GROUPS, ST_ACTIVE, status_name, user_groups
 from .models import AgAgent, AgConversation, AgDelegation, AgInstall, AgToken, AgTurn
 
 ST_REGISTERED, ST_INSTALLED, ST_SUSPENDED, ST_RETIRED = "등록", "설치", "정지", "폐기"
-MODE_SCHEDULE, MODE_CHAT = "일정", "대화"
-PURPOSES = ("briefing.compose", "helpdesk.reply")
+MODE_SCHEDULE, MODE_CHAT, MODE_ALERT = "일정", "대화", "경보"  # 경보: 허브가 연 조사 건에서만 돈다(AI 02 9절)
+PURPOSES = ("briefing.compose", "helpdesk.reply", "incident.compose")
 TOKEN_MINUTES = 15
 DELEGATION_MINUTES = 10
 SIGN_LABEL = b"HUB-AGENT-SIGN-v1"
@@ -108,8 +108,8 @@ def validate_manifest(m: Any) -> dict:
     if bad:
         errs.append(f"허브에 없는 도구: {', '.join(bad)} (4.1절 목록 안에서만 고를 수 있습니다)")
     run_mode = m.get("run_mode")
-    if run_mode not in (MODE_SCHEDULE, MODE_CHAT):
-        errs.append("run_mode는 일정 또는 대화입니다.")
+    if run_mode not in (MODE_SCHEDULE, MODE_CHAT, MODE_ALERT):
+        errs.append("run_mode는 일정, 대화, 경보 중 하나입니다.")
     purpose = m.get("purpose")
     if purpose is not None and purpose not in PURPOSES:
         errs.append(f"purpose는 {', '.join(PURPOSES)} 중 하나입니다.")
@@ -257,7 +257,7 @@ def revoke_tokens(s: Session, agent_seq: int) -> None:
 class AgentAuth:
     agent_seq: int
     agent_cd: str
-    run_mode: str  # 이름(일정·대화)
+    run_mode: str  # 이름(일정·대화·경보)
     purpose: str | None
     granted: list[str]
     install_seq: int

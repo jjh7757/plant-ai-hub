@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
 
-PURPOSES = ("briefing.compose", "helpdesk.reply")
+PURPOSES = ("briefing.compose", "helpdesk.reply", "incident.compose")
 PROVIDERS = ("stub", "bedrock")
 LOCAL_PROVIDERS = ("openai_compat", "stub")
 ROUTING_MODES = ("external", "local", "auto")
@@ -52,8 +52,8 @@ DEFAULTS: dict[str, Any] = {
     "connect_timeout_sec": 5,
     "throttle_retries": 2,
     "body_keep_days": 90,
-    "max_tokens": {"briefing.compose": 1500, "helpdesk.reply": 400},
-    "output_chars": {"briefing.compose": 3000, "helpdesk.reply": 600},
+    "max_tokens": {"briefing.compose": 1500, "helpdesk.reply": 400, "incident.compose": 700},
+    "output_chars": {"briefing.compose": 3000, "helpdesk.reply": 600, "incident.compose": 1200},
     "breaker": {"window_min": 5, "min_calls": 10, "fail_ratio": 0.5, "open_min": 10},
 }
 
@@ -82,7 +82,7 @@ LOCAL_DEFAULTS: dict[str, Any] = {
     "api_key_env": "HUB_LOCAL_LLM_KEY",
     "timeout_sec": 120,
     "connect_timeout_sec": 5,
-    "full_text_purposes": ["briefing.compose"],
+    "full_text_purposes": ["briefing.compose", "incident.compose"],
 }
 
 
@@ -97,7 +97,7 @@ class LocalConfig:
     api_key_env: str = "HUB_LOCAL_LLM_KEY"
     timeout_sec: int = 120
     connect_timeout_sec: int = 5
-    full_text_purposes: tuple[str, ...] = ("briefing.compose",)
+    full_text_purposes: tuple[str, ...] = ("briefing.compose", "incident.compose")
 
 
 @dataclass(frozen=True)

@@ -9,10 +9,12 @@
 | `POST /agent/v1/tools/{tool_cd}` | `{args, run_id?}` → `{tool, items[], counts, refs[]}` |
 | `POST /agent/v1/llm/converse` | 도구 `llm.converse`와 같다. 본문 `{purpose, template_id?, messages[], data_refs[], max_tokens?, run_id?}`. 처리는 게이트웨이(`lg/gateway.py`, 4.2절) |
 | `POST /agent/v1/briefings` | `{run_id, sections[], model_note?, refs[]}` (일정 에이전트) |
+| `POST /agent/v1/investigations` | `{run_id, sections[], causes[], model_note?, refs[]}` (경보 에이전트. 열린 조사 건마다 한 번, AI 02 9절) |
 | `POST /agent/v1/conversations/{id}/reply` | `{text, template_id?, proposal?}` (대화 에이전트, 위임 토큰 필요). `proposal`은 `{kind: 계정잠금해제·비밀번호재설정(unlock·password_reset), system, emp_no?}`. 대상을 넣으면 대화 상대 본인(사번·가명 토큰)이어야 한다(아니면 422 `proposal_target_mismatch`) |
 
 도구 호출마다 허브가 확인하는 것(01 4.1절): ① 토큰과 설치 범위(범위 밖·없는 도구는 `403 tool_not_granted`) ② 에이전트 상태(정지면
-`403 agent_suspended`) ③ 위임(필요한데 없으면 `401 delegation_required`. 대화 에이전트는 늘 사람을 대신하므로 늘 필요) ④ 인자 형식.
+`403 agent_suspended`) ③ 위임(필요한데 없으면 `401 delegation_required`. 대화 에이전트는 늘 사람을 대신하므로 늘 필요) ④ 인자 형식 ⑤ 경보 에이전트면 허브가 연
+조사 건의 `run_id`인지(아니면 `403 run_not_open`).
 통과하든 거절되든 감사 기록 `도구호출`을 남긴다(인자는 해시, 결과는 건수).
 
 실행·대화 단위(`scope`): 위임이 있으면 그 대화(`conv:{번호}`), 없으면 일정 실행의 `run_id`(`run:{에이전트}:{run_id}`).
@@ -34,6 +36,7 @@ from ..au import services as au
 from ..bf.models import BfBriefing
 from ..ap.services import normalize_proposal
 from ..lg import gateway as lg
+from ..op import investigate
 from ..tl.models import TlItem
 from ..tl.registry import TOOLS, describe, validate_args
 from ..tl.tools import RUNNERS, ToolContext
@@ -106,6 +109,8 @@ def build_agent_router(database) -> APIRouter:
             run_id = str(body.get("run_id") or "")
             if not RUN_ID_RE.match(run_id):
                 raise Invalid("일정 실행의 run_id(영문·숫자·._:- 64자 이내)가 필요합니다.", code="invalid_args")
+            if auth.run_mode == ag.MODE_ALERT:
+                investigate.require_open(s, auth.agent_cd, run_id)
             scope = f"run:{auth.agent_cd}:{run_id}"
         return auth, deleg, args, scope
 
@@ -192,6 +197,16 @@ def build_agent_router(database) -> APIRouter:
         from ..bf import services as bf
 
         return {"briefing_seq": seq, **bf.deliver(database, seq)}
+
+    @r.post("/investigations", summary="경보 조사 기록 올리기 (경보 에이전트)")
+    def investigations(request: Request, body: dict = Body(...)):
+        with database.session() as s:
+            auth = ag.authenticate(s, _bearer(request))
+            if auth.run_mode != ag.MODE_ALERT:
+                raise Forbidden("조사 기록은 경보 에이전트만 올립니다.", code="forbidden")
+            seq = investigate.submit(s, auth, body)
+        # 저장을 커밋한 뒤 메일을 보낸다. 메일이 실패해도 기록은 남는다
+        return {"inv_seq": seq, **investigate.deliver(database, seq)}
 
     @r.post("/conversations/{conversation_id}/reply", summary="대화 답 올리기 (대화 에이전트)")
     def reply(conversation_id: int, request: Request, body: dict = Body(...)):

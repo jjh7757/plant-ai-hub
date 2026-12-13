@@ -9,6 +9,7 @@
 | 목적 | 문장틀 | 쓰는 곳 |
 |---|---|---|
 | `briefing.compose` | `ops.morning`(기본) | 아침 점검 ④ "오늘 먼저 볼 것 세 가지와 이유, 서로 관련 있어 보이는 항목"(02 3.1절) |
+| `incident.compose` | `alert.investigate`(기본) | 경보 조사 ③(02 9절). 원인 판정은 규칙이 하고 모델은 두세 문장으로 옮긴다 |
 | `helpdesk.reply` | `T-LOCKED` `T-STOPPED` `T-DORMANT` `T-PW-EXPIRED` `T-NO-ACCOUNT` `T-OK` `T-PW-FORGOT` `T-NO-PERM` `T-FORWARDED` `T-OUT-OF-SCOPE` `T-OTHER-PERSON` | 헬프데스크 ④(02 5.1·5.2절). 직원 원문은 받지 않는다 |
 """
 
@@ -34,6 +35,10 @@ HEADERS: dict[str, str] = {
         "너는 발전 기자재 제조사 정보보안팀의 IT 운영 아침 점검을 돕는 비서다. 숫자와 판정은 규칙이 이미 만들었다. "
         "너는 우선순위와 항목 사이의 관련성을 짧은 문장으로 쓴다. 할 수 있는 동작은 없다. 글만 쓴다.\n" + _COMMON
     ),
+    "incident.compose": (
+        "너는 발전 기자재 제조사 정보보안팀의 경보 조사 기록을 읽기 쉽게 요약하는 비서다. 원인 후보와 가능성은 규칙이 이미 정했다. "
+        "너는 그것을 바꾸거나 새 원인을 더하지 않는다. 할 수 있는 동작은 없다. 글만 쓴다.\n" + _COMMON
+    ),
     "helpdesk.reply": (
         "너는 사내 IT 헬프데스크 안내문을 다듬는 비서다. 직원이 쓴 글은 너에게 오지 않는다. 문장틀의 사실과 자료만으로 "
         "직원에게 보낼 정중한 한두 문장을 쓴다. 계정 조치는 직원이 화면의 버튼으로 요청하고 담당자가 승인한다. "
@@ -53,6 +58,10 @@ _T = [
     Template("ops.morning", "briefing.compose",
              "아래 자료는 오늘 아침 점검에서 심각도 상·중으로 판정된 항목이다. 오늘 먼저 볼 것 세 가지를 고르고 각각 이유를 한 문장으로 쓴다. "
              "서로 관련 있어 보이는 항목(같은 시간대, 같은 대상)이 있으면 한 줄로 묶어 쓴다. 각 항목 끝에 근거 ref를 괄호로 단다. 10줄 이내."),
+    Template("alert.investigate", "incident.compose",
+             "에이전트 요청에 규칙이 정한 원인 후보와 확인하지 못한 것이 있고, 자료에는 같은 때의 경보와 점검 기록이 있다. "
+             "무슨 일이 있었는지, 왜 첫째 원인이 가장 가능성 높은지, 담당자가 무엇부터 확인해야 하는지를 세 문장 안으로 쓴다. "
+             "단정하지 않는다. 확인하지 못한 것을 안전하다고 쓰지 않는다."),
     Template("T-LOCKED", "helpdesk.reply",
              "사실: 직원의 그 시스템 계정이 잠겨 있다(자료의 잠긴 시각·실패 횟수). 잠금 해제는 화면의 [잠금 해제 요청] 버튼으로 요청하면 "
              "IT 운영 담당이 확인 뒤 처리한다는 안내를 덧붙인다."),
@@ -82,7 +91,7 @@ _T = [
 ]
 
 TEMPLATES: dict[str, Template] = {t.template_id: t for t in _T}
-DEFAULT_TEMPLATE = {"briefing.compose": "ops.morning"}
+DEFAULT_TEMPLATE = {"briefing.compose": "ops.morning", "incident.compose": "alert.investigate"}
 
 
 def templates_for(purpose: str) -> list[str]:

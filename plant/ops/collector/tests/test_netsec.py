@@ -42,6 +42,15 @@ def test_방화벽_사내_탐색은_상이고_밖의_탐색은_중(cfg):
     assert by["fw:scan-in"].level == "정상" and by["fw:scan-out"].level == "중"
 
 
+def test_방화벽_탐색_경보는_출발지_수와_노린_포트를_센다(cfg):
+    """경보 조사 에이전트가 침해 하나와 점검 도구를 가르는 숫자다."""
+    by, _ = fw(cfg, scan("10.90.40.11", 10))
+    assert by["fw:scan-in"].metrics["scanner_count"] == 1 and sum(by["fw:scan-in"].metrics["ports"].values()) == 10
+    assert by["fw:scan-out"].metrics["scanner_count"] == 0 and by["fw:scan-out"].metrics["ports"] == {}
+    by, _ = fw(cfg, scan("10.90.40.11", 12) + scan("10.90.10.11", 10))
+    assert by["fw:scan-in"].metrics["scanner_count"] == 2 and len(by["fw:scan-in"].metrics["ports"]) == 10  # 포트는 많이 한 쪽의 상위 열 개
+
+
 def test_방화벽_재전송은_한_번이고_반복_차단은_사내만(cfg):
     again = [syn("10.90.60.11", 40000, "10.90.40.12", 1433)] * 6  # 같은 연결의 재전송
     assert fw(cfg, again)[0]["fw:repeat"].level == "정상"

@@ -126,7 +126,7 @@ def test_config_accepts_regional_id_and_vpc_endpoint():
                         "endpoint_url": "https://vpce-0abc-1234.bedrock-runtime.ap-northeast-2.vpce.amazonaws.com/"})
     assert c.model_id == "anthropic.claude-sonnet-5" and c.region == "ap-northeast-2" and c.thinking is False
     assert c.endpoint_url == "https://vpce-0abc-1234.bedrock-runtime.ap-northeast-2.vpce.amazonaws.com"
-    assert c.max_tokens == {"briefing.compose": 1500, "helpdesk.reply": 400}
+    assert c.max_tokens == {"briefing.compose": 1500, "helpdesk.reply": 400, "incident.compose": 700}
 
 
 def test_create_app_stops_on_inference_profile():

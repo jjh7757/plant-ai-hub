@@ -35,6 +35,7 @@ from .services import AUDIT, EMP, EXT, IT_OPS
 MENU: list[tuple[str, str, str, str | None, frozenset[str] | None, bool]] = [
     ("dashboard", "/dashboard", "대시보드", "H02", frozenset({IT_OPS}), False),
     ("monitor", "/monitor", "모니터링", "H14", frozenset({IT_OPS}), False),
+    ("investigations", "/investigations", "경보 조사", "H15", frozenset({IT_OPS}), False),
     ("briefings", "/briefings", "아침 점검 결과", "H03", frozenset({IT_OPS}), False),
     ("approvals", "/approvals", "승인함", "H07", frozenset({IT_OPS}), False),
     ("agents", "/agents", "에이전트 관리", "H04", frozenset({IT_OPS}), False),

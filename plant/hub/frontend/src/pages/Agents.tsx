@@ -202,7 +202,7 @@ function RegisterDialog({ onClose, onDone }: { onClose: () => void; onDone: (cd:
   return (
     <Modal title="에이전트 등록(매니페스트)" onClose={onClose} width={620}
       footer={<><button className="btn" onClick={onClose}>취소</button><button className="btn btn-primary" disabled={busy || !text.trim()} onClick={() => void submit()}>등록</button></>}>
-      <p className="mb-2 text-ink-2">에이전트의 <code>manifest.json</code> 내용을 붙여 넣으십시오. 칸: agent_cd, name, version, maker, call_url, tools[], purpose, run_mode(일정·대화), schedule, audience[].</p>
+      <p className="mb-2 text-ink-2">에이전트의 <code>manifest.json</code> 내용을 붙여 넣으십시오. 칸: agent_cd, name, version, maker, call_url, tools[], purpose, run_mode(일정·대화·경보), schedule, audience[].</p>
       <textarea className="inp font-mono" rows={14} value={text} onChange={(e) => setText(e.target.value)} spellCheck={false} aria-label="매니페스트" />
       {err && <div className="mt-1 text-danger" role="alert" style={{ whiteSpace: "pre-wrap" }}>{err}</div>}
     </Modal>

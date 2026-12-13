@@ -135,6 +135,7 @@ flowchart LR
 | 방화벽 차단·메일 인증·원격 접속 기록을 판정해 아침 점검까지. 상대가 꾸민 로그 줄에 속지 않음 | 수집기 `checks/firewall`·`mailauth`·`remote` | `tests/test_netsec.py` | `plant/netlab/tools/live_check.py`(2026-12-13): 공격·설정 실수 여섯 가지가 모두 브리핑에 나옴. 실습 환경의 기록이다 |
 | 심각도 상 경보를 바로 메일로. 한 번만, 쏟아지면 모아서, 바깥에서 온 글은 가려서 | 허브 작업 `OP.ALERT.NOTIFY`(`op/services.py`), 감사 `경보발송` | `hub/backend/tests/test_alert_notify.py` | `live_check.py`(2026-12-13): 수집 57초 뒤 허브 작업자가 한 통 발송, 사내 중계로 메일함 도착. 수집 주기(15분)만큼은 늦다 |
 | 지금 상태를 한 화면에. 수집이 멈추면 초록으로 남지 않고, 자동 갱신이 로그인 시간을 늘리지 않음 | 모니터링 화면 H14(`op/monitor.py`), 수신 IF-AI-24, `sy/login.py` `undo_access` | `hub/backend/tests/test_monitor.py`, `ops/collector/tests/test_send.py` | 2026-12-13 시험 허브와 실제 수집기: 실습망 공격, ERP 중단, 수집기 중단이 화면에 나오는 것을 봄 |
+| 상 경보의 원인을 조사하는 에이전트는 **허브가 연 조사 건에서만, 30분 동안만** 자료를 본다. 결과를 올리면 닫힌다. 조사할 경보도 허브가 고른다 | `op/investigate.py` `require_open`, 에이전트 API 공통 검사(403 `run_not_open`) | `hub/backend/tests/test_investigate.py` | `plant/agents/incident/live_check.py`(2026-12-13): 끝난 조사의 실행 ID로 다시 부르면 403. 원인을 아는 사고 다섯 가지의 첫째 원인이 모두 정답(규칙과 사고를 같은 사람이 만든 시험) |
 | 다섯 시스템의 메일을 한 중계로 모으고 보냄·지연·반송을 센다 | `plant/ops/mail`, 수집기 | `test_메일_판정_경계`, `test_메일_기록_파싱` | 실연동 4.9: 메일함 도착 |
 
 ### 2.9 망 분리·메일 인증·원격 접속 (실습 환경 `plant/netlab`)
