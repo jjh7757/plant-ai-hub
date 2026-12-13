@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from plant_common.db import CompanyMixin
@@ -56,3 +56,13 @@ class OpAlert(Base, CompanyMixin):
     sample: Mapped[bool] = mapped_column(Bit, default=False)
     account_id: Mapped[str | None] = mapped_column(Str(50))
     received_at: Mapped[datetime] = mapped_column(DT)
+
+
+class OpAlertNotice(Base, CompanyMixin):
+    """심각도 상 경보의 즉시 알림 결과(02 4.5절). 경보마다 한 줄. 한 통으로 묶인 경보는 `mailed_at`이 같다."""
+
+    __tablename__ = "op_alert_notice"
+    alert_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_alert.alert_seq"), primary_key=True, autoincrement=False)
+    noticed_at: Mapped[datetime] = mapped_column(DT)  # 화면 알림을 남긴 시각
+    mailed_at: Mapped[datetime | None] = mapped_column(DT, index=True)
+    result: Mapped[str] = mapped_column(NStr(20))  # 대기·발송·기록만·일부실패·실패·수신자없음

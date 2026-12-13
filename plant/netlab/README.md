@@ -23,7 +23,7 @@ AI 허브 aihub · 백업 backupsrv · 관리 jump · 사내 추론 llm
 | `tools/verify.py` | 모든 서버 → 다른 구역 서버의 TCP 포트(`lab.toml`에 적은 것 + 실제로 열려 있는 것)를 시도해 `lab.toml`과 대조. 컨테이너 권한, 방화벽 우회, 출발지 위조, 차단 기록도 확인. 같은 구역 안은 보지 않는다 |
 | `tools/verify_mail.py` | SPF·DKIM·DMARC 통과, 사칭·중계 남용 거절 |
 | `tools/attack.py` | 공격 넷(포트 탐색·출발지 위조·사칭 메일·비밀번호 추측)과 설정 실수 둘(규칙 누락·SPF 오류)을 흉내 낸다 |
-| `tools/live_check.py` | 위의 일을 벌이고 운영 수집기 → 허브 → 아침 점검 브리핑에 나오는지 확인 |
+| `tools/live_check.py` | 위의 일을 벌이고 운영 수집기 → 허브 → 상 경보 메일, 아침 점검 브리핑에 나오는지 확인(약 4분) |
 | `tools/verify_remote.py` | TLS, 2단계 인증, 데스크톱 화면, 녹화 |
 
 ## 실행
@@ -42,7 +42,7 @@ docker compose --env-file .secrets/lab.env down -v   # 끝낼 때
 - 수신 메일함: http://127.0.0.1:8026/
 - `verify_remote.py`가 시험 계정의 TOTP를 등록해 비밀을 `.secrets/totp`에 둔다. **휴대전화 인증 앱으로 시연하려면** `down -v` 뒤에 `up` 하고, 스크립트보다 먼저 브라우저에서 로그인해 QR을 찍는다. 이때는 스크립트가 비밀을 모르므로 `verify_remote.py`가 실패한다. 둘 다 하려면 스크립트를 먼저 돌리고 `.secrets/totp`의 값을 인증 앱에 손으로 넣는다.
 - 방화벽 차단 기록: `docker compose --env-file .secrets/lab.env exec fw tail /var/log/fw/drops.log`(출발지 위조는 `spoof.log`)
-- 감시까지 보기(허브·ERP를 시험용 SQLite로 잠깐 띄운다. 포트 8100·8500·9510이 비어 있어야 한다):
+- 감시까지 보기(허브·ERP를 시험용 SQLite로 잠깐 띄운다. 포트 8100·8500·9510이 비어 있어야 한다. `plant/docker-compose.yml`의 메일 중계가 떠 있으면 실제 메일 도착까지 본다):
 
 ```powershell
 cd plant/agents/ops_morning
@@ -79,4 +79,4 @@ uv run python ../../netlab/tools/live_check.py
 | `verify.py` | 허용 36건 열림, 차단 296건 막힘, 실패 0. 서비스 컨테이너의 경로 변경·방화벽 우회 불가, 출발지 위조 버림, 방화벽 자체 접속 불가, 차단 기록 남음. 위조 검사 규칙을 일부러 지우면 실패로 잡힌다 |
 | `verify_mail.py` | 7/7. 정상 발신 SPF·DKIM·DMARC pass, 사칭 2종은 `DMARC_POLICY_REJECT`로 거절, 중계 남용·직접 접속 거절 |
 | `verify_remote.py` | 7/7. 평문 HTTP 거부(인증서 검사를 켠 채 접속), 기본 계정 거부, 2단계 인증, 데스크톱 화면 수신, 녹화 파일 |
-| `live_check.py` | 모두 통과. 여섯 가지가 브리핑에 나옴(상 1·중 4·하 1), 숫자 요약 세 줄, 조용해지면 복구. 모델은 stub |
+| `live_check.py` | 모두 통과. 상 경보(사내 탐색)는 수집 57초 뒤 메일함에 한 통, 다음 주기에 다시 보내지 않음. 여섯 가지가 브리핑에 나옴(상 1·중 4·하 1), 숫자 요약 세 줄, 조용해지면 복구. 모델은 stub |

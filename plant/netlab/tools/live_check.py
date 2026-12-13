@@ -1,8 +1,9 @@
-"""종단 점검: 실습망의 공격·설정 실수 → 운영 수집기 → 허브(IF-AI-22) → 아침 점검 브리핑.
+"""종단 점검: 실습망의 공격·설정 실수 → 운영 수집기 → 허브(IF-AI-22) → 상 경보 즉시 메일, 다음 아침 점검 브리핑.
 
     cd plant/agents/ops_morning; uv run python ../../netlab/tools/live_check.py     # 실습 환경이 떠 있어야 한다
 
 허브와 ERP는 시험용 SQLite(`*_ops.db`)로 잠깐 띄우고 끝나면 멈춘다(`ops_morning/integration_check.py`와 같은 방식, 모델은 stub).
+메일은 사내 중계(`plant/docker-compose.yml`의 2525)가 떠 있으면 그리로 보내 메일함(8025)에서 확인하고, 아니면 기록만 한다.
 수집기의 상태·키는 임시 폴더에만 둔다. 보안 경보는 견본이 아니라 실습망의 실제 기록에서 나온다(`sample: false`).
 """
 
@@ -25,6 +26,7 @@ import integration_check as ic  # noqa: E402
 
 NETLAB, COLLECTOR, AGENT = PLANT / "netlab", PLANT / "ops" / "collector", PLANT / "agents" / "ops_morning"
 UTF8 = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+MAILBOX = "http://127.0.0.1:8025/api/v1/messages?limit=100"
 # 브리핑의 상·중·하 구역에 있어야 하는 글(출처, 심각도, 제목 일부)
 EXPECT = [("방화벽", "상", "사내에서 포트 탐색 의심: app("), ("방화벽", "중", "출발지를 위조한 패킷"), ("방화벽", "중", "같은 곳으로 반복 차단"),
           ("메일보안", "중", "우리 메일의 발신 인증 일부가 깨짐"), ("메일보안", "하", "사내 도메인을 사칭한 메일"), ("VPN", "중", "원격 접속 로그인 실패 반복")]
@@ -44,9 +46,11 @@ def main() -> int:
     env, cenv, agent_env = work / "it.env", work / "collect.env", AGENT / ".env"
     if agent_env.exists():
         raise SystemExit(f"{agent_env}이 이미 있습니다. 쓰고 있는 설정이면 덮어쓰지 않도록 멈춥니다.")
+    use_mail = ic.port_open(2525) and ic.port_open(8025)
+    smtp = ["HUB_SMTP_HOST=127.0.0.1", "HUB_SMTP_PORT=2525", "HUB_SMTP_FROM=no-reply@garampower.example"] if use_mail else []
     env.write_text("\n".join([
         "ERP_DATABASE_URL=sqlite:///data/erp_ops.db", f"ERP_DEMO_TODAY={ic.DAY}", "HUB_DATABASE_URL=sqlite:///data/hub_ops.db",
-        f"HUB_DEMO_TODAY={ic.DAY}", f"HUB_MAIL_LOG={(work / 'hub_mail.log').as_posix()}"]) + "\n", encoding="utf-8")
+        f"HUB_DEMO_TODAY={ic.DAY}", f"HUB_MAIL_LOG={(work / 'hub_mail.log').as_posix()}", *smtp]) + "\n", encoding="utf-8")
     cenv.write_text("\n".join([
         f"PLANTCOLLECT_ENC_KEY={base64.urlsafe_b64encode(os.urandom(32)).decode()}", f"PLANTCOLLECT_DATA_DIR={(work / 'collect').as_posix()}",
         f"PLANTCOLLECT_DEMO_TODAY={ic.DAY}", "PLANTCOLLECT_MSSQL_HOST=", "PLANTCOLLECT_MAIL_CONTAINER=", "PLANTCOLLECT_MAIL_SMTP=",
@@ -75,11 +79,31 @@ def main() -> int:
         ic.say("  " + a.stdout.strip().replace("\n", "\n  "))
         ic.check(a.returncode == 0, "여섯 가지를 모두 벌임")
 
+        seen = {m["ID"] for m in ic.http_json(MAILBOX)["messages"]} if use_mail else set()
+        ic.start(ic.HUB, env, "hub", "worker", log=work / "worker.log")
         ic.say("== 수집 → 허브")
         time.sleep(1)
         r = collector(cenv, "once", "--only", "services,fw,mailauth,remote", "--summary")
         ic.say("  " + r.stdout.strip().replace("\n", "\n  "))
         ic.check(r.returncode == 0 and "거절 0건" in r.stdout, "허브가 모두 받음")
+        ic.say(f"== 상 경보 즉시 알림: 허브 작업자가 스스로 보낸다({'사내 중계' if use_mail else '기록만'})")
+        con = sqlite3.connect(ic.HUB / "data" / "hub_ops.db")
+        started, rows = time.time(), []
+        while time.time() - started < 120 and not rows:
+            time.sleep(1)
+            rows = con.execute("select n.result, a.title from op_alert_notice n join op_alert a using(alert_seq) where n.mailed_at is not null").fetchall()
+        took = round(time.time() - started)
+        ic.check([r[0] for r in rows] == ["발송" if use_mail else "기록만"], f"상 경보 하나만 메일로(수집 뒤 {took}초, 중·하는 아침에)")
+        time.sleep(70)  # 다음 주기가 지나도 또 보내지 않는다
+        ic.check(con.execute("select count(*) from au_event where event = '경보발송'").fetchone()[0] == 1, "다음 주기에 두 번 보내지 않음")
+        con.close()
+        if use_mail:
+            new = [m for m in ic.http_json(MAILBOX)["messages"] if m["ID"] not in seen and m["Subject"].startswith("[AI 허브 긴급]")]
+            ic.check(len(new) == 1 and "사내에서 포트 탐색 의심: app(" in new[0]["Subject"], "메일함에 한 통 도착")
+            if new:
+                ic.say(f"  제목: {new[0]['Subject']}\n  받는 사람: {', '.join(a['Address'] for a in new[0]['To'])}")
+                ic.say("    " + ic.http_json(f"http://127.0.0.1:8025/api/v1/message/{new[0]['ID']}")["Text"].strip().replace("\n", "\n    "))
+
         r = collector(cenv, "once", "--only", "fw,mailauth,remote")
         ic.check("(복구)" in r.stdout and "[상]" not in r.stdout, "조용해지면 복구로 바뀜")
 
