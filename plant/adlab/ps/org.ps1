@@ -1,5 +1,5 @@
 # org.toml(→ C:\adlab\org.json)대로 OU·그룹·사용자를 만든다. 여러 번 돌려도 된다.
-param([Parameter(Mandatory)][string]$UserPassword)
+param([Parameter(Mandatory)][string]$UserPassword, [Parameter(Mandatory)][string]$ServicePasswords)  # 뒤의 것은 이름=비밀번호;…
 $ErrorActionPreference = 'Stop'
 Import-Module ActiveDirectory
 $org = Get-Content C:\adlab\org.json -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -37,6 +37,7 @@ $ouDept = Set-Ou 'Departments' $top
 $ouExt = Set-Ou 'External' $top
 $ouAdmin = Set-Ou 'Admins' $top
 $ouGroups = Set-Ou 'Groups' $top
+$ouService = Set-Ou 'Service' $top
 $null = Set-Ou 'VDI' $top
 $null = Set-Ou 'Servers' $top
 
@@ -64,6 +65,14 @@ foreach ($p in $org.admin.PSObject.Properties) {
   $name, $group = $p.Value
   Set-Person $p.Name $name $ouAdmin '관리 계정' $null
   Join-Group $group $p.Name
+}
+$secret = @{}; foreach ($x in $ServicePasswords -split ';') { $k, $v = $x -split '=', 2; $secret[$k] = $v }
+foreach ($p in $org.service.PSObject.Properties) {
+  $desc, $key = $p.Value
+  if (-not (Get-ADUser -LDAPFilter "(sAMAccountName=$($p.Name))")) {
+    New-ADUser -Name $p.Name -SamAccountName $p.Name -UserPrincipalName "$($p.Name)@$dns" -DisplayName $desc -Description $desc -Path $ouService `
+      -AccountPassword (ConvertTo-SecureString $secret[$key] -AsPlainText -Force) -Enabled $true -PasswordNeverExpires $true -CannotChangePassword $true
+  }
 }
 foreach ($r in $org.role.PSObject.Properties) {
   Set-Group $r.Name '쓰임새 그룹'

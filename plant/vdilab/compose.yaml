@@ -1,0 +1,59 @@
+# 가상 데스크톱 풀. 설명은 README.md. 먼저 plant/netlab 과 plant/adlab 이 떠 있어야 한다. 실행은 tools/vdi.py 가 한다.
+name: vdilab
+services:
+  # 표준 이미지 만들기(켜 두지 않는다). 인터넷은 이때만 쓴다
+  builder:
+    profiles: [build]
+    build: {context: ., dockerfile: host/Dockerfile}
+    image: vdilab-host
+    devices: ["/dev/kvm"]
+    environment: {TZ: Asia/Seoul}
+    volumes:
+      - ${VDI_BASE_IMAGE:?Ubuntu 24.04 minimal 클라우드 이미지 경로}:/base/ubuntu.img:ro
+      - images:/images
+
+  host:
+    build: {context: ., dockerfile: host/Dockerfile}
+    image: vdilab-host
+    hostname: vdi-host
+    command: ["python3", "/host/pool.py"]
+    devices: ["/dev/kvm", "/dev/net/tun"]
+    cap_add: [NET_ADMIN]
+    environment:
+      TZ: Asia/Seoul
+      HOST_IP: 10.90.20.20
+      GATEWAY: 10.90.20.254
+      DNS: 10.90.40.53
+      DESKTOPS: vdi01=10.90.20.31,vdi02=10.90.20.32,vdi03=10.90.20.33
+      MEMORY_MB: "1024"
+      GATEWAY_HOST: 10.90.15.80 # 상태를 읽어 가는 곳(연결 브로커)
+    dns: [10.90.40.53]
+    volumes:
+      - images:/images
+      - keys:/keys
+      - scratch:/scratch
+    networks:
+      vdi: {ipv4_address: 10.90.20.20}
+    stop_grace_period: 1m
+
+  # 연결 브로커. 게이트웨이와 같은 네트워크 안에서 돌아 DB에 바로 닿고, 풀에는 방화벽 흐름 F20으로 상태만 읽는다
+  broker:
+    build: ./broker
+    network_mode: container:netlab-remote-net-1
+    environment:
+      DESKTOPS: vdi01,vdi02,vdi03
+      POOL_URL: http://10.90.20.20:8480/
+      DB: host=127.0.0.1 dbname=guacamole user=vdi_broker password=${BROKER_PASSWORD:-}
+    cap_drop: [ALL]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
+
+networks:
+  vdi: {external: true, name: netlab_vdi}
+
+volumes:
+  images:
+  keys:
+  scratch:

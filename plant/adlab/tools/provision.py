@@ -79,7 +79,8 @@ def run_file(name: str, args: str = "") -> None:
 def org() -> None:
     data = tomllib.loads((ROOT / "org.toml").read_text(encoding="utf-8"))
     upload(json.dumps(data, ensure_ascii=False), "C:\\adlab\\org.json")
-    run_file("org.ps1", f"-UserPassword '{env()['USER_PASSWORD']}'")
+    service = ";".join(f"{key}={env()[key]}" for _, key in data["service"].values())
+    run_file("org.ps1", f"-UserPassword '{env()['USER_PASSWORD']}' -ServicePasswords '{service}'")
 
 
 def monitor() -> None:

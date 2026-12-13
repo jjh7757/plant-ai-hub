@@ -51,7 +51,7 @@ Get-ADUser -Filter * -SearchBase "OU=GARAM,$((Get-ADDomain).DistinguishedName)" 
   [pscustomobject]@{ id = $_.SamAccountName; name = $_.DisplayName; title = $_.Title; dn = $_.DistinguishedName; on = $_.Enabled
     until = if ($_.AccountExpirationDate) { $_.AccountExpirationDate.ToString('s') } else { '' }
     groups = @($_.MemberOf | ForEach-Object { ($_ -split ',')[0].Substring(3) }) } }""")}
-    expect = set(want["people"]) | set(want["external"]) | set(want["admin"])
+    expect = set(want["people"]) | set(want["external"]) | set(want["admin"]) | set(want["service"])
     ok(f"사용자 {len(expect)}명이 org.toml과 같음(남거나 빠진 계정 없음)", set(users) == expect, sorted(set(users) ^ expect))
     bad = [i for i, (name, dept, title) in want["people"].items()
            if not (u := users.get(i)) or u["name"] != name or u["title"] != title or f"GRP-{dept}" not in u["groups"] or f"OU={dept} " not in u["dn"]]

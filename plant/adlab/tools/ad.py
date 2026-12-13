@@ -37,7 +37,7 @@ def env() -> dict[str, str]:
     got = {}
     if ENV.exists():
         got = dict(x.split("=", 1) for x in ENV.read_text(encoding="utf-8").splitlines() if "=" in x)
-    new = {k: password() for k in ("ADMIN_PASSWORD", "DSRM_PASSWORD", "USER_PASSWORD") if k not in got}
+    new = {k: password() for k in ("ADMIN_PASSWORD", "DSRM_PASSWORD", "USER_PASSWORD", "VDIJOIN_PASSWORD", "GUACBIND_PASSWORD") if k not in got}
     if "ADLAB_ISO" not in got:
         new["ADLAB_ISO"] = os.environ.get("ADLAB_ISO") or (Path.home() / "Downloads" / "SERVER_EVAL_x64FRE_en-us.iso").as_posix()
     if new:

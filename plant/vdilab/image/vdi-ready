@@ -1,0 +1,15 @@
+#!/bin/bash
+# 사람을 받을 수 있는지 스스로 확인해 밖에 알린다. 도메인 사용자를 찾을 수 있고 원격 데스크톱 포트가 열려야 "ready"다.
+# 확인하지 못하면 왜인지 남기고 계속 다시 본다. 안 되는데 된다고 하지 않는다.
+say() { echo "$(date +%s) $*" > /dev/virtio-ports/vdi.status; }
+for n in $(seq 1 100000); do
+  user=no rdp=no
+  getent passwd "Administrator@$(hostname -d)" >/dev/null && user=ok
+  (exec 3<>/dev/tcp/127.0.0.1/3389) 2>/dev/null && rdp=ok
+  [ $user$rdp = okok ] && { say "ready $(cat /etc/vdi-image)"; exit 0; }
+  if [ "$n" = 45 ]; then
+    say "notready domain=$user rdp=$rdp"
+    journalctl -b --no-pager -p warning -n 60 > /dev/ttyS0   # 직렬 기록은 나가는 길뿐이다
+  fi
+  sleep 1
+done

@@ -1,0 +1,23 @@
+# plant/netlab 의 원격 접속 게이트웨이에 AD 로그인을 더한다. tools/vdi.py gateway 가 netlab 의 compose.yaml 과 함께 쓴다.
+# netlab 쪽에서 `docker compose up`을 다시 하면 이 설정이 빠진다(그때는 gateway 를 다시 돌린다).
+services:
+  remote:
+    environment:
+      # 사람 찾기와 비밀번호 확인은 AD(LDAPS)에. 가상 데스크톱을 쓸 수 있는 그룹(GRP-VDI, 그 안의 그룹까지)만 찾아진다
+      LDAP_HOSTNAME: dc01.corp.garampower.internal
+      LDAP_PORT: "636"
+      LDAP_ENCRYPTION_METHOD: ssl
+      LDAP_USER_BASE_DN: OU=GARAM,DC=corp,DC=garampower,DC=internal
+      LDAP_USERNAME_ATTRIBUTE: sAMAccountName
+      LDAP_USER_SEARCH_FILTER: "(memberOf:1.2.840.113556.1.4.1941:=CN=GRP-VDI,OU=Groups,OU=GARAM,DC=corp,DC=garampower,DC=internal)"
+      LDAP_GROUP_BASE_DN: OU=Groups,OU=GARAM,DC=corp,DC=garampower,DC=internal
+      LDAP_GROUP_NAME_ATTRIBUTE: cn
+      LDAP_SEARCH_BIND_DN: CN=svc-guac,OU=Service,OU=GARAM,DC=corp,DC=garampower,DC=internal
+      LDAP_SEARCH_BIND_PASSWORD: ${GUACBIND_PASSWORD:?plant/adlab/.secrets/ad.env}
+      # 2단계 인증 비밀을 둘 자리가 필요하므로 처음 들어온 AD 사용자를 DB에 만든다(비밀번호는 저장하지 않는다)
+      POSTGRESQL_AUTO_CREATE_ACCOUNTS: "true"
+      # 도메인 컨트롤러가 꺼져 있어도 게이트웨이의 자체 계정은 들어올 수 있다
+      SKIP_IF_UNAVAILABLE: ldap
+      JAVA_OPTS: -Djavax.net.ssl.trustStore=/ldap/trust.jks -Djavax.net.ssl.trustStorePassword=changeit
+    volumes:
+      - ${VDILAB_DIR}/.generated/trust:/ldap:ro

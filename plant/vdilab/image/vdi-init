@@ -1,0 +1,62 @@
+#!/bin/bash
+# 켤 때 한 번: 씨앗 디스크(VDISEED)에서 이 자리의 이름·주소·도메인 키를 받아 넣는다. 네트워크와 로그인 서비스보다 먼저 돈다.
+set -euo pipefail
+SEED=/run/vdiseed
+mkdir -p $SEED
+mount -o ro /dev/disk/by-label/VDISEED $SEED
+. $SEED/vars            # NAME IP GATEWAY DNS DOMAIN REALM DC FILESERVER
+
+hostname "$NAME.$DOMAIN"
+echo "$NAME.$DOMAIN" > /etc/hostname
+printf '127.0.0.1 localhost\n%s %s.%s %s\n' "$IP" "$NAME" "$DOMAIN" "$NAME" > /etc/hosts
+
+mkdir -p /etc/systemd/network
+cat > /etc/systemd/network/10-vdi.network <<E
+[Match]
+Type=ether
+[Network]
+Address=$IP/24
+Gateway=$GATEWAY
+DNS=$DNS
+Domains=$DOMAIN
+LinkLocalAddressing=no
+E
+
+install -m 600 -o root $SEED/krb5.keytab /etc/krb5.keytab
+cat > /etc/sssd/sssd.conf <<E
+[sssd]
+domains = $DOMAIN
+services = nss, pam
+
+[domain/$DOMAIN]
+id_provider = ad
+access_provider = ad
+ad_domain = $DOMAIN
+ad_server = $DC
+ad_hostname = $NAME.$DOMAIN
+krb5_realm = $REALM
+# 그룹 정책 GPO-VDI-Logon 의 "원격 로그인 허용"을 지킨다. 읽지 못하면 아무도 들이지 않는다
+ad_gpo_access_control = enforcing
+ad_gpo_map_remote_interactive = +xrdp-sesman
+# 컴퓨터 계정의 비밀번호를 데스크톱이 바꾸면 초기화할 때 새 키를 잃는다. 자리의 키는 밖에서 관리한다
+ad_maximum_machine_account_password_age = 0
+dyndns_update = false
+sudo_provider = none
+# 사번만 쓰면 숫자뿐인 이름이라 systemd가 거절한다. 도메인을 붙인 이름으로 쓴다
+use_fully_qualified_names = true
+fallback_homedir = /home/%u
+default_shell = /bin/bash
+# 초기화되는 컴퓨터에 비밀번호 흔적을 남기지 않는다
+cache_credentials = false
+krb5_ccname_template = FILE:/tmp/krb5cc_%U
+E
+chmod 600 /etc/sssd/sssd.conf
+echo "FILESERVER=$FILESERVER" > /etc/vdi.conf
+
+# RDP 인증서는 켤 때마다 새로 만든다(이미지에 넣으면 모든 데스크톱이 같은 개인 키를 갖는다)
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/CN=$NAME.$DOMAIN" \
+  -keyout /etc/xrdp/key.pem -out /etc/xrdp/cert.pem 2>/dev/null
+chown root:ssl-cert /etc/xrdp/key.pem && chmod 640 /etc/xrdp/key.pem
+[ -f /etc/xrdp/rsakeys.ini ] || { xrdp-keygen xrdp /etc/xrdp/rsakeys.ini >/dev/null; chown root:xrdp /etc/xrdp/rsakeys.ini; chmod 640 /etc/xrdp/rsakeys.ini; }
+
+umount $SEED   # 씨앗 디스크는 붙어 있지만 root만 읽는다

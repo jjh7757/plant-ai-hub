@@ -5,7 +5,7 @@
 시도하는 포트는 lab.toml 에 적은 것과 서버에서 실제로 열려 있는 TCP 포트 전부다.
 허용한 것이 막혀도, 적지 않은 것이 열려도 실패다. 결과는 .generated/verify-flows.txt 에도 남긴다.
 
-kind = "vm" 인 서버(도메인 컨트롤러)는 켜져 있을 때만 목적지로 본다. 같은 구역의 app 에서 닿는 포트를 열려 있는 것으로 친다.
+kind = "vm" 인 서버(도메인 컨트롤러·데스크톱 풀)는 켜져 있을 때만 목적지로 본다. up_from 에 적은 서버(없으면 app)에서 첫 포트가 닿으면 켜진 것이다.
 
 보지 않는 것: lab.toml 자체가 옳은지(기대값도 거기서 나온다), 같은 구역 안의 통신(방화벽을 거치지 않는다), 가상머신이 출발지인 통신.
 """
@@ -45,8 +45,8 @@ def listening(host: dict) -> set[int]:
 
 
 def vm_up(host: dict) -> bool:
-    """가상머신이 켜져 있나: 같은 구역의 app 에서 첫 포트가 닿는지 본다."""
-    return compose("exec", "-T", "app-net", "nc", "-z", "-w", "2", host["addr"], str(host["ports"][0])).returncode == 0
+    """가상머신이 켜져 있나: 첫 포트에 닿을 수 있는 서버에서 본다."""
+    return compose("exec", "-T", f"{host.get('up_from', 'app')}-net", "nc", "-z", "-w", "2", host["addr"], str(host["ports"][0])).returncode == 0
 
 
 def probe(lab: dict, src: dict) -> list[tuple[dict, int, bool]]:
@@ -150,10 +150,10 @@ def main() -> int:
         lines.append(f"{'통과' if ok else '실패'} {name}")
 
     summary = f"허용 {opened}건 열림, 차단 {closed}건 막힘, 실패 {fails}건"
+    if off:  # 보지 않은 것을 통과로 읽지 않게 요약에 붙인다
+        summary += f"\n꺼져 있어 보지 않음: {', '.join(off)} (plant/adlab, plant/vdilab)"
     write(GEN / "verify-flows.txt", "\n".join([summary, *sorted(lines)]) + "\n")
     print(summary)
-    if off:
-        print(f"꺼져 있어 보지 않음: {', '.join(off)} (plant/adlab)")
     for line in lines:
         if not line.startswith("허용"):
             print(line)

@@ -89,6 +89,11 @@ X250031 = ["송지호", "D630", "2027-03-31"]
 "a-110008" = ["윤가영(관리)", "Domain Admins"]
 "a-120015" = ["서동민(관리)", "GRP-HELPDESK"] # 비밀번호 초기화·잠금 해제만 위임
 
+# 사람이 아닌 서비스가 쓰는 계정. 비밀번호는 계정마다 따로 만들어 .secrets/ad.env 에 둔다. 권한은 plant/vdilab/ps/vdi.ps1 이 준다
+[service]
+svc-vdijoin = ["가상 데스크톱 도메인 가입", "VDIJOIN_PASSWORD"] # VDI OU의 컴퓨터 계정만 만들고 고친다
+svc-guac = ["원격 접속 게이트웨이의 사용자 찾기", "GUACBIND_PASSWORD"] # 읽기만
+
 # 쓰임새 그룹: 이름 = [들어가는 그룹, …]
 [role]
 GRP-VDI = ["GRP-D410", "GRP-EXTERNAL", "GRP-D130"] # 가상 데스크톱에 로그인할 수 있는 사람

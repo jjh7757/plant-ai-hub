@@ -151,7 +151,7 @@ why = "원격 접속 게이트웨이(TLS, 2단계 인증)"
 [[flow]]
 id = "F14"
 from = ["remote"]
-to = ["desktop:3389"]
+to = ["desktop:3389", "vdi01:3389", "vdi02:3389", "vdi03:3389"]
 why = "게이트웨이만 가상 데스크톱에 붙는다"
 
 [[flow]]
@@ -228,3 +228,49 @@ id = "F18"
 from = ["mgmt"]
 to = ["dc01:3389,5985"]
 why = "서버 관리 접속은 점프 서버에서만(원격 데스크톱, WinRM)"
+
+[[flow]]
+id = "F19"
+from = ["remote"]
+to = ["dc01:636"]
+why = "원격 접속 게이트웨이가 AD 계정으로 로그인을 확인한다(LDAPS만. 평문 389는 열지 않는다)"
+
+[[flow]]
+id = "F20"
+from = ["remote"]
+to = ["vdi-host:8480"]
+why = "연결 브로커가 데스크톱 풀의 지금 상태를 읽는다(읽기만)"
+
+# ---- 가상 데스크톱 풀(plant/vdilab). 표준 이미지에서 찍어 낸 가상머신이다 ----
+
+[[host]]
+name = "vdi01"
+zone = "vdi"
+ip = 31
+kind = "vm"
+up_from = "remote"
+ports = [3389]
+
+[[host]]
+name = "vdi02"
+zone = "vdi"
+ip = 32
+kind = "vm"
+up_from = "remote"
+ports = [3389]
+
+[[host]]
+name = "vdi03"
+zone = "vdi"
+ip = 33
+kind = "vm"
+up_from = "remote"
+ports = [3389]
+
+[[host]]
+name = "vdi-host"
+zone = "vdi"
+ip = 20
+kind = "vm"
+up_from = "remote"
+ports = [8480]

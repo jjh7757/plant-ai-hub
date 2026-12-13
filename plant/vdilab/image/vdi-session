@@ -1,0 +1,29 @@
+#!/bin/bash
+# xrdp 로그인·로그아웃 때 PAM이 root로 부른다.
+#   로그인: 파일 서버의 개인 폴더를 그 사람의 Kerberos 표로 연결한다. 연결하지 못하면 로그인도 막는다.
+#           저장되는 줄 알고 쓴 문서가 로그아웃 때 사라지는 것이 로그인이 안 되는 것보다 나쁘다.
+#   로그아웃: 전원을 끈다. 밖에서 차이 디스크를 버리고 새로 켠다.
+set -uo pipefail
+. /etc/vdi.conf
+say() { echo "$(date +%s) $*" > /dev/virtio-ports/vdi.status 2>/dev/null || true; logger -t vdi-session "$*"; }
+USER_ID=${PAM_USER%%@*}
+case "$PAM_TYPE" in
+  open_session)
+    uid=$(id -u "$PAM_USER") gid=$(id -g "$PAM_USER")
+    home=$(getent passwd "$PAM_USER" | cut -d: -f6)
+    dir="$home/개인폴더"
+    mkdir -p "$dir" && chown "$uid:$gid" "$dir"
+    if ! mount -t cifs "//$FILESERVER/vdihome\$/$USER_ID" "$dir" \
+         -o "sec=krb5,cruid=$uid,uid=$uid,gid=$gid,forceuid,forcegid,file_mode=0600,dir_mode=0700,vers=3.1.1,seal,nosuid,nodev"; then
+      say "mountfail $USER_ID"
+      systemctl --no-block poweroff   # 들어오려던 흔적(만들어진 홈, 티켓)도 남기지 않는다
+      exit 1
+    fi
+    say "open $USER_ID" ;;
+  close_session)
+    say "close $USER_ID"
+    sync
+    umount -l "$(getent passwd "$PAM_USER" | cut -d: -f6)/개인폴더" 2>/dev/null
+    systemctl --no-block poweroff ;;
+esac
+exit 0
