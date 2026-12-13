@@ -26,7 +26,7 @@ from plant_common.errors import NotFound
 from plant_common.web import Principal, SessionAuth
 
 from .deps import groups_of, require_groups
-from .login import user_json
+from .login import undo_access, user_json
 from .models import SyNotice, SyUser
 from .services import AUDIT, EMP, EXT, IT_OPS
 
@@ -34,6 +34,7 @@ from .services import AUDIT, EMP, EXT, IT_OPS
 # 헬프데스크는 본인 계정만 다루므로 사번이 있는 사람만(관리자 `hubadmin` 제외, 01 2.2절).
 MENU: list[tuple[str, str, str, str | None, frozenset[str] | None, bool]] = [
     ("dashboard", "/dashboard", "대시보드", "H02", frozenset({IT_OPS}), False),
+    ("monitor", "/monitor", "모니터링", "H14", frozenset({IT_OPS}), False),
     ("briefings", "/briefings", "아침 점검 결과", "H03", frozenset({IT_OPS}), False),
     ("approvals", "/approvals", "승인함", "H07", frozenset({IT_OPS}), False),
     ("agents", "/agents", "에이전트 관리", "H04", frozenset({IT_OPS}), False),
@@ -129,9 +130,11 @@ def build_sy_screen_router(database, sa: SessionAuth) -> APIRouter:
     itops = require_groups(sa, IT_OPS)
 
     @r.get("/api/v1/sy/me", summary="내 정보와 메뉴(그룹별)")
-    def me(p: Principal = Depends(any_user)):
+    def me(auto: bool = Query(default=False), p: Principal = Depends(any_user)):
         groups = groups_of(p)
         with database.session() as s:
+            if auto:  # 알림 수를 1분마다 다시 받는 요청
+                undo_access(s, p)
             u = s.get(SyUser, p.user_seq)
             user = user_json(s, u)
             unread = int(s.scalar(select(func.count()).select_from(SyNotice).where(_visible(p), SyNotice.read_at.is_(None)))

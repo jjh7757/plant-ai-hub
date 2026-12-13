@@ -4,18 +4,21 @@
 |---|---|---|
 | IF-AI-21 백업 결과 | `POST /if/v1/hub/ops/backup-runs` | `backup-to-hub` |
 | IF-AI-22 운영 경보·점검 | `POST /if/v1/hub/ops/alerts` | `ops-to-hub` |
+| IF-AI-24 지금 상태 | `POST /if/v1/hub/ops/status` | `ops-to-hub` |
 
 서명 v2·허용 인터페이스(403)·같은 요청 ID(409)·본문 상한·연동 기록은 공용 수신 장식자(`@if_endpoint`)가 한다.
 같은 `run_id`(21), 같은 (`source`, `source_event_id`)(22)가 다시 오면 건너뛴다(`skipped`). 받으면 감사 기록 `운영자료수신`.
+24는 5분마다 오는 덮어쓰기라 감사 기록은 남기지 않는다(연동 기록에만 남는다).
 """
 
 from __future__ import annotations
 
 import json
 import re
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from plant_common import clock
 from plant_common.codes import code, codes_of
@@ -24,7 +27,7 @@ from plant_common.integration.ai_read import parse_time
 from plant_common.integration.inbound import InboundRequest, InboundResult, if_endpoint
 
 from ...au import services as au
-from ..models import OpAlert, OpBackupRun
+from ..models import OpAlert, OpBackupRun, OpCheck, OpCheckLog, OpCheckReport
 
 TARGETS = ("erp", "pms", "mes", "gw", "hub")
 CHECK_KEYS = ("checksum", "verifyonly", "checkdb", "row_compare", "sample_files", "encrypted")
@@ -163,3 +166,56 @@ def alerts(req: InboundRequest) -> InboundResult:
                            result="성공", detail={"source": p["source"], "severity": p.get("severity"), "sample": sample,
                                                   "grade": grade})
     return InboundResult(processed=1, if_key=key, sec_grade=grade)
+
+
+LEVELS = ("정상", "하", "중", "상")
+MAX_CHECKS = 200
+# 그래프에 쓰는 숫자만 이력에 남긴다(주소·계정 같은 글은 남기지 않는다)
+LOG_KEYS = ("elapsed_ms", "free_pct", "log_used_pct", "sent", "bounced", "queue", "blocked_inside", "blocked_outside", "failed")
+SAME_RUN_SEC = 5  # 5분마다 오는 보고에는 아직 다시 돌지 않은 점검도 들어 있다. 점검 시각이 이만큼 안이면 같은 실행이다
+
+
+def _log_row(c: OpCheck, metrics: dict) -> OpCheckLog:
+    vals = {k: v for k in LOG_KEYS if isinstance(v := metrics.get(k), (int, float)) and not isinstance(v, bool)}
+    return OpCheckLog(at=c.checked_at, account_id=c.account_id, check_id=c.check_id, asset=c.asset, level=c.level, every_sec=c.every_sec,
+                      vals=json.dumps(vals) if vals else None)
+
+
+@if_endpoint("IF-AI-24", "/hub/ops/status")
+def status(req: InboundRequest) -> InboundResult:
+    """수집기의 지금 상태 전부(모니터링 화면 H14). 이 계정의 지난 보고를 통째로 바꾼다."""
+    p = req.payload
+    rows = p.get("checks") if isinstance(p, dict) else None
+    if not isinstance(rows, list) or len(rows) > MAX_CHECKS or not all(isinstance(c, dict) for c in rows):
+        raise Invalid(f"checks는 {MAX_CHECKS}개 이내 목록입니다.")
+    s, now = req.session, clock.now()
+    before = {c.check_id: c.checked_at for c in s.scalars(select(OpCheck).where(OpCheck.account_id == req.account_id))}
+    out, logs, seen = [], [], set()
+    for c in rows:
+        cid = _str(c, "check_id", 100, required=True)
+        if cid in seen:
+            raise Invalid("check_id가 겹칩니다.")
+        seen.add(cid)
+        if c.get("level") not in LEVELS:
+            raise Invalid(f"level은 {'·'.join(LEVELS)} 중 하나입니다.")
+        metrics = c.get("metrics")
+        if metrics is not None and (not isinstance(metrics, dict) or len(json.dumps(metrics)) > 4000):
+            raise Invalid("metrics는 4000자 이내 JSON 객체입니다.")
+        age, every = _int(c, "age_sec"), _int(c, "every_sec")
+        if age is None or age > 366 * 86400 or not every or every > 7 * 86400:
+            raise Invalid("age_sec·every_sec이 없거나 범위를 벗어났습니다.")
+        out.append(OpCheck(account_id=req.account_id, check_id=cid, source=_choice(c, "source", "1041"),
+                           category=_str(c, "category", 50), asset=_str(c, "asset", 100), level=c["level"],
+                           title=_str(c, "title", 300, required=True), since=_time(c, "since") if c.get("since") else None,
+                           checked_at=now - timedelta(seconds=age), every_sec=every,
+                           metrics=json.dumps(metrics, ensure_ascii=False) if metrics else None))
+        if cid not in before or abs((out[-1].checked_at - before[cid]).total_seconds()) > SAME_RUN_SEC:
+            logs.append(_log_row(out[-1], metrics or {}))
+    s.execute(delete(OpCheck).where(OpCheck.account_id == req.account_id))
+    s.add_all(out + logs)
+    rep = s.get(OpCheckReport, req.account_id)
+    if rep is None:
+        s.add(OpCheckReport(account_id=req.account_id, received_at=now, checks=len(out)))
+    else:
+        rep.received_at, rep.checks = now, len(out)
+    return InboundResult(processed=len(out))

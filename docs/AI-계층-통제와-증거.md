@@ -133,6 +133,7 @@ flowchart LR
 | 서비스 기동, 디스크 여유, SQL Server 백업 이력·로그 공간 점검 | `plant/ops/collector` | `test_디스크_여유율_경계`, `test_SQL_판정`, `test_SQL_연결_실패는_바로_상` | 실연동 4.9 |
 | 방화벽 차단·메일 인증·원격 접속 기록을 판정해 아침 점검까지. 상대가 꾸민 로그 줄에 속지 않음 | 수집기 `checks/firewall`·`mailauth`·`remote` | `tests/test_netsec.py` | `plant/netlab/tools/live_check.py`(2026-12-13): 공격·설정 실수 여섯 가지가 모두 브리핑에 나옴. 실습 환경의 기록이다 |
 | 심각도 상 경보를 바로 메일로. 한 번만, 쏟아지면 모아서, 바깥에서 온 글은 가려서 | 허브 작업 `OP.ALERT.NOTIFY`(`op/services.py`), 감사 `경보발송` | `hub/backend/tests/test_alert_notify.py` | `live_check.py`(2026-12-13): 수집 57초 뒤 허브 작업자가 한 통 발송, 사내 중계로 메일함 도착. 수집 주기(15분)만큼은 늦다 |
+| 지금 상태를 한 화면에. 수집이 멈추면 초록으로 남지 않고, 자동 갱신이 로그인 시간을 늘리지 않음 | 모니터링 화면 H14(`op/monitor.py`), 수신 IF-AI-24, `sy/login.py` `undo_access` | `hub/backend/tests/test_monitor.py`, `ops/collector/tests/test_send.py` | 2026-12-13 시험 허브와 실제 수집기: 실습망 공격, ERP 중단, 수집기 중단이 화면에 나오는 것을 봄 |
 | 다섯 시스템의 메일을 한 중계로 모으고 보냄·지연·반송을 센다 | `plant/ops/mail`, 수집기 | `test_메일_판정_경계`, `test_메일_기록_파싱` | 실연동 4.9: 메일함 도착 |
 
 ### 2.9 망 분리·메일 인증·원격 접속 (실습 환경 `plant/netlab`)

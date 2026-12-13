@@ -56,7 +56,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보 수신(IF-AI-21·22) | `op_backup_run` `op_alert` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -70,7 +70,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 - 화면용 읽기: `/api/v1/{sy,bf,op,au,lg,ag,hd}/…`(`hub/modules/*/screen_api.py`, 아래 "화면" 절). 화면 앱은 `/`.
 - 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(게이트웨이, 아래 절),
   `/agent/v1/briefings`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`·`/event`(헤더 `X-Hub-*` 서명).
-- 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/alerts`(IF-AI-22, `ops-to-hub`),
+- 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/{alerts,status}`(IF-AI-22·24, `ops-to-hub`),
   `GET /if/v1/hub/audit/anchors?after_seq=`(IF-AI-23, `backup-to-hub`).
 - 송신: `hub-to-{erp,pms,mes,gw}`(IF-AI-01·02, ERP는 03), `hubx-to-*`(IF-AI-11·12, 승인 실행기만).
 
@@ -91,6 +91,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 |---|---|---|---|
 | `/login`, `/setup#토큰` | H01 로그인·2단계 인증·첫 비밀번호 | 전원 | `auth/{login,mfa,setup,logout,me}` |
 | `/dashboard` | H02 대시보드 | IT-OPS | `sy/dashboard` |
+| `/monitor` | H14 모니터링(숫자·시간대별 상태·그래프·진행 중인 이상, 1분마다 갱신). 이 화면만 어두운 테마이고 값은 Grafana에서 옮겼다(`frontend/THIRD_PARTY.md`) | IT-OPS | `op/monitor` |
 | `/briefings[/{seq}]` | H03 아침 점검 결과 | IT-OPS | `bf/briefings[/{seq}]` |
 | `/approvals[/{no}]` | H07 승인함 | IT-OPS | `ap/requests…` (승인은 [인증번호 받기] → [승인] 두 단계) |
 | `/agents[/{cd}]` | H04·H05 에이전트 관리·설치 | IT-OPS | `ag/agents…`, `ag/tools` |
@@ -108,6 +109,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 - H04·H05의 비밀(설치 때 처음·재발급)은 한 번만 보이는 창에 띄우고, 복사하지 않고 닫으면 한 번 더 묻는다.
 - H08의 [모델 호출 본문 열기]는 확인을 받고 `POST …/llm-body`로 연다(`본문열람`).
 - H10은 보낸 뒤 2초마다 15번까지 대화를 다시 읽어 에이전트 답을 기다린다(답은 에이전트가 따로 올린다).
+- H14와 알림 수의 자동 갱신은 `auto=1`을 붙여 부른다. 서버가 세션의 마지막 접근 시각을 되돌리므로 30분 세션이 늘어나지 않는다(`sy/login.py` `undo_access`).
 - H11(사용자·그룹)·H12(연동 관리)는 아직 없다.
 
 **화면용 읽기 API**(`hub/modules/*/screen_api.py`). 기존 API의 동작은 바꾸지 않았다.
@@ -135,6 +137,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `AU.BODY.PURGE` | 매일 03:00 | 모델 본문(90일)·자료 보관함·가명 토큰(24시간)·지난 토큰 정리 |
 | `OPS.MORNING` | 매일 07:30 | `ops_morning`에 `POST {call_url}/run`(서명)을 통지한다. 에이전트가 판정해 `/agent/v1/briefings`로 올리면 허브가 저장하고 IT-OPS에게 메일을 보낸다(`HUB_SMTP_HOST`가 있으면 사내 중계, 없으면 `mail.log`). 에이전트가 없거나 꺼져 있으면 작업이 실패로 남는다 |
 | `OP.ALERT.NOTIFY` | 1분마다 | 심각도 상 경보(견본 제외)를 IT-OPS에게 화면 알림·메일로 한 번 알린다. 한 시간 `OP_ALERT_MAIL_PER_HOUR`(6)통까지, 넘으면 모아서 보낸다(감사 `경보발송`, AI 02 4.5절) |
+| `OP.CHECK.PURGE` | 매일 00:40 | `OP_CHECK_LOG_DAYS`(14)일 지난 점검 이력 `op_check_log`를 지운다 |
 | `AP.EXPIRE` | 5분마다 | 2시간 지난 `요청됨`을 `만료`(감사 `만료`), 30분 지난 대기를 IT-OPS에게 한 번 다시 알림 |
 | `AP.NOTIFY` | 1분마다 | 끝난 승인 건의 결과를 요청자 화면 알림·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`로 알린다(한 번) |
 

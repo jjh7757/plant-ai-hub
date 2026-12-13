@@ -12,6 +12,7 @@ import Dashboard from "../pages/Dashboard";
 import Gateway from "../pages/Gateway";
 import Helpdesk from "../pages/Helpdesk";
 import Models from "../pages/Models";
+import Monitor from "../pages/Monitor";
 import Notices from "../pages/Notices";
 import Ops from "../pages/Ops";
 import { RequireAuth } from "./Frame";
@@ -29,6 +30,7 @@ export function HubApp() {
             <Route path="/setup" element={<SetupPage />} />
             <Route element={<RequireAuth />}>
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/monitor" element={<Monitor />} />
               <Route path="/briefings" element={<Briefings />} />
               <Route path="/briefings/:seq" element={<Briefings />} />
               <Route path="/approvals" element={<Approvals />} />

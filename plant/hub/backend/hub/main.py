@@ -2,7 +2,7 @@
 
 - `/api/v1/auth/…` 로그인(ERP에서 옮김), `/api/v1/ag/…`·`/api/v1/hd/…`·`/api/v1/au/…`·`/api/v1/lg/…` 사람이 부르는 허브 API
 - `/agent/v1/…` 에이전트 API(01 3.4절)
-- `/if/v1/hub/…` 연동 수신 IF-AI-21·22·23(공용 `@if_endpoint`)
+- `/if/v1/hub/…` 연동 수신 IF-AI-21~24(공용 `@if_endpoint`)
 - `/api/v1/{sy,bf,op,au,lg,ag,hd}/…` 화면용 읽기 API(`hub/modules/*/screen_api.py`)
 - `/` 화면 앱(`plant/hub/frontend/dist`가 있으면). 화면 주소가 경로 꼴이라 `/api`·`/agent`·`/if` 밖의 모든 경로에 `index.html`을 준다.
 """

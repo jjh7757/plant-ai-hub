@@ -48,6 +48,8 @@ def _once(cfg: Config, a) -> int:
         _out(f"보냄 {s.sent}건, 건너뜀(이미 받음) {s.skipped}건, 거절 {s.dead}건" + (f", 다시 보낼 것 남음({s.error})" if s.retry_later else ""))
         if s.dead:
             _out(f"거절 사유: {s.error}")
+    if rep.status_error:
+        _out(f"지금 상태 보고 안 됨(IF-AI-24): {rep.status_error}")
     state.save()
     return 1 if (rep.send and (rep.send.dead or rep.send.retry_later)) or rep.notes else 0
 

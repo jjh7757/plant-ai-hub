@@ -10,14 +10,15 @@ const Ctx = createContext<MeValue | null>(null);
 export function MeProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeResp | null>(null);
   const [error, setError] = useState("");
-  const reload = useCallback(async () => {
-    try { const r = await get<MeResp>("sy/me"); setMe(r); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "내 정보를 받지 못했습니다."); }
+  const load = useCallback(async (auto: boolean) => {
+    try { const r = await get<MeResp>(`sy/me${auto ? "?auto=1" : ""}`); setMe(r); setError(""); } catch (e) { setError(e instanceof Error ? e.message : "내 정보를 받지 못했습니다."); }
   }, []);
+  const reload = useCallback(() => load(false), [load]);
   useEffect(() => {
     void reload();
-    const t = setInterval(() => void reload(), 60_000); // 알림 수를 1분마다 다시 받는다
+    const t = setInterval(() => void load(true), 60_000); // 알림 수를 1분마다 다시 받는다. auto: 로그인 시간을 늘리지 않는다
     return () => clearInterval(t);
-  }, [reload]);
+  }, [load, reload]);
   return <Ctx.Provider value={{ me, error, reload }}>{children}</Ctx.Provider>;
 }
 

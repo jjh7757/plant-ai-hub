@@ -12,7 +12,7 @@ from plantcollect import summary
 from plantcollect.checks import mail as mailmod
 from plantcollect.model import SRC_SERVER, CheckResult
 from plantcollect.runner import Hooks, run_cycle
-from plantcollect.sender import ALERTS_PATH, KeyMissing, load_client, send_pending, store_key
+from plantcollect.sender import ALERTS_PATH, STATUS_PATH, KeyMissing, load_client, send_pending, store_key
 from plantcollect.state import State
 from plantcollect.tracker import apply
 
@@ -118,6 +118,11 @@ def test_키가_없으면_안내한다(cfg, state):
     assert rep.send is None and any("인증키가 없습니다" in n for n in rep.notes) and len(state.pending) == 1
 
 
+def alerts_into(sent):
+    """경보(IF-AI-22)만 모은다. 지금 상태(IF-AI-24)는 주기마다 같이 온다."""
+    return lambda r: (sent.append(json.loads(r.content)) if r.url.path == ALERTS_PATH else None) or httpx.Response(200, json={})
+
+
 def hooks(results, mailstats=None):
     return Hooks(services=lambda c: results, disk=lambda c: [], sql=lambda c: [],
                  mail=lambda c, s, u: (mailstats[0], mailstats[1]) if mailstats else ([], None),
@@ -127,7 +132,7 @@ def hooks(results, mailstats=None):
 def test_한_주기_바뀔_때만_보낸다(cfg, state):
     sent = []
     h = hooks([bad_result()])
-    h.client = client(lambda r: sent.append(json.loads(r.content)) or httpx.Response(200, json={}))
+    h.client = client(alerts_into(sent))
     run_cycle(cfg, state, now=at(0), force=True, hooks=h)
     run_cycle(cfg, state, now=at(5), force=True, hooks=h)
     run_cycle(cfg, state, now=at(10), force=True, hooks=h)
@@ -147,7 +152,7 @@ def test_주기가_안_됐으면_점검하지_않는다(cfg, state):
 def test_요약은_07시_이후_하루_한_번(cfg, state):
     sent = []
     h = hooks([])
-    h.client = client(lambda r: sent.append(json.loads(r.content)) or httpx.Response(200, json={}))
+    h.client = client(alerts_into(sent))
     run_cycle(cfg, state, now=at(-30), force=True, hooks=h)  # 05:30
     assert sent == []
     run_cycle(cfg, state, now=at(60), force=True, hooks=h)  # 07:00
@@ -194,7 +199,7 @@ def test_시연_날짜는_사건과_요약에만_메일_창은_실제_시계(cfg
     sent = []
     h = hooks([bad_result()])
     h.mail = lambda c, s, u: windows.append((s, u)) or ([], mailmod.MailStats(sent=4))
-    h.client = client(lambda r: sent.append(json.loads(r.content)) or httpx.Response(200, json={}))
+    h.client = client(alerts_into(sent))
     run_cycle(cfg, state, now=at(90), force=True, summary_now=True, hooks=h)  # 실제 2027-01-18 07:30
     assert windows[0][1] == at(90) and state.data["mail_cursor"] == "2027-01-18T07:30:00"  # 창은 실제 시계
     ev = [s for s in sent if s["category"] == "서비스"][0]
@@ -202,3 +207,49 @@ def test_시연_날짜는_사건과_요약에만_메일_창은_실제_시계(cfg
     summ = {s["source"]: s for s in sent if s["category"] == "요약"}
     assert summ["서버점검"]["title"] == "서버 점검 요약 2027-01-19" and summ["서버점검"]["source_event_id"] == "summary|2027-01-19"
     assert summ["메일중계"]["detail"].startswith("2027-01-19T07:15:00 이후 보냄 4")
+
+
+def test_지금_상태는_5분마다_그리고_바뀌면_바로_보낸다(cfg, state):
+    got = []
+    ok = CheckResult(check_id="svc:erp", source=SRC_SERVER, category="서비스", level="정상", title="t", ok_title="ERP 응답", asset="erp")
+    results = [ok]
+    h = Hooks(services=lambda c: list(results), disk=lambda c: [],
+              client=client(lambda r: (got.append(json.loads(r.content)["checks"]) if r.url.path == STATUS_PATH else None) or httpx.Response(200, json={})))
+    run_cycle(cfg, state, now=at(0), hooks=h)
+    run_cycle(cfg, state, now=at(1), hooks=h)
+    run_cycle(cfg, state, now=at(4), hooks=h)
+    assert len(got) == 1 and got[0] == [{"check_id": "svc:erp", "source": "서버점검", "category": "서비스", "asset": "erp", "level": "정상",
+                                         "title": "ERP 응답", "since": None, "age_sec": 0, "every_sec": 300, "metrics": {}}]
+    run_cycle(cfg, state, now=at(5), hooks=h)
+    assert len(got) == 2
+    results[:] = [bad_result()]
+    run_cycle(cfg, state, now=at(8), hooks=h, only={"services"})  # 점검할 때가 아니다
+    assert len(got) == 2
+    run_cycle(cfg, state, now=at(8), hooks=h, only={"services"}, force=True)
+    assert got[-1][0]["level"] == "상" and got[-1][0]["since"] == "2027-01-18T06:08:00"
+    run_cycle(cfg, state, now=at(20), hooks=h, only=set())  # 점검이 멈추면 나이가 는다
+    assert got[-1][0]["age_sec"] == 12 * 60
+
+
+def test_지운_대상과_끈_점검은_상태에서_빠진다(cfg, state):
+    from plantcollect.runner import status_report
+
+    h = hooks([bad_result("svc:erp"), bad_result("svc:old")])
+    run_cycle(cfg, state, now=at(0), force=True, hooks=h)
+    h.services = lambda c: [bad_result("svc:erp")]
+    run_cycle(cfg, state, now=at(5), force=True, hooks=h)
+    assert [c["check_id"] for c in status_report(cfg, state, at(5))["checks"]] == ["svc:erp"]
+    state.latest["fw:spoof"] = {**state.latest["svc:erp"], "group": "fw"}
+    assert len(status_report(cfg, state, at(5))["checks"]) == 1  # 방화벽 점검을 켜지 않았다
+
+
+def test_상태_보고가_안_돼도_경보는_그대로_간다(cfg, state):
+    codes = {ALERTS_PATH: 200, STATUS_PATH: 403}  # 예전 허브
+    h = hooks([bad_result()])
+    h.client = client(lambda r: httpx.Response(codes[r.url.path], json={}))
+    rep = run_cycle(cfg, state, now=at(0), force=True, hooks=h)
+    assert rep.send.sent == 1 and rep.status_error == "HTTP 403" and rep.notes == [] and state.pending == [] and state.dead == []
+    assert state.data["last_status"] == "2027-01-18T06:00:00"
+    codes[STATUS_PATH] = 503
+    run_cycle(cfg, state, now=at(6), hooks=h)
+    assert state.data["last_status"] == "2027-01-18T06:00:00"  # 연결 문제면 다음 주기에 다시

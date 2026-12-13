@@ -28,7 +28,7 @@ from .test_approval import press_and_confirm, today_no, turn_and_propose, world 
 from .test_briefing import add_user_alert, alert_refs, morning, post_brief  # noqa: F401  (morning은 픽스처)
 from .test_agents import itops  # noqa: F401,E402  (픽스처. test_briefing의 같은 이름보다 뒤에 둔다: 120015만 만든다)
 
-ITOPS_ONLY = ["/api/v1/sy/dashboard", "/api/v1/bf/briefings", "/api/v1/op/backup-runs", "/api/v1/op/alerts",
+ITOPS_ONLY = ["/api/v1/sy/dashboard", "/api/v1/bf/briefings", "/api/v1/op/backup-runs", "/api/v1/op/alerts", "/api/v1/op/monitor",
               "/api/v1/lg/rules", "/api/v1/ag/tools"]
 AUDIT_OK = ["/api/v1/au/events", "/api/v1/au/status"]
 
@@ -50,7 +50,7 @@ def keys(menu):
 
 def test_menu_follows_groups(people, admin):
     me = people["itops"].get("/api/v1/sy/me").json()
-    assert keys(me["menu"])[:3] == ["dashboard", "briefings", "approvals"]
+    assert keys(me["menu"])[:4] == ["dashboard", "monitor", "briefings", "approvals"]
     assert "helpdesk" in keys(me["menu"]) and me["can_approve"] is True and me["home"] == "/dashboard"
     emp = people["emp"].get("/api/v1/sy/me").json()
     assert keys(emp["menu"]) == ["helpdesk", "notices"] and emp["can_approve"] is False and emp["home"] == "/helpdesk"

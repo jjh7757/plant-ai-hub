@@ -108,6 +108,27 @@ export interface OpAlert {
   metrics: Record<string, unknown> | null; grade: number; sample: boolean; received_at: string | null; suspect: boolean;
 }
 
+// ---- 모니터링 (op/monitor, H14) ----
+export interface MonitorCheck {
+  check_id: string; source: string; category: string | null; asset: string | null; level: string; title: string;
+  since: string | null; checked_at: string | null; stale: boolean; metrics: Record<string, unknown>; suspect: boolean;
+}
+
+export interface MonitorArea { key: string; label: string; level: string; fact: string; stale: number; checks: MonitorCheck[] }
+
+export interface MonitorData {
+  as_of: string;
+  collector: { state: string; received_at: string | null; silent_min: number | null };
+  areas: MonitorArea[]; open: (MonitorCheck & { area: string })[];
+  recent: { alert_seq: number; severity: string; source: string; title: string | null; occurred_at: string | null; sample: boolean;
+    recovered: boolean; suspect: boolean }[];
+  hours: number;
+  history: {
+    start: string; end_sec: number; rows: { key: string; area: string; label: string; spans: [number, number, string][] }[];
+    charts: Record<string, { bucket_sec: number; lines: { name: string; points: [number, number][] }[] }>;
+  };
+}
+
 // ---- 감사 (au) ----
 export interface AuditEvent {
   seq: number; at: string; actor_kind: string; actor_id: string | null; on_behalf: string | null; agent_cd: string | null;

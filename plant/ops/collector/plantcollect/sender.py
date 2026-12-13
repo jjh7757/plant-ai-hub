@@ -1,4 +1,4 @@
-"""허브로 보내기(IF-AI-22). 연동 서명 v2와 계정 `ops-to-hub`. 키 원문은 디스크에 없다(암호화한 서명 키만)."""
+"""허브로 보내기(경보 IF-AI-22, 지금 상태 IF-AI-24). 연동 서명 v2와 계정 `ops-to-hub`. 키 원문은 디스크에 없다(암호화한 서명 키만)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from plant_common.integration.client import IfClient, failure_note
+from plant_common.integration.client import IfClient, IfResponse, failure_note
 from plant_common.integration.signing import derive_sign_key, key_hash, key_hint
 from plant_common.security import Cipher
 
@@ -14,6 +14,7 @@ from .config import Config
 from .state import State
 
 ALERTS_PATH = "/if/v1/hub/ops/alerts"
+STATUS_PATH = "/if/v1/hub/ops/status"
 
 
 class KeyMissing(Exception):
@@ -47,6 +48,10 @@ def load_client(cfg: Config) -> IfClient:
     rec = json.loads(cfg.key_path.read_text(encoding="utf-8"))
     sign_key = Cipher(cfg.enc_key).decrypt(rec["key_enc"].encode("ascii"))
     return IfClient(base_url=rec.get("base_url") or cfg.hub_url, account_id=cfg.account, sign_key=sign_key)
+
+
+def send_status(cfg: Config, report: dict, client: IfClient | None = None) -> IfResponse:
+    return (client or load_client(cfg)).request("POST", STATUS_PATH, payload=report)
 
 
 @dataclass

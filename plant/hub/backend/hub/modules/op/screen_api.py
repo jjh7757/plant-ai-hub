@@ -1,9 +1,10 @@
-"""화면용 읽기 API: 운영 자료(H09). IT-OPS(그리고 관리자 `hubadmin`)만.
+"""화면용 읽기 API: 운영 자료(H09)와 모니터링(H14). IT-OPS(그리고 관리자 `hubadmin`)만.
 
 | 주소 | 하는 일 |
 |---|---|
 | `GET /api/v1/op/backup-runs?days=7&kind=&target=` | 백업·복구 시험 결과(IF-AI-21, 최근 300), 대상별 마지막 전체 백업, 마지막 복구 시험 |
 | `GET /api/v1/op/alerts?days=7&min_severity=하` | 운영 경보·점검(IF-AI-22, 최근 300). 견본 표시와 주입 의심 표시를 함께 준다 |
+| `GET /api/v1/op/monitor?hours=24&auto=1` | 상태판·진행 중인 이상·최근 변화·시간대별 상태와 그래프(`monitor.py`). `auto=1`은 화면의 자동 갱신(세션을 늘리지 않는다) |
 
 경보의 `title`·`detail`은 밖에서 온 자유글이다. 화면은 글로만 그리고(HTML로 해석하지 않는다), 의심 표시(01 4.4절 사전)를 붙인다.
 """
@@ -22,8 +23,10 @@ from plant_common.errors import Invalid
 from plant_common.web import Principal, SessionAuth
 
 from ..sy.deps import require_groups
+from ..sy.login import undo_access
 from ..sy.services import IT_OPS
 from .models import OpAlert, OpBackupRun
+from .monitor import RANGES, monitor_data
 
 SEVERITIES = ("상", "중", "하", "정보")
 
@@ -109,5 +112,14 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
                 .order_by(OpAlert.occurred_at.desc(), OpAlert.alert_seq.desc()).limit(300))]
             counts = {sev: sum(1 for a in rows if a["severity"] == sev) for sev in SEVERITIES}
             return {"since": _iso(since), "alerts": rows, "counts": counts}
+
+    @r.get("/api/v1/op/monitor", summary="모니터링 (H14)")
+    def monitor(hours: int = Query(default=24), auto: bool = Query(default=False), p: Principal = Depends(itops)):
+        if hours not in RANGES:
+            raise Invalid(f"hours는 {'·'.join(map(str, RANGES))} 중 하나입니다.")
+        with database.session() as s:
+            if auto:
+                undo_access(s, p)
+            return monitor_data(s, hours)
 
     return r

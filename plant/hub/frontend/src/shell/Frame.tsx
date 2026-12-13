@@ -23,9 +23,9 @@ function Frame() {
   if (!me) return <div className="p-6 text-ink-2">{error || "불러오는 중..."}</div>;
   // 메뉴에 없는 화면(권한 밖)을 주소로 열면 첫 화면으로 보낸다. API도 403이다(서버가 정본)
   if (pathname === "/" || !allowed(me.menu, pathname)) return <Navigate to={me.home} replace />;
-  const on = activeKey(me.menu, pathname);
+  const on = activeKey(me.menu, pathname); // 모니터링(H14)만 어두운 테마(grafana-theme.css)로 그린다
   return (
-    <div className="flex h-full flex-col">
+    <div className={`flex h-full flex-col ${on === "monitor" ? "gf" : ""}`}>
       <Header />
       <div className="flex min-h-0 flex-1">
         <nav className="w-[168px] shrink-0 overflow-y-auto border-r border-line bg-panel py-1" aria-label="메뉴">

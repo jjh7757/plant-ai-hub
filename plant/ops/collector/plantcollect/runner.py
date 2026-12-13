@@ -13,7 +13,7 @@ from . import summary, tracker
 from .checks import disk, firewall, mail, mailauth, remote, services, sqlserver
 from .config import Config
 from .model import CheckResult, iso, now_kst, shift_to
-from .sender import KeyMissing, SendReport, send_pending
+from .sender import KeyMissing, SendReport, send_pending, send_status
 from .state import State
 
 log = logging.getLogger("plantcollect")
@@ -23,6 +23,8 @@ INTERVALS = {"services": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900,
 # 망 기록 점검 → 그 컨테이너 설정. 비어 있으면 건너뛴다
 NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote_container"}
 TICK_SEC = 30
+STATUS_SEC = 300  # 지금 상태 보고(IF-AI-24) 주기. 바뀐 것이 있으면 기다리지 않는다
+WHOLE = ("services", "disk")  # 결과가 늘 전체 목록인 점검. 빠진 대상은 설정에서 지운 것이다
 
 
 @dataclass
@@ -45,12 +47,35 @@ class CycleReport:
     new_events: list[dict[str, Any]] = field(default_factory=list)
     summary_events: list[dict[str, Any]] = field(default_factory=list)
     send: SendReport | None = None
+    status_error: str | None = None  # 지금 상태 보고(IF-AI-24)가 안 됐을 때
     notes: list[str] = field(default_factory=list)
 
 
 def _due(state: State, name: str, now: datetime) -> bool:
     last = state.last_run.get(name)
     return last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= INTERVALS[name]
+
+
+def enabled(cfg: Config, name: str) -> bool:
+    """설정하지 않은 점검은 건너뛴다."""
+    if name == "mail":
+        return bool(cfg.mail_container)
+    if name == "sql":
+        return bool(cfg.mssql_host)
+    return name not in NET or bool(getattr(cfg, NET[name]))
+
+
+def status_report(cfg: Config, state: State, now: datetime) -> dict[str, Any]:
+    """IF-AI-24 본문: 점검마다 지금 단계. `age_sec`은 점검한 뒤 지난 시간이다(시각을 주고받으면 두 서버의 시계 차이가 섞인다)."""
+    checks = []
+    for cid, v in sorted(state.latest.items()):
+        if not v.get("checked") or not enabled(cfg, v["group"]):
+            continue
+        age = (now - datetime.fromisoformat(v["checked"]).replace(tzinfo=now.tzinfo)).total_seconds()
+        checks.append({"check_id": cid, "source": v["source"], "category": v["category"], "asset": v["asset"], "level": v["level"],
+                       "title": v["title"][:300], "since": (state.levels.get(cid) or {}).get("since") if v["level"] != "정상" else None,
+                       "age_sec": max(0, int(age)), "every_sec": INTERVALS[v["group"]], "metrics": v["metrics"]})
+    return {"checks": checks}
 
 
 def _window(cur: str | None, now: datetime) -> tuple[datetime, datetime]:
@@ -70,11 +95,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
             continue
         if not force and not _due(state, name, now):
             continue
-        if name == "mail" and not cfg.mail_container:
-            continue
-        if name == "sql" and not cfg.mssql_host:
-            continue
-        if name in NET and not getattr(cfg, NET[name]):
+        if not enabled(cfg, name):
             continue
         try:
             if name == "mail":
@@ -103,6 +124,11 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
         rep.ran.append(name)
         state.last_run[name] = iso(now)
         rep.new_events += tracker.apply(state, results, at)
+        for r in results:
+            state.latest[r.check_id].update(group=name, checked=iso(now))
+        if name in WHOLE:
+            for cid in [k for k, v in state.latest.items() if v.get("group") == name and k not in {r.check_id for r in results}]:
+                del state.latest[cid]
     due_summary = summary_now or (at.time() >= cfg.summary_at and state.data.get("last_summary") != at.date().isoformat())
     if due_summary:
         evs = summary.build(state, at)
@@ -115,6 +141,15 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
     if send:
         try:
             rep.send = send_pending(cfg, state, h.client)
+            last = state.data.get("last_status")
+            if force or rep.new_events or last is None or not 0 <= (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() < STATUS_SEC:
+                r = send_status(cfg, status_report(cfg, state, now), h.client)
+                # 쌓아 두지 않는다: 늦은 "지금 상태"는 쓸모가 없다. 연결 오류면 다음 주기(30초)에, 거절이면 5분 뒤에 새로 보낸다
+                rep.status_error = None if r.ok else f"HTTP {r.status}" if r.status else (r.error or "연결 오류")
+                if not r.retryable:
+                    state.data["last_status"] = iso(now)
+                    if not r.ok:
+                        log.warning("지금 상태 보고(IF-AI-24)가 거절되었습니다: %s. 허브가 예전 판이면 모니터링 화면만 비고 경보는 그대로 갑니다", rep.status_error)
         except KeyMissing as e:
             rep.notes.append(str(e))
     return rep

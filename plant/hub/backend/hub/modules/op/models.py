@@ -58,6 +58,48 @@ class OpAlert(Base, CompanyMixin):
     received_at: Mapped[datetime] = mapped_column(DT)
 
 
+class OpCheck(Base, CompanyMixin):
+    """IF-AI-24 지금 상태. 점검마다 한 줄이고 보고가 올 때마다 통째로 바꾼다(이력은 `op_check_log`)."""
+
+    __tablename__ = "op_check"
+    __table_args__ = (UniqueConstraint("account_id", "check_id"),)
+    op_check_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    account_id: Mapped[str] = mapped_column(Str(50))
+    check_id: Mapped[str] = mapped_column(NStr(100))
+    source: Mapped[str] = mapped_column(Code)  # 1041
+    category: Mapped[str | None] = mapped_column(NStr(50))
+    asset: Mapped[str | None] = mapped_column(NStr(100))
+    level: Mapped[str] = mapped_column(NStr(10))  # 정상·하·중·상
+    title: Mapped[str] = mapped_column(NStr(300))  # 로그에서 온 글이 섞일 수 있다(자유글)
+    since: Mapped[datetime | None] = mapped_column(DT)  # 이상이 시작된 시각
+    checked_at: Mapped[datetime] = mapped_column(DT)  # 받은 시각 - age_sec
+    every_sec: Mapped[int] = mapped_column(Int)  # 점검 주기. 두 번 거르면 "수집 안 됨"
+    metrics: Mapped[str | None] = mapped_column(NText)  # JSON
+
+
+class OpCheckLog(Base, CompanyMixin):
+    """점검을 한 번 돌릴 때마다 한 줄(모니터링 화면의 시간대별 상태와 그래프). `OP.CHECK.PURGE`가 오래된 것을 지운다."""
+
+    __tablename__ = "op_check_log"
+    log_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DT, index=True)  # 점검한 시각(op_check.checked_at)
+    account_id: Mapped[str] = mapped_column(Str(50))
+    check_id: Mapped[str] = mapped_column(NStr(100))
+    asset: Mapped[str | None] = mapped_column(NStr(100))
+    level: Mapped[str] = mapped_column(NStr(10))
+    every_sec: Mapped[int] = mapped_column(Int)
+    vals: Mapped[str | None] = mapped_column(NStr(500))  # JSON. 그래프에 쓰는 숫자만(LOG_KEYS)
+
+
+class OpCheckReport(Base, CompanyMixin):
+    """IF-AI-24를 마지막으로 받은 시각(계정마다 한 줄). 수집기 소식이 끊긴 것을 이것으로 안다."""
+
+    __tablename__ = "op_check_report"
+    account_id: Mapped[str] = mapped_column(Str(50), primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(DT)
+    checks: Mapped[int] = mapped_column(Int)
+
+
 class OpAlertNotice(Base, CompanyMixin):
     """심각도 상 경보의 즉시 알림 결과(02 4.5절). 경보마다 한 줄. 한 통으로 묶인 경보는 `mailed_at`이 같다."""
 

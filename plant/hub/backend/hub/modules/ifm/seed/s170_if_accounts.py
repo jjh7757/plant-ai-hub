@@ -2,7 +2,7 @@
 
 - 보냄 `hub-to-{sys}`: 읽기. 서명 키는 `HUB_ENC_KEY`로 묶는다(허브 서버가 푼다).
 - 보냄 `hubx-to-{sys}`: 실행(IF-AI-11·12). 서명 키는 `HUB_EXEC_ENC_KEY`로 묶는다(`key_wrap = 실행`, 승인 실행기만 푼다).
-- 받음 `backup-to-hub`(IF-AI-21·23), `ops-to-hub`(IF-AI-22).
+- 받음 `backup-to-hub`(IF-AI-21·23), `ops-to-hub`(IF-AI-22·24).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ ACCOUNTS = [
     ("MES", "보냄", "hubx-to-mes", "IF-AI-11,IF-AI-12", "http://127.0.0.1:8300", "실행"),
     ("그룹웨어", "보냄", "hubx-to-gw", "IF-AI-11,IF-AI-12", "http://127.0.0.1:8400", "실행"),
     ("백업서버", "받음", "backup-to-hub", "IF-AI-21,IF-AI-23", None, "일반"),
-    ("운영수집기", "받음", "ops-to-hub", "IF-AI-22", None, "일반"),
+    ("운영수집기", "받음", "ops-to-hub", "IF-AI-22,IF-AI-24", None, "일반"),
 ]
 
 

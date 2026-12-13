@@ -117,11 +117,18 @@ def load_principal(s: Session, raw_token: str) -> Principal | None:
         s.execute(update(SyLoginLog).where(SyLoginLog.session_id == sess.session_id, SyLoginLog.logout_at.is_(None))
                   .values(logout_at=now, logout_kind="세션만료"))
         return None
-    sess.last_access_at = now
+    prev, sess.last_access_at = sess.last_access_at, now
     groups = user_groups(s, u.user_seq)
     return Principal(user_seq=u.user_seq, user_id=u.user_id, user_name=user_name(s, u), emp_no=u.emp_no,
                      is_admin=bool(u.is_system), is_ext="EXT" in groups, session_id=sess.session_id,
-                     extra={"groups": groups, "mfa_at": sess.mfa_at})
+                     extra={"groups": groups, "mfa_at": sess.mfa_at, "access_prev": prev, "access_at": now})
+
+
+def undo_access(s: Session, p: Principal) -> None:
+    """화면이 스스로 다시 부른 요청(`auto=1`)은 "썼다"고 치지 않는다: 마지막 접근 시각을 되돌린다. 되돌리지 않으면 탭을 열어 두기만 해도
+    세션이 끝나지 않는다. 그 사이 사람이 쓴 요청이 시각을 바꿨으면 건드리지 않는다."""
+    s.execute(update(SySession).where(SySession.session_id == p.session_id, SySession.last_access_at == p.extra["access_at"])
+              .values(last_access_at=p.extra["access_prev"]))
 
 
 def open_session(s: Session, u: SyUser, request: Request, response: Response, sa: SessionAuth, *,
