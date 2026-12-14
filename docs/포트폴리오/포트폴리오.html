@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>사내 인프라 구축·운영 포트폴리오</title>
+<style>
+  @page { size: A4; margin: 15mm 17mm 14mm; @bottom-right { content: counter(page); font: 8pt "Malgun Gothic", sans-serif; color: #666; } }
+  * { box-sizing: border-box; }
+  body { font: 9.8pt/1.62 "Malgun Gothic", sans-serif; color: #1a1a1a; margin: 0 auto; max-width: 176mm; word-break: keep-all; }
+  section { break-before: page; } section:first-of-type { break-before: auto; }
+  h1 { font-size: 23pt; line-height: 1.32; margin: 5mm 0 3mm; letter-spacing: -.02em; }
+  h2 { font-size: 16pt; line-height: 1.38; margin: 0 0 3.2mm; letter-spacing: -.015em; }
+  h3 { font-size: 10.8pt; margin: 5.6mm 0 1.6mm; padding-bottom: .9mm; border-bottom: .3mm solid #1a1a1a; }
+  p { margin: 0 0 2mm; } b { font-weight: 700; }
+  .area { font-size: 9pt; color: #555; margin: 0 0 1mm; }
+  .meta { color: #444; margin-bottom: 4mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.1pt; line-height: 1.55; }
+  th, td { text-align: left; vertical-align: top; padding: 1.35mm 3mm 1.35mm 0; border-bottom: .15mm solid #bbb; }
+  thead th { font-size: 8.5pt; color: #555; font-weight: 600; }
+  tbody th { font-weight: 700; }
+  td:last-child, th:last-child { padding-right: 0; }
+  .n { text-align: right; white-space: nowrap; }
+  ul, ol { margin: 0 0 2mm; padding-left: 5mm; } li { margin-bottom: .7mm; }
+  figure { margin: 3mm 0 0; break-inside: avoid; } figcaption { font-size: 8.3pt; color: #555; margin-top: 1mm; }
+  img { width: 100%; display: block; border: .15mm solid #999; }
+  .case { break-inside: avoid; } .case th { width: 18mm; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; } .two h3 { margin-top: 4mm; }
+  .side { display: grid; grid-template-columns: 88mm 1fr; gap: 7mm; align-items: start; margin-top: 3mm; } .side figure { margin: 0; }
+  code { font-family: Consolas, "Malgun Gothic", monospace; font-size: 94%; }
+  svg { width: 100%; display: block; } svg text { font: 11px "Malgun Gothic", sans-serif; fill: #1a1a1a; }
+  svg .z { font-weight: 700; } svg .s { font-size: 10px; fill: #444; }
+  a { color: inherit; }
+</style>
+
+<section>
+<p class="area">IT·보안 신입 지원 포트폴리오</p>
+<h1>일부러 고장 내고, 끊긴 시간을 재고,<br>원인을 찾아 고쳤습니다</h1>
+<p class="meta">서버 · 네트워크 · VDI · 메일 · 보안 · 백업 &nbsp;|&nbsp; 1인 프로젝트, 2026년 12월 &nbsp;|&nbsp; <a href="https://github.com/jjh7757/plant-ai-hub">github.com/jjh7757/plant-ai-hub</a></p>
+<p>제조사의 전산 담당자는 적은 인원으로 서버, 네트워크, 메일, 백업을 함께 맡습니다. 그래서 <b>장애와 침해를 사람이 먼저 찾아다니지 않아도 알 수 있고, 고장 나도 되돌릴 수 있는 사내 인프라</b>를 목표로 정했습니다. 가상의 발전 기자재 제조사를 설정해 개인 PC에 실습 환경을 세우고, 장애와 공격을 실제로 일으켜 결과를 확인했습니다.</p>
+
+<h3>보여 드리려는 두 가지</h3>
+<ol>
+<li><b>동작을 숫자로 확인합니다.</b> 네트워크 장애 10가지를 내고 끊긴 시간을 쟀으며, 백업은 DB 5개를 실제로 복구해 표의 행 수까지 대조했습니다.</li>
+<li><b>결과가 좋아 보여도 이유를 확인합니다.</b> 코어 스위치를 껐는데 끊김이 0초로 나온 시험을 다시 조사해, 잘못된 측정이었음을 밝히고 고쳤습니다.</li>
+</ol>
+
+<h3>채용 공고와 맞춘 경험</h3>
+<table>
+<thead><tr><th style="width:49mm">공고 내용</th><th>해 본 일과 결과</th><th class="n">쪽</th></tr></thead>
+<tbody>
+<tr><th>서버 운영</th><td>Windows Server 2022와 Active Directory 구축. 검증 21가지 통과</td><td class="n">3</td></tr>
+<tr><th>네트워크 아키텍처 기획·운영</th><td>구역 방화벽, 스위치·게이트웨이·회선 이중화. 코어 전원이 꺼져도 0.7초 안에 전환</td><td class="n">4</td></tr>
+<tr><th>VDI 운영</th><td>표준 이미지로 가상 데스크톱 3대 운영. 로그아웃 약 9초 뒤 새 데스크톱 준비</td><td class="n">5</td></tr>
+<tr><th>메일 시스템 운영·모니터링</th><td>메일 중계와 발신 인증(SPF·DKIM·DMARC). 사내 도메인 사칭 메일 거절</td><td class="n">6</td></tr>
+<tr><th>보안 시스템 운영·모니터링</th><td>방화벽·메일·원격 접속 기록을 점검해 경보. 수집 57초 뒤 담당자 메일 도착</td><td class="n">6</td></tr>
+<tr><th>백업 시스템 운영·모니터링</th><td>암호화 백업과 별도 서버 복구 시험. DB 5개 모두 복구</td><td class="n">7</td></tr>
+<tr><th>새로운 기술 도입</th><td>경보의 원인을 조사하는 AI 에이전트. 원인을 아는 사고 5가지로 검증</td><td class="n">8</td></tr>
+<tr><th>커뮤니케이션</th><td>실습마다 실행 절차, 결정 이유, 장애 원인과 조치, 한계를 같은 형식의 문서로 정리</td><td class="n">9</td></tr>
+</tbody></table>
+
+<h3>역할과 환경</h3>
+<table class="case"><tbody>
+<tr><th>역할</th><td>혼자 진행했습니다. 만들 범위와 설계 방향, 통과 기준을 정하고, 코드와 설정은 AI 코딩 도구(Claude Code)로 작성했습니다. 결과를 어떻게 검증했는지는 8쪽에 있습니다.</td></tr>
+<tr><th>환경</th><td>개인 PC의 가상머신과 컨테이너입니다. 실무 운영 기록이 아닌 실습이며, 수치는 이 환경에서 잰 값입니다.</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">전체 구성</p>
+<h2>모든 통신은 방화벽을 지나고, 허용한 이유를 적은 것만 통과합니다</h2>
+<p>서버를 역할에 따라 구역으로 나눴습니다. 한 곳이 침해돼도 옆 구역으로 번지지 않게 하고, 백업과 관리 경로를 일반 사용자와 분리하기 위해서입니다.</p>
+<figure><svg viewBox="0 0 720 180" role="img" aria-label="구역별 구성도. 모든 구역 사이의 통신은 가운데 구역 방화벽을 지난다">
+  <g fill="none" stroke="#1a1a1a" stroke-width="1">
+    <rect x="1" y="6" width="150" height="44"/><rect x="190" y="6" width="150" height="44"/><rect x="379" y="6" width="150" height="44"/><rect x="568" y="6" width="151" height="44"/>
+    <rect x="1" y="122" width="150" height="54"/><rect x="190" y="122" width="150" height="54"/><rect x="379" y="122" width="150" height="54"/><rect x="568" y="122" width="151" height="54"/>
+    <path d="M76 50V66M265 50V66M454 50V66M643 50V66M76 106V122M265 106V122M454 106V122M643 106V122"/>
+  </g>
+  <rect x="1" y="66" width="718" height="40" fill="#1a1a1a"/>
+  <text x="360" y="91" text-anchor="middle" style="fill:#fff;font-weight:700">구역 방화벽: 기본 차단, 사유를 적은 흐름만 허용</text>
+  <g text-anchor="middle">
+    <text class="z" x="76" y="24">원격 접속·외부 메일</text><text class="s" x="76" y="40">게이트웨이, 2단계 인증</text>
+    <text class="z" x="265" y="24">가상 데스크톱</text><text class="s" x="265" y="40">표준 이미지, 3대</text>
+    <text class="z" x="454" y="24">사용자 PC</text><text class="s" x="454" y="40">업무 화면 접속만</text>
+    <text class="z" x="643" y="24">공장 단말</text><text class="s" x="643" y="40">생산 실적 입력만</text>
+    <text class="z" x="76" y="142">업무 서버</text><text class="s" x="76" y="157">업무 시스템, DB</text><text class="s" x="76" y="170">AD, 메일 중계</text>
+    <text class="z" x="265" y="142">백업·운영</text><text class="s" x="265" y="157">백업, 복구 시험</text><text class="s" x="265" y="170">기록 수집과 경보</text>
+    <text class="z" x="454" y="142">AI 허브·사내 모델</text><text class="s" x="454" y="157">권한·승인·감사 기록</text><text class="s" x="454" y="170">모델은 허브만 접속</text>
+    <text class="z" x="643" y="142">관리</text><text class="s" x="643" y="157">점프 서버</text><text class="s" x="643" y="170">서버 원격 관리는 여기서만</text>
+  </g>
+</svg><figcaption>스위치·게이트웨이·회선 이중화는 별도 실습망에서 시험했습니다(4쪽).</figcaption></figure>
+
+<h3>기술을 고른 이유</h3>
+<table>
+<thead><tr><th style="width:19mm">업무</th><th style="width:44mm">사용한 기술</th><th>고른 이유</th><th style="width:40mm">실무에서 대응하는 것</th></tr></thead>
+<tbody>
+<tr><th>서버·계정</th><td>Windows Server 2022, Active Directory</td><td>평가판으로 실제 제품의 계정 정책, 위임, 복구를 그대로 실습할 수 있음</td><td>사내 AD</td></tr>
+<tr><th>방화벽</th><td>nftables</td><td>규칙을 파일 하나로 정의하고 허용·차단 조합을 자동으로 확인할 수 있음</td><td>서버팜 방화벽</td></tr>
+<tr><th>스위칭·라우팅</th><td>Open vSwitch, FRR</td><td>장비 없이도 802.1Q, LACP, RSTP, VRRP, OSPF 표준을 시험할 수 있고, FRR 명령 체계가 Cisco IOS와 비슷함</td><td>L2·L3 스위치, 라우터</td></tr>
+<tr><th>VDI</th><td>KVM, Apache Guacamole</td><td>브라우저로 접속하고 AD 로그인과 2단계 인증을 연결할 수 있음. 라이선스가 필요한 Windows 대신 Linux 데스크톱 사용</td><td>VMware Horizon, Citrix의 표준 이미지와 비영구 풀</td></tr>
+<tr><th>메일</th><td>Postfix, Rspamd</td><td>발신 서명과 수신 검사를 나눠 거절 사유까지 확인할 수 있음</td><td>메일 게이트웨이</td></tr>
+<tr><th>서버 감시</th><td>Prometheus, Grafana</td><td>Windows와 Linux를 같은 방식으로 수집하고, 경보 규칙도 파일로 시험할 수 있음</td><td>통합 모니터링</td></tr>
+<tr><th>백업</th><td>SQL Server 기본 백업</td><td>전체·차등·로그 백업과 AES-256 암호화를 제품 기능으로 지원함</td><td>백업 솔루션</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">서버</p>
+<h2>담당자에게 필요한 권한만 주고, 서비스 중단은 64초 만에 감지했습니다</h2>
+<table class="case"><tbody>
+<tr><th>목적</th><td>부서와 직원 계정을 한 곳에서 관리하고, 관리 계정이 탈취되거나 실수로 계정을 지워도 피해를 줄입니다.</td></tr>
+<tr><th>한 일</th><td>Windows Server 2022에 도메인 컨트롤러를 세우고 부서별 OU와 그룹을 만들었습니다. 관리 계정은 일상 계정과 나누고, 헬프데스크에는 직원 계정의 비밀번호 초기화와 잠금 해제만 위임했습니다. 그룹 정책으로 SMB1과 오래된 인증을 껐습니다.</td></tr>
+<tr><th>결과</th><td><b>검증 21가지 통과.</b> 비밀번호를 5번 틀리면 잠기고 기록이 남습니다. 위임받은 계정이 스스로 관리자가 되려는 시도는 거절됩니다. 삭제한 계정은 그룹과 비밀번호까지 그대로 복구했습니다.</td></tr>
+</tbody></table>
+
+<h3>서버 감시</h3>
+<p>CPU, 메모리, 디스크, AD 서비스 상태를 15초마다 수집하고 경보 규칙 5가지를 두었습니다. AD 서버의 시간 동기화 서비스를 실제로 멈추자 64초 뒤 경보가 발생했고, 되살리자 14초 뒤 해제됐습니다.</p>
+<figure><img src="../포트폴리오-요약/서버-감시-linux.png" alt="Grafana의 Linux 서버 화면" style="height:60.8mm;object-fit:cover;object-position:top"><img src="../포트폴리오-요약/서버-감시-ad.png" alt="Grafana의 AD 서버 그래프" style="margin-top:1.5mm"><figcaption>위는 Linux 서버, 아래는 Windows AD 서버입니다. 대시보드는 공개된 것을 사용했습니다.</figcaption></figure>
+
+<h3>문제 해결: 도메인을 만들었는데 아무도 서버를 찾지 못함</h3>
+<table class="case"><tbody>
+<tr><th>상황</th><td>도메인 컨트롤러 승격은 성공으로 끝났지만, 다른 컴퓨터가 서버를 찾지 못했습니다.</td></tr>
+<tr><th>원인</th><td>DNS에 도메인 영역이 없었습니다. 이름 끝을 바꿔 가며 영역을 만들어 보니 Windows DNS 서버가 <code>.example</code>로 끝나는 이름만 거절했습니다.</td></tr>
+<tr><th>조치</th><td>사설용으로 예약된 <code>.internal</code>로 바꿔 다시 구축했고, 가상 데스크톱 3대가 이 도메인에 가입해 로그인합니다.</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">네트워크</p>
+<h2>장애 10가지를 직접 내고, 업무가 얼마나 끊기는지 쟀습니다</h2>
+<table class="case"><tbody>
+<tr><th>목적</th><td>장비나 회선 하나가 고장 나도 업무가 이어지게 하고, 구역 사이에는 필요한 통신만 허용합니다.</td></tr>
+<tr><th>한 일</th><td>스위치 4대와 라우터 4대, 통신사 회선 2개를 이중으로 연결했습니다. VLAN과 트렁크, LACP, RSTP, 게이트웨이 이중화(VRRP), 라우팅(OSPF·BFD)을 적용했습니다. 회선은 연결 상태만 보지 않고 통신사 너머까지 응답하는지 확인합니다.</td></tr>
+<tr><th>결과</th><td><b>이중화 검증 22가지 통과.</b> 구역 방화벽은 허용한 50건만 열리고 나머지 444건은 차단됐습니다.</td></tr>
+</tbody></table>
+
+<h3>장애별 끊긴 시간(초, 두 번 잰 값 중 큰 값)</h3>
+<figure><svg viewBox="0 0 720 236" role="img" aria-label="장애 10가지의 끊긴 시간 막대그래프">
+  <g>
+    <text x="0" y="16">스위치 연결선이 붙은 채 먹통</text><rect x="250" y="5" width="412" height="14" fill="#1f4e79"/><text x="668" y="16" class="z">4.9</text>
+    <text x="0" y="39">코어–경계 연결선이 붙은 채 먹통</text><rect x="250" y="28" width="109" height="14" fill="#1f4e79"/><text x="365" y="39" class="z">1.3</text>
+    <text x="0" y="62">코어 위쪽 선이 모두 빠짐</text><rect x="250" y="51" width="92" height="14" fill="#1f4e79"/><text x="348" y="62" class="z">1.1</text>
+    <text x="0" y="85">경계 라우터 전원 꺼짐</text><rect x="250" y="74" width="92" height="14" fill="#1f4e79"/><text x="348" y="85" class="z">1.1</text>
+    <text x="0" y="108">코어 스위치 전원 꺼짐</text><rect x="250" y="97" width="59" height="14" fill="#1f4e79"/><text x="315" y="108" class="z">0.7</text>
+    <text x="0" y="131">통신사 내부 장애</text><rect x="250" y="120" width="59" height="14" fill="#1f4e79"/><text x="315" y="131" class="z">0.7</text>
+    <text x="0" y="154">서버 랜선 하나 빠짐</text><rect x="250" y="143" width="4" height="14" fill="#1f4e79"/><text x="260" y="154" class="z">0.05</text>
+    <text x="0" y="177">인터넷 회선 하나 빠짐</text><rect x="250" y="166" width="3" height="14" fill="#1f4e79"/><text x="259" y="177" class="z">0.04</text>
+    <text x="0" y="200">코어 사이 선 하나 빠짐</text><text x="256" y="200" class="z">0</text>
+    <text x="0" y="223">사무동 스위치의 주 선 빠짐</text><text x="256" y="223" class="z">0</text>
+  </g>
+  <path d="M250 0V232" stroke="#1a1a1a" stroke-width="1"/>
+</svg><figcaption>선이 빠지는 고장보다 선은 붙어 있는데 통신만 안 되는 고장이 오래 끊깁니다. 연결 상태가 정상으로 보여 감지가 늦기 때문입니다.</figcaption></figure>
+
+<h3>문제 해결 1: 코어를 껐는데 끊김이 0초로 나옴</h3>
+<table class="case"><tbody>
+<tr><th>상황</th><td>코어 스위치의 전원을 꺼도 전혀 끊기지 않는다는 결과가 나왔습니다. 설정대로면 감지에만 0.6초가 걸려야 합니다.</td></tr>
+<tr><th>원인</th><td>대기 중인 예비 게이트웨이가 패킷을 함께 전달하고 있었습니다. VRRP 표준에서는 대기 장비가 패킷을 버려야 합니다.</td></tr>
+<tr><th>조치</th><td>표준대로 버리게 고친 뒤 <b>0.6~0.7초</b>가 나왔고, 설정값으로 계산한 시간과 일치했습니다.</td></tr>
+</tbody></table>
+
+<h3>문제 해결 2: 고장보다 복구할 때 더 오래 끊김</h3>
+<table class="case"><tbody>
+<tr><th>상황</th><td>코어가 되살아날 때 인터넷이 12.6초 끊겼습니다.</td></tr>
+<tr><th>원인</th><td>외부 경로를 배우기 전에 게이트웨이 역할부터 되찾았습니다.</td></tr>
+<tr><th>조치</th><td>경로를 배운 뒤 역할을 되찾도록 순서를 바꿔 <b>약 1초</b>로 줄였습니다.</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">VDI</p>
+<h2>표준 이미지 하나로 데스크톱을 관리하고, 로그아웃하면 9초 만에 새로 준비합니다</h2>
+<table class="case"><tbody>
+<tr><th>목적</th><td>직원이 어디서 접속해도 같은 환경을 쓰게 하고, 프로그램과 보안 업데이트를 이미지 하나로 관리합니다.</td></tr>
+<tr><th>한 일</th><td>표준 이미지에서 Linux 데스크톱 3대를 만들었습니다. 직원은 AD 계정과 2단계 인증으로 접속하고, 빈 데스크톱이 자동으로 배정됩니다. 로그아웃하면 데스크톱은 초기화되고 문서는 파일 서버의 개인 폴더에 남습니다.</td></tr>
+<tr><th>결과</th><td><b>검증 29가지 통과.</b> 이미지를 교체하는 동안에도 사용 중인 직원은 끊기지 않았고, 이전 이미지로 되돌릴 수 있습니다.</td></tr>
+</tbody></table>
+
+<div class="side">
+<figure><img src="../포트폴리오-요약/가상-데스크톱.png" alt="가상 데스크톱 화면"><figcaption>브라우저로 접속한 가상 데스크톱. 가상의 직원이 AD 계정으로 로그인했고 개인 폴더가 자동으로 연결돼 있습니다.</figcaption></figure>
+<table>
+<thead><tr><th>측정 항목</th><th class="n">값</th></tr></thead>
+<tbody>
+<tr><td>켜져서 접속할 수 있을 때까지</td><td class="n">9.5~10.5초</td></tr>
+<tr><td>연결부터 로그인 완료까지</td><td class="n">2.6~3.1초</td></tr>
+<tr><td>로그아웃 뒤 새 데스크톱까지</td><td class="n">약 9초</td></tr>
+<tr><td>빈 데스크톱 2대의 이미지 교체</td><td class="n">약 11초</td></tr>
+<tr><td>표준 이미지 만들기</td><td class="n">3~4분</td></tr>
+</tbody></table>
+</div>
+
+<h3>운영하면서 지키도록 정한 것</h3>
+<ul>
+<li><b>이미지는 고치지 않고 새 버전을 만듭니다.</b> 켜기 전에 해시를 대조해, 바뀐 이미지가 모든 직원에게 퍼지지 않게 합니다.</li>
+<li><b>개인 폴더가 연결되지 않으면 로그인도 막습니다.</b> 저장된 줄 알았던 문서가 로그아웃할 때 사라지는 일이 더 큰 피해이기 때문입니다.</li>
+<li><b>접속 권한은 두 곳에서 확인합니다.</b> 게이트웨이를 우회해도 데스크톱의 그룹 정책이 다시 막습니다.</li>
+</ul>
+
+<h3>문제 해결: 로그인할 수 없는 데스크톱이 "준비됨"으로 표시됨</h3>
+<table class="case"><tbody>
+<tr><th>상황</th><td>도메인에 연결되지 않은 데스크톱이 직원에게 배정될 수 있는 상태였습니다.</td></tr>
+<tr><th>단서</th><td>데스크톱 3대가 켜지는 데 똑같이 70초가 걸렸습니다. 제한 시간 60초가 지나면 확인 결과와 관계없이 준비됨으로 바꾸고 있었습니다.</td></tr>
+<tr><th>원인</th><td>이미지에 AD 인증용 패키지가 빠져 있었습니다.</td></tr>
+<tr><th>조치</th><td>패키지를 넣고, 실제로 도메인 사용자를 찾고 접속 포트가 열렸을 때만 준비됨을 알리게 했습니다. 준비 시간은 <b>70초에서 10초</b>로 줄었습니다.</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">메일 · 보안 모니터링</p>
+<h2>공격과 설정 실수 6가지를 일으켜, 모두 점검 보고에 나오는지 확인했습니다</h2>
+<table class="case"><tbody>
+<tr><th>목적</th><td>회사 도메인을 사칭한 메일을 막고, 흩어진 기록을 사람이 일일이 열지 않아도 이상을 알 수 있게 합니다.</td></tr>
+<tr><th>메일</th><td>사내 시스템의 메일을 중계 서버 하나로 모으고 SPF·DKIM·DMARC를 적용했습니다. 발송, 지연, 반송 건수를 15분마다 셉니다.</td></tr>
+<tr><th>모니터링</th><td>서버는 5분, 방화벽·메일·원격 접속 기록은 15분마다 점검합니다. 상태가 바뀔 때만 알려 같은 경보가 반복되지 않게 했고, 심각한 경보는 메일로 바로 보냅니다.</td></tr>
+<tr><th>결과</th><td><b>메일 검증 7가지 통과.</b> 사칭 메일과 중계 서버 무단 사용이 거절됐습니다. <b>가장 심각한 경보는 수집 57초 뒤</b> 담당자 메일로 도착했습니다.</td></tr>
+</tbody></table>
+
+<h3>실제로 일으킨 일과 판정</h3>
+<table>
+<thead><tr><th style="width:22mm">구분</th><th>일으킨 일</th><th style="width:20mm">심각도</th><th style="width:62mm">그렇게 정한 이유</th></tr></thead>
+<tbody>
+<tr><td>공격</td><td>사내 서버에서 다른 구역의 포트를 탐색</td><td>상</td><td>외부 탐색은 늘 있지만, 내부 탐색은 이미 침해됐다는 신호일 수 있음</td></tr>
+<tr><td>공격</td><td>출발지 주소를 위조한 패킷</td><td>중</td><td>방화벽이 차단하므로 기록을 확인하면 됨</td></tr>
+<tr><td>공격</td><td>원격 접속 비밀번호 추측</td><td>중</td><td>여러 번 실패한 뒤 성공하면 상으로 올림</td></tr>
+<tr><td>공격</td><td>사내 도메인 사칭 메일</td><td>하</td><td>이미 거절된 메일. 10통 이상이면 중으로 올림</td></tr>
+<tr><td>설정 실수</td><td>방화벽 허용 규칙 누락</td><td>중</td><td>공격은 아니지만 업무가 막힘</td></tr>
+<tr><td>설정 실수</td><td>SPF 기록 오류</td><td>중</td><td>DKIM까지 실패하면 정상 메일이 거절되므로 상으로 올림</td></tr>
+</tbody></table>
+
+<h3>문제 해결: 사칭 메일 차단 시험이 잘못된 이유로 통과함</h3>
+<table class="case"><tbody>
+<tr><th>상황</th><td>사칭 메일이 거절돼 시험은 통과했지만, 정상 메일도 함께 거절되고 있었습니다.</td></tr>
+<tr><th>원인</th><td>수신 서버가 발신 인증을 검사하기 전에 사내 대역이 아닌 접속을 모두 막고 있었습니다. 이 제한을 풀자 이번에는 사칭 메일이 도착했습니다. 검사기가 실습망 주소를 내부 발신으로 보고 검사를 건너뛰었습니다.</td></tr>
+<tr><th>조치</th><td>두 설정을 모두 고쳤습니다. 그리고 시험이 거절 여부뿐 아니라 <b>거절 사유가 DMARC 정책인지</b>까지 확인하도록 바꿨습니다.</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">백업</p>
+<h2>백업 파일이 있는지가 아니라, 실제로 복구되는지를 확인합니다</h2>
+<table class="case"><tbody>
+<tr><th>목적</th><td>운영 서버가 침해되거나 고장 나도 데이터를 되돌릴 수 있게 합니다.</td></tr>
+<tr><th>한 일</th><td>업무 DB 5개를 전체, 차등, 로그로 나눠 백업하고 AES-256으로 암호화했습니다. 별도의 SQL Server에 복구한 뒤 결과를 검사하고, 성공 여부가 매일 아침 점검 보고에 나오게 했습니다.</td></tr>
+<tr><th>결과</th><td><b>DB 5개 모두 복구했습니다.</b> 무결성 검사를 통과했고 표 621개의 행 수 차이는 0이었습니다.</td></tr>
+</tbody></table>
+
+<h3>백업과 복구의 흐름</h3>
+<figure><svg viewBox="0 0 720 96" role="img" aria-label="운영 DB에서 백업 대기 영역, 백업 저장소, 복구 시험 서버, 점검 보고로 이어지는 흐름">
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#1a1a1a"/></marker></defs>
+  <g fill="none" stroke="#1a1a1a"><rect x="1" y="12" width="118" height="54"/><rect x="151" y="12" width="118" height="54"/><rect x="301" y="12" width="118" height="54"/><rect x="451" y="12" width="118" height="54"/><rect x="601" y="12" width="118" height="54"/>
+  <path d="M119 39H149" marker-end="url(#a)"/><path d="M269 39H299" marker-end="url(#a)"/><path d="M419 39H449" marker-end="url(#a)"/><path d="M569 39H599" marker-end="url(#a)"/></g>
+  <g text-anchor="middle">
+    <text class="z" x="60" y="34">운영 DB</text><text class="s" x="60" y="52">SQL Server</text>
+    <text class="z" x="210" y="34">대기 영역</text><text class="s" x="210" y="52">암호화된 파일</text>
+    <text class="z" x="360" y="34">백업 저장소</text><text class="s" x="360" y="52">읽기 전용으로 가져옴</text>
+    <text class="z" x="510" y="34">복구 시험</text><text class="s" x="510" y="52">별도 SQL Server</text>
+    <text class="z" x="660" y="34">점검 보고</text><text class="s" x="660" y="52">매일 아침</text>
+    <text class="s" x="360" y="86">운영 서버에는 백업 저장소로 가는 경로가 없어, 침해돼도 보관 중인 백업을 지울 수 없습니다.</text>
+  </g>
+</svg></figure>
+
+<h3>복구 시험에서 확인하는 것</h3>
+<table>
+<thead><tr><th style="width:42mm">단계</th><th>확인하는 것</th><th style="width:56mm">결과</th></tr></thead>
+<tbody>
+<tr><th>사본 검사</th><td>파일 해시와 백업 검증(VERIFYONLY), 암호화 방식</td><td>DB 5개 모두 AES-256 확인</td></tr>
+<tr><th>복원</th><td>전체 → 차등 → 로그 순서로 별도 서버에 복원</td><td>5개 모두 성공, DB당 2~4초</td></tr>
+<tr><th>무결성</th><td>DBCC CHECKDB</td><td>5개 모두 통과</td></tr>
+<tr><th>데이터 대조</th><td>표마다 행 수, 첨부 파일 표본의 해시</td><td>행 수 차이 0, 첨부 73개 일치</td></tr>
+</tbody></table>
+<p style="margin-top:2mm">실습 DB는 몇 MB 크기입니다. 실제 규모의 복구 시간은 같은 절차로 따로 재야 합니다.</p>
+
+<h3>백업 계정의 권한</h3>
+<p>백업 계정은 백업만 할 수 있습니다. 이 계정으로 데이터 조회, DB 삭제, 기존 DB 덮어쓰기, 새 계정 만들기를 시도했고 모두 거절됐습니다. 계정이 유출돼도 데이터가 새거나 지워지지 않게 하기 위해서입니다.</p>
+
+<h3>문제 해결: 복원은 됐는데 검사를 할 수 없음</h3>
+<table class="case"><tbody>
+<tr><th>상황</th><td>복원한 DB에 시험 계정이 접속하지 못해 무결성 검사와 행 수 대조를 할 수 없었습니다.</td></tr>
+<tr><th>원인</th><td>복원한 DB의 소유자가 원본 서버의 관리자로 남아 있었습니다.</td></tr>
+<tr><th>조치</th><td>복구 시험 서버 안에서만 시험 계정의 권한을 높였습니다. 운영 서버에는 이 계정을 만들지 않아 권한이 번지지 않습니다.</td></tr>
+</tbody></table>
+</section>
+
+<section>
+<p class="area">새로운 기술 도입 · AI 활용과 검증</p>
+<h2>AI에게 조사를 맡기되, 판단의 근거와 조치 권한은 사람이 쥐게 했습니다</h2>
+<table class="case"><tbody>
+<tr><th>문제</th><td>심각한 경보가 오면 담당자는 방화벽, 원격 접속, 메일, 서버 기록을 차례로 열어 같은 시각의 일을 맞춰 봐야 합니다.</td></tr>
+<tr><th>활용</th><td>AI 에이전트가 관련 기록을 모아 유력한 원인, 근거, 확인 순서를 보고서로 남깁니다. 원인은 정해 둔 규칙으로 판정하고, 언어 모델은 요약만 씁니다. 같은 자료에서 매번 같은 판정이 나와야 검증할 수 있기 때문입니다.</td></tr>
+<tr><th>검증</th><td>원인을 아는 사고 5가지를 실습망에서 실제로 일으켜 보고서의 첫째 원인과 대조했습니다. <b>5가지 모두 일치했고, 수집 뒤 37~78초에 보고서가 나왔습니다.</b> 이때 모델 요약은 시험용 응답으로 대신했습니다. 규칙과 사고를 같은 사람이 만들었으므로 실제 정확도는 아닙니다. 그래서 담당자가 일치 여부를 기록하는 기능을 넣었습니다.</td></tr>
+<tr><th>수정</th><td>서비스 중단 경보가 AI를 속이려는 글로 잘못 분류됐습니다. 경보에 적힌 인터넷 주소가 원인이었고, 주소 표기를 바꿔 해결했습니다.</td></tr>
+<tr><th>권한 통제</th><td>에이전트는 허용된 자료만 읽습니다. 계정 잠금 해제 같은 변경은 직원이 요청하고 다른 담당자가 2단계 인증으로 승인해야 실행됩니다. 대외비 자료의 본문은 사내에서 돌리는 모델에만 보냅니다.</td></tr>
+</tbody></table>
+<figure><img src="경보-조사.png" alt="경보 조사 보고서 화면"><figcaption>원격 접속 계정 탈취를 흉내 낸 뒤 에이전트가 작성한 보고서입니다. 오른쪽에서 담당자가 원인이 맞았는지 기록합니다.</figcaption></figure>
+
+<h3>AI로 작성한 코드와 설정을 검증한 방법</h3>
+<ul>
+<li><b>일부러 틀리게 만들어 봅니다.</b> 방화벽의 위조 차단 규칙을 지웠을 때 검증이 실패하는지 확인했습니다. 실패하지 못하는 시험은 믿지 않습니다.</li>
+<li><b>통과한 이유를 봅니다.</b> VDI 권한 시험이 거절로 통과했지만 존재하지 않는 사번을 쓰고 있었습니다. 실제 직원의 계정으로 바꿔 다시 확인했습니다.</li>
+<li><b>다른 방법으로 잰 값과 비교합니다.</b> 수집한 CPU 사용률을 운영체제에서 직접 읽은 값과 대조했습니다(부하 시 72.9%와 72.6%).</li>
+</ul>
+</section>
+
+<section>
+<p class="area">실습 범위와 다음 계획</p>
+<h2>다시 한다면 보완할 것과, 이어서 할 일을 정해 두었습니다</h2>
+<table>
+<thead><tr><th style="width:22mm">업무</th><th>이번 실습의 범위</th><th style="width:78mm">다음에 할 일</th></tr></thead>
+<tbody>
+<tr><th>서버</th><td>도메인 컨트롤러 1대, Linux 클라이언트 3대</td><td>도메인 컨트롤러를 2대로 늘려 복제와 장애 전환을 확인하고, Windows PC에 그룹 정책을 적용</td></tr>
+<tr><th>네트워크</th><td>표준 프로토콜을 공개 소프트웨어로 실습</td><td>같은 구성을 Cisco Packet Tracer로 옮겨 IOS 명령으로 다시 구축</td></tr>
+<tr><th>VDI</th><td>호스트 1대, Linux 데스크톱</td><td>호스트 이중화와 사용자 설정 전체를 보존하는 프로파일 관리</td></tr>
+<tr><th>메일</th><td>사내망 안의 발신·수신 인증</td><td>외부 수신 서버의 판정과 발신 평판 관리 확인</td></tr>
+<tr><th>보안</th><td>방화벽·메일·원격 접속 기록의 점검</td><td>EDR과 SIEM의 경보를 같은 점검 흐름에 연결</td></tr>
+<tr><th>백업</th><td>작은 DB의 복구, 같은 장소에 보관</td><td>큰 DB로 복구 시간을 재고, 원격지 보관까지 포함한 재해 복구 훈련</td></tr>
+</tbody></table>
+
+<h3>문서로 남긴 것</h3>
+<p>다른 담당자가 이어받을 수 있도록 실습 폴더마다 같은 순서로 정리했습니다. 실행 절차, 결정과 그 이유, 겪은 문제와 조치, 잰 값, 한계입니다.</p>
+<table>
+<thead><tr><th style="width:52mm">내용</th><th>저장소 위치</th></tr></thead>
+<tbody>
+<tr><td>Windows Server와 Active Directory</td><td><code>plant/adlab</code></td></tr>
+<tr><td>구역 방화벽, 메일 인증, 원격 접속</td><td><code>plant/netlab</code></td></tr>
+<tr><td>스위치·게이트웨이·회선 이중화</td><td><code>plant/corelab</code></td></tr>
+<tr><td>가상 데스크톱</td><td><code>plant/vdilab</code></td></tr>
+<tr><td>백업, 기록 수집과 경보, 서버 감시</td><td><code>plant/ops</code></td></tr>
+<tr><td>경보 조사 에이전트</td><td><code>plant/agents/incident</code></td></tr>
+<tr><td>전체를 함께 실행해 확인한 기록</td><td><code>plant/docs/실연동-점검.md</code></td></tr>
+</tbody></table>
+<p style="margin-top:3mm">저장소: <a href="https://github.com/jjh7757/plant-ai-hub">github.com/jjh7757/plant-ai-hub</a></p>
+</section>
+</html>
