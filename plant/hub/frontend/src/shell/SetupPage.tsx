@@ -37,20 +37,20 @@ export function SetupPage() {
     return (
       <AuthCard title="비밀번호 정하기">
         <p className="mb-3 text-ink-2">
-          메일로 받은 설정 링크를 그대로 여십시오. 링크가 없거나 24시간이 지났으면 IT 운영 담당에게 설정 링크를 다시 보내 달라고 요청하십시오.
+          회사 메일로 받은 설정 링크를 여십시오. 허브 비밀번호는 다른 시스템과 따로 정합니다. 링크가 없거나 24시간이 지났으면 IT 운영 담당에게 요청하십시오.
         </p>
-        <div className="flex justify-end"><Link className="text-accent underline" to="/login">로그인으로</Link></div>
+        <Link className="link" to="/login">로그인으로</Link>
       </AuthCard>
     );
   }
   return (
     <AuthCard title="비밀번호 정하기">
       <form onSubmit={submit}>
-        <p className="mb-3 text-[12px] text-ink-2">사번이나 메일 주소 앞부분이 들어간 비밀번호, 최근에 쓴 비밀번호는 쓸 수 없습니다. 맞지 않으면 이유를 알려 드립니다.</p>
         <Row label="새 비밀번호"><input className="inp" type="password" autoFocus autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Row>
         <Row label="새 비밀번호 확인"><input className="inp" type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} /></Row>
+        <p className="mb-4 text-[12px] text-ink-2">사번, 메일 주소 앞부분, 최근에 쓴 비밀번호는 넣을 수 없습니다.</p>
         {err && <div className="mb-2 text-danger" role="alert">{err}</div>}
-        <div className="flex justify-end"><button className="btn btn-primary" disabled={busy || !pw || !again}>정하기</button></div>
+        <div><button className="btn btn-primary w-full" disabled={busy || !pw || !again}>정하기</button></div>
       </form>
     </AuthCard>
   );

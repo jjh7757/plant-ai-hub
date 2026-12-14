@@ -113,7 +113,7 @@ def test_백업은_마지막_결과로_판정한다(db, itops):  # noqa: F811
     assert get()["level"] == "점검 없음"
     for t in ("erp", "pms", "mes", "gw", "hub"):
         backup(db, "전체", t)
-    assert get()["level"] == "중" and get()["checks"][0]["title"] == "복구 시험 결과 없음"
+    assert get()["level"] == "중" and get()["checks"][0]["title"] == "복구 시험 미실시"
     backup(db, "복구시험", "erp")
     assert get()["level"] == "정상"
     backup(db, "로그", "pms", "실패", timedelta(minutes=30))
@@ -122,7 +122,7 @@ def test_백업은_마지막_결과로_판정한다(db, itops):  # noqa: F811
     assert get()["level"] == "정상"
     with clock.freeze(clock.now() + timedelta(hours=25)), db() as s:  # 로그인은 끝났을 때라 바로 부른다
         a = area(monitor_data(s, 24), "backup")
-        assert a["level"] == "상" and "24시간 안에 없음" in a["checks"][0]["title"]
+        assert a["level"] == "상" and "24시간 초과" in a["checks"][0]["title"]
 
 
 def test_점검_이력은_실행마다_한_줄이고_숫자만_남긴다(send, db):
@@ -184,7 +184,7 @@ def test_그래프는_길면_묶고_없는_때를_0으로_채우지_않는다(db
             short, long = history(s, 3, clock.now())["charts"], history(s, 336, clock.now())["charts"]
     assert short["latency"] == {"bucket_sec": 300, "lines": [{"name": "ERP", "points": [[3900, 115], [4200, 110], [9600, 20]]}]}
     assert short["disk"]["lines"][0]["name"] == "데이터" and [p[1] for p in short["disk"]["lines"][0]["points"]] == [40.5, 40]
-    assert [(x["name"], [p[1] for p in x["points"]]) for x in short["mail"]["lines"]] == [("보냄", [10, 5]), ("반송", [0, 1])]
+    assert [(x["name"], [p[1] for p in x["points"]]) for x in short["mail"]["lines"]] == [("발송", [10, 5]), ("반송", [0, 1])]
     assert short["remote"]["lines"] == [] and long["mail"]["bucket_sec"] == 5040
     assert sum(p[1] for p in long["mail"]["lines"][0]["points"]) == 15  # 세는 값은 더하고
     assert min(p[1] for p in long["disk"]["lines"][0]["points"]) == 40  # 여유는 가장 적은 것

@@ -1,9 +1,8 @@
-/* 모니터링 화면(H14)에서만 쓰는 어두운 테마.
+/* 허브 화면 전체가 쓰는 어두운 테마. 공용 틀(@plant/ui)의 색 이름을 여기서 덮어쓴다(다른 시스템은 그대로다).
    값은 Grafana의 createColors.ts(DarkColors)·palette.ts·createShape.ts·createTypography.ts에서 옮겨 적고 고쳤다.
    Copyright 2015 Grafana Labs, Apache-2.0 (LICENSE-grafana-ui.txt, THIRD_PARTY.md) */
-.gf {
+:root {
   color-scheme: dark;
-  /* 공용 틀(머리 띠·메뉴)의 색 이름을 덮어쓴다 */
   --color-ground: #111217;       /* background.canvas  gray05 */
   --color-panel: #181b1f;        /* background.primary gray10 */
   --color-head: #22252b;         /* background.secondary gray15 */
@@ -19,20 +18,15 @@
   --color-danger-soft: rgba(209, 14, 92, 0.15);
   --gf-max: #ffffff;
   --gf-grid: rgba(240, 250, 255, 0.09);
-  color: var(--color-ink); background: var(--color-ground);
-  font-family: "Inter", "Helvetica", "Arial", "Malgun Gothic", "맑은 고딕", sans-serif; font-size: 14px; line-height: 1.5715;
+  --gf-hover: rgba(204, 204, 220, 0.04);
+  --gf-primary: #3d71d9;         /* primary.main */
+  --gf-error: #d10e5c;           /* error.main */
+  --gf-second: #2c2f35;          /* secondary.main  gray20 */
+  --gf-second-hover: #383b42;    /* secondary.shade gray25 */
+  --font-sans: "Inter", "Helvetica", "Arial", "Malgun Gothic", "맑은 고딕", sans-serif;
 }
-.gf header { font-size: 13px; white-space: nowrap; background: var(--color-panel); border-bottom: 1px solid var(--color-line-soft); color: var(--color-ink); }
-.gf nav { font-size: 13px; }
-.gf .bg-danger { background: #d10e5c; }
-.gf main { padding: 8px 16px 16px; }
+body { font-size: 14px; line-height: 1.5715; }
 
-/* 위 줄: 제목, 기간, 새로 고침 */
-.gf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 8px; }
-.gf-bar h1 { margin: 0; font-size: 18px; font-weight: 400; line-height: 32px; }
-.gf-ctl { height: 32px; padding: 0 8px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-panel); color: var(--color-ink); cursor: pointer; }
-.gf-ctl:hover { background: var(--color-head); }
-.gf-ctl:focus-visible, .gf svg:focus-visible { outline: 2px solid #6e9fff; outline-offset: 2px; }
 .gf-down { margin-bottom: 8px; padding: 8px 16px; border: 1px solid #d10e5c; border-radius: 6px; background: rgba(209, 14, 92, 0.15); color: var(--gf-max); }
 
 /* 24칸 격자, 사이 8px */
@@ -47,6 +41,7 @@
 
 /* 패널: PanelChrome과 같은 치수(모서리 10, 본문 안쪽 8) */
 .gf-panel { position: relative; display: flex; flex-direction: column; min-width: 0; background: var(--color-panel); border: 1px solid var(--color-line-soft); border-radius: 10px; }
+.gf-panel > h2 a:hover { text-decoration: underline; }
 .gf-panel > h2 { margin: 0; padding: 8px 12px 0; font-size: 14px; font-weight: 500; line-height: 22px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gf-body { position: relative; flex: 1; min-height: 0; padding: 8px; }
 .gf-scroll { overflow: auto; }
@@ -58,19 +53,12 @@
 .gf-stat .s { position: relative; z-index: 1; padding: 0 12px; font-size: 12px; line-height: 18px; color: var(--color-ink-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gf-stat svg { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30px; }
 
-.gf svg text { font-size: 12px; fill: var(--color-ink); }
-.gf svg text.dim { fill: var(--color-ink-2); }
+.gf-panel svg text { font-size: 12px; fill: var(--color-ink); }
+.gf-panel svg text.dim { fill: var(--color-ink-2); }
 
-.gf-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
-.gf-tbl th { position: sticky; top: -8px; padding: 4px 8px; background: var(--color-panel); color: var(--color-ink-2); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }
-.gf-tbl td { padding: 5px 8px; border-top: 1px solid var(--color-line-soft); vertical-align: top; }
-.gf-tbl tbody tr:hover td { background: rgba(204, 204, 220, 0.04); }
-.gf-tbl .n { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.gf-tbl .t { white-space: nowrap; color: var(--color-ink-2); font-variant-numeric: tabular-nums; }
 .gf-key { display: inline-block; width: 14px; height: 4px; margin-right: 8px; border-radius: 9999px; vertical-align: middle; }
 .gf-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
 .gf-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 4px 4px 0; font-size: 12px; color: var(--color-ink-2); }
-.gf-tag { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--color-head); color: var(--color-ink-2); font-size: 12px; white-space: nowrap; }
 
 .gf-tip { position: absolute; z-index: 10; min-width: 130px; pointer-events: none; padding: 8px; border-radius: 6px; background: #22252b; box-shadow: 0 8px 24px rgb(1, 4, 9); font-size: 12px; line-height: 18px; white-space: nowrap; }
 .gf-tip .h { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--color-line-soft); color: var(--color-ink-2); }

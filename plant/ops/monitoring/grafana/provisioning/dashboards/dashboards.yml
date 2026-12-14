@@ -4,4 +4,5 @@ providers:
     folder: 서버
     type: file
     allowUiUpdates: false
+    updateIntervalSeconds: 30 # Windows 폴더를 물리면 변경 알림이 오지 않는다. 10보다 크면 주기로 읽는다
     options: {path: /var/lib/dashboards}

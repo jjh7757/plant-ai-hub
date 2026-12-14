@@ -29,7 +29,7 @@ UTF8 = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
 MAILBOX = "http://127.0.0.1:8025/api/v1/messages?limit=100"
 # 브리핑의 상·중·하 구역에 있어야 하는 글(출처, 심각도, 제목 일부)
 EXPECT = [("방화벽", "상", "사내에서 포트 탐색 의심: app("), ("방화벽", "중", "출발지를 위조한 패킷"), ("방화벽", "중", "같은 곳으로 반복 차단"),
-          ("메일보안", "중", "우리 메일의 발신 인증 일부가 깨짐"), ("메일보안", "하", "사내 도메인을 사칭한 메일"), ("VPN", "중", "원격 접속 로그인 실패 반복")]
+          ("메일보안", "중", "발신 메일 인증 일부 실패"), ("메일보안", "하", "사내 도메인을 사칭한 메일"), ("VPN", "중", "원격 접속 로그인 실패 반복")]
 
 
 def collector(env: Path, *args: str, **extra: str) -> subprocess.CompletedProcess:

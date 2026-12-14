@@ -455,7 +455,7 @@ def expire_and_remind(s: Session) -> tuple[list[str], list[str]]:
                                                                    "requested_at": iso(r.requested_at)}, session=s)
         elif r.reminded_at is None and now >= r.requested_at + remind:
             r.reminded_at = now
-            s.add(SyNotice(to_group_cd=IT_OPS, kind="승인대기", title=f"승인 대기 30분 넘음 {r.approval_no}: "
+            s.add(SyNotice(to_group_cd=IT_OPS, kind="승인대기", title=f"승인 대기 30분 초과 {r.approval_no}: "
                                                                     f"{button_label(kind_of(r), r.system)}",
                            body=json.dumps({"approval_no": r.approval_no, "reminder": True}, ensure_ascii=False),
                            conversation_seq=r.conversation_seq, agent_cd=r.agent_cd, from_emp_no=r.requester_emp_no,

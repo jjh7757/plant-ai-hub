@@ -94,7 +94,7 @@ def _age_min(server_now: datetime, at: datetime | None) -> int | None:
 
 def evaluate(snap: SqlSnapshot) -> list[CheckResult]:
     out = [CheckResult(check_id="sql:conn", source=SRC_SERVER, category="SQL Server", asset="mssql", level="정상",
-                       title="SQL Server 연결 안 됨", ok_title="SQL Server 연결", metrics={"dbs": len(snap.dbs)})]
+                       title="SQL Server 연결 실패", ok_title="SQL Server 연결", metrics={"dbs": len(snap.dbs)})]
     for d in snap.dbs:
         full_age, log_age = _age_min(snap.server_now, d.last_full), _age_min(snap.server_now, d.last_log)
         metrics = {"recovery": d.recovery, "state": d.state, "last_full_min_ago": full_age, "last_log_min_ago": log_age,
@@ -111,9 +111,9 @@ def evaluate(snap: SqlSnapshot) -> list[CheckResult]:
         out.append(CheckResult(
             check_id=f"sql:{d.name}:logbackup", source=SRC_SERVER, category="SQL Server", asset=d.name,
             level="중" if stale else "정상",
-            title=f"DB {d.name} 마지막 로그 백업이 1시간을 넘음" + ("(기록 없음)" if log_age is None else f"({log_age}분 전)"),
+            title=f"DB {d.name} 로그 백업 1시간 초과" + ("(백업 이력 없음)" if log_age is None else f"({log_age}분 전)"),
             ok_title=f"DB {d.name} 로그 백업",
-            detail="복구 모델 FULL, 마지막 로그 백업 " + ("없음" if log_age is None else f"{log_age}분 전"), metrics=metrics))
+            detail="복구 모델 FULL, 마지막 로그 백업 " + ("-" if log_age is None else f"{log_age}분 전"), metrics=metrics))
     return out
 
 
@@ -124,5 +124,5 @@ def check_sql(cfg: Config, *, fetcher=fetch) -> list[CheckResult]:
         return evaluate(fetcher(cfg))
     except SqlError as e:
         return [CheckResult(check_id="sql:conn", source=SRC_SERVER, category="SQL Server", asset="mssql", level="상",
-                            failed=True, title="SQL Server 연결 안 됨", ok_title="SQL Server 연결",
+                            failed=True, title="SQL Server 연결 실패", ok_title="SQL Server 연결",
                             detail=str(e), metrics={"ok": False})]

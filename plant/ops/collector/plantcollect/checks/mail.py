@@ -98,7 +98,7 @@ def evaluate(st: MailStats, window_min: float) -> list[CheckResult]:
     out = [CheckResult(
         check_id="mail:bounce", source=SRC_MAIL, category="메일 반송", asset="mail-relay", level="상" if bad_rate else "정상",
         title=f"메일 반송률 {round(rate * 100)}% (20% 이상)", ok_title="메일 반송률",
-        detail=f"최근 {round(window_min)}분: 보냄 {st.sent}, 반송 {st.bounced}, 지연 {st.deferred}. 반송 주소 상위: {top}",
+        detail=f"최근 {round(window_min)}분: 발송 {st.sent}, 반송 {st.bounced}, 지연 {st.deferred}. 반송 주소 상위: {top}",
         metrics={**metrics, "top_bounced": [{"address": a, "count": n} for a, n in st.top_bounced]})]
     if st.queue is not None:
         out.append(CheckResult(
@@ -121,9 +121,9 @@ def check_mail(cfg: Config, since: datetime, until: datetime, *, log_reader=None
             st.queue = None
     except ReadError as e:
         return [CheckResult(check_id="mail:read", source=SRC_MAIL, category="메일 중계 기록", asset="mail-relay", level="중",
-                            failed=True, fail_threshold=2, title="메일 중계 기록을 읽지 못함(2회 연속)",
+                            failed=True, fail_threshold=2, title="메일 중계 기록 조회 실패(2회 연속)",
                             ok_title="메일 중계 기록 읽기", detail=f"컨테이너 {cfg.mail_container}: {e}")], None
     res = evaluate(st, (until - since).total_seconds() / 60)
     res.append(CheckResult(check_id="mail:read", source=SRC_MAIL, category="메일 중계 기록", asset="mail-relay", level="정상",
-                           title="메일 중계 기록을 읽지 못함", ok_title="메일 중계 기록 읽기"))
+                           title="메일 중계 기록 조회 실패", ok_title="메일 중계 기록 읽기"))
     return res, st

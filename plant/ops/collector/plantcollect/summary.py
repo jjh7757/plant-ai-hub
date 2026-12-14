@@ -16,7 +16,7 @@ from .state import State
 
 def _db_part(name: str, m: dict) -> str:
     used = "-" if m.get("log_used_pct") is None else f"{float(m['log_used_pct']):.0f}%"
-    full = "없음" if m.get("last_full_min_ago") is None else f"{m['last_full_min_ago']}분 전"
+    full = "백업 미실시" if m.get("last_full_min_ago") is None else f"{m['last_full_min_ago']}분 전"
     return f"{name} {used}({full})"
 
 
@@ -24,7 +24,7 @@ def _db_part(name: str, m: dict) -> str:
 NET_LINES = {
     "fw": (SRC_FW, "방화벽 요약", "막은 연결 사내 {inside}·밖 {outside}, 출발지 위조 {spoofed}"),
     "mailauth": (SRC_MAILSEC, "메일 인증 요약", "검사 {checked}통, 사칭 거절 {spoof}통, 우리 발신 {own}통 중 인증 실패 {own_bad}통"),
-    "remote": (SRC_VPN, "원격 접속 요약", "로그인 {logins}번(업무 시간 밖 {off_hours}), 실패 {failed}번(막은 시도 {blocked} 포함)"),
+    "remote": (SRC_VPN, "원격 접속 요약", "로그인 {logins}번(업무 시간 외 {off_hours}), 실패 {failed}번(차단 {blocked} 포함)"),
 }
 
 
@@ -51,7 +51,7 @@ def build(state: State, at: datetime) -> list[dict[str, Any]]:
             dbs[v["asset"]] = {x: m.get(x) for x in ("last_full_min_ago", "last_log_min_ago", "log_used_pct", "data_mb", "log_mb")}
     total = sum(levels.values())
     lines = [f"서비스 {up}/{len(svc)} 정상. 이상 {total}건." + (" " + " / ".join(bad) if bad else ""),
-             "디스크 여유: " + (", ".join(f"{a} {p}%" for a, p in disks.items()) or "점검 없음")]
+             "디스크 여유: " + (", ".join(f"{a} {p}%" for a, p in disks.items()) or "미설정")]
     if hosts:
         lines.append("서버 CPU·메모리 사용률: " + ", ".join(f"{a} {m.get('cpu_pct', '-')}%·{m.get('mem_pct', '-')}%" for a, m in sorted(hosts.items())))
     if dbs:  # 아침 점검 본문에 숫자가 보이게 한 줄(02 7.2절 "디스크·로그 사용률"). 같은 값이 metrics에도 있다
@@ -68,7 +68,7 @@ def build(state: State, at: datetime) -> list[dict[str, Any]]:
         out.append({
             "source": SRC_MAIL, "source_event_id": f"summary|{day}", "severity": "정보", "category": "요약",
             "title": f"메일 중계 요약 {day}",
-            "detail": f"{acc['since']} 이후 보냄 {acc['sent']}, 지연 {acc['deferred']}, 반송 {acc['bounced']}" +
+            "detail": f"{acc['since']} 이후 발송 {acc['sent']}, 지연 {acc['deferred']}, 반송 {acc['bounced']}" +
                       (f", 큐 {queue}건" if queue is not None else ""),
             "asset": "mail-relay", "occurred_at": iso(at),
             "metrics": {"sent": acc["sent"], "deferred": acc["deferred"], "bounced": acc["bounced"], "queue": queue,

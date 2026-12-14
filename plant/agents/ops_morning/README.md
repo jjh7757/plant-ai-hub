@@ -9,7 +9,7 @@
   ② 도구: hub.status(허브의 "지금") → ops.summary(네 시스템) · ops.backups · ops.alerts
   ③ 규칙 판정(rules.toml): 항목마다 상·중·하와 정해진 문장, 숫자 표      ← 숫자는 여기서만 만든다
   ④ POST /agent/v1/llm/converse  purpose=briefing.compose, template_id=ops.morning, data_refs=상·중 항목의 참조 ID
-       실패(503·429·422 등)면 "모델을 쓰지 않았음(사유)"만 쓰고 규칙 요약 그대로
+       실패(503·429·422 등)면 "모델 의견을 생략했습니다(사유)"만 쓰고 규칙 요약 그대로
   ⑤ POST /agent/v1/briefings  → 허브가 저장, 가명 토큰 되돌리기(그 실행 범위만), IT-OPS 메일, 감사 `브리핑발송`
 ```
 

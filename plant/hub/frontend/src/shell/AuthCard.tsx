@@ -1,4 +1,4 @@
-// 로그인 앞 화면(H01)이 같이 쓰는 카드와 칸.
+// 로그인 앞 화면(H01)이 같이 쓰는 상자와 칸.
 import { ApiError } from "@plant/ui";
 import type { ReactNode } from "react";
 import { SYSTEM_NAME } from "../api";
@@ -8,12 +8,10 @@ export const errText = (e: unknown) => (e instanceof ApiError ? e.message : e in
 export function AuthCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-h-full items-center justify-center bg-ground p-3">
-      <div className="panel w-full" style={{ maxWidth: 380 }}>
-        <div className="border-b border-line bg-head px-4 py-2.5 font-semibold">{SYSTEM_NAME}</div>
-        <div className="p-4">
-          <h1 className="mb-3 text-[14px] font-semibold">{title}</h1>
-          {children}
-        </div>
+      <div className="w-full rounded-[10px] bg-panel px-8 pt-7 pb-8" style={{ maxWidth: 400 }}>
+        <div className="text-ink-2">{SYSTEM_NAME}</div>
+        <h1 className="m-0 mb-5 text-[24px] leading-[32px] font-normal">{title}</h1>
+        {children}
       </div>
     </div>
   );
@@ -21,8 +19,6 @@ export function AuthCard({ title, children }: { title: string; children: ReactNo
 
 export function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="mb-2 grid grid-cols-1 items-center gap-1 sm:grid-cols-[108px_1fr] sm:gap-2">
-      <span className="lbl">{label}</span>{children}
-    </label>
+    <label className="fld mb-4"><span>{label}</span>{children}</label>
   );
 }

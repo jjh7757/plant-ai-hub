@@ -134,18 +134,18 @@ def _backup_checks(s: Session, now: datetime) -> list[dict]:
     for t in BACKUP_TARGETS:
         at, name = full_ok.get(t), SYSTEM_LABELS[t]
         if at is None or now - at > timedelta(hours=FULL_WITHIN_HOURS):
-            add(f"backup:{t}:full", HIGH, f"{name} 전체 백업 성공이 {FULL_WITHIN_HOURS}시간 안에 없음", t, at,
+            add(f"backup:{t}:full", HIGH, f"{name} 전체 백업 {FULL_WITHIN_HOURS}시간 초과", t, at,
                 at + timedelta(hours=FULL_WITHIN_HOURS) if at else None)
         else:
             add(f"backup:{t}:full", OK, f"{name} 전체 백업", t, at)
     tests = [r for (_, kind), r in last.items() if kind == "복구시험"]
     rt = max(tests, key=lambda r: (r.ended_at, r.run_seq), default=None)
     if rt is None:
-        add("backup:restore", MID, "복구 시험 결과 없음", None, None)
+        add("backup:restore", MID, "복구 시험 미실시", None, None)
     elif code_name(rt.result) == "실패":
         add("backup:restore", HIGH, "마지막 복구 시험 실패", rt.target, rt.ended_at, rt.ended_at)
     elif now - rt.ended_at > timedelta(days=RESTORE_TEST_MAX_DAYS + 1):
-        add("backup:restore", MID, f"복구 시험을 {(now - rt.ended_at).days}일 동안 하지 않음", rt.target, rt.ended_at,
+        add("backup:restore", MID, f"복구 시험 {(now - rt.ended_at).days}일 경과", rt.target, rt.ended_at,
             rt.ended_at + timedelta(days=RESTORE_TEST_MAX_DAYS))
     else:
         add("backup:restore", OK, "복구 시험", rt.target, rt.ended_at)
@@ -214,8 +214,8 @@ SERIES = (
     ("memory", "host:", (("mem_pct", None),), max),
     ("disk", "disk:", (("free_pct", None),), min),
     ("db", "sql:", (("log_used_pct", None),), max),
-    ("mail", "mail:bounce", (("sent", "보냄"), ("bounced", "반송")), sum),
-    ("firewall", "fw:repeat", (("blocked_inside", "사내"), ("blocked_outside", "밖에서")), sum),
+    ("mail", "mail:bounce", (("sent", "발송"), ("bounced", "반송")), sum),
+    ("firewall", "fw:repeat", (("blocked_inside", "사내"), ("blocked_outside", "외부")), sum),
     ("remote", "remote:fail", (("failed", "실패"),), sum),
 )
 

@@ -86,44 +86,44 @@ def sec(out, title):
 
 REMOTE = {"failed": 14, "blocked": 9, "off_hours": 1, "logins": 1}
 CASES = {
-    "한 서버만 탐색": ([alert(1, "fw:scan-in", asset="app(10.90.40.11)", metrics={"scanner_count": 1})], [], "침해된 서버가 안을 살핌", HIGH),
+    "한 서버만 탐색": ([alert(1, "fw:scan-in", asset="app(10.90.40.11)", metrics={"scanner_count": 1})], [], "침해된 서버의 내부 탐색", HIGH),
     "원격 접속이 뚫린 뒤 탐색": ([alert(1, "fw:scan-in", asset="app(10.90.40.11)", metrics={"scanner_count": 1}), alert(2, "remote:guessed", ago=40)], [],
-                         "원격 접속으로 들어온 뒤 안으로 이동", HIGH),
+                         "원격 접속 침입 후 내부 이동", HIGH),
     "뚫림과 탐색이 한꺼번에": ([alert(1, "fw:scan-in", metrics={"scanner_count": 1}), alert(2, "remote:guessed", metrics={"failed": 5, "off_hours": 0})], [],
                       "원격 접속 계정 탈취", HIGH),
     "여러 서버가 한꺼번에 탐색": ([alert(1, "fw:scan-in", asset="app(10.90.40.11)", metrics={"scanner_count": 9})], [], "점검 도구 실행", HIGH),
     "밤에 여러 번 틀린 뒤 로그인": ([alert(1, "remote:guessed", metrics=REMOTE, user="P001")], [], "원격 접속 계정 탈취", HIGH),
-    "낮에 몇 번 틀린 뒤 로그인": ([alert(1, "remote:guessed", metrics={"failed": 5, "off_hours": 0}, user="P001")], [], "본인이 비밀번호를 여러 번 틀림", "있음"),
-    "서비스 하나만 멈춤": ([alert(1, "svc:pms", asset="pms")], [row("svc:pms", "상", first="정상", changed_ago=0)], "그 서비스만 멈춤", HIGH),
+    "낮에 몇 번 틀린 뒤 로그인": ([alert(1, "remote:guessed", metrics={"failed": 5, "off_hours": 0}, user="P001")], [], "사용자의 비밀번호 입력 오류", "있음"),
+    "서비스 하나만 멈춤": ([alert(1, "svc:pms", asset="pms")], [row("svc:pms", "상", first="정상", changed_ago=0)], "해당 서비스만 중단", HIGH),
     "서버가 꺼져 서비스도 멈춤": ([alert(1, "svc:pms", asset="pms"), alert(2, "host:docker01:up", asset="docker01")],
-                        [row("svc:pms", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=0)], "서버나 망이 끊김", HIGH),
+                        [row("svc:pms", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=0)], "서버 또는 네트워크 장애", HIGH),
     "DB가 죽어 서비스도 멈춤": ([alert(1, "svc:pms", asset="pms")], [row("svc:pms", "상", first="정상", changed_ago=0), row("sql:conn", "상", first="정상", changed_ago=3)],
                        "DB 장애", HIGH),
     "디스크가 차서 멈춤": ([alert(1, "svc:pms", asset="pms")], [row("svc:pms", "상", first="정상", changed_ago=0), row("disk:data", "상", first="중", changed_ago=20)],
                     "디스크나 메모리 부족", HIGH),
     "서비스가 모두 멈춤": ([alert(i, f"svc:{x}", asset=x) for i, x in enumerate(("erp", "pms", "mes", "gw"), start=1)],
-                    [row(f"svc:{x}", "상", first="정상", changed_ago=0) for x in ("erp", "pms", "mes", "gw")], "여러 서비스가 함께 쓰는 것의 문제(망·인증·공용 설정)", "있음"),
+                    [row(f"svc:{x}", "상", first="정상", changed_ago=0) for x in ("erp", "pms", "mes", "gw")], "공통 기반 장애(네트워크·인증·공용 설정)", "있음"),
     "꺼진 서버 때문에 나중에 멈춘 서비스": ([alert(1, "svc:pms", asset="pms"), alert(2, "host:docker01:up", ago=20)],
-                             [row("svc:pms", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=20)], "서버가 멈춤", HIGH),
+                             [row("svc:pms", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=20)], "서버 중단", HIGH),
     "DB 서버가 꺼짐": ([alert(1, "sql:conn"), alert(2, "host:docker01:up", ago=20)],
-                  [row("sql:conn", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=20)], "DB 서버가 멈춤", HIGH),
+                  [row("sql:conn", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=20)], "DB 서버 중단", HIGH),
     "DB 서비스가 죽음": ([alert(1, "sql:conn"), alert(2, "svc:pms", ago=5)],
-                   [row("sql:conn", "상", first="정상", changed_ago=0), row("svc:pms", "상", first="정상", changed_ago=5)], "DB 서비스만 멈춤", HIGH),
-    "디스크가 천천히 참": ([alert(1, "disk:data")], [row("disk:data", "상", first="중", changed_ago=0, free_pct=(10.4, 9.8))], "오래 조금씩 쌓임", "있음"),
+                   [row("sql:conn", "상", first="정상", changed_ago=0), row("svc:pms", "상", first="정상", changed_ago=5)], "DB 서비스 중단", HIGH),
+    "디스크가 천천히 참": ([alert(1, "disk:data")], [row("disk:data", "상", first="중", changed_ago=0, free_pct=(10.4, 9.8))], "데이터의 점진적 누적", "있음"),
     "메모리가 갑자기 참": ([alert(1, "host:docker01:mem")], [row("host:docker01:mem", "상", first="정상", changed_ago=0, mem_pct=(50, 96))],
-                   "프로그램이나 작업이 갑자기 늘어남", HIGH),
+                   "프로그램·작업 급증", HIGH),
     "메모리가 천천히 참": ([alert(1, "host:docker01:mem")], [row("host:docker01:mem", "상", first="중", changed_ago=0, mem_pct=(91, 96))],
-                   "조금씩 늘어남(메모리 누수나 서버 용량 부족)", "있음"),
-    "감시 프로그램만 멈춤": ([alert(1, "host:docker01:up", asset="docker01")], [row("host:docker01:up", "상", first="정상", changed_ago=0)], "감시 프로그램만 멈춤", "있음"),
-    "점검 계정만 잠김": ([alert(1, "sql:conn", asset="mssql")], [row("sql:conn", "상", first="정상", changed_ago=0)], "점검 로그인 문제", HIGH),
+                   "메모리 누수 또는 용량 부족", "있음"),
+    "감시 프로그램 중단": ([alert(1, "host:docker01:up", asset="docker01")], [row("host:docker01:up", "상", first="정상", changed_ago=0)], "감시 프로그램 중단", "있음"),
+    "점검 계정만 잠김": ([alert(1, "sql:conn", asset="mssql")], [row("sql:conn", "상", first="정상", changed_ago=0)], "점검 계정 문제", HIGH),
     "SPF와 DKIM이 함께 깨짐": ([alert(1, "mailauth:own", metrics={"own": 4, "own_failed": 4, "own_spf_fail": 4, "own_dkim_fail": 4})], [],
-                        "DNS 기록이나 중계 서명 설정이 바뀜", HIGH),
+                        "DNS 기록 또는 중계 서명 설정 변경", HIGH),
     "메일 열 통 중 하나만 실패": ([alert(1, "mailauth:own", metrics={"own": 10, "own_failed": 1, "own_spf_fail": 1, "own_dkim_fail": 0})], [],
-                        "보내는 프로그램 하나만 설정이 틀림", HIGH),
-    "발신 인증이 깨져 반송": ([alert(1, "mail:bounce"), alert(2, "mailauth:own", "중", ago=30)], [], "우리 발신 인증이 깨져 거절됨", HIGH),
-    "받는 쪽 문제로 반송": ([alert(1, "mail:bounce")], [], "받는 쪽 서버나 주소의 문제", "있음"),
+                        "일부 발송 프로그램의 설정 오류", HIGH),
+    "발신 인증이 깨져 반송": ([alert(1, "mail:bounce"), alert(2, "mailauth:own", "중", ago=30)], [], "발신 인증 실패로 인한 거절", HIGH),
+    "받는 쪽 문제로 반송": ([alert(1, "mail:bounce")], [], "수신 서버 또는 주소 문제", "있음"),
     "백업 파일이 갑자기 쌓임": ([alert(1, "disk:data", asset="data")], [row("disk:data", "상", first="정상", changed_ago=0, free_pct=(31, 8))],
-                      "큰 파일이 갑자기 생김(백업·로그·덤프)", HIGH),
+                      "대용량 파일 급증(백업·로그·덤프)", HIGH),
 }
 
 
@@ -149,47 +149,47 @@ def test_판정표의_모든_원인이_시험된다():
 def test_경보보다_앞선_정상은_근거로_쓰지_않는다():
     hub = FakeHub([alert(1, "svc:pms", asset="pms")], checks(row("svc:pms", "상", first="정상", changed_ago=0), row("sql:conn", last_ago=40)))
     out = go(hub)
-    assert "- DB 연결: 마지막 점검이 13:20으로 경보보다 앞섬" in sec(out, "확인하지 못한 것")["lines"]
+    assert "- DB 연결: 마지막 점검(13:20)이 경보보다 이릅니다." in sec(out, "추가 확인 필요")["lines"]
 
 
 def test_점검_이력을_못_받아도_기록은_나가고_모른다고_적는다():
     hub = FakeHub([alert(1, "svc:pms", asset="pms")], fail=("ops.history",))
     out = go(hub)
-    lines = sec(out, "확인하지 못한 것")["lines"]
-    assert "- 조회하지 못함: 점검 이력(down)" in lines and any("서버 응답: 점검 이력을 받지 못함" in x for x in lines)
-    assert "지금 상태를 모름" in out.sections[0]["lines"][0] and out.findings[0].causes[0].likelihood != HIGH
+    lines = sec(out, "추가 확인 필요")["lines"]
+    assert "- 조회 실패: 점검 이력(down)" in lines and any("서버 응답: 점검 이력을 조회하지 못했습니다." in x for x in lines)
+    assert "현재 상태 확인 불가" in out.sections[0]["lines"][0] and out.findings[0].causes[0].likelihood != HIGH
 
 
 def test_같은_수집_주기면_앞뒤를_모른다고_적는다():
     hub = FakeHub([alert(1, "fw:scan-in", metrics={"scanner_count": 1}), alert(2, "remote:guessed")])
-    assert any("어느 것이 먼저인지 모릅니다" in x for x in sec(go(hub), "확인하지 못한 것")["lines"])
+    assert any("경보의 선후 관계" in x for x in sec(go(hub), "추가 확인 필요")["lines"])
     hub = FakeHub([alert(1, "fw:scan-in", metrics={"scanner_count": 1}), alert(2, "remote:guessed", ago=40)])
-    assert not any("어느 것이 먼저인지" in x for x in sec(go(hub), "확인하지 못한 것")["lines"])
+    assert not any("선후 관계" in x for x in sec(go(hub), "추가 확인 필요")["lines"])
 
 
 def test_방화벽은_막은_것만_안다고_늘_적는다():
-    assert any("통과한 접속이 있었는지는" in x for x in sec(go(FakeHub([alert(1, "fw:scan-in")])), "확인하지 못한 것")["lines"])
+    assert any("통과한 접속:" in x for x in sec(go(FakeHub([alert(1, "fw:scan-in")])), "추가 확인 필요")["lines"])
 
 
 def test_모르는_종류의_경보는_원인을_지어내지_않는다():
     a = alert(1, "x", asset="pc-11") | {"source": "EDR", "source_event_id": "edr-77", "title": "의심 프로그램 차단"}
     hub = FakeHub([a, alert(2, "fw:spoof", "중", ago=20)])
     out = go(hub)
-    assert hub.posted["causes"] == [] and "뚜렷한 원인 후보가 없습니다" in out.sections[0]["lines"][1]
+    assert hub.posted["causes"] == [] and "유력한 원인을 찾지 못했습니다" in out.sections[0]["lines"][1]
     assert [r[0] for r in sec(out, "시간 순서")["table"]["rows"]] == ["13:40", "14:00"] and not out.model_used
 
 
 def test_회복된_옛_이상은_근거가_아니다():
     old = [alert(2, "sql:conn", ago=300), alert(3, "sql:conn", "정상", ago=200)]
     hub = FakeHub([alert(1, "svc:pms", asset="pms"), *old], checks(row("svc:pms", "상", first="정상", changed_ago=0)))
-    assert go(hub).findings[0].causes[0].name == "그 서비스만 멈춤"
+    assert go(hub).findings[0].causes[0].name == "해당 서비스만 중단"
 
 
 def test_지금_복구됐는지_적는다():
     hub = FakeHub([alert(1, "svc:pms"), alert(2, "svc:pms", "정상", ago=-1)], checks(row("svc:pms", changed_ago=-1, first="상")))
-    assert "복구됨(14:01)" in go(hub).sections[0]["lines"][0]
+    assert "복구(14:01)" in go(hub).sections[0]["lines"][0]
     hub = FakeHub([alert(1, "svc:pms")], checks(row("svc:pms", "상", first="정상", changed_ago=0)))
-    assert "이어지는 중" in go(hub).sections[0]["lines"][0]
+    assert "진행 중" in go(hub).sections[0]["lines"][0]
 
 
 # ---------------------------------------------------------------- 무엇을 보내고 무엇을 안 보내나
@@ -199,7 +199,7 @@ def test_견본과_하루_요약은_근거로_쓰지_않는다():
     hub = FakeHub([alert(1, "fw:scan-in", metrics={"scanner_count": 1}), alert(2, "remote:guessed", ago=30, sample=True),
                    alert(3, "fw:sum", "정상", ago=10, category="요약")])
     out = go(hub)
-    assert out.findings[0].causes[0].name == "침해된 서버가 안을 살핌" and len(sec(out, "시간 순서")["table"]["rows"]) == 1
+    assert out.findings[0].causes[0].name == "침해된 서버의 내부 탐색" and len(sec(out, "시간 순서")["table"]["rows"]) == 1
 
 
 def test_주입_의심과_대외비_경보의_글은_옮기지_않는다():
@@ -219,7 +219,7 @@ def test_로그인_기록은_필요한_조사에서만_본다():
     out = go(hub)
     assert "ops.summary" in [n for n, _ in hub.calls] and "RL" in hub.posted["refs"]
     assert any("업무 시스템의 로그인 실패" in x for x in sec(out, "원인 후보")["lines"])
-    assert any("업무 시스템 로그인 기록(mes)" in x for x in sec(out, "확인하지 못한 것")["lines"])
+    assert any("업무 시스템 로그인 기록(mes)" in x for x in sec(out, "추가 확인 필요")["lines"])
 
 
 def test_앞_경보가_설명하는_경보는_따로_판정하지_않는다():
@@ -227,14 +227,14 @@ def test_앞_경보가_설명하는_경보는_따로_판정하지_않는다():
     hub = FakeHub(alerts, checks(row("svc:pms", "상", first="정상", changed_ago=0), row("host:docker01:up", "상", first="정상", changed_ago=0)))
     out = go(hub, 1, 2, 3)
     assert [f.playbook["key"] for f in out.findings] == ["host-up", "mail-own"]  # 서비스 멈춤은 서버 멈춤이 설명한다. 메일은 따로다
-    assert "따로 본 경보" in out.sections[0]["lines"][2]
+    assert "함께 조사한 경보" in out.sections[0]["lines"][2]
 
 
 @pytest.mark.parametrize("resp", [(503, {"code": "llm_disabled", "fallback": True}), (422, {"code": "leak_suspect"}), (200, {"text": " "})])
 def test_모델이_없어도_기록은_완성된다(resp):
     hub = FakeHub([alert(1, "fw:scan-in")], converse=resp)
     out = go(hub)
-    assert not out.model_used and hub.posted["model_note"] is None and "모델을 쓰지 않았음" in out.sections[-1]["lines"][0]
+    assert not out.model_used and hub.posted["model_note"] is None and "모델 요약을 생략했습니다" in out.sections[-1]["lines"][0]
 
 
 def test_모델에는_규칙이_쓴_글과_참조만_간다():
@@ -242,7 +242,7 @@ def test_모델에는_규칙이_쓴_글과_참조만_간다():
     out = go(hub)
     body = next(b for n, b in hub.calls if n == "converse")
     assert body["data_refs"][0] == "RA1" and len(body["messages"]) == 1 and len(body["messages"][0]) <= 1900
-    assert "침해된 서버가 안을 살핌, 가능성 높음" in body["messages"][0] and out.sections[-1]["model"] is True
+    assert "침해된 서버의 내부 탐색, 가능성 높음" in body["messages"][0] and out.sections[-1]["model"] is True
 
 
 def test_경보_원문을_못_읽으면_멈춘다():

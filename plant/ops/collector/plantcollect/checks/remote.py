@@ -81,12 +81,12 @@ def evaluate(st: RemoteStats, hours: tuple[int, int], window_min: float) -> list
                     title=f"원격 접속 로그인 실패 반복: {top}", ok_title="원격 접속 로그인 실패",
                     detail=span + f"실패 {total}번(게이트웨이가 막은 시도 {st.blocked}번 포함)" + (f". {top}" if top else ""), **base),
         CheckResult(check_id="remote:guessed", category="실패 뒤 성공", level="상" if won else "정상",
-                    title=f"원격 접속을 {FAIL_MID}번 이상 실패한 주소에서 로그인 성공", ok_title="원격 접속 실패 뒤 성공",
-                    detail=span + (", ".join(f"{x.ip} 실패 {st.failed[x.ip]}번 뒤 성공" for x in won[:3]) or "없음"),
+                    title=f"원격 접속 {FAIL_MID}회 이상 실패 후 로그인 성공", ok_title="원격 접속 실패 후 성공",
+                    detail=span + (", ".join(f"{x.ip} 실패 {st.failed[x.ip]}번 뒤 성공" for x in won[:3]) or "해당 접속이 없습니다."),
                     user=won[0].user if won else None, **base),
         CheckResult(check_id="remote:offhours", category="업무시간 밖 접속", level="하" if st.off_hours else "정상",
-                    title=f"업무 시간(평일 {hours[0]:02d}~{hours[1]:02d}시) 밖 원격 접속 {len(st.off_hours)}번",
-                    ok_title="업무 시간 밖 원격 접속", detail=span + (f"계정 {len(off_users)}개, {when}" if st.off_hours else "없음"),
+                    title=f"업무 시간(평일 {hours[0]:02d}~{hours[1]:02d}시) 외 원격 접속 {len(st.off_hours)}번",
+                    ok_title="업무 시간 외 원격 접속", detail=span + (f"계정 {len(off_users)}개, {when}" if st.off_hours else "해당 접속이 없습니다."),
                     user=off_users[0] if len(off_users) == 1 else None, **base),
     ]
 
@@ -106,7 +106,7 @@ def check_remote(cfg: Config, since: datetime, until: datetime, *, log_reader=No
     log_reader = log_reader or docker_log_reader(cfg.remote_container)
     history_reader = history_reader or docker_history_reader(cfg.remote_db_container)
     read = CheckResult(check_id="remote:read", source=SRC_VPN, category="원격 접속 기록", level="정상", asset="remote",
-                       title="원격 접속 기록을 읽지 못함(2회 연속)", ok_title="원격 접속 기록 읽기")
+                       title="원격 접속 기록 조회 실패(2회 연속)", ok_title="원격 접속 기록 읽기")
     try:
         st = parse(log_reader(since, until), history_reader(since, until), cfg.business_hours)
     except ReadError as e:

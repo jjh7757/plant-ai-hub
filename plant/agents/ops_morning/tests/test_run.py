@@ -76,7 +76,7 @@ def test_model_used_with_only_high_mid_refs():
     assert any("조회 오류" == t for t in titles(sent["sections"]))  # pms 조회 오류가 구역으로 남는다
     assert "RQ1" in sent["refs"]
     # 숫자 표는 규칙이 만든 것
-    tbl = [s for s in sent["sections"] if s["title"] == "숫자 표"][0]["table"]
+    tbl = [s for s in sent["sections"] if s["title"] == "시스템별 현황"][0]["table"]
     assert tbl["rows"][0][:2] == ["ERP", 1]
     # 허브 감사 한 줄은 통과여도 늘 보인다(02 7.2절, 실연동 점검 4.9 S6)
     srv = [s for s in sent["sections"] if s["title"] == "서버·백업"][0]
@@ -94,7 +94,7 @@ def test_gateway_failure_falls_back_to_rules_only():
         assert out.briefing_seq == 7 and not out.model_used
         assert "model_note" not in hub.briefing
         sec = [s for s in hub.briefing["sections"] if s["title"] == "[모델 의견]"][0]
-        assert "모델을 쓰지 않았음(" in sec["lines"][0]
+        assert "모델 의견을 생략했습니다(" in sec["lines"][0]
         assert any(s["title"] == "상" and "IF-MES-01" in "".join(s["lines"]) for s in hub.briefing["sections"])  # 규칙 요약은 그대로
 
 

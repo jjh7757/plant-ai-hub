@@ -33,7 +33,7 @@ def test_queue_rules():
     f = R.judge_summary(s, RULES, NOW)
     assert ("상", "연동") in sevs(f) and "실패 1건 (IF-MES-01)" in f[0].text
     by = {x.text: x.severity for x in f}
-    assert [x.severity for x in f if "24시간을 넘김" in x.text] == ["중", "중"]  # 보류 24시간 넘음, 대기 24시간 넘음
+    assert [x.severity for x in f if "24시간 초과" in x.text] == ["중", "중"]  # 보류 24시간 넘음, 대기 24시간 넘음
     assert any(x.severity == "하" and "보류 1건" in x.text for x in f)  # 그 밖의 보류
 
 
@@ -59,7 +59,7 @@ def test_login_rules():
     f = R.judge_summary(s, RULES, NOW)
     texts = {x.text: x.severity for x in f}
     assert sum(1 for x in f if "로그인 실패" in x.text) == 1 and "P001" in [x for x in f if "로그인 실패" in x.text][0].text
-    assert any("업무시간(07~20시) 밖" in t and "P003" in t for t in texts)
+    assert any("업무시간(07~20시) 외" in t and "P003" in t for t in texts)
     assert not any("P004" in t and "업무시간" in t for t in texts)  # 업무시간 안
     assert any("2단계 인증 실패" in t for t in texts) and any("2단계 인증 없는 시스템" in t for t in texts)
     assert [x.severity for x in f if "잠긴 계정" in x.text] == ["하"]
@@ -107,11 +107,11 @@ def test_backup_rules():
     assert R.judge_backups({"items": rows}, RULES, NOW) == []
     rows2 = [r for r in rows if r["target"] != "hub"] + [{"target": "pms", "kind": "차등", "result": "실패", "ref": "R9"}]
     f = R.judge_backups({"items": rows2}, RULES, NOW)
-    assert {x.text for x in f} == {"pms 차등 백업 실패", "hub 24시간 안에 전체 백업 성공이 없음"} and {x.severity for x in f} == {"상"}
+    assert {x.text for x in f} == {"pms 차등 백업 실패", "hub 24시간 안에 성공한 전체 백업이 없습니다."} and {x.severity for x in f} == {"상"}
     old = [ok(t) for t in RULES["backup"]["targets"]] + [ok("erp", "복구시험", ended_at="2027-01-05T02:00:00")]
     f = R.judge_backups({"items": old}, RULES, NOW)
     assert [x.severity for x in f] == ["중"] and f[0].text.startswith("마지막 복구 시험이 14일 전")
-    assert R.judge_backups({"items": [ok(t) for t in RULES["backup"]["targets"]]}, RULES, NOW)[0].text == "복구 시험 기록이 없음"
+    assert R.judge_backups({"items": [ok(t) for t in RULES["backup"]["targets"]]}, RULES, NOW)[0].text == "복구 시험 기록이 없습니다."
     failed = [ok(t) for t in RULES["backup"]["targets"]] + [{"target": "erp", "kind": "복구시험", "result": "실패", "ended_at": "2027-01-19T02:00:00"}]
     assert R.judge_backups({"items": failed}, RULES, NOW)[0].severity == "상"
     assert R.judge_backups(None, RULES, NOW) == []  # 못 받은 자료는 조회 오류로 따로 적는다

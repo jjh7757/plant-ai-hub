@@ -40,7 +40,7 @@ def check_services(cfg: Config, *, transport: httpx.BaseTransport | None = None,
             out.append(CheckResult(
                 check_id=f"svc:{name}", source=SRC_SERVER, category="서비스", asset=name,
                 level="정상" if ok else "상", failed=not ok, fail_threshold=2,
-                title=f"{label} 응답 없음(2회 연속)", ok_title=f"{label} 응답",
+                title=f"{label} 응답 실패(2회 연속)", ok_title=f"{label} 응답",
                 detail=f"{no_scheme(url)} → {why}", metrics={"ok": ok, "elapsed_ms": ms}))
     if cfg.mail_smtp:
         host, _, port = cfg.mail_smtp.partition(":")
@@ -48,6 +48,6 @@ def check_services(cfg: Config, *, transport: httpx.BaseTransport | None = None,
         out.append(CheckResult(
             check_id="svc:mail-relay", source=SRC_SERVER, category="서비스", asset="mail-relay",
             level="정상" if ok else "상", failed=not ok, fail_threshold=2,
-            title="메일 중계 SMTP 응답 없음(2회 연속)", ok_title="메일 중계 SMTP 응답",
+            title="메일 중계 SMTP 응답 실패(2회 연속)", ok_title="메일 중계 SMTP 응답",
             detail=f"{cfg.mail_smtp} → {why}", metrics={"ok": ok}))
     return out

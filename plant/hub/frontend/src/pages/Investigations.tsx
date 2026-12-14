@@ -4,88 +4,117 @@ import { get, post, useDialogs } from "@plant/ui";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
-import { normalizeSections } from "../lib/briefing";
+import { normalizeSections, splitCauses, type Section } from "../lib/briefing";
 import { dt } from "../lib/format";
-import { EvidenceTable, SectionView } from "../parts/Report";
-import { Badge, Card, Empty, ErrorLine, PageTitle, errText, useLoad } from "../parts/Parts";
+import { label } from "../lib/status";
+import { Evidence, SectionView } from "../parts/Report";
+import { Badge, Block, Empty, ErrorLine, Info, PageTitle, Refresh, Tabs, errText, useLoad } from "../parts/Parts";
 
-const VERDICTS = [{ key: "맞음", label: "원인이 맞음" }, { key: "다름", label: "원인이 다름" }, { key: "모름", label: "판단할 수 없음" }] as const;
+const VERDICTS = ["맞음", "다름", "모름"] as const;
+const stateOf = (v: { status: string; verdict: string | null }) => (v.status === "완료" ? v.verdict ?? "판정 전" : v.status);
+const TABS = [{ key: "summary", label: "요약" }, { key: "timeline", label: "시간 순서" }, { key: "evidence", label: "근거 자료" }] as const;
 
 export default function Investigations() {
   const { seq } = useParams();
+  return seq ? <Detail key={seq} seq={Number(seq)} /> : <List />;
+}
+
+function List() {
   const navigate = useNavigate();
   const { data, error, loading, reload } = useLoad(() => get<{ investigations: InvestigationRow[]; verdicts: VerdictCount[] }>("op/investigations"), []);
+  const [tab, setTab] = useState<"list" | "stat">("list");
   const rows = data?.investigations ?? [];
-  const current = seq ? Number(seq) : rows[0]?.inv_seq;
   return (
     <div>
-      <PageTitle id="H15" title="경보 조사"><button className="btn" onClick={() => void reload()}>새로 고침</button></PageTitle>
+      <PageTitle title="경보 조사"><Refresh onClick={() => void reload()} /></PageTitle>
+      <Tabs items={[{ key: "list", label: "조사 기록" }, { key: "stat", label: "원인별 정확도" }]} on={tab} onPick={setTab} />
       <ErrorLine text={error} />
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[340px_1fr]">
-        <div className="flex min-w-0 flex-col gap-3">
-          <Card title="조사 기록">
-            {rows.length === 0 ? <Empty>{loading ? "불러오는 중..." : "조사 기록이 없습니다. 심각도 상 경보가 오면 생깁니다."}</Empty> : (
-              <table className="tbl"><tbody>
-                {rows.map((v) => (
-                  <tr key={v.inv_seq} className={`click ${v.inv_seq === current ? "sel" : ""}`} onClick={() => navigate(`/investigations/${v.inv_seq}`)}>
-                    <td>
-                      <div className="font-semibold">{v.title ?? `경보 ${v.alerts}건`}</div>
-                      <div className="text-[12px] text-ink-2">{dt(v.opened_at)}{v.top_cause ? ` · ${v.top_cause}` : ""}</div>
-                    </td>
-                    <td className="text-right">{v.status === "완료" ? <Badge name={v.verdict ?? "판정 전"} /> : <Badge name={v.status} />}</td>
-                  </tr>
-                ))}
-              </tbody></table>
-            )}
-          </Card>
-          {(data?.verdicts.length ?? 0) > 0 && (
-            <Card title="원인별 판정">
-              <table className="tbl">
-                <thead><tr><th>첫째 원인</th><th>건</th><th>맞음</th><th>다름</th><th>모름</th></tr></thead>
-                <tbody>{data!.verdicts.map((v) => <tr key={v.cause}><td>{v.cause}</td><td>{v.total}</td><td>{v.맞음}</td><td>{v.다름}</td><td>{v.모름}</td></tr>)}</tbody>
-              </table>
-            </Card>
-          )}
-        </div>
-        {current ? <Detail key={current} seq={current} onJudged={reload} /> : <div />}
-      </div>
+      {rows.length === 0 ? <Empty>{loading ? "불러오는 중..." : "조사 기록이 없습니다."}</Empty> : tab === "list" ? (
+        <table className="tbl">
+          <thead><tr><th>경보</th><th>유력한 원인</th><th>판정</th><th>시작</th></tr></thead>
+          <tbody>{rows.map((v) => (
+            <tr key={v.inv_seq} className="click" onClick={() => navigate(`/investigations/${v.inv_seq}`)}>
+              <td>{v.title ?? `경보 ${v.alerts}건`}</td><td>{v.top_cause ?? ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ) : (
+        <table className="tbl max-w-[720px]">
+          <thead><tr><th>원인</th><th className="n">조사</th><th className="n">일치</th><th className="n">불일치</th><th className="n">보류</th></tr></thead>
+          <tbody>{data!.verdicts.map((v) => (
+            <tr key={v.cause}><td>{v.cause}</td><td className="n">{v.total}</td><td className="n">{v.맞음}</td><td className="n">{v.다름}</td><td className="n">{v.모름}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
     </div>
   );
 }
 
-function Detail({ seq, onJudged }: { seq: number; onJudged: () => Promise<void> }) {
+function Detail({ seq }: { seq: number }) {
   const { data: d, error, reload } = useLoad(() => get<InvestigationDetail>(`op/investigations/${seq}`), [seq]);
+  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("summary");
   if (error) return <ErrorLine text={error} />;
   if (!d) return <Empty>불러오는 중...</Empty>;
+  const done = d.status === "완료";
+  const [head, ...sections] = normalizeSections(d.shown);
+  const isCause = (s: Section) => s.title.startsWith("원인 후보"), isTime = (s: Section) => s.title === "시간 순서";
   return (
-    <div className="flex min-w-0 flex-col gap-3">
-      {d.status === "완료" ? (
-        <Card title={`조사 기록 ${d.inv_seq}`} right={<span className="text-[12px] text-ink-2">메일 {d.send_result} · 받는 사람 {d.recipients.join(", ") || "없음"}</span>}>
-          {normalizeSections(d.shown).map((s, i) => <SectionView key={i} s={s} first={i === 0} modelNote="" />)}
-        </Card>
-      ) : (
-        <Card title={`조사 ${d.inv_seq}`}>
-          <Empty>{d.status === "실패" ? "에이전트가 시간 안에 결과를 올리지 않았습니다. 아래 경보를 직접 확인하십시오." : "에이전트가 조사하고 있습니다. 30분 안에 결과가 없으면 실패로 닫힙니다."}</Empty>
-        </Card>
-      )}
-      {d.status === "완료" && <Judge d={d} onDone={async () => { await reload(); await onJudged(); }} />}
-      <Card title={`조사한 경보 ${d.alerts.length}건`}>
-        <table className="tbl">
-          <thead><tr><th>발생</th><th>출처</th><th>심각도</th><th>제목</th><th>대상</th></tr></thead>
-          <tbody>{d.alerts.map((a) => (
-            <tr key={a.alert_seq}>
-              <td className="whitespace-nowrap">{dt(a.occurred_at)}</td><td>{a.source}</td><td><Badge name={a.severity} /></td>
-              <td>{a.title}{a.suspect && <span className="badge badge-bad ml-1">의심</span>}<div className="text-[12px] text-ink-2">{a.detail}</div></td><td>{a.asset}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </Card>
-      {d.status === "완료" && (
-        <Card title={`근거 항목 ${d.evidence.length}건`} right={<span className="text-[12px] text-ink-2">자료 보관함은 24시간 뒤 지워집니다</span>}>
-          {d.evidence.length === 0 ? <Empty>근거 참조가 없습니다.</Empty> : <EvidenceTable items={d.evidence} />}
-        </Card>
+    <div>
+      <PageTitle title={d.title ?? d.alerts[0]?.title ?? `조사 ${d.inv_seq}`} state={<Badge name={stateOf(d)} />} />
+      <Info rows={[["발생", dt(d.alerts[0]?.occurred_at ?? d.opened_at)], ["조사 시점 상태", head?.lines[0]?.split(" · ")[2]], ["대상", d.alerts[0]?.asset]]} />
+      {d.status === "실패" && <div className="gf-down" role="alert">조사에 실패했습니다. 경보를 직접 확인하십시오.</div>}
+      {(d.status === "대기" || d.status === "조사중") && <Empty>에이전트가 조사하고 있습니다.</Empty>}
+      {!done ? <Alerts d={d} /> : (
+        <div className="split">
+          <div className="min-w-0">
+            <Tabs items={TABS} on={tab} onPick={setTab} />
+            {tab === "summary" && (
+              <>
+                {sections.filter(isCause).map((s, i) => <Cause key={i} s={s} />)}
+                {sections.filter((s) => !isCause(s) && !isTime(s) && !s.model && !s.title.startsWith("[모델 의견]")).map((s, i) => <SectionView key={i} s={s} />)}
+              </>
+            )}
+            {tab === "timeline" && sections.filter(isTime).map((s, i) => <SectionView key={i} s={{ ...s, title: "" }} />)}
+            {tab === "evidence" && (
+              <>
+                {sections.filter((s) => s.model).map((s, i) => <SectionView key={i} s={s} />)}
+                <Block title="조사한 경보"><Alerts d={d} /></Block>
+                <Block title="수집 자료"><Evidence items={d.evidence} /></Block>
+              </>
+            )}
+          </div>
+          <aside><Judge d={d} onDone={reload} /></aside>
+        </div>
       )}
     </div>
+  );
+}
+
+const Alerts = ({ d }: { d: InvestigationDetail }) => (
+  <table className="tbl"><tbody>{d.alerts.map((a) => (
+    <tr key={a.alert_seq}>
+      <td className="w-[60px]"><Badge name={a.severity} /></td>
+      <td>{a.title}{a.suspect && <span className="badge badge-bad ml-1">주입 의심</span>}<div className="text-ink-2">{a.detail}</div></td><td className="t n">{dt(a.occurred_at)}</td>
+    </tr>
+  ))}</tbody></table>
+);
+
+/** 가장 유력한 원인과 그 근거. 나머지 후보는 이름만 적는다. */
+function Cause({ s }: { s: Section }) {
+  const { causes } = splitCauses(s.lines);
+  const top = causes[0]?.likelihood !== "낮음" ? causes[0] : undefined;
+  const others = causes.filter((c) => c !== top);
+  return (
+    <Block title={s.title.replace(/^원인 후보:? ?/, "") || "유력한 원인"}>
+      {top ? (
+        <div className="doc">
+          <div className="text-[20px] leading-[28px] text-white">{top.name}</div>
+          <ul className="mt-1!">{top.pros.map((t) => <li key={t}>{t}</li>)}</ul>
+          {top.cons.length > 0 && <div className="mt-2 text-ink-2">반론: {top.cons.join(" ")}</div>}
+        </div>
+      ) : <div>유력한 원인을 찾지 못했습니다.</div>}
+      {others.length > 0 && <div className="mt-2 text-[13px] text-ink-2">다른 후보: {others.map((c) => c.name).join(", ")}</div>}
+    </Block>
   );
 }
 
@@ -102,11 +131,12 @@ function Judge({ d, onDone }: { d: InvestigationDetail; onDone: () => Promise<vo
     } catch (e) { notify(errText(e), "error"); } finally { setBusy(false); }
   }
   return (
-    <Card title="원인이 맞았습니까?" right={d.verdict ? <span className="text-[12px] text-ink-2">{d.verdict_by} · {dt(d.verdict_at)}</span> : undefined}>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {VERDICTS.map((v) => <button key={v.key} className={`btn ${d.verdict === v.key ? "btn-primary" : ""}`} aria-pressed={d.verdict === v.key} disabled={busy} onClick={() => void send(v.key)}>{v.label}</button>)}
-        <label className="flex min-w-[260px] flex-1 items-center gap-1">실제 원인 <input className="inp flex-1" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="확인한 내용을 적고 왼쪽 단추를 누릅니다" /></label>
+    <Block title="원인 판정">
+      <label className="fld mb-3"><span>메모</span><textarea className="inp" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <div className="flex gap-2" role="group" aria-label="첫째 원인이 맞았는지">
+        {VERDICTS.map((v) => <button key={v} className={`btn flex-1 ${d.verdict === v ? "btn-primary" : ""}`} aria-pressed={d.verdict === v} disabled={busy} onClick={() => void send(v)}>{label(v).replace("원인 ", "")}</button>)}
       </div>
-    </Card>
+      {d.verdict && <div className="mt-2 text-[12px] text-ink-2">{d.verdict_by}, {dt(d.verdict_at)}</div>}
+    </Block>
   );
 }

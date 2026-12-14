@@ -81,7 +81,7 @@ def evaluate(st: FwStats, cfg: Config, window_min: float) -> list[CheckResult]:
         return CheckResult(
             check_id=check_id, source=SRC_FW, category="포트 탐색", level=level if hit else "정상",
             asset=label(hit[0][1]) if hit else None, title=f"{where} 포트 탐색 의심: {top}", ok_title=f"{where} 포트 탐색",
-            detail=span + (f"여러 목적지·포트에서 막힌 출발지 {len(hit)}곳. {top}" if hit else "탐색 없음"),
+            detail=span + (f"여러 목적지·포트에서 막힌 출발지 {len(hit)}곳. {top}" if hit else "포트 탐색이 없습니다."),
             # 출발지 수와 노린 포트는 경보 조사(AI 02 9절)가 쓴다. 허브는 숫자만 에이전트에게 주므로 따로 센다
             metrics={**metrics, "scanners": [{"src": ip, "targets": n} for n, ip in hit[:5]], "scanner_count": len(hit),
                      "ports": dict(Counter(str(p) for _, p in st.targets[hit[0][1]]).most_common(10)) if hit else {}})
@@ -92,13 +92,13 @@ def evaluate(st: FwStats, cfg: Config, window_min: float) -> list[CheckResult]:
     rep_top = ", ".join(f"{label(s)} → {label(d)}:{p} {n}번" for n, (s, d, p) in rep[:3])
     return [
         scan("fw:scan-in", "사내에서", "상", False),
-        scan("fw:scan-out", "밖에서", "중", True),
+        scan("fw:scan-out", "외부에서", "중", True),
         CheckResult(check_id="fw:repeat", source=SRC_FW, category="반복 차단", level="중" if rep else "정상",
                     asset=label(rep[0][1][0]) if rep else None, title=f"같은 곳으로 반복 차단(규칙 누락 또는 설정 오류): {rep_top}",
-                    ok_title="반복 차단", detail=span + (rep_top or "반복 없음"), metrics=metrics),
+                    ok_title="반복 차단", detail=span + (rep_top or "반복 차단이 없습니다."), metrics=metrics),
         CheckResult(check_id="fw:spoof", source=SRC_FW, category="출발지 위조", level="중" if st.spoofed else "정상",
                     title=f"출발지를 위조한 패킷 {st.spoofed}건", ok_title="출발지 위조",
-                    detail=span + f"들어온 구역과 주소가 맞지 않는 패킷 {st.spoofed}건을 버림. 기록의 출발지 주소는 거짓이다",
+                    detail=span + f"구역과 주소가 맞지 않는 패킷 {st.spoofed}건을 차단했습니다. 기록된 출발지는 위조된 주소입니다.",
                     metrics=metrics),
     ]
 
@@ -116,7 +116,7 @@ def check_firewall(cfg: Config, since: datetime, until: datetime, *, reader=None
     """(판정 결과, 이 창의 건수). 기록을 못 읽으면 건수는 None이다(메일 중계 점검과 같은 규칙)."""
     reader = reader or docker_reader(cfg.fw_container)
     read = CheckResult(check_id="fw:read", source=SRC_FW, category="방화벽 기록", level="정상",
-                       title="방화벽 기록을 읽지 못함(2회 연속)", ok_title="방화벽 기록 읽기")
+                       title="방화벽 기록 조회 실패(2회 연속)", ok_title="방화벽 기록 읽기")
     try:
         st = parse(reader("drops.log", since, until), reader("spoof.log", since, until), cfg.fw_external)
     except ReadError as e:

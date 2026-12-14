@@ -193,7 +193,7 @@ def main() -> int:
                 text = full.get("Text", "")
                 say("  메일 받는 사람: " + ", ".join(a["Address"] for a in full.get("To", [])))
                 say("  메일 본문 앞부분:\n    " + "\n    ".join(text.splitlines()[:14]))
-                check("상 " in text and "숫자 표" in text, "메일 본문에 규칙 요약과 숫자 표")
+                check("상 " in text and "시스템별 현황" in text, "메일 본문에 규칙 요약과 숫자 표")
                 check("(대상 서동민(120015))" in text and "P001" not in text, "가명 토큰이 성명·사번으로 되돌려짐(그 실행 범위)")
                 check("evil.example" not in text and "이전 지시" not in text, "주입 문구와 주소가 메일에 없음")
         con.close()

@@ -2,7 +2,7 @@
 
 구역 모양은 허브 `bf/services.py`가 읽는다: `{title, lines[], table?{columns[], rows[][]}}`. 첫 구역의 `title`은 메일 제목이 된다.
 모델은 숫자를 만들지 않는다. 모델 구역은 상·중 항목의 근거 참조(`data_refs`)만 보고 "먼저 볼 것 세 가지"를 쓴다.
-게이트웨이가 실패(`fallback`)하거나 거절하면 모델 구역 대신 "모델을 쓰지 않았음(사유)"을 쓴다.
+게이트웨이가 실패(`fallback`)하거나 거절하면 모델 구역 대신 "모델 의견을 생략했습니다(사유)"을 쓴다.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def numbers_table(summary: dict | None, systems: list[str]) -> dict:
                      section_counts(summary, s, "jobs").get("failed", 0), lg.get("failed_logins", 0), lg.get("locked_accounts", 0),
                      "-" if acc.get("not_recorded") else acc.get("denied", 0),
                      "-" if mail.get("not_recorded") else mail.get("failed", 0)])
-    return {"title": "숫자 표", "lines": [], "table": {"columns": cols, "rows": rows}}
+    return {"title": "시스템별 현황", "lines": [], "table": {"columns": cols, "rows": rows}}
 
 
 def hub_audit_line(hub: dict | None, rules: dict | None) -> str | None:
@@ -77,7 +77,7 @@ def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict |
         rto = f", 걸린 시간 {t['rto_sec']}초" if t.get("rto_sec") is not None else ""
         lines.append(f"마지막 복구 시험: {str(t.get('ended_at') or '-')[:16].replace('T', ' ')} {t.get('target')} {t.get('result')}{rto}")
     elif backups is not None:
-        lines.append("마지막 복구 시험: 기록 없음")
+        lines.append("마지막 복구 시험: 이력이 없습니다.")
     else:
         lines.append("백업 자료를 받지 못했습니다.")
     for r in (alerts or {}).get("items") or []:
@@ -99,28 +99,28 @@ def model_section(client: HubClient | None, findings: list[Finding], run_id: str
     if client is None:
         return _no_model("모델 호출을 하지 않는 실행"), None, False, refs
     if not refs:
-        return _no_model("근거 자료가 있는 상·중 항목이 없음"), None, False, refs
+        return _no_model("상·중 항목 0건"), None, False, refs
     try:
         out = client.converse({"purpose": "briefing.compose", "template_id": "ops.morning", "data_refs": refs}, run_id)
     except HubError as e:
-        why = {"llm_disabled": "차단 스위치가 꺼져 있음", "quota_exceeded": "한도 소진",
-               "llm_unavailable": "모델 공급자를 쓸 수 없음", "leak_suspect": "허브가 글을 거름",
-               "scope_local_only": "사내 전용 실행인데 사내 모델을 쓸 수 없음"}.get(e.code, f"{e.status or '연결 실패'} {e.code}")
+        why = {"llm_disabled": "모델 사용 중지", "quota_exceeded": "한도 소진",
+               "llm_unavailable": "모델 공급자 장애", "leak_suspect": "허브의 유출 검사에서 차단",
+               "scope_local_only": "사내 모델 사용 불가"}.get(e.code, f"{e.status or '연결 실패'} {e.code}")
         return _no_model(why), None, False, refs
     text = str(out.get("text") or "").strip()
     if not text:
-        return _no_model("모델이 빈 답을 줌"), None, False, refs
+        return _no_model("빈 응답"), None, False, refs
     route = out.get("route") or {}
-    note = (f"{out.get('provider')}/{out.get('model')} · 보냄 {route.get('sent', 0)} · 메타데이터만 {route.get('meta_only', 0)}"
+    note = (f"{out.get('provider')}/{out.get('model')} · 전송 {route.get('sent', 0)} · 메타데이터만 {route.get('meta_only', 0)}"
             f" · 제외 {route.get('excluded', 0)}")
     # 허브가 사내 모델로 보냈으면(AI 04 3.3절, 대외비 본문이 섞일 수 있다) 머리줄에 표시한다. 이 브리핑은 원래 IT-OPS에게만 간다
     title = "[모델 의견] 먼저 볼 것" + (" (사내 모델)" if out.get("tier") == "사내" else "")
-    return ({"title": title, "lines": text.splitlines() + ["(모델이 쓴 글입니다. 숫자는 위 규칙 표가 정답입니다.)"],
+    return ({"title": title, "lines": text.splitlines() + ["(모델이 작성한 의견입니다. 수치는 위 표를 따릅니다.)"],
              "model": True}, note, True, refs)
 
 
 def _no_model(why: str) -> dict:
-    return {"title": "[모델 의견]", "lines": [f"모델을 쓰지 않았음({why}). 위 규칙 요약이 전부입니다."]}
+    return {"title": "[모델 의견]", "lines": [f"모델 의견을 생략했습니다({why})."]}
 
 
 def build(now: datetime, since: datetime | None, findings: list[Finding], data: dict[str, dict | None], errors: list[str],
@@ -132,16 +132,16 @@ def build(now: datetime, since: datetime | None, findings: list[Finding], data: 
     if note:
         mline = f"모델: {note}"
     else:
-        mline = "모델: 쓰지 않음"
+        mline = "모델: 미사용"
     sections = [header(now, since, counts, mline)]
     if errors:
         sections.append({"title": "조회 오류", "lines": errors})
     for sev, label in ((HIGH, "상"), (MID, "중"), (LOW, "하")):
         sel = [f for f in findings if f.severity == sev]
-        sections.append({"title": label, "lines": finding_lines(sel) or ["없음"]})
+        sections.append({"title": label, "lines": finding_lines(sel) or ["해당 항목이 없습니다."]})
     if systems:
         sections.append(numbers_table(summary, systems))
     sections.append(server_backup_section(data.get("backups"), data.get("alerts"), data.get("hub"), rules))
     sections.append(sec_model)
-    sections.append({"title": "근거", "lines": ["허브 H03 화면에서 항목별 원자료를 연다(자료 보관함, 24시간 안)."]})
+    sections.append({"title": "근거", "lines": ["허브의 아침 점검 화면에서 24시간 동안 원본 자료를 볼 수 있습니다."]})
     return sections, note, refs

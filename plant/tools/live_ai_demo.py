@@ -612,7 +612,7 @@ def check_briefing(ctx: dict) -> None:
     mid = "\n".join((sec.get("중") or {}).get("lines") or [])
     low = "\n".join((sec.get("하") or {}).get("lines") or [])
     findings = high + "\n" + mid + "\n" + low
-    table = (sec.get("숫자 표") or {}).get("table") or {}
+    table = (sec.get("시스템별 현황") or {}).get("table") or {}
     # 연동
     # 연동(02 7.2절 2026-12-12 수정, S1·S2): 숫자 표의 시스템별 연동 실패·보류 건수. 업무 거절(409)은 항목으로 만들지 않는다
     trows = table.get("rows") or []
@@ -636,7 +636,7 @@ def check_briefing(ctx: dict) -> None:
                  f"표에 남은 것: {[(r[0], r[1]) for r in rows]}(②의 백업이 ops.backups 24시간 창 안에 있어야 한다)")
     m = re.search(r"마지막 복구 시험: (\S+ \S+) (\S+) (\S+), 걸린 시간 (\d+)초", sbl)
     check(m and m.group(3) == "성공", f"복구 시험 성공과 걸린 시간: {m.group(0) if m else sbl[:120]}")
-    nofull = re.findall(r"\[백업\] (\S+) 24시간 안에 전체 백업 성공이 없음", high)
+    nofull = re.findall(r"\[백업\] (\S+) 24시간 안에 성공한 전체 백업이 없습니다", high)
     sample_check(not nofull, "상 항목에 '전체 백업 없음'이 없음(전체 백업 다섯 시스템 성공)",
                  f"'24시간 안에 전체 백업 성공이 없음'(상) {len(nofull)}건: {nofull}")
     check("디스크 여유" in sbl and "DB 로그 사용률" in sbl, "서버 점검 요약: 디스크 여유·DB 로그 사용률")

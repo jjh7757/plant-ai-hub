@@ -25,7 +25,7 @@ def check_disks(cfg: Config, *, usage: Callable = shutil.disk_usage) -> list[Che
             u = usage(path)
         except OSError as e:
             out.append(CheckResult(check_id=f"disk:{label}", source=SRC_SERVER, category="디스크", asset=label, level="중",
-                                   failed=True, title=f"디스크 {label}을(를) 읽지 못함", ok_title=f"디스크 {label} 읽기",
+                                   failed=True, title=f"디스크 {label} 조회 실패", ok_title=f"디스크 {label} 읽기",
                                    detail=f"{path}: {type(e).__name__}", metrics={}))
             continue
         pct = round(u.free / u.total * 100, 1) if u.total else 0.0

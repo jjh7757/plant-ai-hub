@@ -58,6 +58,7 @@ docker compose exec prometheus promtool test rules /etc/prometheus/rules.test.ym
 | 증상 | 원인과 조치 |
 |---|---|
 | Windows 대시보드의 CPU·메모리가 비어 있음 | 대시보드를 만든 뒤 `windows_exporter`가 지표 이름을 바꿨다(`windows_cpu_time_total` → `windows_cpu_time_seconds_total` 등). 나오는 이름과 대조해 `setup.py`가 고치고, 고칠 곳이 없으면 멈춘다 |
+| 고친 대시보드가 Grafana에 나타나지 않음 | Windows 폴더를 컨테이너에 물리면 파일 변경 알림이 오지 않는다. 30초마다 읽게 했다(`updateIntervalSeconds`) |
 | Linux의 Root 디스크가 `N/A` | Docker Desktop의 `/`는 `overlay`인데 기본 설정이 빼고 센다. `overlay`를 넣고, 같은 디스크가 여러 번 잡히는 마운트를 뺐다 |
 
 ## 한계

@@ -1,6 +1,6 @@
 """원인 판정(AI 02 9.4절): `playbooks.toml`의 신호를 허브가 준 자료로 확인한다. 같은 자료면 늘 같은 판정이 나온다.
 
-신호의 결과는 셋이다: 맞음(True)·아님(False)·모름(None). 모름은 점수에 넣지 않고 "확인하지 못한 것"으로 돌려준다.
+신호의 결과는 셋이다: 맞음(True)·아님(False)·모름(None). 모름은 점수에 넣지 않고 "추가 확인 필요"으로 돌려준다.
 경보보다 앞서 점검한 "정상"은 경보 뒤에도 정상이라는 근거가 아니므로 모름으로 본다.
 """
 
@@ -111,15 +111,15 @@ def _bad_ids(c: Case, t0: datetime, pattern: str, level: str, before_min: int) -
 def _unchecked(c: Case, t0: datetime, ids: set[str]) -> str:
     """이 점검들을 "정상이었다"고 할 수 없는 까닭. 모두 경보 무렵이나 그 뒤에 점검했으면 빈 글."""
     if not c.history_ok:
-        return "점검 이력을 받지 못함"
+        return "점검 이력을 조회하지 못했습니다."
     if not ids:
-        return "이 점검의 기록이 없음"
+        return "점검 기록이 없습니다."
     for cid in sorted(ids):
         last = parse_time((c.checks.get(cid) or {}).get("last_at"))
         if last is None:
-            return "이 점검의 기록이 없음"
+            return "점검 기록이 없습니다."
         if last < t0 - c.lag:
-            return f"마지막 점검이 {last:%H:%M}으로 경보보다 앞섬"
+            return f"마지막 점검({last:%H:%M})이 경보보다 이릅니다."
     return ""
 
 
@@ -156,7 +156,7 @@ def check_signal(sig: dict, c: Case, trigger: dict) -> Signal:
         v = (row.get("values") or {}).get(sig["key"]) or {}
         a, b = num(v.get("first")), num(v.get("last"))
         if a is None or b is None:
-            return Signal(None, why_unknown="점검 이력이 없음")
+            return Signal(None, why_unknown="점검 기록이 없습니다.")
         return Signal(_op(abs(b - a), sig["op"], sig["value"]), refs=[row["ref"]] if row.get("ref") else [])
     if kind == "login":
         user = trigger.get("user")
@@ -184,7 +184,7 @@ def judge(c: Case, trigger: dict, pb: dict, score: dict) -> Finding:
                     checks |= r.checks
                     refs += r.refs
                 elif r.hit is None and sig.get("unknown"):
-                    unknowns.append(f"{sig['unknown']}: {r.why_unknown or '자료가 없음'}")
+                    unknowns.append(f"{sig['unknown']}: {r.why_unknown or '자료가 없습니다.'}")
         likelihood = HIGH if total >= score["high"] else SOME if total >= score["some"] else LOW
         causes.append(Cause(spec["name"], total, likelihood, pros, cons, checks, list(dict.fromkeys(refs))))
     causes.sort(key=lambda x: -x.score)  # 같은 점수는 적힌 순서 그대로

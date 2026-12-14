@@ -43,14 +43,13 @@ def rules_view() -> dict:
     rules = dict(active_rules())
     ex_origins = [int(x) for x in rules.get("exclude_origins") or ()]
     lines = [
-        f"출처 {', '.join(ORIGIN_NAME.get(o, str(o)) for o in ex_origins) or '없음'}: 등급과 상관없이 제외(건수만)",
-        f"등급 {GRADE_NAME.get(int(rules['exclude_grade_min']), rules['exclude_grade_min'])} 이상: 제외(건수만)",
-        f"등급 {GRADE_NAME.get(int(rules['meta_only_grade_min']), rules['meta_only_grade_min'])} 이상: 메타데이터만(자유글 생략)",
-        "그 밖(자사, 사내·공개): 보냄. 식별자는 가명 토큰, 자유글은 가림",
-        f"사내 모델: 자사 {GRADE_NAME.get(int(rules.get('local_full_text_grade_max', 3)), '대외비')} 이하는 본문까지"
-        "(본문 허용 목적만, 에이전트에게 주는 값은 그대로)",
-        f"등급을 읽지 못하면 {GRADE_NAME.get(int(rules['unknown_grade_as']), rules['unknown_grade_as'])}로 본다",
-        f"출처를 읽지 못하면 {ORIGIN_NAME.get(int(rules['unknown_origin_as']), rules['unknown_origin_as'])}으로 본다",
+        f"출처 {', '.join(ORIGIN_NAME.get(o, str(o)) for o in ex_origins) or '-'} 자료: 전송하지 않습니다.",
+        f"등급 {GRADE_NAME.get(int(rules['exclude_grade_min']), rules['exclude_grade_min'])} 이상 자료: 전송하지 않습니다.",
+        f"등급 {GRADE_NAME.get(int(rules['meta_only_grade_min']), rules['meta_only_grade_min'])} 이상 자료: 메타데이터만 전송합니다.",
+        "그 밖의 자료: 식별자를 가명으로 바꾸고 민감한 글을 가린 뒤 전송합니다.",
+        f"사내 모델: 자사 {GRADE_NAME.get(int(rules.get('local_full_text_grade_max', 3)), '대외비')} 이하 자료는 본문까지 전송합니다.",
+        f"등급을 확인할 수 없는 자료: {GRADE_NAME.get(int(rules['unknown_grade_as']), rules['unknown_grade_as'])} 등급으로 처리합니다.",
+        f"출처를 확인할 수 없는 자료: {ORIGIN_NAME.get(int(rules['unknown_origin_as']), rules['unknown_origin_as'])} 자료로 처리합니다.",
     ]
     return {"rules": {k: (list(v) if isinstance(v, (tuple, list)) else v) for k, v in rules.items()},
             "source": "코드 기본값" if rules == dict(ROUTE_RULES) else "hub.toml [lg.route_rules]", "lines": lines}

@@ -37,14 +37,9 @@ function CredentialStep() {
         <Row label="사번"><input className="inp" autoFocus autoComplete="username" value={userId} onChange={(e) => setUserId(e.target.value)} /></Row>
         <Row label="비밀번호"><input className="inp" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Row>
         {err && <div className="mb-2 text-danger" role="alert">{err}</div>}
-        <div className="flex items-center justify-between gap-2">
-          <Link className="text-accent underline" to="/setup">처음 사용(설정 링크)</Link>
-          <button className="btn btn-primary" disabled={busy || !userId || !password}>로그인</button>
-        </div>
+        <button className="btn btn-primary mt-1 w-full" disabled={busy || !userId || !password}>로그인</button>
       </form>
-      <p className="mt-3 text-[12px] text-ink-2">
-        네 시스템과 사번은 같지만 비밀번호는 따로입니다. 처음 쓰는 분은 ERP에 등록된 메일로 받은 설정 링크로 비밀번호를 정하십시오.
-      </p>
+      <Link className="link mt-4 block text-center" to="/setup">처음 사용하십니까?</Link>
     </AuthCard>
   );
 }
@@ -69,14 +64,14 @@ function MfaStep() {
   return (
     <AuthCard title="2단계 인증">
       <form onSubmit={submit}>
-        <p className="mb-3 text-ink-2">{sentTo ? `등록된 메일(${sentTo})로` : "등록된 메일로"} 보낸 인증번호 6자리를 입력하십시오.</p>
+        <p className="mb-4 text-ink-2">{sentTo || "등록된 메일"}로 인증번호 6자리를 보냈습니다.</p>
         <Row label="인증번호">
           <input className="inp" inputMode="numeric" maxLength={6} autoFocus autoComplete="one-time-code"
             value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
         </Row>
-        <div className="mb-2 text-[12px] text-ink-2">남은 시간 {mmss(left)} · 다시 받으려면 처음으로 돌아가 1분 뒤에 다시 로그인하십시오.</div>
+        <div className="mb-4 text-[12px] text-ink-2">{left > 0 ? `남은 시간 ${mmss(left)}` : "시간이 지났습니다. 처음으로 돌아가 다시 로그인하십시오."}</div>
         {err && <div className="mb-2 text-danger" role="alert">{err}</div>}
-        <div className="flex justify-end gap-1.5">
+        <div className="flex justify-end gap-2">
           <button type="button" className="btn" onClick={() => void logout()}>처음으로</button>
           <button className="btn btn-primary" disabled={busy || code.length !== 6 || left === 0}>확인</button>
         </div>

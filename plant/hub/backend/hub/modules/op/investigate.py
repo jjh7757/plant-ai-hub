@@ -77,7 +77,7 @@ def open_and_call(database) -> dict:
     with database.session() as s:
         now = clock.now()
         for v in s.scalars(select(OpInvestigation).where(OpInvestigation.status.in_((WAIT, RUNNING)), OpInvestigation.expires_at < now)):
-            _fail(s, v, "30분 안에 결과가 오지 않음", now)
+            _fail(s, v, "30분 안에 결과를 받지 못했습니다.", now)
             out["failed"] += 1
         a = find_agent(s)
         if a is None:
@@ -252,7 +252,7 @@ def verdict_counts(s: Session) -> list[dict]:
     out: dict[str, dict] = {}
     for cause, verdict, n in s.execute(select(OpInvestigation.top_cause, OpInvestigation.verdict, func.count())
                                        .where(OpInvestigation.status == DONE).group_by(OpInvestigation.top_cause, OpInvestigation.verdict)):
-        row = out.setdefault(cause or "(원인 후보 없음)", {"cause": cause or "(원인 후보 없음)", "total": 0, **{k: 0 for k in VERDICTS}})
+        row = out.setdefault(cause or "(원인 미상)", {"cause": cause or "(원인 미상)", "total": 0, **{k: 0 for k in VERDICTS}})
         row["total"] += n
         if verdict in VERDICTS:
             row[verdict] += n

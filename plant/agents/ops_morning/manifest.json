@@ -1,7 +1,7 @@
 {
   "agent_cd": "ops_morning",
   "name": "IT 운영 아침 점검",
-  "description": "매일 아침 네 시스템 운영 요약·백업·경보·허브 상태를 규칙으로 판정해 IT-OPS에게 브리핑한다",
+  "description": "매일 아침 시스템·백업·경보 상태를 점검해 IT 운영 담당에게 알립니다.",
   "version": "1.0.0",
   "maker": "정보보안팀",
   "call_url": "http://127.0.0.1:9510",

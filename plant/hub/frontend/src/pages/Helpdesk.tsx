@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useParams } from "react-router";
 import type { ApprovalRequest, Conversation, ConversationRow, Turn, TurnButton } from "../api";
 import { dt } from "../lib/format";
-import { Badge, Card, Empty, ErrorLine, PageTitle, errText, useLoad } from "../parts/Parts";
+import { Badge, Block, Empty, ErrorLine, PageTitle, Refresh, errText, useLoad } from "../parts/Parts";
 
 const POLL_MS = 2000;
 const POLL_TRIES = 15; // 30초
@@ -32,29 +32,29 @@ export default function Helpdesk() {
   const current = cid ? Number(cid) : null;
   return (
     <div>
-      <PageTitle id="H10" title="헬프데스크">
-        {list.map((a) => <button key={a.agent_cd} className="btn btn-primary" onClick={() => void start(a.agent_cd)}>새 대화: {a.name}</button>)}
+      <PageTitle title="헬프데스크">
+        {list.map((a) => <button key={a.agent_cd} className="btn btn-primary" onClick={() => void start(a.agent_cd)}>{list.length > 1 ? `${a.name} 새 대화` : "새 대화"}</button>)}
       </PageTitle>
       <ErrorLine text={agents.error} />
-      {agents.data && list.length === 0 && <div className="mb-2 text-ink-2">쓸 수 있는 헬프데스크 에이전트가 없습니다(설치되지 않았거나 내 그룹이 사용 대상이 아닙니다).</div>}
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[220px_1fr_320px]">
-        <Card title="내 대화">
+      {agents.data && list.length === 0 && <div className="mb-2 text-ink-2">쓸 수 있는 헬프데스크가 없습니다. IT 운영 담당에게 문의하십시오.</div>}
+      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[200px_minmax(0,1fr)_280px]">
+        <Block title="내 대화">
           {(convs.data?.conversations ?? []).length === 0 ? <Empty>대화가 없습니다.</Empty> : (
             <ul className="m-0 list-none p-0">
               {convs.data!.conversations.map((c) => (
                 <li key={c.conversation_id}>
-                  <button className={`block w-full px-2 py-1 text-left ${c.conversation_id === current ? "bg-accent-soft font-semibold" : "hover:bg-head"}`}
+                  <button className={`mb-0.5 block w-full cursor-pointer rounded-[6px] px-2 py-1.5 text-left ${c.conversation_id === current ? "bg-accent-soft" : "hover:bg-head"}`}
                     onClick={() => navigate(`/helpdesk/${c.conversation_id}`)}>
-                    <div>대화 {c.conversation_id} {c.ended_at && <span className="badge">끝남</span>}</div>
-                    <div className="text-[12px] text-ink-2">{c.agent_name} · {dt(c.last_at ?? c.started_at)}</div>
+                    <div>대화 {c.conversation_id}{c.ended_at && <span className="text-ink-2"> 종료</span>}</div>
+                    <div className="text-[12px] text-ink-2">{dt(c.last_at ?? c.started_at)}</div>
                   </button>
                 </li>
               ))}
             </ul>
           )}
-        </Card>
+        </Block>
         {current ? <Chat key={current} cid={current} onChanged={() => { void convs.reload(); void reqs.reload(); }} />
-          : <Card title="대화"><Empty>위의 [새 대화]를 누르거나 왼쪽에서 대화를 고르십시오.</Empty></Card>}
+          : <Empty>대화를 고르거나 새로 시작하십시오.</Empty>}
         <MyRequests rows={reqs.data?.requests ?? []} error={reqs.error} reload={reqs.reload} />
       </div>
     </div>
@@ -111,23 +111,23 @@ function Chat({ cid, onChanged }: { cid: number; onChanged: () => void }) {
 
   const ended = !!conv?.ended_at;
   return (
-    <Card title={`대화 ${cid}`} right={!ended && <button className="btn" onClick={() => void close()}>대화 끝내기</button>}>
+    <Block title={`대화 ${cid}`} right={!ended && <button className="btn" onClick={() => void close()}>대화 종료</button>}>
       <ErrorLine text={error} />
-      <div className="mb-2 border border-line-soft bg-warn-soft p-1.5 text-[12px]">비밀번호나 인증번호를 대화창에 쓰지 마십시오. 헬프데스크는 본인 계정만 다룹니다.</div>
-      <div className="mb-2 flex max-h-[56vh] min-h-[240px] flex-col gap-2 overflow-y-auto bg-ground p-2">
+      <div className="mb-3 flex max-h-[60vh] min-h-[280px] flex-col gap-4 overflow-y-auto border-y border-line-soft py-4">
         {(conv?.turns ?? []).map((t) => <TurnView key={t.turn_id} t={t} onChanged={async () => { await load(); onChanged(); }} />)}
         {waiting && <div className="text-[12px] text-ink-2">답을 기다리는 중...</div>}
         <div ref={endRef} />
       </div>
       {ended ? <div className="text-ink-2">끝난 대화입니다. 새 대화를 시작하십시오.</div> : (
-        <form className="flex gap-1.5" onSubmit={send}>
-          <textarea className="inp flex-1" rows={2} maxLength={2000} placeholder="예: PMS 로그인이 안 돼요" value={text}
+        <form className="flex items-end gap-2" onSubmit={send}>
+          <textarea className="inp flex-1" rows={2} maxLength={2000} aria-label="보낼 글" value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
           <button className="btn btn-primary self-end" disabled={busy || !text.trim()}>보내기</button>
         </form>
       )}
-    </Card>
+      {!ended && <div className="mt-1 text-[12px] text-ink-2">비밀번호와 인증번호는 쓰지 마십시오.</div>}
+    </Block>
   );
 }
 
@@ -136,9 +136,9 @@ function TurnView({ t, onChanged }: { t: Turn; onChanged: () => Promise<void> })
   const hub = t.speaker === "허브";
   return (
     <div className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-      <div className={`max-w-[80%] border px-2 py-1 ${mine ? "border-accent bg-accent-soft" : hub ? "border-line bg-head" : "border-line bg-panel"}`}>
-        <div className="mb-0.5 text-[11px] text-ink-2">{t.speaker === "에이전트" ? "헬프데스크 에이전트" : t.speaker === "허브" ? "허브 알림" : "나"} · {dt(t.created_at)}
-          {t.masked && <span className="badge badge-warn ml-1">가림</span>}</div>
+      <div className={`max-w-[80%] ${mine ? "rounded-[10px] bg-head px-3 py-2" : hub ? "text-ink-2" : ""}`}>
+        <div className="mb-0.5 text-[12px] text-ink-2">{t.speaker === "에이전트" ? "헬프데스크 에이전트" : t.speaker === "허브" ? "허브 알림" : "나"} {dt(t.created_at)}
+          {t.masked && <span className="badge badge-warn ml-1">비공개 처리</span>}</div>
         <div style={{ whiteSpace: "pre-wrap" }}>{t.text}</div>
         {t.button && <ConfirmButton b={t.button} onChanged={onChanged} />}
       </div>
@@ -157,8 +157,8 @@ function ConfirmButton({ b, onChanged }: { b: TurnButton; onChanged: () => Promi
 
   if (b.request) {
     return (
-      <div className="mt-1.5 border-t border-line-soft pt-1 text-[12px]">
-        요청 {b.request.approval_no} <Badge name={b.request.state} /> <span className="text-ink-2">진행 상황은 "내 요청"에서 봅니다.</span>
+      <div className="mt-2 text-[13px]">
+        요청 {b.request.approval_no} <Badge name={b.request.state} />
       </div>
     );
   }
@@ -184,13 +184,13 @@ function ConfirmButton({ b, onChanged }: { b: TurnButton; onChanged: () => Promi
     } finally { setBusy(false); }
   }
   return (
-    <div className="mt-1.5 border-t border-line-soft pt-1.5">
+    <div className="mt-2">
       {step === "idle" && <button className="btn btn-primary" disabled={busy} onClick={() => void press()}>{b.label}</button>}
       {step === "code" && (
         <div>
-          <div className="mb-1 text-[12px]">{sentTo ? `등록된 메일(${sentTo})로` : "등록된 메일로"} 인증번호를 보냈습니다. 본인 확인을 위해 입력하십시오.</div>
+          <div className="mb-1 text-[12px]">{sentTo || "등록된 메일"}로 인증번호를 보냈습니다.</div>
           <div className="flex items-center gap-1.5">
-            <input className="inp w-[110px]" inputMode="numeric" maxLength={6} autoFocus autoComplete="one-time-code" aria-label="인증번호"
+            <input className="inp w-[110px]!" inputMode="numeric" maxLength={6} autoFocus autoComplete="one-time-code" aria-label="인증번호"
               value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
             <button className="btn btn-primary" disabled={busy || code.length !== 6} onClick={() => void confirmCode()}>확인</button>
             <button className="btn" disabled={busy} onClick={() => { setStep("idle"); setCode(""); }}>취소</button>
@@ -211,22 +211,21 @@ function MyRequests({ rows, error, reload }: { rows: ApprovalRequest[]; error: s
     catch (e) { notify(errText(e), "error"); }
   }
   return (
-    <Card title="내 요청" right={<button className="btn" onClick={() => void reload()}>새로 고침</button>}>
+    <Block title="내 요청" right={<Refresh onClick={() => void reload()} />}>
       <ErrorLine text={error} />
       {rows.length === 0 ? <Empty>요청이 없습니다.</Empty> : (
-        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+        <ul className="m-0 list-none p-0">
           {rows.map((r) => (
-            <li key={r.approval_no} className="border border-line-soft p-1.5">
-              <div className="flex items-center justify-between gap-1"><b>{r.approval_no}</b><Badge name={r.state} /></div>
-              <div>{r.system_label} {r.kind}</div>
-              <div className="text-[12px] text-ink-2">요청 {dt(r.requested_at)}{r.decided_at ? ` · 처리 ${dt(r.decided_at)}` : ""}{r.exec_at ? ` · 실행 ${dt(r.exec_at)}` : ""}</div>
-              {r.cancel_reason && <div className="text-[12px]">취소 사유: {r.cancel_reason}</div>}
-              {r.exec_code && <div className="text-[12px]">결과 코드: {r.exec_code}</div>}
-              {r.state === "요청됨" && <div className="mt-1 text-right"><button className="btn btn-danger" onClick={() => void cancel(r.approval_no)}>요청 취소</button></div>}
+            <li key={r.approval_no} className="border-t border-line-soft py-2 text-[13px]">
+              <div className="flex items-center justify-between gap-1"><span>{r.system_label} {r.kind}</span><Badge name={r.state} /></div>
+              <div className="text-[12px] text-ink-2">{r.approval_no}, {dt(r.exec_at ?? r.decided_at ?? r.requested_at)}</div>
+              {r.cancel_reason && <div className="text-[12px] text-ink-2">{r.cancel_reason}</div>}
+              {r.exec_code && <div className="text-[12px] text-ink-2">결과 {r.exec_code}</div>}
+              {r.state === "요청됨" && <div className="mt-1"><button className="btn btn-sm" onClick={() => void cancel(r.approval_no)}>요청 취소</button></div>}
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </Block>
   );
 }

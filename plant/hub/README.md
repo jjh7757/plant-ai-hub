@@ -91,21 +91,26 @@ npm run test:hub         # vitest(화면 계산 함수)
 |---|---|---|---|
 | `/login`, `/setup#토큰` | H01 로그인·2단계 인증·첫 비밀번호 | 전원 | `auth/{login,mfa,setup,logout,me}` |
 | `/dashboard` | H02 대시보드 | IT-OPS | `sy/dashboard` |
-| `/monitor` | H14 모니터링(숫자·시간대별 상태·그래프·진행 중인 이상, 1분마다 갱신). 이 화면만 어두운 테마이고 값은 Grafana에서 옮겼다(`frontend/THIRD_PARTY.md`) | IT-OPS | `op/monitor` |
+| `/monitor` | H14 모니터링(숫자·시간대별 상태·그래프·진행 중인 이상, 1분마다 갱신) | IT-OPS | `op/monitor` |
 | `/investigations[/{seq}]` | H15 경보 조사(조사 기록·조사한 경보·근거, 원인 판정) | IT-OPS | `op/investigations[/{seq}[/verdict]]` |
 | `/briefings[/{seq}]` | H03 아침 점검 결과 | IT-OPS | `bf/briefings[/{seq}]` |
 | `/approvals[/{no}]` | H07 승인함 | IT-OPS | `ap/requests…` (승인은 [인증번호 받기] → [승인] 두 단계) |
 | `/agents[/{cd}]` | H04·H05 에이전트 관리·설치 | IT-OPS | `ag/agents…`, `ag/tools` |
-| `/models` | H13 사내 모델 | IT-OPS | `lg/models[/{cd}[/{mfa,approve,stop,retire}]]` (메뉴는 서버가 아직 주지 않아 화면이 게이트웨이 아래에 끼운다) |
+| `/models[/{cd}]` | H13 사내 모델 | IT-OPS | `lg/models[/{cd}[/{mfa,approve,stop,retire}]]` (메뉴는 서버가 아직 주지 않아 화면이 게이트웨이 아래에 끼운다) |
 | `/gateway` | H06 게이트웨이 | IT-OPS | `lg/status`, `lg/switch`, `lg/rules` |
 | `/audit` | H08 감사 기록 | IT-OPS·AUDIT | `au/events…`, `au/status`, `au/verify` |
 | `/ops` | H09 운영 자료 | IT-OPS | `op/backup-runs`, `op/alerts` |
 | `/helpdesk[/{id}]` | H10 헬프데스크 | EMP·EXT·IT-OPS 본인(사번 있는 사람) | `hd/agents`, `hd/conversations…`, `hd/turns/{id}/{request,confirm}`, `hd/requests…` |
 | `/notices` | 알림함 | 전원 | `sy/notices…` |
 
+- 모양은 모든 화면이 같다. 색·치수·구성은 Grafana에서 옮겼고(`frontend/THIRD_PARTY.md`) `src/grafana-theme.css`·`src/index.css`가 공용 틀의 색 이름을 허브에서만 덮어쓴다.
+  목록을 누르면 상세 화면으로 들어가고 위쪽 이동 경로로 돌아온다. 대시보드와 모니터링만 패널을 쓰고, 나머지는 상자 없이 제목과 표로 나눈다.
+  상태는 점과 글로 쓴다. 화면 번호(H02 등)와 설계서 절 번호는 화면에 내지 않는다.
+- 첫 화면에는 판단에 필요한 것만 두고 나머지는 탭·펼침에 넣는다. 화면과 메일의 글은 제목은 명사로, 문장은 "~합니다"로 쓴다.
+  서버 코드값(`요청됨`·`맞음` 등)은 바꾸지 않고 `src/lib/status.ts`의 `label`이 화면의 말로 바꾼다.
 - 메뉴는 서버가 그룹으로 정한다(`GET /api/v1/sy/me`의 `menu`). 메뉴에 없는 주소를 열면 첫 화면으로 보내고, API도 403이다.
-- H03은 서버가 되돌린 본문(`shown`)을 먼저 보이고 [저장된 본문(가명 토큰)]으로 바꿔 볼 수 있다. 대응표가 지난 뒤(24시간)에는 토큰이 그대로 보인다.
-  모델 의견 표시는 에이전트가 `model: true`를 단 구역에만 붙는다(대체 경로의 "[모델 의견] 모델을 쓰지 않았음" 구역은 표시하지 않는다).
+- H03은 서버가 되돌린 본문(`shown`)을 먼저 보이고 [저장된 본문(가명)] 탭으로 바꿔 볼 수 있다. 대응표가 지난 뒤(24시간)에는 토큰이 그대로 보인다.
+  모델 의견 표시는 에이전트가 `model: true`를 단 구역에만 붙는다(대체 경로의 "[모델 의견] 모델 의견을 생략했습니다" 구역은 표시하지 않는다).
 - H07은 근거(요청 시점 계정 상태·재직)와 에이전트 의견(참고용)을 따로 보인다. [직원 대화 열기]는 확인을 받고 열며 `본문열람`이 남는다.
 - H04·H05의 비밀(설치 때 처음·재발급)은 한 번만 보이는 창에 띄우고, 복사하지 않고 닫으면 한 번 더 묻는다.
 - H08의 [모델 호출 본문 열기]는 확인을 받고 `POST …/llm-body`로 연다(`본문열람`).

@@ -1,5 +1,7 @@
-// 모니터링 화면의 패널들: 숫자, 시간대별 상태, 시계열. 치수는 Grafana의 패널·축·상태 타임라인에서 옮겼다(THIRD_PARTY.md).
+// 모니터링과 대시보드의 패널들: 숫자, 시간대별 상태, 시계열. 치수는 Grafana의 패널·축·상태 타임라인에서 옮겼다(THIRD_PARTY.md).
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { Link } from "react-router";
+import { label } from "../lib/status";
 import { clockAt, colorsFor, duration, splitGaps, stateColor, timeTicks, valueAt, valueTicks, type Point } from "../lib/monitor";
 
 /** 세로선은 모든 패널에서 같은 시각을 가리킨다. `who`는 설명 상자를 띄울 패널. */
@@ -22,25 +24,25 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-export const Panel = ({ title, w, h, half, scroll, children }: { title: string; w: number; h?: number; half?: boolean; scroll?: boolean; children: ReactNode }) => (
+export const Panel = ({ title, to, w, h, half, scroll, children }: { title: string; to?: string; w: number; h?: number; half?: boolean; scroll?: boolean; children: ReactNode }) => (
   <section className={`gf-panel ${half ? "gf-half" : ""}`} style={{ "--w": w, height: h } as CSSProperties}>
-    <h2>{title}</h2>
+    <h2>{to ? <Link to={to}>{title}</Link> : title}</h2>
     <div className={`gf-body ${scroll ? "gf-scroll" : ""}`}>{children}</div>
   </section>
 );
 
-export const State = ({ level }: { level: string }) => <span className="whitespace-nowrap"><i className="gf-dot" style={{ background: stateColor(level) }} />{level}</span>;
+export const State = ({ level }: { level: string }) => <span className="whitespace-nowrap"><i className="gf-dot" style={{ background: stateColor(level) }} />{label(level)}</span>;
 
 /** 큰 숫자 하나. 색은 그 구역의 상태일 때만 쓴다. */
-export function Stat({ title, value, unit, sub, level, spark }: { title: string; value: string; unit?: string; sub?: string; level?: string; spark?: Point[] }) {
+export function Stat({ title, to, value, unit, sub, level, spark, w = 4 }: { w?: number; title: string; to?: string; value: string; unit?: string; sub?: string; level?: string; spark?: Point[] }) {
   const color = level ? stateColor(level) : "var(--gf-max)";
   const pts = spark ?? [];
   const max = Math.max(1, ...pts.map((p) => p[1]));
   const lo = pts[0]?.[0] ?? 0, hi = pts[pts.length - 1]?.[0] ?? 1;
   const line = pts.map(([t, v]) => `${((t - lo) / Math.max(1, hi - lo)) * 100},${29 - (v / max) * 26}`);
   return (
-    <section className="gf-panel gf-stat" style={{ "--w": 3 } as CSSProperties}>
-      <h2>{title}</h2>
+    <section className="gf-panel gf-stat" style={{ "--w": w } as CSSProperties}>
+      <h2>{to ? <Link to={to}>{title}</Link> : title}</h2>
       <div className="v" style={{ color }}>{value}{unit && <small>{unit}</small>}</div>
       {sub && <div className="s" title={sub}>{sub}</div>}
       {line.length > 1 && (
@@ -124,7 +126,7 @@ export function Timeline({ start, end, rows }: { start: string; end: number; row
                   </g>
                 );
               })}
-              {r.spans.length === 0 && <text className="dim" x={L + 6} y={i * RH + BH / 2 + 4}>{r.note ?? "이 기간의 기록 없음"}</text>}
+              {r.spans.length === 0 && <text className="dim" x={L + 6} y={i * RH + BH / 2 + 4}>{r.note ?? "이 기간에 수집한 기록이 없습니다"}</text>}
             </g>
           ))}
           {c.t !== null && <line x1={c.x(c.t)} x2={c.x(c.t)} y1={0} y2={rows.length * RH} stroke="var(--color-ink-2)" strokeDasharray="3 3" pointerEvents="none" />}
@@ -135,12 +137,12 @@ export function Timeline({ start, end, rows }: { start: string; end: number; row
           <div className="h">{cur.label}</div>
           {hit
             ? <><div className="r"><State level={hit[2]} /><b>{duration(hit[1] - hit[0])}</b></div><div>{clockAt(start, hit[0])} ~ {clockAt(start, hit[1])}</div></>
-            : <div>{clockAt(start, c.t)} 수집 안 됨</div>}
+            : <div>{clockAt(start, c.t)} 수집 중단</div>}
         </Tip>
       )}
       <div className="gf-legend">
         {["정상", "하", "중", "상"].map((s) => <State key={s} level={s} />)}
-        <span><i className="gf-dot" style={{ border: "1px solid var(--color-line)" }} />수집 안 됨</span>
+        <span><i className="gf-dot" style={{ border: "1px solid var(--color-line)" }} />수집 중단</span>
       </div>
     </div>
   );
@@ -156,7 +158,7 @@ export function TimeSeries({ id, start, end, chart, unit, bars, max, limit }: {
   const bucket = chart?.bucket_sec ?? 300, lines = chart?.lines ?? [];
   const H = 168, L = 44, R = 10, T = 8, B = 22;
   const c = useCursor(id, L, R, W, end, Math.max(bucket, end / 240));
-  if (lines.length === 0) return <div className="gf-none" ref={ref}>No data</div>;
+  if (lines.length === 0) return <div className="gf-none" ref={ref}>데이터가 없습니다</div>;
   const colors = colorsFor(lines.length);
   const total = new Map<number, number>();
   if (bars) for (const l of lines) for (const [t, v] of l.points) total.set(t, (total.get(t) ?? 0) + v);
@@ -210,13 +212,13 @@ export function TimeSeries({ id, start, end, chart, unit, bars, max, limit }: {
           })}
         </Tip>
       )}
-      <table className="gf-tbl">
+      <table className="tbl">
         <thead><tr><th>이름</th><th className="n">{bars ? "합계" : "마지막"}</th><th className="n">최대</th></tr></thead>
         <tbody>{lines.map((l, i) => {
           const v = l.points.map((p) => p[1]);
           return (
             <tr key={l.name}>
-              <td><i className="gf-key" style={{ background: colors[i] }} />{l.name}</td>
+              <td className="whitespace-nowrap"><i className="gf-key" style={{ background: colors[i] }} />{l.name}</td>
               <td className="n">{fmt(bars ? v.reduce((a, b) => a + b, 0) : v[v.length - 1]!)}</td><td className="n">{fmt(Math.max(...v))}</td>
             </tr>
           );

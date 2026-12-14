@@ -206,7 +206,7 @@ def test_시연_날짜는_사건과_요약에만_메일_창은_실제_시계(cfg
     assert ev["occurred_at"] == "2027-01-19T07:30:00"
     summ = {s["source"]: s for s in sent if s["category"] == "요약"}
     assert summ["서버점검"]["title"] == "서버 점검 요약 2027-01-19" and summ["서버점검"]["source_event_id"] == "summary|2027-01-19"
-    assert summ["메일중계"]["detail"].startswith("2027-01-19T07:15:00 이후 보냄 4")
+    assert summ["메일중계"]["detail"].startswith("2027-01-19T07:15:00 이후 발송 4")
 
 
 def test_지금_상태는_5분마다_그리고_바뀌면_바로_보낸다(cfg, state):

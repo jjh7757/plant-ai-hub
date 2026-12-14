@@ -67,12 +67,12 @@ def evaluate(st: AuthStats, window_min: float) -> list[CheckResult]:
         CheckResult(check_id="mailauth:spoof", source=SRC_MAILSEC, category="사내 도메인 사칭", asset="mx",
                     level="중" if st.spoof >= SPOOF_MID else "하" if st.spoof else "정상",
                     title=f"사내 도메인을 사칭한 메일 {st.spoof}통 거절", ok_title="사내 도메인 사칭 메일",
-                    detail=span + (f"DMARC 정책으로 거절. 보낸 곳: {top}" if st.spoof else "사칭 없음"), metrics=metrics),
+                    detail=span + (f"DMARC 정책으로 거절. 보낸 곳: {top}" if st.spoof else "사칭 메일이 없습니다."), metrics=metrics),
         CheckResult(check_id="mailauth:own", source=SRC_MAILSEC, category="발신 인증 실패", asset="mail-relay",
                     level="상" if st.own_fail["DMARC"] else "중" if st.own_bad else "정상",
-                    title=("우리 메일이 발신 인증에 실패해 거절될 수 있음: " if st.own_fail["DMARC"]
-                           else "우리 메일의 발신 인증 일부가 깨짐(아직 통과): ") + broken,
-                    ok_title="우리 메일의 발신 인증", detail=span + own_detail, metrics=metrics),
+                    title=("발신 메일 인증 실패(거절 위험): " if st.own_fail["DMARC"]
+                           else "발신 메일 인증 일부 실패: ") + broken,
+                    ok_title="발신 메일 인증", detail=span + own_detail, metrics=metrics),
     ]
 
 
@@ -80,7 +80,7 @@ def check_mailauth(cfg: Config, since: datetime, until: datetime, *, reader=None
     """(판정 결과, 이 창의 건수). 기록을 못 읽으면 건수는 None이다(메일 중계 점검과 같은 규칙)."""
     reader = reader or docker_log_reader(cfg.mailauth_container)
     read = CheckResult(check_id="mailauth:read", source=SRC_MAILSEC, category="메일 인증 기록", level="정상", asset="mx",
-                       title="메일 인증 기록을 읽지 못함(2회 연속)", ok_title="메일 인증 기록 읽기")
+                       title="메일 인증 기록 조회 실패(2회 연속)", ok_title="메일 인증 기록 읽기")
     try:
         st = parse(reader(since, until), cfg.mailauth_own)
     except ReadError as e:

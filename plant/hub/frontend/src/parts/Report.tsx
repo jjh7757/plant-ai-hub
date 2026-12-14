@@ -1,50 +1,59 @@
 // 에이전트가 올린 글의 구역과 근거 표. 아침 점검(H03)과 경보 조사(H15)가 같이 쓴다.
-import { Link } from "react-router";
 import type { EvidenceItem } from "../api";
-import type { Section } from "../lib/briefing";
+import { listOf, plainTitle, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
+import { stateColor } from "../lib/monitor";
+import { label } from "../lib/status";
+import { Badge, Block, Empty } from "./Parts";
 
-export function SectionView({ s, first, modelNote = "모델이 쓴 글입니다. 숫자·건수·대상은 위 규칙 판정이 정답입니다." }: { s: Section; first: boolean; modelNote?: string }) {
+export function Lines({ lines }: { lines: string[] }) {
+  const { kind: Tag, items } = listOf(lines);
+  if (Tag) return <Tag>{items.map((t, i) => <li key={i}>{t}</li>)}</Tag>;
+  return <>{items.map((ln, i) => <div key={i} style={{ whiteSpace: "pre-wrap" }}>{ln}</div>)}</>;
+}
+
+const cell = (c: string) => {
+  const m = /^(상|중|하)(?: \((.+)\))?$/.exec(c);
+  return m ? <Badge name={m[1]}>{m[1]}{m[2] && <span className="text-ink-2"> {m[2]}</span>}</Badge> : c;
+};
+
+/** 모델이 쓴 구역에는 늘 이름표를 붙인다(02 3.1절). */
+export function SectionView({ s }: { s: Section }) {
+  const num = s.columns.map((_, j) => s.rows.length > 0 && s.rows.every((r) => /^(-|[\d,.]+)$/.test(r[j] ?? "")));
   return (
-    <div className={`mb-3 ${s.model ? "note-agent" : ""}`}>
-      {first ? <h2 className="mb-1 text-[14px] font-semibold">{s.title}</h2>
-        : <h3 className="mb-1 font-semibold">■ {s.title}{s.model && !s.title.includes("[모델 의견]") && <span className="badge badge-warn ml-1">[모델 의견]</span>}</h3>}
-      {s.lines.map((ln, i) => <div key={i} style={{ whiteSpace: "pre-wrap" }}>{ln}</div>)}
+    <Block title={(s.title || s.model) && <>{plainTitle(s.title)}{s.model && <span className="badge ml-2 font-normal">모델 의견</span>}</>}>
+      <div className="doc"><Lines lines={s.lines} /></div>
       {s.columns.length > 0 && (
         <div className="mt-1 overflow-x-auto">
           <table className="tbl">
-            <thead><tr>{s.columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
-            <tbody>{s.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={c.length <= 10 ? "whitespace-nowrap" : undefined}>{c}</td>)}</tr>)}</tbody>
+            <thead><tr>{s.columns.map((c, i) => <th key={i} className={num[i] ? "n" : undefined}>{c}</th>)}</tr></thead>
+            <tbody>{s.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={num[j] ? "n" : c.length <= 14 ? "whitespace-nowrap" : undefined}>{cell(c)}</td>)}</tr>)}</tbody>
           </table>
         </div>
       )}
-      {s.model && modelNote && <div className="mt-1 text-[12px] text-ink-2">{modelNote}</div>}
-    </div>
+    </Block>
   );
 }
 
-export function EvidenceTable({ items }: { items: EvidenceItem[] }) {
+const ROUTE: Record<string, string> = { 보냄: "정상", 제외: "상" };
+
+export function Evidence({ items }: { items: EvidenceItem[] }) {
+  if (items.length === 0) return <Empty>근거 자료가 없습니다.</Empty>;
   return (
     <div className="overflow-x-auto">
       <table className="tbl">
-        <thead><tr><th>참조</th><th>도구</th><th>시스템·구역</th><th>경로</th><th>등급·출처</th><th>값(에이전트에게 준 값, 되돌림)</th><th>지움</th></tr></thead>
+        <thead><tr><th>도구</th><th>구역</th><th>모델 전송</th><th>값</th></tr></thead>
         <tbody>
           {items.map((it) => it.available ? (
-            <tr key={it.ref}>
-              <td className="whitespace-nowrap">{it.ref}{it.suspect && <span className="badge badge-bad ml-1">의심</span>}</td>
-              <td>{it.tool_cd}</td>
-              <td>{it.source_system}{it.section ? ` · ${it.section}` : ""}</td>
-              <td><span className={`badge ${it.route === "보냄" ? "badge-ok" : it.route === "제외" ? "badge-bad" : "badge-warn"}`}>{it.route}</span>{it.exclude_reason ? ` ${it.exclude_reason}` : ""}</td>
-              <td className="whitespace-nowrap">{it.grade_name} · {it.origin_name}</td>
-              <td className="max-w-[520px] break-all text-[12px]">{it.value == null ? <span className="text-ink-2">(값 없음)</span> : brief(it.value)}</td>
-              <td className="whitespace-nowrap text-[12px]">{dt(it.expires_at)}</td>
+            <tr key={it.ref} title={`${it.ref}, ${it.grade_name}, ${dt(it.expires_at)}까지 보관`}>
+              <td className="whitespace-nowrap">{it.tool_cd}</td>
+              <td className="whitespace-nowrap">{it.source_system}{it.section ? ` ${it.section}` : ""}</td>
+              <td className="whitespace-nowrap"><i className="gf-dot" style={{ background: stateColor(ROUTE[it.route ?? ""] ?? "중") }} />{label(it.route)}</td>
+              <td className="text-[12px] break-all text-ink-2">{it.suspect && <span className="badge badge-bad mr-1">주입 의심</span>}{it.value == null ? "" : brief(it.value)}</td>
             </tr>
-          ) : (
-            <tr key={it.ref}><td>{it.ref}</td><td colSpan={6} className="text-ink-2">24시간이 지나 자료 보관함에서 지웠습니다.</td></tr>
-          ))}
+          ) : <tr key={it.ref}><td colSpan={4} className="text-ink-2">보관 기간이 지났습니다.</td></tr>)}
         </tbody>
       </table>
-      <div className="mt-1 text-[12px] text-ink-2">원자료는 각 시스템 화면에서 직접 확인합니다. <Link className="underline" to="/ops">운영 자료</Link></div>
     </div>
   );
 }

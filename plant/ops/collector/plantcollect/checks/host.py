@@ -6,7 +6,7 @@ Linux는 node_exporter, Windows는 windows_exporter다. 어느 쪽인지는 지�
 판정:
 - 응답: 2회 연속 응답이 없으면 상
 - CPU: 5분 평균 90% 이상이 3회 이어지면 중. 잠깐 바쁜 것은 정상이라 한 번으로는 알리지 않는다
-- 메모리: 쓸 수 있는 메모리 10% 미만 중, 5% 미만 상
+- 메모리: 사용 가능 메모리 10% 미만 중, 5% 미만 상
 
 CPU는 "켠 뒤로 논 시간"의 누적이라 한 번 읽어서는 알 수 없다. 지난번 값과의 차이로 계산하고, 지난번이 없거나 재부팅했거나
 너무 오래됐으면 이번에는 판정하지 않는다(정상이라고 하지 않는다).
@@ -107,7 +107,7 @@ def check_hosts(cfg: Config, prev: dict[str, Any], *, transport: httpx.BaseTrans
             except NotExporter as e:
                 why = str(e)
             if why:
-                add("up", "상", f"서버 {name} 상태를 읽지 못함(2회 연속)", f"서버 {name} 응답", f"{no_scheme(url)} → {why}", failed=True, fail_threshold=2)
+                add("up", "상", f"서버 {name} 응답 실패(2회 연속)", f"서버 {name} 응답", f"{no_scheme(url)} → {why}", failed=True, fail_threshold=2)
                 continue  # CPU·메모리는 모르는 것이다. 지난 값은 시간이 지나면 허브가 "수집 안 됨"으로 본다
             old = prev.get(name)
             pct = cpu_pct(old, cur)
@@ -116,11 +116,11 @@ def check_hosts(cfg: Config, prev: dict[str, Any], *, transport: httpx.BaseTrans
 
             add("up", "정상", "", f"서버 {name} 응답", url)
             if pct is not None:
-                add("cpu", "중" if high >= CPU_TIMES else "정상", f"서버 {name} CPU {CPU_HIGH:.0f}% 이상이 {CPU_TIMES}회 이어짐", f"서버 {name} CPU",
+                add("cpu", "중" if high >= CPU_TIMES else "정상", f"서버 {name} CPU {CPU_HIGH:.0f}% 이상 {CPU_TIMES}회 연속", f"서버 {name} CPU",
                     f"최근 평균 {pct}% ({cur['cores']}코어)", metrics={"cpu_pct": pct, "cores": cur["cores"]})
             free = round(cur["mem_free"] / cur["mem_total"] * 100, 1)
             level = "상" if free < 5 else "중" if free < 10 else "정상"
-            add("mem", level, f"서버 {name} 쓸 수 있는 메모리 {free}% ({'5% 미만' if level == '상' else '10% 미만'})", f"서버 {name} 메모리",
-                f"쓸 수 있는 메모리 {cur['mem_free'] / GB:.1f}GB / 전체 {cur['mem_total'] / GB:.1f}GB",
+            add("mem", level, f"서버 {name} 사용 가능 메모리 {free}% ({'5% 미만' if level == '상' else '10% 미만'})", f"서버 {name} 메모리",
+                f"사용 가능 메모리 {cur['mem_free'] / GB:.1f}GB / 전체 {cur['mem_total'] / GB:.1f}GB",
                 metrics={"mem_pct": round(100 - free, 1), "free_gb": round(cur["mem_free"] / GB, 1), "total_gb": round(cur["mem_total"] / GB, 1)})
     return out
