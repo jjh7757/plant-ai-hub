@@ -35,7 +35,7 @@ function List() {
           <thead><tr><th>경보</th><th>유력한 원인</th><th>판정</th><th>시작</th></tr></thead>
           <tbody>{rows.map((v) => (
             <tr key={v.inv_seq} className="click" onClick={() => navigate(`/investigations/${v.inv_seq}`)}>
-              <td>{v.title ?? `경보 ${v.alerts}건`}</td><td>{v.top_cause ?? ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
+              <td>{v.title ?? `경보 ${v.alerts}건`}{v.archive && <span className="badge ml-2">옮겨 실은 기록</span>}</td><td>{v.top_cause ?? ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -66,6 +66,12 @@ function Detail({ seq }: { seq: number }) {
   return (
     <div>
       <PageTitle title={d.title ?? d.alerts[0]?.title ?? `조사 ${d.inv_seq}`} state={<Badge name={stateOf(d)} />} />
+      {d.archive && (
+        <Block className="mb-3"><div role="note">
+          이 기록은 {dt(d.archive.captured_at)}에 {d.archive.source}입니다. 이 서버에서 조사한 것이 아니라 옮겨 실은 것입니다.
+          {d.archive.note && <div className="mt-1 text-ink-2">{d.archive.note}</div>}
+        </div></Block>
+      )}
       <Info rows={[["발생", dt(d.alerts[0]?.occurred_at ?? d.opened_at)], ["조사 시점 상태", head?.lines[0]?.split(" · ")[2]], ["대상", d.alerts[0]?.asset]]} />
       {d.status === "실패" && <div className="gf-down" role="alert">조사에 실패했습니다. 경보를 직접 확인하십시오.</div>}
       {(d.status === "대기" || d.status === "조사중") && <Empty>에이전트가 조사하고 있습니다.</Empty>}

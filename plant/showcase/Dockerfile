@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# 시연 서버(plant/showcase)의 앱 이미지 하나: 다섯 시스템(ERP·PMS·MES·그룹웨어·AI 허브)·에이전트 둘·승인 실행기·운영 수집기·백업 도구·시드 스크립트.
+# 시연 서버(plant/showcase)의 앱 이미지 하나: 다섯 시스템(ERP·PMS·MES·그룹웨어·AI 허브)·에이전트 셋·승인 실행기·운영 수집기·백업 도구·시드 스크립트.
 # 컨테이너는 서비스마다 따로 띄운다(같은 이미지, 다른 명령·메모리 상한·비밀값). 이미지를 하나로 한 까닭은 README "이미지".
 # 빌드 맥락은 plant/ 이다:
 #   docker build -f plant/showcase/Dockerfile -t plant-showcase-app:dev plant
@@ -56,16 +56,17 @@ COPY gw/backend/pyproject.toml gw/backend/uv.lock gw/backend/
 COPY hub/backend/pyproject.toml hub/backend/uv.lock hub/backend/
 COPY agents/ops_morning/pyproject.toml agents/ops_morning/uv.lock agents/ops_morning/
 COPY agents/helpdesk/pyproject.toml agents/helpdesk/uv.lock agents/helpdesk/
+COPY agents/incident/pyproject.toml agents/incident/uv.lock agents/incident/
 COPY ops/collector/pyproject.toml ops/collector/uv.lock ops/collector/
 COPY ops/backup/pyproject.toml ops/backup/uv.lock ops/backup/
 RUN set -eu; export UV_CACHE_DIR=/tmp/uv-build; \
     for d in erp/backend pms/backend mes/backend gw/backend hub/backend; do \
       uv sync --frozen --no-dev --extra mssql --no-install-project --directory "$d"; done; \
-    for d in agents/ops_morning agents/helpdesk ops/collector ops/backup; do \
+    for d in agents/ops_morning agents/helpdesk agents/incident ops/collector ops/backup; do \
       uv sync --frozen --no-dev --no-install-project --directory "$d"; done; \
     rm -rf /tmp/uv-build
 
-# 2) 소스와 프로젝트 자체(편집 설치: 진입점 erp·pms·mes·gw·hub·ops-morning·helpdesk·plantcollect·plantbackup)
+# 2) 소스와 프로젝트 자체(편집 설치: 진입점 erp·pms·mes·gw·hub·ops-morning·helpdesk·incident·plantcollect·plantbackup)
 COPY erp/backend/ erp/backend/
 COPY pms/backend/ pms/backend/
 COPY mes/backend/ mes/backend/
@@ -80,7 +81,7 @@ COPY db/ db/
 RUN set -eu; export UV_CACHE_DIR=/tmp/uv-build; \
     for d in erp/backend pms/backend mes/backend gw/backend hub/backend; do \
       uv sync --frozen --no-dev --extra mssql --directory "$d"; done; \
-    for d in agents/ops_morning agents/helpdesk ops/collector ops/backup; do \
+    for d in agents/ops_morning agents/helpdesk agents/incident ops/collector ops/backup; do \
       uv sync --frozen --no-dev --directory "$d"; done; \
     rm -rf /tmp/uv-build
 
@@ -97,13 +98,14 @@ RUN set -eu; \
     # 에이전트 비밀(.env)은 이미지 밖(볼륨 /run/agent-secrets/*)에 둔다. 에이전트는 자기 폴더의 .env를 읽으므로 그리로 잇는다
     ln -s /run/agent-secrets/ops_morning/.env agents/ops_morning/.env; \
     ln -s /run/agent-secrets/helpdesk/.env agents/helpdesk/.env; \
+    ln -s /run/agent-secrets/incident/.env agents/incident/.env; \
     # 쓰기 자리: 시스템 data(첨부·DB 파일 아님), 점검 상태(.live), 운영 도구 상태, 에이전트 비밀, 시드 작업 폴더
     for d in erp pms mes gw hub; do mkdir -p "$d/backend/data"; chown plant:plant "$d/backend/data"; done; \
     mkdir -p .live /var/lib/plant/collector /var/lib/plant/backup /var/lib/plant/rt-share /var/lib/plant/model-intake \
-             /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /work; \
+             /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /run/agent-secrets/incident /work; \
     chown plant:plant .live /var/lib/plant/collector /var/lib/plant/backup /var/lib/plant/rt-share /var/lib/plant/model-intake \
-             /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /work; \
-    chmod 0700 /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk; \
+             /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /run/agent-secrets/incident /work; \
+    chmod 0700 /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /run/agent-secrets/incident; \
     # 이미지에 비밀값 파일이 들어오지 않았는지 마지막으로 본다(들어왔으면 빌드 실패)
     if find / -xdev \( -name '*.local.env' -o -name '.env' -type f -o -name '*.pvk' -o -name '*.gguf' -o -name 'showcase.env' -o -name '*.htpasswd' \) -print 2>/dev/null | grep -q .; then \
       echo "비밀값·모델 파일이 이미지에 들어 있습니다" >&2; find / -xdev \( -name '*.local.env' -o -name '.env' -type f -o -name '*.pvk' -o -name '*.gguf' -o -name 'showcase.env' -o -name '*.htpasswd' \) -print 2>/dev/null; exit 1; fi

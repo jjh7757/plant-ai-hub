@@ -34,7 +34,7 @@
   {{- $domain := env "SHOWCASE_DOMAIN" -}}
   {{- $suffix := env "SHOWCASE_URL_SUFFIX" -}}
   <h1>(가칭) 발전기자재 주식회사 — 사내 시스템과 AI 허브</h1>
-  <p class="sub">ERP · PMS · MES · 그룹웨어 결재 · AI 허브(아침 점검·헬프데스크) 공개 시연 서버</p>
+  <p class="sub">ERP · PMS · MES · 그룹웨어 결재 · AI 허브(아침 점검·헬프데스크·경보 조사) 공개 시연 서버</p>
 
   <div class="notice">
     <strong>가상 회사·가상 자료입니다.</strong> 이 서버의 회사·사람·거래처·금액·메일은 모두 시연용으로 지어낸 것이며 실제 회사와 관계가 없습니다.
@@ -48,7 +48,7 @@
     <a class="card" href="{{$scheme}}://pms.{{$domain}}{{$suffix}}/"><b>PMS</b><span>프로젝트·WBS·제조 일정(호기별)</span></a>
     <a class="card" href="{{$scheme}}://mes.{{$domain}}{{$suffix}}/"><b>MES</b><span>작업지시·실적·품질. 현장 단말은 <code>/pop/</code></span></a>
     <a class="card" href="{{$scheme}}://gw.{{$domain}}{{$suffix}}/"><b>그룹웨어 결재</b><span>ERP 문서 결재, 근태</span></a>
-    <a class="card" href="{{$scheme}}://hub.{{$domain}}{{$suffix}}/"><b>AI 허브</b><span>아침 점검 브리핑, 헬프데스크, 승인함, 감사 기록, 사내 모델 반입</span></a>
+    <a class="card" href="{{$scheme}}://hub.{{$domain}}{{$suffix}}/"><b>AI 허브</b><span>아침 점검 브리핑, 헬프데스크, 경보 조사, 승인함, 감사 기록, 사내 모델 반입</span></a>
     <a class="card" href="{{$scheme}}://mail.{{$domain}}{{$suffix}}/"><b>메일함</b><span>모든 시연 메일이 여기로 옵니다. 2단계 인증번호를 여기서 확인합니다</span></a>
   </div>
 
@@ -73,6 +73,7 @@
     <li>AI 허브에 <code>120015</code>로 로그인 → 메일함에서 인증번호 확인 → <b>아침 점검 결과</b>: 네 시스템·백업·보안 경보를 규칙으로 판정하고 사내 모델(kanana-2-3b, CPU)이 의견을 붙인 브리핑</li>
     <li>같은 화면의 <b>감사 기록</b>: 모델 호출마다 경로(사내/사외)·가린 항목·주입 의심 생략 건수가 해시 사슬로 남습니다</li>
     <li>AI 허브에 <code>150012</code>로 로그인 → <b>헬프데스크</b>에 “PMS 로그인이 안 돼요”. 계정이 잠겨 있으면 잠금 해제 요청 버튼 → 메일 인증번호 → IT 운영(<code>120015</code>)이 승인함에서 승인하면 승인 실행기가 PMS에 반영합니다</li>
+    <li>같은 허브에서 <b>경보 조사</b>(IT 운영 계정 <code>120015</code>): (가) 이 서버에서 ERP를 실제로 내려 만든 경보를 규칙 판정과 사내 모델 요약으로 조사한 기록, (나) 실습망에서 실제로 벌인 사고를 Gemini로 단계별 조사한 기록(옮겨 실은 것이라 표시가 붙어 있습니다). 이 서버는 인터넷으로 나가는 길을 막아 외부 모델을 부르지 않으므로 (나)는 옮겨 실었습니다</li>
     <li>ERP·MES·그룹웨어: 새 거래(구매요청 → 결재 → 발주, 작업지시 → 실적)가 시스템 사이 연동으로 흘러갑니다</li>
   </ol>
 

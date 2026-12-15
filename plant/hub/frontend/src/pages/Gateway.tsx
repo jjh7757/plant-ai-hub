@@ -46,7 +46,8 @@ export default function Gateway() {
                 const off = name === "사내" && !d.local.usable;
                 return (
                   <tr key={name}>
-                    <td>{name}</td><td>{off ? <Badge name="정보">{UNUSABLE[d.local.unusable_reason ?? ""] ?? "사용 불가"}</Badge> : <Badge name={b.state} />}</td><td>{model}</td>
+                    <td>{name}</td><td>{off ? <Badge name="정보">{UNUSABLE[d.local.unusable_reason ?? ""] ?? "사용 불가"}</Badge> : <Badge name={b.state} />}</td>
+                    <td>{model}{name === "사외" && d.model.cross_region && <span className="ml-2"><Badge name="정보">시연 전용 · 추론이 서울 밖에서 될 수 있음</Badge></span>}</td>
                     <td className="n">{c?.total ?? 0}</td><td className="n">{(c?.provider_fail ?? 0) + (c?.provider_error ?? 0)}</td><td className="n">{c?.refused ?? 0}</td>
                   </tr>
                 );

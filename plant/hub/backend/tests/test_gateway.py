@@ -272,6 +272,92 @@ def test_gateway_through_bedrock_stubber(no_aws_env, db, client, morning):
     assert llm_events(db)[-1].result == "공급자실패"
 
 
+# ---------------------------------------------------------------- 시연 전용: 글로벌 추론 프로필(demo_data_only)
+
+DEMO_MODEL = "global.anthropic.claude-sonnet-4-6"
+
+
+def test_config_accepts_global_profile_only_with_demo_flag(caplog):
+    with pytest.raises(ConfigError) as ei:
+        lgconfig.parse({"provider": "bedrock", "model_id": DEMO_MODEL})
+    assert "demo_data_only" in ei.value.message  # 무엇을 적어야 하는지 알려 준다
+    with caplog.at_level("WARNING", logger="hub.lg.config"):
+        c = lgconfig.parse({"provider": "bedrock", "model_id": DEMO_MODEL, "demo_data_only": True})
+    assert c.model_id == DEMO_MODEL and c.demo_data_only and c.cross_region and c.region == "ap-northeast-2"
+    assert any("시연 전용" in r.getMessage() for r in caplog.records)  # 시작할 때 경고를 남긴다
+    # 표시만 켜고 리전 내 모델을 쓰면 달라지는 것이 없다
+    c2 = lgconfig.parse({"provider": "bedrock", "demo_data_only": True})
+    assert c2.model_id == "anthropic.claude-sonnet-5" and not c2.cross_region
+    assert not lgconfig.parse({}).demo_data_only and not lgconfig.parse({}).cross_region  # 기본은 꺼짐
+
+
+@pytest.mark.parametrize("raw", [
+    {"model_id": "us.anthropic.claude-sonnet-4-6"},      # 다른 지역 접두어
+    {"model_id": "apac.anthropic.claude-sonnet-4-6"},
+    {"model_id": "global.meta.llama-9"},                 # 정해 둔 모델 공급자가 아님
+    {"model_id": "global.claude-sonnet-4-6"},
+    {"model_id": "global."},
+    {"model_id": "arn:aws:bedrock:ap-northeast-2:123456789012:inference-profile/global.anthropic.claude-sonnet-4-6"},
+    {"model_id": DEMO_MODEL, "region": "us-east-1"},     # 리전·엔드포인트는 그대로 서울만
+    {"model_id": DEMO_MODEL, "endpoint_url": "https://bedrock-runtime.us-east-1.amazonaws.com"},
+    {"model_id": DEMO_MODEL, "thinking": True},
+])
+def test_demo_flag_does_not_open_anything_else(raw):
+    with pytest.raises(ConfigError):
+        lgconfig.parse({"provider": "bedrock", "demo_data_only": True, **raw})
+
+
+@pytest.mark.parametrize("v", ["true", 1, None])
+def test_demo_flag_must_be_bool(v):
+    with pytest.raises(ConfigError):
+        lgconfig.parse({"demo_data_only": v})
+
+
+def test_gateway_marks_cross_region_calls(no_aws_env, db, client, morning):
+    """글로벌 프로필로 부른 호출은 감사 기록과 상태 API에 표시가 남는다. 가명 처리 등 앞 단계는 그대로다."""
+    from botocore.stub import ANY
+
+    c = lgconfig.parse({"provider": "bedrock", "model_id": DEMO_MODEL, "demo_data_only": True})
+    lgconfig.set_override(c)
+    bclient, st = stubbed(c)
+    gateway.set_provider(providers.BedrockProvider(c, client=bclient))
+    add_alerts(db)
+    refs = alerts(client, morning)["refs"]
+    st.add_response("converse", converse_response("먼저 백업을 보십시오.", 800, 30),
+                    {"modelId": DEMO_MODEL, "system": ANY, "messages": ANY, "inferenceConfig": {"maxTokens": 1500},
+                     "additionalModelRequestFields": {"thinking": {"type": "disabled"}}})
+    with st:
+        r = converse(client, morning, data_refs=refs)
+    assert r.status_code == 200, r.text
+    assert r.json()["model"] == DEMO_MODEL
+    d = json.loads(llm_events(db, "성공")[-1].detail)
+    assert d["model_id"] == DEMO_MODEL and d["cross_region"] == "global" and d["demo_data_only"] is True and d["tier"] == "사외"
+    with db() as s:
+        m = gateway.status(s)["model"]
+    assert m["model_id"] == DEMO_MODEL and m["cross_region"] is True and m["demo_data_only"] is True and m["region"] == "ap-northeast-2"
+
+
+def test_regional_calls_are_not_marked(no_aws_env, db, client, morning):
+    from botocore.stub import ANY
+
+    c = lgconfig.parse({"provider": "bedrock"})
+    lgconfig.set_override(c)
+    bclient, st = stubbed(c)
+    gateway.set_provider(providers.BedrockProvider(c, client=bclient))
+    add_alerts(db)
+    refs = alerts(client, morning)["refs"]
+    st.add_response("converse", converse_response("확인했습니다.", 100, 10),
+                    {"modelId": "anthropic.claude-sonnet-5", "system": ANY, "messages": ANY, "inferenceConfig": ANY,
+                     "additionalModelRequestFields": ANY})
+    with st:
+        assert converse(client, morning, data_refs=refs).status_code == 200
+    d = json.loads(llm_events(db, "성공")[-1].detail)
+    assert "cross_region" not in d and "demo_data_only" not in d
+    with db() as s:
+        m = gateway.status(s)["model"]
+    assert m["cross_region"] is False and m["demo_data_only"] is False
+
+
 # ---------------------------------------------------------------- 처리 순서 전체(stub)
 
 

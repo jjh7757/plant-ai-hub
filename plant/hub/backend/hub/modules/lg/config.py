@@ -9,6 +9,13 @@
 - 생각 기능은 끔만(`thinking = false`). 켜면 `maxTokens`가 생각에 쓰일 수 있다.
 - 목적별 `max_tokens`는 1 이상 4,000 이하로 반드시 있다(호출마다 `maxTokens`를 명시한다).
 
+시연 전용 예외(2026-12-15 추가):
+
+- `demo_data_only = true`라고 적은 허브만 글로벌 추론 프로필 `global.anthropic.…`을 받는다. 요청은 서울 리전 주소로 가지만 추론은
+  AWS가 고르는 리전에서 되므로 00 3.3절의 조건(서울 리전 안 처리)을 만족하지 않는다. 꾸민 자료만 보낸다는 뜻으로 적는 표시이고,
+  허브는 자료가 꾸민 것인지 알지 못한다. 그래서 기본은 꺼짐이고, 켜면 시작할 때 경고를 남기고 호출마다 감사 기록에 표시한다.
+  다른 지역 접두어(`us.`·`apac.` 등), ARN, 서울이 아닌 리전·엔드포인트는 이 표시가 있어도 받지 않는다.
+
 사내 모델(AI 04 6.1절, 2026-12-12 추가):
 
 - `[lg.local]`: `base_url`의 호스트는 루프백(127.0.0.0/8, `localhost`)·사설 IPv4(10/8, 172.16/12, 192.168/16)만. 도메인 이름은 받지 않는다
@@ -26,6 +33,7 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -44,6 +52,8 @@ REGION = "ap-northeast-2"
 # 교차 리전 추론 프로필의 지역 접두어(AWS 문서의 목록 + 앞으로 생길 것을 막기 위해 "점 앞이 모델 공급자가 아니면 거부"도 한다)
 GEO_PREFIXES = ("us", "eu", "apac", "global", "us-gov", "au", "jp", "ca", "kr", "ap")
 MODEL_PROVIDERS = ("anthropic",)
+DEMO_PROFILE_PREFIX = "global"  # demo_data_only = true일 때만 받는 추론 프로필 접두어(시연 전용)
+log = logging.getLogger("hub.lg.config")
 _MODEL_RE = re.compile(r"^[a-z0-9]+\.[a-z0-9][a-z0-9.\-:]{1,120}$")
 MAX_TOKENS_CAP = 4000
 
@@ -53,6 +63,7 @@ DEFAULTS: dict[str, Any] = {
     "region": REGION,
     "model_id": "anthropic.claude-sonnet-5",
     "endpoint_url": "",
+    "demo_data_only": False,
     "thinking": False,
     "timeout_sec": 60,
     "connect_timeout_sec": 5,
@@ -147,6 +158,7 @@ class LgConfig:
     region: str = REGION
     model_id: str = "anthropic.claude-sonnet-5"
     endpoint_url: str = ""
+    demo_data_only: bool = False  # 시연 전용 표시. 켜야만 글로벌 추론 프로필을 받는다
     thinking: bool = False
     timeout_sec: int = 60
     connect_timeout_sec: int = 5
@@ -160,6 +172,11 @@ class LgConfig:
     routing: dict[str, str] = field(default_factory=lambda: {p: "external" for p in PURPOSES})
     investigate: InvestigateConfig = field(default_factory=InvestigateConfig)
 
+    @property
+    def cross_region(self) -> bool:
+        """외부 모델의 추론이 서울 밖에서 될 수 있는 설정인가(시연 전용 글로벌 프로필)."""
+        return self.model_id.split(".", 1)[0].lower() == DEMO_PROFILE_PREFIX
+
     def routing_for(self, purpose: str) -> str:
         return self.routing.get(purpose, "external")
 
@@ -170,8 +187,11 @@ class LgConfig:
         return int(self.output_chars.get(purpose) or 2000)
 
 
-def check_model_id(model_id: Any) -> str:
-    """리전 내 기본 모델 ID만 받는다. 맞지 않으면 `ConfigError`."""
+def check_model_id(model_id: Any, *, demo_data_only: bool = False) -> str:
+    """리전 내 기본 모델 ID만 받는다. 맞지 않으면 `ConfigError`.
+
+    `demo_data_only`면 글로벌 추론 프로필(`global.` + 기본 모델 ID)도 받는다(시연 전용, 모듈 설명 참고).
+    """
     if not isinstance(model_id, str) or not model_id.strip():
         raise ConfigError("model_id가 없습니다.")
     m = model_id.strip()
@@ -181,7 +201,13 @@ def check_model_id(model_id: Any) -> str:
         raise ConfigError("model_id에 추론 프로필은 쓸 수 없습니다(AI 00 3.3절).")
     head = m.split(".", 1)[0].lower()
     if head in GEO_PREFIXES:
-        raise ConfigError(f"model_id '{m}'은(는) 교차 리전 추론 프로필({head}.)입니다. 요청이 서울 밖에서 처리될 수 있어 쓰지 않습니다(AI 00 3.3절).")
+        base = m.split(".", 1)[1] if "." in m else ""
+        if demo_data_only and head == DEMO_PROFILE_PREFIX:
+            if not _MODEL_RE.match(base) or base.split(".", 1)[0].lower() not in MODEL_PROVIDERS:
+                raise ConfigError(f"model_id '{m}'은(는) 글로벌 추론 프로필 꼴({DEMO_PROFILE_PREFIX}.anthropic.…)이 아닙니다.")
+            return m
+        raise ConfigError(f"model_id '{m}'은(는) 교차 리전 추론 프로필({head}.)입니다. 요청이 서울 밖에서 처리될 수 있어 쓰지 않습니다(AI 00 3.3절). "
+                          f"시연에서 꾸민 자료만 보낼 때에 한해 demo_data_only = true와 함께 {DEMO_PROFILE_PREFIX}. 프로필만 받습니다.")
     if not _MODEL_RE.match(m) or head not in MODEL_PROVIDERS:
         raise ConfigError(f"model_id '{m}'은(는) 리전 내 기본 모델 ID 꼴({'·'.join(p + '.…' for p in MODEL_PROVIDERS)})이 아닙니다.")
     return m
@@ -361,8 +387,14 @@ def parse(raw: dict[str, Any] | None) -> LgConfig:
     region = r.get("region")
     if region != REGION:
         raise ConfigError(f"region은 {REGION}(서울)만 씁니다. 지금 값: {region!r}")
-    model_id = check_model_id(r.get("model_id"))
+    demo = r.get("demo_data_only")
+    if not isinstance(demo, bool):
+        raise ConfigError("demo_data_only는 true 또는 false입니다.")
+    model_id = check_model_id(r.get("model_id"), demo_data_only=demo)
     endpoint = check_endpoint(r.get("endpoint_url"), region)
+    if model_id.split(".", 1)[0].lower() == DEMO_PROFILE_PREFIX and provider == "bedrock":
+        log.warning("시연 전용 설정입니다: 외부 모델 %s은(는) 글로벌 추론 프로필이라 추론이 서울 밖에서 처리될 수 있습니다. "
+                    "꾸민 자료만 보내십시오(demo_data_only = true).", model_id)
     if r.get("thinking") not in (False, None):
         raise ConfigError("thinking은 끔(false)만 씁니다(AI 00 3.3절. 켜면 maxTokens가 생각에 쓰일 수 있다).")
     if not isinstance(r.get("enabled"), bool):
@@ -381,7 +413,7 @@ def parse(raw: dict[str, Any] | None) -> LgConfig:
                             min_calls=_int(b.get("min_calls"), "breaker.min_calls", 1, 1000),
                             fail_ratio=float(fail_ratio), open_min=_int(b.get("open_min"), "breaker.open_min", 1, 1440))
     return LgConfig(enabled=r["enabled"], provider=provider, region=region, model_id=model_id, endpoint_url=endpoint,
-                    thinking=False, timeout_sec=_int(r.get("timeout_sec"), "timeout_sec", 1, 300),
+                    demo_data_only=demo, thinking=False, timeout_sec=_int(r.get("timeout_sec"), "timeout_sec", 1, 300),
                     connect_timeout_sec=_int(r.get("connect_timeout_sec"), "connect_timeout_sec", 1, 60),
                     throttle_retries=_int(r.get("throttle_retries"), "throttle_retries", 0, 5),
                     body_keep_days=_int(r.get("body_keep_days"), "body_keep_days", 1, 3650),

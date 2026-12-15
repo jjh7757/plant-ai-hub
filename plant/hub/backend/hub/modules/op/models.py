@@ -172,3 +172,17 @@ class OpInvestigationAlert(Base, CompanyMixin):
     __tablename__ = "op_investigation_alert"
     alert_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_alert.alert_seq"), primary_key=True, autoincrement=False)
     inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), index=True)
+
+
+class OpInvestigationArchive(Base, CompanyMixin):
+    """다른 곳(개발 PC의 실습망)에서 실제로 조사한 기록을 옮겨 실은 것(AI 02 9.7절). 조사 건(`op_investigation`)마다 한 줄이 붙을 수 있다.
+    상세 화면 자료(`view`)를 통째로 보관했다가 그대로 돌려준다. 가명 토큰이 이미 풀린 글이라 `reveal_sections`를 거치지 않는다."""
+
+    __tablename__ = "op_investigation_archive"
+    inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), primary_key=True, autoincrement=False)
+    view: Mapped[str] = mapped_column(NText)  # JSON {sections, shown, model_note, recipients, alerts, evidence, turns, turn_items}
+    source: Mapped[str] = mapped_column(NStr(300))  # 어디서 어떻게 조사한 기록인지
+    note: Mapped[str | None] = mapped_column(NStr(500))
+    case_cd: Mapped[str] = mapped_column(NStr(50))
+    captured_at: Mapped[datetime] = mapped_column(DT)  # 실습망에서 뽑은 시각
+    loaded_at: Mapped[datetime] = mapped_column(DT)  # 이 허브에 실은 시각

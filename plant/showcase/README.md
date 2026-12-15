@@ -1,6 +1,6 @@
 # plant/showcase — 공개 시연 서버(EC2 한 대)
 
-`plant/` 전체(ERP·PMS·MES·그룹웨어·AI 허브, 에이전트 둘, 승인 실행기, 운영 수집기, 백업 도구, 사내 모델)를
+`plant/` 전체(ERP·PMS·MES·그룹웨어·AI 허브, 에이전트 셋(아침 점검·헬프데스크·경보 조사), 승인 실행기, 운영 수집기, 백업 도구, 사내 모델)를
 AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가칭) 발전기자재 주식회사"의 가상 자료이고, 누구나 들어오는 서버다.
 
 - **필요할 때만 켠다.** 평소에는 꺼 둔다(Actions `showcase` → `start`·`stop`). 꺼 두면 디스크·IP 값만 나간다(아래 비용).
@@ -19,7 +19,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
   │ ┌──────────── "파드": 네트워크 이름공간 하나를 나눠 쓰는 컨테이너들(127.0.0.1로 서로 닿는다) ─────────┐ │
   │ │ erp :8100  pms :8200  mes :8300  gw :8400  hub :8500   (화면은 백엔드가 / 에서 준다, 0.0.0.0)     │ │
   │ │ *-worker ×5(연동 대기열 송신·작업)  hub-executor(승인 실행기, 실행 계정 키는 여기만)               │ │
-  │ │ ops-morning 127.0.0.1:9510  helpdesk 127.0.0.1:9520  collector(수집기, IF-AI-22)                 │ │
+  │ │ ops-morning :9510  helpdesk :9520  incident :9530 (모두 127.0.0.1)  collector(수집기, IF-AI-22)  │ │
   │ │ mssql 127.0.0.1:1433(SQL Server 2022)  mailpit SMTP 127.0.0.1:1025 / 화면 :8025                  │ │
   │ │ llama 127.0.0.1:8600(llama.cpp b13171 CPU, API 키 파일, 시작 때 GGUF sha256 대조)                │ │
   │ │ seeder(재시드 때만)                                                                               │ │
@@ -30,7 +30,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
        ▲ SSM(Actions deploy·reseed)        ▲ ECR(이미지 받기)        ▲ S3 모델 버킷(GGUF, 비공개·KMS·버전)
 ```
 
-- **파드**: 로컬 시연(`plant/tools/live_ai_demo.py`)과 같은 주소(127.0.0.1:8100~8600, 9510·9520)를 그대로 쓰려고 앱·DB·메일함·추론 서버를
+- **파드**: 로컬 시연(`plant/tools/live_ai_demo.py`)과 같은 주소(127.0.0.1:8100~8600, 9510·9520·9530)를 그대로 쓰려고 앱·DB·메일함·추론 서버를
   `network_mode: service:pod`로 한 이름공간에 넣었다. 연동 상대 주소, 에이전트 `call_url`, 허브 `[lg.local] base_url`(루프백·사설 숫자 IP만 받는다)이
   바뀌지 않는다. 컨테이너는 따로라 메모리 상한·받는 비밀값이 컨테이너마다 다르다.
 - **이미지 둘**: 앱 이미지 하나(다섯 시스템·에이전트·운영 도구·화면 빌드, `Dockerfile`, 약 1.2GB)와 추론 서버 이미지 하나(`llama/Dockerfile`, 약 180MB).
@@ -69,11 +69,11 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | pms · gw | 각 384MB | 93MB · 83MB | |
 | hub | 640MB | 69MB | |
 | *-worker ×5 | 각 256MB | 62~129MB | mes-worker가 가장 크다 |
-| hub-executor · ops-morning · helpdesk | 각 192MB | 61 · 58 · 58MB | |
+| hub-executor · ops-morning · helpdesk · incident | 각 192MB | 61 · 58 · 58 · 58MB(incident는 2026-12-15 로컬 실측) | |
 | collector · mailpit · caddy | 각 128MB | 52 · 17 · 14MB | |
 | pod | 32MB | 2MB | |
-| **평상시 합계** | **상한 약 13.1GB** | **실측 약 4.4GB** | OS·Docker 몫 약 1GB, 스왑 4GB |
-| 재시드 때 더해지는 것 | mssql-rt 2GB, seeder 4GB | mssql-rt 0.76GB, seeder 0.6GB(안에서 다섯 서버·에이전트를 띄운 때) | 그동안 상시 앱 14개(상한 약 4.3GB)는 멈춘다 → 상한 합 약 14.8GB |
+| **평상시 합계** | **상한 약 13.3GB**(incident 192MB 더함) | 실측 약 4.4GB(incident 더하기 전. 다시 재지 않음) | OS·Docker 몫 약 1GB, 스왑 4GB |
+| 재시드 때 더해지는 것 | mssql-rt 2GB, seeder 4GB | mssql-rt 0.76GB, seeder 0.6GB(안에서 다섯 서버·에이전트를 띄운 때) | 그동안 상시 앱 15개(상한 약 4.5GB)는 멈춘다 → 상한 합 약 15.0GB |
 
 ## 비밀값
 
@@ -84,7 +84,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | 관리자 비밀번호(`admin`·`hubadmin`) | 위와 같음(공개하지 않는다) | 위와 같음 |
 | 사내 모델 API 키(`LLM_API_KEY`) | 위와 같음 | 위 파일 → llama 컨테이너는 tmpfs `/run/llm/api-key`로 옮기고 환경 변수를 지운다 |
 | 메일함 보내기 API 막기 | 위와 같음(아무도 모르는 비밀번호의 `{SHA}` 해시만) | `secrets/mailpit-send-api.htpasswd` |
-| 연동 계정 키 15개, 에이전트 비밀(앱 키·서명 비밀) | 재시드 때 시드가 각 시스템 CLI로 발급 | 각 시스템 DB(Fernet 암호화), 에이전트 `.env`는 에이전트 볼륨(0700)에만 |
+| 연동 계정 키 17개(RT 선판독 계정 둘 포함), 에이전트 비밀(앱 키·서명 비밀) | 재시드 때 시드가 각 시스템 CLI로 발급 | 각 시스템 DB(Fernet 암호화), 에이전트 `.env`는 에이전트 볼륨(0700)에만 |
 
 - 저장소·이미지·Actions 기록에는 비밀값이 없다. 이미지 빌드 마지막 단계가 `*.local.env`·`.env`·`*.pvk`·`*.gguf`가 들어 있으면 빌드를 실패시킨다.
 - 컨테이너는 필요한 비밀만 받는다(예: 실행 계정 키는 `hub-executor`만, DB 소유자 비밀번호는 `seeder`만). 시드가 쓰는 접속 주소 파일은 seeder의 tmpfs에만 있다.
@@ -98,7 +98,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | 방문자가 자료를 바꾸거나 지운다 | 재시드(`reseed`)로 처음 상태. 시드는 DB 다섯을 지우고 다시 만든다 |
 | 시연 계정 비밀번호가 공개돼 있다 | 가상 회사·가상 자료뿐. 비밀번호는 서버마다 정한다(`SHOWCASE_DEMO_PASSWORD`, 기본은 저장소 값). 관리자 계정은 무작위 비밀번호로 공개하지 않는다 |
 | 2단계 인증번호가 공개 메일함에 보인다 | 공개 시연이라 의도한 것. 메일함 지우기·보내기 API는 막아 다른 사람의 인증번호 메일을 지우거나 가짜 메일을 넣지 못한다 |
-| 사내 모델(CPU) 호출 남용 | 허브 호출 한도: 헬프데스크 하루 150회, 사람당 시간당 10턴, 아침 점검 하루 10회(`sy_env`, 시드가 넣음). 추론 서버는 병렬 1, CPU 상한 |
+| 사내 모델(CPU) 호출 남용 | 허브 호출 한도: 헬프데스크 하루 150회, 사람당 시간당 10턴, 아침 점검 하루 10회, 경보 조사 하루 20회(`sy_env`, 시드가 넣음). 경보 조사는 허브가 한 시간 여섯 건까지만 연다. 추론 서버는 병렬 1, CPU 상한 |
 | 방문자가 관리 화면에 외부 주소를 넣어 서버가 밖으로 요청 | 앱 컨테이너는 인터넷 경로 없는 내부 망(pod)에만 있다. 허브 `[lg.local]`은 파일 설정이라 화면에서 못 바꾼다 |
 | 연동·에이전트 API를 밖에서 두드림 | `/if/*`·`/agent/*`·`/docs`는 Caddy에서 404. 에이전트·SQL Server·추론 서버는 127.0.0.1에만 묶였다 |
 | 서버 침입 뒤 AWS로 번짐 | 인스턴스 역할은 SSM 관리 + 이 ECR 받기 + 모델 버킷 읽기뿐. IMDSv2만, 홉 한도 1이라 컨테이너에서는 자격 증명에 닿지 않는다. SSH 없음 |
@@ -168,12 +168,12 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | `docker-compose.yml` | 위 구조 전부. 일회성은 profile `reseed`(mssql-rt·seeder), `fetch`(model-fetch) |
 | `caddy/Caddyfile`, `caddy/site/` | 하위 도메인, 보안 머리말, 안내 화면(Caddy 템플릿으로 도메인·비밀번호를 넣는다) |
 | `sql/cert_export.sql`, `sql/cert_import.sql` | 백업 인증서를 복구 시험 인스턴스로 넘기기(docker 소켓 없이 sqlcmd로) |
-| `seed/seed.py` | 시드·재시드(파드 안). `tools/live_ai_demo.py`의 도우미를 불러 서버 모양으로 바꿔 끼운다 |
+| `seed/seed.py` | 시드·재시드(파드 안). `tools/live_ai_demo.py`의 도우미를 불러 서버 모양으로 바꿔 끼운다. 경보 조사 단계(ERP만 내려 상 경보 → 조사 기록 → 복구)와 옮겨 실은 조사 기록 싣기 포함 |
 | `seed/model_fetch.py` | `hub model upstream` + 원본 파일 받기(해시 대조) |
 | `seed/set_demo_password.py` | 네 시스템의 시연 비밀번호를 서버 값으로(그 시스템의 `set_password` 그대로) |
 | `server/plant-showcase.sh` | 서버 명령(user_data가 설치). 이미지 받기·구성 꺼내기 → `deploy.sh` |
 | `server/deploy.sh`, `server/reseed.sh`, `server/health.sh`, `server/init_secrets.py` | 배포·재시드·확인·비밀값 |
-| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 헬프데스크도 사내) |
+| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 헬프데스크·경보 조사 요약도 사내, 단계별 조사 `[lg.investigate]`는 꺼진 채인지 확인) |
 | `../infra/terraform/envs/showcase/` | VPC·EC2·EIP·보안그룹·ECR·모델 버킷·인스턴스 역할, `user_data.sh.tftpl` |
 | `../infra/ci/showcase-deploy-policy.json` | 배포 역할 권한 |
 | `../../.github/workflows/showcase.yml` | up·deploy·reseed·start·stop·down |
@@ -181,7 +181,20 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 저장소 코드에서 바꾼 것(기본 동작은 그대로, 환경 변수가 있을 때만 달라진다):
 - PMS·그룹웨어(웹 서버와 `gw worker`) 메일을 `mailer_from_env`로: `PMS_SMTP_HOST`·`GW_SMTP_HOST`가 있으면 SMTP, 없으면 전처럼 기록 파일.
 - 백업 도구 `PLANTBACKUP_RT_SHARE_DIR`·`_RT_SHARE_PATH`: 복구 시험 사본을 `docker cp` 대신 공유 폴더로(시험 `ops/backup/tests/test_rt_share.py`).
-- 에이전트 둘 `OPS_MORNING_HUB_TIMEOUT_SEC`·`HELPDESK_HUB_TIMEOUT_SEC`: 허브 호출 대기(기본 60초). CPU 추론 서버용.
+- 에이전트 `OPS_MORNING_HUB_TIMEOUT_SEC`·`HELPDESK_HUB_TIMEOUT_SEC`·`INCIDENT_HUB_TIMEOUT_SEC`: 허브 호출 대기(기본 60초). CPU 추론 서버용.
+- 경보 조사 에이전트(`agents/incident`)는 코드를 바꾸지 않고 이미지에 넣었다. 허브 `[lg.investigate]`는 끈 채라 규칙 판정 + 요약 한 번(`incident.compose` → 사내 모델)으로 기록을 만든다.
+
+## 시드 순서와 경보 조사
+
+DB reset → 짝짓기 → 새 거래 → 백업·복구 시험 → 수집기 1회 → 사내 모델 반입 → 에이전트 셋 등록·설치 → 아침 점검 → 견본 대조 → 헬프데스크 한 턴
+→ **경보 조사**(아침 점검 대조가 끝난 뒤라야 브리핑 내용이 달라지지 않는다) → **옮겨 실은 조사 기록** → 시연 비밀번호·공개 서버 한도 → 메일함 정리.
+
+- 경보 조사: 시드가 띄운 임시 ERP 프로세스만 멈추고 수집기를 돈다. 서비스 점검은 응답 없음 2회 연속이어야 경보(심각도 상, 출처 서버점검, 견본 아님)라 두 번 돈다.
+  허브 작업 `OP.ALERT.INVESTIGATE`가 조사 건을 열고(경보를 20초 기다려 묶음) 에이전트가 규칙 판정(`해당 서비스만 중단`)과 사내 모델 요약으로 기록을 올린다.
+  시드는 상태 완료·첫째 원인·IT-OPS 메일 둘·모델 호출이 모두 `incident.compose`·사내 경로인지 확인하고, ERP를 다시 띄워 복구를 확인한다.
+- 옮겨 실은 기록: 이 서버는 인터넷으로 나가지 않아 Gemini를 부르지 못한다. 실습망에서 단계별 조사한 기록(`plant/hub/demo/investigations/*.json`)을 `hub demo load-investigations`로 싣고 화면에는 표시가 붙는다. 파일이 없으면 해당 없음.
+- 모델 호출 한도 키 `LG_CALLS.incident`(기본 20, `SHOWCASE_QUOTA_INCIDENT_CALLS`)는 허브 seed가 만든 키를 시드가 고친다.
+- 걸리는 시간·메모리·사내 모델 요약 시간은 아직 재지 않았다.
 
 ## 로컬 확인
 
@@ -205,7 +218,7 @@ docker compose --env-file .local/local.conf --env-file .secrets/showcase.env dow
 `MODEL_SRC_DIR=C:/Users/<나>/plant-llm/kanana-2-3b-instruct`, `SECRETS_DIR=<절대 경로>/.secrets`, `SHOWCASE_DOMAIN=plant.localhost`,
 `SHOWCASE_SCHEME=http`, `SHOWCASE_URL_SUFFIX=:18080`, `CADDY_SITE_PREFIX=http://`, `SHOWCASE_HTTP_PORT=18080`, `SHOWCASE_HTTPS_PORT=18443`,
 `SHOWCASE_SECURE_COOKIE=0`, `SHOWCASE_APP_ENV=dev`, `SHOWCASE_DEMO_PASSWORD=<시연 비밀번호>`.
-(호스트 포트 1433·1434·2525·8025·8100~8600·9510·9520은 쓰지 않는다. 시연 PC의 기존 컨테이너와 겹치지 않는다.)
+(호스트 포트 1433·1434·2525·8025·8100~8600·9510·9520·9530은 쓰지 않는다. 시연 PC의 기존 컨테이너와 겹치지 않는다.)
 
 ### 로컬 확인 결과 (2026-12-12)
 
@@ -247,3 +260,16 @@ docker compose --env-file .local/local.conf --env-file .secrets/showcase.env dow
 | 10 | 원인: 배포마다 앱 폴더를 통째로 바꾸는데 Caddy가 옛 폴더(안내 페이지)를 붙잡고 있었다 → 배포 때 Caddy를 다시 만들게, HSTS 추가 | 다시 배포: 일곱 주소 모두 HTTPS 200(Let's Encrypt), http → https 308, HSTS, `/if/*`·`/agent/*`·`/docs`·`/openapi.json` 바깥 404 |
 
 주소: https://plant.ai-agent-develop.cloud/ (켜 둔 동안만). 켜기·끄기는 Actions `showcase`의 `start`·`stop`.
+
+## 로컬 확인 기록(2026-12-15, 경보 조사 에이전트를 더한 뒤)
+
+AWS에는 아직 배포하지 않았다. 아래는 개인 PC에서 `server/reseed.sh`를 로컬 설정으로 돌린 결과다.
+
+- 재시드 11분(그중 시드 10분), 종료 코드 0. 검사 통과 99, 실패 0, 해당 없음 1(메일 중계 없음).
+- 경보 조사: ERP를 내림 → 수집기 두 번째에 상 경보 → 조사 기록 완료 78초, 첫째 원인 "해당 서비스만 중단", IT-OPS 둘에게 메일 2통.
+  에이전트가 먼저 부르는 단계별 조사는 이 서버에서 꺼 두어 허브가 보내기 전에 거절하고(`investigate_disabled`, 감사에 한 줄 남는다),
+  모델에 실제로 보낸 호출은 `incident.compose` 한 건, 사내 경로다.
+- 옮겨 실은 기록 4건(`plant/hub/demo/investigations/`): 실습망에서 벌인 사고 넷을 Gemini로 조사한 기록, 채점 4건 모두 맞음.
+  두 건에는 실습 PC의 폴더 경로가 든 로그 한 줄이 있어 경로만 지우고 그 사실을 기록 설명에 적었다.
+- 첫 번째 시도는 실패 2건이었다. 둘 다 시드의 검사가 틀린 것이었다(짝짓기 계정 수 15 → 17, 거절된 단계별 조사 호출을 사내 호출과 나눠 보지 않음).
+- 확인하지 못한 것: t3.xlarge에서의 시간(CPU 추론이 더 느리다), HTTPS·도메인, 공개 저장소에 올린 뒤 Actions로 하는 배포.

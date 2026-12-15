@@ -185,7 +185,7 @@ flowchart LR
 
 | 항목 | 상태 | 이유 |
 |---|---|---|
-| Bedrock 실제 모델 호출 | 계정 이용 자격 문제로 `AccessDeniedException`(설정 네 상태는 모두 열림) | 개인 계정. AWS Support 문의 필요 |
+| Bedrock 실제 모델 호출(허브 경유) | 서울 리전 Sonnet 5는 계정 이용 자격 문제로 `AccessDeniedException`(설정 네 상태는 모두 열림, 2026-12-15 재확인). 같은 날 미국 추론 프로필과 서울 주소의 글로벌 프로필로 Sonnet 4.6은 CLI 직접 호출 응답을 받았다(추론 위치는 서울로 고정되지 않는다). 허브는 기본 설정에서 리전 안 기본 모델 ID만 받는다. 같은 날 시연 전용 표시(`demo_data_only = true`)를 켠 로컬 허브에서 글로벌 프로필의 Sonnet 4.6으로 아침 점검을 한 번 실제로 돌려 성공했다(꾸민 자료, 감사에 `cross_region` 표시, `plant/hub/README.md`). **서울 리전 안 처리로 부른 실제 호출은 여전히 없다** | 개인 계정. Sonnet 5 자격은 AWS Support 문의 필요 |
 | VPN 너머 성공 경로(사내 → 엔드포인트) | VPC·엔드포인트·KMS·객체 잠금 버킷·CloudTrail은 배포·실측(VPC 밖 거부까지). VPN은 끔 | 집에 공인 IP IPsec 장비가 없음 |
 | SCP 적용 | 문법 검사만. 그래서 관리자는 객체 잠금 우회(`BypassGovernanceRetention`)가 가능하다 | 조직 구성원 계정 없음 |
 | 오프사이트 백업 업로드 | 기본 꺼짐(dry-run). VPC 밖 업로드가 거부되는 것은 실측 | VPN 없음 |

@@ -113,9 +113,14 @@ export interface InvestigationRow {
   inv_seq: number; run_id: string; agent_cd: string; status: string; title: string | null; top_cause: string | null;
   causes: { name: string; likelihood: string }[]; opened_at: string; done_at: string | null; model_used: boolean; send_result: string | null;
   verdict: string | null; verdict_note: string | null; verdict_by: string | null; verdict_at: string | null; alerts: number;
+  /** 옮겨 실은 기록이면 true(AI 02 9.7절) */
+  archive?: boolean;
 }
 
-export interface InvestigationDetail extends Omit<InvestigationRow, "alerts"> {
+export interface InvestigationArchive { source: string; note: string | null; case: string; captured_at: string; loaded_at: string }
+
+export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "archive"> {
+  archive: InvestigationArchive | null;
   sections: BriefSection[]; shown: BriefSection[]; model_note: string | null; recipients: string[]; alerts: OpAlert[]; evidence: EvidenceItem[];
   turns: InvestTurn[]; turn_items: EvidenceItem[];
 }
@@ -171,7 +176,8 @@ export interface VerifyResult {
 export interface LgStatus extends LgStatusLocal {
   switch: { enabled: boolean; file_enabled: boolean; screen_enabled: boolean; changed_by: string | null; changed_at: string | null; reason: string | null };
   breaker: { provider: string; state: string; changed_at: string | null; open_until: string | null; stats: Record<string, unknown> | null };
-  model: { provider: string; region: string; model_id: string; endpoint: string; thinking: string; max_tokens: Record<string, number> };
+  model: { provider: string; region: string; model_id: string; endpoint: string; thinking: string; max_tokens: Record<string, number>;
+           demo_data_only?: boolean; cross_region?: boolean };
   calls_24h: Record<string, number>;
   agents: { agent_cd: string; purpose: string; limits: Record<string, number>; today: Record<string, number> }[];
 }

@@ -1,6 +1,6 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
-    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep]
+    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -210,6 +210,8 @@ def grade(case: Case, c: dict | None, used: set[str]) -> list[str]:
 def main() -> int:
     argv = sys.argv[1:]
     rep = int(argv.pop(argv.index("--rep") + 1)) if "--rep" in argv else 1
+    # --capture DIR: 조사마다 상세 화면(H15) 자료를 DIR/<이름>-<차례>.json으로 뽑는다(시연 서버에 옮겨 싣는 용도, capture_view.py)
+    capture = Path(argv.pop(argv.index("--capture") + 1)).resolve() if "--capture" in argv else None
     names = [a for a in argv if not a.startswith("--")] or list(CASES)
     if bad := set(names) - set(CASES):
         raise SystemExit(f"모르는 이름: {', '.join(sorted(bad))}")
@@ -252,6 +254,11 @@ def main() -> int:
             ic.check(not why, f"{name}: " + (f"'{c['cause']}' (대상 {c['target']}, 가능성 {c['likelihood']})" if c else "결론 없음") + (f" · {', '.join(why)}" if why else ""))
             ic.say(f"    모델 {len(turns)}번, 조회 {len(calls)}번, 토큰 입력 {sum(t['in'] for t in turns):,} 출력 {sum(t['out'] for t in turns):,}, 수집 뒤 {v['took']}초")
             score.append((name, not why))
+            if capture:  # 자료 보관함의 기한이 지나기 전에 바로 뽑는다. 채점 결과도 적어 둔다
+                out = capture / f"{name}-{sum(1 for n, _ in score if n == name)}.json"
+                p = ic.uv(ic.HUB, st.env, "python", str(HERE / "capture_view.py"), str(v["seq"]), name, str(out),
+                          f"{case.title}. 채점: {'맞음' if not why else '틀림(' + ', '.join(why) + ')'}", check_rc=False)
+                ic.say("    " + (p.stdout.strip() or p.stderr.strip()[-300:]))
             with OUT.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "ok": not why, "why": why, "top_cause": v["cause"], "conclusion": c,
                                     "evidence_tools": sorted(used), "turns": len(turns), "calls": [{k: x[k] for k in ("tool", "args", "why", "status")} for x in calls],

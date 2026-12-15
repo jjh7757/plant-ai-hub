@@ -26,6 +26,8 @@
   파일 해시를 재고 `lg_model`에 `심사중`으로 넣는다. 승인은 사내 모델과 같은 화면 절차(재인증)다.
 - demo push-alerts [--file F] [--hub-url U]: 견본 운영 경보(`plant/hub/demo/alerts.json`, AI 02 4.2·7.2절)를 IF-AI-22로 서명해
   떠 있는 허브에 보낸다. 키는 `hub ifkey issue ops-to-hub`의 것을 환경 변수 `PLANT_IF_KEY`로만 받는다(수집기와 같은 키).
+- demo load-investigations [--dir D]: 실습망에서 실제로 조사한 기록의 상세 화면 자료(`plant/hub/demo/investigations/*.json`)를
+  DB에 직접 옮겨 싣는다(AI 02 9.7절, `modules/op/archive.py`). 이미 있으면 건너뛰고, 틀린 파일이 있으면 종료 코드 1.
 """
 
 from __future__ import annotations
@@ -237,6 +239,41 @@ def _ifkey(a) -> int:
 
 
 DEMO_ALERTS = Path(__file__).resolve().parents[2] / "demo" / "alerts.json"
+
+
+DEMO_INVESTIGATIONS = Path(__file__).resolve().parents[2] / "demo" / "investigations"
+
+
+def _demo_load_investigations(dir_: str | None) -> int:
+    """`plant/hub/demo/investigations/*.json`을 이름순으로 읽어 조사 기록으로 옮겨 싣는다(AI 02 9.7절).
+    HTTP가 아니라 DB에 직접 넣는다. 틀린 파일은 이유를 찍고 건너뛰며 끝에 종료 코드 1."""
+    from .modules.op import archive
+
+    cfg = _boot()
+    folder = Path(dir_) if dir_ else DEMO_INVESTIGATIONS
+    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    if not files:
+        print(f"실을 기록이 없습니다. ({folder})")
+        return 0
+    loaded = skipped = bad = 0
+    for f in files:
+        try:
+            p = archive.parse(f.read_bytes())
+        except archive.BadFile as e:
+            print(f"거절 {f.name}: {e}")
+            skipped += 1
+            bad += 1
+            continue
+        with cfg.database.session() as s:
+            seq, new = archive.load_one(s, p)
+            title = p["view"].get("title")
+        print(f"{'실음' if new else '이미 있음'} inv_seq={seq} case={p['meta']['case']} title={title}")
+        if new:
+            loaded += 1
+        else:
+            skipped += 1
+    print(f"합계 실음 {loaded}건 · 건너뜀 {skipped}건")
+    return 1 if bad else 0
 
 
 def _demo_push_alerts(file: str | None, hub_url: str) -> int:
@@ -521,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
     dpa = dms.add_parser("push-alerts", help="견본 운영 경보를 IF-AI-22로 보낸다(키는 PLANT_IF_KEY)")
     dpa.add_argument("--file", default=None, help="경보 JSON(기본 plant/hub/demo/alerts.json)")
     dpa.add_argument("--hub-url", dest="hub_url", default="http://127.0.0.1:8500")
+    dli = dms.add_parser("load-investigations", help="실습망에서 조사한 기록의 화면 자료를 DB에 옮겨 싣는다")
+    dli.add_argument("--dir", default=None, help="자료 폴더(기본 plant/hub/demo/investigations)")
     up = sub.add_parser("unlock", help="잠긴 허브 사용자를 푼다")
     up.add_argument("user_id")
     a = p.parse_args(argv)
@@ -547,6 +586,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "model":
         return _model(a)
     if a.cmd == "demo":
+        if a.demo_cmd == "load-investigations":
+            return _demo_load_investigations(a.dir)
         return _demo_push_alerts(a.file, a.hub_url)
     return _unlock(a.user_id)
 

@@ -21,6 +21,7 @@ uv run hub ifkey issue backup-to-hub     # 받음 계정 키 발급(표준 출�
 $env:PLANT_IF_KEY="…"; uv run hub ifkey input hub-to-erp --base-url http://127.0.0.1:8100
 uv run hub unlock <사용자ID>
 $env:PLANT_IF_KEY="…"; uv run hub demo push-alerts   # 견본 운영 경보(../demo/alerts.json, AI 02 7.2절 ①②③)를 IF-AI-22로. 키는 hub ifkey issue ops-to-hub의 것(수집기와 같은 키)
+uv run hub demo load-investigations   # 실습망에서 실제로 조사한 기록(../demo/investigations/*.json)을 DB에 옮겨 싣는다(AI 02 9.7절). --dir D로 폴더를 바꾼다
 uv run pytest
 ```
 
@@ -56,7 +57,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`), 옮겨 실은 조사 기록(`archive.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -94,7 +95,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `/login`, `/setup#토큰` | H01 로그인·2단계 인증·첫 비밀번호 | 전원 | `auth/{login,mfa,setup,logout,me}` |
 | `/dashboard` | H02 대시보드 | IT-OPS | `sy/dashboard` |
 | `/monitor` | H14 모니터링(숫자·시간대별 상태·그래프·진행 중인 이상, 1분마다 갱신) | IT-OPS | `op/monitor` |
-| `/investigations[/{seq}]` | H15 경보 조사(조사 기록·조사한 경보·근거, 원인 판정) | IT-OPS | `op/investigations[/{seq}[/verdict]]` |
+| `/investigations[/{seq}]` | H15 경보 조사(조사 기록·조사한 경보·근거, 원인 판정) | IT-OPS | `op/investigations[/{seq}[/verdict]]`. 옮겨 실은 기록은 목록 `archive`(참·거짓), 상세 `archive`(출처·메모·사례·뽑은 시각·실은 시각, 아니면 null) |
 | `/briefings[/{seq}]` | H03 아침 점검 결과 | IT-OPS | `bf/briefings[/{seq}]` |
 | `/approvals[/{no}]` | H07 승인함 | IT-OPS | `ap/requests…` (승인은 [인증번호 받기] → [승인] 두 단계) |
 | `/agents[/{cd}]` | H04·H05 에이전트 관리·설치 | IT-OPS | `ag/agents…`, `ag/tools` |
@@ -299,6 +300,8 @@ npm run test:hub         # vitest(화면 계산 함수)
    Bedrock 콘솔의 모델 접근 화면에서 Anthropic 사용 사례 양식을 내고 모델 약관(Marketplace 제안)을 수락해야 한다. 회사 정보 입력과 약관 수락이라 사람이 한다.
    콘솔에 양식 창이 뜨지 않으면 CLI로 낸다: `aws bedrock put-use-case-for-model-access --form-data "<양식 JSON의 base64>"`(JSON 칸: companyName, companyWebsite(`https://`로 시작), intendedUsers `"0"`=내부, industryOption, otherIndustryOption, useCases) → `list-foundation-model-agreement-offers` → `create-foundation-model-agreement --offer-token …`.
    2026-12-12 실측(개인 계정): 양식 제출과 약관 수락 뒤 네 상태(agreement·authorization·entitlement·region)가 모두 AVAILABLE·AUTHORIZED가 됐지만, 20분 동안 2분 간격 호출이 계속 `AccessDeniedException`("is not available for this account")이었다. 이 경우 AWS Support 사례(계정 및 결제)로 계정의 Anthropic 모델 이용 자격을 문의한다.
+   2026-12-15 실측(같은 계정, `ping` 한 줄·maxTokens 20, `aws bedrock-runtime converse`): 서울 리전 안 직접 호출 `anthropic.claude-sonnet-5`는 여전히 같은 `AccessDeniedException`, 미국 프로필 `us.anthropic.claude-sonnet-5`(us-east-1)도 같은 오류였다. 약관이 열려 있는 `us.anthropic.claude-sonnet-4-6`(us-east-1)은 **응답이 왔다.** 그러니 막힌 것은 계정 전체가 아니라 Sonnet 5다. 다만 Sonnet 4.6은 서울에서 추론 프로필로만 부를 수 있어, 리전 안 기본 모델 ID만 받는 허브 설정으로는 부르지 못한다(아래 3의 기동 검사).
+   같은 날 서울 리전 주소에서 글로벌 프로필 `global.anthropic.claude-sonnet-4-6`도 응답이 왔다(입력 8·출력 18토큰, 약 1.1초, `end_turn`). 요청을 받는 곳만 서울이고 추론은 AWS가 고르는 리전에서 되므로, 리전 내 처리를 요구하는 운영 설정에는 쓰지 않는다.
 2. **개발 역할을 준비한다.** 권한은 `anthropic.claude-sonnet-5` 기본 모델 ARN에 대한 `bedrock:InvokeModel`뿐이고, 세션은 1시간이다. 시연이 끝나면 지운다.
    모델 접근(Model access)에서 Claude Sonnet 5가 서울 리전에 켜져 있는지도 본다.
 3. **허브로 한 번 부른다.** `hub.toml`에서 `provider = "bedrock"`으로 바꾼다. `model_id`는 그대로 두고, `endpoint_url`은 비워 둔다(공개 엔드포인트).
@@ -312,6 +315,31 @@ npm run test:hub         # vitest(화면 계산 함수)
    - `ValidationException`(보존 모드·모델 접근 문제)이 없는지
    실패하면 세부의 `error`가 `ValidationException`·`AccessDeniedException`·`credentials` 중 무엇인지 본다.
 4. 확인이 끝나면 `provider = "stub"`으로 되돌린다. 개발 역할은 시연이 끝난 뒤 지운다.
+
+**시연 전용: 글로벌 추론 프로필(2026-12-15 추가).** 서울 리전 Sonnet 5의 이용 자격이 막힌 계정에서 허브를 거친 Bedrock 호출을 보일 때만 쓴다.
+`hub.toml`의 `[lg]`에 다음 세 줄을 적는다. `demo_data_only = true`가 없으면 허브가 뜨지 않는다(설계 AI 00 3.3절의 예외 항목).
+
+```toml
+provider = "bedrock"
+model_id = "global.anthropic.claude-sonnet-4-6"
+demo_data_only = true     # 꾸민 자료만 보낸다는 표시. 추론이 서울 밖에서 될 수 있다
+```
+
+시작할 때 경고가 남고, 호출마다 감사 기록 `LLM호출` 세부에 `cross_region = "global"`이 붙고, 게이트웨이 화면 사외 줄에 "시연 전용" 표시가 보인다.
+`us.`·`apac.` 프로필, ARN, 서울이 아닌 리전·엔드포인트는 이 표시가 있어도 거부한다. 확인이 끝나면 세 줄을 되돌린다.
+시험은 `tests/test_gateway.py`의 "시연 전용" 구역(botocore Stubber, AWS를 부르지 않는다).
+실제 호출 기록(2026-12-15, 개인 계정, 꾸민 자료): `HUB_TOML`로 위 세 줄을 넣은 임시 설정을 주고
+`plant/agents/ops_morning/integration_check.py --no-mail`을 돌렸다(허브·ERP·PMS SQLite, 경보 견본 3건). 결과는 모두 통과.
+
+| 본 것 | 값 |
+|---|---|
+| 브리핑 머리줄 | `모델: bedrock/global.anthropic.claude-sonnet-4-6 · 전송 4 · 메타데이터만 0 · 제외 0` |
+| 감사 `LLM호출` | 결과 성공, `tier` 사외, `cross_region` global, `demo_data_only` true, 가명 1개, 주입 의심 1건은 글을 빼고 보냄(`suspect_withheld` 1) |
+| 사용량 | 입력 1,641 · 출력 509토큰, 5.8초, 시도 1번(생각 기능 끔 요청값을 Sonnet 4.6이 그대로 받았다) |
+| 모델 문장 | 사번·성명 대신 가명 `P001`로 답했고, 메일로 나갈 때 그 실행 범위에서 되돌린다 |
+| 시작 기록 | `WARNING hub.lg.config: 시연 전용 설정입니다 …` |
+
+자격 증명은 이 PC의 기본 AWS 프로필이었다(README 2의 호출 전용 개발 역할을 만들지 않았다). 저장소의 `hub.toml`은 `stub`·`demo_data_only = false` 그대로다.
 
 생각 기능은 어댑터가 `additionalModelRequestFields = {"thinking": {"type": "disabled"}}`로 명시해 끈다. Sonnet 5는 이 값을 받는다. 3에서 이 값 때문에 `ValidationException`이 나면, 모델 카드의 최신 끄는 방식을 확인해 `providers.THINKING_OFF`를 고친다.
 

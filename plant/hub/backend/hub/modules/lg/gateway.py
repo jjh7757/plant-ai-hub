@@ -834,6 +834,10 @@ def converse(database, caller: Caller, args: dict) -> dict:
               "scope_pinned": "적용" if choice.pinned else False}
     if choice.tier == TIER_LOCAL:
         detail["model_cd"] = p.model_id
+    elif p.name == "bedrock" and c.cross_region:
+        # 시연 전용 글로벌 프로필: 추론이 서울 밖에서 됐을 수 있음을 호출마다 남긴다
+        detail["cross_region"] = "global"
+        detail["demo_data_only"] = True
     if perr is not None:
         detail["error"] = perr.kind[:60]
     pin = result is not None and choice.tier == TIER_LOCAL and data.full_text > 0
@@ -904,7 +908,9 @@ def status(s: Session) -> dict:
                             "timeout_sec": inv.timeout_sec, "breaker": breaker_view(s, inv.provider)},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
-                      "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens)},
+                      "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens),
+                      # 시연 전용 글로벌 프로필이면 화면이 "추론이 서울 밖에서 될 수 있음"을 보여 준다(추가 칸)
+                      "demo_data_only": c.demo_data_only, "cross_region": c.cross_region},
             "calls_24h": {"total": sum(by.values()), "ok": by.get(RES_OK, 0), "provider_fail": by.get(RES_PROVIDER_FAIL, 0),
                           "provider_error": by.get(RES_PROVIDER_ERROR, 0), "disabled": by.get("llm_disabled", 0),
                           "quota_exceeded": by.get("quota_exceeded", 0), "leak_suspect": by.get("leak_suspect", 0),

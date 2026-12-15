@@ -3,12 +3,13 @@
 로컬 시연 절차 `plant/tools/live_ai_demo.py`(AI 02 7절)를 서버 모양으로 옮긴 것이다. 그 모듈의 도우미(하위 프로세스·DB 조회·메일함·허브 로그인·
 브리핑 견본 대조)를 그대로 불러 쓰고, 다른 곳만 여기서 정한다.
 
-순서(02 7.1절): DB reset(다섯, 나란히) → 짝짓기(15계정) → [01-18] 다섯 서버 → 새 거래 흐름(live_e2e.py) → 허브 사원 동기화·시연 계정 비밀번호
+순서(02 7.1절): DB reset(다섯, 나란히) → 짝짓기(17계정) → [01-18] 다섯 서버 → 새 거래 흐름(live_e2e.py) → 허브 사원 동기화·시연 계정 비밀번호
 → 견본 경보(IF-AI-22)·수집기 키 → [01-19] 다섯 서버 다시 → 야간 작업 자리(백업 전체·로그·첨부 → 복구 시험 → 앵커 수거 → AU.VERIFY)
-→ 수집기 1회 → 사내 모델 반입(intake → eval → 다른 IT-OPS 승인) → 에이전트 둘 등록·설치 → 아침 점검 1회(브리핑·메일) → 견본 대조
-→ 헬프데스크 한 턴 → 시연 비밀번호(서버마다)·공개 서버 한도 → 메일함 정리.
+→ 수집기 1회 → 사내 모델 반입(intake → eval → 다른 IT-OPS 승인) → 에이전트 셋 등록·설치 → 아침 점검 1회(브리핑·메일) → 견본 대조
+→ 헬프데스크 한 턴 → 경보 조사 한 번(ERP만 내려 상 경보 → 규칙 판정 + 사내 모델 요약 → 메일 → ERP 복구)
+→ 옮겨 싣는 조사 기록(실습망에서 Gemini로 조사한 것, hub demo load-investigations) → 시연 비밀번호(서버마다)·공개 서버 한도 → 메일함 정리.
 
-- 이 컨테이너가 쓰는 서버는 시드 동안만 이 안에서 띄우는 임시 프로세스다(파드의 127.0.0.1:8100~8500, 9510·9520). 상시 서버 컨테이너는
+- 이 컨테이너가 쓰는 서버는 시드 동안만 이 안에서 띄우는 임시 프로세스다(파드의 127.0.0.1:8100~8500, 9510·9520·9530). 상시 서버 컨테이너는
   재시드 스크립트(server/reseed.sh)가 먼저 멈추고, 끝난 뒤 시연 날짜 01-19로 다시 띄운다. 그래서 날짜를 바꿔 다시 띄우는 일도 여기서 한다.
 - 비밀값은 compose가 환경 변수로 준다. 접속 주소가 든 환경 파일은 /tmp(tmpfs)에만 쓰고 끝나면 컨테이너와 함께 없어진다. 비밀값·인증번호는 출력하지 않는다.
 - 메일 중계(Postfix)는 이 서버에 없다(시스템이 메일함에 바로 보낸다). 그래서 견본 대조 중 "메일 중계" 줄은 `해당 없음`으로 바꿔 적는다.
@@ -53,7 +54,8 @@ SRC_DIR = Path("/llm") / E.get("SHOWCASE_SRC_DIRNAME", "kanana-2-3b-instruct")
 INTAKE = Path("/var/lib/plant/model-intake/upstream.json")
 COLLECT_DATA = Path("/var/lib/plant/collector")
 BACKUP_DATA = Path("/var/lib/plant/backup")
-AGENT_ENV = {"ops_morning": Path("/run/agent-secrets/ops_morning/.env"), "helpdesk": Path("/run/agent-secrets/helpdesk/.env")}
+AGENT_ENV = {"ops_morning": Path("/run/agent-secrets/ops_morning/.env"), "helpdesk": Path("/run/agent-secrets/helpdesk/.env"),
+             "incident": Path("/run/agent-secrets/incident/.env")}
 ATTACH = {"erp": "erp/backend/data/attach", "pms": "pms/backend/data/files", "mes": "mes/backend/data/attach",
           "gw": "gw/backend/data/attach"}
 # 복구 시험 인스턴스: 파드 이름공간 밖(운영 인스턴스의 DAC가 127.0.0.1:1434를 쓴다), 파드 망에서 이름으로 닿는다
@@ -190,7 +192,7 @@ def wipe(path: Path) -> None:
 
 def prep() -> None:
     D.stage("준비: 포트·모델 파일 sha256·볼륨 정리·메일함 비우기")
-    busy = [p for p in (8100, 8200, 8300, 8400, 8500, 9510, 9520) if D.port_open(p)]
+    busy = [p for p in (8100, 8200, 8300, 8400, 8500, 9510, 9520, 9530) if D.port_open(p)]
     if busy:
         raise SystemExit(f"포트 {busy}가 쓰이고 있습니다. 상시 서버 컨테이너를 먼저 멈추십시오(server/reseed.sh가 한다).")
     need = {1433: "SQL Server", 8600: "추론 서버", 8025: "메일함 화면", 1025: "메일함 SMTP"}
@@ -237,12 +239,12 @@ def reset_and_pair() -> None:
             D.say(f"--- reset_{s}.log 끝\n" + "\n".join((D.WORK / f"reset_{s}.log").read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
         raise RuntimeError("reset 실패")
 
-    D.stage("① 짝짓기: 네 시스템 여섯 + 허브 읽기 넷 + 실행 넷(HUB_EXEC_ENC_KEY) + backup-to-hub")
+    D.stage("① 짝짓기: 네 시스템 여섯 + 허브 읽기 넷 + RT 선판독 둘 + 실행 넷(HUB_EXEC_ENC_KEY) + backup-to-hub")
     p = subprocess.run([sys.executable, str(PLANT / "tools" / "pair_systems.py"), "--env-file", ENV_APP.as_posix(), "--backup",
                         "--backup-env-file", ENV_BACKUP.as_posix()], capture_output=True, encoding="utf-8", errors="replace",
                        env=dict(base_env(), HUB_EXEC_ENC_KEY=E["HUB_EXEC_ENC_KEY"]))
     (D.WORK / "pair.log").write_text(p.stdout + p.stderr, encoding="utf-8")
-    D.check(p.returncode == 0 and p.stdout.count("완료") == 15, f"연동 계정 15개 짝짓기({p.stdout.count('완료')}개 완료)")
+    D.check(p.returncode == 0 and p.stdout.count("완료") == 17, f"연동 계정 17개 짝짓기({p.stdout.count('완료')}개 완료)")
     if p.returncode != 0:
         raise RuntimeError("짝짓기 실패:\n" + p.stdout[-800:] + p.stderr[-800:])
 
@@ -381,8 +383,8 @@ def model() -> None:
 
 
 def agents() -> None:
-    D.stage("③ 에이전트 둘 등록·설치(비밀은 에이전트 볼륨의 .env에만) → 기동")
-    for cd, prefix in (("ops_morning", "OPS_MORNING"), ("helpdesk", "HELPDESK")):
+    D.stage("③ 에이전트 셋 등록·설치(비밀은 에이전트 볼륨의 .env에만) → 기동")
+    for cd, prefix in (("ops_morning", "OPS_MORNING"), ("helpdesk", "HELPDESK"), ("incident", "INCIDENT")):
         AGENT_ENV[cd].unlink(missing_ok=True)
         p = D.run_sys("hub", D.DAY, "hub", "agent", "setup", str(D.AGENTS / cd / "manifest.json"), "--env-file", str(AGENT_ENV[cd]),
                       "--prefix", prefix)
@@ -390,8 +392,12 @@ def agents() -> None:
         AGENT_ENV[cd].chmod(0o600)
     start("ops_morning", D.uv_cmd(D.AGENTS / "ops_morning", [], ("ops-morning", "serve"), mssql=False), base_env(OPS_MORNING_DEMO_TODAY=D.DAY, OPS_MORNING_HUB_TIMEOUT_SEC="600"))
     start("helpdesk", D.uv_cmd(D.AGENTS / "helpdesk", [], ("helpdesk", "serve"), mssql=False), base_env(HELPDESK_DEMO_TODAY=D.DAY, HELPDESK_HUB_TIMEOUT_SEC="600"))
+    # 경보 조사: 설치할 때 매니페스트의 도구(ops.*·rec.*·llm.converse·llm.investigate)를 모두 허용한다(hub agent setup).
+    # 허브 [lg.investigate]는 꺼져 있어(이 서버는 인터넷으로 나가지 않는다) 단계별 조사는 503으로 물러나고 규칙 판정 + 요약 한 번으로 돈다
+    start("incident", D.uv_cmd(D.AGENTS / "incident", [], ("incident", "serve"), mssql=False), base_env(INCIDENT_DEMO_TODAY=D.DAY, INCIDENT_HUB_TIMEOUT_SEC="600"))
     D.wait_port(9510, "아침 점검 에이전트")
     D.wait_port(9520, "헬프데스크 에이전트")
+    D.wait_port(9530, "경보 조사 에이전트")
 
 
 def morning() -> dict:
@@ -452,6 +458,144 @@ def helpdesk_turn() -> None:
     D.check(all(x.get("tier") == "사내" for x in dl), f"헬프데스크 모델 호출 {len(dl)}건, 모두 사내 경로")
 
 
+def seo_call(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+    """IT-OPS(D.SEO) 세션으로 허브를 부른다. 세션이 끊겼으면(401) 한 번 다시 로그인한다(메일 인증번호, 오래 걸리는 단계 뒤를 위해)."""
+    st, d = D.SEO.call(method, path, body)
+    if st == 401:
+        D.SEO = D.hub_login(D.ITOPS, D.PASSWORDS[D.ITOPS], D.EMAILS[D.ITOPS])
+        st, d = D.SEO.call(method, path, body)
+    return st, d
+
+
+def collector_once() -> str:
+    """수집기 1회(점검 전부, 시연 날짜 D.DAY). 출력 전체를 돌려주고 collector_incident.log에 덧붙인다."""
+    p = D.run_tool(D.COLLECT, [ENV_COLLECT.as_posix()], "plantcollect", "once", env=base_env(PLANTCOLLECT_DEMO_TODAY=D.DAY), check_rc=False)
+    with (D.WORK / "collector_incident.log").open("a", encoding="utf-8") as f:
+        f.write(p.stdout + p.stderr + "\n----\n")
+    D.say("  " + p.stdout.strip().replace("\n", "\n  "))
+    return p.stdout
+
+
+def start_erp() -> None:
+    start("erp", D.uv_cmd(D.sysdir("erp"), env_files("erp", D.DAY), ("erp", "serve"), mssql=True), base_env())
+    D.wait_port(8100, "ERP", 180)
+    t = time.time()
+    while time.time() - t < 60 and D.http_status(f"http://127.0.0.1:8100{D.HEALTH['erp']}") != 200:
+        time.sleep(1)
+
+
+def incident_live() -> None:
+    """경보 조사 한 번을 이 서버에서 실제로 벌인다(실습망 live_check.py의 "ERP 프로세스만 끔"과 같은 사고).
+
+    수집기의 서비스 점검은 응답 없음 2회 연속이어야 경보(fail_threshold=2, ops/collector/plantcollect/checks/services.py)라 수집기를 두 번 돈다.
+    조사 에이전트는 설치돼 있고 허브 [lg.investigate]는 꺼져 있으므로 규칙 판정 + 요약 한 번(incident.compose, 사내 모델)으로 기록이 만들어진다.
+    """
+    D.stage("⑤ 경보 조사: ERP 프로세스만 멈춤 → 수집기 두 번(2회 연속 실패) → 상 경보 → 조사 건 → 규칙 판정 + 사내 모델 요약 → 메일")
+    inv0 = {x["inv_seq"] for x in seo_call("GET", "/api/v1/op/investigations")[1].get("investigations", [])}
+    stop("erp")
+    D.wait_port(8100, "ERP", 60, closed=True)
+    D.say("  ERP 임시 프로세스 멈춤(8100 닫힘)")
+    sent_event = False
+    for _ in range(3):  # 첫 점검은 실패 1회라 아직 경보가 아니다. 둘째에 사건이 나온다
+        out = collector_once()
+        if re.search(r"사건: \[상\] .*ERP 응답 실패", out):
+            sent_event = True
+            break
+    r = D.db("hub", D.DAY, {"a": "select a.alert_seq, a.title, a.sample, sv.minor_name as severity, so.minor_name as source "
+                                 "from op_alert a left join sy_minor_code sv on sv.minor_cd = a.severity "
+                                 "left join sy_minor_code so on so.minor_cd = a.source where charindex(N'ERP 응답 실패', a.title) = 1"})
+    hit = [a for a in r["a"] if a["severity"] == "상" and a["sample"] in (False, 0)]
+    D.check(sent_event and len(hit) >= 1, f"수집기가 ERP 중단을 상 경보로 보냄(견본 아님): {[(a['source'], a['severity'], a['title']) for a in hit]}")
+    if not hit:
+        start_erp()
+        raise RuntimeError("허브에 ERP 중단 상 경보가 없습니다(collector_incident.log).")
+
+    # 허브는 같은 때 온 경보를 20초 기다려 묶는다. 첫 실행이 waiting이면 25초 뒤 다시
+    seen = D.mp_ids()
+    t0 = time.time()
+    new = None
+    for i in range(5):
+        p = D.run_sys("hub", D.DAY, "hub", "job", "run", "OP.ALERT.INVESTIGATE")
+        D.say("  " + p.stdout.strip())
+        time.sleep(3)
+        cur = [x for x in seo_call("GET", "/api/v1/op/investigations")[1].get("investigations", []) if x["inv_seq"] not in inv0]
+        if cur:
+            new = cur[0]
+            break
+        time.sleep(25)
+    if not D.check(new is not None, f"조사 건이 열림(작업 {i + 1}번째 실행)"):
+        start_erp()
+        raise RuntimeError("조사 건이 열리지 않았습니다(hub.log).")
+
+    # 사내 모델 요약(CPU)이 느릴 수 있어 넉넉히 기다린다
+    cur = new
+    while time.time() - t0 < 900 and cur["status"] not in ("완료", "실패"):
+        time.sleep(5)
+        cur = next((x for x in seo_call("GET", "/api/v1/op/investigations")[1].get("investigations", []) if x["inv_seq"] == new["inv_seq"]), cur)
+    D.NUMS["incident_sec"] = round(time.time() - t0)
+    D.check(cur["status"] == "완료", f"조사 기록 {cur['status']}({D.NUMS['incident_sec']}초)")
+    st, det = seo_call("GET", f"/api/v1/op/investigations/{new['inv_seq']}")
+    causes = det.get("causes") or []
+    D.NUMS["incident_top_cause"] = f"{causes[0]['name']}({causes[0]['likelihood']})" if causes else None
+    D.NUMS["incident_model_used"] = det.get("model_used")
+    (D.WORK / "incident.json").write_text(json.dumps(det, ensure_ascii=False, indent=1), encoding="utf-8")
+    D.check(st == 200 and bool(causes) and causes[0]["name"] == "해당 서비스만 중단", f"첫째 원인 {D.NUMS['incident_top_cause']}(기대: 해당 서비스만 중단)")
+
+    mails = []
+    t1 = time.time()
+    while time.time() - t1 < 90:
+        mails = [m for m in D.mp_new(seen) if "[AI 허브 경보 조사]" in m.get("Subject", "")]
+        if len(mails) >= 2:
+            break
+        time.sleep(1)
+    to = sorted(a["Address"] for m in mails for a in m.get("To", []))
+    D.check(len(mails) == 2 and to == sorted([D.EMAILS[D.ITOPS], D.EMAILS[D.SECOND]]), f"메일함에 조사 기록 메일 {len(mails)}통(IT-OPS 둘)")
+    D.INCIDENT_MAIL_IDS = [m["ID"] for m in mails]
+
+    r = D.db("hub", D.DAY, {"llm": "select detail from au_event where event = N'LLM호출' and agent_cd = 'incident' order by seq"})
+    dl = [json.loads(x["detail"] or "{}") for x in r["llm"]]
+    # 에이전트는 단계별 조사를 먼저 부르고, 이 서버는 그것을 꺼 두어 허브가 보내기 전에 거절한다(503 investigate_disabled).
+    # 그 거절도 감사에 LLM호출로 남으므로, 실제로 모델에 보낸 호출과 나눠서 본다
+    refused = [x for x in dl if x.get("refused")]
+    dl = [x for x in dl if not x.get("refused")]
+    D.NUMS["incident_llm_calls"] = len(dl)
+    D.NUMS["incident_llm_refused"] = len(refused)
+    D.check(all(x.get("refused") == "investigate_disabled" for x in refused),
+            f"단계별 조사 요청 {len(refused)}건은 허브가 보내기 전에 거절(investigate_disabled)")
+    if dl:
+        D.check(all(x.get("tier") == "사내" and x.get("purpose") == "incident.compose" for x in dl),
+                f"경보 조사가 모델에 보낸 호출 {len(dl)}건, 모두 incident.compose·사내 경로")
+    else:  # 규칙 글만 나가고 요약을 부르지 않은 경우(마감이 코앞이었을 때 등)
+        D.RESULTS.append(("해당 없음", "경보 조사 모델 호출 감사 기록이 없음(요약을 부르지 않았다)"))
+        D.say("  [해당 없음] 경보 조사 모델 호출 감사 기록이 없음")
+
+    D.stage("⑤ ERP 복구: 다시 띄움 → 수집기 한 번 더(복구 알림)")
+    start_erp()
+    out = collector_once()
+    D.check("ERP 응답 (복구)" in out and D.http_status(f"http://127.0.0.1:8100{D.HEALTH['erp']}") == 200, "ERP 다시 응답, 수집기가 복구를 확인")
+
+
+def load_archived() -> None:
+    """실습망에서 Gemini로 단계별 조사한 기록을 옮겨 싣는다(이 서버는 인터넷으로 나가지 않아 외부 모델을 부르지 않는다).
+    hub demo load-investigations가 plant/hub/demo/investigations/*.json을 읽는다. 폴더가 비어 있으면 해당 없음(실패 아님)."""
+    D.stage("⑥ 옮겨 실은 조사 기록(hub demo load-investigations)")
+    folder = PLANT / "hub" / "demo" / "investigations"
+    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    p = D.run_sys("hub", D.DAY, "hub", "demo", "load-investigations", check_rc=False)
+    D.say("  " + (p.stdout.strip() or p.stderr.strip()[-400:]).replace("\n", "\n  "))
+    if not files:
+        D.check(p.returncode == 0, "옮겨 실을 기록 파일 0개: 명령 종료 코드 0")
+        D.RESULTS.append(("해당 없음", "옮겨 실을 조사 기록(plant/hub/demo/investigations/*.json)이 아직 없다"))
+        return
+    m = re.search(r"합계 실음 (\d+)건 · 건너뜀 (\d+)건", p.stdout)
+    loaded = int(m.group(1)) if m else -1
+    D.NUMS["archived_loaded"] = loaded
+    D.check(p.returncode == 0 and loaded == len(files), f"옮겨 실음 {loaded}건 = 파일 {len(files)}개(건너뜀 {m.group(2) if m else '?'}건)")
+    st, d = seo_call("GET", "/api/v1/op/investigations")
+    arch = [x for x in d.get("investigations", []) if x.get("archive") is True]
+    D.check(st == 200 and len(arch) == len(files), f"경보 조사 목록에 archive 표시 {len(arch)}건 = 파일 {len(files)}개")
+
+
 def finalize() -> None:
     D.stage("끝: 시연 비밀번호(서버마다), 공개 서버 한도, 메일함 정리")
     D.run_sys("hub", D.DAY, "hub", "job", "run", "AU.ANCHOR")
@@ -461,15 +605,16 @@ def finalize() -> None:
         D.check(p.returncode == 0, (p.stdout.strip().splitlines() or [p.stderr.strip()[-300:]])[-1])
     quotas = {"LG_CALLS.helpdesk": E.get("SHOWCASE_QUOTA_HELPDESK_CALLS", "150"),
               "HD_TURNS_PER_HOUR": E.get("SHOWCASE_QUOTA_HD_TURNS_PER_HOUR", "10"),
-              "LG_CALLS.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_CALLS", "10")}
+              "LG_CALLS.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_CALLS", "10"),
+              "LG_CALLS.incident": E.get("SHOWCASE_QUOTA_INCIDENT_CALLS", "20")}
     qs = {f"!{k}": f"update sy_env set env_value = '{int(v)}' where env_key = '{k}'" for k, v in quotas.items()}
     r = D.db("hub", D.DAY, qs)
     D.check(all(n == 1 for n in r.values()), f"공개 서버 모델 호출 한도 {quotas}")
-    keep = set(getattr(D, "BRIEF_MAIL_IDS", []))
+    keep = set(getattr(D, "BRIEF_MAIL_IDS", [])) | set(getattr(D, "INCIDENT_MAIL_IDS", []))
     ids = [m["ID"] for m in D.mp_json("/api/v1/messages?limit=5000").get("messages", []) if m["ID"] not in keep]
     if ids:
         mail_delete(ids)
-    D.say(f"  메일함: 설정 링크·인증번호 메일 {len(ids)}통을 지우고 브리핑 메일 {len(keep)}통만 남김")
+    D.say(f"  메일함: 설정 링크·인증번호 메일 {len(ids)}통을 지우고 브리핑·조사 기록 메일 {len(keep)}통만 남김")
 
 
 def main() -> int:
@@ -490,6 +635,8 @@ def main() -> int:
         ctx = morning()
         D.check_briefing(ctx)
         helpdesk_turn()
+        incident_live()
+        load_archived()
         finalize()
     except Exception as e:  # noqa: BLE001
         ok_run = False
@@ -511,7 +658,7 @@ def main() -> int:
         if m != "통과":
             D.say(f"  [{m}] {msg}")
     if n["실패"] or not ok_run:
-        for name in ("hub", "ops_morning", "helpdesk"):
+        for name in ("hub", "ops_morning", "helpdesk", "incident"):
             f = D.WORK / f"{name}.log"
             if f.exists():
                 D.say(f"--- {name}.log 끝\n" + "\n".join(f.read_text(encoding="utf-8", errors="replace").splitlines()[-25:]))

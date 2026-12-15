@@ -1,0 +1,4469 @@
+{
+ "meta": {
+  "case": "erpkill",
+  "captured_at": "2026-12-15T17:23:54",
+  "source": "실습망(plant/netlab)에서 실제로 벌인 사고를 gemini-3.8-flash(으)로 조사한 기록",
+  "note": "ERP를 강제로 끔(기록에 까닭 없음). 채점: 맞음 기록 1줄에 섞인 실습 PC의 폴더 경로는 지웠습니다."
+ },
+ "view": {
+  "inv_seq": 2,
+  "run_id": "a20261215-172254-cf2886c9",
+  "agent_cd": "incident",
+  "status": "완료",
+  "title": "erp: 서비스 응답 중단",
+  "top_cause": "판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음",
+  "causes": [
+   {
+    "name": "판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음",
+    "likelihood": "있음"
+   },
+   {
+    "name": "해당 서비스만 중단",
+    "likelihood": "높음"
+   },
+   {
+    "name": "서버 중단",
+    "likelihood": "낮음"
+   },
+   {
+    "name": "DB 장애",
+    "likelihood": "낮음"
+   },
+   {
+    "name": "디스크나 메모리 부족",
+    "likelihood": "낮음"
+   },
+   {
+    "name": "공통 기반 장애(네트워크·인증·공용 설정)",
+    "likelihood": "낮음"
+   }
+  ],
+  "opened_at": "2026-12-15T17:22:54",
+  "done_at": "2026-12-15T17:23:49",
+  "model_used": true,
+  "send_result": "기록만",
+  "verdict": null,
+  "verdict_note": null,
+  "verdict_by": null,
+  "verdict_at": null,
+  "sections": [
+   {
+    "title": "erp: 서비스 응답 중단",
+    "lines": [
+     "경보 1건 · 17:22 발생 · 진행 중(마지막 점검 17:22)",
+     "가장 유력한 원인: 판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음 (단계별 조사, 가능성 있음)"
+    ]
+   },
+   {
+    "title": "[모델 의견] 원인",
+    "lines": [
+     "판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음 (가능성 있음)",
+     "손댈 대상: erp",
+     "erp 서비스가 2026-12-15 17:21:51에 정상 헬스체크를 수행한 직후 로컬 8150 포트 연결 실패로 인해 응답이 중단되었습니다. 호스트 자원과 타 서비스는 정상이지만 erp 호스트의 프로세스 수집 소스가 부재하고 오류 로그가 남지 않아 중단 원인을 특정할 수 없습니다.",
+     "· 근거: 2026-12-15 17:22:19에 erp 점검에서 로컬 8150 포트 헬스체크 응답 실패 및 연결 오류 발생 [Ra1451a8e00a5e966]",
+     "· 근거: 점검 이력에서 svc:erp 항목이 17:22:27에 정상에서 상 등급으로 전이됨 [R893edc9115211ed1]",
+     "· 근거: erp 서비스 로그에서 17:21:51 정상 헬스체크 응답 이후 추가 로그가 남지 않음 [Rba79b872a0e03bd5]",
+     "· 근거: 수집 소스 확인 결과 erp 호스트는 로그 11건만 수집되고 프로세스나 변경 기록 수집이 없음 [R9865523b3f913011]",
+     "· 근거: 호스트 docker01의 가동 상태가 정상으로 유지됨 [R8c8871a93e0c6908]",
+     "· 근거: 호스트 docker01의 CPU 사용률이 5.7퍼센트로 정상 범위임 [R5286712fbe5f8a28]",
+     "· 근거: 호스트 docker01의 메모리 사용률이 15.5퍼센트로 정상 범위임 [R16438c2f92bd4f48]",
+     "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"
+    ],
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 조사 과정",
+    "lines": [
+     "모델 6차례 (gemini/gemini-3.8-flash), 조회 15건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."
+    ],
+    "table": {
+     "columns": [
+      "순서",
+      "확인한 이유",
+      "조회",
+      "결과"
+     ],
+     "rows": [
+      [
+       "1",
+       "수집 중인 기록 종류와 호스트 확인",
+       "수집 현황",
+       "30건"
+      ],
+      [
+       "2",
+       "ERP 관련 오류 및 최근 로그 확인",
+       "로그 · 내용 'erp' · 시작 12-15 16:00",
+       "3건"
+      ],
+      [
+       "3",
+       "최근 설정 파일 또는 서비스 변경 이력 확인",
+       "변경 기록 · 시작 12-15 16:00",
+       "16건"
+      ],
+      [
+       "4",
+       "ERP 관련 또는 전후 발생한 경보 확인",
+       "경보 · 심각도 하 · 시작 12-15 16:00",
+       "2건"
+      ],
+      [
+       "5",
+       "호스트 erp의 모든 로그 확인",
+       "로그 · 서버 erp · 시작 12-15 17:00",
+       "11건"
+      ],
+      [
+       "6",
+       "호스트 erp의 프로세스 상태 확인",
+       "프로세스 목록 · 서버 erp",
+       "기록 없음(0건)"
+      ],
+      [
+       "7",
+       "호스트 app의 프로세스 상태 확인",
+       "프로세스 목록 · 서버 app",
+       "8건"
+      ],
+      [
+       "8",
+       "점검 이력 확인",
+       "점검 이력 · 시작 12-15 17:00",
+       "20건"
+      ],
+      [
+       "9",
+       "8150 포트 관련 로그 검색",
+       "로그 · 내용 '8150'",
+       "1건"
+      ],
+      [
+       "10",
+       "ConnectError 관련 로그 검색",
+       "로그 · 내용 'ConnectError'",
+       "기록 없음(0건)"
+      ],
+      [
+       "11",
+       "erp로 향한 네트워크 통신 확인",
+       "통신 기록 · 목적지 erp",
+       "기록 없음(0건)"
+      ],
+      [
+       "12",
+       "8150 포트 통신 흐름 확인",
+       "통신 기록 · 포트 8150",
+       "기록 없음(0건)"
+      ],
+      [
+       "13",
+       "17:15 이후 차단된 통신 확인",
+       "통신 기록 · 차단 · 시작 12-15 17:15",
+       "482건"
+      ],
+      [
+       "14",
+       "최근 로그인 기록 확인",
+       "로그인 기록 · 시작 12-15 17:00",
+       "기록 없음(0건)"
+      ],
+      [
+       "15",
+       "최근 정보 반출 기록 확인",
+       "반출 기록 · 시작 12-15 17:00",
+       "기록 없음(0건)"
+      ]
+     ]
+    },
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 버린 가설",
+    "lines": [
+     "· 호스트 자원 부족 또는 서버 장애: 호스트 docker01의 상태가 계속 정상이고 CPU 및 메모리 사용률도 안정적인 수치를 유지함",
+     "· 공통 기반 서비스 장애: hub, incident, mail-relay 등 동일 환경 내 다른 점검 대상 서비스는 모두 정상 상태를 유지함",
+     "· 방화벽 통신 차단: 로컬 주소 접속 실패이며 방화벽 기록에 8150 포트에 대한 차단 내역이 없음"
+    ],
+    "model": true
+   },
+   {
+    "title": "규칙 판정",
+    "lines": [
+     "1. 해당 서비스만 중단 (가능성 높음)",
+     "· 근거: 다른 서비스는 모두 정상입니다.",
+     "· 근거: 서버는 정상입니다.",
+     "근거가 없는 후보: 서버 중단, DB 장애, 디스크나 메모리 부족, 공통 기반 장애(네트워크·인증·공용 설정)"
+    ]
+   },
+   {
+    "title": "시간 순서",
+    "lines": [
+     "수집 시각 기준입니다. 방화벽·메일·원격 접속은 최대 15분 늦을 수 있습니다."
+    ],
+    "table": {
+     "columns": [
+      "시각",
+      "출처",
+      "심각도",
+      "내용"
+     ],
+     "rows": [
+      [
+       "17:20",
+       "방화벽",
+       "상",
+       "사내에서 포트 탐색 의심: app(10.90.40.11) 60곳"
+      ],
+      [
+       "17:22",
+       "방화벽",
+       "정보",
+       "사내에서 포트 탐색 (복구)"
+      ],
+      [
+       "17:22",
+       "서버점검",
+       "상 (조사 대상)",
+       "ERP 응답 실패(2회 연속)"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "확인 순서",
+    "lines": [
+     "1. (모델 의견) erp 호스트에서 8150 포트를 사용하는 uvicorn 프로세스의 생존 여부와 프로세스 상태를 직접 확인한다",
+     "2. (모델 의견) 프로세스가 종료되었다면 비정상 종료 오류 로그나 시스템 이벤트 로그가 있는지 확인한다",
+     "3. (모델 의견) erp 호스트의 프로세스 및 자원 모니터링 기록이 수집되도록 설정을 보완한다",
+     "4. (모델 의견) 종료 원인 점검 후 erp 서비스를 재기동하고 헬스체크 정상 응답을 확인한다",
+     "5. 프로세스 상태를 확인하고, 중단됐으면 로그를 보관한 뒤 다시 시작하십시오.",
+     "6. 로그에서 마지막 오류를 확인하십시오.",
+     "7. 최근 배포와 설정 변경을 확인하십시오."
+    ]
+   },
+   {
+    "title": "추가 확인 필요",
+    "lines": [
+     "- DB 연결: 점검 기록이 없습니다.",
+     "- 디스크 여유: 점검 기록이 없습니다.",
+     "- 서비스 로그와 최근 배포: 직접 확인이 필요합니다.",
+     "- (모델 의견) erp 호스트 프로세스 목록 및 비정상 종료 여부(수집 기록 부재)",
+     "- (모델 의견) 17:21:51 이후 프로세스가 외부 요인이나 관리자에 의해 중지되었는지 여부",
+     "- (모델 의견) erp 데이터베이스 연결 상태 및 디스크 여유 공간 점검 기록"
+    ]
+   }
+  ],
+  "shown": [
+   {
+    "title": "erp: 서비스 응답 중단",
+    "lines": [
+     "경보 1건 · 17:22 발생 · 진행 중(마지막 점검 17:22)",
+     "가장 유력한 원인: 판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음 (단계별 조사, 가능성 있음)"
+    ]
+   },
+   {
+    "title": "[모델 의견] 원인",
+    "lines": [
+     "판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음 (가능성 있음)",
+     "손댈 대상: erp",
+     "erp 서비스가 2026-12-15 17:21:51에 정상 헬스체크를 수행한 직후 로컬 8150 포트 연결 실패로 인해 응답이 중단되었습니다. 호스트 자원과 타 서비스는 정상이지만 erp 호스트의 프로세스 수집 소스가 부재하고 오류 로그가 남지 않아 중단 원인을 특정할 수 없습니다.",
+     "· 근거: 2026-12-15 17:22:19에 erp 점검에서 로컬 8150 포트 헬스체크 응답 실패 및 연결 오류 발생 [Ra1451a8e00a5e966]",
+     "· 근거: 점검 이력에서 svc:erp 항목이 17:22:27에 정상에서 상 등급으로 전이됨 [R893edc9115211ed1]",
+     "· 근거: erp 서비스 로그에서 17:21:51 정상 헬스체크 응답 이후 추가 로그가 남지 않음 [Rba79b872a0e03bd5]",
+     "· 근거: 수집 소스 확인 결과 erp 호스트는 로그 11건만 수집되고 프로세스나 변경 기록 수집이 없음 [R9865523b3f913011]",
+     "· 근거: 호스트 docker01의 가동 상태가 정상으로 유지됨 [R8c8871a93e0c6908]",
+     "· 근거: 호스트 docker01의 CPU 사용률이 5.7퍼센트로 정상 범위임 [R5286712fbe5f8a28]",
+     "· 근거: 호스트 docker01의 메모리 사용률이 15.5퍼센트로 정상 범위임 [R16438c2f92bd4f48]",
+     "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"
+    ],
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 조사 과정",
+    "lines": [
+     "모델 6차례 (gemini/gemini-3.8-flash), 조회 15건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."
+    ],
+    "table": {
+     "columns": [
+      "순서",
+      "확인한 이유",
+      "조회",
+      "결과"
+     ],
+     "rows": [
+      [
+       "1",
+       "수집 중인 기록 종류와 호스트 확인",
+       "수집 현황",
+       "30건"
+      ],
+      [
+       "2",
+       "ERP 관련 오류 및 최근 로그 확인",
+       "로그 · 내용 'erp' · 시작 12-15 16:00",
+       "3건"
+      ],
+      [
+       "3",
+       "최근 설정 파일 또는 서비스 변경 이력 확인",
+       "변경 기록 · 시작 12-15 16:00",
+       "16건"
+      ],
+      [
+       "4",
+       "ERP 관련 또는 전후 발생한 경보 확인",
+       "경보 · 심각도 하 · 시작 12-15 16:00",
+       "2건"
+      ],
+      [
+       "5",
+       "호스트 erp의 모든 로그 확인",
+       "로그 · 서버 erp · 시작 12-15 17:00",
+       "11건"
+      ],
+      [
+       "6",
+       "호스트 erp의 프로세스 상태 확인",
+       "프로세스 목록 · 서버 erp",
+       "기록 없음(0건)"
+      ],
+      [
+       "7",
+       "호스트 app의 프로세스 상태 확인",
+       "프로세스 목록 · 서버 app",
+       "8건"
+      ],
+      [
+       "8",
+       "점검 이력 확인",
+       "점검 이력 · 시작 12-15 17:00",
+       "20건"
+      ],
+      [
+       "9",
+       "8150 포트 관련 로그 검색",
+       "로그 · 내용 '8150'",
+       "1건"
+      ],
+      [
+       "10",
+       "ConnectError 관련 로그 검색",
+       "로그 · 내용 'ConnectError'",
+       "기록 없음(0건)"
+      ],
+      [
+       "11",
+       "erp로 향한 네트워크 통신 확인",
+       "통신 기록 · 목적지 erp",
+       "기록 없음(0건)"
+      ],
+      [
+       "12",
+       "8150 포트 통신 흐름 확인",
+       "통신 기록 · 포트 8150",
+       "기록 없음(0건)"
+      ],
+      [
+       "13",
+       "17:15 이후 차단된 통신 확인",
+       "통신 기록 · 차단 · 시작 12-15 17:15",
+       "482건"
+      ],
+      [
+       "14",
+       "최근 로그인 기록 확인",
+       "로그인 기록 · 시작 12-15 17:00",
+       "기록 없음(0건)"
+      ],
+      [
+       "15",
+       "최근 정보 반출 기록 확인",
+       "반출 기록 · 시작 12-15 17:00",
+       "기록 없음(0건)"
+      ]
+     ]
+    },
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 버린 가설",
+    "lines": [
+     "· 호스트 자원 부족 또는 서버 장애: 호스트 docker01의 상태가 계속 정상이고 CPU 및 메모리 사용률도 안정적인 수치를 유지함",
+     "· 공통 기반 서비스 장애: hub, incident, mail-relay 등 동일 환경 내 다른 점검 대상 서비스는 모두 정상 상태를 유지함",
+     "· 방화벽 통신 차단: 로컬 주소 접속 실패이며 방화벽 기록에 8150 포트에 대한 차단 내역이 없음"
+    ],
+    "model": true
+   },
+   {
+    "title": "규칙 판정",
+    "lines": [
+     "1. 해당 서비스만 중단 (가능성 높음)",
+     "· 근거: 다른 서비스는 모두 정상입니다.",
+     "· 근거: 서버는 정상입니다.",
+     "근거가 없는 후보: 서버 중단, DB 장애, 디스크나 메모리 부족, 공통 기반 장애(네트워크·인증·공용 설정)"
+    ]
+   },
+   {
+    "title": "시간 순서",
+    "lines": [
+     "수집 시각 기준입니다. 방화벽·메일·원격 접속은 최대 15분 늦을 수 있습니다."
+    ],
+    "table": {
+     "columns": [
+      "시각",
+      "출처",
+      "심각도",
+      "내용"
+     ],
+     "rows": [
+      [
+       "17:20",
+       "방화벽",
+       "상",
+       "사내에서 포트 탐색 의심: app(10.90.40.11) 60곳"
+      ],
+      [
+       "17:22",
+       "방화벽",
+       "정보",
+       "사내에서 포트 탐색 (복구)"
+      ],
+      [
+       "17:22",
+       "서버점검",
+       "상 (조사 대상)",
+       "ERP 응답 실패(2회 연속)"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "확인 순서",
+    "lines": [
+     "1. (모델 의견) erp 호스트에서 8150 포트를 사용하는 uvicorn 프로세스의 생존 여부와 프로세스 상태를 직접 확인한다",
+     "2. (모델 의견) 프로세스가 종료되었다면 비정상 종료 오류 로그나 시스템 이벤트 로그가 있는지 확인한다",
+     "3. (모델 의견) erp 호스트의 프로세스 및 자원 모니터링 기록이 수집되도록 설정을 보완한다",
+     "4. (모델 의견) 종료 원인 점검 후 erp 서비스를 재기동하고 헬스체크 정상 응답을 확인한다",
+     "5. 프로세스 상태를 확인하고, 중단됐으면 로그를 보관한 뒤 다시 시작하십시오.",
+     "6. 로그에서 마지막 오류를 확인하십시오.",
+     "7. 최근 배포와 설정 변경을 확인하십시오."
+    ]
+   },
+   {
+    "title": "추가 확인 필요",
+    "lines": [
+     "- DB 연결: 점검 기록이 없습니다.",
+     "- 디스크 여유: 점검 기록이 없습니다.",
+     "- 서비스 로그와 최근 배포: 직접 확인이 필요합니다.",
+     "- (모델 의견) erp 호스트 프로세스 목록 및 비정상 종료 여부(수집 기록 부재)",
+     "- (모델 의견) 17:21:51 이후 프로세스가 외부 요인이나 관리자에 의해 중지되었는지 여부",
+     "- (모델 의견) erp 데이터베이스 연결 상태 및 디스크 여유 공간 점검 기록"
+    ]
+   }
+  ],
+  "model_note": "gemini/gemini-3.8-flash 단계별 조사 6차례",
+  "recipients": [
+   "120015"
+  ],
+  "alerts": [
+   {
+    "alert_seq": 7,
+    "source": "서버점검",
+    "source_event_id": "svc:erp|상|1797322939",
+    "severity": "상",
+    "category": "서비스",
+    "title": "ERP 응답 실패(2회 연속)",
+    "detail": "127.0.0.1:8150/api/v1/health → ConnectError",
+    "asset": "erp",
+    "user": null,
+    "occurred_at": "2026-12-15T17:22:19",
+    "metrics": {
+     "ok": false,
+     "elapsed_ms": 2051,
+     "level": "상",
+     "previous_level": "정상"
+    },
+    "grade": 2,
+    "sample": false,
+    "received_at": "2026-12-15T17:22:27",
+    "suspect": false
+   }
+  ],
+  "evidence": [
+   {
+    "ref": "Ra1451a8e00a5e966",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:54",
+    "expires_at": "2026-12-16T17:22:54",
+    "value": {
+     "alert_seq": 7,
+     "source": "서버점검",
+     "source_event_id": "svc:erp|상|1797322939",
+     "severity": "상",
+     "category": "서비스",
+     "title": "ERP 응답 실패(2회 연속)",
+     "detail": "127.0.0.1:8150/api/v1/health → ConnectError",
+     "asset": "erp",
+     "user": null,
+     "occurred_at": "2026-12-15T17:22:19",
+     "metrics": {
+      "ok": false,
+      "elapsed_ms": 2051
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R893edc9115211ed1",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "svc:erp",
+     "asset": "erp",
+     "level_first": "정상",
+     "level_last": "상",
+     "worst": "상",
+     "changes": [
+      {
+       "at": "2026-12-15T17:22:27",
+       "from": "정상",
+       "to": "상"
+      }
+     ],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "elapsed_ms": {
+       "first": 60,
+       "min": 16,
+       "max": 2051,
+       "last": 2051
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rba79b872a0e03bd5",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     127.0.0.1:60510 - \"GET /api/v1/health HTTP/1.1\" 200 OK",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9865523b3f913011",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "erp",
+     "kind": "로그",
+     "count": 11,
+     "last_at": "2026-12-15T17:21:51",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8c8871a93e0c6908",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "host:docker01:up",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5286712fbe5f8a28",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "host:docker01:cpu",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "cpu_pct": {
+       "first": 46.1,
+       "min": 4.8,
+       "max": 46.1,
+       "last": 5.7
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R16438c2f92bd4f48",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "host:docker01:mem",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "mem_pct": {
+       "first": 14.7,
+       "min": 14.7,
+       "max": 18.3,
+       "last": 15.5
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1f691bd364857d58",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:54",
+    "expires_at": "2026-12-16T17:22:54",
+    "value": {
+     "check_id": "svc:hub",
+     "asset": "hub",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "elapsed_ms": {
+       "first": 54,
+       "min": 4,
+       "max": 54,
+       "last": 4
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R2e03d9204c9887e6",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:54",
+    "expires_at": "2026-12-16T17:22:54",
+    "value": {
+     "check_id": "svc:incident",
+     "asset": "incident",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "elapsed_ms": {
+       "first": 76,
+       "min": 13,
+       "max": 76,
+       "last": 13
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6b37b4b71a292121",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:54",
+    "expires_at": "2026-12-16T17:22:54",
+    "value": {
+     "check_id": "svc:mail-relay",
+     "asset": "mail-relay",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rccac0d0d17615d3e",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:54",
+    "expires_at": "2026-12-16T17:22:54",
+    "value": {
+     "check_id": "host:docker01:up",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   }
+  ],
+  "turns": [
+   {
+    "turn": 1,
+    "status": "완료",
+    "at": "2026-12-15T17:22:54",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 3691,
+     "output_tokens": 324
+    },
+    "calls": [
+     {
+      "tool": "rec.sources",
+      "args": {},
+      "why": "수집 중인 기록 종류와 호스트 확인",
+      "status": "완료",
+      "refs": [
+       "R52bc45048e2a6863",
+       "R6d15e1db885c40da",
+       "R5345e7ead92113b3",
+       "R9b2a4908294dd3f5",
+       "Rbb220cc388aeaa1f",
+       "R225c0ae2bbac8d4a",
+       "Rdc841f7413bdc82c",
+       "R66dd9dd0b6dfc5bf",
+       "R453e83c87a70ce9d",
+       "R1f03f936cc01dd42",
+       "R6e99c81a00259890",
+       "Raa69edf5296dd2e4",
+       "Rf7311d9e9e5fb257",
+       "R5f92f7fcad43149e",
+       "R9865523b3f913011",
+       "Rc1aae495af66216a",
+       "R52b6114425c57b4d",
+       "Rabc9857195176808",
+       "R5233d625ba6ff280",
+       "R45ff39713c53cd3b",
+       "R71c34e1f1a270afe",
+       "R14cf5bf555e932bc",
+       "Rdddb7fde5be2260c",
+       "R42b5ca655b05a568",
+       "R0ce40093a7bc3306",
+       "R1198d735aad50475",
+       "Rf32a5d9e616600dd",
+       "R8f93049d3a2708a0",
+       "R9113083f56a3b00f",
+       "R9aca978210b7ebab"
+      ],
+      "error": null,
+      "count": 30
+     },
+     {
+      "tool": "rec.logs",
+      "args": {
+       "contains": "erp",
+       "since": "2026-12-15T16:00"
+      },
+      "why": "ERP 관련 오류 및 최근 로그 확인",
+      "status": "완료",
+      "refs": [
+       "R5caf1febdfd02f14",
+       "Rcc4e94c8f4bc7cd1",
+       "R1e1a3c726f0cfc71"
+      ],
+      "error": null,
+      "count": 3
+     },
+     {
+      "tool": "rec.changes",
+      "args": {
+       "since": "2026-12-15T16:00"
+      },
+      "why": "최근 설정 파일 또는 서비스 변경 이력 확인",
+      "status": "완료",
+      "refs": [
+       "R7b9b66c60be7b38c",
+       "R6078e80cc275cff8",
+       "R9676c4d8c1cf4cd1",
+       "R1dcdabbf451eaca1",
+       "Ra6fc1b8d50987dd7",
+       "R1db2b3889512d50f",
+       "R0ca03e88a61ae401",
+       "Rd072d690fe54eb13",
+       "Rdf9a493da821a528",
+       "R17c825e0a24dbd11",
+       "Ra7242975f03b4f5e",
+       "R230e6d4521bc6982",
+       "Rbe6bde8bdeeceb5d",
+       "R63e46d9ee2d47e0c",
+       "R654979c43ccf8de8",
+       "Rb6978cc46d034b87"
+      ],
+      "error": null,
+      "count": 16
+     },
+     {
+      "tool": "ops.alerts",
+      "args": {
+       "min_severity": "하",
+       "since": "2026-12-15T16:00"
+      },
+      "why": "ERP 관련 또는 전후 발생한 경보 확인",
+      "status": "완료",
+      "refs": [
+       "R64d487d107279613",
+       "Rb17453bd0da6ea83"
+      ],
+      "error": null,
+      "count": 2
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 2,
+    "status": "완료",
+    "at": "2026-12-15T17:22:59",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 9229,
+     "output_tokens": 368
+    },
+    "calls": [
+     {
+      "tool": "rec.logs",
+      "args": {
+       "host": "erp",
+       "since": "2026-12-15T17:00"
+      },
+      "why": "호스트 erp의 모든 로그 확인",
+      "status": "완료",
+      "refs": [
+       "Rba79b872a0e03bd5",
+       "Rcd9aab76ddbed380",
+       "R238fc32f474ade62",
+       "R8a7387696daba492",
+       "Rfb4d1aee0d007e88",
+       "R60c4f4ee88bb1aea",
+       "Re965d73cb751d6be",
+       "R707a1a84727f608f",
+       "R6c4a2116b322565a",
+       "R8183c204e00fb525",
+       "Rbdfca4641c9fd614"
+      ],
+      "error": null,
+      "count": 11
+     },
+     {
+      "tool": "rec.processes",
+      "args": {
+       "host": "erp"
+      },
+      "why": "호스트 erp의 프로세스 상태 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.processes",
+      "args": {
+       "host": "app"
+      },
+      "why": "호스트 app의 프로세스 상태 확인",
+      "status": "완료",
+      "refs": [
+       "R9ce7c21ff801c828",
+       "Rce437a978d4d9c5e",
+       "R0c6f11807a1b7df4",
+       "Red5e6baecb45abd6",
+       "Rf26d2ac4f4a7cae4",
+       "R82a8b03694bb4819",
+       "R79fd3f9b5bb00c79",
+       "R1c202a6aaed2cd3e"
+      ],
+      "error": null,
+      "count": 8
+     },
+     {
+      "tool": "ops.history",
+      "args": {
+       "since": "2026-12-15T17:00"
+      },
+      "why": "점검 이력 확인",
+      "status": "완료",
+      "refs": [
+       "Rc5d856b8bff07fc9",
+       "Rcd3b1219a001e8dd",
+       "Rd11c2792f14ed856",
+       "Rd84e8ec5d297845d",
+       "R134fcfc87303fbf5",
+       "Rdf0eb66b66287e54",
+       "R5286712fbe5f8a28",
+       "R16438c2f92bd4f48",
+       "R8c8871a93e0c6908",
+       "R9221f55a2dcba3ff",
+       "Reaf532af8a908f2d",
+       "R0d051d8d6ca1b03a",
+       "R247ba3f02a379af0",
+       "Rfc9794e4c81d2b47",
+       "Rea539ad0b11dbbad",
+       "R7529b42bd1834516",
+       "R893edc9115211ed1",
+       "R7176dcd79ffd8876",
+       "Re25e97f9700bebb1",
+       "R3e5f2bb5283427ef"
+      ],
+      "error": null,
+      "count": 20
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 3,
+    "status": "완료",
+    "at": "2026-12-15T17:23:03",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 15067,
+     "output_tokens": 1021
+    },
+    "calls": [
+     {
+      "tool": "rec.logs",
+      "args": {
+       "contains": "8150"
+      },
+      "why": "8150 포트 관련 로그 검색",
+      "status": "완료",
+      "refs": [
+       "R4ed690d650c478f5"
+      ],
+      "error": null,
+      "count": 1
+     },
+     {
+      "tool": "rec.logs",
+      "args": {
+       "contains": "ConnectError"
+      },
+      "why": "ConnectError 관련 로그 검색",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.flows",
+      "args": {
+       "dst": "erp"
+      },
+      "why": "erp로 향한 네트워크 통신 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.flows",
+      "args": {
+       "port": 8150
+      },
+      "why": "8150 포트 통신 흐름 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 4,
+    "status": "완료",
+    "at": "2026-12-15T17:23:12",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 16468,
+     "output_tokens": 176
+    },
+    "calls": [
+     {
+      "tool": "rec.flows",
+      "args": {
+       "action": "차단",
+       "since": "2026-12-15T17:15"
+      },
+      "why": "17:15 이후 차단된 통신 확인",
+      "status": "완료",
+      "refs": [
+       "R68d8160db23d7152",
+       "Rd94b9411b2c2a8ed",
+       "Rbb82f0e1545fecd0",
+       "R5a72fddccb765d86",
+       "R46b3d58b13989dda",
+       "Rd1d6ee2beb5523f9",
+       "R4366beae92d7a617",
+       "Rf1bb8269c9e12157",
+       "Rb6019ad05befddd7",
+       "Rb1b56202dd510335",
+       "R96aa72d15cd0f078",
+       "R356c9bb8b82644ad",
+       "Rd08b19188e428ef8",
+       "Ra189085753f4701c",
+       "R6971b85db47a7eff",
+       "R29d7715de014c847",
+       "R6eee4dbecbf44dd9",
+       "R841895310f781601",
+       "Rca0d7b590e0f8b1f",
+       "R8564f897f129bf4b"
+      ],
+      "error": null,
+      "count": 482
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 5,
+    "status": "완료",
+    "at": "2026-12-15T17:23:16",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 19818,
+     "output_tokens": 2030
+    },
+    "calls": [
+     {
+      "tool": "rec.logins",
+      "args": {
+       "since": "2026-12-15T17:00"
+      },
+      "why": "최근 로그인 기록 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.transfers",
+      "args": {
+       "since": "2026-12-15T17:00"
+      },
+      "why": "최근 정보 반출 기록 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 6,
+    "status": "완료",
+    "at": "2026-12-15T17:23:30",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 21942,
+     "output_tokens": 2719
+    },
+    "calls": [],
+    "conclusion": {
+     "cause": "판단할 근거 부족: erp 서비스가 로컬 8150 포트에서 응답을 중단했으나 프로세스 종료나 오류 원인을 확인할 로그 및 프로세스 기록이 없음",
+     "target": "erp",
+     "likelihood": "있음",
+     "summary": "erp 서비스가 2026-12-15 17:21:51에 정상 헬스체크를 수행한 직후 로컬 8150 포트 연결 실패로 인해 응답이 중단되었습니다. 호스트 자원과 타 서비스는 정상이지만 erp 호스트의 프로세스 수집 소스가 부재하고 오류 로그가 남지 않아 중단 원인을 특정할 수 없습니다.",
+     "evidence_dropped": 0,
+     "likelihood_lowered": false
+    }
+   }
+  ],
+  "turn_items": [
+   {
+    "ref": "R52bc45048e2a6863",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "aihub",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:57",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6d15e1db885c40da",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "aihub",
+     "kind": "프로세스",
+     "count": 5,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5345e7ead92113b3",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "app",
+     "kind": "로그",
+     "count": 1,
+     "last_at": "2026-12-15T17:20:07",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9b2a4908294dd3f5",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "app",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rbb220cc388aeaa1f",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "app",
+     "kind": "프로세스",
+     "count": 26,
+     "last_at": "2026-12-15T17:21:51",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R225c0ae2bbac8d4a",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "backupsrv",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:55",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rdc841f7413bdc82c",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "backupsrv",
+     "kind": "프로세스",
+     "count": 3,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R66dd9dd0b6dfc5bf",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "db",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:56",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R453e83c87a70ce9d",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "db",
+     "kind": "프로세스",
+     "count": 5,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1f03f936cc01dd42",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "desktop",
+     "kind": "로그",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:57",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6e99c81a00259890",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "desktop",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:56",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Raa69edf5296dd2e4",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "desktop",
+     "kind": "프로세스",
+     "count": 2,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rf7311d9e9e5fb257",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "dns",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:56",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5f92f7fcad43149e",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "dns",
+     "kind": "프로세스",
+     "count": 1,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9865523b3f913011",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "erp",
+     "kind": "로그",
+     "count": 11,
+     "last_at": "2026-12-15T17:21:51",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rc1aae495af66216a",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "fw",
+     "kind": "로그",
+     "count": 5,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R52b6114425c57b4d",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "fw",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:54",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rabc9857195176808",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "fw",
+     "kind": "통신",
+     "count": 482,
+     "last_at": "2026-12-15T17:21:12",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5233d625ba6ff280",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "fw",
+     "kind": "프로세스",
+     "count": 12,
+     "last_at": "2026-12-15T17:22:19",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R45ff39713c53cd3b",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "llm",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:55",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R71c34e1f1a270afe",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "llm",
+     "kind": "프로세스",
+     "count": 4,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R14cf5bf555e932bc",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "mx",
+     "kind": "로그",
+     "count": 58,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rdddb7fde5be2260c",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "mx",
+     "kind": "변경",
+     "count": 3,
+     "last_at": "2026-12-15T17:12:57",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R42b5ca655b05a568",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "mx",
+     "kind": "프로세스",
+     "count": 102,
+     "last_at": "2026-12-15T17:22:19",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R0ce40093a7bc3306",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "relay",
+     "kind": "로그",
+     "count": 53,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1198d735aad50475",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "relay",
+     "kind": "변경",
+     "count": 1,
+     "last_at": "2026-12-15T17:12:59",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rf32a5d9e616600dd",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "relay",
+     "kind": "프로세스",
+     "count": 16,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8f93049d3a2708a0",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "remote",
+     "kind": "로그",
+     "count": 81,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9113083f56a3b00f",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "remote",
+     "kind": "변경",
+     "count": 4,
+     "last_at": "2026-12-15T17:12:59",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9aca978210b7ebab",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "host": "remote",
+     "kind": "프로세스",
+     "count": 9,
+     "last_at": "2026-12-15T17:19:58",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5caf1febdfd02f14",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     127.0.0.1:52863 - \"GET /if/v1/erp/ai/employees?page=1 HTTP/1.1\" 200 OK",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rcc4e94c8f4bc7cd1",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:19:38",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "경고",
+     "text": "2026-12-15 17:19:38,928 WARNING erp.config: ERP_ENC_KEY가 없어 개발용 값을 씁니다. 운영에서는 반드시 넣으십시오.",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1e1a3c726f0cfc71",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:19:38",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "경고",
+     "text": "2026-12-15 17:19:38,928 WARNING erp.config: ERP_SECRET_KEY가 없어 개발용 값을 씁니다. 운영에서는 반드시 넣으십시오.",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R7b9b66c60be7b38c",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:59",
+     "host": "remote",
+     "service": "guacamole",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6078e80cc275cff8",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:59",
+     "host": "relay",
+     "service": "relay",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9676c4d8c1cf4cd1",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:58",
+     "host": "app",
+     "service": "app",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1dcdabbf451eaca1",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:57",
+     "host": "mx",
+     "service": "mailbox",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Ra6fc1b8d50987dd7",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:57",
+     "host": "mx",
+     "service": "rspamd",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1db2b3889512d50f",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:57",
+     "host": "mx",
+     "service": "mx",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R0ca03e88a61ae401",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:57",
+     "host": "aihub",
+     "service": "aihub",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd072d690fe54eb13",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:56",
+     "host": "desktop",
+     "service": "desktop",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rdf9a493da821a528",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:56",
+     "host": "remote",
+     "service": "caddy",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R17c825e0a24dbd11",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:56",
+     "host": "remote",
+     "service": "guacd",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Ra7242975f03b4f5e",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:56",
+     "host": "remote",
+     "service": "guac-db",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R230e6d4521bc6982",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:56",
+     "host": "dns",
+     "service": "dns",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rbe6bde8bdeeceb5d",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:56",
+     "host": "db",
+     "service": "db",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R63e46d9ee2d47e0c",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:55",
+     "host": "llm",
+     "service": "llm",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R654979c43ccf8de8",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:55",
+     "host": "backupsrv",
+     "service": "backupsrv",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rb6978cc46d034b87",
+    "available": true,
+    "tool_cd": "rec.changes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "at": "2026-12-15T17:12:54",
+     "host": "fw",
+     "service": "fw",
+     "action": "시작",
+     "text": "컨테이너 시작",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R64d487d107279613",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "alert_seq": 7,
+     "source": "서버점검",
+     "source_event_id": "svc:erp|상|1797322939",
+     "severity": "상",
+     "category": "서비스",
+     "title": "ERP 응답 실패(2회 연속)",
+     "detail": "127.0.0.1:8150/api/v1/health → ConnectError",
+     "asset": "erp",
+     "user": null,
+     "occurred_at": "2026-12-15T17:22:19",
+     "metrics": {
+      "ok": false,
+      "elapsed_ms": 2051
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rb17453bd0da6ea83",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:22:59",
+    "expires_at": "2026-12-16T17:22:59",
+    "value": {
+     "alert_seq": 5,
+     "source": "방화벽",
+     "source_event_id": "fw:scan-in|상|1797322825",
+     "severity": "상",
+     "category": "포트 탐색",
+     "title": "사내에서 포트 탐색 의심: app(10.90.40.11) 60곳",
+     "detail": "최근 0분: 여러 목적지·포트에서 막힌 출발지 1곳. app(10.90.40.11) 60곳",
+     "asset": "app(10.90.40.11)",
+     "user": null,
+     "occurred_at": "2026-12-15T17:20:25",
+     "metrics": {
+      "blocked_inside": 60,
+      "blocked_outside": 0,
+      "spoofed": 0,
+      "window_min": 0.5,
+      "scanner_count": 1,
+      "ports": {
+       "22": 15,
+       "1433": 15,
+       "445": 15,
+       "3389": 15
+      }
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rba79b872a0e03bd5",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     127.0.0.1:60510 - \"GET /api/v1/health HTTP/1.1\" 200 OK",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rcd9aab76ddbed380",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:20:25",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     127.0.0.1:65235 - \"GET /api/v1/health HTTP/1.1\" 200 OK",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R238fc32f474ade62",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     127.0.0.1:52883 - \"GET /api/v1/health HTTP/1.1\" 200 OK",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8a7387696daba492",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     127.0.0.1:52863 - \"GET /if/v1/erp/ai/employees?page=1 HTTP/1.1\" 200 OK",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rfb4d1aee0d007e88",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     Uvicorn running on 127.0.0.1:8150 (Press CTRL+C to quit)",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R60c4f4ee88bb1aea",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     Application startup complete.",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Re965d73cb751d6be",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     Waiting for application startup.",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R707a1a84727f608f",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     Started server process [25060]",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6c4a2116b322565a",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "경고",
+     "text": "warning: `VIRTUAL_ENV=[PC 경로 지움]` does not match the project environment path `.venv` and will be ignored; use `--active` to target the active environment instead",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8183c204e00fb525",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:38",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "경고",
+     "text": "2026-12-15 17:19:38,928 WARNING erp.config: ERP_ENC_KEY가 없어 개발용 값을 씁니다. 운영에서는 반드시 넣으십시오.",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rbdfca4641c9fd614",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:19:38",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "경고",
+     "text": "2026-12-15 17:19:38,928 WARNING erp.config: ERP_SECRET_KEY가 없어 개발용 값을 씁니다. 운영에서는 반드시 넣으십시오.",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9ce7c21ff801c828",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "nc",
+     "text": "nc -lk -p 8400 -e /respond",
+     "values": "{\"pid\": 4860, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rce437a978d4d9c5e",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "nc",
+     "text": "nc -lk -p 8300 -e /respond",
+     "values": "{\"pid\": 4859, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R0c6f11807a1b7df4",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "nc",
+     "text": "nc -lk -p 8200 -e /respond",
+     "values": "{\"pid\": 4858, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Red5e6baecb45abd6",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "nc",
+     "text": "nc -lk -p 8100 -e /respond",
+     "values": "{\"pid\": 4857, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rf26d2ac4f4a7cae4",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "nc",
+     "text": "nc -lk -p 443 -e /respond",
+     "values": "{\"pid\": 4856, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R82a8b03694bb4819",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "nc",
+     "text": "nc -lk -p 22 -e /respond",
+     "values": "{\"pid\": 4855, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R79fd3f9b5bb00c79",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "sh",
+     "text": "sh /node/serve.sh app 22 443 8100 8200 8300 8400",
+     "values": "{\"pid\": 4853, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1c202a6aaed2cd3e",
+    "available": true,
+    "tool_cd": "rec.processes",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "at": "2026-12-15T17:21:51",
+     "host": "app",
+     "service": "docker-init",
+     "text": "/sbin/docker-init -- sh /node/serve.sh app 22 443 8100 8200 8300 8400",
+     "values": "{\"pid\": 4833, \"run_as\": \"root\", \"up_sec\": 536, \"cpu\": 0.0}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rc5d856b8bff07fc9",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "dlp:scanner",
+     "asset": "dlp",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rcd3b1219a001e8dd",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "fw:read",
+     "asset": null,
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd11c2792f14ed856",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "fw:repeat",
+     "asset": null,
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "blocked_inside": {
+       "first": 0,
+       "min": 0,
+       "max": 240,
+       "last": 0
+      },
+      "blocked_outside": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd84e8ec5d297845d",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "fw:scan-in",
+     "asset": null,
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "상",
+     "changes": [
+      {
+       "at": "2026-12-15T17:20:32",
+       "from": "정상",
+       "to": "상"
+      },
+      {
+       "at": "2026-12-15T17:22:15",
+       "from": "상",
+       "to": "정상"
+      }
+     ],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "blocked_inside": {
+       "first": 0,
+       "min": 0,
+       "max": 240,
+       "last": 0
+      },
+      "blocked_outside": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R134fcfc87303fbf5",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "fw:scan-out",
+     "asset": null,
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "blocked_inside": {
+       "first": 0,
+       "min": 0,
+       "max": 240,
+       "last": 0
+      },
+      "blocked_outside": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rdf0eb66b66287e54",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "fw:spoof",
+     "asset": null,
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "blocked_inside": {
+       "first": 0,
+       "min": 0,
+       "max": 240,
+       "last": 0
+      },
+      "blocked_outside": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5286712fbe5f8a28",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "host:docker01:cpu",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "cpu_pct": {
+       "first": 46.1,
+       "min": 4.8,
+       "max": 46.1,
+       "last": 5.7
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R16438c2f92bd4f48",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "host:docker01:mem",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "mem_pct": {
+       "first": 14.7,
+       "min": 14.7,
+       "max": 18.3,
+       "last": 15.5
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8c8871a93e0c6908",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "host:docker01:up",
+     "asset": "docker01",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9221f55a2dcba3ff",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "mailauth:own",
+     "asset": "mail-relay",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Reaf532af8a908f2d",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "mailauth:read",
+     "asset": "mx",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R0d051d8d6ca1b03a",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "mailauth:spoof",
+     "asset": "mx",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R247ba3f02a379af0",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "remote:fail",
+     "asset": "remote",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "failed": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rfc9794e4c81d2b47",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "remote:guessed",
+     "asset": "remote",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "failed": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rea539ad0b11dbbad",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "remote:offhours",
+     "asset": "remote",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {
+      "failed": {
+       "first": 0,
+       "min": 0,
+       "max": 0,
+       "last": 0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R7529b42bd1834516",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "remote:read",
+     "asset": "remote",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 900,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R893edc9115211ed1",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "svc:erp",
+     "asset": "erp",
+     "level_first": "정상",
+     "level_last": "상",
+     "worst": "상",
+     "changes": [
+      {
+       "at": "2026-12-15T17:22:27",
+       "from": "정상",
+       "to": "상"
+      }
+     ],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "elapsed_ms": {
+       "first": 60,
+       "min": 16,
+       "max": 2051,
+       "last": 2051
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R7176dcd79ffd8876",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "svc:hub",
+     "asset": "hub",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "elapsed_ms": {
+       "first": 54,
+       "min": 4,
+       "max": 54,
+       "last": 4
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Re25e97f9700bebb1",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "svc:incident",
+     "asset": "incident",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {
+      "elapsed_ms": {
+       "first": 76,
+       "min": 13,
+       "max": 76,
+       "last": 13
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R3e5f2bb5283427ef",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:03",
+    "expires_at": "2026-12-16T17:23:03",
+    "value": {
+     "check_id": "svc:mail-relay",
+     "asset": "mail-relay",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-15T17:22:27",
+     "every_sec": 300,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4ed690d650c478f5",
+    "available": true,
+    "tool_cd": "rec.logs",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:12",
+    "expires_at": "2026-12-16T17:23:12",
+    "value": {
+     "at": "2026-12-15T17:19:58",
+     "host": "erp",
+     "service": "erp-api",
+     "level": "정보",
+     "text": "INFO:     Uvicorn running on 127.0.0.1:8150 (Press CTRL+C to quit)",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R68d8160db23d7152",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:12",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.90.25",
+     "dst_name": "partner",
+     "port": 3389,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd94b9411b2c2a8ed",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:12",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.90.25",
+     "dst_name": "partner",
+     "port": 1433,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rbb82f0e1545fecd0",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:12",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.90.25",
+     "dst_name": "partner",
+     "port": 445,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5a72fddccb765d86",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.90.25",
+     "dst_name": "partner",
+     "port": 22,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R46b3d58b13989dda",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.20",
+     "dst_name": "vdi-host",
+     "port": 3389,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd1d6ee2beb5523f9",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.20",
+     "dst_name": "vdi-host",
+     "port": 1433,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4366beae92d7a617",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.20",
+     "dst_name": "vdi-host",
+     "port": 445,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rf1bb8269c9e12157",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.20",
+     "dst_name": "vdi-host",
+     "port": 22,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rb6019ad05befddd7",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.33",
+     "dst_name": "vdi03",
+     "port": 3389,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rb1b56202dd510335",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.33",
+     "dst_name": "vdi03",
+     "port": 1433,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R96aa72d15cd0f078",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.32",
+     "dst_name": "vdi02",
+     "port": 3389,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R356c9bb8b82644ad",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.33",
+     "dst_name": "vdi03",
+     "port": 22,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd08b19188e428ef8",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.33",
+     "dst_name": "vdi03",
+     "port": 445,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Ra189085753f4701c",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.32",
+     "dst_name": "vdi02",
+     "port": 1433,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6971b85db47a7eff",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.32",
+     "dst_name": "vdi02",
+     "port": 445,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R29d7715de014c847",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.32",
+     "dst_name": "vdi02",
+     "port": 22,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R6eee4dbecbf44dd9",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.31",
+     "dst_name": "vdi01",
+     "port": 445,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R841895310f781601",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.31",
+     "dst_name": "vdi01",
+     "port": 1433,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rca0d7b590e0f8b1f",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.31",
+     "dst_name": "vdi01",
+     "port": 3389,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8564f897f129bf4b",
+    "available": true,
+    "tool_cd": "rec.flows",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-15T17:23:16",
+    "expires_at": "2026-12-16T17:23:16",
+    "value": {
+     "at": "2026-12-15T17:21:11",
+     "host": "fw",
+     "src": "10.90.40.11",
+     "src_name": "app",
+     "dst": "10.90.20.31",
+     "dst_name": "vdi01",
+     "port": 22,
+     "action": "차단",
+     "service": "drops",
+     "values": "{\"count\": 2, \"proto\": \"tcp\"}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   }
+  ]
+ }
+}
