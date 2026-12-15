@@ -5,14 +5,15 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
 import { normalizeSections, splitCauses, type Section } from "../lib/briefing";
-import { dt } from "../lib/format";
+import { brief, dt } from "../lib/format";
+import { modelCause, recordLine, stepRows, type StepRow } from "../lib/investigate";
 import { label } from "../lib/status";
 import { Evidence, SectionView } from "../parts/Report";
 import { Badge, Block, Empty, ErrorLine, Info, PageTitle, Refresh, Tabs, errText, useLoad } from "../parts/Parts";
 
 const VERDICTS = ["맞음", "다름", "모름"] as const;
 const stateOf = (v: { status: string; verdict: string | null }) => (v.status === "완료" ? v.verdict ?? "판정 전" : v.status);
-const TABS = [{ key: "summary", label: "요약" }, { key: "timeline", label: "시간 순서" }, { key: "evidence", label: "근거 자료" }] as const;
+const TABS = [{ key: "summary", label: "요약" }, { key: "steps", label: "조사 과정" }, { key: "timeline", label: "시간 순서" }, { key: "evidence", label: "근거 자료" }] as const;
 
 export default function Investigations() {
   const { seq } = useParams();
@@ -57,7 +58,11 @@ function Detail({ seq }: { seq: number }) {
   if (!d) return <Empty>불러오는 중...</Empty>;
   const done = d.status === "완료";
   const [head, ...sections] = normalizeSections(d.shown);
-  const isCause = (s: Section) => s.title.startsWith("원인 후보"), isTime = (s: Section) => s.title === "시간 순서";
+  const isCause = (s: Section) => /^(원인 후보|규칙 판정)/.test(s.title), isTime = (s: Section) => s.title === "시간 순서";
+  const is = (name: string) => (s: Section) => s.title === `[모델 의견] ${name}`;
+  const isModelCause = is("원인"), isRejected = is("버린 가설"), isSteps = is("조사 과정");
+  const steps = stepRows(d.turns ?? []);
+  const found = sections.some(isModelCause);
   return (
     <div>
       <PageTitle title={d.title ?? d.alerts[0]?.title ?? `조사 ${d.inv_seq}`} state={<Badge name={stateOf(d)} />} />
@@ -67,17 +72,20 @@ function Detail({ seq }: { seq: number }) {
       {!done ? <Alerts d={d} /> : (
         <div className="split">
           <div className="min-w-0">
-            <Tabs items={TABS} on={tab} onPick={setTab} />
+            <Tabs items={TABS.filter((t) => t.key !== "steps" || steps.length > 0)} on={tab} onPick={setTab} />
             {tab === "summary" && (
               <>
-                {sections.filter(isCause).map((s, i) => <Cause key={i} s={s} />)}
+                {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} />)}
+                {sections.filter(isRejected).map((s, i) => <SectionView key={i} s={s} />)}
+                {sections.filter(isCause).map((s, i) => <Cause key={i} s={s} rule={found} />)}
                 {sections.filter((s) => !isCause(s) && !isTime(s) && !s.model && !s.title.startsWith("[모델 의견]")).map((s, i) => <SectionView key={i} s={s} />)}
               </>
             )}
+            {tab === "steps" && <Steps d={d} rows={steps} />}
             {tab === "timeline" && sections.filter(isTime).map((s, i) => <SectionView key={i} s={{ ...s, title: "" }} />)}
             {tab === "evidence" && (
               <>
-                {sections.filter((s) => s.model).map((s, i) => <SectionView key={i} s={s} />)}
+                {sections.filter((s) => s.model && !isModelCause(s) && !isRejected(s) && !isSteps(s)).map((s, i) => <SectionView key={i} s={s} />)}
                 <Block title="조사한 경보"><Alerts d={d} /></Block>
                 <Block title="수집 자료"><Evidence items={d.evidence} /></Block>
               </>
@@ -99,16 +107,73 @@ const Alerts = ({ d }: { d: InvestigationDetail }) => (
   ))}</tbody></table>
 );
 
-/** 가장 유력한 원인과 그 근거. 나머지 후보는 이름만 적는다. */
-function Cause({ s }: { s: Section }) {
+/** 단계별 조사의 결론과 근거(모델 의견). */
+function ModelCause({ s }: { s: Section }) {
+  const c = modelCause(s.lines);
+  if (!c) return <SectionView s={s} />;
+  return (
+    <Block title={<>유력한 원인<span className="badge ml-2 font-normal">모델 의견</span></>}>
+      <div className="doc">
+        <div className="text-[20px] leading-[28px] text-white">{c.name}</div>
+        <div className="mt-1 text-ink-2">가능성 {c.likelihood}{c.target && `, 대상 ${c.target}`}</div>
+        {c.text.map((t) => <p key={t} className="mt-2">{t}</p>)}
+        {c.proofs.length > 0 && <ul className="mt-2!">{c.proofs.map((p, i) => <li key={i} title={p.ref}>{p.text}</li>)}</ul>}
+        {c.notes.map((t) => <div key={t} className="mt-2 text-ink-2">{t}</div>)}
+      </div>
+    </Block>
+  );
+}
+
+/** 모델이 고른 조회를 차례대로. 줄을 누르면 그때 본 기록이 펼쳐진다. */
+function Steps({ d, rows }: { d: InvestigationDetail; rows: StepRow[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const items = new Map(d.turn_items.map((e) => [e.ref, e]));
+  const last = d.turns[d.turns.length - 1];
+  const tokens = d.turns.reduce((n, t) => n + t.usage.input_tokens + t.usage.output_tokens, 0);
+  return (
+    <>
+      <Info rows={[["모델", last?.model], ["모델 호출", `${d.turns.length}회`], ["조회", `${rows.length}건`], ["토큰", tokens.toLocaleString()]]} />
+      <table className="tbl">
+        <thead><tr><th className="n">차례</th><th>확인한 이유</th><th>조회</th><th className="n">결과</th></tr></thead>
+        <tbody>{rows.map((r, i) => {
+          const seen = r.refs.flatMap((x) => items.get(x) ?? []);
+          const toggle = () => setOpen(open === i ? null : i);
+          return [
+            <tr key={i} className={seen.length ? "click" : undefined} aria-expanded={seen.length ? open === i : undefined} onClick={seen.length ? toggle : undefined}>
+              <td className="n">{i > 0 && rows[i - 1]!.turn === r.turn ? "" : r.turn}</td><td>{r.why}</td>
+              <td>{r.tool}{r.cond && <div className="text-[12px] text-ink-2">{r.cond}</div>}</td>
+              <td className={`n whitespace-nowrap ${r.bad ? "text-danger" : ""}`}>{r.result}</td>
+            </tr>,
+            open === i && (
+              <tr key={`${i}-open`}><td /><td colSpan={3} className="text-[12px] break-all text-ink-2">
+                {seen.map((e) => {
+                  const line = e.available ? recordLine(e.tool_cd ?? "", e.value) : null;
+                  return (
+                    <div key={e.ref} title={e.ref}>
+                      {line && <span className="mr-2 font-mono">{line.at}</span>}{e.suspect && <span className="badge badge-bad mr-1">주입 의심</span>}
+                      {line ? line.text : e.available && e.value != null ? brief(e.value) : "보관 기간이 지났습니다."}
+                    </div>
+                  );
+                })}
+              </td></tr>
+            ),
+          ];
+        })}</tbody>
+      </table>
+    </>
+  );
+}
+
+/** 가장 유력한 원인과 그 근거. 나머지 후보는 이름만 적는다. 단계별 조사의 결론이 있으면(`rule`) 규칙이 낸 답으로 따로 적는다. */
+function Cause({ s, rule }: { s: Section; rule: boolean }) {
   const { causes } = splitCauses(s.lines);
   const top = causes[0]?.likelihood !== "낮음" ? causes[0] : undefined;
   const others = causes.filter((c) => c !== top);
   return (
-    <Block title={s.title.replace(/^원인 후보:? ?/, "") || "유력한 원인"}>
+    <Block title={s.title.replace(/^(원인 후보|규칙 판정):? ?/, "") || (rule ? "규칙 판정" : "유력한 원인")}>
       {top ? (
         <div className="doc">
-          <div className="text-[20px] leading-[28px] text-white">{top.name}</div>
+          <div className={rule ? "text-white" : "text-[20px] leading-[28px] text-white"}>{top.name}</div>
           <ul className="mt-1!">{top.pros.map((t) => <li key={t}>{t}</li>)}</ul>
           {top.cons.length > 0 && <div className="mt-2 text-ink-2">반론: {top.cons.join(" ")}</div>}
         </div>

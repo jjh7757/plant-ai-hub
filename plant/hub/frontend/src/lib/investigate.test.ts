@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { argText, modelCause, recordLine, stepRows } from "./investigate";
+
+describe("단계별 조사", () => {
+  it("조회 조건을 사람 말로 바꾼다", () => {
+    expect(argText({ src: "app", action: "차단", port: 443, host: null })).toBe("출발지 app, 차단, 포트 443");
+    expect(argText({ contains: "spf", since: "2026-12-14T09:00:00", until: "2026-12-14T10:30:00" })).toBe('내용 "spf", 12-14 09:00 ~ 12-14 10:30');
+    expect(argText({})).toBe("");
+  });
+
+  it("거절·오류·미실행 조회도 남긴다", () => {
+    const call = (status: string, error: string | null = null, count: number | null = null) =>
+      ({ tool: "rec.logs", args: {}, why: "까닭", status, refs: [], error, count });
+    const turn = { turn: 1, status: "완료", at: "", provider: "p", model: "m", error: null, usage: { input_tokens: 0, output_tokens: 0 }, conclusion: null,
+      calls: [call("완료", null, 3), call("완료"), call("거절", "invalid_args"), call("오류", "boom"), call("미실행")] };
+    expect(stepRows([turn]).map((r) => [r.result, r.bad])).toEqual([["3건", false], ["0건", false], ["잘못된 조건", true], ["조회 실패", true], ["미실행", false]]);
+    expect(stepRows([turn])[0]!.tool).toBe("로그");
+  });
+
+  it("기록을 한 줄로 푼다", () => {
+    const at = "2026-12-14T12:13:33";
+    expect(recordLine("rec.flows", { at, src: "10.0.0.1", src_name: "desktop", dst: "10.0.0.2", dst_name: "dc01", port: 3389, action: "차단", values: '{"count": 1}' }))
+      .toEqual({ at: "12:13:33", text: "desktop → dc01:3389 차단" });
+    expect(recordLine("rec.logins", { at, host: "remote", src: "10.0.0.9", action: "실패", values: '{"count": 12}' })!.text).toBe("10.0.0.9 → remote 실패 12번");
+    expect(recordLine("rec.transfers", { at, user: "kim", src_name: "pc", dst: "a.example", dst_name: "협력사", action: "허용", text: "첨부 a.pdf", values: "{잘림" })!.text)
+      .toBe("kim pc → a.example 허용 첨부 a.pdf"); // 받는 곳은 도메인 그대로: 오타가 보여야 한다
+    expect(recordLine("ops.history", { asset: "relay", check_id: "mail:auth", level_first: "정상", level_last: "상", last_at: at })!.text).toBe("relay mail:auth 정상 → 상");
+    expect(recordLine("erp.x", { a: 1 })).toBeNull();
+    expect(recordLine("rec.logs", "글")).toBeNull();
+  });
+
+  it("모델의 결론을 나눈다", () => {
+    const c = modelCause(["방화벽 규칙 F07 삭제 (가능성 높음)", "손댈 대상: fw", "규칙이 지워진 뒤 백업이 막혔다.", "· 근거: F07 줄이 삭제됨 [R12ab]",
+      "· 근거: 10:02부터 차단 (포트 445) [R7]", "근거가 부족해 허브가 가능성을 낮췄습니다.", "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"])!;
+    expect(c).toMatchObject({ name: "방화벽 규칙 F07 삭제", likelihood: "높음", target: "fw", text: ["규칙이 지워진 뒤 백업이 막혔다."], notes: ["근거가 부족해 허브가 가능성을 낮췄습니다."] });
+    expect(c.proofs).toEqual([{ text: "F07 줄이 삭제됨", ref: "R12ab" }, { text: "10:02부터 차단 (포트 445)", ref: "R7" }]);
+    expect(modelCause(["모델 요약을 생략했습니다(한도 소진)."])).toBeNull();
+  });
+});

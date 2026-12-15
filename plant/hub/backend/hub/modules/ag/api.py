@@ -6,8 +6,9 @@
 |---|---|
 | `POST /agent/v1/token` | `{agent_cd, secret}` → `{access_token, token_type, expires_in, expires_at, tools}` |
 | `GET /agent/v1/tools` | 설치 범위의 도구 목록과 인자 형식(범위 밖 도구는 목록에도 없다) |
-| `POST /agent/v1/tools/{tool_cd}` | `{args, run_id?}` → `{tool, items[], counts, refs[]}` |
+| `POST /agent/v1/tools/{tool_cd}` | `{args, run_id?, call_id?}` → `{tool, items[], counts, refs[]}`. `call_id`는 `llm.investigate`가 준 조회를 실행할 때만 단다: 도구와 인자가 모델이 고른 것과 같아야 하고 한 번만 쓴다(아니면 `409 call_mismatch`, AI 06 4절) |
 | `POST /agent/v1/llm/converse` | 도구 `llm.converse`와 같다. 본문 `{purpose, template_id?, messages[], data_refs[], max_tokens?, run_id?}`. 처리는 게이트웨이(`lg/gateway.py`, 4.2절) |
+| `POST /agent/v1/llm/investigate` | 도구 `llm.investigate`와 같다(경보 에이전트). `{run_id, data_refs?[], note?}` → `{turn, calls[], conclusion, remaining, …}`. 처리는 `lg/investigate.py`(AI 06 4절) |
 | `POST /agent/v1/briefings` | `{run_id, sections[], model_note?, refs[]}` (일정 에이전트) |
 | `POST /agent/v1/investigations` | `{run_id, sections[], causes[], model_note?, refs[]}` (경보 에이전트. 열린 조사 건마다 한 번, AI 02 9절) |
 | `POST /agent/v1/conversations/{id}/reply` | `{text, template_id?, proposal?}` (대화 에이전트, 위임 토큰 필요). `proposal`은 `{kind: 계정잠금해제·비밀번호재설정(unlock·password_reset), system, emp_no?}`. 대상을 넣으면 대화 상대 본인(사번·가명 토큰)이어야 한다(아니면 422 `proposal_target_mismatch`) |
@@ -36,6 +37,7 @@ from ..au import services as au
 from ..bf.models import BfBriefing
 from ..ap.services import normalize_proposal
 from ..lg import gateway as lg
+from ..lg import investigate as steps
 from ..op import investigate
 from ..tl.models import TlItem
 from ..tl.registry import TOOLS, describe, validate_args
@@ -128,30 +130,64 @@ def build_agent_router(database) -> APIRouter:
             raise
         return lg.converse(database, lg.Caller(auth=auth, delegation=deleg, scope=scope), args)
 
+    def run_investigate(request: Request, body: dict) -> dict:
+        """`llm.investigate`: 단계별 조사의 모델 호출(AI 06 4절). 허브가 연 조사 건에서 경보 에이전트만 쓴다."""
+        who: dict = {}
+        raw = body.get("args") if isinstance(body, dict) else None
+        raw = dict(raw) if isinstance(raw, dict) else raw
+        note = raw.pop("note", None) if isinstance(raw, dict) else None  # 1,500자까지라 공통 검사(글 200자)가 아니라 게이트웨이가 본다
+        try:
+            with database.session() as s:
+                auth, deleg, args, scope = prepare(s, request, "llm.investigate", {**body, "args": raw} if isinstance(body, dict) else body, who)
+                if auth.run_mode != ag.MODE_ALERT or deleg is not None:
+                    raise Forbidden("단계별 조사는 경보 에이전트의 열린 조사 건에서만 씁니다.", code="run_not_open")
+        except AppError as e:
+            if who.get("agent_cd"):
+                au.record("LLM호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"], on_behalf=who.get("on_behalf"),
+                          target=steps.PURPOSE, args=who.get("args", body), result=e.code[:30],
+                          detail={"refused": e.code, "message": e.message[:200]})
+            raise
+        return steps.investigate(database, lg.Caller(auth=auth, delegation=None, scope=scope), str(body.get("run_id")), {**args, "note": note})
+
     def run_tool(request: Request, tool_cd: str, body: dict) -> dict:
         if tool_cd == "llm.converse":
             return run_converse(request, body)
+        if tool_cd == "llm.investigate":
+            return run_investigate(request, body)
         who: dict = {}
         args: dict | None = None
         result = None
+        call: steps.Claimed | None = None  # 모델이 고른 조회(call_id). 없으면 에이전트가 스스로 한 조회이고 모델에는 가지 않는다
         try:
             with database.session() as s:
                 auth, deleg, args, scope = prepare(s, request, tool_cd, body, who)
                 who["target"] = tool_cd
+                if body.get("call_id") is not None:
+                    call = steps.claim(s, scope, body["call_id"], tool_cd, args)
+                    s.commit()  # 집은 것은 조회가 실패해도 남는다(한 번만 쓴다)
                 result = RUNNERS[tool_cd](ToolContext(s, auth, deleg, scope, tool_cd), args)
+                if call is not None:
+                    steps.bind_result(s, call, result)
                 who["scope"] = scope
         except AppError as e:
+            if call is not None:
+                steps.bind_error(database, call, e.code, e.message)
             if who.get("agent_cd"):
                 au.record("도구호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"],
                           on_behalf=who.get("on_behalf"), target=tool_cd, args=who.get("args", body),
                           result=e.code[:30], detail={"refused": e.code, "message": e.message[:200]})
+            raise
+        except Exception:
+            if call is not None:
+                steps.bind_error(database, call, "internal_error")
             raise
         c = result["counts"]
         au.record("도구호출", actor_kind=au.AGENT, actor_id=who["actor_id"], agent_cd=who["agent_cd"],
                   on_behalf=who.get("on_behalf"), target=tool_cd, args=args, result="성공",
                   detail={"scope": who["scope"], "items": len(result["items"]), "sent": c["sent"],
                           "meta_only": c["meta_only"], "excluded": c["excluded"], "excluded_by": c["excluded_by"],
-                          "suspect": c["suspect"], "errors": sorted((c.get("errors") or {}).keys())})
+                          "suspect": c["suspect"], "errors": sorted((c.get("errors") or {}).keys()),
+                          **({"call_id": call.call_id} if call is not None else {})})
         return result
 
     @r.post("/tools/{tool_cd}", summary="도구 호출 (4.1절)")
@@ -163,6 +199,12 @@ def build_agent_router(database) -> APIRouter:
         b = dict(body or {})
         run_id = b.pop("run_id", None)
         return run_tool(request, "llm.converse", {"args": b, "run_id": run_id})
+
+    @r.post("/llm/investigate", summary="단계별 조사의 모델 호출 (AI 06 4절)")
+    def llm_investigate(request: Request, body: dict = Body(default={})):
+        b = dict(body or {})
+        run_id = b.pop("run_id", None)
+        return run_investigate(request, {"args": b, "run_id": run_id})
 
     @r.post("/briefings", summary="아침 점검 결과 올리기 (일정 에이전트)")
     def briefings(request: Request, body: dict = Body(...)):

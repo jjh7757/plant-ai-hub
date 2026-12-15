@@ -5,6 +5,7 @@
 - `lg_breaker`: 회로 차단기(공급자마다 한 줄). 창 통계는 감사 기록 `LLM호출`에서 센다(결과 `성공`·`공급자실패`).
 - `lg_quota`: 한도 사용량. 에이전트는 날짜(`D2027-01-19`), 직원은 시간(`H2027-01-19T07`) 단위로 센다.
 - `lg_scope_pin`: 실행 범위의 사내 전용 표시(04 3.3절). `lg_model`: 사내 모델 반입 기록(04 6.3절).
+- `lg_invest_turn`: 단계별 조사의 모델 호출 한 번에 한 줄(06 4절).
 """
 
 from __future__ import annotations
@@ -91,6 +92,34 @@ class LgModel(Base, CompanyMixin):
     decided_by: Mapped[str | None] = mapped_column(Str(50))
     decided_at: Mapped[datetime | None] = mapped_column(DT)
     reason: Mapped[str | None] = mapped_column(NStr(500))
+
+
+class LgInvestTurn(Base, CompanyMixin):
+    """단계별 조사의 모델 호출(AI 06 4절). 대화 기록은 허브가 여기 보관하고 에이전트에게는 고른 조회와 결론만 준다.
+
+    조회 결과의 글은 두지 않는다: 참조 ID만 두고, 부를 때마다 자료 보관함에서 꺼내 지금의 경로 규칙을 다시 적용한다."""
+
+    __tablename__ = "lg_invest_turn"
+    __table_args__ = (UniqueConstraint("scope", "turn_no"),)
+    turn_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    scope: Mapped[str] = mapped_column(Str(80))  # tl_item.scope와 같은 꼴(run:{에이전트}:{run_id})
+    turn_no: Mapped[int] = mapped_column(Int)
+    status: Mapped[str] = mapped_column(NStr(4))  # 진행·완료·실패
+    provider: Mapped[str] = mapped_column(Str(20))
+    model_id: Mapped[str] = mapped_column(Str(64))
+    seed_enc: Mapped[str | None] = mapped_column(NText)  # 첫 자료: {refs, note(가린 뒤)}. HUB_ENC_KEY
+    steps_enc: Mapped[str | None] = mapped_column(NText)  # 모델이 만든 단계 원본(받은 그대로 되돌려야 한다). HUB_ENC_KEY
+    # JSON [{call_id, model_call_id, tool, args, why, status, refs, counts, error, message}]. 모델의 원래 id는 에이전트에게 주지 않는다
+    calls: Mapped[str] = mapped_column(NText, default="[]")
+    shown: Mapped[str] = mapped_column(NText, default="[]")  # 이 차례에 처음 보여 준 참조 ID(JSON). 결론의 근거는 이 안에서만
+    conclusion: Mapped[str | None] = mapped_column(NText)  # 허브가 검사한 결론(JSON)
+    in_tokens: Mapped[int] = mapped_column(Int, default=0)
+    out_tokens: Mapped[int] = mapped_column(Int, default=0)
+    error: Mapped[str | None] = mapped_column(Str(60))  # 실패 까닭(공급자 오류 종류)
+    event_seq: Mapped[int | None] = mapped_column(Int)  # 감사 기록 `LLM호출`
+    rev: Mapped[int] = mapped_column(Int, default=0)  # calls를 고칠 때마다 +1. 동시에 끝난 조회가 서로 덮지 않게 견준다
+    created_at: Mapped[datetime] = mapped_column(DT)
+    done_at: Mapped[datetime | None] = mapped_column(DT)
 
 
 # 반입 기록 상태(04 4.1절). 게이트웨이 표(lg_breaker 상태처럼) 이름을 그대로 저장한다

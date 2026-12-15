@@ -38,7 +38,7 @@ def test_seeded_accounts(db):
         assert all(rows[f"hubx-to-{x}"].key_wrap == "실행" and rows[f"hubx-to-{x}"].allowed_if == "IF-AI-11,IF-AI-12"
                    for x in ("erp", "pms", "mes", "gw"))
         assert all(rows[f"hub-to-{x}"].key_wrap == "일반" for x in ("erp", "pms", "mes", "gw"))
-        assert rows["backup-to-hub"].allowed_if == "IF-AI-21,IF-AI-23" and rows["ops-to-hub"].allowed_if == "IF-AI-22,IF-AI-24"
+        assert rows["backup-to-hub"].allowed_if == "IF-AI-21,IF-AI-23" and rows["ops-to-hub"].allowed_if == "IF-AI-22,IF-AI-24,IF-AI-25"
         assert code_name(rows["backup-to-hub"].peer_system) == "백업서버"
 
 

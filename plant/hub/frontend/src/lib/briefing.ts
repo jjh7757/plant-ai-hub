@@ -35,7 +35,7 @@ export const plainTitle = (title: string): string => title.replace(MODEL_TAG, ""
 export function listOf(lines: string[]): { kind: "ol" | "ul" | null; items: string[] } {
   const strip = (re: RegExp) => lines.map((l) => l.replace(re, ""));
   if (lines.length && lines.every((l) => /^\d+\. /.test(l))) return { kind: "ol", items: strip(/^\d+\. /) };
-  if (lines.length && lines.every((l) => /^- /.test(l))) return { kind: "ul", items: strip(/^- /) };
+  if (lines.length && lines.every((l) => /^[-·] /.test(l))) return { kind: "ul", items: strip(/^[-·] /) };
   return { kind: null, items: lines };
 }
 

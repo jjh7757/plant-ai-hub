@@ -1,4 +1,4 @@
-"""상 경보 즉시 알림(AI 02 4.5절), 점검 이력 보관(4.6절), 경보 조사(9절)의 환경설정과 예약 작업."""
+"""상 경보 즉시 알림(AI 02 4.5절), 점검 이력 보관(4.6절), 경보 조사(9절), 수집 기록 보관(AI 06 2절)의 환경설정과 예약 작업."""
 
 from __future__ import annotations
 
@@ -22,3 +22,5 @@ def run(s):
     s.add(SyEnv(env_key="OP_CHECK_LOG_DAYS", env_name="점검 이력 보관(일)", value_type="int", env_value="14",
                 description="모니터링 화면의 시간대별 상태와 그래프가 쓰는 이력(02 4.6절)", sort_order=211))
     s.add(SyJob(job_name="점검 이력 정리", task_name="OP.CHECK.PURGE", job_kind=code("1011", "매일", session=s), run_time=time(0, 40), use_yn=True))
+    # 수집기 기록은 48시간만 둔다(AI 06 2절)
+    s.add(SyJob(job_name="수집 기록 정리", task_name="OP.RECORD.PURGE", job_kind=code("1011", "간격", session=s), interval_min=60, use_yn=True))

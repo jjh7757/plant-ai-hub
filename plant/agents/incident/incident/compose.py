@@ -1,4 +1,5 @@
 """조사 기록 조립(AI 02 9절): 머리 → 원인 후보 → 시간 순서 → 확인 순서 → 추가 확인 필요 → 모델 요약.
+단계별 조사를 했으면(AI 06 5절): 머리 → 원인([모델 의견]) → 조사 과정 → 버린 가설 → 규칙 판정 → 시간 순서 → 확인 순서 → 추가 확인 필요.
 
 구역 모양은 허브 `bf/services.py`가 읽는 것과 같다: `{title, lines[], table?{columns[], rows[][]}, model?}`.
 원인·가능성·근거는 규칙이 만들고 모델은 그것을 두세 문장으로 옮긴다. 모델을 쓰지 못해도 기록은 완성된다.
@@ -11,9 +12,16 @@ from datetime import datetime, timedelta
 from .hubclient import HubClient, HubError
 from .judge import LOW, Case, Finding, check_of, parse_time, recovered
 
-SLOW_SOURCES = ("방화벽", "메일보안", "VPN", "메일중계")  # 15분마다 읽는 기록
+SLOW_SOURCES = ("방화벽", "메일보안", "VPN", "메일중계", "DLP")  # 15분마다 읽는 기록
 WHY_NO_MODEL = {"llm_disabled": "모델 사용 중지", "quota_exceeded": "한도 소진", "llm_unavailable": "모델 공급자 장애",
-                "leak_suspect": "허브의 유출 검사에서 차단", "scope_local_only": "사내 모델 사용 불가"}
+                "leak_suspect": "허브의 유출 검사에서 차단", "scope_local_only": "사내 모델 사용 불가",
+                "investigate_disabled": "단계별 조사 사용 중지", "investigation_concluded": "이미 끝난 조사",
+                "call_mismatch": "모델이 고른 조회와 달라 허브가 거절", "run_not_open": "조사 건이 닫힘", "connection_error": "허브 연결 실패"}
+TOOL_NAME = {"rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록", "rec.transfers": "반출 기록",
+             "rec.sources": "수집 현황", "ops.alerts": "경보", "ops.history": "점검 이력"}
+ARG_NAME = {"host": "서버", "src": "출발지", "dst": "목적지", "port": "포트", "user": "계정", "service": "서비스", "level": "", "action": "", "result": "",
+            "contains": "내용", "min_severity": "심각도", "since": "시작", "until": "끝"}  # 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
+TOOL_ARG_NAME = {"rec.transfers": {"src": "보낸 컴퓨터", "dst": "받는 곳"}}  # 도구마다 다르게 부르는 칸
 
 
 def alert_text(a: dict) -> str:
@@ -51,20 +59,24 @@ def state_now(c: Case, a: dict) -> str:
     return f"진행 중(마지막 점검 {_hm(last, c.now)})"
 
 
-def header(c: Case, findings: list[Finding]) -> dict:
+def header(c: Case, findings: list[Finding], conclusion: dict | None = None) -> dict:
+    """`conclusion`은 근거가 남은 단계별 조사의 결론. 규칙의 원인과 출처를 구분해 적는다."""
     top = findings[0]
     t0 = parse_time(top.trigger.get("occurred_at"))
     best = top.causes[0] if top.causes and top.causes[0].likelihood != LOW else None
-    lines = [f"경보 {len(c.triggers)}건 · {_hm(t0, c.now)} 발생 · {state_now(c, top.trigger)}",
-             f"가장 유력한 원인: {best.name} (가능성 {best.likelihood})" if best
-             else "유력한 원인을 찾지 못했습니다. 시간 순서를 보고 판단하십시오."]
+    if conclusion and conclusion["likelihood"] != LOW:
+        cause = f"가장 유력한 원인: {conclusion['cause']} (단계별 조사, 가능성 {conclusion['likelihood']})"
+    else:
+        cause = (f"가장 유력한 원인: {best.name} (가능성 {best.likelihood})" if best
+                 else "유력한 원인을 찾지 못했습니다. 시간 순서를 보고 판단하십시오.")
+    lines = [f"경보 {len(c.triggers)}건 · {_hm(t0, c.now)} 발생 · {state_now(c, top.trigger)}", cause]
     if others := [subject(f) for f in findings[1:]]:
         lines.append("함께 조사한 경보: " + " / ".join(others))
     return {"title": subject(top), "lines": lines}
 
 
-def cause_section(f: Finding, many: bool) -> dict:
-    title = f"원인 후보: {subject(f)}" if many else "원인 후보"
+def cause_section(f: Finding, many: bool, head: str = "원인 후보") -> dict:
+    title = f"{head}: {subject(f)}" if many else head
     if not f.causes:
         return {"title": title, "lines": ["등록된 원인 후보가 없습니다."]}
     lines = []
@@ -105,7 +117,7 @@ def same_cycle(c: Case, f: Finding) -> str | None:
     return f"'{f.trigger.get('category')}' 경보와 '{'·'.join(names)}' 경보의 선후 관계: 같은 주기에 수집되어 알 수 없습니다." if names else None
 
 
-def unknown_section(c: Case, findings: list[Finding], errors: list[str]) -> dict:
+def unknown_section(c: Case, findings: list[Finding], errors: list[str], extra: list[str] | None = None) -> dict:
     out = [f"조회 실패: {e}" for e in errors]
     for f in findings:
         out += f.unknowns + list((f.playbook or {}).get("unknowns") or [])
@@ -114,16 +126,22 @@ def unknown_section(c: Case, findings: list[Finding], errors: list[str]) -> dict
     stale = sorted(cid for cid, r in c.checks.items() if r.get("stale"))
     if stale:
         out.append(f"수집이 중단된 점검 {len(stale)}개: {', '.join(stale[:8])}{' 등' if len(stale) > 8 else ''}")
+    out += [f"(모델 의견) {x}" for x in extra or []]
     return {"title": "추가 확인 필요", "lines": [f"- {x}" for x in dict.fromkeys(out)] or ["- 추가로 확인할 항목이 없습니다."]}
 
 
-def step_section(findings: list[Finding]) -> dict:
-    steps = [x for f in findings for x in (f.playbook or {}).get("steps") or []] or ["경보 원문과 담당 시스템의 기록을 확인하십시오."]
+def step_section(findings: list[Finding], extra: list[str] | None = None) -> dict:
+    """`extra`는 단계별 조사에서 모델이 쓴 확인 순서. 규칙이 쓴 것과 구분해 앞에 둔다."""
+    steps = [f"(모델 의견) {x}" for x in extra or []]
+    steps += [x for f in findings for x in (f.playbook or {}).get("steps") or []] or ["경보 원문과 담당 시스템의 기록을 확인하십시오."]
     return {"title": "확인 순서", "lines": [f"{i}. {x}" for i, x in enumerate(dict.fromkeys(steps), start=1)]}
 
 
-def model_section(client: HubClient, run_id: str, findings: list[Finding], unknowns: dict, refs: list[str]) -> tuple[dict, str | None]:
+def model_section(client: HubClient, run_id: str, findings: list[Finding], unknowns: dict, refs: list[str],
+                  skip: str | None = None) -> tuple[dict, str | None]:
     f = findings[0]
+    if skip:  # 마감이 코앞이거나 허브에 닿지 않을 때는 부르지 않는다
+        return _no_model(skip), None
     if not refs or not f.causes:
         return _no_model("원인 후보 또는 근거 자료 부족"), None
     say = [f"경보: {subject(f)}"]
@@ -146,3 +164,89 @@ def model_section(client: HubClient, run_id: str, findings: list[Finding], unkno
 
 def _no_model(why: str) -> dict:
     return {"title": "[모델 의견]", "lines": [f"모델 요약을 생략했습니다({why})."]}
+
+
+# ---------------------------------------------------------------- 단계별 조사(AI 06 5절)
+
+
+def _cut(v: object, n: int = 300) -> str:
+    t = " ".join(str(v or "").split())
+    return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def _arg_time(v: object) -> str:
+    t = parse_time(v)
+    return f"{t:%m-%d %H:%M}" if t else _cut(v, 20)
+
+
+def tool_text(tool: str, args: dict) -> str:
+    """조회를 사람이 읽을 말로: `rec.flows {src: app, action: 차단}` → "통신 기록 · 출발지 app · 차단"."""
+    parts = [TOOL_NAME.get(tool, tool)]
+    for k in [*ARG_NAME, *(k for k in args if k not in ARG_NAME)]:
+        v = args.get(k)
+        if v is None or v == "":
+            continue
+        val = _arg_time(v) if k in ("since", "until") else f"'{_cut(v, 40)}'" if k == "contains" else _cut(v, 40)
+        parts.append(f"{TOOL_ARG_NAME.get(tool, {}).get(k, ARG_NAME.get(k, k))} {val}".strip())
+    return " · ".join(parts)
+
+
+def _result_text(step) -> str:
+    if step.error:
+        return f"조회 실패({step.error})"
+    return "기록 없음(0건)" if not step.matched else f"{step.matched}건"
+
+
+def _mark_conclusion(conclusion: dict) -> str | None:
+    """허브가 근거를 빼거나 가능성을 낮췄으면 한 줄로 알린다."""
+    out = []
+    if conclusion["evidence_dropped"]:
+        out.append(f"허브가 이 조사에서 보여 주지 않은 자료를 가리킨 근거 {conclusion['evidence_dropped']}개를 뺐습니다.")
+    if conclusion["likelihood_lowered"]:
+        out.append("근거가 부족해 허브가 가능성을 낮췄습니다.")
+    return " ".join(out) or None
+
+
+def model_cause_section(conclusion: dict) -> dict:
+    """모델의 결론과 근거(근거마다 한 줄). 근거가 하나도 없으면 판정에 쓰지 않는다고 적는다."""
+    lines = [f"{conclusion['cause']} (가능성 {conclusion['likelihood']})"]
+    if conclusion["target"]:
+        lines.append(f"손댈 대상: {conclusion['target']}")
+    lines += [_cut(x, 590) for x in conclusion["summary"].splitlines() if x.strip()]
+    lines += [f"· 근거: {_cut(e['says'], 520)} [{e['ref']}]" for e in conclusion["evidence"]]
+    if note := _mark_conclusion(conclusion):
+        lines.append(note)
+    if not conclusion["evidence"]:
+        lines.append("남은 근거가 없어 이 결론은 판정에 쓰지 않았습니다. 규칙 판정의 원인을 첫째로 둡니다.")
+    lines.append("(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)")
+    return {"title": "[모델 의견] 원인", "lines": lines, "model": True}
+
+
+def process_section(res, stopped_without_conclusion: bool = False) -> dict:
+    """조사 과정 표: 순서, 확인한 이유, 조회, 결과. 모델 호출 횟수와 공급자도 적는다."""
+    who = f" ({res.provider}/{res.model})" if res.provider or res.model else ""
+    lines = [f"모델 {res.turns}차례{who}, 조회 {len(res.steps)}건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."]
+    if stopped_without_conclusion:
+        lines.append(f"결론 없이 멈췄습니다({res.stopped}). 아래는 멈추기 전까지의 조회이고, 원인은 규칙 판정을 따릅니다.")
+    sec: dict = {"title": "[모델 의견] 조사 과정", "lines": lines, "model": True}
+    if res.steps:
+        sec["table"] = {"columns": ["순서", "확인한 이유", "조회", "결과"],
+                        "rows": [[str(i), _cut(x.why) or "-", _cut(tool_text(x.tool, x.args)), _result_text(x)] for i, x in enumerate(res.steps, start=1)]}
+    return sec
+
+
+def rejected_section(conclusion: dict) -> dict | None:
+    if not conclusion["rejected"]:
+        return None
+    return {"title": "[모델 의견] 버린 가설", "lines": [f"· {_cut(x['name'], 100)}: {_cut(x['why'], 480)}" for x in conclusion["rejected"][:10]], "model": True}
+
+
+def merge_causes(findings: list[Finding], conclusion: dict | None) -> list[dict]:
+    """허브에 올릴 원인 목록. 근거가 남은 모델 결론이 첫째, 근거가 없으면 규칙의 첫째 원인이 먼저다. 이름이 같으면 한 번만, 10개까지."""
+    rule = [{"name": x.name, "likelihood": x.likelihood} for x in findings[0].causes]
+    mine = [{"name": conclusion["cause"], "likelihood": conclusion["likelihood"]}] if conclusion else []
+    ordered = mine + rule if conclusion and conclusion["evidence"] else rule[:1] + mine + rule[1:]
+    out: dict[str, dict] = {}
+    for x in ordered:
+        out.setdefault(x["name"][:100], {"name": x["name"][:100], "likelihood": x["likelihood"]})
+    return list(out.values())[:10]

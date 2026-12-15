@@ -274,3 +274,25 @@ ip = 20
 kind = "vm"
 up_from = "remote"
 ports = [8480]
+
+# ---- 자료 유출 방지(DLP): 직원 메일이 중계 서버(relay)의 검사를 지나 회사 밖으로 나가는 길. docs/설계/50-AI/07-자료-유출-방지.md ----
+# 검사 서버(dlp)는 relay 의 네트워크 이름공간을 빌려 127.0.0.1 에서만 듣는다. 그래서 호스트·흐름이 따로 없다.
+
+[[host]]
+name = "partner"
+zone = "outside"
+ip = 25
+kind = "partner"
+ports = [25]
+
+[[flow]]
+id = "F21"
+from = ["user", "vdi"]
+to = ["relay:587"]
+why = "직원 메일(PC·가상 데스크톱 → 사내 중계). 나가는 메일은 relay 의 DLP 검사를 지난다"
+
+[[flow]]
+id = "F22"
+from = ["relay"]
+to = ["partner:25"]
+why = "밖으로 나가는 메일(협력사 메일 서버). DLP 검사와 DKIM 서명을 마친 메일만 온다"

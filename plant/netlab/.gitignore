@@ -1,2 +1,6 @@
 .secrets/
 .generated/
+.venv/
+__pycache__/
+.pytest_cache/
+dlp/.venv/

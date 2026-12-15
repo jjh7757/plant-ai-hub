@@ -7,6 +7,7 @@
 | `INCIDENT_AGENT_SECRET` | 설치 때 한 번 받은 비밀. 토큰 발급과 허브가 보내는 `/run`의 서명 검증에 쓴다 |
 | `INCIDENT_PORT` | 서버 포트(기본 9530) |
 | `INCIDENT_HUB_TIMEOUT_SEC` | 허브 호출 응답 대기(기본 60초). CPU로 사내 모델을 돌리는 서버(plant/showcase)는 모델 호출이 몇 분 걸려 늘린다 |
+| `INCIDENT_INVESTIGATE_TIMEOUT_SEC` | 단계별 조사의 모델 호출(`llm/investigate`) 한 번의 응답 대기(기본 180초) |
 | `INCIDENT_RULES` | 규칙 파일 경로(기본 `playbooks.toml`) |
 | `INCIDENT_DEMO_TODAY` | 시연 날짜(`2027-01-19`). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
 """
@@ -43,6 +44,7 @@ class Settings:
     port: int
     rules_path: Path
     hub_timeout: float = 60.0
+    investigate_timeout: float = 180.0
 
     def secret_missing(self) -> bool:
         return not self.secret
@@ -60,7 +62,8 @@ def load_settings() -> Settings:
     return Settings(hub_url=(g("INCIDENT_HUB_URL") or "http://127.0.0.1:8500").rstrip("/"),
                     agent_cd=g("INCIDENT_AGENT_CD") or "incident", secret=g("INCIDENT_AGENT_SECRET") or "",
                     port=int(g("INCIDENT_PORT") or 9530), rules_path=Path(g("INCIDENT_RULES") or AGENT_DIR / "playbooks.toml"),
-                    hub_timeout=float(g("INCIDENT_HUB_TIMEOUT_SEC") or 60))
+                    hub_timeout=float(g("INCIDENT_HUB_TIMEOUT_SEC") or 60),
+                    investigate_timeout=float(g("INCIDENT_INVESTIGATE_TIMEOUT_SEC") or 180))
 
 
 def load_rules(path: Path | None = None) -> dict[str, Any]:

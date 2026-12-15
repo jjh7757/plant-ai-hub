@@ -3,6 +3,7 @@
 - `OP.ALERT.NOTIFY` 1분마다(AI 02 4.5절): 심각도 상 경보를 IT-OPS에게 바로 알린다.
 - `OP.ALERT.INVESTIGATE` 1분마다(9절): 상 경보의 조사 건을 열어 조사 에이전트를 부르고, 기한이 지난 건을 닫는다.
 - `OP.CHECK.PURGE` 매일(4.6절): 보관 기간이 지난 점검 이력을 지운다.
+- `OP.RECORD.PURGE` 매시간(AI 06 2절): 48시간 지난 수집 기록을 지운다.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from plant_common.system import cfg
 from ...bf.services import SEND_FAIL, SEND_NONE
 from .. import investigate as inv
 from .. import services as op
-from ..models import OpCheckLog
+from ..models import RECORD_KEEP_HOURS, OpCheckLog, OpRecord
 from ..monitor import keep_days
 
 
@@ -46,3 +47,9 @@ def purge(ctx: JobContext) -> JobResult:
     days = keep_days(ctx.session)
     n = ctx.session.execute(delete(OpCheckLog).where(OpCheckLog.at < clock.now() - timedelta(days=days))).rowcount or 0
     return JobResult(processed=n, detail=f"{days}일 지난 점검 이력 {n}건 삭제")
+
+
+@job("OP.RECORD.PURGE")
+def purge_records(ctx: JobContext) -> JobResult:
+    n = ctx.session.execute(delete(OpRecord).where(OpRecord.at < clock.now() - timedelta(hours=RECORD_KEEP_HOURS))).rowcount or 0
+    return JobResult(processed=n, detail=f"{RECORD_KEEP_HOURS}시간 지난 수집 기록 {n}건 삭제")

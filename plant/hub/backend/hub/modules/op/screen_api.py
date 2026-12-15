@@ -5,7 +5,7 @@
 | `GET /api/v1/op/backup-runs?days=7&kind=&target=` | 백업·복구 시험 결과(IF-AI-21, 최근 300), 대상별 마지막 전체 백업, 마지막 복구 시험 |
 | `GET /api/v1/op/alerts?days=7&min_severity=하` | 운영 경보·점검(IF-AI-22, 최근 300). 견본 표시와 주입 의심 표시를 함께 준다 |
 | `GET /api/v1/op/monitor?hours=24&auto=1` | 상태판·진행 중인 이상·최근 변화·시간대별 상태와 그래프(`monitor.py`). `auto=1`은 화면의 자동 갱신(세션을 늘리지 않는다) |
-| `GET /api/v1/op/investigations` · `/{seq}` | 경보 조사 기록(최근 100)과 원인별 사람의 판정 수, 상세와 근거 |
+| `GET /api/v1/op/investigations` · `/{seq}` | 경보 조사 기록(최근 100)과 원인별 사람의 판정 수, 상세와 근거, 단계별 조사의 차례(`turns`, AI 06 4절)와 그때 본 기록(`turn_items`) |
 | `POST /api/v1/op/investigations/{seq}/verdict` | `{verdict: 맞음·다름·모름, note?}`. 원인이 맞았는지 사람이 남긴다(감사 `조사판정`) |
 
 경보의 `title`·`detail`은 밖에서 온 자유글이다. 화면은 글로만 그리고(HTML로 해석하지 않는다), 의심 표시(01 4.4절 사전)를 붙인다.
@@ -27,6 +27,7 @@ from plant_common.web import Principal, SessionAuth
 from ..au import services as au
 from ..bf.screen_api import evidence_rows
 from ..bf.services import reveal_sections
+from ..lg.investigate import turns_view
 from ..sy.deps import require_groups
 from ..sy.login import undo_access
 from ..sy.services import IT_OPS
@@ -150,9 +151,12 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
             if v is None:
                 raise NotFound("조사 기록이 없습니다.")
             sections = _json(v.body) or []
+            turns = turns_view(s, inv.scope_of(v))
+            seen = list(dict.fromkeys(ref for t in turns for c in t["calls"] for ref in c["refs"]))
             return {**inv_json(s, v), "sections": sections, "shown": reveal_sections(s, inv.scope_of(v), sections)[0], "model_note": v.model_note,
                     "recipients": _json(v.recipients) or [], "alerts": [alert_json(a) for a in inv.alerts_of(s, inv_seq)],
-                    "evidence": evidence_rows(s, _json(v.refs) or [], inv.scope_of(v))}
+                    "evidence": evidence_rows(s, _json(v.refs) or [], inv.scope_of(v)),
+                    "turns": reveal_sections(s, inv.scope_of(v), turns)[0], "turn_items": evidence_rows(s, seen, inv.scope_of(v))}
 
     @r.post("/api/v1/op/investigations/{inv_seq}/verdict", summary="원인이 맞았는지 남기기 (H15)")
     def verdict(inv_seq: int, body: dict = Body(...), p: Principal = Depends(itops)):

@@ -12,7 +12,7 @@ plant/ops/
 
 ## 1. 운영 수집기 `plantcollect`
 
-점검 여덟 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
+점검 아홉 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
 
 | 점검 | 주기 | 출처 | 내용과 판정 |
 |---|---|---|---|
@@ -24,10 +24,18 @@ plant/ops/
 | 방화벽 `fw` | 15분 | 방화벽 | 차단 기록. 사내에서 포트 탐색 상, 밖에서 탐색·같은 곳으로 반복 차단·출발지 위조 중 |
 | 메일 인증 `mailauth` | 15분 | 메일보안 | 수신 검사 기록. 사칭 거절 하(10통 이상 중), 우리 메일의 SPF·DKIM 실패 중, DMARC까지 실패 상 |
 | 원격 접속 `remote` | 15분 | VPN | 게이트웨이 로그와 접속 이력. 실패 반복 중, 실패 뒤 성공 상, 업무 시간 밖 접속 하 |
+| 자료 반출 `dlp` | 15분(읽는 창은 최근 1시간) | DLP | 메일 검사기의 판정 기록. 보내는 사람마다 통제기술 차단 1통·차단과 보류 3통 이상·차단 뒤 우회 의심은 상, 차단과 보류 1~2통은 중. 허용된 것도 파일 20개·50MB 이상이면 상. 판정 기록을 못 읽음(2회 연속)·검사 오류 줄은 상 |
 
 포트 탐색 경보의 숫자에는 탐색한 출발지 수 `scanner_count`와 첫 출발지가 노린 포트 `ports`(상위 10)가 있다. 경보 조사 에이전트가 침해와 점검 도구를 가르는 데 쓴다(AI 02 9절).
 
 방화벽·메일 인증·원격 접속은 망 실습 환경(`plant/netlab`)의 기록을 읽는다. 컨테이너 이름을 정해야 돌고(기본은 꺼짐), 설정은 `netlab`의 `gen.py`가 `.generated/collector.env`로 만든다. 기준과 이유는 AI 05 5절이다.
+
+**자료 반출(`dlp`)** 은 `PLANTCOLLECT_DLP_CONTAINER`(메일 검사기 `plant/netlab/dlp`)의 표준 출력에서 판정 JSON 줄(AI 07 3절)을 읽는다. 기준은 AI 07 4절이다. 다른 점검과 다른 점:
+- **창은 늘 최근 1시간**이다(읽은 곳부터가 아니다). 그래서 읽기 커서도 하루 요약 합계도 없다. 조건이 사라지면 그 점검은 정상으로 돌아가 복구 알림이 가고, 상태 파일에서도 지운다.
+- 점검 ID는 `dlp:send:<계정 또는 주소>`·`dlp:volume:<…>`·`dlp:scanner`. 묶는 단위는 정책의 계정 목록에 있는 `sender`, 없으면 보낸 컴퓨터 주소다(보낸 사람 칸은 상대가 적는 값이다). 경보에는 `user`(계정, 알 때만)와 `asset`(보낸 컴퓨터 이름, `PLANTCOLLECT_FW_HOSTS`의 주소=이름)를 싣는다. 점검은 한 번에 40개까지 만든다.
+- **"차단 뒤 우회"** 는 판정 줄만으로 알 수 있는 범위에서 정했다. 같은 묶음에서 첫 차단보다 뒤에 (1) `보류`(위장·검사불가)가 나왔거나 (2) 차단된 메일과 같은 문서 번호의 `허용`이 **승인 없이** 나갔을 때다. 승인이 있으면 받는 곳을 바로잡아 다시 보낸 것(주소 오타)이라 우회가 아니다. 파일 이름이나 크기가 비슷하다는 것만으로는 보지 않는다(내용 비교는 검사기의 일이다).
+- 검사 오류 줄은 판정 줄이 아닌 줄 중 `error`·`fatal`·`traceback`·`exception`·`오류` 같은 낱말이 든 줄이다(계약에 오류 줄 모양이 없어 이렇게 읽는다). 읽지 못한 판정 줄은 오류로 보지 않고 숫자(`unreadable`)로만 남긴다.
+- 파일 이름과 받는 도메인은 바깥 사람이 정할 수 있는 글이라 **제목에는 넣지 않고** 내용에만 링크·메일 주소·`www.`를 떼고 짧게 넣는다.
 
 서버 점검은 `PLANTCOLLECT_HOSTS=docker01=http://127.0.0.1:9110/metrics,dc01=http://<주소>:9182/metrics`처럼 정한다. `plant/docker-compose.yml`의 `node-exporter`가 9110에 뜬다. **컨테이너가 아니라 Docker가 도는 Linux(이 PC에서는 WSL2 VM)의 값**이고, Windows 호스트의 값이 아니다. exporter에는 로그인이 없으므로 수집기에서만 닿게 막는다(AI 03 1.2절).
 
@@ -46,6 +54,26 @@ uv run --env-file ops.local.env --env-file ../../netlab/.generated/collector.env
 - 상태 파일 `collector/data/state.json`과 암호화한 키는 저장소에서 무시된다.
 - **시연 날짜.** `PLANTCOLLECT_DEMO_TODAY`(백업 도구의 `PLANTBACKUP_DEMO_TODAY`와 같은 규칙)를 주면 보내는 사건의 시각·요약 날짜·"…이후" 시각만 그날로 옮긴다. 점검 주기와 메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이다). 첫 메일 창은 "지금 − 15분"이라 바로 앞 실행의 메일도 센다. 시연(`plant/tools/live_ai_demo.py`)은 실행마다 새 `PLANTCOLLECT_DATA_DIR`에 상태 파일을 미리 두고 `mail_cursor`를 그 실행의 시작 시각으로 적어 이 실행의 메일만 센다.
 
+### 기록 보내기(IF-AI-25)
+
+경보와 따로, 경보 조사 에이전트가 나중에 조건을 걸어 찾아볼 **원본에 가까운 기록**을 허브 `POST /if/v1/hub/ops/records`로 보낸다(AI 06 2절). 코드는 `plantcollect/records.py`. 아래 설정이 하나도 없으면 아무것도 하지 않는다(경보만 보내는 예전 동작 그대로).
+
+| 종류 | 원본 | 묶음·상한 |
+|---|---|---|
+| 통신 | 방화벽 `drops.log`·`spoof.log`(`PLANTCOLLECT_FW_CONTAINER`) | 같은 (분, 출발지, 목적지, 포트) 한 줄, values `count`. 파일마다 300줄 |
+| 로그인 | 원격 접속 성공(DB 이력, 계정 포함)·실패(로그, 계정은 보내지 않는다) | 같은 분·주소의 실패 한 줄(`count`). 각 300줄 |
+| 로그 | `PLANTCOLLECT_REC_CONTAINERS`의 `docker logs --timestamps`, `PLANTCOLLECT_REC_FILES`의 로그 파일 | 곳마다 오류·경고 150줄 + 그 밖 최근 50줄. 파일은 읽은 위치를 상태에 두고 처음엔 끝 64KB. 시각을 못 읽으면 읽은 시각 |
+| 변경 | `PLANTCOLLECT_REC_CONFIGS`의 설정 파일에서 추가·삭제된 줄, 컨테이너 시작·중지(`docker inspect`의 StartedAt·FinishedAt·ExitCode) | 파일마다 40줄. 설정 파일은 첫 실행에 기준만 저장 |
+| 프로세스 | `docker top <컨테이너> -eo pid,user,etimes,pcpu,args`(Docker Desktop Windows에서 확인함) | 주기마다 한 묶음(같은 `at`), 컨테이너마다 200줄 |
+| 반출 | 메일 검사기(`PLANTCOLLECT_DLP_CONTAINER`)의 판정 JSON 줄 | 메일 한 통·받는 도메인마다 한 줄(`source_id`는 메일 id와 받는 도메인). 한 번에 300줄, 넘으면 차단·보류를 먼저 남긴다. 호스트 `relay`·서비스 `mail`, 계정(`sender`, 알 때만)·처리(허용·차단·보류), 글에 첨부 이름·걸린 규칙·문서·승인 |
+
+- **먼저 보낸다.** 1분마다, 그리고 새 사건이 생긴 주기에는 바로 모아 **경보보다 먼저** 500건씩 보낸다(조사가 시작될 때 그 무렵의 기록이 허브에 있어야 한다). `once --only`로 점검을 고르면 `records`를 넣어야 돈다.
+- **상한을 넘으면** 잘랐다는 `로그` 한 줄(서비스 `plantcollect`)을 더한다. 포트 탐색으로 줄이 폭증해도 한 번에 보내는 양이 정해져 있다.
+- **비밀값은 가린다.** `text`에서 `password=…`·`--token …`·`PASS: …`·`Authorization: Bearer …`·`XXX_PASSWORD=…` 꼴을 `***`로, `http(s)://`는 떼고, 1,000자로 자른다. 허브의 글 칸 규칙에 맞지 않는 값은 `_`로 바꾸거나 그 칸을 뺀다(한 줄 때문에 묶음 전체가 422가 되지 않게). 설정 파일은 비밀값이 든 것을 넣지 않는다 — 비교하려고 상태 파일에 줄(가린 것)을 둔다.
+- **실패해도 다시 보낼 수 있다.** 허브가 받은 뒤에만 읽은 위치(커서)를 옮기고, 같은 기록은 `source_id`(내용 해시)로 허브가 건너뛴다. 오래 끊겨도 6시간 전부터만 읽는다. 허브가 예전 판이라 거절(403·404)하면 경보와 상태 보고는 그대로 가고 기록만 10분 쉰다. 기록을 모으다 죽어도 기존 점검은 돈다.
+- `PLANTCOLLECT_DEMO_TODAY`가 있으면 기록의 `at`도 같은 날로 옮긴다.
+- 보기: `plantcollect records --dry-run [--head N] [--kind 통신]`(건수와 앞 몇 줄), `once --dry-run`에도 기록 건수가 나온다. 실습망 값은 `gen.py`가 `.generated/collector.env`에 만든다(업무 컨테이너 전부, 비밀 아닌 설정 파일 넷).
+
 ### 설치와 실행
 
 ```powershell
@@ -59,7 +87,8 @@ uv sync
 cd ../..; python plant/tools/pair_systems.py --env-file live.env --only ops-to-hub   # (--ops-env-file ops.local.env, --hub-port 8500)
 cd plant/ops/collector
 uv run --env-file ops.local.env plantcollect once --dry-run   # 사건만 보여 준다
-uv run --env-file ops.local.env plantcollect once [--only services,host,disk,sql,mail,fw,mailauth,remote] [--summary]
+uv run --env-file ops.local.env plantcollect once [--only services,host,disk,sql,mail,fw,mailauth,remote,records] [--summary]
+uv run --env-file ops.local.env plantcollect records --dry-run   # 기록(IF-AI-25)만 모아 건수와 앞 몇 줄
 uv run --env-file ops.local.env plantcollect run              # 주기대로 계속
 uv run --env-file ops.local.env plantcollect status
 uv run pytest

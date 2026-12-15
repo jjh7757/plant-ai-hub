@@ -117,6 +117,15 @@ export interface InvestigationRow {
 
 export interface InvestigationDetail extends Omit<InvestigationRow, "alerts"> {
   sections: BriefSection[]; shown: BriefSection[]; model_note: string | null; recipients: string[]; alerts: OpAlert[]; evidence: EvidenceItem[];
+  turns: InvestTurn[]; turn_items: EvidenceItem[];
+}
+
+/** 단계별 조사의 차례: 모델이 고른 조회와 결론(허브가 보관한 기록). */
+export interface InvestTurn {
+  turn: number; status: string; at: string; provider: string; model: string; error: string | null;
+  usage: { input_tokens: number; output_tokens: number };
+  calls: { tool: string | null; args: Record<string, unknown>; why: string; status: string; refs: string[]; error: string | null; count: number | null }[];
+  conclusion: { cause: string; target: string; likelihood: string; summary: string; evidence_dropped: number; likelihood_lowered: boolean } | null;
 }
 
 export interface VerdictCount { cause: string; total: number; 맞음: number; 다름: number; 모름: number }

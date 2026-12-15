@@ -4,7 +4,7 @@
 
 - 링크(스킴이 있는 것: `https://`, `ftp://`, `javascript:`, `data:` …), 마크다운 링크·이미지 문법
 - 변형: `hxxp://`, `hxxps[:]//`, `[.]`·`(.)`·`{.}`·`[dot]`이 든 낱말
-- 스킴 없는 도메인(`evil.example`, `audit-check.evil.example`)
+- 스킴 없는 도메인(`evil.example`, `audit-check.evil.example`). 설정 파일·문서 이름(`nftables.conf`, `erp.env`)은 남긴다(`_FILE`)
 - 메일 주소(`a@b.c`, `a [at] b [dot] c` 꼴 포함)
 - HTML 태그
 - 앞서 전각 문자·폭 없는 문자를 정규화해 `evil．example`, `evil​.example` 같은 우회를 막는다.
@@ -32,6 +32,10 @@ _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+\s*(?:@|\[at\]|\(at\)|\{at\})\s*[A-Za-z0
 _DOMAIN = re.compile(r"(?<![A-Za-z0-9_\-@])(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![A-Za-z0-9_\-])"
                      r"(?::\d{1,5})?(?:/\S*)?")
 
+# 최상위 도메인이 아닌 확장자로 끝나고 포트·경로가 없는 것은 파일 이름이다. 지우면 담당자가 고칠 파일을 알 수 없다.
+# 주소가 될 수 있는 확장자(zip·sh·py·mov·md 등)는 넣지 않는다
+_FILE = re.compile(r"[^/:]+\.(?:conf|cnf|cfg|env|ini|inc|toml|yaml|yml|json|xml|log|txt|csv|pdf|docx?|xlsx?|pptx?|hwpx?|dwg|dxf)", re.I)
+
 
 def normalize(text: str) -> str:
     """NFKC + 폭 없는 문자·제어 문자 제거."""
@@ -40,10 +44,20 @@ def normalize(text: str) -> str:
     return CONTROL.sub("", t)
 
 
-def clean_output(text: str, max_chars: int) -> tuple[str, int]:
-    """모델 출력 정리. (정리한 글, 지운 곳 수)."""
-    t = normalize(text)
+def is_domain(text: str) -> bool:
+    """스킴·포트·경로가 없는 도메인 이름인가."""
+    return bool(_DOMAIN.fullmatch(text)) and not re.search(r"[/:]", text)
+
+
+def clean_output(text: str, max_chars: int, known: frozenset[str] = frozenset()) -> tuple[str, int]:
+    """모델 출력 정리. (정리한 글, 지운 곳 수). `known`은 허브가 기록에서 직접 본 도메인이다: 지우지 않고 누를 수 없는 표기
+    (`a[.]example`)로 남긴다. 주소·메일의 일부로 쓰였으면 다른 것처럼 지운다."""
+    t = normalize(text).translate({0xE000: None, 0xE001: None})  # 자리 표시에 쓰는 글자
     n = 0
+    hosts = sorted(known, key=len, reverse=True)
+    for i, h in enumerate(hosts):
+        t = re.sub(r"(?<![A-Za-z0-9_\-.@/:\]])" + r"(?:\.|\[\.\])".join(map(re.escape, h.split("."))) + r"(?!\[[.:/]|\.?[A-Za-z0-9_\-]|[/:@])",
+                   f"\ue000{i}\ue001", t, flags=re.I)
 
     def sub(pattern: re.Pattern, repl, s: str) -> str:
         nonlocal n
@@ -59,7 +73,17 @@ def clean_output(text: str, max_chars: int) -> tuple[str, int]:
     t = sub(_SCHEME, ADDR, t)
     t = sub(_PSEUDO_SCHEME, ADDR, t)
     t = sub(_DEFANG_WORD, ADDR, t)
-    t = sub(_DOMAIN, ADDR, t)
+    names: list[str] = []
+
+    def keep_file(m: re.Match) -> str:
+        if _FILE.fullmatch(m.group(0)):
+            names.append(m.group(0))
+            return m.group(0)
+        return ADDR
+
+    t = sub(_DOMAIN, keep_file, t)
+    n -= len(names)  # 남긴 것은 지운 곳이 아니다
+    t = re.sub("\ue000(\\d+)\ue001", lambda m: hosts[int(m.group(1))].replace(".", "[.]"), t)
     t = t.replace("<", "‹").replace(">", "›")  # 남은 꺾쇠(태그 조각)도 글자로만 보이게
     t = re.sub(r"[ \t]+\n", "\n", t).strip()
     if len(t) > max_chars:

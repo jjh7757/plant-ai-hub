@@ -28,6 +28,7 @@ POSTFIX_IMAGE = "boky/postfix:v5.2.1"
 RSPAMD_IMAGE = "rspamd/rspamd:4.3.3"
 MAILPIT_IMAGE = "axllent/mailpit:v1.35.0"
 CADDY_IMAGE = "caddy:2.11.9-alpine"
+DLP_PORT = 11331  # dlp(검사 서버)가 127.0.0.1 에서 듣는 포트. rspamd 는 11332
 
 
 def load() -> dict:
@@ -158,8 +159,15 @@ def services(lab: dict, host: dict) -> str:
     volumes: ["./.generated/dnsmasq.conf:/etc/dnsmasq.conf:ro"]
 """
     if kind == "relay":
-        trusted = ",".join(f"10.90.{lab['zones'][z]}.0/24" for z in ("server", "hub", "backup"))
-        return netns(lab, host) + shared(name, name) + f"""    image: {POSTFIX_IMAGE}
+        trusted = ",".join(f"10.90.{lab['zones'][z]}.0/24" for z in ("server", "hub", "backup", "user", "vdi"))
+        mx = next(h["addr"] for h in lab["host"] if h["kind"] == "mx")
+        partner = next(h["addr"] for h in lab["host"] if h["kind"] == "partner")
+        # DLP 를 앞에 두고 DLP 만 default_action=tempfail(검사하지 못하면 내보내지 않는다). rspamd(DKIM 서명)는 기존대로 accept
+        milters = (f"{{ inet:127.0.0.1:{DLP_PORT}, default_action=tempfail, connect_timeout=10s, command_timeout=60s, "
+                   f"content_timeout=180s }}, inet:localhost:11332")
+        # 안쪽 도메인은 mx 로, 그 밖은 모두 partner(밖의 메일 서버 흉내)로
+        transport = f"inline:{{ {MAIL_DOMAIN}=smtp:[{mx}]:25, *=smtp:[{partner}]:25 }}"
+        return netns(lab, host) + shared(name, name) + "      dlp: {condition: service_healthy}\n" + f"""    image: {POSTFIX_IMAGE}
     environment:
       ALLOWED_SENDER_DOMAINS: {MAIL_DOMAIN}
       RELAYHOST: "[10.90.15.25]:25"
@@ -169,8 +177,27 @@ def services(lab: dict, host: dict) -> str:
       POSTFIX_smtpd_relay_restrictions: "permit_mynetworks, reject"
       POSTFIX_smtpd_recipient_restrictions: "permit_mynetworks, reject"
       POSTFIX_smtp_tls_security_level: encrypt
+      POSTFIX_smtpd_milters: "{milters}"
+      POSTFIX_transport_maps: "{transport}"
       TZ: Asia/Seoul
     volumes: ["./.secrets/dkim:/etc/opendkim/keys"]
+  dlp:
+    # 메일 검사 서버. relay 의 네트워크 이름공간을 빌려 127.0.0.1:{DLP_PORT} 에서만 듣는다. 판정 기록은 이 컨테이너의 표준 출력뿐이다
+    build: ./dlp
+    network_mode: "service:{name}-net"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=512m,mode=1777"]
+    init: true
+    restart: unless-stopped
+    depends_on:
+      {name}-net: {{condition: service_healthy}}
+    volumes: ["./dlp:/etc/dlp:ro"]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', {DLP_PORT}), 2)"]
+      interval: 3s
+      retries: 20
 """
     if kind == "mx":
         ports = '\n    ports: ["127.0.0.1:8026:8025"]'
@@ -203,6 +230,19 @@ def services(lab: dict, host: dict) -> str:
       MP_SMTP_BIND_ADDR: 127.0.0.1:1025
       MP_UI_BIND_ADDR: 0.0.0.0:8025
       TZ: Asia/Seoul
+"""
+    if kind == "partner":
+        # 밖의 협력사 메일 서버 흉내: 어떤 도메인의 메일이든 받아 둔다(나갔는지 눈으로 보려고). 화면은 이 PC 에서만(127.0.0.1:8027)
+        ports = '\n    ports: ["127.0.0.1:8027:8025"]'
+        return netns(lab, host, ports) + shared(name, name) + """    image: """ + MAILPIT_IMAGE + """
+    environment:
+      MP_SMTP_BIND_ADDR: 0.0.0.0:25
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_SMTP_TLS_CERT: /certs/partner.crt
+      MP_SMTP_TLS_KEY: /certs/partner.key
+      MP_MAX_MESSAGES: "2000"
+      TZ: Asia/Seoul
+    volumes: ["./.secrets/partner:/certs:ro"]
 """
     if kind == "remote":
         ports = '\n    ports: ["127.0.0.1:8443:443"]'
@@ -312,6 +352,11 @@ def keys() -> str:
         crt.parent.mkdir(parents=True, exist_ok=True)
         openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-subj", f"/CN=mx.{MAIL_DOMAIN}",
                 "-keyout", str(key), "-out", str(crt))
+    crt, key = SECRETS / "partner" / "partner.crt", SECRETS / "partner" / "partner.key"
+    if not crt.exists():  # 협력사 메일 서버의 인증서(자체 서명). relay 는 밖으로 나갈 때 TLS 를 요구한다
+        crt.parent.mkdir(parents=True, exist_ok=True)
+        openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "365", "-subj", "/CN=mail.hanbit-heavy.example",
+                "-keyout", str(key), "-out", str(crt))
     crt, key = SECRETS / "remote" / "remote.crt", SECRETS / "remote" / "remote.key"
     if not crt.exists():
         crt.parent.mkdir(parents=True, exist_ok=True)
@@ -378,6 +423,35 @@ INSERT INTO guacamole_connection_permission (entity_id, connection_id, permissio
 """
 
 
+def collector_containers(lab: dict) -> list[str]:
+    """`서버/서비스=컨테이너`. 컨테이너 이름은 compose 프로젝트 이름(netlab)과 서비스 이름이 정한다(`services()`와 맞춘다)."""
+    out = ["fw=netlab-fw-1"]
+    for h in lab["host"]:
+        n, kind = h["name"], h["kind"]
+        if kind == "vm" or h["zone"] == "outside" or kind == "node" and not h["ports"]:  # 포트를 안 여는 대역은 컨테이너가 없다
+            continue
+        if kind == "mx":
+            out += [f"{n}=netlab-{n}-1", f"{n}/rspamd=netlab-rspamd-1", f"{n}/mailbox=netlab-mailbox-1"]
+        elif kind == "remote":
+            out += [f"{n}/guacamole=netlab-{n}-1", f"{n}/guac-db=netlab-guac-db-1", f"{n}/guacd=netlab-guacd-1",
+                    f"{n}/caddy=netlab-{n}-tls-1"]
+        else:
+            out.append(f"{n}=netlab-{n}-1")
+    return out
+
+
+def collector_configs(lab: dict) -> list[tuple[str, str]]:
+    """바뀐 줄을 기록으로 보낼 설정 파일(`서버/이름`, 절대 경로). 비밀값이 든 파일(.secrets, lab.env)은 넣지 않는다."""
+    named = {h["kind"]: h["name"] for h in lab["host"]}
+    return [("fw/nftables.conf", (ROOT / "fw" / "nftables.conf").as_posix()),
+            (f"{named['dns']}/dnsmasq.conf", (GEN / "dnsmasq.conf").as_posix()),
+            (f"{named['remote']}/Caddyfile", (ROOT / "remote" / "Caddyfile").as_posix()),
+            (f"{named['mx']}/rspamd-options.inc", (ROOT / "rspamd" / "options.inc").as_posix()),
+            # DLP 정책과 반출 승인의 바뀐 줄(누가 승인을 늘렸나). 등록부(registry.toml)는 지문뿐이고 커서 뺀다
+            (f"{named['relay']}/dlp-policy.toml", (ROOT / "dlp" / "policy.toml").as_posix()),
+            (f"{named['relay']}/dlp-approvals.toml", (ROOT / "dlp" / "approvals.toml").as_posix())]
+
+
 def collector_env(lab: dict) -> str:
     """운영 수집기(plant/ops/collector)가 이 실습 환경의 기록을 읽는 설정. 비밀값은 없다."""
     addr = {h["name"]: h["addr"] for h in lab["host"]}
@@ -389,6 +463,11 @@ PLANTCOLLECT_MAILAUTH_CONTAINER=netlab-rspamd-1
 PLANTCOLLECT_MAILAUTH_OWN={addr['relay']}
 PLANTCOLLECT_REMOTE_CONTAINER=netlab-remote-1
 PLANTCOLLECT_REMOTE_DB_CONTAINER=netlab-guac-db-1
+# 자료 유출 방지(DLP) 판정 기록(JSON 한 줄). 이 컨테이너는 아래 REC_CONTAINERS 에 넣지 않는다(같은 줄이 일반 로그로 이중으로 들어가지 않게)
+PLANTCOLLECT_DLP_CONTAINER=netlab-dlp-1
+# 기록 보내기(IF-AI-25): 업무 컨테이너(공격자 흉내는 뺀다)의 로그·시작·중지·프로그램 목록, 비밀값이 없는 설정 파일의 바뀐 줄
+PLANTCOLLECT_REC_CONTAINERS={','.join(collector_containers(lab))}
+PLANTCOLLECT_REC_CONFIGS={','.join(f'{k}={v}' for k, v in collector_configs(lab))}
 """
 
 

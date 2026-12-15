@@ -6,6 +6,8 @@
 | `bedrock` | boto3 `bedrock-runtime` Converse. 서울 리전, 설정의 `endpoint_url`, 리전 내 기본 모델 ID, `maxTokens` 명시, 생각 기능 끔, 시간 제한, ThrottlingException만 다시 시도 |
 | `openai_compat` | 사내 추론 서버(AI 04). 이름(차단기 키)은 `local`. 사내 `stub`도 이름 `local`로 만든다(`build_local`) |
 
+단계별 조사(AI 06 4절)는 단계 호출용 인터페이스 `Investigator`를 쓴다(맨 아래): `stub`과 `gemini`(Interactions API, 시연용).
+
 어댑터는 `ProviderResult` 또는 `ProviderError`를 낸다. `ProviderError.transient`가 참인 것(시간 초과·5xx·throttling 재시도 소진)만
 회로 차단기의 실패로 센다(01 4.5절). 설정 오류(권한·모델 접근·검증 실패)는 차단기를 열지 않는다.
 
@@ -41,9 +43,10 @@ class ProviderResult:
 
 
 class ProviderError(Exception):
-    def __init__(self, kind: str, message: str, *, transient: bool, attempts: int = 1):
+    def __init__(self, kind: str, message: str, *, transient: bool, attempts: int = 1, usage: tuple[int, int] = (0, 0)):
         super().__init__(message)
         self.kind, self.message, self.transient, self.attempts = kind, message, transient, attempts
+        self.usage = usage  # 쓸 수 없는 답에도 든 토큰(입력, 출력). 한도에 센다
 
 
 @dataclass
@@ -298,3 +301,217 @@ def one_line(view: dict) -> str:
             return re.sub(r"\s+", " ", v.strip())[:80]
     return json.dumps({k: v for k, v in view.items() if k not in ("ref", "grade", "origin", "withheld")},
                       ensure_ascii=False, default=str)[:80]
+
+
+# ---------------------------------------------------------------- 단계별 조사: 도구를 고르는 모델 (AI 06 4절)
+
+
+@dataclass
+class ToolSpec:
+    """모델에 보이는 도구. `parameters`는 JSON 스키마(type·properties·required·items·enum·description만)."""
+
+    name: str
+    description: str
+    parameters: dict
+
+
+@dataclass
+class ToolUse:
+    id: str  # 공급자가 붙인 id. 결과를 되돌릴 때 이 id로 묶는다
+    name: str
+    args: Any  # 객체여야 하지만 모델이 만든 값이라 부른 쪽이 검사한다
+
+
+@dataclass
+class StepResult:
+    steps: list[dict]  # 모델이 만든 단계 원본. 다음 호출에 받은 그대로 되돌린다
+    calls: list[ToolUse]
+    input_tokens: int = 0
+    output_tokens: int = 0  # 생각 토큰 포함
+    attempts: int = 1
+
+
+@dataclass
+class StepRequest:
+    """한 단계의 입력. `history`는 공급자와 무관한 대화 기록이다:
+    `{"role": "user", "text"}` · `{"role": "model", "steps"}` · `{"role": "tool", "id", "name", "text"}`."""
+
+    system: str
+    history: list[dict]
+    tools: list[ToolSpec]
+    max_tokens: int
+    force: list[str] | None = None  # 이 가운데 하나를 반드시 골라야 한다
+    timeout_sec: float = 120.0  # 재시도까지 합친 시간 제한
+
+
+class Investigator(Protocol):
+    name: str
+    model_id: str
+
+    def step(self, req: StepRequest) -> StepResult: ...
+
+
+_SHOWN_REF = re.compile(r'<자료 ref="(R[0-9a-f]+)"')
+
+
+class StubInvestigator:
+    """네트워크 없이 정해진 순서로 조사한다. `script`를 주면 그 차례대로 답한다: `StepResult`, 예외, 또는 요청을 받아 둘 중 하나를
+    돌려주는 함수. 없으면 조회 한 번(`rec_sources`가 있으면 그것) 뒤 보여 준 자료 앞 두 건을 근거로 "정할 수 없음"이라고 결론 낸다."""
+
+    name = "stub"
+
+    def __init__(self, script: list[Any] | None = None, *, model_id: str = "stub.investigate-1"):
+        self.model_id = model_id
+        self.script = script
+        self.calls: list[StepRequest] = []
+
+    def step(self, req: StepRequest) -> StepResult:
+        self.calls.append(req)
+        out: Any = self.script.pop(0) if self.script else self._default(req)
+        if callable(out):
+            out = out(req)
+        if isinstance(out, Exception):
+            raise out
+        return out
+
+    @staticmethod
+    def use(*uses: tuple[str, Any], text: str = "", tokens: tuple[int, int] = (100, 10), n: int = 0) -> StepResult:
+        """`("rec_flows", {...})`들을 고른 단계를 만든다."""
+        steps: list[dict] = [{"type": "model_output", "content": [{"type": "text", "text": text}]}] if text else []
+        calls = []
+        for i, (name, args) in enumerate(uses):
+            u = ToolUse(f"stub-{n}-{i}", name, args)
+            calls.append(u)
+            steps.append({"type": "function_call", "id": u.id, "name": name, "arguments": args})
+        return StepResult(steps, calls, *tokens)
+
+    def _default(self, req: StepRequest) -> StepResult:
+        n = sum(1 for h in req.history if h["role"] == "model")
+        tokens = (max(1, (len(req.system) + sum(len(h.get("text") or "") for h in req.history)) // 4), 50)
+        names = [t.name for t in req.tools]
+        query = next((x for x in ("rec_sources", "ops_alerts") if x in names), None)
+        if n == 0 and query and not (req.force and query not in req.force):
+            return self.use((query, {"why": "어떤 기록이 있는지 먼저 확인"}), tokens=tokens, n=n)
+        refs = list(dict.fromkeys(r for h in req.history for r in _SHOWN_REF.findall(h.get("text") or "")))[:2]
+        return self.use(("conclude", {"cause": "판단할 근거 부족", "target": "-", "likelihood": "낮음",
+                                      "summary": "[시험 응답] 모델 없이 정해진 순서로 조회했습니다. 원인을 정하지 않았습니다.",
+                                      "evidence": [{"ref": r, "says": "조회한 기록"} for r in refs], "rejected": [],
+                                      "unknowns": ["원인"], "steps": ["담당자가 기록을 직접 확인한다"]}), tokens=tokens, n=n)
+
+
+class GeminiInvestigator:
+    """Gemini Interactions API(시연용, AI 06 4.1절). `store: false`라 대화를 구글 서버에 남기지 않고 허브가 매번 다시 보낸다.
+
+    - 주소는 코드에 고정한다. 프록시 환경 변수는 따르지 않고 리디렉션은 따라가지 않는다(키와 자료가 다른 곳으로 가지 않게).
+    - 키는 부를 때마다 `api_key_env` 환경 변수에서 읽어 머리글에만 싣는다. 오류에는 HTTP 상태만 남기고 응답 글은 옮기지 않는다.
+    - 429·5xx만 시간 제한 안에서 두 번까지 다시 시도한다. 시간 제한은 재시도와 응답 읽기를 모두 합친 값이다.
+    """
+
+    name = "gemini"
+    URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
+    RETRIES = 2
+    CONNECT_SEC = 5.0
+    MIN_LEFT = 5.0  # 이보다 적게 남으면 다시 시도하지 않는다
+    MAX_BYTES = 4 * 1024 * 1024
+
+    def __init__(self, model_id: str, *, api_key_env: str, transport: Any = None, sleep: Callable[[float], None] = time.sleep):
+        self.model_id = model_id
+        self.api_key_env = api_key_env
+        self._transport = transport
+        self._sleep = sleep
+
+    def request(self, req: StepRequest) -> dict:
+        """요청 본문(키는 들어가지 않는다)."""
+        items: list[dict] = []
+        for h in req.history:
+            if h["role"] == "model":
+                items.extend(h["steps"])  # 생각 서명까지 받은 그대로
+            elif h["role"] == "tool":
+                items.append({"type": "function_result", "name": h["name"], "call_id": h["id"],
+                              "result": [{"type": "text", "text": h["text"]}]})
+            else:
+                items.append({"type": "user_input", "content": h["text"]})
+        gen: dict[str, Any] = {"max_output_tokens": int(req.max_tokens)}
+        if req.force:
+            gen["tool_choice"] = {"allowed_tools": {"mode": "any", "tools": list(req.force)}}
+        return {"model": self.model_id, "store": False, "system_instruction": req.system, "input": items,
+                "tools": [{"type": "function", "name": t.name, "description": t.description, "parameters": t.parameters} for t in req.tools],
+                "generation_config": gen}
+
+    def _send(self, body: bytes, key: str, deadline: float) -> tuple[int, bytes]:
+        """한 번 보낸다. 조금씩 흘려보내는 응답이 시간 제한을 넘기지 못하게 나눠 읽는다."""
+        import httpx
+
+        left = max(0.1, deadline - time.monotonic())
+        with httpx.Client(timeout=httpx.Timeout(left, connect=min(left, self.CONNECT_SEC)), transport=self._transport, trust_env=False,
+                          follow_redirects=False) as cl, \
+                cl.stream("POST", self.URL, content=body, headers={"x-goog-api-key": key, "Content-Type": "application/json"}) as resp:
+            if resp.status_code != 200:
+                return resp.status_code, b""
+            buf = bytearray()
+            for chunk in resp.iter_bytes():
+                buf += chunk
+                if len(buf) > self.MAX_BYTES:
+                    raise ProviderError("too_large", "응답이 너무 큽니다.", transient=False)
+                if time.monotonic() > deadline:
+                    raise httpx.ReadTimeout("deadline")
+            return 200, bytes(buf)
+
+    def step(self, req: StepRequest) -> StepResult:
+        import os
+
+        import httpx
+
+        key = (os.environ.get(self.api_key_env) or "").strip()
+        if not key or not key.isascii() or not key.isprintable():  # 머리글에 실을 수 없는 값은 httpx 오류 글에 그대로 실린다
+            raise ProviderError("api_key_missing", f"환경 변수 {self.api_key_env}에 쓸 수 있는 API 키가 없습니다.", transient=False)
+        body = json.dumps(self.request(req), ensure_ascii=False).encode("utf-8")
+        deadline = time.monotonic() + req.timeout_sec
+        attempts = 0
+        while True:
+            attempts += 1
+            try:
+                status, raw = self._send(body, key, deadline)
+            except httpx.TimeoutException as e:
+                raise ProviderError("timeout", type(e).__name__, transient=True, attempts=attempts) from None
+            except httpx.HTTPError as e:
+                raise ProviderError("connect", type(e).__name__, transient=True, attempts=attempts) from None
+            except ProviderError as e:
+                e.attempts = attempts
+                raise
+            if status == 200:
+                return self._parse(raw, attempts)
+            transient = status == 429 or status >= 500
+            wait = 3.0 * 2 ** (attempts - 1)
+            if transient and attempts <= self.RETRIES and deadline - time.monotonic() - wait >= self.MIN_LEFT:
+                self._sleep(wait)
+                continue
+            raise ProviderError("throttling" if status == 429 else f"http_{status}", f"Gemini {status}", transient=transient, attempts=attempts)
+
+    @staticmethod
+    def _parse(raw: bytes, attempts: int) -> StepResult:
+        try:
+            data = json.loads(raw)
+            usage = data.get("usage") or {}
+            if data.get("status") == "incomplete" and not data.get("steps"):  # 출력 한도에 걸리면 steps 없이 온다(2026-12-14 실측)
+                used = (int(usage.get("total_input_tokens") or 0),
+                        int(usage.get("total_output_tokens") or 0) + int(usage.get("total_thought_tokens") or 0))
+                raise ProviderError("max_tokens", "응답이 출력 한도에 걸려 잘렸습니다.", transient=False, attempts=attempts, usage=used)
+            steps = data["steps"]
+            if not isinstance(steps, list) or not all(isinstance(x, dict) for x in steps):
+                raise ValueError
+            fcs = [x for x in steps if x.get("type") == "function_call"]
+            if not all(isinstance(x.get("id"), str) and x["id"] and isinstance(x.get("name"), str) for x in fcs):
+                raise ValueError
+            i, o = (int(usage.get("total_input_tokens") or 0),
+                    int(usage.get("total_output_tokens") or 0) + int(usage.get("total_thought_tokens") or 0))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise ProviderError("bad_response", "응답 모양이 Interactions API와 다릅니다.", transient=True, attempts=attempts) from None
+        return StepResult(steps, [ToolUse(x["id"], x["name"], x.get("arguments")) for x in fcs], i, o, attempts)
+
+
+def build_investigator(ic: Any) -> Investigator:
+    """`[lg.investigate]`(`InvestigateConfig`) → 조사 공급자."""
+    if ic.provider == "gemini":
+        return GeminiInvestigator(ic.model_id, api_key_env=ic.api_key_env)
+    return StubInvestigator()

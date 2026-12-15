@@ -20,6 +20,7 @@
 | VDI | 표준 이미지로 데스크톱 세 대. AD + 2단계 인증, 자동 배정, 로그아웃하면 초기화, 이미지 교체·되돌리기 | 29/29. 로그아웃 약 9초 뒤 새 데스크톱, 교체 중에도 쓰는 사람은 끊기지 않음 | [plant/vdilab](plant/vdilab/README.md) |
 | 메일 | 사내 중계, SPF·DKIM·DMARC, 지연·반송 감시 | 7/7. 사내 도메인 사칭·중계 남용 거절 | [plant/netlab](plant/netlab/README.md), [plant/ops](plant/ops/README.md) |
 | 보안·감시 | 서버·방화벽·메일·원격 접속을 주기로 점검해 경보, 모니터링 화면, 아침 점검 | 공격·설정 실수 여섯 가지가 모두 나옴. 가장 높은 경보는 수집 57초 뒤 메일 | [plant/ops](plant/ops/README.md) |
+| 자료 유출 방지 | 회사 밖으로 나가는 메일의 첨부를 열어 대외비·개인정보를 찾고, 승인된 반출만 내보냄(직접 만든 메일 DLP 실습. 상용 제품 아님) | 48/48. 이름을 바꾸거나 일부만 붙인 문서도 막고, 검사 서버가 죽으면 메일을 내보내지 않음 | [plant/netlab/dlp](plant/netlab/dlp/README.md) |
 | 백업 | SQL Server 다섯 DB의 전체·차등·로그 백업(AES-256), 별도 인스턴스 복구 시험 | 다섯 DB 모두 복구, 표 행 수 차이 0 | [plant/ops](plant/ops/README.md), [실연동 점검 4.7](plant/docs/실연동-점검.md) |
 | 클라우드 | AWS를 Terraform과 GitHub Actions(장기 키 없음)로 배포 | 배포 뒤 점검 23/23 | [plant/infra](plant/infra/README.md), [plant/showcase](plant/showcase/README.md) |
 
@@ -59,7 +60,7 @@ plant/
   infra/ showcase/       AWS Terraform·SCP, 시연 서버
   erp/ pms/ mes/ gw/     네 업무 시스템 (FastAPI + React, SQL Server 또는 SQLite) 8100·8200·8300·8400
   hub/                   AI 허브: 에이전트 등록·설치·토큰, LLM 게이트웨이, 승인 게이트·실행기, 감사, 모니터링 화면  8500
-  agents/                아침 점검(매일 07:30, 읽기 전용) 9510, 계정 헬프데스크(본인 계정만, 변경은 승인 뒤) 9520, 경보 조사(원인 후보와 확인 순서, 조치는 사람) 9530
+  agents/                아침 점검(매일 07:30, 읽기 전용) 9510, 계정 헬프데스크(본인 계정만, 변경은 승인 뒤) 9520, 경보 조사(모델이 볼 기록을 스스로 골라 원인을 찾음, 조치는 사람) 9530
   common/ ui/            네 시스템 공용 파이썬 패키지와 화면 부품
   tools/ docs/           짝짓기·실연동 점검·시연 스크립트와 기록
 docs/                    설계서, 통제와 증거, 포트폴리오 요약

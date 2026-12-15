@@ -45,6 +45,9 @@ ORIGIN_NAMES = {1: "자사", 2: "발주처 제공", 3: "라이선서 제공"}
 WITHHELD_TEXT = "[대외비 글 생략]"
 KEEP_HOURS = 24
 AUTO_FIELDS = ("grade", "origin", "withheld")
+# 글 속의 가명 토큰(P001·C001). 알파벳·숫자·`_` 바로 옆이거나 `-`로 이어진 낱말 안(도면번호 `GP-P001-2`, `ID_P001`)이면 토큰이 아니다.
+# 한글은 `\w`지만 조사가 붙는 경우("P001의")는 토큰이다. 그래서 `\b`를 쓰지 않는다. 이어진 범위 `P001-P002`는 토큰으로 보지 않는다(드문 꼴보다 도면번호가 안전하다)
+TOKEN_RE = re.compile(r"(?<![A-Za-z0-9_])(?<![A-Za-z0-9_]-)[PC]\d{3,}(?![A-Za-z0-9_])(?!-[A-Za-z0-9_])")
 
 # 00 3.2절 표. 완화(더 높은 등급을 외부로)는 코드나 hub.toml [lg.route_rules]로만 바꿀 수 있다(active_rules, 시작 때 감사 기록 `설정변경`).
 ROUTE_RULES: dict[str, Any] = {

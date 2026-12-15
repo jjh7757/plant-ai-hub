@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import ForeignKey, UniqueConstraint
+from sqlalchemy import ForeignKey, Index, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from plant_common.db import CompanyMixin
@@ -98,6 +98,35 @@ class OpCheckReport(Base, CompanyMixin):
     account_id: Mapped[str] = mapped_column(Str(50), primary_key=True)
     received_at: Mapped[datetime] = mapped_column(DT)
     checks: Mapped[int] = mapped_column(Int)
+
+
+RECORD_KEEP_HOURS = 48  # 기록 보관과 조회 범위(AI 06 2·3절). `OP.RECORD.PURGE`가 지운다
+
+
+class OpRecord(Base, CompanyMixin):
+    """IF-AI-25 수집기가 보낸 기록(통신·로그인·로그·변경·프로세스·반출). 등급은 사내(2), 출처는 자사(1)다(AI 06 2절).
+    글 칸은 `^[\\w가-힣.:/@\\-]{1,100}$`만 받으므로 `body`(자유글)를 뺀 칸은 운영 칸이다."""
+
+    __tablename__ = "op_record"
+    __table_args__ = (UniqueConstraint("account_id", "source_id"), Index("ix_op_record_find", "kind", "host", "at"))
+    record_seq: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    account_id: Mapped[str] = mapped_column(Str(50))
+    source_id: Mapped[str] = mapped_column(NStr(100))  # 계정 안에서 유일. 같은 것이 다시 오면 건너뛴다
+    kind: Mapped[str] = mapped_column(NStr(10))  # 통신·로그인·로그·변경·프로세스·반출
+    at: Mapped[datetime] = mapped_column(DT, index=True)  # 일어난 시각(프로세스는 본 시각)
+    host: Mapped[str] = mapped_column(NStr(100))
+    src: Mapped[str | None] = mapped_column(NStr(100))
+    src_name: Mapped[str | None] = mapped_column(NStr(100))
+    dst: Mapped[str | None] = mapped_column(NStr(100))
+    dst_name: Mapped[str | None] = mapped_column(NStr(100))
+    port: Mapped[int | None] = mapped_column(Int)
+    action: Mapped[str | None] = mapped_column(NStr(100))
+    user_ref: Mapped[str | None] = mapped_column(NStr(100))  # 본문의 `user`
+    service: Mapped[str | None] = mapped_column(NStr(100))
+    level: Mapped[str | None] = mapped_column(NStr(100))
+    body: Mapped[str | None] = mapped_column(NStr(1000))  # 본문의 `text`. 자유글(주입 의심 검사·가림 대상)
+    vals: Mapped[str | None] = mapped_column(NText)  # 본문의 `values`. JSON(500자 이내)
+    received_at: Mapped[datetime] = mapped_column(DT)
 
 
 class OpAlertNotice(Base, CompanyMixin):

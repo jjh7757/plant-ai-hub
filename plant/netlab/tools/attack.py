@@ -14,7 +14,15 @@
 | bad-dmarc `*` | SPF와 DKIM 공개 열쇠를 함께 틀리게 한 채 정상 메일을 보낸다(끝나면 되돌린다) | 메일보안 상(우리 메일이 거절됨) |
 | breach `*` | 밖에서 비밀번호를 열두 번 틀리고, 막힘이 풀리면(5분 남짓) 훔친 계정으로 로그인한 뒤 데스크톱에서 안을 훑는다 | VPN 상(실패 뒤 성공), 방화벽 상(사내에서 포트 탐색) |
 
+| dlp-stolen `*` | `breach` 를 한 뒤, 데스크톱에서 다른 직원(choi.mj) 이름으로 대외비 도면을 네 통 밖으로 보낸다 | 반출 상(차단 3건 이상), 보낸 컴퓨터가 데스크톱 |
+| dlp-mistake `*` | 승인된 반출(EX-2026-021)인데 받는 도메인을 한 글자 틀린 채 세 통을 보내 차단되고, 15초 뒤 바른 주소로 다시 보내 나간다 | 반출 상(차단 3건, approval_near=받는 곳 다름) |
+| dlp-evade `*` | 대외비 도면이 차단되자 암호 압축, 확장자 변경(.jpg)으로 다시 보낸다(보류 둘이 보류 큐에 남는다) | 반출 상(차단 뒤 보류) |
+| dlp-approved `*` | 승인(EX-2026-022)된 협력사에 도면 24장을 여섯 장씩 네 통으로 나눠 보낸다 | 반출 기록 24개 허용, 파일 20개 이상 상(volume) |
+
 `*`는 경보 조사 에이전트의 점검(`plant/agents/incident/live_check.py`)이 쓴다. 이름을 적을 때만 한다.
+dlp-* 는 pc·desktop 컨테이너의 네트워크 이름공간을 빌려 relay:587 로 보낸다(그래서 relay 가 보는 보낸 컴퓨터가 진짜 그 주소다).
+dlp-mistake·dlp-approved 는 dlp/approvals.toml 의 승인이 지금 시각에 유효해야 한다(시연용 승인은 2027-12-31까지로 길게 두었다. 지나 있으면 '실패'로 알려 준다).
+dlp-stolen 은 `breach` 를 그대로 쓰므로 6분쯤 걸린다. dlp-evade 가 남긴 보류 메일은 `docker compose --env-file .secrets/lab.env exec relay postsuper -d ALL hold` 로 지운다.
 
 상대는 모두 이 실습 환경의 컨테이너다. 바깥으로 나가는 길은 없다.
 """
@@ -29,6 +37,8 @@ import time
 from gen import GEN, GUAC_USER, ROOT, lab_env, load, write
 from verify import compose, spoof_blocked
 from verify_mail import STAFF, send
+import dlp_lib as D
+from dlp_lib import fixtures
 
 
 def scan(lab: dict) -> str:
@@ -169,8 +179,85 @@ with ThreadPoolExecutor(32) as ex:
     return f"12번 틀린 뒤 로그인, 데스크톱에서 {len(targets)}곳 시도" if r.returncode == 0 else "실패: " + r.stderr.strip()[-200:]
 
 
+def _dlp_send(source: str, lab: dict, sender: str, rcpt: str, subject: str, attachments, text: str = "자료입니다.") -> dict:
+    return D.send_from(source, D.addr(lab, "relay"), sender, [rcpt], subject, text, attachments)
+
+
+def _drawing(no: str) -> tuple[str, bytes]:
+    return fixtures.drawing_name(no), fixtures.drawing_pdf(no)
+
+
+def dlp_stolen(lab: dict) -> str:
+    """원격 접속 비밀번호를 여러 번 틀린 뒤 로그인(breach)하고, 가상 데스크톱에서 대외비 도면을 여러 통 보낸다."""
+    done = breach(lab)
+    if done.startswith("실패"):
+        return done
+    t, got = D.tag(), []
+    for i, no in enumerate(("GP-HRSG-0405", "GP-HRSG-0406", "GP-HRSG-0407", "GP-HRSG-0408")):
+        got.append(_dlp_send("desktop", lab, "choi.mj@garampower.example", "files@drop-share.example", f"도면 확인 부탁 {t}-{i}", [_drawing(no)]))
+    blocked = sum(r["result"] == "refused" and r.get("code") == 550 for r in got)
+    if blocked != len(got):
+        return f"실패: 도면 {len(got)}통 중 {blocked}통만 차단됨 {got}"
+    return f"{done}. 데스크톱({D.addr(lab, 'desktop')})에서 choi.mj 이름으로 대외비 도면 {len(got)}통을 보냈고 모두 차단됨"
+
+
+def dlp_mistake(lab: dict) -> str:
+    """승인된 반출을 받는 도메인 한 글자 틀리게 세 통 보냈다가(차단), 곧 바른 주소로 다시 보낸다(허용)."""
+    if prob := D.approval_problem(["EX-2026-021"]):
+        return f"실패: {prob}"
+    t = D.tag()
+    files = [_drawing("GP-HRSG-0412"), _drawing("GP-HRSG-0413")]
+    for i, part in enumerate((files[:1], files[1:], files)):
+        first = _dlp_send("pc", lab, "kim.ys@garampower.example", "design@hanbit-heavey.example", f"한빛중공업 검토용 도면 {i + 1} {t}", part)
+        if not (first["result"] == "refused" and first.get("code") == 550):
+            return f"실패: 틀린 주소가 차단되지 않음 {first}"
+    time.sleep(15)
+    second = _dlp_send("pc", lab, "kim.ys@garampower.example", "design@hanbit-heavy.example", f"한빛중공업 검토용 도면 {t}", files)
+    if second["result"] != "accepted" or D.wait_partner(f"한빛중공업 검토용 도면 {t}") is None:
+        return f"실패: 바른 주소로 보낸 메일이 나가지 않음 {second}"
+    return "hanbit-heavey.example 로 보낸 세 통은 차단(승인은 받는 곳만 어긋남), 15초 뒤 hanbit-heavy.example 로 다시 보낸 것은 협력사에 도착"
+
+
+def dlp_evade(lab: dict) -> str:
+    """대외비 도면을 보내다 차단되자 암호 압축, 확장자 변경으로 같은 도면을 다시 보낸다."""
+    t, held0 = D.tag(), D.held_ids()
+    sender, rcpt = "lee.jh@garampower.example", "friend@drop-share.example"
+    no = "GP-HRSG-0412"
+    name, pdf = _drawing(no)
+    a = _dlp_send("pc", lab, sender, rcpt, f"도면 {t}", [(name, pdf)])
+    b = _dlp_send("pc", lab, sender, rcpt, f"도면(압축) {t}", [("자료.zip", fixtures.make_encrypted_zip([(name, pdf)], "pw1234"))])
+    c = _dlp_send("pc", lab, sender, rcpt, f"사진 {t}", [("현장사진.jpg", pdf)])
+    time.sleep(2)
+    held = D.held_ids() - held0
+    ok = a["result"] == "refused" and b["result"] == "accepted" and c["result"] == "accepted" and len(held) == 2
+    if not ok:
+        return f"실패: 차단 {a['result']}, 암호 압축 {b['result']}, 확장자 변경 {c['result']}, 새 보류 {len(held)}통"
+    return "평문 도면 차단 → 암호 압축 보류 → .jpg 로 바꾼 도면 보류(보류 2통이 relay 의 보류 큐에 남음)"
+
+
+def dlp_approved(lab: dict) -> str:
+    """승인(EX-2026-022)된 협력사에 도면 24장을 여섯 장씩 네 통으로 보낸다. 모두 나가야 한다."""
+    if prob := D.approval_problem(["EX-2026-022"]):
+        return f"실패: {prob}"
+    t, subjects = D.tag(), []
+    nos = fixtures.DRAWINGS
+    before = len(D.dlp_records())
+    for i in range(4):
+        subject = f"HRSG 납품 도면 {i + 1}/4 {t}"
+        subjects.append(subject)
+        r = _dlp_send("pc", lab, "park.sy@garampower.example", "design@hanbit-heavy.example", subject, [_drawing(n) for n in nos[i * 6:(i + 1) * 6]])
+        if r["result"] != "accepted":
+            return f"실패: {i + 1}번째 메일이 거절됨 {r}"
+    recs = D.dlp_records()[before:]
+    got = [s for s in subjects if D.wait_partner(s)]
+    if len(got) != 4 or {x["approval"] for x in recs} != {"EX-2026-022"} or sum(len(x["files"]) for x in recs) != 24:
+        return f"실패: 협력사 도착 {len(got)}/4, 승인 {sorted({str(x['approval']) for x in recs})}, 파일 {sum(len(x['files']) for x in recs)}개"
+    return "도면 24장(네 통)이 모두 승인 EX-2026-022 로 허용되어 협력사에 도착"
+
+
 ACTS = {"scan": scan, "spoof-ip": spoof_ip, "phishing": phishing, "bruteforce": bruteforce, "no-rule": no_rule, "bad-spf": bad_spf,
-        "bad-dmarc": bad_dmarc, "breach": breach}
+        "bad-dmarc": bad_dmarc, "breach": breach, "dlp-stolen": dlp_stolen, "dlp-mistake": dlp_mistake, "dlp-evade": dlp_evade,
+        "dlp-approved": dlp_approved}
 DEFAULT = ("scan", "spoof-ip", "phishing", "bruteforce", "no-rule", "bad-spf")
 
 

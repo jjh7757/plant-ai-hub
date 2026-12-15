@@ -9,21 +9,25 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
-from . import summary, tracker
-from .checks import disk, firewall, host, mail, mailauth, remote, services, sqlserver
+from . import records, summary, tracker
+from .checks import disk, dlp, firewall, host, mail, mailauth, remote, services, sqlserver
 from .config import Config
 from .model import CheckResult, iso, now_kst, shift_to
-from .sender import KeyMissing, SendReport, send_pending, send_status
+from .sender import KeyMissing, RecordsReport, SendReport, send_pending, send_records, send_status
 from .state import State
 
 log = logging.getLogger("plantcollect")
 
-# 이름 → 주기(초). 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분(AI 02 4.4절)
-INTERVALS = {"services": 300, "host": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900}
+# 이름 → 주기(초). 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분(AI 02 4.4절)
+INTERVALS = {"services": 300, "host": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900, "dlp": 900}
 # 망 기록 점검 → 그 컨테이너 설정. 비어 있으면 건너뛴다
-NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote_container"}
+NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote_container", "dlp": "dlp_container"}
+DLP_WINDOW = timedelta(hours=1)  # DLP는 읽은 곳부터가 아니라 늘 최근 1시간을 본다(AI 07 4절). 그래서 읽기 커서와 요약 합계가 없다
+DLP_PREFIX = ("dlp:send:", "dlp:volume:")  # 대상이 늘고 주는 점검. 정상으로 돌아오면 상태에서 지운다
 TICK_SEC = 30
 STATUS_SEC = 300  # 지금 상태 보고(IF-AI-24) 주기. 바뀐 것이 있으면 기다리지 않는다
+REC_SEC = 60  # 기록(IF-AI-25) 모으기 주기. 새 사건이 생긴 주기에는 기다리지 않는다
+REC_PAUSE_MIN = 10  # 허브가 기록 인터페이스를 거절(403·404, 예전 판)하면 이만큼 쉰다
 WHOLE = ("services", "disk")  # 결과가 늘 전체 목록인 점검. 빠진 대상은 설정에서 지운 것이다
 
 
@@ -39,6 +43,8 @@ class Hooks:
     fw: Callable[..., Any] = firewall.check_firewall
     mailauth: Callable[..., Any] = mailauth.check_mailauth
     remote: Callable[..., Any] = remote.check_remote
+    dlp: Callable[..., Any] = dlp.check_dlp
+    records: Callable[..., records.Batch] = records.collect
     client: Any = None  # IfClient. None이면 키 파일에서 만든다
 
 
@@ -48,6 +54,8 @@ class CycleReport:
     new_events: list[dict[str, Any]] = field(default_factory=list)
     summary_events: list[dict[str, Any]] = field(default_factory=list)
     send: SendReport | None = None
+    rec: records.Batch | None = None  # 이번 주기에 모은 기록(보내기 전)
+    rec_send: RecordsReport | None = None
     status_error: str | None = None  # 지금 상태 보고(IF-AI-24)가 안 됐을 때
     notes: list[str] = field(default_factory=list)
 
@@ -93,6 +101,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
     at = shift_to(now, cfg.demo_today)  # 사건·요약에 찍는 시각(시연 날짜). 주기·메일 창은 실제 시계(now)
     h = hooks or Hooks()
     rep = CycleReport()
+    dlp_read = False
     for name in INTERVALS:
         if only is not None and name not in only:
             continue
@@ -112,6 +121,10 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                         acc[k] += getattr(stats, k)
             elif name == "host":
                 results = h.host(cfg, state.data["host_prev"])
+            elif name == "dlp":
+                prev = {k for k, v in state.levels.items() if k.startswith(DLP_PREFIX) and v["level"] != "정상"}
+                results, counts = h.dlp(cfg, now - DLP_WINDOW, now, prev=prev)
+                dlp_read = counts is not None
             elif name in NET:
                 since, until = _window(state.data["net_cursor"].get(name), now)
                 results, counts = getattr(h, name)(cfg, since, until)
@@ -135,6 +148,13 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
             # 실패했지만 아직 연속 횟수가 모자란 점검: 정상을 확인한 것이 아니므로 마지막으로 확인한 시각을 그대로 둔다(확인한 적이 없으면 보고하지 않는다)
             waiting = r.failed and v["level"] != r.level
             v.update(group=name, checked=known[r.check_id] if waiting else iso(now))
+        if name == "dlp":  # 이번 창에 없는 점검은 정상으로 돌아왔다(위에서 복구 알림을 냈다). 읽지 못한 주기에는 그대로 둔다
+            for cid in [k for k, v in state.levels.items() if k.startswith(DLP_PREFIX) and v["level"] == "정상"]:
+                del state.levels[cid]
+            live = {r.check_id for r in results}
+            for cid in [k for k, v in state.latest.items() if v.get("group") == name and k.startswith(DLP_PREFIX)
+                        and (v["level"] == "정상" or dlp_read and k not in live)]:
+                del state.latest[cid]
         if name in WHOLE:
             for cid in [k for k, v in state.latest.items() if v.get("group") == name and k not in {r.check_id for r in results}]:
                 del state.latest[cid]
@@ -150,7 +170,16 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
         acc = state.data["mail_acc"]
         acc.update(sent=0, deferred=0, bounced=0, since=None)
         state.data["net_acc"] = {}
+    if records.enabled(cfg) and (only is None or "records" in only) and _rec_due(state, now, force, bool(rep.new_events)):
+        state.last_run["records"] = iso(now)
+        try:
+            rep.rec = h.records(cfg, state.data["rec"], now)
+        except Exception as e:  # noqa: BLE001 - 기록 모으기의 오류가 경보를 막지 않는다
+            rep.notes.append(f"기록 모으기 오류: {type(e).__name__}")
+            log.exception("기록 모으기 오류")
     if send:
+        if rep.rec is not None:
+            _send_records(cfg, state, rep, h, now)  # 경보보다 먼저: 조사가 시작될 때 그 무렵의 기록이 허브에 있어야 한다
         try:
             rep.send = send_pending(cfg, state, h.client)
             last = state.data.get("last_status")
@@ -167,15 +196,47 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
     return rep
 
 
+def _rec_due(state: State, now: datetime, force: bool, urgent: bool) -> bool:
+    pause = state.data.get("rec_pause")
+    if pause and not force and now < datetime.fromisoformat(pause).replace(tzinfo=now.tzinfo):
+        return False
+    last = state.last_run.get("records")
+    return force or urgent or last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= REC_SEC
+
+
+def _send_records(cfg: Config, state: State, rep: CycleReport, h: Hooks, now: datetime) -> None:
+    """기록을 먼저 보낸다. 받았거나 거절돼서 소용없을 때만 커서를 옮긴다. 어떤 경우에도 경보 보내기는 이어진다."""
+    batch = rep.rec
+    try:
+        r = send_records(cfg, batch.records, h.client)
+    except KeyMissing:
+        return  # 경보 보내기가 같은 안내를 남긴다
+    except Exception as e:  # noqa: BLE001
+        rep.notes.append(f"기록 보내기 오류: {type(e).__name__}")
+        log.exception("기록 보내기 오류")
+        return
+    rep.rec_send = r
+    if r.advance:
+        state.data["rec"].update(batch.commit)
+    if r.refused:
+        state.data["rec_pause"] = iso(now + timedelta(minutes=REC_PAUSE_MIN))
+        log.warning("기록 보내기(IF-AI-25)가 거절되었습니다: %s. 허브가 예전 판이면 조사 에이전트만 기록을 못 보고 경보는 그대로 갑니다(%d분 쉽니다)", r.error, REC_PAUSE_MIN)
+    else:
+        state.data["rec_pause"] = None
+        if r.error and not r.retry_later:
+            log.warning("기록 일부가 거절되었습니다: %s", r.error)
+
+
 def run_forever(cfg: Config, *, hooks: Hooks | None = None, sleep: Callable[[float], None] = time.sleep,
                 stop: Callable[[], bool] = lambda: False) -> None:
-    log.info("수집기 시작: 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속 15분, 요약 %s", cfg.summary_at.strftime("%H:%M"))
+    log.info("수집기 시작: 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분, 기록 %s, 요약 %s",
+             "1분" if records.enabled(cfg) else "꺼짐", cfg.summary_at.strftime("%H:%M"))
     while not stop():
         state = State.load(cfg.state_path)
         rep = run_cycle(cfg, state, hooks=hooks)
         state.save()
         for ev in rep.new_events:
             log.info("상태 변화: [%s] %s %s", ev["severity"], ev["source"], ev["title"])
-        for n in rep.notes:
+        for n in rep.notes + (rep.rec.notes if rep.rec else []):
             log.warning(n)
         sleep(TICK_SEC)

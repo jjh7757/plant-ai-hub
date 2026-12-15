@@ -33,6 +33,8 @@
  ⑪ 감사 세부에 tier·model_cd·full_text·scope_pinned. 대외비 본문을 넣은 사내 호출이 성공하면 그 범위를 사내 전용으로 표시(lg_scope_pin)
 응답에 tier("사외"·"사내"), grade(사내 본문·사내 전용 범위면 3, 아니면 None), full_text
 ```
+
+단계별 조사 `llm.investigate`(AI 06 4절)는 `investigate.py`가 맡는다. 스위치·한도·차단기·자료 항목 처리·글 거르기는 여기 것을 같이 쓴다.
 """
 
 from __future__ import annotations
@@ -59,7 +61,7 @@ from ..au import services as au
 from ..au.models import AuEvent, AuLlmBody
 from ..tl.models import TlAlias, TlItem
 from ..tl.route import (
-    EXCLUDED, GRADE_NAMES, KIND_FREE, KIND_IDENT, KIND_OPS, KIND_PARTNER, META_ONLY, SENT, WITHHELD_TEXT, Shaper,
+    EXCLUDED, GRADE_NAMES, KIND_FREE, KIND_IDENT, KIND_OPS, KIND_PARTNER, META_ONLY, SENT, TOKEN_RE, WITHHELD_TEXT, Shaper,
     is_suspect, judge,
 )
 from . import config as lgconfig
@@ -77,7 +79,7 @@ MAX_MESSAGES, MAX_MESSAGE_CHARS, MAX_MESSAGES_TOTAL = 10, 2000, 4000
 MAX_REFS, MAX_DATA_CHARS = 200, 120_000
 _SEVERITY = {SENT: 0, META_ONLY: 1, EXCLUDED: 2}
 SUSPECT_WITHHELD_TEXT = "[주입 의심 글 생략]"
-_TOKEN_RE = re.compile(r"\b[PC]\d{3,}\b")
+_TOKEN_RE = TOKEN_RE  # 정규식은 tl/route.py 한 곳에 둔다
 _MASK_RE = re.compile(r"\[(?:전화|주민번호|메일)\]")
 
 
@@ -544,6 +546,48 @@ def withhold_suspect(view: dict, kinds: dict) -> None:
     view["suspect"] = True
 
 
+@dataclass
+class ModelView:
+    """보관함 항목 하나를 지금 규칙으로 모델에 보일 모양. 제외면 `view`가 없고 `placeholder`만 있다."""
+
+    route: str
+    view: dict | None = None
+    placeholder: str | None = None
+    suspect: bool = False
+    full: bool = False  # 사내 모델에 대외비 본문까지 채웠다
+    kinds: dict = field(default_factory=dict)
+
+
+def model_view(s: Session, item: TlItem, rules: Any, scope: str, *, full_text: bool = False, agent_cd: str = "") -> ModelView:
+    """보관함 항목 → 지금의 경로 규칙을 다시 적용하고 주입 의심 글을 가린 값(④·⑥). `assemble`과 단계별 조사가 같이 쓴다."""
+    route, v = _effective_route(item, rules)
+    if route == EXCLUDED or item.agent_view is None:
+        return ModelView(EXCLUDED, placeholder=f"[{item.exclude_reason or v.reason or '기타'} 자료 1건 제외]")
+    view = json.loads(item.agent_view)
+    view.pop("ref", None)
+    try:
+        kinds = json.loads(item.field_kinds or "{}")
+    except ValueError:
+        kinds = {}
+    # ⑥ 주입 의심(01 4.4절): 대외비 본문 채우기보다 먼저 본다. 의심 항목은 본문을 채우지 않는다
+    suspect, filled = _suspect_now(item, view, kinds), False
+    if route == META_ONLY:
+        full = (_full_view(s, item, view, kinds, scope, agent_cd)
+                if full_text and not suspect and full_text_ok(item, rules) else None)
+        if full is not None and _suspect_now(item, full, kinds):
+            full, suspect = None, True
+        if full is not None:  # 사내 모델: 대외비 자사 본문까지(04 2절)
+            view, filled = full, True
+        elif item.route == SENT:  # 그 사이 규칙이 강화됐다: 자유글을 생략한다
+            for k, kd in kinds.items():
+                if kd == KIND_FREE and view.get(k) not in (None, ""):
+                    view[k] = WITHHELD_TEXT
+            view["withheld"] = True
+    if suspect:  # 항목은 남기고 자유글은 어떤 모델에도 보내지 않는다. stub의 한 줄 제목(one_line)도 이 값을 쓴다
+        withhold_suspect(view, kinds)
+    return ModelView(route, view, suspect=suspect, full=filled, kinds=kinds)
+
+
 def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False, agent_cd: str = "") -> Assembled:
     now = clock.now()
     rows = {r.ref: r for r in s.scalars(select(TlItem).where(TlItem.ref.in_(refs), TlItem.scope == scope))} if refs else {}
@@ -555,49 +599,27 @@ def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False
     total = 0
     for ref in refs:
         item = rows[ref]
-        route, v = _effective_route(item, rules)
+        mv = model_view(s, item, rules, scope, full_text=full_text, agent_cd=agent_cd)
         kind = f"{item.tool_cd}/{item.section or '-'}"
-        if route == EXCLUDED or item.agent_view is None:
-            reason = item.exclude_reason or v.reason or "기타"
-            ph = f"[{reason} 자료 1건 제외]"
+        if mv.view is None:
             out.excluded += 1
-            out.placeholders.append(ph)
-            out.blocks.append(sanitize.wrap(ref, kind, "제외", ph))
+            out.placeholders.append(mv.placeholder)
+            out.blocks.append(sanitize.wrap(ref, kind, "제외", mv.placeholder))
             continue
-        view = json.loads(item.agent_view)
-        view.pop("ref", None)
-        try:
-            kinds = json.loads(item.field_kinds or "{}")
-        except ValueError:
-            kinds = {}
-        # ⑥ 주입 의심(01 4.4절): 대외비 본문 채우기보다 먼저 본다. 의심 항목은 본문을 채우지 않는다
-        suspect = _suspect_now(item, view, kinds)
-        if route == META_ONLY:
-            full = (_full_view(s, item, view, kinds, scope, agent_cd)
-                    if full_text and not suspect and full_text_ok(item, rules) else None)
-            if full is not None and _suspect_now(item, full, kinds):
-                full, suspect = None, True
-            if full is not None:  # 사내 모델: 대외비 자사 본문까지(04 2절)
-                view = full
-                out.full_text += 1
-            elif item.route == SENT:  # 그 사이 규칙이 강화됐다: 자유글을 생략한다
-                for k, kd in kinds.items():
-                    if kd == KIND_FREE and view.get(k) not in (None, ""):
-                        view[k] = WITHHELD_TEXT
-                view["withheld"] = True
+        if mv.route == META_ONLY:
             out.meta_only += 1
+            out.full_text += mv.full
         else:
             out.sent += 1
-        if suspect:  # 항목은 남기고 자유글은 어떤 모델에도 보내지 않는다. stub의 한 줄 제목(one_line)도 이 값을 쓴다
+        if mv.suspect:
             out.suspects.append(ref)
-            withhold_suspect(view, kinds)
             out.suspect_withheld += 1
-        body = json.dumps(view, ensure_ascii=False, default=str)
+        body = json.dumps(mv.view, ensure_ascii=False, default=str)
         total += len(body)
         if total > MAX_DATA_CHARS:
             raise Invalid(f"자료가 너무 많습니다(합계 {MAX_DATA_CHARS}자 이하). data_refs를 줄이십시오.", code="data_too_large")
         out.blocks.append(sanitize.wrap(ref, kind, GRADE_NAMES.get(item.grade, "대외비"), body))
-        out.titles.append((ref, providers.one_line(view)))
+        out.titles.append((ref, providers.one_line(mv.view)))
     return out
 
 
@@ -709,12 +731,12 @@ class Caller:
     scope: str
 
 
-def _audit_refusal(caller: Caller, args: Any, e: AppError, detail: dict | None = None) -> None:
+def _audit_refusal(caller: Caller, args: Any, e: AppError, detail: dict | None = None, *, target: str | None = None) -> None:
     if "tier" in e.extra and not (detail or {}).get("tier"):
         detail = {**(detail or {}), "tier": e.extra["tier"]}
     au.record("LLM호출", actor_kind=au.AGENT, actor_id=caller.auth.agent_cd, agent_cd=caller.auth.agent_cd,
               on_behalf=caller.delegation.emp_no if caller.delegation else None,
-              target=str((args or {}).get("purpose") or "")[:40] or None, args=args, result=e.code[:30],
+              target=target or str((args or {}).get("purpose") or "")[:40] or None, args=args, result=e.code[:30],
               detail={"scope": caller.scope, "refused": e.code, "message": e.message[:200], **(detail or {})})
 
 
@@ -854,7 +876,7 @@ def status(s: Session) -> dict:
         by_tier[tier] = {"total": sum(t.values()), "ok": t.get(RES_OK, 0), "provider_fail": t.get(RES_PROVIDER_FAIL, 0),
                          "provider_error": t.get(RES_PROVIDER_ERROR, 0),
                          "refused": sum(n for r, n in t.items() if r not in (RES_OK, RES_PROVIDER_FAIL, RES_PROVIDER_ERROR))}
-    ext_name = provider().name
+    ext_name, inv = provider().name, c.investigate
     return {"switch": switch_state(s), "breaker": breaker_view(s),
             # 04 6.4절 화면 "LLM 게이트웨이": 두 공급자, 목적별 경로 방식, 24시간 호출의 사외/사내 구분(추가 칸)
             "breakers": {"external": breaker_view(s, ext_name), "local": breaker_view(s, providers.LOCAL_NAME)},
@@ -863,6 +885,10 @@ def status(s: Session) -> dict:
                       "timeout_sec": c.local.timeout_sec, "full_text_purposes": list(c.local.full_text_purposes),
                       "usable": usable, "unusable_reason": None if usable else why, "thinking": "끔"},
             "routing": {p: c.routing_for(p) for p in PURPOSES},
+            # 단계별 조사(06 4.1절)의 공급자. 키가 있는지·무엇인지는 보이지 않는다(추가 칸)
+            "investigate": {"enabled": inv.enabled, "provider": inv.provider, "model_id": inv.model_id, "demo_data_only": inv.demo_data_only,
+                            "max_turns": inv.max_turns, "max_tool_calls": inv.max_tool_calls, "max_tokens": inv.max_tokens,
+                            "timeout_sec": inv.timeout_sec, "breaker": breaker_view(s, inv.provider)},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens)},

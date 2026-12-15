@@ -67,6 +67,7 @@ class Cause:
     cons: list[str]
     checks: set[str]
     refs: list[str]
+    dig: bool = False  # 어디인지는 알지만 왜인지는 모르는 원인(playbooks.toml). 단계별 조사의 대상이다
 
 
 @dataclass
@@ -163,6 +164,18 @@ def check_signal(sig: dict, c: Case, trigger: dict) -> Signal:
         rows = [x for x in c.logins if user and x.get("user_id") == user]
         # 성공한 일반 로그인은 이 자료에 없다. 나오지 않았다고 "로그인하지 않았다"는 뜻은 아니다
         return Signal(True, refs=[x["ref"] for x in rows if x.get("ref")]) if rows else Signal(None)
+    if kind == "bad_user":
+        # `bad`와 같지만 이 경보와 **같은 계정**의 경보만 본다(가명 토큰이 같으면 같은 계정). 같은 때 다른 사람에게 일어난 일을 근거로 삼지 않는다
+        user = trigger.get("user")
+        if not user:
+            return Signal(None, why_unknown="이 경보에 계정이 없습니다.")
+        since = t0 - timedelta(minutes=sig.get("before_min", 60))
+        hits = [a for a in c.alerts if fnmatchcase(check_of(a), sig["check"]) and not recovered(a) and a.get("user") == user
+                and RANK.get(a.get("severity"), 0) >= RANK[sig.get("level", "중")] and (t := parse_time(a.get("occurred_at"))) and t >= since]
+        if hits:
+            return Signal(True, {check_of(a) for a in hits}, [a["ref"] for a in hits if a.get("ref")])
+        why = _unchecked(c, t0, _known(c, sig["check"]))
+        return Signal(None, why_unknown=why) if why else Signal(False)
     raise ValueError(f"모르는 신호: {kind}")
 
 
@@ -186,7 +199,7 @@ def judge(c: Case, trigger: dict, pb: dict, score: dict) -> Finding:
                 elif r.hit is None and sig.get("unknown"):
                     unknowns.append(f"{sig['unknown']}: {r.why_unknown or '자료가 없습니다.'}")
         likelihood = HIGH if total >= score["high"] else SOME if total >= score["some"] else LOW
-        causes.append(Cause(spec["name"], total, likelihood, pros, cons, checks, list(dict.fromkeys(refs))))
+        causes.append(Cause(spec["name"], total, likelihood, pros, cons, checks, list(dict.fromkeys(refs)), bool(spec.get("dig"))))
     causes.sort(key=lambda x: -x.score)  # 같은 점수는 적힌 순서 그대로
     return Finding(pb, trigger, causes, list(dict.fromkeys(unknowns)))
 

@@ -13,6 +13,7 @@ SRC_SERVER = "서버점검"
 SRC_MAIL = "메일중계"
 SRC_FW = "방화벽"
 SRC_MAILSEC = "메일보안"
+SRC_DLP = "DLP"  # 자료 유출 방지(허브 공통코드 1041의 맨 끝)
 SRC_VPN = "VPN"  # 원격 접속 게이트웨이도 이 출처로 보낸다(허브 공통코드 1041)
 
 

@@ -1,0 +1,79 @@
+// 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
+import type { InvestTurn } from "../api";
+
+const TOOL: Record<string, string> = {
+  "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
+  "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "ops.alerts": "경보", "ops.history": "점검 이력",
+};
+// 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
+const ARG: Record<string, string> = {
+  host: "서버", src: "출발지", dst: "목적지", port: "포트", user: "계정", service: "서비스", level: "", action: "", result: "", contains: "내용", min_severity: "심각도",
+};
+const time = (v: unknown) => String(v).slice(5, 16).replace("T", " ");
+
+export const toolName = (tool: string): string => TOOL[tool] ?? tool;
+
+/** 조회 조건: `{src: "app", action: "차단"}` → "출발지 app, 차단". */
+export function argText(args: Record<string, unknown>): string {
+  const out = Object.entries(args).filter(([k, v]) => k !== "since" && k !== "until" && v != null && v !== "")
+    .map(([k, v]) => [ARG[k] ?? k, k === "contains" ? `"${String(v)}"` : String(v)].filter(Boolean).join(" "));
+  const { since, until } = args;
+  if (since || until) out.push(`${since ? time(since) : ""} ~ ${until ? time(until) : ""}`.trim());
+  return out.join(", ");
+}
+
+const ERRORS: Record<string, string> = { tool_not_allowed: "허용되지 않은 조회", invalid_args: "잘못된 조건", too_many_calls: "횟수 초과" };
+
+export interface StepRow { turn: number; why: string; tool: string; cond: string; result: string; bad: boolean; refs: string[] }
+
+/** 모델이 고른 조회를 차례대로 한 줄씩. 허브가 거절한 것도 남긴다. */
+export function stepRows(turns: InvestTurn[]): StepRow[] {
+  return turns.flatMap((t) => t.calls.map((c) => {
+    const bad = c.status === "거절" || c.status === "오류";
+    return {
+      turn: t.turn, why: c.why, tool: toolName(c.tool ?? ""), cond: argText(c.args), refs: c.refs, bad,
+      result: bad ? ERRORS[c.error ?? ""] ?? "조회 실패" : c.status === "완료" ? `${c.count ?? 0}건` : "미실행",
+    };
+  }));
+}
+
+/** 수집 기록 하나를 시각과 한 줄 글로. 모르는 모양이면 null이고 화면은 값을 그대로 보인다. */
+export function recordLine(tool: string, v: unknown): { at: string; text: string } | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const r = v as Record<string, unknown>;
+  const s = (k: string) => (r[k] == null ? "" : String(r[k]));
+  const at = s("at") || s("occurred_at") || s("last_at");
+  let count = 0;
+  try { count = Number((typeof r.values === "string" ? JSON.parse(r.values) : r.values)?.count ?? 0); } catch { /* 값이 잘렸으면 횟수를 적지 않는다 */ }
+  const src = s("src_name") || s("src"), dst = tool === "rec.transfers" ? s("dst") : s("dst_name") || s("dst"), times = count > 1 ? `${count}번` : "";
+  const parts: Record<string, string[]> = {
+    "rec.flows": [`${src} → ${dst}${s("port") && `:${s("port")}`}`, s("action"), times],
+    "rec.logins": [s("user"), `${src} → ${s("host")}`, s("action"), times],
+    "rec.transfers": [s("user"), `${src} → ${dst}`, s("action"), s("text")],
+    "rec.logs": [s("level") === "정보" ? "" : s("level"), s("text"), times],
+    "rec.changes": [s("host"), s("service"), s("action"), s("text")],
+    "rec.processes": [s("host"), s("text") || s("service")],
+    "rec.sources": [s("host"), s("kind"), `${s("count")}건`],
+    "ops.alerts": [s("severity"), s("title")],
+    "ops.history": [s("asset"), s("check_id"), s("level_first") === s("level_last") ? s("level_last") : `${s("level_first")} → ${s("level_last")}`],
+  };
+  const text = parts[tool]?.filter(Boolean).join(" ");
+  return text ? { at: at.slice(11, 19), text } : null;
+}
+
+export interface ModelCause { name: string; likelihood: string; target: string; text: string[]; proofs: { text: string; ref: string }[]; notes: string[] }
+
+/** `[모델 의견] 원인` 구역(agents/incident compose.py). 꼴이 다르면 null이고 화면은 글 그대로 보인다. */
+export function modelCause(lines: string[]): ModelCause | null {
+  const head = /^(.+) \(가능성 ([^()]+)\)$/.exec(lines[0] ?? "");
+  if (!head) return null;
+  const out: ModelCause = { name: head[1]!, likelihood: head[2]!, target: "", text: [], proofs: [], notes: [] };
+  for (const ln of lines.slice(1)) {
+    const proof = /^· 근거: ([\s\S]+?)(?: \[([^\]\s]+)\])?$/.exec(ln);
+    if (ln.startsWith("손댈 대상: ")) out.target = ln.slice(7).replace(/^-$/, "");
+    else if (proof) out.proofs.push({ text: proof[1]!, ref: proof[2] ?? "" });
+    else if (/^\(모델이 작성한/.test(ln)) continue; // 이름표가 같은 뜻을 말한다
+    else (out.proofs.length || /^(허브가|근거가 부족해|남은 근거가)/.test(ln) ? out.notes : out.text).push(ln);
+  }
+  return out;
+}

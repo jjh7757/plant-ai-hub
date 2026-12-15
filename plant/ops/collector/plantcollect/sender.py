@@ -89,3 +89,47 @@ def send_pending(cfg: Config, state: State, client: IfClient | None = None) -> S
             rep.dead += 1
             rep.error = note
     return rep
+
+
+RECORDS_PATH = "/if/v1/hub/ops/records"
+RECORDS_PER_REQUEST = 500  # IF-AI-25 한 번에 받는 상한
+
+
+@dataclass
+class RecordsReport:
+    sent: int = 0
+    skipped: int = 0  # 허브가 이미 받았다고 건너뜀(같은 source_id)
+    rejected: int = 0  # 허브가 거절한 건수(403·404 예전 판, 422). 다시 보내도 같다
+    refused: bool = False  # 403·404: 허브가 이 인터페이스를 모른다(예전 판이거나 계정에 허용되지 않음). 한동안 쉰다
+    retry_later: bool = False  # 5xx·연결 오류: 커서를 옮기지 않는다
+    error: str | None = None
+
+    @property
+    def advance(self) -> bool:
+        """커서를 앞으로 옮겨도 되는가: 다 받았거나, 거절돼서 다시 보내도 소용없을 때."""
+        return not self.retry_later
+
+
+def send_records(cfg: Config, records: list[dict], client: IfClient | None = None) -> RecordsReport:
+    """500건씩 나눠 보낸다. 5xx·연결 오류는 멈추고(받은 앞 묶음은 다음에 source_id로 건너뛴다), 업무 거절은 그 묶음을 버린다(422는 다음 묶음으로)."""
+    rep = RecordsReport()
+    if not records:
+        return rep
+    client = client or load_client(cfg)
+    for i in range(0, len(records), RECORDS_PER_REQUEST):
+        chunk = records[i:i + RECORDS_PER_REQUEST]
+        r = client.request("POST", RECORDS_PATH, payload={"records": chunk})
+        if r.ok:
+            body = r.body if isinstance(r.body, dict) else {}
+            rep.skipped += int(body.get("skipped") or 0)
+            rep.sent += int(body.get("processed", len(chunk)) or 0)
+        elif r.retryable or r.status == 429:
+            rep.retry_later, rep.error = True, f"HTTP {r.status}" if r.status else (r.error or "연결 오류")
+            break
+        else:
+            rep.rejected += len(records) - i if r.status in (403, 404) else len(chunk)
+            rep.error = failure_note(r, f"HTTP {r.status}")
+            if r.status in (403, 404):
+                rep.refused = True
+                break
+    return rep

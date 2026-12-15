@@ -1,4 +1,4 @@
-"""조사 한 번(AI 02 9.1절): ① 도구 ② 규칙 판정 ③ 모델 요약 ④ 허브에 올리기.
+"""조사 한 번(AI 02 9.1절): ① 도구 ② 규칙 판정 ③ (필요하면 단계별 조사, AI 06) ③ 모델 요약 ④ 허브에 올리기.
 
 어느 경보를 볼지는 허브가 `/run`으로 정해 준다. 도구가 하나 실패해도 나머지로 기록을 만들고, 실패는 "추가 확인 필요"에 적는다.
 경보 원문조차 읽지 못하면 예외를 낸다(허브가 기한이 지난 조사 건을 실패로 닫는다).
@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import compose
+from . import compose, investigate
 from .hubclient import HubClient, HubError
 from .judge import Case, Finding, evaluate, find_playbook
 
@@ -23,6 +25,7 @@ class Outcome:
     sections: list[dict]
     model_used: bool
     send_result: str | None
+    inv: investigate.Result | None = None  # 단계별 조사를 했으면 그 과정(차례 수·조회·멈춘 까닭)
 
 
 def _needs_logins(triggers: list[dict], books: list[dict]) -> bool:
@@ -65,15 +68,37 @@ def collect(client: HubClient, rules: dict, job: dict) -> tuple[Case, list[str]]
                 lag=timedelta(minutes=rules["window"]["lag_min"]), history_ok=history_ok), errors
 
 
-def run(client: HubClient, rules: dict, job: dict) -> Outcome:
+def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None) -> Outcome:
+    """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
+    started = time.monotonic()
     case, errors = collect(client, rules, job)
     findings = evaluate(case, rules)
+    run_id = job["run_id"]
     refs = [r for a in case.triggers if (r := a.get("ref"))] + [r for f in findings for x in f.causes for r in x.refs]
     refs = list(dict.fromkeys(refs))
-    unknowns = compose.unknown_section(case, findings, errors)
-    model, note = compose.model_section(client, job["run_id"], findings, unknowns, refs[: rules["limits"]["model_refs"]])
-    sections = [compose.header(case, findings), *(compose.cause_section(f, len(findings) > 1) for f in findings[:5]),
-                compose.timeline(case, rules["limits"]["timeline"]), compose.step_section(findings), unknowns, model]
-    causes = [{"name": x.name, "likelihood": x.likelihood} for x in findings[0].causes]
-    res = client.investigation(job["run_id"], sections, causes, refs[:200], note)
-    return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"))
+    inv = investigate.investigate(client, run_id, findings, refs, left or investigate.time_left(job, started)) if investigate.needed(findings) else None
+    done = inv.conclusion if inv else None
+
+    unknowns = compose.unknown_section(case, findings, errors, done["unknowns"] if done else None)
+    steps = compose.step_section(findings, done["steps"] if done else None)
+    rule_head = "규칙 판정" if done else "원인 후보"
+    rule = [compose.cause_section(f, len(findings) > 1, rule_head) for f in findings[:5]]
+    timeline = compose.timeline(case, rules["limits"]["timeline"])
+    if done:
+        note = f"{inv.provider}/{inv.model} 단계별 조사 {inv.turns}차례"
+        usable = done if done["evidence"] else None  # 근거가 없는 결론은 머리·원인 순서에 쓰지 않는다
+        sections = [compose.header(case, findings, usable), compose.model_cause_section(done), compose.process_section(inv),
+                    *filter(None, [compose.rejected_section(done)]), *rule, timeline, steps, unknowns]
+        evidence = [e["ref"] for e in done["evidence"]]
+    else:
+        # 단계별 조사를 못 했거나 하지 않았다: 지금까지의 방식(규칙 판정 + 요약 한 번). 허브 오류·마감 임박이면 요약도 부르지 않는다
+        skip = inv.stopped if inv and inv.skip_summary else None
+        model, note = compose.model_section(client, run_id, findings, unknowns, refs[: rules["limits"]["model_refs"]], skip)
+        if inv:
+            model["lines"].append(f"단계별 조사는 끝내지 못했습니다({inv.stopped}). 규칙 판정 결과입니다.")
+        partial = [compose.process_section(inv, True)] if inv and inv.steps else []  # 멈추기 전까지 한 조회는 남긴다
+        sections = [compose.header(case, findings), *partial, *rule, timeline, steps, unknowns, model]
+        evidence = []
+    causes = compose.merge_causes(findings, done)
+    res = client.investigation(run_id, sections, causes, list(dict.fromkeys(evidence + refs))[:200], note)
+    return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"), inv)

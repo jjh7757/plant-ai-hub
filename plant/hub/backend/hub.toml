@@ -75,3 +75,21 @@ full_text_purposes = ["briefing.compose", "incident.compose"]
 "briefing.compose" = "auto"
 "helpdesk.reply" = "external"
 "incident.compose" = "auto"
+
+# 단계별 조사(AI 06 4절): 경보 조사에서 모델이 다음에 볼 기록을 고른다. 대화 기록은 허브가 보관하고, 조회 결과에는 위와 같은 경로 규칙을 다시 적용한다.
+# 기본은 끔. 꺼져 있으면 503 investigate_disabled(fallback)이고 에이전트는 규칙 판정만으로 조사 기록을 만든다.
+[lg.investigate]
+enabled = false
+# stub(시험·오프라인 시연, 네트워크 없음) 또는 gemini
+provider = "stub"
+model_id = "gemini-3.8-flash"
+# API 키 값은 이 환경 변수에만 둔다(이 파일·감사·로그에 남기지 않는다)
+api_key_env = "HUB_GEMINI_KEY"
+# gemini는 시연용이다. 무료 등급의 입력은 구글의 제품 개선에 쓰이고 서울 리전 안에서 처리되지 않는다(AI 00 3.3절의 조건 밖).
+# 꾸민 자료와 실습망 기록만 보낼 때 true로 바꾼다. gemini인데 true가 아니면 허브가 뜨지 않는다
+demo_data_only = false
+# 조사 한 건의 모델 호출·조회 횟수, 호출마다의 출력 토큰(생각 토큰 포함)과 시간(초). 아래 값이 상한이라 줄일 수만 있다
+max_turns = 12
+max_tool_calls = 30
+max_tokens = 8000
+timeout_sec = 120

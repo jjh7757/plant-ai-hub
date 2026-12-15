@@ -5,7 +5,7 @@
 ## 구성
 
 ```
-밖(outside)  attacker          ─┐
+밖(outside)  attacker, partner(협력사 메일 서버) ─┐
 DMZ          mx(수신·검사), remote(원격 접속 게이트웨이, TLS)
 VDI          desktop, 풀(vdilab)│
 사용자 pc · 공장 pop             ├─ 모든 구역 간 통신은 fw(nftables, 기본 차단)를 지난다
@@ -22,7 +22,9 @@ AI 허브 aihub · 백업 backupsrv · 관리 jump · 사내 추론 llm
 | `tools/gen.py` | `compose.yaml`, `fw/nftables.conf`, DNS 레코드, 키·인증서·비밀값 생성 |
 | `tools/verify.py` | 모든 서버 → 다른 구역 서버의 TCP 포트(`lab.toml`에 적은 것 + 실제로 열려 있는 것)를 시도해 `lab.toml`과 대조. 컨테이너 권한, 방화벽 우회, 출발지 위조, 차단 기록도 확인. 같은 구역 안은 보지 않는다 |
 | `tools/verify_mail.py` | SPF·DKIM·DMARC 통과, 사칭·중계 남용 거절 |
-| `tools/attack.py` | 공격 넷(포트 탐색·출발지 위조·사칭 메일·비밀번호 추측)과 설정 실수 둘(규칙 누락·SPF 오류)을 흉내 낸다. 이름을 적으면 `bad-dmarc`(SPF·DKIM을 함께 틀림), `breach`(비밀번호를 여러 번 틀린 뒤 로그인하고 데스크톱에서 안을 훑음)도 한다 |
+| `tools/attack.py` | 공격 넷(포트 탐색·출발지 위조·사칭 메일·비밀번호 추측)과 설정 실수 둘(규칙 누락·SPF 오류)을 흉내 낸다. 이름을 적으면 `bad-dmarc`(SPF·DKIM을 함께 틀림), `breach`(비밀번호를 여러 번 틀린 뒤 로그인하고 데스크톱에서 안을 훑음)도 한다. 자료 유출 사고 넷도 이름으로 한다: `dlp-stolen`(계정 도용) `dlp-mistake`(주소 오타) `dlp-evade`(우회) `dlp-approved`(승인된 반출) |
+| `tools/verify_dlp.py` | 자료 유출 방지(DLP): pc 에서 실제로 메일을 보내 판정 표의 모든 줄·사내끼리·이름을 바꾼 문서·일부만 붙인 문서·통제기술·검사 서버를 끈 경우·압축 폭탄·DKIM 서명·협력사에 정말 안 갔는지를 확인(약 1분 반) |
+| `dlp/` | 메일 DLP 검사 서버(milter)·정책·등록 문서 지문·반출 승인·시험. 설명은 `dlp/README.md` |
 | `tools/live_check.py` | 위의 일을 벌이고 운영 수집기 → 허브 → 상 경보 메일, 아침 점검 브리핑에 나오는지 확인(약 4분) |
 | `tools/verify_remote.py` | TLS, 2단계 인증, 데스크톱 화면, 녹화 |
 
@@ -40,6 +42,7 @@ docker compose --env-file .secrets/lab.env down -v   # 끝낼 때
 
 - 원격 접속 화면: https://127.0.0.1:8443/ (자체 서명 인증서라 브라우저가 경고한다. 계정 `ext01`, 비밀번호는 `.secrets/lab.env`의 `GUAC_USER_PASSWORD`)
 - 수신 메일함: http://127.0.0.1:8026/
+- 협력사(partner) 수신함: http://127.0.0.1:8027/ — 회사 밖으로 나간 메일이 도착하는 곳. DLP 가 막은 메일은 여기에 없다
 - `verify_remote.py`가 시험 계정의 TOTP를 등록해 비밀을 `.secrets/totp`에 둔다. **휴대전화 인증 앱으로 시연하려면** `down -v` 뒤에 `up` 하고, 스크립트보다 먼저 브라우저에서 로그인해 QR을 찍는다. 이때는 스크립트가 비밀을 모르므로 `verify_remote.py`가 실패한다. 둘 다 하려면 스크립트를 먼저 돌리고 `.secrets/totp`의 값을 인증 앱에 손으로 넣는다.
 - 방화벽 차단 기록: `docker compose --env-file .secrets/lab.env exec fw tail /var/log/fw/drops.log`(출발지 위조는 `spoof.log`)
 - 감시까지 보기(허브·ERP를 시험용 SQLite로 잠깐 띄운다. 포트 8100·8500·9510이 비어 있어야 한다. `plant/docker-compose.yml`의 메일 중계가 떠 있으면 실제 메일 도착까지 본다):
@@ -48,6 +51,21 @@ docker compose --env-file .secrets/lab.env down -v   # 끝낼 때
 cd plant/agents/ops_morning
 uv run python ../../netlab/tools/live_check.py
 ```
+
+## 자료 유출 방지(DLP) — 메일 한 길
+
+직원 PC(`user`)와 가상 데스크톱(`vdi`)이 `relay:587` 로 보낸 메일 중 회사 밖으로 나가는 것을 relay 의 milter(`dlp` 컨테이너)가 열어 보고 허용·차단·보류한다. 나가는 메일은 `partner:25`(밖의 협력사 메일 서버, TLS)로, 안쪽 도메인은 전처럼 `mx` 로 간다. 순서는 DLP → DKIM 서명이다. 검사 서버가 죽으면 메일은 나가지 않는다(`tempfail`). 설계는 `docs/설계/50-AI/07-자료-유출-방지.md`, 실행·한계는 `dlp/README.md`. **실습이며 상용 DLP가 아니다.**
+
+```powershell
+cd plant/netlab
+python tools/gen.py ; docker compose --env-file .secrets/lab.env up -d --build --wait   # 흐름 F21·F22 를 더했으니 fw 도 다시 만든다: up -d --force-recreate --wait fw
+python tools/verify_dlp.py                          # 실제로 메일을 보내 확인
+python tools/attack.py dlp-mistake dlp-evade dlp-approved   # 사고 재현(dlp-stolen 은 breach 를 하므로 6분쯤)
+docker compose --env-file .secrets/lab.env logs dlp         # 판정 기록(JSON 한 줄)
+cd dlp ; uv run pytest -q                                   # Docker 없는 단위 시험
+```
+
+수집기 설정(`.generated/collector.env`)에는 `PLANTCOLLECT_DLP_CONTAINER=netlab-dlp-1` 이 더해진다. 판정 줄이 일반 로그로 이중으로 들어가지 않게 기록 컨테이너 목록(`PLANTCOLLECT_REC_CONTAINERS`)에는 `dlp` 를 넣지 않았다. 정책·승인 파일(`dlp/policy.toml`·`approvals.toml`)의 바뀐 줄은 설정 기록으로 보낸다.
 
 ## 직접 해 볼 것
 

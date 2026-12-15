@@ -15,6 +15,12 @@
   (DNS가 바뀌면 밖을 가리킬 수 있다). 경로는 `/v1`로 끝나는 꼴만. API 키 값은 `api_key_env`가 가리키는 환경 변수에만 있다.
 - `full_text_purposes`: 사내 경로에서 대외비 본문을 허용하는 목적. `helpdesk.reply`는 넣을 수 없다(04 3.2절: 결과가 묻는 직원에게 간다).
 - `[lg.routing]`: 목적마다 `external`·`local`·`auto`. 없으면 `external`(지금 동작 그대로).
+
+단계별 조사(AI 06 4.1절, 2026-12-14 추가):
+
+- `[lg.investigate]`: 조사 공급자(`stub`·`gemini`). Gemini 무료 등급은 00 3.3절의 조건(서울 리전 안 처리, 학습 미사용)을 만족하지 않는 시연용이라
+  `demo_data_only = true`라고 적어야만 뜬다(꺼 두었어도 검사한다). 횟수·토큰·시간의 상한은 기본값보다 줄일 수만 있다.
+  키 값은 `api_key_env`가 가리키는 환경 변수에만 있고, 허브의 다른 비밀을 가리키면 뜨지 않는다(그 값이 밖으로 나간다).
 """
 
 from __future__ import annotations
@@ -100,6 +106,40 @@ class LocalConfig:
     full_text_purposes: tuple[str, ...] = ("briefing.compose", "incident.compose")
 
 
+INVESTIGATE_PROVIDERS = ("stub", "gemini")
+# 기본값이 곧 상한이다(06 4.1절). 파일로는 줄일 수만 있다
+INVESTIGATE_DEFAULTS: dict[str, Any] = {
+    "enabled": False,
+    "provider": "stub",
+    "model_id": "gemini-3.8-flash",
+    "api_key_env": "HUB_GEMINI_KEY",
+    "demo_data_only": False,
+    "max_turns": 12,
+    "max_tool_calls": 30,
+    "max_tokens": 8000,
+    "timeout_sec": 120,
+}
+_INVESTIGATE_MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")
+# 조사 공급자의 키 자리에 적으면 그 값이 외부 요청 머리글로 나가는 이름들
+SECRET_ENVS = ("HUB_SECRET_KEY", "HUB_ENC_KEY", "HUB_EXEC_ENC_KEY", "HUB_ADMIN_PASSWORD", "HUB_DATABASE_URL", "HUB_OWNER_DATABASE_URL",
+               "HUB_LOCAL_LLM_KEY")
+
+
+@dataclass(frozen=True)
+class InvestigateConfig:
+    """`[lg.investigate]` 단계별 조사(06 4.1절). 키 값은 들고 있지 않다(환경 변수 이름만)."""
+
+    enabled: bool = False
+    provider: str = "stub"
+    model_id: str = "gemini-3.8-flash"
+    api_key_env: str = "HUB_GEMINI_KEY"
+    demo_data_only: bool = False
+    max_turns: int = 12
+    max_tool_calls: int = 30
+    max_tokens: int = 8000
+    timeout_sec: int = 120
+
+
 @dataclass(frozen=True)
 class LgConfig:
     enabled: bool = True
@@ -118,6 +158,7 @@ class LgConfig:
     route_rules: dict[str, Any] | None = None  # [lg.route_rules] — 없으면 코드의 ROUTE_RULES
     local: LocalConfig = field(default_factory=LocalConfig)
     routing: dict[str, str] = field(default_factory=lambda: {p: "external" for p in PURPOSES})
+    investigate: InvestigateConfig = field(default_factory=InvestigateConfig)
 
     def routing_for(self, purpose: str) -> str:
         return self.routing.get(purpose, "external")
@@ -280,6 +321,36 @@ def check_routing(raw: Any) -> dict[str, str]:
     return out
 
 
+def check_investigate(raw: Any) -> InvestigateConfig:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ConfigError("[lg.investigate]는 표여야 합니다.")
+    extra = set(raw) - set(INVESTIGATE_DEFAULTS)
+    if extra:
+        raise ConfigError(f"[lg.investigate]에 모르는 키: {', '.join(sorted(extra))}")
+    r = {**INVESTIGATE_DEFAULTS, **raw}
+    for k in ("enabled", "demo_data_only"):
+        if not isinstance(r[k], bool):
+            raise ConfigError(f"[lg.investigate] {k}는 true 또는 false입니다.")
+    if r["provider"] not in INVESTIGATE_PROVIDERS:
+        raise ConfigError(f"[lg.investigate] provider는 {', '.join(INVESTIGATE_PROVIDERS)} 중 하나입니다.")
+    if r["provider"] == "gemini" and not r["demo_data_only"]:
+        raise ConfigError("[lg.investigate] provider = \"gemini\"는 시연용입니다(무료 등급의 입력은 구글의 제품 개선에 쓰인다, 06 4.1절). "
+                          "꾸민 자료와 실습망 기록만 보낸다는 뜻으로 demo_data_only = true를 적어야 허브가 뜹니다.")
+    if not isinstance(r["model_id"], str) or not _INVESTIGATE_MODEL_RE.match(r["model_id"]):
+        raise ConfigError("[lg.investigate] model_id는 영문 소문자·숫자·.-로 된 2~64자입니다.")
+    env = r["api_key_env"]
+    if not isinstance(env, str) or not _ENV_NAME_RE.match(env):
+        raise ConfigError("[lg.investigate] api_key_env는 환경 변수 이름(영문 대문자·숫자·_)입니다. 키 값은 이 파일에 넣지 않습니다.")
+    if env in SECRET_ENVS:
+        raise ConfigError(f"[lg.investigate] api_key_env에 {env}은(는) 쓸 수 없습니다. 그 값이 외부 공급자에게 나갑니다.")
+    caps = {k: _int(r[k], f"[lg.investigate] {k}", 1, INVESTIGATE_DEFAULTS[k])
+            for k in ("max_turns", "max_tool_calls", "max_tokens", "timeout_sec")}
+    return InvestigateConfig(enabled=r["enabled"], provider=r["provider"], model_id=r["model_id"], api_key_env=env,
+                             demo_data_only=r["demo_data_only"], **caps)
+
+
 def parse(raw: dict[str, Any] | None) -> LgConfig:
     """`settings.toml["lg"]` → `LgConfig`. 규칙에 맞지 않으면 `ConfigError`."""
     r = dict(DEFAULTS)
@@ -316,7 +387,7 @@ def parse(raw: dict[str, Any] | None) -> LgConfig:
                     body_keep_days=_int(r.get("body_keep_days"), "body_keep_days", 1, 3650),
                     max_tokens=max_tokens, output_chars=output_chars, breaker=breaker,
                     route_rules=check_route_rules(r.get("route_rules")), local=check_local(r.get("local")),
-                    routing=check_routing(r.get("routing")))
+                    routing=check_routing(r.get("routing")), investigate=check_investigate(r.get("investigate")))
 
 
 def from_settings(settings: Any) -> LgConfig:

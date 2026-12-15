@@ -23,10 +23,9 @@ from plant_common import mail
 from ..au import services as au
 from ..sy.models import SyEmp, SyGroup, SyGroupMember, SyUser
 from ..sy.services import IT_OPS, ST_ACTIVE, status_name, user_email
-from ..tl.route import reveal
+from ..tl.route import TOKEN_RE, reveal
 from .models import BfBriefing
 
-TOKEN_RE = re.compile(r"\b[PC]\d{3,}\b")
 SEND_OK, SEND_LOG, SEND_PARTIAL, SEND_FAIL, SEND_NONE = "발송", "기록만", "일부실패", "실패", "수신자없음"
 DEFAULT_SUBJECT = "[IT 운영 아침 점검]"
 

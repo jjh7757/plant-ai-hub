@@ -1,0 +1,55 @@
+# 자료 유출 방지(DLP) 정책. 설계: docs/설계/50-AI/07-자료-유출-방지.md
+# 이 파일은 검사 서버가 메일 한 통마다 수정 시각을 보고 다시 읽는다(다시 올릴 필요 없음).
+# 읽을 수 없거나 값이 틀리면 메일을 내보내지 않는다(tempfail).
+
+[org]
+timezone = "Asia/Seoul"
+internal_domains = ["garampower.example"]   # 받는 사람이 모두 여기이면 검사하되 막지 않는다
+contact = "security@garampower.example"     # 직원 화면의 거절 문구에 적는 문의처
+# 판정 기록의 sender 칸에 계정 이름을 적어도 되는 목록. 여기 없으면 null(보낸 사람 칸은 상대가 적는 값이다)
+accounts = ["kim.ys", "park.sy", "lee.jh", "choi.mj", "jung.hw", "staff", "alert"]
+
+# 등록한 협력사. 기록의 partner 칸에 이름을 적는다(없으면 미등록 도메인)
+[[partner]]
+domain = "hanbit-heavy.example"
+name = "한빛중공업"
+
+[[partner]]
+domain = "daeyang-eng.example"
+name = "대양엔지니어링"
+
+# 상한. 넘으면 내용을 모르는 메일로 보고 보류한다(검사불가). 압축 폭탄·거대 파일 대비
+[limits]
+message_bytes = 67108864       # 메일 한 통 64MiB
+unpacked_bytes = 134217728     # 압축을 푼 전체 크기(겹친 것 모두) 128MiB
+entry_bytes = 67108864         # 압축 안 파일 하나
+entries = 1000                 # 압축 안 파일 개수(겹친 것 모두)
+depth = 5                      # 겹친 압축 단계
+parts = 400                    # 메일 안 MIME 부분 수
+xml_bytes = 33554432           # 문서 안 XML 하나
+text_chars = 3000000           # 메일 한 통에서 읽는 글자 수
+pdf_pages = 400                # PDF 쪽수
+worker_seconds = 25            # 한 통을 검사하는 시간 상한(넘으면 프로세스를 죽이고 보류)
+worker_memory_mb = 1536        # 검사 프로세스 메모리 상한
+concurrent = 4                 # 동시에 검사하는 메일 수(넘으면 줄을 선다)
+name_chars = 100               # 기록에 적는 파일 이름 길이
+
+[rrn]
+min_count = 5                  # 이 개수 이상의 서로 다른 주민등록번호가 있으면 차단
+
+# 문서 지문(글 조각): 정규화한 글(글자·숫자만)을 ngram 글자씩 자르고 window 칸마다 가장 작은 해시를 고른다
+[fingerprint]
+ngram = 20
+window = 8
+match_ratio = 0.3              # 등록 조각의 이 비율 이상이 들어 있으면 같은 문서의 일부로 본다
+min_hits = 3                   # 그리고 겹친 조각이 이 개수 이상
+
+# 표시. 줄이나 칸 전체가 표시일 때만 본다(공백·보이지 않는 글자는 지우고 비교)
+[markers]
+"대외비" = ["대외비", "confidential"]
+"통제기술" = ["통제기술", "controlledtechnology", "exportcontrolled"]
+labels = ["등급", "보안등급", "문서등급", "분류", "securitylevel", "classification", "securityclassification"]
+
+# 직원 화면(SMTP 응답)에는 규칙 이름과 문의처만 적는다. 응답은 ASCII라 규칙마다 영문 코드를 둔다
+[reply]
+codes = { "통제기술" = "CONTROLLED_TECH", "주민등록번호" = "PII_RRN", "검사불가" = "UNSCANNABLE", "위장" = "MISLABELED", "대외비" = "CONFIDENTIAL" }

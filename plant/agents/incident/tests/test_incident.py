@@ -20,7 +20,7 @@ from incident.server import create_app, derive_sign_key
 
 RULES = load_rules()
 T0 = datetime(2027, 1, 19, 14, 0)
-SRC = {"fw": "방화벽", "remote": "VPN", "mailauth": "메일보안", "mail": "메일중계"}
+SRC = {"fw": "방화벽", "remote": "VPN", "mailauth": "메일보안", "mail": "메일중계", "dlp": "DLP"}
 
 
 def alert(seq, check, level="상", ago=0, **kw):
@@ -66,6 +66,8 @@ class FakeHub:
             return httpx.Response(503, json={"code": "down", "message": "x"})
         if name == "converse":
             return httpx.Response(self.converse[0], json=self.converse[1])
+        if name == "investigate":  # 이 허브는 단계별 조사가 꺼져 있다(시험은 tests/test_investigate_loop.py)
+            return httpx.Response(503, json={"code": "investigate_disabled", "message": "x", "fallback": True})
         if name == "investigations":
             self.posted = body
             return httpx.Response(200, json={"inv_seq": 1, "send_result": "기록만"})
@@ -85,6 +87,8 @@ def sec(out, title):
 # ---------------------------------------------------------------- 상황 → 첫째 원인
 
 REMOTE = {"failed": 14, "blocked": 9, "off_hours": 1, "logins": 1}
+XFER = {"blocked": 1, "held": 0, "mails": 1, "control_blocked": 0, "evasion": 0, "wrong_target": 0, "resent_approved": 0, "domains": 1}  # 수집기가 싣는 숫자
+VOLUME = {"files": 24, "bytes_mb": 3.1, "mails": 4, "domains": 1, "approved_files": 0, "unapproved_files": 24}
 CASES = {
     "한 서버만 탐색": ([alert(1, "fw:scan-in", asset="app(10.90.40.11)", metrics={"scanner_count": 1})], [], "침해된 서버의 내부 탐색", HIGH),
     "원격 접속이 뚫린 뒤 탐색": ([alert(1, "fw:scan-in", asset="app(10.90.40.11)", metrics={"scanner_count": 1}), alert(2, "remote:guessed", ago=40)], [],
@@ -122,6 +126,23 @@ CASES = {
                         "일부 발송 프로그램의 설정 오류", HIGH),
     "발신 인증이 깨져 반송": ([alert(1, "mail:bounce"), alert(2, "mailauth:own", "중", ago=30)], [], "발신 인증 실패로 인한 거절", HIGH),
     "받는 쪽 문제로 반송": ([alert(1, "mail:bounce")], [], "수신 서버 또는 주소 문제", "있음"),
+    # 자료 반출(AI 07). 규칙이 가르는 것은 숫자와 같은 계정의 원격 접속뿐이라 높음은 둘뿐이고, 어느 것이든 단계별 조사를 한다
+    "대외비 한 통이 차단됨": ([alert(1, "dlp:send:kim.ys", user="P001", asset="pc-kim", metrics=XFER)], [], "승인 절차 누락 또는 직원 실수", "있음"),
+    "같은 계정이 뚫린 뒤 데스크톱에서 여러 통": ([alert(1, "dlp:send:kim.ys", user="P001", asset="desktop", metrics=dict(XFER, mails=4, blocked=4)),
+                                      alert(2, "remote:guessed", ago=40, user="P001", metrics=REMOTE)], [], "계정 도용 의심", HIGH),
+    "다른 계정의 원격 접속은 근거가 아님": ([alert(1, "dlp:send:kim.ys", user="P001", asset="pc-kim", metrics=XFER),
+                               alert(2, "remote:guessed", ago=40, user="P002", metrics=REMOTE)], [], "승인 절차 누락 또는 직원 실수", "있음"),
+    "승인된 반출인데 받는 곳만 틀림": ([alert(1, "dlp:send:kim.ys", user="P001", asset="pc-kim", metrics=dict(XFER, wrong_target=1, resent_approved=1))], [],
+                            "받는 주소 오타", "있음"),
+    "차단 뒤 모양을 바꿔 다시 보냄": ([alert(1, "dlp:send:kim.ys", user="P001", asset="pc-kim", metrics=dict(XFER, mails=2, held=1, evasion=1))], [],
+                            "차단 뒤 우회 시도", HIGH),
+    "승인된 대량 반출": ([alert(1, "dlp:volume:kim.ys", user="P001", asset="pc-kim", metrics=dict(VOLUME, approved_files=24, unapproved_files=0))], [],
+                  "승인된 반출", "있음"),
+    "뚫린 계정으로 대량 반출": ([alert(1, "dlp:volume:kim.ys", user="P001", asset="desktop", metrics=VOLUME),
+                        alert(2, "remote:guessed", ago=40, user="P001", metrics=REMOTE)], [], "계정 도용 의심(대량 반출)", HIGH),
+    "승인 없는 대량 전송": ([alert(1, "dlp:volume:kim.ys", user="P001", asset="pc-kim", metrics=VOLUME)], [], "승인 없는 대량 전송", "있음"),
+    "검사 서버가 오류를 남김": ([alert(1, "dlp:scanner", asset="dlp", metrics={"errors": 2, "verdicts": 5})], [], "검사 서버 처리 오류", HIGH),
+    "판정 기록을 읽지 못함": ([alert(1, "dlp:scanner", asset="dlp")], [], "검사 서버 중단 또는 기록 수집 실패", "있음"),
     "백업 파일이 갑자기 쌓임": ([alert(1, "disk:data", asset="data")], [row("disk:data", "상", first="정상", changed_ago=0, free_pct=(31, 8))],
                       "대용량 파일 급증(백업·로그·덤프)", HIGH),
 }
@@ -256,7 +277,7 @@ def test_판정표의_모양():
         for x in pb["cause"]:
             for s in x["for"] + x["against"]:
                 assert s["weight"] > 0 and s["text"]
-                assert ("check" in s) == (s["test"] in ("bad", "ok", "ok_others")), s
+                assert ("check" in s) == (s["test"] in ("bad", "ok", "ok_others", "bad_user")), s
     assert find_playbook(alert(1, "svc:pms"), RULES["playbook"])[1]["key"] == "service" and check_of({"source_event_id": "edr-1"}) == ""
     assert LOW == "낮음" and callable(evaluate) and callable(collect) and compose.SLOW_SOURCES
 

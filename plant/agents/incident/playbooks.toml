@@ -11,6 +11,10 @@
 #   asset     이 경보의 대상 이름이 `any` 중 하나로 시작한다
 #   change    이 경보의 점검에서 숫자 `key`가 조사 기간 동안 `value` 이상 바뀌었다(`op = "<"`면 그보다 적게)
 #   login     이 경보의 계정이 업무 시스템의 로그인 실패·잠김·관리자 로그인에도 나온다
+#   bad_user  bad와 같지만 이 경보와 같은 계정(`user`, 가명 토큰이 같으면 같은 계정)의 경보만 본다. 경보에 계정이 없으면 모름
+#
+# 원인 후보의 선택 칸 `dig = true`: 어디인지는 알지만 왜인지는 모르는 원인이다(예: 서비스가 멈춘 것은 맞지만 왜 멈췄는지는 기록을 봐야 안다).
+# 첫째 원인이 이런 후보이면 가능성이 `높음`이어도 단계별 조사(incident/investigate.py)를 한다. 규칙 판정의 점수와 순서에는 쓰이지 않는다.
 
 [window]
 before_hours = 6        # 경보 앞으로 이만큼 본다
@@ -40,6 +44,7 @@ unknowns = ["로그인 후 데스크톱 작업: 화면 녹화 확인이 필요�
 
 [[playbook.cause]]
 name = "원격 접속 계정 탈취"
+dig = true
 base = 2
 for = [
   { test = "bad", check = "fw:scan-in", level = "상", weight = 3, text = "같은 시각에 사내 포트 탐색이 있었습니다.", unknown = "사내 포트 탐색 여부" },
@@ -77,6 +82,7 @@ unknowns = [
 
 [[playbook.cause]]
 name = "침해된 서버의 내부 탐색"
+dig = true
 base = 3
 for = [
   { test = "metric", key = "scanner_count", op = "<", value = 2, weight = 1, text = "탐색을 시도한 서버가 한 대입니다." },
@@ -88,6 +94,7 @@ against = [
 
 [[playbook.cause]]
 name = "원격 접속 침입 후 내부 이동"
+dig = true
 base = 0
 for = [
   { test = "bad", check = "remote:guessed", level = "상", before_min = 360, weight = 5, text = "탐색 전에 반복 실패 후 성공한 원격 접속이 있었습니다.", unknown = "원격 접속의 실패 뒤 성공 여부" },
@@ -104,6 +111,162 @@ for = [
 ]
 against = [
   { test = "bad", check = "remote:guessed", level = "상", before_min = 360, weight = 3, text = "탐색 전에 반복 실패 후 성공한 원격 접속이 있었습니다.", unknown = "원격 접속의 실패 뒤 성공 여부" },
+]
+
+# ---------------------------------------------------------------- 자료 반출(AI 07 5절)
+# 규칙은 "무엇이 막혔나"까지만 말한다. 같은 차단도 직원 실수, 계정 도용, 우회 시도에 따라 할 일이 다르고, 규칙의 숫자만으로는 가르지 못한다.
+# 그래서 원인 후보마다 dig = true이고 단계별 조사가 보낸 컴퓨터·로그인·승인·다시 보낸 메일을 본다. 가능성이 높음이어도 조사한다.
+# 수집기가 경보에 싣는 숫자(plantcollect/checks/dlp.py): blocked held mails control_blocked evasion domains unregistered_domains
+#   computers docs wrong_target(승인이 있는데 받는 곳만 다름) expired(기간 지남) resent_approved(차단된 문서의 승인된 재전송), 대량 반출은
+#   files bytes_mb approved_files unapproved_files
+
+[[playbook]]
+key = "dlp-send"
+match = ["dlp:send:*"]
+title = "회사 밖으로 나가려던 메일 차단"
+steps = [
+  "차단된 메일의 보낸 컴퓨터, 받는 곳, 문서 번호를 확인하십시오. 검사 기록에는 제목과 본문이 없습니다.",
+  "본인에게 전화로 보낸 일이 맞는지 확인하십시오. 메일과 메신저는 이미 침해됐을 수 있습니다.",
+  "본인이 보낸 것이 아니면 계정을 잠그고 원격 세션을 종료하십시오. 이 에이전트는 계정을 잠그지 못합니다.",
+  "승인된 반출이면 승인 번호의 기간·문서 번호·받는 도메인이 맞는지 확인하고, 주소가 틀렸으면 바른 주소로 다시 보내도록 안내하십시오.",
+  "보류된 메일은 중계 서버에서 내용을 확인한 뒤 담당자가 풀거나 지우십시오(postsuper -H·-d).",
+]
+unknowns = [
+  "보낸 사람: 실습 중계에는 사용자 로그인이 없어 다른 직원 이름으로 보낼 수 있습니다. 보낸 컴퓨터로 확인해야 합니다.",
+  "메일의 내용: 판정 기록에는 제목·본문·찾은 개인정보가 없습니다. 보류·차단된 메일은 중계 서버에서 확인해야 합니다.",
+]
+
+[[playbook.cause]]
+name = "계정 도용 의심"
+dig = true
+base = 1
+for = [
+  { test = "bad_user", check = "remote:guessed", level = "상", before_min = 360, weight = 4, text = "같은 계정이 반복 실패 뒤 원격 접속에 성공했습니다.", unknown = "같은 계정의 원격 접속 실패 뒤 성공 여부" },
+  { test = "asset", any = ["desktop", "vdi"], weight = 1, text = "가상 데스크톱에서 보냈습니다." },
+  { test = "metric", key = "mails", op = ">=", value = 3, weight = 1, text = "차단·보류된 메일이 세 통 이상입니다." },
+]
+against = [
+  { test = "metric", key = "wrong_target", op = ">=", value = 1, weight = 2, text = "승인된 반출인데 받는 곳만 다릅니다." },
+]
+
+[[playbook.cause]]
+name = "받는 주소 오타"
+dig = true
+base = 0
+for = [
+  { test = "metric", key = "wrong_target", op = ">=", value = 1, weight = 2, text = "승인이 있는데 받는 곳만 다르다고 기록됐습니다." },
+  { test = "metric", key = "resent_approved", op = ">=", value = 1, weight = 1, text = "같은 문서가 승인된 상태로 다시 보내졌습니다." },
+]
+against = [
+  { test = "bad_user", check = "remote:guessed", level = "상", before_min = 360, weight = 3, text = "같은 계정이 반복 실패 뒤 원격 접속에 성공했습니다.", unknown = "같은 계정의 원격 접속 실패 뒤 성공 여부" },
+  { test = "metric", key = "evasion", op = ">=", value = 1, weight = 2, text = "차단 뒤 우회로 보이는 전송이 있었습니다." },
+]
+
+[[playbook.cause]]
+name = "차단 뒤 우회 시도"
+dig = true
+base = 0
+for = [
+  { test = "metric", key = "evasion", op = ">=", value = 1, weight = 3, text = "차단 뒤 같은 사람이 보류되는 모양이나 승인 없는 같은 문서로 다시 보냈습니다." },
+  { test = "metric", key = "held", op = ">=", value = 1, weight = 1, text = "형식을 알 수 없거나 확장자가 다른 파일이 보류됐습니다." },
+]
+against = []
+
+[[playbook.cause]]
+name = "승인 절차 누락 또는 직원 실수"
+dig = true
+base = 1
+for = [
+  { test = "metric", key = "evasion", op = "<", value = 1, weight = 1, text = "차단 뒤 우회로 보이는 전송이 없습니다." },
+  { test = "metric", key = "wrong_target", op = "<", value = 1, weight = 1, text = "승인과 받는 곳이 어긋난 기록이 없습니다." },
+]
+against = [
+  { test = "bad_user", check = "remote:guessed", level = "상", before_min = 360, weight = 3, text = "같은 계정이 반복 실패 뒤 원격 접속에 성공했습니다.", unknown = "같은 계정의 원격 접속 실패 뒤 성공 여부" },
+  { test = "metric", key = "mails", op = ">=", value = 3, weight = 1, text = "차단·보류된 메일이 세 통 이상입니다." },
+]
+
+[[playbook]]
+key = "dlp-volume"
+match = ["dlp:volume:*"]
+title = "허용된 반출이 많음"
+steps = [
+  "보낸 사람과 받는 곳, 문서 번호를 확인하고 반출 승인 번호의 기간·문서·받는 도메인과 맞는지 보십시오.",
+  "승인 없이 나간 파일이 있으면 보낸 사람에게 전화로 확인하십시오. 메일과 메신저는 이미 침해됐을 수 있습니다.",
+  "본인이 보낸 것이 아니면 계정을 잠그고 원격 세션을 종료하십시오. 이 에이전트는 계정을 잠그지 못합니다.",
+  "받는 도메인이 협력사로 등록돼 있는지 확인하고, 이미 나간 파일은 협력사에 삭제를 요청할지 정하십시오.",
+]
+unknowns = [
+  "나간 파일의 내용: 판정 기록에는 파일 이름과 크기만 있습니다.",
+  "받는 사람이 실제로 열어 보았는지: 알 수 없습니다.",
+]
+
+[[playbook.cause]]
+name = "승인된 반출"
+dig = true
+base = 0
+for = [
+  { test = "metric", key = "unapproved_files", op = "<", value = 1, weight = 2, text = "모든 파일이 승인 번호가 있는 메일로 나갔습니다." },
+  { test = "metric", key = "approved_files", op = ">=", value = 1, weight = 1, text = "승인 번호가 있는 파일이 있습니다." },
+]
+against = [
+  { test = "bad_user", check = "remote:guessed", level = "상", before_min = 360, weight = 3, text = "같은 계정이 반복 실패 뒤 원격 접속에 성공했습니다.", unknown = "같은 계정의 원격 접속 실패 뒤 성공 여부" },
+]
+
+[[playbook.cause]]
+name = "계정 도용 의심(대량 반출)"
+dig = true
+base = 1
+for = [
+  { test = "bad_user", check = "remote:guessed", level = "상", before_min = 360, weight = 4, text = "같은 계정이 반복 실패 뒤 원격 접속에 성공했습니다.", unknown = "같은 계정의 원격 접속 실패 뒤 성공 여부" },
+  { test = "asset", any = ["desktop", "vdi"], weight = 1, text = "가상 데스크톱에서 보냈습니다." },
+  { test = "metric", key = "unapproved_files", op = ">=", value = 1, weight = 1, text = "승인 번호가 없는 파일이 있습니다." },
+]
+against = [
+  { test = "metric", key = "unapproved_files", op = "<", value = 1, weight = 2, text = "모든 파일이 승인 번호가 있는 메일로 나갔습니다." },
+]
+
+[[playbook.cause]]
+name = "승인 없는 대량 전송"
+dig = true
+base = 1
+for = [
+  { test = "metric", key = "unapproved_files", op = ">=", value = 1, weight = 2, text = "승인 번호가 없는 파일이 있습니다." },
+  { test = "metric", key = "domains", op = ">=", value = 3, weight = 1, text = "받는 곳이 세 곳 이상입니다." },
+]
+against = [
+  { test = "bad_user", check = "remote:guessed", level = "상", before_min = 360, weight = 3, text = "같은 계정이 반복 실패 뒤 원격 접속에 성공했습니다.", unknown = "같은 계정의 원격 접속 실패 뒤 성공 여부" },
+]
+
+[[playbook]]
+key = "dlp-scanner"
+match = ["dlp:scanner"]
+title = "DLP 검사 서버 이상"
+steps = [
+  "DLP 검사 컨테이너가 떠 있는지와 마지막 오류 로그를 확인하십시오.",
+  "검사 서버가 죽으면 메일은 나가지 않고 큐에 쌓입니다(tempfail). 메일 중계의 큐와 지연 경보를 함께 확인하십시오.",
+  "컨테이너는 정상인데 수집기만 읽지 못하면 수집기의 컨테이너 이름(PLANTCOLLECT_DLP_CONTAINER)과 docker 권한을 확인하십시오.",
+]
+unknowns = [
+  "검사 서버 내부 오류의 원인: 컨테이너 로그 확인이 필요합니다.",
+  "검사가 멈춘 동안 지나간 메일: 검사 없이 나가지는 않지만 큐에 남은 메일은 직접 확인해야 합니다.",
+]
+
+[[playbook.cause]]
+name = "검사 서버 처리 오류"
+dig = true
+base = 1
+for = [
+  { test = "metric", key = "errors", op = ">=", value = 1, weight = 3, text = "검사 서버가 오류 줄을 남겼습니다." },
+]
+against = []
+
+[[playbook.cause]]
+name = "검사 서버 중단 또는 기록 수집 실패"
+dig = true
+base = 2
+for = []
+against = [
+  { test = "metric", key = "errors", op = ">=", value = 1, weight = 2, text = "검사 서버가 오류 줄을 남겼습니다(서버는 떠 있습니다)." },
 ]
 
 # ---------------------------------------------------------------- 서버·서비스
@@ -153,6 +316,7 @@ against = []
 
 [[playbook.cause]]
 name = "DB 서비스 중단"
+dig = true
 base = 2
 for = [
   { test = "ok", check = "host:*:up", weight = 1, text = "서버는 정상입니다." },
@@ -209,6 +373,7 @@ against = []
 
 [[playbook.cause]]
 name = "해당 서비스만 중단"
+dig = true
 base = 2
 for = [
   { test = "ok_others", check = "svc:*", weight = 2, text = "다른 서비스는 모두 정상입니다." },
@@ -235,6 +400,7 @@ unknowns = ["용량이 늘어난 폴더: 서버 확인이 필요합니다."]
 
 [[playbook.cause]]
 name = "대용량 파일 급증(백업·로그·덤프)"
+dig = true
 base = 0
 for = [{ test = "change", key = "free_pct", op = ">=", value = 5, weight = 4, text = "여유 공간이 5%p 이상 변했습니다.", unknown = "여유율의 변화" }]
 against = []
@@ -258,6 +424,7 @@ unknowns = ["메모리를 사용한 프로세스: 서버 확인이 필요합니�
 
 [[playbook.cause]]
 name = "프로그램·작업 급증"
+dig = true
 base = 0
 for = [{ test = "change", key = "mem_pct", op = ">=", value = 15, weight = 4, text = "메모리 사용률이 15%p 이상 변했습니다.", unknown = "메모리 사용률의 변화" }]
 against = []
@@ -287,6 +454,7 @@ unknowns = [
 
 [[playbook.cause]]
 name = "DNS 기록 또는 중계 서명 설정 변경"
+dig = true
 base = 2
 for = [
   { test = "metric", key = "own_failed", of = "own", op = ">=", value = 0.9, weight = 2, text = "발신 메일의 90% 이상이 인증에 실패했습니다." },
@@ -320,6 +488,7 @@ against = []
 
 [[playbook.cause]]
 name = "수신 서버 또는 주소 문제"
+dig = true
 base = 2
 for = [{ test = "ok", check = "mailauth:own", weight = 1, text = "발신 메일 인증은 정상입니다." }]
 against = [{ test = "bad", check = "mailauth:own", before_min = 120, weight = 2, text = "발신 메일 인증이 실패하고 있습니다.", unknown = "발신 메일 인증" }]

@@ -5,10 +5,11 @@
 | IF-AI-21 백업 결과 | `POST /if/v1/hub/ops/backup-runs` | `backup-to-hub` |
 | IF-AI-22 운영 경보·점검 | `POST /if/v1/hub/ops/alerts` | `ops-to-hub` |
 | IF-AI-24 지금 상태 | `POST /if/v1/hub/ops/status` | `ops-to-hub` |
+| IF-AI-25 기록 | `POST /if/v1/hub/ops/records` | `ops-to-hub` |
 
 서명 v2·허용 인터페이스(403)·같은 요청 ID(409)·본문 상한·연동 기록은 공용 수신 장식자(`@if_endpoint`)가 한다.
 같은 `run_id`(21), 같은 (`source`, `source_event_id`)(22)가 다시 오면 건너뛴다(`skipped`). 받으면 감사 기록 `운영자료수신`.
-24는 5분마다 오는 덮어쓰기라 감사 기록은 남기지 않는다(연동 기록에만 남는다).
+24는 5분마다 오는 덮어쓰기라 감사 기록은 남기지 않는다(연동 기록에만 남는다). 25(기록)도 매분 올 수 있어 같다. 같은 `source_id`는 건너뛴다.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from plant_common.integration.ai_read import parse_time
 from plant_common.integration.inbound import InboundRequest, InboundResult, if_endpoint
 
 from ...au import services as au
-from ..models import OpAlert, OpBackupRun, OpCheck, OpCheckLog, OpCheckReport
+from ..models import OpAlert, OpBackupRun, OpCheck, OpCheckLog, OpCheckReport, OpRecord
 
 TARGETS = ("erp", "pms", "mes", "gw", "hub")
 CHECK_KEYS = ("checksum", "verifyonly", "checkdb", "row_compare", "sample_files", "encrypted")
@@ -219,3 +220,86 @@ def status(req: InboundRequest) -> InboundResult:
     else:
         rep.received_at, rep.checks = now, len(out)
     return InboundResult(processed=len(out))
+
+
+# ---------------------------------------------------------------- IF-AI-25 기록 (AI 06 2절)
+
+MAX_RECORDS = 500
+RECORD_KINDS = ("통신", "로그인", "로그", "변경", "프로세스", "반출")  # 반출: 자료 유출 방지(DLP)의 메일 판정(AI 07 4절)
+# 종류마다 쓰는 action 값. 로그·프로세스는 action을 쓰지 않지만 오면 글 칸 규칙만 본다
+RECORD_ACTIONS = {"통신": ("허용", "차단"), "로그인": ("성공", "실패"), "변경": ("추가", "삭제", "수정", "시작", "중지"),
+                  "반출": ("허용", "차단", "보류")}
+RECORD_LEVELS = ("정보", "경고", "오류")
+RECORD_WORD = re.compile(r"[\w가-힣.:/@\-]{1,100}")  # 자유글이 운영 칸으로 새지 않게 text 밖의 글 칸은 이 꼴만(fullmatch: 줄바꿈도 막는다)
+RECORD_SRC_COLS = ("src", "src_name", "dst", "dst_name", "action", "user", "service", "level")
+IN_CHUNK = 500  # 존재 확인 IN 묶음(SQL Server 매개변수 상한 2100 아래)
+
+
+def _word(r: dict, k: str, *, required: bool = False) -> str | None:
+    v = r.get(k)
+    if v in (None, ""):
+        if required:
+            raise Invalid(f"{k}이(가) 없습니다.")
+        return None
+    if not isinstance(v, str) or not RECORD_WORD.fullmatch(v):
+        raise Invalid(f"{k}은(는) 글자·숫자·. : / @ - 만 쓰는 100자 이내 글입니다.")  # 값을 되돌려 쓰지 않는다
+    return v
+
+
+def _record_row(r: Any, account_id: str, now) -> OpRecord:
+    if not isinstance(r, dict):
+        raise Invalid("기록은 JSON 객체입니다.")
+    kind = r.get("kind")
+    if kind not in RECORD_KINDS:
+        raise Invalid(f"kind는 {'·'.join(RECORD_KINDS)} 중 하나입니다.")
+    at = r.get("at")
+    at = _time(r, "at") if isinstance(at, str) and at.strip() else None
+    if at is None:
+        raise Invalid("at이(가) 없거나 ISO 시각이 아닙니다.")
+    w = {k: _word(r, k) for k in RECORD_SRC_COLS}
+    if w["action"] is not None and kind in RECORD_ACTIONS and w["action"] not in RECORD_ACTIONS[kind]:
+        raise Invalid(f"{kind}의 action은 {'·'.join(RECORD_ACTIONS[kind])} 중 하나입니다.")
+    if w["level"] is not None and w["level"] not in RECORD_LEVELS:
+        raise Invalid(f"level은 {'·'.join(RECORD_LEVELS)} 중 하나입니다.")
+    port = r.get("port")
+    if port is not None and (isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535):
+        raise Invalid("port는 0~65535 정수입니다.")
+    text = _str(r, "text", 1000)
+    vals = r.get("values")
+    if vals is not None:
+        if (not isinstance(vals, dict) or len(json.dumps(vals, ensure_ascii=False)) > 500
+                or not all(isinstance(k, str) and (isinstance(v, str) and len(v) <= 60 or isinstance(v, (int, float)) and not isinstance(v, bool))
+                           for k, v in vals.items())):
+            raise Invalid("values는 숫자나 60자 이내 글을 값으로 하는 500자 이내 JSON 객체입니다.")
+    return OpRecord(account_id=account_id, source_id=_word(r, "source_id", required=True), kind=kind, at=at,
+                    host=_word(r, "host", required=True), src=w["src"], src_name=w["src_name"], dst=w["dst"], dst_name=w["dst_name"],
+                    port=port, action=w["action"], user_ref=w["user"], service=w["service"], level=w["level"], body=text,
+                    vals=json.dumps(vals, ensure_ascii=False) if vals else None, received_at=now)
+
+
+@if_endpoint("IF-AI-25", "/hub/ops/records")
+def records(req: InboundRequest) -> InboundResult:
+    """수집기의 기록. 매분 올 수 있어 감사 기록은 남기지 않는다(연동 기록에만 남는다). 한 줄이라도 틀리면 통째로 거절(422)한다."""
+    p = req.payload
+    rows = p.get("records") if isinstance(p, dict) else None
+    if not isinstance(rows, list) or len(rows) > MAX_RECORDS:
+        raise Invalid(f"records는 {MAX_RECORDS}건 이내 목록입니다.")
+    s, now = req.session, clock.now()
+    parsed = []
+    for i, r in enumerate(rows):
+        try:
+            parsed.append(_record_row(r, req.account_id, now))
+        except Invalid as e:
+            raise Invalid(f"records[{i}]: {e.message}") from None
+    ids = [x.source_id for x in parsed]
+    # SQL Server는 대소문자를 가리지 않고 같은 값으로 보므로 소문자로 맞춰 비교한다(같으면 건너뛰어 유일 제약에 걸리지 않게)
+    known = {k.lower() for i in range(0, len(ids), IN_CHUNK)
+             for k in s.scalars(select(OpRecord.source_id).where(OpRecord.account_id == req.account_id,
+                                                                  OpRecord.source_id.in_(ids[i:i + IN_CHUNK])))}
+    fresh = []
+    for x in parsed:  # 이미 있는 것과, 이 요청 안에서 앞에 나온 같은 source_id는 건너뛴다
+        if x.source_id.lower() not in known:
+            known.add(x.source_id.lower())
+            fresh.append(x)
+    s.add_all(fresh)
+    return InboundResult(processed=len(fresh), skipped=len(parsed) - len(fresh))

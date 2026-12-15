@@ -35,6 +35,10 @@ def _obj(props: dict, required: tuple[str, ...] = ()) -> dict:
 
 _SYS = {"type": "string", "enum": list(SYSTEMS)}
 _TIME = {"type": "string", "format": "date-time"}
+_SPAN = {"since": _TIME, "until": _TIME}
+_NAME = {"type": "string", "description": "서버·서비스의 이름이나 주소"}
+# 단계별 조사에서 모델이 고를 수 있는 도구(설치 때 허용한 것만 보인다)
+INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "ops.alerts", "ops.history")
 
 TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
     Tool("ops.summary", "운영 요약(연동·작업·로그인·열람 거부·메일·키 만료). system을 주지 않으면 네 시스템을 합친다",
@@ -53,6 +57,29 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"system": {"type": "string", "enum": [*SYSTEMS, "hub"]},
                "symptom_kind": {"type": "string", "enum": list(SYMPTOMS)}, "occurred_at": _TIME},
               ("system", "symptom_kind")), True, "허브 알림", "사내"),
+    # 단계별 조사의 기록 조회(AI 06 3절). 열린 조사 건에서만 쓴다
+    Tool("rec.flows", "통신 기록: 어디서 어디로 어느 포트로 갔고 방화벽이 허용했나 차단했나. 최근 20건과 묶음별 건수",
+         _obj({"src": _NAME, "dst": _NAME, "port": {"type": "integer"}, "action": {"type": "string", "enum": ["허용", "차단"]}, **_SPAN}),
+         False, "허브 op_record", "사내"),
+    Tool("rec.logins", "로그인 기록: 누가 어디서 어느 서버에 성공했나 실패했나. user는 가명 토큰(P001)만 받는다",
+         _obj({"host": _NAME, "user": {"type": "string"}, "src": _NAME, "result": {"type": "string", "enum": ["성공", "실패"]}, **_SPAN}),
+         False, "허브 op_record", "사내"),
+    Tool("rec.logs", "서버·서비스 로그. contains는 글에 든 낱말",
+         _obj({"host": _NAME, "service": _NAME, "level": {"type": "string", "enum": ["정보", "경고", "오류"]}, "contains": {"type": "string"}, **_SPAN}),
+         False, "허브 op_record", "사내"),
+    Tool("rec.changes", "변경 기록: 설정 파일에서 바뀐 줄, 서비스의 시작과 중지",
+         _obj({"host": _NAME, "service": _NAME, "contains": {"type": "string"}, **_SPAN}), False, "허브 op_record", "사내"),
+    Tool("rec.processes", "그 서버에서 가장 최근에 본 프로그램 목록(실행한 계정, 시작 시각, 명령줄)",
+         _obj({"host": _NAME}, ("host",)), False, "허브 op_record", "사내"),
+    Tool("rec.transfers", "반출 기록(메일 검사 판정): 누가 어느 컴퓨터에서 어느 받는 곳으로 무엇을 보내 허용·차단·보류됐나. user는 가명 토큰(P001)만 받는다. contains는 파일 이름·규칙·문서 번호에 든 낱말",
+         _obj({"user": {"type": "string"}, "src": _NAME, "dst": {"type": "string", "description": "받는 도메인이나 협력사 이름"},
+               "action": {"type": "string", "enum": ["허용", "차단", "보류"]}, "contains": {"type": "string"}, **_SPAN}),
+         False, "허브 op_record", "사내"),
+    Tool("rec.sources", "서버와 기록 종류마다 건수와 마지막 시각. 기록이 없는 것인지 아무 일도 없던 것인지 가른다",
+         _obj({}), False, "허브 op_record", "사내"),
+    Tool("llm.investigate", "단계별 조사의 모델 호출(AI 06 4절). 모델이 다음에 볼 기록이나 결론을 고른다. 대화 기록은 허브가 보관한다",
+         {"type": "object", "properties": {"data_refs": {"type": "array"}, "note": {"type": "string"}}, "required": [], "additionalProperties": False},
+         False, "게이트웨이", "—"),
     Tool("llm.converse", "모델 호출(게이트웨이 01 4.2절). purpose·template_id·messages·data_refs·max_tokens",
          {"type": "object", "properties": {"purpose": {"type": "string"}, "template_id": {"type": "string"},
                                            "messages": {"type": "array"}, "data_refs": {"type": "array"},

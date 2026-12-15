@@ -33,6 +33,7 @@ from plant_common import clock
 from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 
 from ..au import services as au
+from ..tl.route import TOKEN_RE
 from . import config as lgconfig
 from . import providers, sanitize
 from .models import MODEL_APPROVED, MODEL_RETIRED, MODEL_REVIEW, MODEL_STOPPED, LgModel
@@ -407,7 +408,7 @@ def _prompt(items: list[tuple[str, str, str, dict]]) -> providers.Prompt:
 
 
 def hangul_ratio(text: str) -> float:
-    t = _REF_LIKE.sub("", re.sub(r"\b[PC]\d{3,}\b", "", text or ""))
+    t = _REF_LIKE.sub("", TOKEN_RE.sub("", text or ""))
     letters = [ch for ch in t if ch.isalpha()]
     if not letters:
         return 0.0

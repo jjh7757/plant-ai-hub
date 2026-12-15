@@ -17,6 +17,10 @@
 | `PLANTCOLLECT_FW_HOSTS` | (빈 값) | `주소=이름,…` 경보에 이름을 같이 적는다 |
 | `PLANTCOLLECT_MAILAUTH_CONTAINER`·`_MAILAUTH_OWN` | (빈 값) | 수신 메일 검사기(rspamd) 컨테이너, 우리 발신 서버 주소들. 빈 값이면 건너뜀 |
 | `PLANTCOLLECT_REMOTE_CONTAINER`·`_REMOTE_DB_CONTAINER` | (빈 값) | 원격 접속 게이트웨이(Guacamole)와 그 DB 컨테이너. 빈 값이면 건너뜀 |
+| `PLANTCOLLECT_DLP_CONTAINER` | (빈 값) | 자료 유출 방지 검사기(`plant/netlab/dlp`) 컨테이너. 표준 출력의 판정 JSON 줄(AI 07 3절)로 반출 경보와 기록(`반출`)을 만든다. 빈 값이면 건너뜀 |
+| `PLANTCOLLECT_REC_CONTAINERS` | (빈 값) | `이름=컨테이너,…` 기록(IF-AI-25)을 보낼 컨테이너. 이름은 `서버` 또는 `서버/서비스`. 로그(`docker logs`)·시작·중지·프로그램 목록(`docker top`)을 모은다 |
+| `PLANTCOLLECT_REC_FILES` | (빈 값) | `서버/서비스=경로,…` 컨테이너가 아닌 프로그램의 로그 파일(시험 환경의 ERP 등). 읽은 위치를 상태에 두고 처음엔 끝 64KB만 읽는다 |
+| `PLANTCOLLECT_REC_CONFIGS` | (빈 값) | `서버/이름=경로,…` 바뀐 줄을 기록으로 보낼 설정 파일. 비밀값이 든 파일은 넣지 않는다(상태 파일에 줄이 남는다) |
 | `PLANTCOLLECT_BUSINESS_HOURS` | `7-20` | 업무 시간(평일). 밖의 원격 접속을 하로 알린다 |
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
 | `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
@@ -67,6 +71,10 @@ class Config:
     mailauth_own: list[str] = field(default_factory=list)
     remote_container: str = ""
     remote_db_container: str = ""
+    dlp_container: str = ""
+    rec_containers: list[tuple[str, str]] = field(default_factory=list)
+    rec_files: list[tuple[str, str]] = field(default_factory=list)
+    rec_configs: list[tuple[str, str]] = field(default_factory=list)
     business_hours: tuple[int, int] = (7, 20)
     summary_at: time = time(7, 0)
     demo_today: date | None = None
@@ -96,6 +104,7 @@ class Config:
             mssql_password=g("MSSQL_PASSWORD"), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),
             fw_container=g("FW_CONTAINER"), fw_external=items("FW_EXTERNAL"), fw_hosts=_pairs(g("FW_HOSTS")),
             mailauth_container=g("MAILAUTH_CONTAINER"), mailauth_own=items("MAILAUTH_OWN"),
-            remote_container=g("REMOTE_CONTAINER"), remote_db_container=g("REMOTE_DB_CONTAINER"),
+            remote_container=g("REMOTE_CONTAINER"), remote_db_container=g("REMOTE_DB_CONTAINER"), dlp_container=g("DLP_CONTAINER"),
+            rec_containers=_pairs(g("REC_CONTAINERS")), rec_files=_pairs(g("REC_FILES")), rec_configs=_pairs(g("REC_CONFIGS")),
             business_hours=(int(start), int(end)),
             summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None)

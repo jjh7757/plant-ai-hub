@@ -1,0 +1,49 @@
+# 반출 승인. 번호·문서 번호(또는 "*")·받는 도메인·보내는 계정·시작·끝이 모두 맞아야 승인이다.
+# 하나만 어긋나면 어긋난 까닭을 판정 기록(approval_near)에 남긴다: 기간 지남·받는 곳 다름·문서 다름·보내는 사람 다름.
+# 통제기술은 승인이 있어도 메일로 보내지 못한다. 보내는 계정은 보내는 쪽이 적는 값이라 승인만으로 본인 확인이 되지 않는다(문서 6절).
+#
+# 실습용 값이다. 사고 재현(tools/attack.py dlp-*)이 쓰는 승인 둘(021·022)은 2027-12-31까지 유효하게 두었다.
+# 재현할 때마다 파일을 고치지 않으려고 기간을 길게 잡은 것이며, 운영이라면 건별로 며칠 단위로 둔다.
+# 시각이 지나면 tools/attack.py 와 tools/verify_dlp.py 가 "승인 기간이 지났다"고 먼저 알려 준다.
+
+# 끝난 승인: 같은 협력사·같은 사람이어도 기간이 지나면 막힌다(approval_near 에 '기간 지남'이 남는다)
+[[approval]]
+id = "EX-2026-014"
+docs = ["GP-HRSG-0412"]
+domain = "hanbit-heavy.example"
+sender = "kim.ys"
+start = 2026-09-01T00:00:00+09:00
+end = 2026-11-30T23:59:59+09:00
+reason = "한빛중공업 HRSG 설계 검토용(종료)"
+
+# dlp-mistake: 받는 도메인을 한 글자 틀리면 이 승인에서 '받는 곳 다름'만 어긋난다
+[[approval]]
+id = "EX-2026-021"
+docs = ["GP-HRSG-0412", "GP-HRSG-0413"]
+domain = "hanbit-heavy.example"
+sender = "kim.ys"
+start = 2026-12-01T00:00:00+09:00
+end = 2027-12-31T23:59:59+09:00
+reason = "한빛중공업 HRSG 설계 검토용"
+
+# dlp-approved: 도면 24장(GP-HRSG-0401 ~ 0424)을 협력사에 나눠 보낸다
+[[approval]]
+id = "EX-2026-022"
+docs = ["GP-HRSG-0401", "GP-HRSG-0402", "GP-HRSG-0403", "GP-HRSG-0404", "GP-HRSG-0405", "GP-HRSG-0406", "GP-HRSG-0407", "GP-HRSG-0408",
+        "GP-HRSG-0409", "GP-HRSG-0410", "GP-HRSG-0411", "GP-HRSG-0412", "GP-HRSG-0413", "GP-HRSG-0414", "GP-HRSG-0415", "GP-HRSG-0416",
+        "GP-HRSG-0417", "GP-HRSG-0418", "GP-HRSG-0419", "GP-HRSG-0420", "GP-HRSG-0421", "GP-HRSG-0422", "GP-HRSG-0423", "GP-HRSG-0424"]
+domain = "hanbit-heavy.example"
+sender = "park.sy"
+start = 2026-12-01T00:00:00+09:00
+end = 2027-12-31T23:59:59+09:00
+reason = "한빛중공업 HRSG 납품 도면 일괄"
+
+# 잘못 발급된 승인 흉내: 통제기술 문서(GP-TURB-0101)를 적은 승인이 있어도 메일로는 나가지 않는다(tools/verify_dlp.py 가 확인)
+[[approval]]
+id = "EX-2026-023"
+docs = ["GP-TURB-0101"]
+domain = "hanbit-heavy.example"
+sender = "kim.ys"
+start = 2026-12-01T00:00:00+09:00
+end = 2027-12-31T23:59:59+09:00
+reason = "잘못 발급된 승인(시험용). 통제기술은 승인으로 풀리지 않는다"

@@ -11,6 +11,8 @@
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -25,9 +27,10 @@ from plant_common.integration.ai_read import parse_time
 
 from ...system import SYSTEMS
 from ..ag.services import AgentAuth, Delegation
+from ..op.models import RECORD_KEEP_HOURS
 from . import peers
 from .registry import SEVERITIES
-from .route import KIND_FREE, KIND_IDENT, KIND_OPS, Shaper, sanitize_counts
+from .route import KIND_FREE, KIND_IDENT, KIND_OPS, SENT, Shaper, active_rules, judge, reveal, sanitize_counts
 
 GRADE_INTERNAL, ORIGIN_OWN = 2, 1
 
@@ -253,6 +256,223 @@ def ops_history(ctx: ToolContext, args: dict) -> dict:
     return _result(sh, items, since=_iso(since), until=_iso(until))
 
 
+# ---------------------------------------------------------------- rec.* (op_record, AI 06 3절)
+
+REC_DEFAULT = timedelta(hours=6)
+REC_SHOW, REC_SHOW_WIDE = 20, 60  # 보여 주는 가장 최근 건수(rec.processes·rec.sources는 넓게)
+REC_GROUPS = 10
+REC_SCAN = 2000  # contains로 찾을 때 글을 가려 대조하는 후보의 상한(조건에 맞는 가장 최근 것부터)
+REC_GROUP_FETCH = 1000  # 묶음을 SQL로 셀 때 가져오는 원시 묶음 상한(계정 토큰으로 합치기 전)
+REC_TOKEN = re.compile(r"P\d{3,}")
+# 표시 항목의 칸 이름 → op_record 속성. 이 밖의 칸은 같은 이름이다
+REC_ATTR = {"user": "user_ref", "text": "body", "values": "vals"}
+
+
+def _ieq(col, v: str):
+    return func.lower(col) == v.lower()
+
+
+def _rec_span(args: dict, now: datetime) -> tuple[datetime, datetime]:
+    """since·until은 보관 기간(48시간) 안이다. 없으면 최근 6시간. 보관 기간보다 이른 since는 그 끝으로 당긴다(몇 초 차이로 거절하지 않는다)."""
+    floor = now - timedelta(hours=RECORD_KEEP_HOURS)
+    until = min(parse_time(args["until"], "until") if args.get("until") else now, now)
+    since = max(parse_time(args["since"], "since") if args.get("since") else until - REC_DEFAULT, floor)
+    if until <= since:
+        raise Invalid(f"until은 since보다 뒤이고 {_iso(floor)} 이후여야 합니다.", code="invalid_args")
+    return since, until
+
+
+def _rec_user(ctx: ToolContext, sh: Shaper, token: Any):
+    """`user`는 이 실행에서 받은 가명 토큰(P001)만 받는다. 허브가 원값으로 되돌려, 같은 사람으로 묶이는 모든 원래 값(사번·메일·성명)을 찾는다."""
+    from ..op.models import OpRecord as R
+
+    orig = reveal(ctx.s, ctx.scope, token) if isinstance(token, str) and REC_TOKEN.fullmatch(token) else None
+    if orig is None:
+        raise Invalid("user는 이 실행에서 받은 가명 토큰(P001 꼴)만 받습니다.", code="invalid_args")
+    sh.person_key(orig)  # 사람 사전을 읽어 둔다
+    emp = sh._people.get(orig) or sh._people.get(orig.lower())
+    if emp is None:  # 사번에 묶이지 않는 값은 원값 그대로 저장된다
+        return R.user_ref == orig
+    keys = [k for k, v in sh._people.items() if v == emp]
+    return or_(R.user_ref.in_(keys), func.lower(R.user_ref).in_([k for k in keys if k == k.lower()]))
+
+
+def _rec_group_defs(kind: str) -> list[tuple[str, Any, Any]]:
+    """묶음 칸 (이름, SQL 식, 파이썬 값 꺼내기). 출발지·목적지는 이름이 있으면 이름, 없으면 주소로 묶는다."""
+    from ..op.models import OpRecord as R
+
+    def col(name, attr=None):
+        a = attr or name
+        return name, getattr(R, a), lambda r: getattr(r, a)
+
+    src = ("src", func.coalesce(R.src_name, R.src), lambda r: r.src_name or r.src)
+    dst = ("dst", func.coalesce(R.dst_name, R.dst), lambda r: r.dst_name or r.dst)
+    return {"통신": [src, dst, col("port"), col("action")], "로그인": [col("user", "user_ref"), src, col("action")],
+            "로그": [col("host"), col("service"), col("level")], "변경": [col("host"), col("service"), col("action")],
+            "프로세스": [col("host"), col("user", "user_ref")], "반출": [col("user", "user_ref"), dst, col("action")]}[kind]
+
+
+def _rec_groups(sh: Shaper, defs: list, raw: list[tuple[tuple, int]]) -> list[dict]:
+    """묶음의 계정은 가명 토큰으로 바꾸고(같은 사람의 여러 원래 값은 한 묶음이 된다) 가장 많은 10개만 남긴다."""
+    merged: Counter = Counter()
+    for key, n in raw:
+        merged[tuple(sh.alias("P", v) if d[0] == "user" and v is not None else v for d, v in zip(defs, key))] += n
+    top = sorted(merged.items(), key=lambda kv: (-kv[1], str(kv[0])))[:REC_GROUPS]
+    return [{**{d[0]: v for d, v in zip(defs, key) if v is not None}, "count": n} for key, n in top]
+
+
+def _rec_fetch(ctx: ToolContext, sh: Shaper, kind: str, conds: list, cols: tuple[str, ...], extra: dict, *,
+               contains: str | None = None, show: int = REC_SHOW) -> dict:
+    """조건에 맞는 가장 최근 `show`건과 건수·시각 범위·묶음. `contains`는 가려진 글(`mask_free`)에서 찾는다."""
+    from ..op.models import OpRecord as R
+
+    s, defs = ctx.s, _rec_group_defs(kind)
+    order = (R.at.desc(), R.record_seq.desc())
+    if not contains:
+        matched, first, last = s.execute(select(func.count(), func.min(R.at), func.max(R.at)).where(*conds)).one()
+        rows = list(s.scalars(select(R).where(*conds).order_by(*order).limit(show)))
+        gq = select(*[e.label(n) for n, e, _ in defs], func.count()).where(*conds).group_by(*[e for _, e, _ in defs]) \
+            .order_by(func.count().desc()).limit(REC_GROUP_FETCH)
+        raw = [(tuple(g[:-1]), g[-1]) for g in s.execute(gq)]
+    else:
+        # 원문에 대고 찾으면 가려진 값(성명·메일 등)을 알아내는 길이 된다. 후보를 조건으로 좁힌 뒤 에이전트가 보는 글과 같은 글에서만 찾는다
+        if judge(GRADE_INTERNAL, ORIGIN_OWN, active_rules()).route != SENT:
+            raise Invalid("이 자료의 글은 찾아볼 수 없습니다.", code="invalid_args")
+        cands = list(s.scalars(select(R).where(*conds).order_by(*order).limit(REC_SCAN)))
+        needle = contains.lower()
+        hits = [r for r in cands if needle in (sh.mask_free(r.body) or "").lower()]
+        matched, rows = len(hits), hits[:show]
+        first, last = (min(r.at for r in hits), max(r.at for r in hits)) if hits else (None, None)
+        extra = {**extra, "scanned": len(cands), "scan_capped": len(cands) >= REC_SCAN}
+        raw = list(Counter(tuple(d[2](r) for d in defs) for r in hits).items())
+    fk = {"at": KIND_OPS, "host": KIND_OPS, **{c: KIND_FREE if c in ("text", "values") else KIND_IDENT if c == "user" else KIND_OPS for c in cols}}
+    items = []
+    for r in rows:
+        item = {"at": _iso(r.at), "host": r.host}
+        for c in cols:
+            v = getattr(r, REC_ATTR.get(c, c))
+            if v not in (None, ""):
+                item[c] = v
+        v = sh.shape(item, fk, grade=GRADE_INTERNAL, origin=ORIGIN_OWN, source_system="hub", section="record")
+        if v is not None:
+            items.append(v)
+    return _result(sh, items, matched=int(matched), shown=len(items), first_at=_iso(first), last_at=_iso(last),
+                   groups=_rec_groups(sh, defs, raw), **extra)
+
+
+def _rec_contains(args: dict) -> str | None:
+    v = (args.get("contains") or "").strip()
+    if len(v) > 60:
+        raise Invalid("contains는 60자 이내입니다.", code="invalid_args")
+    return v or None  # LIKE로 찾지 않으므로 %·_ 같은 문자는 그냥 글자다
+
+
+def _rec_start(ctx: ToolContext, args: dict, kind: str):
+    from ..op.models import OpRecord as R
+
+    since, until = _rec_span(args, clock.now())
+    sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
+    conds = [R.kind == kind, R.at >= since, R.at <= until]
+    return R, sh, conds, {"since": _iso(since), "until": _iso(until)}
+
+
+def _both(a, b, v: str):
+    return or_(_ieq(a, v), _ieq(b, v))  # 주소와 이름 둘 다 대조한다
+
+
+def rec_flows(ctx: ToolContext, args: dict) -> dict:
+    R, sh, conds, extra = _rec_start(ctx, args, "통신")
+    if args.get("src"):
+        conds.append(_both(R.src, R.src_name, args["src"]))
+    if args.get("dst"):
+        conds.append(_both(R.dst, R.dst_name, args["dst"]))
+    if args.get("port") is not None:
+        conds.append(R.port == args["port"])
+    if args.get("action"):
+        conds.append(R.action == args["action"])
+    return _rec_fetch(ctx, sh, "통신", conds, ("src", "src_name", "dst", "dst_name", "port", "action", "service", "values"), extra)
+
+
+def rec_logins(ctx: ToolContext, args: dict) -> dict:
+    R, sh, conds, extra = _rec_start(ctx, args, "로그인")
+    if args.get("host"):
+        conds.append(_ieq(R.host, args["host"]))
+    if args.get("user") is not None:
+        conds.append(_rec_user(ctx, sh, args["user"]))
+    if args.get("src"):
+        conds.append(_both(R.src, R.src_name, args["src"]))
+    if args.get("result"):
+        conds.append(R.action == args["result"])
+    return _rec_fetch(ctx, sh, "로그인", conds, ("user", "src", "src_name", "service", "action", "values"), extra)
+
+
+def rec_logs(ctx: ToolContext, args: dict) -> dict:
+    R, sh, conds, extra = _rec_start(ctx, args, "로그")
+    if args.get("host"):
+        conds.append(_ieq(R.host, args["host"]))
+    if args.get("service"):
+        conds.append(_ieq(R.service, args["service"]))
+    if args.get("level"):
+        conds.append(R.level == args["level"])
+    return _rec_fetch(ctx, sh, "로그", conds, ("service", "level", "text", "values"), extra, contains=_rec_contains(args))
+
+
+def rec_changes(ctx: ToolContext, args: dict) -> dict:
+    R, sh, conds, extra = _rec_start(ctx, args, "변경")
+    if args.get("host"):
+        conds.append(_ieq(R.host, args["host"]))
+    if args.get("service"):
+        conds.append(_ieq(R.service, args["service"]))
+    return _rec_fetch(ctx, sh, "변경", conds, ("service", "action", "user", "text", "values"), extra, contains=_rec_contains(args))
+
+
+def rec_transfers(ctx: ToolContext, args: dict) -> dict:
+    """반출 기록(메일 검사 판정, AI 07 4절). `user`는 가명 토큰이고, 묶음은 계정 토큰·받는 곳·처리다."""
+    R, sh, conds, extra = _rec_start(ctx, args, "반출")
+    if args.get("user") is not None:
+        conds.append(_rec_user(ctx, sh, args["user"]))
+    if args.get("src"):
+        conds.append(_both(R.src, R.src_name, args["src"]))
+    if args.get("dst"):
+        conds.append(_both(R.dst, R.dst_name, args["dst"]))
+    if args.get("action"):
+        conds.append(R.action == args["action"])
+    return _rec_fetch(ctx, sh, "반출", conds, ("user", "src", "src_name", "dst", "dst_name", "action", "service", "text", "values"), extra,
+                      contains=_rec_contains(args))
+
+
+def rec_processes(ctx: ToolContext, args: dict) -> dict:
+    """그 서버에서 가장 최근에 본 목록(같은 `at`의 묶음)만."""
+    from ..op.models import OpRecord as R
+
+    sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
+    conds = [R.kind == "프로세스", _ieq(R.host, args["host"]), R.at >= clock.now() - timedelta(hours=RECORD_KEEP_HOURS)]
+    seen = ctx.s.scalar(select(func.max(R.at)).where(*conds))
+    if seen is None:
+        return _result(sh, [], matched=0, shown=0, first_at=None, last_at=None, groups=[], seen_at=None)
+    return _rec_fetch(ctx, sh, "프로세스", [*conds, R.at == seen], ("user", "service", "text", "values"), {"seen_at": _iso(seen)},
+                      show=REC_SHOW_WIDE)
+
+
+def rec_sources(ctx: ToolContext, args: dict) -> dict:
+    """서버와 기록 종류마다 건수와 마지막 시각(기록이 없는 것과 아무 일도 없던 것을 가른다)."""
+    from ..op.models import OpRecord as R
+
+    sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
+    floor = clock.now() - timedelta(hours=RECORD_KEEP_HOURS)
+    rows = ctx.s.execute(select(R.host, R.kind, func.count(), func.max(R.at), func.min(R.at)).where(R.at >= floor)
+                         .group_by(R.host, R.kind).order_by(R.host, R.kind)).all()
+    fk = {k: KIND_OPS for k in ("host", "kind", "count", "last_at")}
+    items = []
+    for host, kind, n, last, _first in rows[:REC_SHOW_WIDE]:
+        v = sh.shape({"host": host, "kind": kind, "count": int(n), "last_at": _iso(last)}, fk, grade=GRADE_INTERNAL, origin=ORIGIN_OWN,
+                     source_system="hub", section="record_source")
+        if v is not None:
+            items.append(v)
+    return _result(sh, items, matched=len(rows), shown=len(items), first_at=_iso(min((r[4] for r in rows), default=None)),
+                   last_at=_iso(max((r[3] for r in rows), default=None)), groups=[])
+
+
 # ---------------------------------------------------------------- hub.status
 
 
@@ -370,4 +590,11 @@ RUNNERS = {
     "ops.history": ops_history,
     "hub.status": hub_status,
     "ticket.forward": ticket_forward,
+    "rec.flows": rec_flows,
+    "rec.logins": rec_logins,
+    "rec.logs": rec_logs,
+    "rec.changes": rec_changes,
+    "rec.processes": rec_processes,
+    "rec.transfers": rec_transfers,
+    "rec.sources": rec_sources,
 }

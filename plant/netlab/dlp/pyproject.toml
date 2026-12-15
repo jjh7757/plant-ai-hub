@@ -1,0 +1,16 @@
+[project]
+name = "dlpgate-lab"
+version = "0.1.0"
+description = "실습용 메일 DLP 검사(상용 DLP가 아니다). 설계: docs/설계/50-AI/07-자료-유출-방지.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "pypdf>=5"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.uv]
+package = false
