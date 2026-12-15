@@ -1,0 +1,6 @@
+*.pt
+*.key
+rtread.toml
+.venv/
+__pycache__/
+.pytest_cache/

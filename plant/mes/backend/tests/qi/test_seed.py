@@ -25,15 +25,15 @@ def _exc(s, pid, group_cd):
     return None if r is None else (r.can_rw, r.can_read, r.can_excel, r.can_print)
 
 
-def test_codes_5501_to_5531(db):  # 05 3.1
+def test_codes_5501_to_5533(db):  # 05 3.1 + AI 09의 5532(선판독상태)·5533(선판독엇갈림)
     with db() as s:
         majors = list(s.scalars(select(SyCodeMajor).where(SyCodeMajor.major_cd.like("55%")).order_by(SyCodeMajor.major_cd)))
-        assert [m.major_cd for m in majors] == [str(n) for n in range(5501, 5532)]
+        assert [m.major_cd for m in majors] == [str(n) for n in range(5501, 5534)]
         assert all(m.owner_doc == "05" and m.code_owner == "MES" for m in majors)
         fixed_off = {m.major_cd for m in majors if not m.is_fixed}
         assert fixed_off == {"5507", "5513", "5517", "5525"}  # 표에서 고정이 `—`인 것
         n_minor = s.scalar(select(func.count()).select_from(SyCode).where(SyCode.major_cd.like("55%")))
-        assert n_minor == sum(len(m[2]) for m in s700_base.MAJORS) == 167
+        assert n_minor == sum(len(m[2]) for m in s700_base.MAJORS) == 175
         assert code("5501", "작성", session=s) == "5501001" and code("5501", "폐지", session=s) == "5501007"
         assert code("5502", "A", session=s) == "5502005"
         assert code("5503", "보수(발생 시)", session=s) == "5503008"
@@ -46,6 +46,7 @@ def test_codes_5501_to_5531(db):  # 05 3.1
         assert code("5523", "Level II", session=s) == "5523002"
         assert code("5525", "온도계", session=s) == "5525010"
         assert code("5531", "품질책임자", session=s) == "5531005"
+        assert code("5532", "꺼짐", session=s) == "5532006" and code("5533", "흔적합격", session=s) == "5533002"
 
 
 def test_erp_codes_6031_to_6036_not_added_by_05(db):  # 05 3.1 아래 표: ERP에서 받는 코드는 01 seed가 이미 넣었다
@@ -69,7 +70,7 @@ def test_extra_columns(db):  # 05 3.1 `5502` ERP입회구분, 3.4 `5525` 기본�
 def test_env_items(db):  # 05 3.2
     with db() as s:
         envs = {e.env_key: e for e in s.scalars(select(SyEnv).where(SyEnv.env_node == "현장검사"))}
-        assert set(envs) == {e[0] for e in s700_base.ENVS} and len(envs) == 21
+        assert set(envs) == {e[0] for e in s700_base.ENVS} and len(envs) == 23
         assert all(e.owner_doc == "05" for e in envs.values())
         assert {k[:3] for k in envs} == {"qi.", "nc.", "cl."}
         assert envs["qi.notice_lead_h"].env_value == "48" and envs["qi.notice_lead_w"].env_value == "24"
@@ -78,6 +79,8 @@ def test_env_items(db):  # 05 3.2
         assert envs["qi.nde_media_required"].value_type == "check" and envs["qi.nde_media_required"].env_value == "1"
         assert envs["qi.hydro_factor_default"].env_value == "1.5"
         assert envs["qi.gauge_range_min_pct"].env_value == "25" and envs["qi.gauge_range_max_pct"].env_value == "67"
+        assert envs["qi.ai_rt_enabled"].value_type == "check" and envs["qi.ai_rt_enabled"].env_value == "0"  # AI 09: 기본 끔
+        assert envs["qi.ai_sample_pct"].value_type == "number" and envs["qi.ai_sample_pct"].env_value == "10"
         assert envs["nc.ai_consent_kinds"].env_value == "보수,특채" and envs["nc.owner_approval_kinds"].env_value == "특채"
         assert envs["nc.aged_days"].env_value == "14" and envs["cl.block_expired"].env_value == "1"
 
@@ -171,17 +174,17 @@ def test_worker_group_sees_no_05_screens(make_user, login_as):  # 05 8.1: 폴더
     assert sc["05-09"]["can_read"] is True and sc["05-18"]["can_read"] is False
 
 
-def test_alert_rules_23(db):  # 05 7.19
+def test_alert_rules_24(db):  # 05 7.19 + AI 09 5.4절의 QI-AI-MISS
     with db() as s:
         rules = {r.rule_cd: r for r in s.scalars(select(NtRule).where(NtRule.owner_doc == "05"))}
-        assert len(rules) == 23 and set(rules) == {r[0] for r in s700_base.RULES}
-        assert sum(r.startswith("QI-") for r in rules) == 11 and sum(r.startswith("NC-") for r in rules) == 9
+        assert len(rules) == 24 and set(rules) == {r[0] for r in s700_base.RULES}
+        assert sum(r.startswith("QI-") for r in rules) == 12 and sum(r.startswith("NC-") for r in rules) == 9
         assert sum(r.startswith("CL-") for r in rules) == 3
         daily = {k for k, r in rules.items() if r.extractor}
         assert daily == {"QI-NOTICE-DUE", "QI-HOLD-WAIT", "QI-CERT-SOON", "QI-ITP-MISSING", "NC-DECIDE-DUE", "NC-AGED", "CL-DUE"}
         assert {k for k, r in rules.items() if r.timing == code("1522", "일일", session=s)} == daily - {"QI-NOTICE-DUE"}
         assert {k for k, r in rules.items() if r.mandatory_yn} == {
-            "QI-NOTICE-DUE", "QI-HOLD-WAIT", "QI-REJECT", "NC-ISSUED", "NC-DECIDED", "CL-BLOCKED", "CL-OOT"}
+            "QI-NOTICE-DUE", "QI-HOLD-WAIT", "QI-REJECT", "QI-AI-MISS", "NC-ISSUED", "NC-DECIDED", "CL-BLOCKED", "CL-OOT"}
         r = rules["NC-ISSUED"]
         assert r.importance == code("1523", "높음", session=s) and r.mail_yn and r.screen_yn and not r.pop_yn
         assert r.mail_group == code("1524", "단독", session=s) and "{ncr_no}" in r.line_tpl and "{ncr_no}" in r.param_desc

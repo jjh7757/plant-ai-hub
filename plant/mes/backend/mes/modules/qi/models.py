@@ -1,4 +1,4 @@
-"""검사(qi) 테이블 — MES 05 6.2~6.5절. 21개.
+"""검사(qi) 테이블 — MES 05 6.2~6.5절. 21개 + AI 09 5.1절의 `qi_nde_ai`.
 
 - 공통 컬럼 `created_by/at`, `updated_by/at`은 `AuditMixin`이 준다(6.0절).
 - 다른 테이블을 가리키는 `*_seq`는 정수 칸으로만 두고 외래 키를 걸지 않는다(01 모델과 같다).
@@ -398,6 +398,37 @@ class QiNdeJoint(Base, AuditMixin):
     attach_group_seq = opt(Int)
     j04_result = opt(Str(20))
     note = opt(NStr(200))
+
+
+class QiNdeAi(Base, AuditMixin):
+    """RT 영상마다 한 줄인 AI 선판독 참고 기록(AI 09 5.1절). 검사 기록이 아니다 — `qi_nde_joint`의 칸은 바꾸지 않고, IF-MES-07·데이터북·성적서로 나가지 않는다.
+
+    연동의 `attach_seq`는 이 표의 `ai_seq`다(MES 첨부는 (묶음, 순번) 두 칸 키라 정수 하나가 없다). `file_hash`는 요청을 보낼 때의 영상 SHA-256 —
+    IF-AI-28이 내줄 때 저장소에서 읽은 바이트와 다시 대조한다.
+    """
+
+    __tablename__ = "qi_nde_ai"
+    __table_args__ = (UniqueConstraint("attach_group_seq", "serl"), Index("ix_qi_nde_ai_joint", "insp_seq", "joint_seq", "repair_rev"),
+                      Index("ix_qi_nde_ai_request", "request_id"))
+    ai_seq = pk(Int, auto=True)
+    attach_group_seq = req(Int)
+    serl = req(Int)
+    file_hash = req(Char(64))
+    insp_seq = req(Int)
+    joint_seq = req(Int)
+    repair_rev = req(Int)
+    request_id = req(Str(40))
+    status = req(Code)  # 5532
+    reason = opt(Str(20))  # 띠없음·등급·해시불일치·서버오류·모델불일치
+    film_score = opt(Numeric(5, 4))
+    marks = opt(NText)  # 흔적 목록 JSON [{x,y,w,h,score,kind,kind_cd}], 50개까지. 좌표는 원본 영상 화소
+    model_cd = opt(Str(40))
+    threshold_cd = opt(Str(40))
+    read_at = opt(DT)
+    reader_viewed = flag()  # 검사원이 판독 화면(P05-05)에서 이 영상을 열었는가
+    sample_pick = flag()  # 무작위 확인("자세히 판독")에 뽑혔는가 — 화면에 미리 알리지 않는다
+    zoom_viewed = flag()  # 확대 보기를 한 번 이상 열었는가
+    mismatch = opt(Code)  # 5533 놓침·흔적합격
 
 
 class QiHydro(Base, AuditMixin):

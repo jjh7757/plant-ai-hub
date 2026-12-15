@@ -1,7 +1,7 @@
 // 05 POP 검사 기록(P05-03~06) 화면의 순수 함수: 항목 판정·범위 표시, 필수 빠짐, 버튼 활성 조건, 막는 코드 → 문구, 요청 본문 만들기.
 // 서버가 다시 검사하므로 여기는 편의·안내다(inspLogic.test.ts). 설계서 05 5.3~5.6절·7.5~7.9절.
 import type {
-  BatchBody, GaugeValid, HydroBody, HydroRecord, HydroView, NdeBatch, NdeBatchHead, NdeCounts, NdeHead, NdeJointRow, NdeTarget, PanelStateBase, ReadRow, SelfBody, SelfDraft,
+  AiImage, BatchBody, GaugeValid, HydroBody, HydroRecord, HydroView, NdeBatch, NdeBatchHead, NdeCounts, NdeHead, NdeJointRow, NdeTarget, PanelStateBase, ReadRow, SelfBody, SelfDraft,
   SelfItem, ShotRow,
 } from "./inspApi";
 import { fromLocalInput } from "./logic";
@@ -443,3 +443,42 @@ export function hydroButtons(v: HydroView, funcs: string[]): Record<"save" | "st
     confirm: mk("confirm", hydroConfirmBlockers(rec, v.defaults.gauge_count).length === 0, hydroConfirmBlockers(rec, v.defaults.gauge_count)[0] ?? ""),
   };
 }
+
+// ---------------------------------------------------------------- AI 선판독 (AI 09 5.2·5.3절)
+
+/** 이음 목록 정렬. `number`는 이음번호(기본), `ai`는 [선판독 순]: 흔적있음 → 확인불가(와 결과 없음) → 흔적없음, 같으면 이음번호 순 */
+export type NdeSort = "number" | "ai";
+export function sortNdeJoints<T extends { joint_no: string; repair_rev: number | null; ai_rank?: number }>(joints: T[], by: NdeSort): T[] {
+  const byNo = (a: T, b: T) => a.joint_no.localeCompare(b.joint_no) || (a.repair_rev ?? 0) - (b.repair_rev ?? 0);
+  return [...joints].sort(by === "ai" ? (a, b) => (a.ai_rank ?? 1) - (b.ai_rank ?? 1) || byNo(a, b) : byNo);
+}
+
+/** 선판독 칸 글: 영상이 없으면 `—` */
+export const aiCellText = (j: Pick<NdeJointRow, "ai_text">) => j.ai_text || "—";
+
+/** 영상 위에 겹칠 흔적 상자. 서버의 좌표는 원본 영상 화소라 원본 크기로 나눠 비율(%)로 바꾼다 — 화면 크기가 달라도 같은 자리다. 원본 크기를 모르면 그리지 않는다 */
+export interface BoxPct { left: number; top: number; width: number; height: number; label: string }
+export function markBoxes(ai: Pick<AiImage, "marks" | "img_w" | "img_h"> | null | undefined): BoxPct[] {
+  if (!ai || !ai.img_w || !ai.img_h) return [];
+  const clamp = (v: number) => Math.max(0, Math.min(100, v));
+  return ai.marks.map((m) => {
+    const left = clamp((m.x / ai.img_w!) * 100);
+    const top = clamp((m.y / ai.img_h!) * 100);
+    return {
+      left, top, width: clamp(((m.x + m.w) / ai.img_w!) * 100) - left, height: clamp(((m.y + m.h) / ai.img_h!) * 100) - top,
+      label: `${m.kind ?? "흔적"}${m.score !== null && m.score !== undefined ? ` ${m.score.toFixed(2)}` : ""}`,
+    };
+  });
+}
+
+/** 영상 한 장의 선판독 한 줄 설명(상자 위가 아니라 영상 아래 글) */
+export function aiLine(ai: Pick<AiImage, "status" | "reason" | "marks" | "film_score"> | null | undefined): string {
+  if (!ai || !ai.status || ai.status === "대기") return "선판독 대기 중";
+  if (ai.status === "흔적있음") return `AI 선판독: 흔적 ${ai.marks.length}곳${ai.film_score !== null ? ` · 점수 ${ai.film_score.toFixed(2)}` : ""}`;
+  if (ai.status === "흔적없음") return "AI 선판독: 흔적 없음(참고용 — 판독은 직접 합니다)";
+  if (ai.status === "꺼짐") return "선판독 없음(꺼짐)";
+  return `선판독 없음(${ai.status}${ai.reason ? ` · ${ai.reason}` : ""})`;
+}
+
+/** 표시 상태: 처음 여는 영상은 끈 채로, 다시 열면 켠 채로(사용자가 누르면 바뀜) */
+export const aiShowDefault = (ai: Pick<AiImage, "first_view"> | null | undefined) => !!ai && !ai.first_view;

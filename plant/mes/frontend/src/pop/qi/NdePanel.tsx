@@ -10,7 +10,7 @@ import type { PopPanelProps } from "../panels";
 import { reloadMain, useMainPoll, usePpMain } from "../pp/ppStore";
 import { ErrorLine, InfoLine, Td, Th } from "../pp/ui";
 import { confirmBatch, getNde, type NdeJointRow, type NdeView } from "./inspApi";
-import { countsText, jointKey, ndeButtons, ndeHeadText, progressText, revText, stateLines, warnLines } from "./inspLogic";
+import { aiCellText, countsText, jointKey, ndeButtons, ndeHeadText, progressText, revText, sortNdeJoints, stateLines, warnLines, type NdeSort } from "./inspLogic";
 import { NewBatchDialog, ShotDialog } from "./NdeDialogs";
 import { ncrTargetsText, tryOpenNcr } from "./ncr";
 import { mdhm } from "./logic";
@@ -19,6 +19,8 @@ import { errMsg } from "./qiApi";
 /** 고른 묶음·이음을 작업지시별로 기억한다 — 메인이 다시 그려져 패널이 새로 만들어져도 남는다 */
 const batchByWo = new Map<number, number>();
 const jointsByWo = new Map<number, string[]>();
+/** 이음 목록 정렬(작업지시별로 기억): 기본은 이음번호, [선판독 순]은 AI 흔적 있는 것부터(AI 09 5.2절) */
+const sortByWo = new Map<number, NdeSort>();
 
 export function NdePanel({ wo, state: frameState }: PopPanelProps) {
   const { worker, openDialog } = usePop();
@@ -31,12 +33,14 @@ export function NdePanel({ wo, state: frameState }: PopPanelProps) {
   const [info, setInfo] = useState("");
   const [warns, setWarns] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [sortBy, setSortBy] = useState<NdeSort>(woSeq ? sortByWo.get(woSeq) ?? "number" : "number");
   const [newOpen, setNewOpen] = useState(false);
   const [shotOpen, setShotOpen] = useState(false);
   const woRef = useRef(woSeq);
   const mainPoll = useMainPoll();
 
-  const joints = (v?.batch?.joints ?? []);
+  const joints = sortNdeJoints(v?.batch?.joints ?? [], sortBy);
+  const hasAi = joints.some((j) => !!j.ai_text);
   const selJointSeqs = Array.from(new Set(joints.filter((j) => sel.includes(jointKey(j))).map((j) => j.joint_seq)));
 
   const load = useCallback(async (poll = false) => {
@@ -50,6 +54,7 @@ export function NdePanel({ wo, state: frameState }: PopPanelProps) {
   useEffect(() => { void load(mainPoll()); }, [load, frameState]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickBatch = (id: number) => { if (woSeq) batchByWo.set(woSeq, id); setBatchSel(id); setSel([]); if (woSeq) jointsByWo.delete(woSeq); };
+  const toggleSort = () => { const n: NdeSort = sortBy === "ai" ? "number" : "ai"; if (woSeq) sortByWo.set(woSeq, n); setSortBy(n); };
   const toggleJoint = (j: NdeJointRow) => {
     const k = jointKey(j);
     setSel((cur) => { const n = cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]; if (woSeq) jointsByWo.set(woSeq, n); return n; });
@@ -154,9 +159,15 @@ export function NdePanel({ wo, state: frameState }: PopPanelProps) {
             {b.head.extent_pct !== null && b.head.extent_pct !== undefined && <> · 범위 {b.head.extent_pct}%</>}
             {countsText(b.head.counts) && <> · <b>{countsText(b.head.counts)}</b></>}
           </div>
+          {hasAi && (
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+              <span>정렬: {sortBy === "ai" ? "선판독 순(흔적 있는 것부터)" : "이음번호 순"}</span>
+              <BigButton className="min-h-10 px-3 text-base" onClick={toggleSort}>{sortBy === "ai" ? "이음번호 순" : "선판독 순"}</BigButton>
+            </div>
+          )}
           <div className="max-h-56 overflow-y-auto">
             <table className="w-full border-collapse text-left">
-              <thead><tr><Th>이음</Th><Th>촬영</Th><Th>판독</Th></tr></thead>
+              <thead><tr><Th>이음</Th><Th>촬영</Th><Th>판독</Th>{hasAi && <Th className="text-slate-400">선판독(참고)</Th>}</tr></thead>
               <tbody>
                 {joints.map((j) => {
                   const on = sel.includes(jointKey(j));
@@ -169,6 +180,7 @@ export function NdePanel({ wo, state: frameState }: PopPanelProps) {
                         {j.judge_name && j.judge_name !== "미판독" ? <>{j.judge_name}{j.defect_type_name ? ` · ${j.defect_type_name}` : ""}{j.ind_size_mm ? ` ${j.ind_size_mm}mm` : ""}{j.ind_location ? ` ${j.ind_location}` : ""}
                           <div className="text-sm font-normal text-slate-500">{j.read_by_name ?? ""} {mdhm(j.read_at)}</div></> : <span className="text-slate-400">미판독</span>}
                       </Td>
+                      {hasAi && <Td className="whitespace-nowrap bg-slate-50 text-sm font-normal text-slate-400">{aiCellText(j)}</Td>}
                     </tr>
                   );
                 })}

@@ -3,7 +3,7 @@
 | 주소 | 하는 일 | 감사 사건 |
 |---|---|---|
 | `GET /api/v1/lg/status` | 차단 스위치(파일·화면), 회로 차단기, 모델 설정(보기), 24시간 호출 집계, 에이전트별 오늘 한도와 사용량 | — |
-| `POST /api/v1/lg/switch` | `{enabled, reason?}` 전체 차단 스위치를 켜고 끈다. 파일(`hub.toml`)에서 끈 것은 켤 수 없다(409 `switch_locked_by_file`) | `스위치` |
+| `POST /api/v1/lg/switch` | `{enabled, reason?, switch_cd?}` 전체 차단 스위치를 켜고 끈다(`switch_cd`는 `llm`(기본)·`rt`, `rt`는 RT 선판독 AI 09). 파일(`hub.toml`)에서 끈 것은 켤 수 없다(409 `switch_locked_by_file`) | `스위치` |
 """
 
 from __future__ import annotations
@@ -42,12 +42,18 @@ def build_lg_router(database, sa: SessionAuth) -> APIRouter:
         reason = body.get("reason")
         if reason is not None and (not isinstance(reason, str) or len(reason) > 200):
             raise Invalid("reason은 200자 이하의 글입니다.")
+        switch_cd = body.get("switch_cd", gateway.SWITCH_CD)  # 없으면 llm. `rt`는 RT 선판독 스위치(AI 09 4.2절)
+        if switch_cd not in gateway.SWITCH_CDS:
+            raise Invalid(f"switch_cd는 {'·'.join(gateway.SWITCH_CDS)} 중 하나입니다.")
         with database.session() as s:
-            before, after = gateway.set_switch(s, enabled, by=p.user_id, reason=reason)
-            au.record("스위치", actor_kind=au.PERSON, actor_id=p.user_id, target="LLM 차단 스위치",
-                      result="켬" if enabled else "끔",
-                      detail={"from": before["screen_enabled"], "to": after["screen_enabled"], "effective": after["enabled"],
-                              "file_enabled": after["file_enabled"], "reason": (reason or "")[:200] or None}, session=s)
+            before, after = gateway.set_switch(s, enabled, by=p.user_id, reason=reason, switch_cd=switch_cd)
+            detail = {"from": before["screen_enabled"], "to": after["screen_enabled"], "effective": after["enabled"],
+                      "file_enabled": after["file_enabled"], "reason": (reason or "")[:200] or None}
+            if switch_cd != gateway.SWITCH_CD:
+                detail["switch_cd"] = switch_cd
+            au.record("스위치", actor_kind=au.PERSON, actor_id=p.user_id,
+                      target="LLM 차단 스위치" if switch_cd == gateway.SWITCH_CD else "RT 선판독 차단 스위치",
+                      result="켬" if enabled else "끔", detail=detail, session=s)
             return after
 
     return r

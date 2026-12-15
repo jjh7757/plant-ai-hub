@@ -6,7 +6,7 @@
   `--yes-i-know`가 없으면 멈춘다.
 - serve: http://127.0.0.1:8500. 시작 때 `hub.toml`의 해시와 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절).
   서버 프로세스는 `HUB_EXEC_ENC_KEY`를 갖지 않는다: 환경에 있으면 지우고 경고한다(01 5.3절).
-- worker: 예약 작업 실행기(`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`).
+- worker: 예약 작업 실행기(`RT.PREREAD`·`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`·`OP.RECORD.PURGE`).
 - executor [--interval 10] [--once]: 승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`가 있어야 뜬다. `승인` 건을 집어 실행 계정
   `hubx-to-{sys}`로 IF-AI-11·12를 한 번 부른다(재시도 없음).
 - ifkey: 다른 시스템과 같은 설치 길이다. `issue <받음 계정>`은 표준 출력에 키 원문 한 줄만, `input <보냄 계정>`은 환경 변수
@@ -22,6 +22,8 @@
     반입 기록을 `심사중`으로. 하나라도 다르면 기록을 만들지 않고 종료 코드 1.
   - eval MODEL_CD: 떠 있는 추론 서버(`[lg.local]`)로 반입 시험 묶음(4.2절). 실패면 종료 코드 1.
   - verify MODEL_CD --file F: 승인 해시와 비교. 다르면 `중지`·감사 `해시불일치`, 종료 코드 1.
+- rt model-intake --model-cd C --seg F --band F --eval F [--note …] [--requested-by 사번]: RT 판독 모델 반입(AI 09 3.1절, `rt/intake.py`).
+  파일 해시를 재고 `lg_model`에 `심사중`으로 넣는다. 승인은 사내 모델과 같은 화면 절차(재인증)다.
 - demo push-alerts [--file F] [--hub-url U]: 견본 운영 경보(`plant/hub/demo/alerts.json`, AI 02 4.2·7.2절)를 IF-AI-22로 서명해
   떠 있는 허브에 보낸다. 키는 `hub ifkey issue ops-to-hub`의 것을 환경 변수 `PLANT_IF_KEY`로만 받는다(수집기와 같은 키).
 """
@@ -124,8 +126,11 @@ def record_startup(settings) -> None:
     from .modules.au import services as au
 
     lg = settings.toml.get("lg", {})
-    au.record("설정변경", actor_kind=au.HUB, actor_id="hub serve", target="hub.toml", result="시작",
-              detail={"toml_sha256": settings.toml_hash, "lg": {k: lg.get(k) for k in sorted(lg)}})
+    detail = {"toml_sha256": settings.toml_hash, "lg": {k: lg.get(k) for k in sorted(lg)}}
+    rt = settings.toml.get("rt")
+    if rt:  # RT 선판독 설정(AI 09 4.2절). 키 값은 파일에 없고 환경 변수 이름만 있다
+        detail["rt"] = {k: rt.get(k) for k in sorted(rt)}
+    au.record("설정변경", actor_kind=au.HUB, actor_id="hub serve", target="hub.toml", result="시작", detail=detail)
 
 
 def _serve(host: str, port: int) -> int:
@@ -376,6 +381,35 @@ def _model(a) -> int:
         return _fail(getattr(e, "message", None) or str(e))
 
 
+def _rt(a) -> int:
+    """`hub rt model-intake`: RT 판독 모델 파일의 해시를 재고 반입 기록을 `심사중`으로 만든다(AI 09 3.1절)."""
+    import getpass
+    from pathlib import Path
+
+    from plant_common.errors import AppError
+
+    from .modules.lg.intake import IntakeError
+    from .modules.rt import intake as rt_intake
+
+    cfg = _boot()
+    who = a.requested_by or getpass.getuser()
+    try:
+        r = rt_intake.intake(cfg.database, model_cd=a.model_cd, seg=Path(a.seg), band=Path(a.band), eval_file=Path(a.eval),
+                             note=a.note, requested_by=who)
+    except IntakeError as e:
+        print(e.message, file=sys.stderr)
+        for p in e.problems:
+            print(f"  ✗ {p}", file=sys.stderr)
+        return 1
+    except (AppError, OSError, ValueError) as e:
+        return _fail(getattr(e, "message", None) or str(e))
+    print(f"반입 기록 {r.model_cd}: 심사중. 파일 {len(r.files)}개({', '.join(f['role'] + ' ' + f['name'] for f in r.files)}), "
+          f"파일 목록 해시 {r.artifact_sha256} ({r.artifact_bytes:,} bytes). 신청자 {who}")
+    for w in r.warnings:
+        print(f"  ! {w}")
+    return 0
+
+
 def _job_run(task: str, since: str | None) -> int:
     from sqlalchemy import select
 
@@ -468,6 +502,15 @@ def main(argv: list[str] | None = None) -> int:
     mvf = mds.add_parser("verify", help="승인 해시 재검사")
     mvf.add_argument("model_cd")
     mvf.add_argument("--file", required=True, help="GGUF 파일 또는 원본 폴더")
+    rtp = sub.add_parser("rt", help="RT 선판독(AI 09)")
+    rts = rtp.add_subparsers(dest="rt_cmd", required=True)
+    rti = rts.add_parser("model-intake", help="RT 판독 모델 파일 해시를 재고 반입 기록 심사중")
+    rti.add_argument("--model-cd", dest="model_cd", required=True)
+    rti.add_argument("--seg", required=True, help="판독 모델 파일")
+    rti.add_argument("--band", required=True, help="용접부 찾기 모델 파일")
+    rti.add_argument("--eval", required=True, help="시험 결과 JSON 파일(result: 통과·경고·실패)")
+    rti.add_argument("--note", default=None)
+    rti.add_argument("--requested-by", dest="requested_by", default=None)
     jp = sub.add_parser("job", help="예약 작업")
     jps = jp.add_subparsers(dest="job_cmd", required=True)
     jrun = jps.add_parser("run", help="작업을 지금 한 번 실행한다(수동)")
@@ -497,6 +540,8 @@ def main(argv: list[str] | None = None) -> int:
         return _sync(a.full)
     if a.cmd == "agent":
         return _agent_setup(a)
+    if a.cmd == "rt":
+        return _rt(a)
     if a.cmd == "job":
         return _job_run(a.task, a.since)
     if a.cmd == "model":

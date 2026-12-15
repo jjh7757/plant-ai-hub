@@ -43,11 +43,11 @@ def test_other_inspection_numbers(demo):  # 05 7.20 견본 범위: 01568(0001 �
         assert s.scalar(select(func.count()).select_from(QiInsp).where(QiInsp.insp_no.in_(["QI-2027-00087", "QI-2027-00118"]))) == 2
 
 
-def test_requests(demo):  # 05 7.20 검사 요청: QR202701080002 완료(01-11 11:05), QR202701160003 접수(01-18 08:40 최유진)
+def test_requests(demo):  # 05 7.20 검사 요청: QR202701080002 완료(01-11 11:05), QR202701160003 접수(01-18 08:40 최유진) → 같은 날 08:52 묶음 `QI-2027-00132`가 생겨 검사중(s950 RT 선판독 장면)
     with demo() as s:
         r = {q.req_no: q for q in s.scalars(select(QiReq))}
         assert code_name(r["QR202701080002"].status, session=s) == "완료" and str(r["QR202701080002"].requested_at) == "2027-01-08 16:10:00"
-        assert code_name(r["QR202701160003"].status, session=s) == "접수" and str(r["QR202701160003"].accepted_at) == "2027-01-18 08:40:00"
+        assert code_name(r["QR202701160003"].status, session=s) == "검사중" and str(r["QR202701160003"].accepted_at) == "2027-01-18 08:40:00"
 
 
 def test_gauges_and_certs(demo):  # 05 7.20 계측기(D): DM-03 만료임박, PG-009 만료·교정중, 나머지 유효

@@ -1,0 +1,21 @@
+# RT 선판독 서버 설정 견본. 복사해서 rtread.toml로 쓴다(rtread.toml은 저장소에 넣지 않는다).
+
+[server]
+host = "127.0.0.1"                    # 추론 구역 IP. 시연 PC는 루프백
+port = 8610
+api_key_file = "C:/경로/rtread.key"   # 키는 파일로. 명령 인자·환경 변수에 키 값을 쓰지 않는다
+max_body_mb = 64
+max_side_px = 30000
+device = "xpu"                        # 또는 "cpu"
+reverify_minutes = 60                 # 0이면 실행 중 재검사를 하지 않는다
+
+[model]
+model_cd = "rt-r50-20261215"
+seg_file = "C:/경로/r50_best.pt"
+seg_sha256 = "승인 기록에 적은 해시(소문자 hex 64자)"
+band_file = "C:/경로/band_best.pt"
+band_sha256 = "승인 기록에 적은 해시(소문자 hex 64자)"
+
+[threshold]
+threshold_cd = "miss_low"
+value = 0.0366

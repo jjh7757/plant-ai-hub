@@ -11,6 +11,8 @@
 [묶음 확정](insp_services.insp_confirm → prepare_confirm → apply_joints) — 모든 이음 판독, 이음마다 04 joint_set_inspected(같은 트랜잭션, 거절이면 전체 되돌림)
 ```
 
+- RT 영상 AI 선판독(AI 09, `nde_ai.py`): 촬영 기록 저장 때 새 영상마다 `qi_nde_ai` 행과 IF-AI-26을 쌓고(`qi.ai_rt_enabled`), 판독 저장은 POP에서 무작위 확인에 뽑힌 영상의
+  확대 보기를 열었는지 본다. 묶음 확정 때 `nde_ai.on_confirm`(`insp_services._confirm`)이 엇갈림을 적는다. `qi_nde_joint`의 칸은 바꾸지 않는다.
 - 대상 이음은 04 `joint_nde_targets(검사 작업지시, 방법)`의 것만(7.7절 "대상"). 묶음 하나 = 방법 하나, 차수·시점은 섞여도 된다.
 - 판독 자격(7.8절): `cert_services.inspector_qualified(판독자, 방법, 검사일)`. 거짓이면 403 `QI_READER_NOT_QUALIFIED`("판독 자격 없음 — {사유}").
   확정 때의 판독 근거 자격·레벨을 `qi_nde.reader_cert_seq`·`reader_level`에 남긴다.
@@ -36,6 +38,7 @@ from ..md.models import MdDefectType, MdInspItem
 from ..sy.services import env_bool
 from ..wo.models import WoWorkorder
 from . import insp_services as ins
+from . import nde_ai
 from .cert_services import inspector_qualified
 from .common import Actor, cd, claim, files_in, nm, now, put_files, row, sess, to_date, to_dt
 from .models import QiInsp, QiInspGauge, QiInspItem, QiItp, QiItpAct, QiNde, QiNdeJoint
@@ -287,6 +290,7 @@ def nde_shots(insp_seq: int, rows: list[dict], *, actor: Actor | None = None, re
         grp = put_files(x.get("files"), group=int(grp) if grp else None, grade=i.sec_grade, table="qi_nde_joint", seq=i.insp_seq, s=s)
         if grp:
             r.attach_group_seq = int(grp)
+        nde_ai.enqueue_new_images(i, n, r, s)  # AI 09: RT면 새 영상마다 선판독 요청 IF-AI-26(설정이 꺼져 있으면 아무것도 안 한다)
         n.shoot_from = min(n.shoot_from or r.shot_at, r.shot_at)
         n.shoot_to = max(n.shoot_to or r.shot_at, r.shot_at)
         done += 1
@@ -364,6 +368,11 @@ def nde_reads(insp_seq: int, rows: list[dict], *, actor: Actor | None = None, re
                 continue
             if digital and not files_in(r.attach_group_seq, s):
                 errs.add("rows", k, "attach_group_seq", f"{r.joint_no}: 디지털 영상 첨부가 먼저입니다.")
+                continue
+        if actor is not None and actor.channel == "POP" and jname != "면제":  # AI 09 5.3절 무작위 확인(AI 표시가 있는 POP에서만)
+            lack = nde_ai.check_zoom(i.insp_seq, r.joint_seq, r.repair_rev, r.joint_no, s)
+            if lack:
+                errs.add("rows", k, "judge", lack)
                 continue
         dt = _defect(x.get("defect_type_seq") or x.get("defect_type_cd"), s)
         if jname == "불합격" and dt is None:
@@ -483,6 +492,7 @@ def unapply_joints(i: QiInsp, s: Session) -> list[dict]:
     """취소(7.5절): 04에 반영한 이음마다 같은 `insp_seq`로 `보류`를 다시 넣어 판정을 뺀다(그 요구는 다시 검사 대상). 04가 하나라도 거절
     (`repair_started` 등)하면 409 `joint_rejected` — 취소 전체가 되돌아간다(확정 때와 같다). 반환: 04가 알려 준 `open_repair`들."""
     n = _nde(i, s)
+    nde_ai.clear_mismatch(i, s)
     rejected, opens = [], []
     for j in _joint_rows(i, s):
         if not j.j04_result:
@@ -531,6 +541,7 @@ def nde_batch_view(insp_seq: int, *, session: Session | None = None) -> dict:
                  read_by_name=worker_name(j.read_by, s), shot_by_name=worker_name(j.shot_by, s), files=files_in(j.attach_group_seq, s),
                  rev_text=f"R{j.repair_rev}")
         joints.append(d)
+    nde_ai.attach_to_joints(i.insp_seq, joints, s)  # 선판독 칸·정렬 순번(AI 09 5.2절). 판정 칸과 별개의 참고 값이다
     nos = [j["joint_no"] for j in joints]
     head["joint_range"] = joint_range(nos)
     head["counts"] = batch_counts(i, s)

@@ -75,6 +75,8 @@ export interface NdeJointRow {
   judge: string | null; judge_name: string | null; defect_type_seq: number | null; defect_type_name: string | null;
   ind_location: string | null; ind_size_mm: string | number | null; ind_cnt: number | null; read_by_name: string | null; read_at: string | null;
   j04_result: string | null; note: string | null;
+  // AI 선판독(AI 09 5.2절): 참고 값이다. 판정 칸과 섞지 않는다. 영상이 없으면 ai_text는 null, ai_rank는 1
+  ai_status?: string | null; ai_text?: string | null; ai_rank?: number; ai_cnt?: number;
 }
 export interface NdeBatchHead extends InspRow {
   method_cd: string | null; method_name: string | null; std_text: string | null; technique: string | null; media_kind_name: string | null; extent_pct: number | string | null;
@@ -103,9 +105,16 @@ export interface ShotRow { joint_seq: number; repair_rev?: number | null; media_
 export interface ReadRow {
   joint_seq: number; repair_rev?: number | null; judge: string; defect_type_cd?: string; defect_type_seq?: number; ind_location?: string; ind_size_mm?: string; ind_cnt?: number; note?: string;
 }
+/** 영상 하나의 AI 선판독. 흔적 상자 좌표는 원본 영상 화소(img_w·img_h가 원본 크기). 무작위 확인에 뽑혔는지는 서버가 알려 주지 않는다 */
+export interface AiMark { x: number; y: number; w: number; h: number; score: number | null; kind: string | null; kind_cd?: string | null }
+export interface AiImage {
+  ai_seq: number; serl: number; file_name: string | null; status: string | null; reason: string | null; film_score: number | null; marks: AiMark[];
+  img_w: number | null; img_h: number | null; model_cd: string | null; threshold_cd: string | null; read_at: string | null; first_view: boolean;
+}
 export interface JointView {
   joint: { joint_seq: number; joint_no: string; [k: string]: unknown };
   row: NdeJointRow;
+  ai?: AiImage[];
   images: { serl: number; file_name: string; url: string }[];
   prev: { insp_no: string | null; repair_rev: number | null; judge_name: string | null; media_no: string | null; attach_group_seq: number | null }[];
   reader: { ok: boolean; level_name: string | null; cert_no: string | null; valid_to: string | null; eye_next_date: string | null; message: string | null } | null;
@@ -119,6 +128,8 @@ export const getBatch = (id: number) => popGet<NdeBatch>(`${Q}/nde/batches/${id}
 export const saveShots = (id: number, rows: ShotRow[]) => popPost<NdeBatch>(`${Q}/nde/batches/${id}/shots`, { rows });
 export const saveReads = (id: number, rows: ReadRow[]) => popPost<NdeBatch>(`${Q}/nde/batches/${id}/reads`, { rows });
 export const confirmBatch = (id: number) => popPost<Confirmed>(`${Q}/nde/batches/${id}/confirm`, {});
+/** 다른 영상을 열었다(zoom 없음) / 확대 보기를 열었다(zoom: true). 서버는 `{ok}`만 돌려준다 */
+export const markAiSeen = (aiSeq: number, zoom = false) => popPost<{ ok: boolean }>(`${Q}/nde/ai/${aiSeq}/seen`, zoom ? { zoom: true } : {});
 export const getJointView = (joint: number, batch: number) => popGet<JointView>(`${Q}/nde/joints/${joint}${popQs({ batch })}`);
 
 // ---------------------------------------------------------------- P05-06 수압시험 (7.3절)

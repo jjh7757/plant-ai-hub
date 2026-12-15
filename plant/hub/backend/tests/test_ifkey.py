@@ -33,7 +33,7 @@ def acct(db, account_id):
 def test_seeded_accounts(db):
     with db() as s:
         rows = {a.account_id: a for a in s.scalars(select(IfAccount))}
-        assert len(rows) == 10
+        assert len(rows) == 12
         assert rows["hub-to-erp"].allowed_if == "IF-AI-01,IF-AI-02,IF-AI-03" and code_name(rows["hub-to-erp"].direction) == "보냄"
         assert all(rows[f"hubx-to-{x}"].key_wrap == "실행" and rows[f"hubx-to-{x}"].allowed_if == "IF-AI-11,IF-AI-12"
                    for x in ("erp", "pms", "mes", "gw"))

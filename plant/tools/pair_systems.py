@@ -10,6 +10,7 @@
 서버를 띄우기 전에, 네 시스템 모두 `reset`을 한 뒤에 돌린다. 표준 라이브러리만 쓴다.
 
 AI 허브(`plant/hub/backend`, `hub reset` 뒤): 읽기 계정 `hub-to-{erp,pms,mes,gw}`는 네 시스템이 발급하고 허브가 넣는다.
+RT 선판독 계정 둘(`mes-to-hub`: 허브 받음·MES 보냄, `hubr-to-mes`: MES 받음·허브 보냄)도 `--no-hub`가 아니면 함께 짝짓는다.
 실행 계정 `hubx-to-*`는 허브 쪽 입력에 `HUB_EXEC_ENC_KEY`가 있어야 해서(AI 01 5.3절) 이 스크립트를 돌리는 환경에
 그 값이 있을 때만 짝짓고, 없으면 건너뛴다고 알린다. `backup-to-hub`는 아래 `--backup`. `--no-hub`면 허브 계정은 모두 건너뛴다.
 
@@ -45,6 +46,9 @@ ACCOUNTS = [
 HUB_READ = [(f"hub-to-{s}", s, "hub", p) for s, p in (("erp", 8100), ("pms", 8200), ("mes", 8300), ("gw", 8400))]
 HUB_EXEC = [(f"hubx-to-{s}", s, "hub", p) for s, p in (("erp", 8100), ("pms", 8200), ("mes", 8300), ("gw", 8400))]
 HUB_ALL = HUB_READ + HUB_EXEC
+# RT 선판독(AI 09 4.1절): `mes-to-hub`는 MES가 허브에 요청을 보내는 계정(IF-AI-26, 발급은 허브·입력은 MES, 허브 상대주소 8500),
+# `hubr-to-mes`는 허브가 MES에 결과를 쓰는 계정(IF-AI-27, 발급은 MES·입력은 허브, MES 상대주소 8300). 영상 가져오기(IF-AI-28)는 위 `hub-to-mes`가 한다.
+HUB_RT = [("mes-to-hub", "hub", "mes", 8500), ("hubr-to-mes", "mes", "hub", 8300)]
 # 운영 수집기(AI 02 4.4절): 발급은 허브, 입력은 수집기("ops"는 plant/ops/collector의 plantcollect)
 OPS = [("ops-to-hub", "hub", "ops", 8500)]
 # 백업 서버 도구(AI 03 5.4절): 발급은 허브, 입력은 plantbackup("backup"은 plant/ops/backup)
@@ -94,14 +98,14 @@ def main(argv: list[str] | None = None) -> int:
 
     plan = list(ACCOUNTS)
     if not a.no_hub:
-        plan += HUB_READ
+        plan += HUB_READ + HUB_RT
         if os.environ.get("HUB_EXEC_ENC_KEY"):
             plan += HUB_EXEC
         else:
             print("hubx-to-*: HUB_EXEC_ENC_KEY가 이 환경에 없어 실행 계정 넷은 건너뜁니다(AI 01 5.3절).", file=sys.stderr)
     ops = [(a_, i_, s_, a.hub_port) for a_, i_, s_, _ in OPS]
     backup = [(a_, i_, s_, a.hub_port) for a_, i_, s_, _ in BACKUP]
-    known = {x[0] for x in ACCOUNTS + HUB_ALL + ops + backup}
+    known = {x[0] for x in ACCOUNTS + HUB_ALL + HUB_RT + ops + backup}
     only = [x.strip() for x in a.only.split(",") if x.strip()]
     bad = [x for x in only if x not in known]
     if bad:

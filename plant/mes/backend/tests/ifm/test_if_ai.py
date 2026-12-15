@@ -116,8 +116,9 @@ def test_hub_accounts_seeded_and_peer_mapping(db):
     assert peer_of_if("IF-AI-01") == "허브"
     with db() as s:
         rows = {a.account_id: a.allowed_if for a in s.scalars(select(IfAccount))}
-    assert rows[READ] == "IF-AI-01,IF-AI-02" and rows[EXEC] == "IF-AI-11,IF-AI-12"
-    assert not any("IF-AI" in (v or "") for k, v in rows.items() if not k.startswith("hub"))
+    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-28" and rows[EXEC] == "IF-AI-11,IF-AI-12"  # IF-AI-28(RT 영상 가져오기)은 읽기 계정이 한다
+    assert rows["hubr-to-mes"] == "IF-AI-27" and rows["mes-to-hub"] == "IF-AI-26"  # RT 선판독 결과 쓰기·요청 보내기(AI 09 4.1절)
+    assert not any("IF-AI" in (v or "") for k, v in rows.items() if not k.startswith("hub") and k != "mes-to-hub")
 
 
 def test_signature_and_allowed_interfaces(hub, make_user):

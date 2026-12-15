@@ -93,3 +93,19 @@ max_turns = 12
 max_tool_calls = 30
 max_tokens = 8000
 timeout_sec = 120
+
+# RT 필름 선판독(AI 09 4.2절). 사내 판독 서버(plant/rtread) 하나로만 영상을 보낸다. 외부 모델로 보내는 설정은 없다.
+# 기본은 끔: 꺼져 있으면 IF-AI-26은 받되 결과를 `꺼짐`으로 돌려준다. 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 판독한다
+# (`hub rt model-intake` → 화면 승인, 허브 README "RT 선판독(09)").
+[rt]
+enabled = false
+# 호스트는 루프백(127.0.0.0/8, localhost)·사설 IP(10/8, 172.16/12, 192.168/16) 숫자 주소만. 도메인 이름·공인 IP는 기동 거부
+base_url = "http://127.0.0.1:8610"
+# 판독 서버 /v1/rt/model이 알려 주는 값과 같아야 한다. 다르면 판독하지 않는다(모델불일치)
+model_cd = "rt-r50-20261215"
+threshold_cd = "miss_low"
+# 판독 서버 API 키 값은 이 환경 변수에만 둔다(이 파일·감사·로그에 남기지 않는다)
+api_key_env = "HUB_RTREAD_KEY"
+timeout_sec = 60
+# 판독·결과 보내기를 다시 시도하는 최대 횟수(지수 대기). 넘으면 `실패`(서버오류)·`보냄실패`
+max_tries = 5

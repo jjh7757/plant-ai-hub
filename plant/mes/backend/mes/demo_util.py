@@ -115,8 +115,8 @@ def set_serial(s, rule_cd: str, base_date: date | None, parent: str | None, next
 
 # ---------------------------------------------------------------- 연동
 
-def receive(s, fn, if_no: str, path: str, body, when: str | None = None, *, key: str | None = None):
-    """ERP가 보낸 것처럼 받는 처리 `fn(req)`를 부르고 연동 기록(`if_log`)을 남긴다. 결과(`InboundResult`)를 돌려준다.
+def receive(s, fn, if_no: str, path: str, body, when: str | None = None, *, key: str | None = None, account_id: str = "erp-to-mes"):
+    """ERP가 보낸 것처럼 받는 처리 `fn(req)`를 부르고 연동 기록(`if_log`)을 남긴다. 다른 상대(예: 허브 `hubr-to-mes`)가 보낸 것처럼 부르려면 `account_id`를 준다. 결과(`InboundResult`)를 돌려준다.
     HTTP 서명·계정 검사는 건너뛴다(같은 트랜잭션 안에서 부르므로). 거절이면 예외를 그대로 낸다(시연 자료는 거절이 없어야 한다)."""
     from mes.modules.ifm import services as ifs
 
@@ -125,9 +125,9 @@ def receive(s, fn, if_no: str, path: str, body, when: str | None = None, *, key:
     rid = str(uuid.uuid4())
     started = clock.now_ms()
     res = ifs.InboundResult(if_key=key)
-    req = ifs.InboundRequest(session=s, if_no=if_no, path=path, account_id="erp-to-mes", request_id=rid, body=body, if_key=key,
+    req = ifs.InboundRequest(session=s, if_no=if_no, path=path, account_id=account_id, request_id=rid, body=body, if_key=key,
                              result=res)
-    with use(user_seq=ifs._system_erp_user(s), actor_kind="if", actor_label="연동:erp-to-mes"):
+    with use(user_seq=ifs._system_erp_user(s), actor_kind="if", actor_label=f"연동:{account_id}"):
         out = fn(req)
     if isinstance(out, ifs.InboundResult) and out is not res:
         res = out
@@ -136,7 +136,7 @@ def receive(s, fn, if_no: str, path: str, body, when: str | None = None, *, key:
     if res.errors:
         raise RuntimeError(f"시연 수신이 거절됐습니다: {if_no} {res.errors}")
     body_text, summarized = ifs.log_body(if_no, key, body, res.sec_grade, session=s)
-    ifs.write_if_log(session=s, direction=ifs.dir_cd("받음"), if_no=if_no, if_key=key, request_id=rid, account_id="erp-to-mes",
+    ifs.write_if_log(session=s, direction=ifs.dir_cd("받음"), if_no=if_no, if_key=key, request_id=rid, account_id=account_id,
                      started_at=started, http_status=200, agent_result=ifs.result_cd("성공"), agent_detail="서명 확인",
                      mes_result=ifs.result_cd("경고" if res.warnings else "성공"), warn_detail="; ".join(res.warnings) or None,
                      processed_count=res.processed, skipped_count=res.skipped, held_count=res.held, error_count=0,

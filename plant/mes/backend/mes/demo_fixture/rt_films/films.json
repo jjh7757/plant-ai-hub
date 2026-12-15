@@ -1,0 +1,115 @@
+[
+ {
+  "file": "HPEV-CW-031_1.jpg",
+  "joint_no": "HPEV-CW-031",
+  "drawn": [],
+  "note": "정상",
+  "seed": 4,
+  "role": "흔적없음",
+  "sha256": "a4cadb3b47a86e225d1391143c0466680b6691808f4dd65daa85559d6854363e",
+  "bytes": 127708
+ },
+ {
+  "file": "HPEV-CW-032_1.jpg",
+  "joint_no": "HPEV-CW-032",
+  "drawn": [
+   [
+    "기공",
+    0.3
+   ],
+   [
+    "기공",
+    0.62
+   ]
+  ],
+  "note": "기공 무리 둘",
+  "seed": 0,
+  "role": "짚음",
+  "sha256": "a8d9b7666087d1a55263fc27f56fda9b9d11bce4e7f469a79378d8af1c772a73",
+  "bytes": 127575
+ },
+ {
+  "file": "HPEV-CW-033_1.jpg",
+  "joint_no": "HPEV-CW-033",
+  "drawn": [],
+  "note": "정상",
+  "seed": 4,
+  "role": "흔적없음",
+  "sha256": "725afbc404ff568547598b91279afc5d5360c603b2c5c3862ad0ba8e43e98c0f",
+  "bytes": 127819
+ },
+ {
+  "file": "HPEV-CW-034_1.jpg",
+  "joint_no": "HPEV-CW-034",
+  "drawn": [
+   [
+    "슬래그",
+    0.45
+   ]
+  ],
+  "note": "슬래그 혼입",
+  "seed": 2,
+  "role": "놓침(검사원이 찾는다)",
+  "sha256": "b76beb0545ddd5022bdfbe4baf57bde175054cb8fa0d028e7723b6ccdf56576c",
+  "bytes": 127557
+ },
+ {
+  "file": "HPEV-CW-035_1.jpg",
+  "joint_no": "HPEV-CW-035",
+  "drawn": [
+   [
+    "융합불량",
+    0.55
+   ],
+   [
+    "균열",
+    0.25
+   ]
+  ],
+  "note": "융합불량과 균열",
+  "seed": 0,
+  "role": "짚음",
+  "sha256": "fe4257b8d53e290d8b883d040f7ac1dad2f530f19d97e5f4a77ecbad6cf54fe7",
+  "bytes": 128174
+ },
+ {
+  "file": "HPEV-CW-036_1.jpg",
+  "joint_no": "HPEV-CW-036",
+  "drawn": [
+   [
+    "긁힘",
+    0.5
+   ]
+  ],
+  "note": "띠 밖 필름 긁힘(결함 아님)",
+  "seed": 0,
+  "role": "흔적있음(긁힘을 잘못 짚음)",
+  "sha256": "1b9459605dc7c09ccaa44edf64f4e44ad48ea1f471f9c319725ca06d777c987f",
+  "bytes": 128300
+ },
+ {
+  "file": "HPEV-CW-037_1.jpg",
+  "joint_no": "HPEV-CW-037",
+  "drawn": [
+   [
+    "흐림",
+    0
+   ]
+  ],
+  "note": "노출 과다(띠가 안 보임)",
+  "seed": 0,
+  "role": "확인불가",
+  "sha256": "d792eba4e0e3b242eb7b7012ae2b2ef8be3ec19e1b2b0f8a5afe6ffcee3b6de6",
+  "bytes": 105923
+ },
+ {
+  "file": "HPEV-CW-038_1.jpg",
+  "joint_no": "HPEV-CW-038",
+  "drawn": [],
+  "note": "정상",
+  "seed": 1,
+  "role": "흔적있음(정상을 잘못 짚음)",
+  "sha256": "de3d19edfb64edde2756d55455c8b144056e16478dff896bde3cdd009e4996e7",
+  "bytes": 127916
+ }
+]

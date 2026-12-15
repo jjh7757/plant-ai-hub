@@ -65,6 +65,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.lg.gateway import startup_check
 
     startup_check(settings)  # hub.toml [lg] 검사: 추론 프로필·다른 리전·생각 켬이면 여기서 멈춘다(네트워크 없음)
+    from .modules.rt.config import startup_check as rt_startup_check
+
+    rt_startup_check(settings)  # hub.toml [rt] 검사: 판독 서버 주소가 사내(루프백·사설 숫자 IP)가 아니면 여기서 멈춘다
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router

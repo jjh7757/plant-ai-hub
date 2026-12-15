@@ -15,6 +15,10 @@
 | `POST nde/batches/{검사}/reads` | `QI.NDE.READ` | `{rows[{joint_seq, repair_rev?, judge★, defect_type_seq | defect_type_cd, ind_location, ind_size_mm, ind_cnt, note}]}` | 묶음 |
 | `POST nde/batches/{검사}/confirm` | `QI.NDE.READ` | `{}` | 검사 기록 행 + `warnings[]`, `ncr_drafts[]`, `seq_no`, `open_ncr`(불합격 이음 → P05-07 맥락) |
 | `GET nde/joints/{이음}?batch=` (더함, P05-05) | — | | `{joint(04 joint_get), row(그 묶음의 이음 행), images[{serl, file_name, url}], prev[](앞 차수 결과), reader{ok, level_name, cert_no, valid_to, eye_next_date, message}}` |
+| `POST nde/ai/{ai_seq}/seen` (더함, AI 09) | — | `{zoom?: true}` | `{ok}`. 다른 영상을 열었을 때·확대 보기를 열었을 때 부른다 |
+
+AI 선판독(AI 09): 이음 판독 응답에 `ai[{ai_seq, serl, file_name, status, reason, film_score, marks[{x,y,w,h,score,kind}], img_w, img_h, first_view, …}]`가 더해지고
+(`marks` 좌표는 원본 영상 화소, `img_w`·`img_h`가 원본 크기), 묶음의 이음 행에 `ai_status`·`ai_text`·`ai_rank`·`ai_cnt`가 더해진다. `reads`는 무작위 확인에 뽑힌 영상의 확대 보기를 열지 않았으면 422.
 
 - 촬영·판독 저장은 03 열린 실적이 있어야 한다(409 `no_open_result`·`paused`). 촬영 실적과 판독 실적은 다른 사람의 다른 실적이어도 된다(5.4절 규칙 ①).
 - 오류: 403 `QI_READER_NOT_QUALIFIED`("판독 자격 없음 — 사유"), 409 `QI_GAUGE_INVALID`·`unread`·`joint_rejected`(`detail.rejected[]`)·`duplicate`·`not_editable`,
@@ -34,10 +38,11 @@ from ...sy.pop_services import PopCtx, pop_api
 from ...sy.services import has_func
 from ...wo.models import WoWorkorder
 from .. import insp_services as ins
+from .. import nde_ai
 from .. import nde_panel as pan
 from .. import nde_services as nde
 from ..common import actor_of_pop, cd, nm
-from ..models import QiNdeJoint
+from ..models import QiNdeAi, QiNdeJoint
 from ._common import j, run, wo_of
 from .insp import guarded, insp_of, ncr_ctx, open_result
 
@@ -200,5 +205,20 @@ def joint_view(joint_seq: int, ctx: PopCtx, batch: int = Query(...)):
     if q is not None:
         reader = {"ok": q["ok"], "level_name": nm(q["level"], s), "cert_no": q["cert_no"], "valid_to": q["valid_to"],
                   "eye_next_date": q["eye_next_date"], "message": q["message"]}
-    return j({"joint": joint_get(joint_seq, session=s), "row": row, "images": imgs, "prev": prev, "reader": reader,
+    # AI 선판독(AI 09 5.3절): 영상별 흔적 상자. 처음 여는 영상은 `first_view`라 화면이 표시를 끈 채로 연다. 무작위 확인에 뽑혔는지는 싣지 않는다
+    ai = nde_ai.ai_images(i.insp_seq, joint_seq, jr.repair_rev, s)
+    return j({"joint": joint_get(joint_seq, session=s), "row": row, "images": imgs, "prev": prev, "reader": reader, "ai": ai,
               "batch": {"insp_seq": i.insp_seq, "insp_no": i.insp_no, "method_cd": v["head"]["method_cd"]}})
+
+
+@router.post("/nde/ai/{ai_seq}/seen", summary="선판독 영상을 열었다 (P05-05)")
+@pop_api(program=READ_PROGRAM)
+def ai_seen(ai_seq: int, ctx: PopCtx, body: dict = Body(default={})):
+    """판독 창에서 다른 영상을 열었을 때(`reader_viewed`), 확대 보기를 열었을 때(`zoom: true` → `zoom_viewed`) 부른다. 응답은 비어 있다 —
+    무작위 확인에 뽑혔는지는 어느 응답에도 싣지 않는다."""
+    a = ctx.session.get(QiNdeAi, ai_seq)
+    if a is None:
+        raise Forbidden("선판독 영상이 아닙니다.", detail={})
+    _batch_of(ctx, a.insp_seq)
+    nde_ai.mark_seen(ai_seq, ctx.session, zoom=bool((body or {}).get("zoom")))
+    return j({"ok": True})

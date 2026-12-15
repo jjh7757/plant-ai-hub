@@ -152,31 +152,44 @@ def startup_check(settings: Any) -> LgConfig:
 # ---------------------------------------------------------------- ① 차단 스위치
 
 
-def switch_state(s: Session) -> dict:
-    c = lgconfig.current()
-    row = s.get(LgSwitch, SWITCH_CD)
+SWITCH_CDS = ("llm", "rt")  # `rt`: RT 선판독 차단 스위치(AI 09 4.2절). 파일 쪽 값은 `hub.toml [rt] enabled`
+
+
+def _file_enabled(switch_cd: str) -> bool:
+    if switch_cd == "rt":
+        from ..rt import config as rtconfig
+
+        return rtconfig.current().enabled
+    return lgconfig.current().enabled
+
+
+def switch_state(s: Session, switch_cd: str = SWITCH_CD) -> dict:
+    file_on = _file_enabled(switch_cd)
+    row = s.get(LgSwitch, switch_cd)
     screen = True if row is None else bool(row.enabled)
-    return {"enabled": bool(c.enabled and screen), "file_enabled": c.enabled, "screen_enabled": screen,
+    return {"enabled": bool(file_on and screen), "file_enabled": file_on, "screen_enabled": screen,
             "changed_by": row.changed_by if row else None,
             "changed_at": row.changed_at.isoformat() if row and row.changed_at else None,
             "reason": row.reason if row else None}
 
 
-def set_switch(s: Session, enabled: bool, *, by: str, reason: str | None) -> tuple[dict, dict]:
-    """화면 스위치를 바꾼다. (전, 후). 파일에서 끈 것은 화면에서 켤 수 없다(409)."""
-    c = lgconfig.current()
-    if enabled and not c.enabled:
-        raise Conflict("hub.toml에서 lg.enabled = false로 꺼 두었습니다. 파일을 고치고 허브를 다시 띄워야 켤 수 있습니다.",
+def set_switch(s: Session, enabled: bool, *, by: str, reason: str | None, switch_cd: str = SWITCH_CD) -> tuple[dict, dict]:
+    """화면 스위치를 바꾼다. (전, 후). 파일에서 끈 것은 화면에서 켤 수 없다(409). `switch_cd`는 `llm`(기본)·`rt`."""
+    if switch_cd not in SWITCH_CDS:
+        raise Conflict(f"모르는 스위치입니다: {switch_cd}", code="unknown_switch")
+    if enabled and not _file_enabled(switch_cd):
+        key = "rt.enabled" if switch_cd == "rt" else "lg.enabled"
+        raise Conflict(f"hub.toml에서 {key} = false로 꺼 두었습니다. 파일을 고치고 허브를 다시 띄워야 켤 수 있습니다.",
                        code="switch_locked_by_file")
-    before = switch_state(s)
-    row = s.get(LgSwitch, SWITCH_CD)
+    before = switch_state(s, switch_cd)
+    row = s.get(LgSwitch, switch_cd)
     if row is None:
-        row = LgSwitch(switch_cd=SWITCH_CD)
+        row = LgSwitch(switch_cd=switch_cd)
         s.add(row)
     row.enabled, row.changed_by, row.changed_at = bool(enabled), by[:50], clock.now()
     row.reason = (reason or None) and str(reason)[:200]
     s.flush()
-    return before, switch_state(s)
+    return before, switch_state(s, switch_cd)
 
 
 # ---------------------------------------------------------------- ⑧ 회로 차단기 (4.5절)

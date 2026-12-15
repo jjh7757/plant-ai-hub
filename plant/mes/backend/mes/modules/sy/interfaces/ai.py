@@ -6,6 +6,11 @@
 | IF-AI-02 계정 상태 | `GET /if/v1/mes/ai/accounts/{emp_no}?req_emp_no=` | `hub-to-mes` |
 | IF-AI-11 잠금 해제 | `POST /if/v1/mes/ai/accounts/{emp_no}/unlock` | `hubx-to-mes` |
 | IF-AI-12 비밀번호 재설정 | `POST /if/v1/mes/ai/accounts/{emp_no}/password-reset` | `hubx-to-mes` |
+| IF-AI-28 RT 영상 가져오기 | `GET /if/v1/mes/ai/nde-media/{attach_seq}` | `hub-to-mes` |
+| IF-AI-27 RT 선판독 결과 | `POST /if/v1/mes/ai/rt-results` | `hubr-to-mes` |
+
+IF-AI-27·28(RT 필름 AI 선판독, AI 09)의 처리는 `qi/nde_ai.py`에 있다(`qi/interfaces/rt_ai.py`가 불러와 등록한다). MES가 허브에 보내는
+IF-AI-26(`POST /if/v1/hub/rt/requests`, 계정 `mes-to-hub`)도 거기서 쌓는다.
 
 MES에는 IF-AI-03(사원 목록)이 없다. 서명 v2·허용 인터페이스(다른 계정은 403)·같은 요청 ID(409)·연동 기록은 MES 자체 수신
 장식자(`ifm/services.py`)가 한다. 이 장식자는 건수 형식 응답만 돌려주므로 `InboundData`로 자료 본문을 돌려주게 늘렸다.

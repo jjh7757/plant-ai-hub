@@ -644,6 +644,9 @@ def _confirm(insp_seq: int, actor: Actor | None, judge: Any, s: Session) -> dict
         from .nde_services import apply_joints
 
         open_repair = apply_joints(i, s)  # 04 거절이면 409 → 확정 전체가 되돌아간다(입회확인 기록은 이음 판정을 다시 넣지 않는다 — 이음 판정은 원 기록의 것)
+        from .nde_ai import on_confirm as ai_on_confirm
+
+        ai_on_confirm(i, s)  # AI 09 5.4절: 검사원 판정과 AI 분류의 엇갈림 기록(놓침이면 QI-AI-MISS)
     t = now()
     i.status = cd("5509", "확정", s)
     i.confirmed_by = actor.user_seq if actor else i.confirmed_by

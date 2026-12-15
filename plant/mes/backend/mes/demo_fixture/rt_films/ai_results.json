@@ -1,0 +1,259 @@
+{
+ "model_cd": "rt-r50-20261215",
+ "threshold_cd": "miss_low",
+ "threshold": 0.0366,
+ "read_on": "2026-12-15",
+ "how": "plant/rtread Reader(실제 판독 모델과 띠 찾기 모델)로 이 폴더의 그림을 읽은 결과를 그대로 적었다. 성능이 아니다(plant/rtread/demo/README.md).",
+ "results": {
+  "HPEV-CW-031_1.jpg": {
+   "status": "흔적없음",
+   "reason": null,
+   "film_score": 0.0161,
+   "marks": []
+  },
+  "HPEV-CW-032_1.jpg": {
+   "status": "흔적있음",
+   "reason": null,
+   "film_score": 0.9727,
+   "marks": [
+    {
+     "x": 1426,
+     "y": 246,
+     "w": 22,
+     "h": 9,
+     "score": 0.979,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 664,
+     "y": 235,
+     "w": 18,
+     "h": 17,
+     "score": 0.9732,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 1454,
+     "y": 246,
+     "w": 37,
+     "h": 9,
+     "score": 0.9533,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 744,
+     "y": 243,
+     "w": 25,
+     "h": 16,
+     "score": 0.8355,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 780,
+     "y": 267,
+     "w": 4,
+     "h": 7,
+     "score": 0.1689,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 1939,
+     "y": 437,
+     "w": 1,
+     "h": 5,
+     "score": 0.0489,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    }
+   ]
+  },
+  "HPEV-CW-033_1.jpg": {
+   "status": "흔적없음",
+   "reason": null,
+   "film_score": 0.0145,
+   "marks": []
+  },
+  "HPEV-CW-034_1.jpg": {
+   "status": "흔적없음",
+   "reason": null,
+   "film_score": 0.0176,
+   "marks": []
+  },
+  "HPEV-CW-035_1.jpg": {
+   "status": "흔적있음",
+   "reason": null,
+   "film_score": 0.9992,
+   "marks": [
+    {
+     "x": 1198,
+     "y": 192,
+     "w": 207,
+     "h": 24,
+     "score": 0.9993,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    },
+    {
+     "x": 598,
+     "y": 269,
+     "w": 25,
+     "h": 9,
+     "score": 0.8977,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 684,
+     "y": 273,
+     "w": 12,
+     "h": 5,
+     "score": 0.6234,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 1103,
+     "y": 216,
+     "w": 18,
+     "h": 18,
+     "score": 0.4078,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    },
+    {
+     "x": 718,
+     "y": 274,
+     "w": 9,
+     "h": 4,
+     "score": 0.1176,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 1095,
+     "y": 194,
+     "w": 8,
+     "h": 20,
+     "score": 0.1112,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    },
+    {
+     "x": 1100,
+     "y": 172,
+     "w": 19,
+     "h": 6,
+     "score": 0.0666,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    }
+   ]
+  },
+  "HPEV-CW-036_1.jpg": {
+   "status": "흔적있음",
+   "reason": null,
+   "film_score": 0.9791,
+   "marks": [
+    {
+     "x": 894,
+     "y": 128,
+     "w": 615,
+     "h": 51,
+     "score": 0.9806,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    },
+    {
+     "x": 961,
+     "y": 221,
+     "w": 5,
+     "h": 5,
+     "score": 0.0927,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    }
+   ]
+  },
+  "HPEV-CW-037_1.jpg": {
+   "status": "확인불가",
+   "reason": "띠없음",
+   "film_score": null,
+   "marks": []
+  },
+  "HPEV-CW-038_1.jpg": {
+   "status": "흔적있음",
+   "reason": null,
+   "film_score": 0.9803,
+   "marks": [
+    {
+     "x": 1893,
+     "y": 288,
+     "w": 51,
+     "h": 118,
+     "score": 0.982,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    },
+    {
+     "x": 1861,
+     "y": 300,
+     "w": 33,
+     "h": 62,
+     "score": 0.9033,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 1304,
+     "y": 158,
+     "w": 20,
+     "h": 16,
+     "score": 0.821,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 2032,
+     "y": 386,
+     "w": 5,
+     "h": 5,
+     "score": 0.0695,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 931,
+     "y": 232,
+     "w": 2,
+     "h": 3,
+     "score": 0.0474,
+     "kind": "기공",
+     "kind_cd": "DT01"
+    },
+    {
+     "x": 1949,
+     "y": 365,
+     "w": 3,
+     "h": 9,
+     "score": 0.046,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    },
+    {
+     "x": 1942,
+     "y": 390,
+     "w": 2,
+     "h": 3,
+     "score": 0.0408,
+     "kind": "균열",
+     "kind_cd": "DT02"
+    }
+   ]
+  }
+ }
+}
