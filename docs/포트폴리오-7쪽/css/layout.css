@@ -1,0 +1,92 @@
+/* 초안 배치 — 글 꼴 · 색은 ../tokens/tokens.css 만 쓴다.
+   여기 숫자는 모두 템플릿 쪽의 칸 위치에서 잰 간격이다(이력서 9 · 12쪽, 포트폴리오 1 · 2 · 3쪽).
+   새 색 · 새 글 스타일을 더하지 말 것. */
+*{margin:0;padding:0;box-sizing:border-box}
+.page{position:relative;width:var(--page-width);height:var(--page-height);overflow:hidden;background:var(--fill-ffffff);color:var(--Black);font-kerning:normal}
+a{color:inherit;text-decoration:inherit}
+.u{text-decoration:underline}
+.b{font-weight:700}
+.li{position:relative;padding-left:1.5em}
+.li2{position:relative;padding-left:3em}
+.mk{position:absolute;top:0;left:0;width:1.5em;text-align:center;font-weight:inherit}
+.li2 .mk{left:1.5em}
+.pre{white-space:pre-wrap}
+/* 보기용: 화면에서만 쪽을 늘어놓음(템플릿 변환본과 같음) */
+@media screen{body{background:#e5e5e5}.page{margin:40px auto}}
+@page{size:1190px 1684px;margin:0}
+@media print{.page{break-after:page}}
+
+/* ── 이력서 첫 쪽(템플릿 이력서 9쪽) ── */
+.r1{padding:60px 40px 0}
+.r1 .contact{margin-top:20px}
+.r1 .contact div+div{margin-top:4px}
+.bar4{height:4px;background:var(--Black)}
+.r1 .bar4{margin-top:36px}
+.rsec{padding:40px 0 38px;border-bottom:2px solid var(--gray-200)}
+.rsec .below{margin-top:24px}
+/* 회사별 첫 쪽(템플릿 이력서 7쪽 웰로): 구역 간격이 조금 촘촘함(선 뒤 32 · 내용 뒤 30) */
+.r1.tight .bar4{margin-top:36px}
+.r1.tight .rsec{padding:32px 0 30px}
+.row{display:flex}
+.row>.lab{width:555px;flex:none}
+.row>.val{width:555px;flex:none}
+.rsec .skill{margin-top:5px;color:var(--gray-900)}
+.lines>div+div{margin-top:8px}
+.lines .dim{color:var(--text-8e8e8e)}
+
+/* ── 이력서 다음 쪽(템플릿 이력서 12쪽) ── */
+.r2{padding:60px 40px 0}
+.r2 .grp{padding-bottom:30px;border-bottom:2px solid var(--gray-200)}
+.r2 .grp+.grp{padding-top:32px}
+.ent{position:relative}
+.ent .date{position:absolute;left:415px;top:4px}
+.ent .role{margin-top:4px;color:var(--text-767676)}
+.ent .sub{margin-top:16px}
+.ent .sub .d{margin-left:8px}
+.ent .body{margin-top:8px}
+.ent .body+.sub{margin-top:24px}
+.ent+.ent{margin-top:22px;padding-top:24px;border-top:2px solid var(--gray-200)}
+.ent+.ent .date{top:28px}
+.ent.short+.ent.short{margin-top:16px;padding-top:0;border-top:0}
+.ent.short+.ent.short .date{top:4px}
+
+/* ── 포트폴리오 Intro(템플릿 포트폴리오 1쪽) ── */
+.p1{padding:40px 40px 0}
+.big{color:var(--Gray)}
+.p1 .hello{margin-top:40px}
+.p1 .who{margin-top:24px}
+.p1 .contact{margin-top:8px}
+.p1 .bar4{margin-top:36px}
+.p1 .heads{padding-bottom:38px;border-bottom:2px solid var(--gray-200)}
+.p1 .heads h3{margin-top:24px}
+.p1 .heads h3:first-child{margin-top:60px}
+.p1 .heads p{margin-top:16px}
+.psec{padding:40px 0 38px;border-bottom:2px solid var(--gray-200)}
+.psec .row+.row{margin-top:40px}
+.psec .ents{margin-top:24px}
+.pent{display:flex}
+.pent>.lab,.pent>.val{width:555px;flex:none}
+.pent+.pent{margin-top:16px}
+.pent .lab div+div{color:var(--text-767676)}
+.psec.last{border-bottom:0;padding-top:37px}
+
+/* ── 포트폴리오 소개 쪽(템플릿 포트폴리오 2쪽) ── */
+.p2{padding:40px 40px 0}
+.p2 .lead{margin-top:24px}
+.blk{padding:60px 0 58px;border-bottom:2px solid var(--gray-200)}
+.blk .tag{margin-top:24px}
+.blk .rows{margin-top:40px}
+.blk .row+.row{margin-top:40px}
+
+/* ── 포트폴리오 상세 쪽(템플릿 포트폴리오 3쪽) ── */
+.p3{padding:40px 40px 0}
+.p3 .hd,.p2 .hd{display:flex;justify-content:space-between}
+/* 한 쪽에 소주제를 쌓을 때: 템플릿 구역 간격(내용 뒤 38 · 2px 선 · 40) */
+.topic+.topic{margin-top:38px;padding-top:40px;border-top:2px solid var(--gray-200)}
+.p2 .topic{padding-top:40px}
+.p3 .hd .big{margin-top:1px}
+.p2 .topic .desc,.p3 .desc{margin-top:16px}
+.p3 .shot{margin:24px 0 0 100px;width:910px;height:550px;border:1px solid var(--stroke-000000);background:center / cover no-repeat}
+.p2 .topic h4,.p3 h4{margin-top:32px}
+.p3 .shot+h4,.p2 .topic .desc+h4,.p3 .desc+h4,.hd+h4{margin-top:40px}
+.p2 .topic h4+div,.p3 h4+div{margin-top:8px}

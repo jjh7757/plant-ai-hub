@@ -1,0 +1,265 @@
+/* Potfolio Template (이력서/포트폴리오 템플릿) (Community) — ver.2 (이력서 · 포트폴리오)에 쓰인 값 그대로.
+   Figma version 2430432808369614886 · lastModified 2026-12-08T01:55:46Z
+   tools/tokens.py 가 Figma API JSON 에서 만듦. 손으로 값을 더하거나 고치지 말 것. */
+
+:root {
+  /* Figma 색 스타일(이름 그대로) */
+  --Black: #212121;
+  --Gray: #cfd0d4;
+  --gray-200: #e4e4e7;
+  --gray-900: #18181b;
+
+  /* 글자 색 — Figma 스타일 이름 없음 */
+  --text-767676: #767676;
+  --text-8e8e8e: #8e8e8e;
+  --text-ea580c: #ea580c;
+  --text-535353: #535353;
+
+  /* 면 색 — Figma 스타일 이름 없음 */
+  --fill-ffffff: #ffffff;
+  --fill-cccccc: #cccccc;
+  --fill-e6e6e6: #e6e6e6;
+  --fill-000000: #000000;
+
+  /* 선 색 — Figma 스타일 이름 없음 */
+  --stroke-bdbdbd: #bdbdbd;
+  --stroke-000000: #000000;
+  --stroke-898989: #898989;
+
+  /* 선 그라디언트(각도는 노드마다 다름 — 멈춤점만) */
+  --stroke-gradient-stops-1: rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.3) 100%;
+
+  /* 글꼴 */
+  --font-Merriweather: 'Merriweather';
+  --font-Noto-Sans-KR: 'Noto Sans KR';
+
+  /* 쪽 크기 */
+  --page-width: 1190px;
+  --page-height: 1684px;
+
+  /* 선 굵기 */
+  --stroke-1: 1px;
+  --stroke-2: 2px;
+  --stroke-4: 4px;
+
+  /* 모서리 */
+  --radius-1-0-0-1: 1px 0px 0px 1px;
+  --radius-12: 12px;
+  --radius-62: 62px;
+  --radius-58: 58px;
+  --radius-0-1-1-0: 0px 1px 1px 0px;
+  --radius-40: 40px;
+
+  /* 그림자(효과) */
+  --shadow-1: inset 1px 0px 2px 0px #ffffff;
+  --shadow-2: inset 0px 0px 8px 0px rgba(0,0,0,0.3);
+  --shadow-3: inset -1px 0px 2px 0px #ffffff;
+
+  /* 자동 배치 간격 */
+  --gap-4: 4px;
+  --gap-8: 8px;
+  --gap-10: 10px;
+  --gap-16: 16px;
+}
+
+/* 글 스타일 — Figma 에 이름이 없어 글꼴-크기-굵기-줄높이(-밑줄)로 이름. */
+.t-merriweather-72-700-lh90-504 { /* 2곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Merriweather);
+  font-size: 72px;
+  font-weight: 700;
+  line-height: 90.504px;
+  letter-spacing: 0px;
+}
+.t-merriweather-24-700-lh30-168 { /* 7곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Merriweather);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 30.168px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-48-700-lh69-504 { /* 11곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 69.504px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-36-700-lh52-128 { /* 2곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 52.128px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-32-700-lh32 { /* 2곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-32-700-lh32-u { /* 1곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0px;
+  text-decoration: underline;
+}
+.t-noto-sans-kr-32-700-lh46-336 { /* 3곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 46.336px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-32-500-lh46-336 { /* 4곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 32px;
+  font-weight: 500;
+  line-height: 46.336px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-24-700-lh32 { /* 60곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-24-700-lh34-752 { /* 19곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 34.752px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-24-400-lh34-752 { /* 2곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 24px;
+  font-weight: 400;
+  line-height: 34.752px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-20-700-lh32 { /* 15곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-20-400-lh32 { /* 2곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 32px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-20-400-lh32-u { /* 2곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 32px;
+  letter-spacing: 0px;
+  text-decoration: underline;
+}
+.t-noto-sans-kr-18-700-lh28 { /* 26곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-18-700-lh32 { /* 16곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 32px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-18-500-lh26-064 { /* 4곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 26.064px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-18-500-lh28 { /* 24곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 28px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-18-500-lh32 { /* 32곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 32px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-18-500-lh32-u { /* 20곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 32px;
+  letter-spacing: 0px;
+  text-decoration: underline;
+}
+.t-noto-sans-kr-18-400-lh28 { /* 23곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 28px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-18-400-lh28-u { /* 3곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 28px;
+  letter-spacing: 0px;
+  text-decoration: underline;
+}
+.t-noto-sans-kr-16-700-lh23-168 { /* 20곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 23.168px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-16-700-lh24 { /* 27곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-16-500-lh23-168 { /* 9곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 23.168px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-16-500-lh24 { /* 32곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-16-400-lh23-168 { /* 32곳 (Figma 줄 높이 자동) */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 23.168px;
+  letter-spacing: 0px;
+}
+.t-noto-sans-kr-16-400-lh24 { /* 27곳 */
+  font-family: var(--font-Noto-Sans-KR);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 24px;
+  letter-spacing: 0px;
+}
