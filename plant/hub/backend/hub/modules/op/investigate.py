@@ -108,6 +108,11 @@ def open_and_call(database) -> dict:
     return out
 
 
+def call_one(database, inv_seq: int) -> None:
+    """방금 연 조사 건 하나를 바로 부른다(조사 체험)."""
+    _call(database, inv_seq, {"called": 0, "failed": 0})
+
+
 def _call(database, inv_seq: int, out: dict) -> None:
     with database.session() as s:
         v = s.get(OpInvestigation, inv_seq)
