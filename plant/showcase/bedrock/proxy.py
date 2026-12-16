@@ -1,7 +1,7 @@
-"""Bedrock으로 가는 길 하나만 여는 중계(HTTP CONNECT, 표준 라이브러리만). compose 프로필 `bedrock`일 때만 뜬다.
+"""외부 모델로 가는 길 하나만 여는 중계(HTTP CONNECT, 표준 라이브러리만). compose 프로필 `bedrock`일 때만 뜬다.
 
-앱들이 있는 파드 망은 인터넷 경로가 없다. 허브만 `HTTPS_PROXY`로 이 중계를 쓰고, 중계는 정해진 주소 하나(서울 리전 bedrock-runtime:443)
-말고는 모두 403으로 거절한다. TLS는 허브와 AWS 사이에서 끝나므로 중계는 내용을 보지 못한다. 자격 증명도 받지 않는다.
+앱들이 있는 파드 망은 인터넷 경로가 없다. 허브만 `HTTPS_PROXY`로 이 중계를 쓰고, 중계는 정해진 주소 하나(`ALLOW_HOST`:443. 기본은 서울 리전
+bedrock-runtime, API 방식이면 api.anthropic.com) 말고는 모두 403으로 거절한다. TLS는 허브와 그 주소 사이에서 끝나므로 중계는 내용을 보지 못한다. 자격 증명도 받지 않는다.
 """
 
 from __future__ import annotations

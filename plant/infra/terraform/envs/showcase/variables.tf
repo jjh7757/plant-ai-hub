@@ -75,7 +75,7 @@ variable "model_sha256" {
 variable "bedrock_model" {
   type        = string
   description = "경보 조사를 Bedrock으로 켰을 때(plant/showcase/server/llm.sh) 부를 수 있는 모델 하나. 글로벌 추론 프로필 global.<이 값>으로만 부른다(시연 전용)"
-  default     = "anthropic.claude-sonnet-4-6"
+  default     = "anthropic.claude-opus-4-6-v1"
 }
 
 variable "force_destroy" {

@@ -179,36 +179,60 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 
 서버 안에서 직접 보려면 SSM 세션(`aws ssm start-session --target <인스턴스>`) → `sudo plant-showcase status`.
 
-## Bedrock 켜고 끄기(경보 조사만)
+## 외부 모델 켜고 끄기(경보 조사만)
 
-기본은 **사내 모델**이고 외부로 나가는 길이 없다. 원할 때만 경보의 단계별 조사를 Bedrock(`global.anthropic.claude-sonnet-4-6`)으로 켰다가 되돌린다.
-헬프데스크·아침 점검·조사 요약은 켜도 사내 모델이다. 그래서 방문자가 직접 부르는 기능은 Bedrock 요금을 만들지 않는다.
+기본은 **사내 모델**이고 외부로 나가는 길이 없다. 원할 때만 경보의 단계별 조사를 외부 모델로 켰다가 되돌린다. 시연은 `api`로 하고(2026-12-16 사용자 결정), `bedrock`은 동작만 확인해 둔다.
+
+| 방식 | 모델 | 자격 증명 |
+|---|---|---|
+| `api` | Anthropic API `claude-opus-5-5`(생각 medium) | Parameter Store에 넣어 둔 API 키 |
+| `bedrock` | 글로벌 프로필 `global.anthropic.claude-opus-4-6-v1` | 역할 `plant-showcase-bedrock`의 한 시간짜리 임시 자격 증명 |
+
+헬프데스크·아침 점검·조사 요약은 켜도 사내 모델이다. 그래서 방문자가 직접 부르는 기능은 외부 모델 요금을 만들지 않는다.
 
 | Actions `showcase` | 하는 일 | 요금 |
 |---|---|---|
-| `llm-status` | 지금 방식, 중계와 임시 자격 증명 상태 | 없음 |
+| `llm-status` | 지금 방식, 중계와 임시 자격 증명·API 키가 있는지 | 없음 |
+| `llm-api` | Parameter Store에서 키 읽기 → 중계 → 허브를 API 설정으로 다시 띄움 → 길 확인. 하나라도 안 되면 사내 모델로 되돌리고 실패로 끝난다 | 켜는 것 자체는 없음 |
 | `llm-bedrock` | 임시 자격 증명 → 중계 → 허브를 Bedrock 설정으로 다시 띄움 → 길 확인. 하나라도 안 되면 사내 모델로 되돌리고 실패로 끝난다 | 켜는 것 자체는 없음 |
-| `llm-check` | 짧은 질문 하나(출력 10토큰까지)로 실제 호출 확인 | 아주 조금 |
-| `llm-local` | 사내 모델로 되돌림. 중계를 내리고 자격 증명을 지운다 | 없음 |
+| `llm-check` | 켠 모델에 짧은 질문 하나로 실제 호출 확인 | 아주 조금 |
+| `llm-local` | 사내 모델로 되돌림. 중계를 내리고 자격 증명과 키를 지운다 | 없음 |
 
-네 동작 모두 서버가 꺼져 있으면 켠다. 다 쓰면 `stop`. 켠 방식은 `deploy`·`reseed`·`stop`/`start` 뒤에도 그대로다(`/opt/plant-showcase/llm-mode`).
+다섯 동작 모두 서버가 꺼져 있으면 켠다. 다 쓰면 `stop`. 켠 방식은 `deploy`·`reseed`·`stop`/`start` 뒤에도 그대로다(`/opt/plant-showcase/llm-mode`).
 재시드가 벌이는 경보 조사는 어느 쪽이든 사내 모델로 돈다(시드는 늘 `hub.showcase.toml`을 쓴다).
 
-**한 번만 할 준비**(순서대로. 앞의 둘이 빠지면 `llm-bedrock`이 되돌아온다):
+**`api`를 쓰기 전에 한 번만 할 준비**: Anthropic 콘솔에서 이 서버만 쓰는 키를 만들고 사용 한도를 건다. 키를 파일 하나에 적어 아래처럼 넣고, 파일은 지운다
+(값이 명령 기록에 남지 않게 `file://`로 준다). 서버 역할은 이미 Parameter Store를 읽을 수 있어 `up`이나 경계 정책 갱신은 필요 없다.
+
+```powershell
+aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-api-key --type SecureString --overwrite --value file://key.txt
+```
+
+키를 바꾸면 다시 넣고 `llm-api`를 한 번 더 돌린다. 그만 쓸 때는 `llm-local` 뒤 `aws ssm delete-parameter`로 지우고 콘솔에서도 키를 끈다.
+
+**`bedrock`을 쓰기 전에 한 번만 할 준비**(순서대로. 앞의 둘이 빠지면 `llm-bedrock`이 되돌아온다):
 1. 경계 정책 갱신(관리자 자격 증명이 있는 PC): 위 "처음 켜기" 1번의 `bootstrap_ci.py … --apply`. 작업 역할이 `plant-showcase-bedrock`을 맡을 수 있게 한 줄이 늘었다.
 2. `up`: 역할 `plant-showcase-bedrock`을 만든다. 계획에 **서버(`aws_instance`)가 다시 만들어지거나 바뀐다고 나오면 승인하지 않는다**(바뀔 것은 IAM뿐이다).
 3. `deploy`: 중계·전환 스크립트가 든 이미지를 올린다.
 
 | 지키는 것 | 방법 |
 |---|---|
-| 나가는 길은 하나 | 파드 망은 그대로 인터넷이 없다. 중계(`bedrock/proxy.py`)가 서울 리전 `bedrock-runtime` 443만 잇고 나머지는 403. 켰을 때만 뜬다 |
+| 나가는 길은 하나 | 파드 망은 그대로 인터넷이 없다. 중계(`bedrock/proxy.py`)가 켠 방식의 주소 하나(서울 리전 `bedrock-runtime` 또는 `api.anthropic.com`)의 443만 잇고 나머지는 403. 켰을 때만 뜬다 |
 | 권한은 모델 하나 | 역할 `plant-showcase-bedrock`은 그 모델의 `bedrock:InvokeModel`뿐. 서버 역할의 자격 증명은 컨테이너에 주지 않는다(IMDS 홉 1 그대로) |
-| 키를 두지 않는다 | 한 시간짜리 임시 자격 증명을 systemd 타이머가 15분마다 새로 받아 허브 웹 컨테이너만 읽는 폴더에 쓴다 |
-| 요금 | 허브 한도: 경보 조사 모델 호출 하루 20회(`SHOWCASE_QUOTA_INCIDENT_CALLS`, 재시드 때 들어간다), 조사 한 시간 여섯 건. 2026-12-16 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러라 하루 네 건, 1달러쯤이다(상한을 보장하는 값은 아니다) |
+| API 키(`api`) | Parameter Store의 SecureString → 서버의 root만 읽는 비밀값 파일 → 허브 웹 컨테이너의 환경 변수. 저장소·이미지·Actions 기록에 없고 `llm-local`이면 서버에서 지운다 |
+| 키를 두지 않는다(`bedrock`) | 한 시간짜리 임시 자격 증명을 systemd 타이머가 15분마다 새로 받아 허브 웹 컨테이너만 읽는 폴더에 쓴다 |
+| 요금 | 허브 한도: 경보 조사 모델 호출 하루 20회(`SHOWCASE_QUOTA_INCIDENT_CALLS`, 재시드 때 들어간다), 조사 한 시간 여섯 건. 2026-12-16 Sonnet 4.6 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러였다. Opus 5.5(`api`)는 약 0.4달러였고, Opus 4.6의 조사 한 건 요금은 아직 재지 않았다(한도는 호출 횟수이고 금액이 아니다) |
 | 자료 | 글로벌 프로필은 추론을 AWS가 고르는 리전에서 한다. 꾸민 자료만 있는 이 서버에서만 쓴다(`demo_data_only = true`, 감사 기록에 `cross_region`) |
 
 로컬 확인(2026-12-16, AWS에 적용·배포하지 않음): `showcase/tests` 22개 통과. 실제 앱 컨테이너에서 Bedrock 방식은 Bedrock 주소까지 닿고 다른 주소·메타데이터는 막히며,
-사내 모델 방식은 모두 막힌다. `llm.sh`는 가짜 `docker`·`aws`·`systemctl`로 켜기·끄기·실패 때 되돌리기를 확인했다. **실제 역할로 한 호출과 서버의 systemd는 아직 확인하지 않았다.**
+사내 모델 방식은 모두 막힌다. `llm.sh`는 가짜 `docker`·`aws`·`systemctl`로 켜기·끄기·실패 때 되돌리기를 확인했다. **실제 역할로 한 호출과 서버의 systemd는 아직 확인하지 않았다.** 이 확인은 모델이 Sonnet 4.6일 때 한 것이다.
+
+모델을 Opus 4.6으로 바꿈(2026-12-16). 이 계정에서 Opus 5.5·5·4.8·4.7은 `AccessDeniedException`(not available for this account)으로 거절되고 4.6은 응답한다.
+개인 PC에서 서버용 설정(`hub.bedrock.toml`)과 허브의 `BedrockInvestigator`로 꾸민 사고를 조회부터 결론까지 부른 것만 확인했다(조사 정확도는 재지 않음).
+
+`api` 방식을 더함(2026-12-16, AWS에 적용·배포하지 않음). `showcase/tests` 24개 통과. 중계를 거쳐 `api.anthropic.com`까지 닿고 가짜 키는 401로 거절된다.
+`llm.sh`는 가짜 `docker`·`aws`·`systemctl`로 켜기, 켠 채 다시 배포, `bedrock`과 오가기, 끄기, 키가 없거나 틀리거나 길이 막힐 때 되돌리기를 확인했고 출력과 명령 인자에 키가 없었다.
+**확인하지 못한 것:** 서버가 Parameter Store에서 실제 키를 읽는 것, 서버에서의 실제 조사, 바꾼 뒤의 `terraform validate`.
 
 ## 파일
 
