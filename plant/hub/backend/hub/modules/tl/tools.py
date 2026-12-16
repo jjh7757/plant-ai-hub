@@ -187,9 +187,45 @@ def ops_backups(ctx: ToolContext, args: dict) -> dict:
 ALERT_KINDS = {"alert_seq": KIND_OPS, "source": KIND_OPS, "source_event_id": KIND_OPS, "severity": KIND_OPS,
                "category": KIND_OPS, "title": KIND_FREE, "detail": KIND_FREE, "asset": KIND_OPS, "user": KIND_IDENT,
                "occurred_at": KIND_OPS, "metrics": KIND_OPS, "sample": KIND_OPS}
+# AI 12 5.3절(D3, `[lg.investigate] prior_cases`가 켜졌을 때만): 그 경보를 다룬 조사 건의 상태. 조사한 적 없는 경보에는 이 칸이 없다
+INV_KINDS = {k: KIND_OPS for k in ("inv_seq", "inv_status", "inv_done_at", "inv_likelihood", "inv_verdict", "inv_actions", "inv_this")}
+INV_STATUS = {"대기": "조사중", "조사중": "조사중", "완료": "완료", "실패": "실패"}
+
+
+def _prior_cases(s: Session, seqs: list[int], scope: str) -> dict[int, dict]:
+    """경보 번호 → 그 경보를 다룬 조사 건의 `inv_*` 칸. 결론 글은 싣지 않는다(가명 토큰이 조사마다 따로라 다른 사람을 가리킬 수 있고,
+    모델이 쓴 글이 다음 모델의 입력이 되면 오답이 건너간다)."""
+    from ..op.investigate import scope_of
+    from ..op.models import OpAction, OpInvestigation, OpInvestigationAlert
+
+    if not seqs:
+        return {}
+    pairs = s.execute(select(OpInvestigationAlert.alert_seq, OpInvestigation)
+                      .join(OpInvestigation, OpInvestigation.inv_seq == OpInvestigationAlert.inv_seq)
+                      .where(OpInvestigationAlert.alert_seq.in_(seqs))).all()
+    acts: dict[int, list[str]] = {}
+    for a in s.scalars(select(OpAction).where(OpAction.inv_seq.in_({v.inv_seq for _, v in pairs})).order_by(OpAction.requested_at, OpAction.action_seq)):
+        acts.setdefault(a.inv_seq, []).append(f"{a.kind}:{a.op}:{a.state} {_iso(a.requested_at)}")
+    out = {}
+    for alert_seq, v in pairs:
+        info: dict[str, Any] = {"inv_seq": v.inv_seq, "inv_status": INV_STATUS.get(v.status, v.status), "inv_this": scope_of(v) == scope,
+                                "inv_actions": acts.get(v.inv_seq, [])}
+        if v.done_at is not None:
+            info["inv_done_at"] = _iso(v.done_at)
+        try:
+            causes = json.loads(v.causes) if v.causes else []
+        except ValueError:
+            causes = []
+        if causes and isinstance(causes[0], dict) and causes[0].get("likelihood"):
+            info["inv_likelihood"] = causes[0]["likelihood"]
+        if v.verdict:
+            info["inv_verdict"] = v.verdict
+        out[alert_seq] = info
+    return out
 
 
 def ops_alerts(ctx: ToolContext, args: dict) -> dict:
+    from ..lg import config as lgconfig
     from ..op import drill
     from ..op.models import OpAlert
 
@@ -202,6 +238,9 @@ def ops_alerts(ctx: ToolContext, args: dict) -> dict:
                      .order_by(OpAlert.occurred_at.desc(), OpAlert.alert_seq.desc()).limit(200))
     sh = Shaper(s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
     items = []
+    rows = list(rows)
+    prior = _prior_cases(s, [r.alert_seq for r in rows], ctx.scope) if lgconfig.current().investigate.prior_cases else None
+    kinds = {**ALERT_KINDS, **INV_KINDS} if prior is not None else ALERT_KINDS
     for r in rows:
         try:
             metrics = json.loads(r.metrics) if r.metrics else None
@@ -211,7 +250,9 @@ def ops_alerts(ctx: ToolContext, args: dict) -> dict:
                "severity": code_name(r.severity), "category": r.category, "title": r.title, "detail": r.detail,
                "asset": r.asset, "user": r.user_ref, "occurred_at": _iso(r.occurred_at),
                "metrics": sanitize_counts(metrics) if isinstance(metrics, dict) else None, "sample": bool(r.sample)}
-        v = sh.shape(row, ALERT_KINDS, grade=r.grade, origin=ORIGIN_OWN, source_system="hub", section="alert")
+        if prior and r.alert_seq in prior:
+            row |= prior[r.alert_seq]
+        v = sh.shape(row, kinds, grade=r.grade, origin=ORIGIN_OWN, source_system="hub", section="alert")
         if v is not None:
             items.append(v)
     return _result(sh, items, since=since.isoformat(), min_severity=floor)

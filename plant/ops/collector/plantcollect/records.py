@@ -317,14 +317,18 @@ class Ctx:
     def __init__(self, cfg: Config, cur: dict[str, Any], now: datetime, io: IO):
         self.cfg, self.cur, self.now, self.io = cfg, cur, now, io
         self.until = now.replace(microsecond=0)
+        # 설정(`PLANTCOLLECT_FIRST_BACK_SEC`)이 기본(900초)이면 FIRST_BACK 그대로다
+        self.first_back = FIRST_BACK if cfg.first_back_sec == 900 else timedelta(seconds=cfg.first_back_sec)
         self.mk = Maker(cfg, now)
         self.batch = Batch()
 
     def window(self, key: str) -> tuple[datetime, datetime] | None:
         """지난 커서(없으면 15분 전)부터 지금까지(지금 초는 다음 창에서 읽는다). 6시간보다 오래된 것은 읽지 않는다. 읽을 것이 없으면 None."""
         v = self.cur.get(key)
-        since = datetime.fromisoformat(v).replace(tzinfo=self.now.tzinfo) if isinstance(v, str) else self.until - FIRST_BACK
+        since = datetime.fromisoformat(v).replace(tzinfo=self.now.tzinfo) if isinstance(v, str) else self.until - self.first_back
         since = max(since, self.until - BACK_MAX)
+        if self.cfg.ignore_before:
+            since = max(since, self.cfg.ignore_before)
         return (since, self.until) if since < self.until else None
 
     def done(self, key: str, rows: list[dict[str, Any]], value: Any = None) -> None:
@@ -481,7 +485,7 @@ def file_logs(c: Ctx) -> None:
                 if text.strip():
                     items.append(Line(line_time(text, c.now), classify(text), mask(text), str(start + off)))
                 off += len(raw) + 1
-            rows = log_rows(c, host, service, items, c.until - FIRST_BACK)
+            rows = log_rows(c, host, service, items, c.until - c.first_back)
             c.done(key, rows, {"pos": start + max(end, skip)})
 
 

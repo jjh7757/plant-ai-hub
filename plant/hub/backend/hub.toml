@@ -99,6 +99,15 @@ max_tokens = 8000
 timeout_sec = 120
 # bedrock 조사의 생각 수준: off(끔) · low · medium · high · max(adaptive + effort). 생각도 max_tokens에 들어간다. bedrock이 아니면 off만 받는다
 thinking = "off"
+# 조사 오답 보완 장치(AI 12 5.8절). 모두 기본은 끔이고, 끄면 응답·지침이 이 장치를 넣기 전과 같다. 파일로만 바꾼다
+# findings: 결론에 "원인과 별개로 확인할 것" 칸(D1). change_check: 본 변경을 결론이 다뤘는지 검사(D2) off · mark(허브 표기만) · reask(한 번 되묻기)
+# change_window_min: D2의 시각 창(경보 첫 시각 전 분). prior_cases: ops.alerts에 앞 조사의 상태 inv_*(D3)
+# extra_rules: 지침 두 줄과 원인 글 문구(D4·D5). findings가 켜져 있어야 켤 수 있다
+findings = false
+change_check = "off"
+change_window_min = 30
+prior_cases = false
+extra_rules = false
 
 # RT 필름 선판독(AI 09 4.2절). 사내 판독 서버(plant/rtread) 하나로만 영상을 보낸다. 외부 모델로 보내는 설정은 없다.
 # 기본은 끔: 꺼져 있으면 IF-AI-26은 받되 결과를 `꺼짐`으로 돌려준다. 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 판독한다

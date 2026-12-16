@@ -69,7 +69,7 @@ def collect(client: HubClient, rules: dict, job: dict) -> tuple[Case, list[str]]
 
 
 def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None, card: bool = False,
-        table: bool = False) -> Outcome:
+        table: bool = False, prior: bool = False) -> Outcome:
     """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
     started = time.monotonic()
     case, errors = collect(client, rules, job)
@@ -82,7 +82,8 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
         cards, graph = investigate.graph_cards(client, run_id, case.triggers) if card else ([], None)  # 기본은 끔(도구만, AI 10 6.4절)
         if table and not cards:  # 구성표 조건: 서버·업무 시스템 목록 전부를 첫 자료로(AI 10 8.1절). 카드와 함께 쓰지 않는다
             cards, graph = investigate.graph_table(client, run_id)
-        inv = investigate.investigate(client, run_id, findings, refs, left or investigate.time_left(job, started), cards, graph)
+        before = investigate.prior_refs(case.alerts, case.now) if prior else []  # 앞서 끝난 다른 조사의 경보(허브 `prior_cases`가 켜져 있을 때만 칸이 온다)
+        inv = investigate.investigate(client, run_id, findings, [*refs, *before], left or investigate.time_left(job, started), cards, graph)
     done = inv.conclusion if inv else None
 
     unknowns = compose.unknown_section(case, findings, errors, done["unknowns"] if done else None)
@@ -93,7 +94,7 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
     if done:
         note = f"{inv.provider}/{inv.model} 단계별 조사 {inv.turns}차례"
         usable = done if done["evidence"] else None  # 근거가 없는 결론은 머리·원인 순서에 쓰지 않는다
-        sections = [compose.header(case, findings, usable), compose.model_cause_section(done), compose.process_section(inv),
+        sections = [compose.header(case, findings, usable, done), compose.model_cause_section(done), compose.process_section(inv),
                     *filter(None, [compose.rejected_section(done)]), *rule, timeline, steps, unknowns]
         evidence = [e["ref"] for e in done["evidence"]]
     else:

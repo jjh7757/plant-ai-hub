@@ -89,10 +89,10 @@ def status_report(cfg: Config, state: State, now: datetime) -> dict[str, Any]:
     return {"checks": checks}
 
 
-def _window(cur: str | None, now: datetime) -> tuple[datetime, datetime]:
-    """지난 읽기 끝부터 지금까지. 처음이면 한 주기(15분) 전부터."""
+def _window(cur: str | None, now: datetime, floor: datetime | None = None) -> tuple[datetime, datetime]:
+    """지난 읽기 끝부터 지금까지. 처음이면 한 주기(15분) 전부터. `floor`(설정 IGNORE_BEFORE)가 있으면 그 전은 읽지 않는다."""
     since = datetime.fromisoformat(cur).replace(tzinfo=now.tzinfo) if cur else now - timedelta(seconds=INTERVALS["mail"])
-    return since, now
+    return (max(since, floor) if floor else since), now
 
 
 def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: set[str] | None = None, force: bool = False,
@@ -111,7 +111,7 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
             continue
         try:
             if name == "mail":
-                since, until = _window(state.data.get("mail_cursor"), now)
+                since, until = _window(state.data.get("mail_cursor"), now, cfg.ignore_before)
                 results, stats = h.mail(cfg, since, until)
                 if stats is not None:  # 읽었을 때만 창을 앞으로 옮긴다(못 읽은 창은 다음에 다시 읽는다)
                     state.data["mail_cursor"] = iso(until)
@@ -123,10 +123,10 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                 results = h.host(cfg, state.data["host_prev"])
             elif name == "dlp":
                 prev = {k for k, v in state.levels.items() if k.startswith(DLP_PREFIX) and v["level"] != "정상"}
-                results, counts = h.dlp(cfg, now - DLP_WINDOW, now, prev=prev)
+                results, counts = h.dlp(cfg, max(now - DLP_WINDOW, cfg.ignore_before) if cfg.ignore_before else now - DLP_WINDOW, now, prev=prev)
                 dlp_read = counts is not None
             elif name in NET:
-                since, until = _window(state.data["net_cursor"].get(name), now)
+                since, until = _window(state.data["net_cursor"].get(name), now, cfg.ignore_before)
                 results, counts = getattr(h, name)(cfg, since, until)
                 if counts is not None:
                     state.data["net_cursor"][name] = iso(until)

@@ -59,8 +59,28 @@ def state_now(c: Case, a: dict) -> str:
     return f"진행 중(마지막 점검 {_hm(last, c.now)})"
 
 
-def header(c: Case, findings: list[Finding], conclusion: dict | None = None) -> dict:
-    """`conclusion`은 근거가 남은 단계별 조사의 결론. 규칙의 원인과 출처를 구분해 적는다."""
+def _changes_text(groups: list[dict]) -> str:
+    """변경 묶음 목록을 한 줄로: `fw/nft 2건, web/nginx 1건`. 많으면 앞의 다섯 묶음만."""
+    shown = ", ".join(f"{g['host']}/{g['service'] or '-'} {g['count']}건" for g in groups[:5])
+    return shown + (f" 외 {len(groups) - 5}묶음" if len(groups) > 5 else "")
+
+
+def hub_notes(done: dict | None) -> list[str]:
+    """머리 구역에 더하는 줄(AI 12 5.1·5.2절): 모델이 따로 확인하라고 한 것의 건수, 허브가 센 변경 확인 결과. 허브가 새 칸을 주지 않았으면 없다."""
+    if not done:
+        return []
+    out = []
+    if done.get("findings"):
+        out.append(f"따로 확인할 것 {len(done['findings'])}건(원인과 별개로 모델이 짚은 것, 아래 [모델 의견] 원인)")
+    parts = [f"{label} {_changes_text(done[k])}" for k, label in (("changes_unaddressed", "결론이 다루지 않은 것"), ("changes_unseen", "조사에서 보지 않은 것"))
+             if done.get(k)]
+    if "changes_unaddressed" in done or "changes_unseen" in done:
+        out.append("허브 확인: 경보 앞뒤 변경 가운데 " + (", ".join(parts) + "." if parts else "결론이 다루지 않은 것과 조사에서 보지 않은 것이 없습니다."))
+    return out
+
+
+def header(c: Case, findings: list[Finding], conclusion: dict | None = None, notes: dict | None = None) -> dict:
+    """`conclusion`은 근거가 남은 단계별 조사의 결론. 규칙의 원인과 출처를 구분해 적는다. `notes`는 근거가 없어도 허브가 센 값을 알리려고 받는 결론 전체."""
     top = findings[0]
     t0 = parse_time(top.trigger.get("occurred_at"))
     best = top.causes[0] if top.causes and top.causes[0].likelihood != LOW else None
@@ -72,6 +92,7 @@ def header(c: Case, findings: list[Finding], conclusion: dict | None = None) -> 
     lines = [f"경보 {len(c.triggers)}건 · {_hm(t0, c.now)} 발생 · {state_now(c, top.trigger)}", cause]
     if others := [subject(f) for f in findings[1:]]:
         lines.append("함께 조사한 경보: " + " / ".join(others))
+    lines += hub_notes(notes)
     return {"title": subject(top), "lines": lines}
 
 
@@ -204,6 +225,12 @@ def _mark_conclusion(conclusion: dict) -> str | None:
         out.append(f"허브가 이 조사에서 보여 주지 않은 자료를 가리킨 근거 {conclusion['evidence_dropped']}개를 뺐습니다.")
     if conclusion["likelihood_lowered"]:
         out.append("근거가 부족해 허브가 가능성을 낮췄습니다.")
+    if conclusion.get("findings_dropped"):
+        out.append(f"허브가 이 조사에서 보여 주지 않은 자료를 가리킨 별개의 발견 {conclusion['findings_dropped']}개를 뺐습니다.")
+    if conclusion.get("cause_cut"):
+        out.append("원인 글이 100자를 넘어 허브가 잘랐습니다.")
+    if conclusion.get("reasked"):
+        out.append("허브가 이 결론을 한 번 되물은 뒤 받았습니다.")
     return " ".join(out) or None
 
 
@@ -214,6 +241,9 @@ def model_cause_section(conclusion: dict) -> dict:
         lines.append(f"손댈 대상: {conclusion['target']}")
     lines += [_cut(x, 590) for x in conclusion["summary"].splitlines() if x.strip()]
     lines += [f"· 근거: {_cut(e['says'], 520)} [{e['ref']}]" for e in conclusion["evidence"]]
+    if conclusion.get("findings"):  # 원인과 별개로 담당자가 따로 확인할 것(AI 12 5.1절)
+        lines.append("원인과 별개로 확인할 것:")
+        lines += [f"· {_cut(x['what'], 520)} [{x['ref']}]" for x in conclusion["findings"]]
     if note := _mark_conclusion(conclusion):
         lines.append(note)
     if not conclusion["evidence"]:

@@ -134,7 +134,13 @@ INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "max_tokens": 8000,
     "timeout_sec": 120,
     "thinking": "off",
+    "findings": False,
+    "change_check": "off",
+    "change_window_min": 30,
+    "prior_cases": False,
+    "extra_rules": False,
 }
+CHANGE_CHECKS = ("off", "mark", "reask")
 # bedrock 조사의 생각 수준. off는 끔(THINKING_OFF), 나머지는 adaptive + effort. 출력 토큰(max_tokens)에 생각도 들어간다
 INVESTIGATE_THINKING = ("off", "low", "medium", "high", "xhigh", "max")
 BEDROCK_THINKING = ("off", "low", "medium", "high", "max")  # bedrock(Sonnet 4.6)은 xhigh를 받지 않는다
@@ -160,6 +166,12 @@ class InvestigateConfig:
     max_tokens: int = 8000
     timeout_sec: int = 120
     thinking: str = "off"
+    # AI 12 5.8절: 조사 오답 보완 장치. 기본은 모두 꺼짐(켜야만 응답·지침이 바뀐다). 파일로만 바꾼다
+    findings: bool = False  # D1 결론의 "원인과 별개로 확인할 것"
+    change_check: str = "off"  # D2 변경 처분 검사: off · mark · reask
+    change_window_min: int = 30  # D2 시각 창(경보 첫 시각 전 분)
+    prior_cases: bool = False  # D3 ops.alerts에 앞 조사의 상태(inv_*)
+    extra_rules: bool = False  # D4·D5 지침 문구. findings가 켜져 있어야 한다
 
 
 @dataclass(frozen=True)
@@ -367,9 +379,16 @@ def check_investigate(raw: Any) -> InvestigateConfig:
     if extra:
         raise ConfigError(f"[lg.investigate]에 모르는 키: {', '.join(sorted(extra))}")
     r = {**INVESTIGATE_DEFAULTS, **raw}
-    for k in ("enabled", "demo_data_only"):
+    for k in ("enabled", "demo_data_only", "findings", "prior_cases", "extra_rules"):
         if not isinstance(r[k], bool):
             raise ConfigError(f"[lg.investigate] {k}는 true 또는 false입니다.")
+    if r["change_check"] not in CHANGE_CHECKS:
+        raise ConfigError(f"[lg.investigate] change_check는 {'·'.join(CHANGE_CHECKS)} 중 하나입니다.")
+    if r["extra_rules"] and not r["findings"]:
+        raise ConfigError("[lg.investigate] extra_rules는 findings가 켜져 있어야 켤 수 있습니다(지침 10이 findings 칸을 말한다).")
+    win = r["change_window_min"]
+    if isinstance(win, bool) or not isinstance(win, int) or not 1 <= win <= 720:
+        raise ConfigError("[lg.investigate] change_window_min은 1~720 사이의 정수(분)입니다.")
     if r["provider"] not in INVESTIGATE_PROVIDERS:
         raise ConfigError(f"[lg.investigate] provider는 {', '.join(INVESTIGATE_PROVIDERS)} 중 하나입니다.")
     if r["provider"] == "gemini" and not r["demo_data_only"]:
@@ -405,7 +424,9 @@ def check_investigate(raw: Any) -> InvestigateConfig:
     caps = {k: _int(r[k], f"[lg.investigate] {k}", 1, INVESTIGATE_DEFAULTS[k])
             for k in ("max_turns", "max_tool_calls", "max_tokens", "timeout_sec")}
     return InvestigateConfig(enabled=r["enabled"], provider=r["provider"], model_id=r["model_id"], api_key_env=env,
-                             demo_data_only=r["demo_data_only"], thinking=r["thinking"], **caps)
+                             demo_data_only=r["demo_data_only"], thinking=r["thinking"], findings=r["findings"],
+                             change_check=r["change_check"], change_window_min=win, prior_cases=r["prior_cases"],
+                             extra_rules=r["extra_rules"], **caps)
 
 
 def parse(raw: dict[str, Any] | None) -> LgConfig:

@@ -50,6 +50,26 @@ def send_from(source: str, relay: str, sender: str, rcpts: list[str], subject: s
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+def send_exec(container: str, user: str, relay: str, sender: str, rcpts: list[str], subject: str, text: str,
+              attachments: list[tuple[str, bytes]] | None = None, **kw) -> dict:
+    """`container` 안에서 `user` 계정으로 relay:587 에 보낸다(AI 12 E1: 가상 데스크톱 안에서 그 계정이 보낸 것). 네트워크만 빌리지 않는다.
+    메일 파일과 보내는 프로그램(`smtp_raw.py`)은 그 계정의 `~/.cache`에 두었다가 지운다."""
+    msg = fixtures.build_message(sender, rcpts, subject, text, attachments, **kw)
+    d, name = "/home/" + user + "/.cache", uuid.uuid4().hex[:10] + ".eml"
+    run = lambda *a, data=None: subprocess.run(["docker", "exec", *(["-i"] if data is not None else []), "-u", user, container, *a],  # noqa: E731
+                                               input=data, capture_output=True)
+    run("mkdir", "-p", d)
+    run("sh", "-c", f"cat > {d}/smtp_raw.py", data=(ROOT / "tools" / "smtp_raw.py").read_bytes())
+    run("sh", "-c", f"cat > {d}/{name}", data=msg)
+    try:
+        r = run("python3", f"{d}/smtp_raw.py", relay, "587", sender, ",".join(rcpts), f"{d}/{name}")
+    finally:
+        run("rm", "-f", f"{d}/{name}")
+    if r.returncode:
+        raise SystemExit(f"메일 보내기 실패: {r.stderr.decode(errors='replace').strip()[:300]}")
+    return json.loads(r.stdout.decode().strip().splitlines()[-1])
+
+
 # ---------------------------------------------------------------- 읽기
 
 def docker(*args: str) -> subprocess.CompletedProcess:

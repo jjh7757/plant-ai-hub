@@ -908,7 +908,10 @@ def status(s: Session) -> dict:
             # 단계별 조사(06 4.1절)의 공급자. 키가 있는지·무엇인지는 보이지 않는다(추가 칸)
             "investigate": {"enabled": inv.enabled, "provider": inv.provider, "model_id": inv.model_id, "demo_data_only": inv.demo_data_only,
                             "max_turns": inv.max_turns, "max_tool_calls": inv.max_tool_calls, "max_tokens": inv.max_tokens,
-                            "timeout_sec": inv.timeout_sec, "breaker": breaker_view(s, inv.provider)},
+                            "timeout_sec": inv.timeout_sec, "breaker": breaker_view(s, inv.provider),
+                            # AI 12 5.8절 오답 보완 스위치(추가 칸)
+                            "findings": inv.findings, "change_check": inv.change_check, "change_window_min": inv.change_window_min,
+                            "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens),

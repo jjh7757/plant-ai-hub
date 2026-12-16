@@ -16,10 +16,14 @@
 ```
 
 줄 조회도 결론도 없거나 답이 출력 한도에 걸려 잘렸으면 같은 요청 안에서 두 번까지 더 부른다(횟수와 한도에 센다). 공급자 실패로 끝난 차례도 횟수에 세고, 에이전트는 다시 부를 수 있다.
+
+조사 오답 보완 장치(AI 12 5절, `[lg.investigate]`의 `findings`·`change_check`·`extra_rules`)는 **모두 기본이 꺼짐**이다. 꺼져 있으면 머리말·도구 선언·결론·감사 칸이 이 장치를 넣기 전과 같다.
+문구는 `guidance.py`의 상수만 쓴다(확정 문구, 여기서 다시 적지 않는다).
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import logging
@@ -28,10 +32,10 @@ import secrets
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -45,7 +49,7 @@ from ..tl.registry import INVESTIGATE_TOOLS, TOOLS, validate_args
 from ..sg import tools as sgtools
 from ..tl.route import EXCLUDED, GRADE_NAMES, KIND_FREE, META_ONLY, is_suspect
 from . import config as lgconfig
-from . import gateway, providers, sanitize
+from . import gateway, guidance, providers, sanitize
 from .config import InvestigateConfig
 from .gateway import SUSPECT_WITHHELD_TEXT, Caller, ModelView, Unavailable
 from .models import LgInvestTurn
@@ -143,6 +147,18 @@ CONCLUDE_SPEC = ToolSpec(CONCLUDE, "조사 결론을 낸다. 한 번만 부르�
     "required": ["cause", "target", "likelihood", "summary", "evidence", "rejected", "unknowns", "steps"]})
 
 
+def conclude_spec(findings: bool = False, extra_rules: bool = False) -> ToolSpec:
+    """`conclude` 선언. 스위치가 모두 꺼져 있으면 `CONCLUDE_SPEC` 그대로다. `findings`는 선택 칸(D1), `extra_rules`는 cause 설명(D5)."""
+    if not findings and not extra_rules:
+        return CONCLUDE_SPEC
+    params = copy.deepcopy(CONCLUDE_SPEC.parameters)
+    if extra_rules:
+        params["properties"]["cause"]["description"] = guidance.CAUSE_DESC_NEW
+    if findings:
+        params["properties"]["findings"] = _list_of(guidance.FINDINGS_DESC, ref=guidance.FINDINGS_REF_DESC, what=guidance.FINDINGS_WHAT_DESC)
+    return ToolSpec(CONCLUDE, CONCLUDE_SPEC.description, params)
+
+
 def wire(tool_cd: str) -> str:
     """모델에 보이는 도구 이름. 점이 든 이름은 공급자에 따라 받지 않고, 출력 정리에서 도메인으로 보여 지워진다."""
     return tool_cd.replace(".", "_")
@@ -161,12 +177,24 @@ def tool_spec(tool_cd: str) -> ToolSpec:
     return ToolSpec(wire(tool_cd), t.description, {"type": "object", "properties": props, "required": [*t.schema.get("required", []), "why"]})
 
 
-def build_system(turns_left: int, calls_left: int, last: bool, sys_rules: bool = False) -> str:
+_RULE_NO = re.compile(r"(?m)^(\d+)\. ")
+
+
+def system_head(sys_rules: bool = False, extra_rules: bool = False) -> str:
+    """시각을 붙이기 전의 머리말. `extra_rules`(D4·D5)가 꺼져 있으면 지금까지의 글과 바이트까지 같다.
+    켜면 기본 지침 5의 끝을 바꾸고 지침 9·10을 더하며 그래프 지침은 11~13으로 번호가 밀린다(5.4절)."""
+    if not extra_rules:
+        return SYSTEM_BASE + SYS_RULES + SYSTEM_TAIL if sys_rules else SYSTEM
+    base = SYSTEM_BASE.replace(guidance.RULE5_OLD_TAIL, guidance.RULE5_NEW_TAIL) + guidance.EXTRA_RULES
+    graph = _RULE_NO.sub(lambda m: f"{int(m[1]) + 2}. ", SYS_RULES) if sys_rules else ""
+    return base + graph + SYSTEM_TAIL
+
+
+def build_system(turns_left: int, calls_left: int, last: bool, sys_rules: bool = False, extra_rules: bool = False) -> str:
     """머리말. `sys_rules`면 시스템 그래프 지침 9~11을 더한다(`sys_*` 도구가 보일 때만)."""
     tail = ("이번에는 conclude만 부를 수 있다. 지금까지 확인한 것으로 결론을 낸다." if last else
             f"이번을 포함해 모델 호출 {turns_left}번, 조회 {calls_left}번이 남았다. 한 번에 여러 조회를 골라도 된다.")
-    head = SYSTEM_BASE + SYS_RULES + SYSTEM_TAIL if sys_rules else SYSTEM
-    return f"{head}\n\n지금은 {clock.now():%Y-%m-%d %H:%M}(한국 시각)이다. {tail}"
+    return f"{system_head(sys_rules, extra_rules)}\n\n지금은 {clock.now():%Y-%m-%d %H:%M}(한국 시각)이다. {tail}"
 
 
 # ---------------------------------------------------------------- 자료를 글로: 첫 자료와 조회 결과
@@ -259,6 +287,8 @@ def _counts(result: dict) -> dict:
 def _result_text(m: Material, call: dict, cap: int) -> tuple[str, list[str]]:
     """조회 하나의 결과 글과 그 안에서 실제로 보인 ref."""
     st = call["status"]
+    if call.get("held") is not None:  # 되돌린 결론(D2): 허브가 만든 되묻기 글이 그 결론의 결과 자리에 들어간다
+        return sanitize.escape_data(call.get("message") or ""), []
     if st == C_DONE:
         if cap < 1000:
             return "[생략] 오래된 조회라 글자 상한 때문에 결과를 뺐다. 필요하면 조건을 좁혀 다시 조회한다.", []
@@ -341,6 +371,13 @@ class Plan:
     known: dict[str, str]  # 지금까지 보여 준 ref → 도구 코드
     hosts: frozenset[str]  # 반출 기록에 나온 받는 도메인. 모델 글에서 지우지 않고 누를 수 없는 표기로 남긴다
     detail: dict
+    files: frozenset[str] = frozenset()  # 기록에서 본 파일 이름(D6). 모델 글에서 지우지 않고 누를 수 없는 표기로 남긴다
+    cfg: InvestigateConfig = field(default_factory=InvestigateConfig)  # 이 차례에 쓴 스위치
+    last: bool = False  # 결론만 낼 수 있는 차례
+    reasked: bool = False  # 이 조사에서 이미 결론을 되돌린 적이 있다(되묻기는 한 번까지)
+    groups: tuple = ()  # D2: 이 조사에서 보여 준 변경 기록 가운데 시각 창 안의 것을 (서버, 서비스)로 묶은 것
+    window: tuple | None = None  # D2: (창 시작, 지금)
+    rules_sha: str = ""
 
 
 def _parse(args: dict) -> tuple[list[str], str]:
@@ -394,7 +431,7 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     if not ic.enabled:
         raise Unavailable("단계별 조사가 꺼져 있습니다. 규칙 판정만으로 조사 기록을 만드십시오.", code="investigate_disabled", fallback=True)
     # ② 같은 요청 안에서 다시 부를 때도 그 사이 조사 건이 닫혔으면 더 보내지 않는다
-    require_open(s, agent_cd, run_id)
+    inv = require_open(s, agent_cd, run_id)
     refs, note = _parse(args)
     turns = list(s.scalars(select(LgInvestTurn).where(LgInvestTurn.scope == scope).order_by(LgInvestTurn.turn_no)))
     if any(t.conclusion for t in turns):
@@ -441,11 +478,21 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))}
     with_sys = any(t.startswith("sys.") for t in tools.values())
     last = turn_no >= ic.max_turns or used >= ic.max_tool_calls or not tools
-    specs = [*(tool_spec(t) for t in tools.values()), CONCLUDE_SPEC]
+    specs = [*(tool_spec(t) for t in tools.values()), conclude_spec(ic.findings, ic.extra_rules)]
     force = [CONCLUDE] if last else [x.name for x in specs] if again else None
     p = provider()
-    req = StepRequest(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}))
-                      + (SHORTER if cut else ""), entries, specs, ic.max_tokens, force, timeout)
+    req = StepRequest(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
+                                   **({"extra_rules": True} if ic.extra_rules else {})) + (SHORTER if cut else ""),
+                      entries, specs, ic.max_tokens, force, timeout)
+    known = {r: m.items[r].tool_cd for r in [*before, *fresh] if r in m.items}
+    groups, window = (), None
+    if ic.change_check != "off":  # D2: 경보 첫 시각 `change_window_min`분 전부터 지금까지
+        from ..op.investigate import alerts_of
+
+        starts = [x.occurred_at or x.received_at for x in alerts_of(s, inv.inv_seq)]
+        if starts:
+            window = (min(starts) - timedelta(minutes=ic.change_window_min), now)
+            groups = _group_changes(_shown_changes(m, known, window))
     # ⑥ 여기까지 읽기만 했다. 쓰기는 마지막에 짧게 한다(끝나 가는 조회와 잠금이 엇갈리지 않게)
     if turn_no == 1:  # 지난 조사의 대화 원본은 더 쓰지 않는다
         s.execute(update(LgInvestTurn).where(LgInvestTurn.created_at < now - KEEP, LgInvestTurn.steps_enc.is_not(None))
@@ -459,7 +506,9 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     s.add(row)
     s.flush()
     return Plan(row.turn_seq, turn_no, p, req, entries[new_from:], tools, ic.max_turns - turn_no, 0 if last else ic.max_tool_calls - used,
-                {r: m.items[r].tool_cd for r in [*before, *fresh] if r in m.items}, known_hosts(s, scope), detail)
+                known, known_hosts(s, scope), detail, files=known_files(s, scope), cfg=ic, last=last,
+                reasked=any("held" in c for t in turns for c in json.loads(t.calls)), groups=groups, window=window,
+                rules_sha=hashlib.sha256(system_head(with_sys, ic.extra_rules).encode("utf-8")).hexdigest()[:12])
 
 
 def _close(s: Session, turn_seq: int, **values: Any) -> bool:
@@ -481,11 +530,77 @@ def known_hosts(s: Session, scope: str) -> frozenset[str]:
     return frozenset(out)
 
 
-def _text(v: Any, limit: int, hosts: frozenset[str] = frozenset()) -> tuple[str, int]:
-    return sanitize.clean_output(v if isinstance(v, str) else "", limit, hosts)
+_FILE_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_\-]*(?:\.[A-Za-z0-9_\-]+)*\.[A-Za-z]{1,8}")
 
 
-def check_call(use: ToolUse, tools: dict[str, str], left: int, hosts: frozenset[str] = frozenset()) -> dict:
+def _file_names(text: Any, *, whole: bool = False, first: bool = False) -> set[str]:
+    """기록의 글에서 파일 이름 꼴(`x.sh`)을 꺼낸다. 경로가 붙은 낱말은 끝 이름만, `whole`이면 글 전체가 하나의 이름일 때, `first`면 첫 낱말(프로그램)도 본다."""
+    if not isinstance(text, str):
+        return set()
+    out, words = set(), text.split()
+    for i, w in enumerate(words):
+        w = w.strip("\"'`(),;")
+        if "://" in w or "@" in w or ":" in w or "[" in w:
+            continue
+        slashed = "/" in w or "\\" in w
+        if slashed or (first and i == 0) or (whole and len(words) == 1):
+            name = re.split(r"[\\/]", w)[-1]
+            if _FILE_TOKEN.fullmatch(name) and not sanitize._FILE.fullmatch(name):  # `nftables.conf` 같은 것은 지금도 남는다
+                out.add(name)
+    return out
+
+
+def known_files(s: Session, scope: str) -> frozenset[str]:
+    """이 조사에서 조회한 기록(프로그램의 명령줄·서비스 칸, 변경·로그의 서비스 칸)에 **그대로 있는** 파일 이름(D6, AI 12 5.6절).
+    조사 기록에 실리면 지우지 않고 누를 수 없는 표기(`x[.]sh`)로 남긴다. 기록에 없는 이름은 지금처럼 지워진다."""
+    out: set[str] = set()
+    for tool, raw in s.execute(select(TlItem.tool_cd, TlItem.agent_view).where(TlItem.scope == scope, TlItem.agent_view.is_not(None),
+                                                                           TlItem.tool_cd.in_(("rec.processes", "rec.changes", "rec.logs")))):
+        view = json.loads(raw)
+        out |= _file_names(view.get("service"), whole=True)
+        if tool == "rec.processes":
+            out |= _file_names(view.get("text"), first=True)
+    return frozenset(out)
+
+
+def _text(v: Any, limit: int, hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset()) -> tuple[str, int]:
+    return sanitize.clean_output(v if isinstance(v, str) else "", limit, hosts, files)
+
+
+def _when(v: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(v).replace(tzinfo=None) if isinstance(v, str) else None
+    except ValueError:
+        return None
+
+
+def _shown_changes(m: Material, known: dict[str, str], window: tuple[datetime, datetime]) -> list[tuple[str, str, str, datetime]]:
+    """D2: 이 조사에서 모델에게 보여 준 변경 기록 가운데 시각이 창 안인 것. (ref, 서버, 서비스, 시각)"""
+    out = []
+    for ref, tool in known.items():
+        view = m.block(ref)[1].view if tool == "rec.changes" else None
+        if not view:
+            continue
+        at, host = _when(view.get("at")), view.get("host")
+        if at is not None and isinstance(host, str) and window[0] <= at <= window[1]:
+            service = view.get("service")
+            out.append((ref, host, service if isinstance(service, str) and service else "-", at))
+    return out
+
+
+def _group_changes(items: list[tuple[str, str, str, datetime]]) -> tuple:
+    """(서버, 서비스)로 묶는다: 설정 파일 하나의 바뀐 줄 여럿, 컨테이너의 중지·시작이 한 묶음이다. 최근 묶음부터."""
+    groups: dict[tuple[str, str], dict] = {}
+    for ref, host, service, at in items:
+        g = groups.setdefault((host.lower(), service.lower()), {"host": host, "service": service, "count": 0, "last_at": at, "ref": ref, "refs": []})
+        g["count"] += 1
+        g["refs"].append(ref)
+        if at >= g["last_at"]:
+            g["last_at"], g["ref"] = at, ref
+    return tuple(sorted(groups.values(), key=lambda g: (g["last_at"], g["host"], g["service"]), reverse=True))
+
+
+def check_call(use: ToolUse, tools: dict[str, str], left: int, hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset()) -> dict:
     """모델이 고른 조회 하나 → 저장할 줄. 줄 수 없는 것은 상태 `거절`과 오류 코드로 남겨 모델에만 돌려준다."""
     call: dict[str, Any] = {"call_id": secrets.token_hex(12), "model_call_id": use.id, "name": use.name, "tool": None, "args": {}, "why": "",
                             "status": C_REFUSED, "refs": [], "counts": None, "error": None, "message": None}
@@ -496,7 +611,7 @@ def check_call(use: ToolUse, tools: dict[str, str], left: int, hosts: frozenset[
     if not isinstance(use.args, dict):
         return call | {"error": "invalid_args", "message": "인자는 객체다."}
     args = {k: v for k, v in use.args.items() if k != "why" and v not in (None, "")}  # 모델은 안 쓰는 인자를 빈 값으로 채우기도 한다
-    call["why"] = _text(use.args.get("why"), MAX_WHY, hosts)[0]
+    call["why"] = _text(use.args.get("why"), MAX_WHY, hosts, files)[0]
     try:
         call["args"] = validate_args(TOOLS[tool], args)
     except Invalid as e:
@@ -506,8 +621,28 @@ def check_call(use: ToolUse, tools: dict[str, str], left: int, hosts: frozenset[
     return call | {"status": C_WAIT}
 
 
-def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset()) -> tuple[dict | None, int]:
+def _mentions(raw: dict) -> str:
+    """D2: 모델이 결론에서 다룬 글. 근거·별개의 발견의 ref 칸, 버린 가설과 모르는 것의 글(ref를 그대로 적는다)."""
+    parts: list[str] = []
+
+    def rows(key: str) -> list:
+        v = raw.get(key)
+        return v[:30] if isinstance(v, list) else []
+
+    for key in ("evidence", "findings"):
+        parts += [x["ref"] for x in rows(key) if isinstance(x, dict) and isinstance(x.get("ref"), str)]
+    for x in rows("rejected"):
+        parts += [v for v in (x.get("name"), x.get("why")) if isinstance(v, str)] if isinstance(x, dict) else []
+    parts += [x for x in rows("unknowns") if isinstance(x, str)]
+    return "\n".join(parts)
+
+
+def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset(), *,
+                     findings: bool = False, marks: bool = False, cut: bool = False, groups: tuple = ()) -> tuple[dict | None, int]:
     """결론을 정해진 모양으로만 받는다. (결론, 글에서 지운 곳 수). 원인이 없으면 None.
+
+    스위치(AI 12): `findings`면 `findings`·`findings_dropped`, `marks`면 `changes_unaddressed`(모델이 본 변경 묶음 가운데 결론이 다루지 않은 것),
+    `cut`이면 `cause_cut`(원인 글이 100자를 넘어 잘렸나)를 더한다. 모두 꺼져 있으면 지금과 같은 칸만 낸다.
 
     근거는 이 조사에서 모델에게 보여 준 ref(`known`)만 남긴다. 남은 근거가 없으면 `낮음`, 서로 다른 도구 두 가지가 안 되면 `높음`을 `있음`으로.
     시스템 그래프 도구(`sys.*`)의 근거는 도구 수에 세지 않고, 근거가 모두 `sys.*`면 근거가 없는 것과 같이 `낮음`이다."""
@@ -517,7 +652,7 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
 
     def text(v: Any, limit: int) -> str:
         nonlocal removed
-        t, n = _text(v, limit, hosts)
+        t, n = _text(v, limit, hosts, files)
         removed += n
         return t
 
@@ -548,11 +683,29 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
             likelihood = "낮음"
         elif likelihood == "높음" and len(records) < 2:
             likelihood = "있음"
-    return {"cause": cause, "target": text(raw.get("target"), 100) or "-", "likelihood": likelihood, "summary": text(raw.get("summary"), 600),
-            "evidence": [{"ref": r, "says": v} for r, v in evidence.items()],
-            "rejected": [{"name": n, "why": text(x.get("why"), 200)} for x in rows("rejected") if isinstance(x, dict) and (n := text(x.get("name"), 100))],
-            "unknowns": [t for x in rows("unknowns") if (t := text(x, 200))], "steps": [t for x in rows("steps") if (t := text(x, 200))],
-            "evidence_dropped": dropped, "likelihood_lowered": likelihood != given}, removed
+    out = {"cause": cause, "target": text(raw.get("target"), 100) or "-", "likelihood": likelihood, "summary": text(raw.get("summary"), 600),
+           "evidence": [{"ref": r, "says": v} for r, v in evidence.items()],
+           "rejected": [{"name": n, "why": text(x.get("why"), 200)} for x in rows("rejected") if isinstance(x, dict) and (n := text(x.get("name"), 100))],
+           "unknowns": [t for x in rows("unknowns") if (t := text(x, 200))], "steps": [t for x in rows("steps") if (t := text(x, 200))],
+           "evidence_dropped": dropped, "likelihood_lowered": likelihood != given}
+    if findings:  # D1: 이 조사에서 보여 준 ref만 남긴다(근거와 같은 규칙). 가능성 셈에는 넣지 않는다
+        kept: dict[str, str] = {}
+        cut_n = 0
+        for f in rows("findings", 20):
+            ref = f.get("ref").strip() if isinstance(f, dict) and isinstance(f.get("ref"), str) else None
+            what = text(f.get("what"), 200) if ref in known else ""
+            if not what or ref in kept or len(kept) >= 5:
+                cut_n += 1
+            else:
+                kept[ref] = what
+        out |= {"findings": [{"ref": r, "what": w} for r, w in kept.items()], "findings_dropped": cut_n}
+    if cut:  # D5: 원인 글이 100자에서 잘렸나(정리한 뒤의 글 길이)
+        out["cause_cut"] = len(_text(raw.get("cause"), 10_000, hosts, files)[0]) > 100
+    if marks:  # D2: 본 변경 가운데 결론이 다루지 않은 묶음. 허브가 센 값이다
+        said = _mentions(raw)
+        out["changes_unaddressed"] = [{"host": g["host"], "service": g["service"], "count": g["count"], "last_at": g["last_at"].isoformat(timespec="seconds"),
+                                       "ref": g["ref"]} for g in groups if not any(r in said for r in g["refs"])][:20]
+    return out, removed
 
 
 def _read(plan: Plan, result: StepResult) -> tuple[list[dict], dict | None, int]:
@@ -560,13 +713,15 @@ def _read(plan: Plan, result: StepResult) -> tuple[list[dict], dict | None, int]
     removed = 0
     for u in result.calls:
         if u.name == CONCLUDE:
-            conclusion, n = check_conclusion(u.args, plan.known, plan.hosts)
+            conclusion, n = check_conclusion(u.args, plan.known, plan.hosts, plan.files, findings=plan.cfg.findings,
+                                             marks=plan.cfg.change_check != "off", cut=plan.cfg.change_check != "off" or plan.cfg.extra_rules,
+                                             groups=plan.groups)
             removed += n
             if conclusion:
                 return [], conclusion, removed
     calls, left = [], plan.calls_left
     for u in result.calls:
-        c = check_call(u, plan.tools, left, plan.hosts)
+        c = check_call(u, plan.tools, left, plan.hosts, plan.files)
         if u.name == CONCLUDE:
             c |= {"tool": CONCLUDE, "error": "invalid_conclusion", "message": "cause가 있는 결론 객체로 다시 낸다."}
         left -= c["status"] == C_WAIT
@@ -581,8 +736,64 @@ def _shown_text(entries: list[dict]) -> str:
     return "\n\n".join(h.get("text") or "" for h in entries if h["role"] != "model")
 
 
-def _call(database, caller: Caller, args: dict, plan: Plan) -> tuple[StepResult, list[dict], dict | None]:
-    """한 번 부르고 감사·사용량·차례를 남긴다. 실패면 503 `llm_unavailable`(fallback)."""
+def _unseen(s: Session, plan: Plan) -> list[dict]:
+    """D2: 시각 창 안에 변경 기록이 있는데 이 조사에서 모델이 보지 않은 묶음. 서버·서비스 이름과 건수뿐이다(허브가 `op_record`를 센다)."""
+    from ..op.models import OpRecord as R
+
+    if plan.window is None:
+        return []
+    seen = {(g["host"].lower(), g["service"].lower()) for g in plan.groups}
+    out = []
+    for host, service, n in s.execute(select(R.host, R.service, func.count()).where(R.kind == "변경", R.at >= plan.window[0], R.at <= plan.window[1])
+                                      .group_by(R.host, R.service)):
+        svc = service or "-"
+        if (host.lower(), svc.lower()) not in seen:
+            out.append({"host": _text(host, 60)[0], "service": _text(svc, 60)[0], "count": int(n)})
+    return sorted(out, key=lambda x: (-x["count"], x["host"], x["service"]))[:20]
+
+
+def _reask_text(plan: Plan, unaddressed: list[dict], cut: bool) -> str:
+    """5.2·5.5절 되묻기 글. 문구는 `guidance`의 상수이고 서버·서비스 이름, ref, 건수, 시각, 창 길이만 끼운다."""
+    parts = []
+    if unaddressed:
+        parts.append(guidance.REASK_HEAD.format(window_min=plan.cfg.change_window_min, n=len(unaddressed)))
+        parts += [guidance.REASK_ITEM.format(host=g["host"], service=g["service"], count=g["count"], last_at=g["last_at"].replace("T", " "), ref=g["ref"])
+                  for g in unaddressed]
+        parts.append(guidance.REASK_TAIL)
+    if cut:
+        parts.append(("\n" if parts else "") + guidance.CAUSE_CUT_LINE)
+    return "".join(parts)
+
+
+def _hold(plan: Plan, result: StepResult, conclusion: dict, reasons: list[str], text: str) -> list[dict]:
+    """결론을 받지 않고 되돌린다(D2). 모델이 낸 첫 결론은 그 차례의 조회 줄에 보관한다(`held`). 모델의 모든 도구 호출에 결과가 있어야 하므로
+    나머지는 `미실행`으로 둔다(기존 `[실행되지 않음]` 글)."""
+    out, placed = [], False
+    for u in result.calls:
+        c = {"call_id": secrets.token_hex(12), "model_call_id": u.id, "name": u.name, "tool": plan.tools.get(wire(u.name)) or _text(u.name, 40)[0],
+             "args": {}, "why": "", "status": C_SKIPPED, "refs": [], "counts": None, "error": None, "message": None}
+        if u.name == CONCLUDE and not placed:
+            placed = True
+            c |= {"tool": CONCLUDE, "status": C_REFUSED, "error": "reask", "message": text, "held": conclusion, "reasons": reasons}
+        out.append(c)
+    return out
+
+
+def _stamp(ic: InvestigateConfig) -> dict:
+    """켠 장치의 문구 해시(앞 12자). 결과 줄과 감사가 어느 문구로 돌았는지 알게 한다."""
+    h = lambda *xs: hashlib.sha256("".join(xs).encode("utf-8")).hexdigest()[:12]  # noqa: E731
+    out = {}
+    if ic.findings:
+        out["findings"] = h(guidance.FINDINGS_DESC, guidance.FINDINGS_REF_DESC, guidance.FINDINGS_WHAT_DESC)
+    if ic.extra_rules:
+        out["extra_rules"] = h(guidance.EXTRA_RULES, guidance.RULE5_NEW_TAIL, guidance.CAUSE_DESC_NEW)
+    if ic.change_check == "reask":
+        out["reask"] = h(guidance.REASK_HEAD, guidance.REASK_ITEM, guidance.REASK_TAIL, guidance.CAUSE_CUT_LINE)
+    return out
+
+
+def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = False) -> tuple[StepResult, list[dict], dict | None]:
+    """한 번 부르고 감사·사용량·차례를 남긴다. 실패면 503 `llm_unavailable`(fallback). `reask_ok`면 결론을 한 번 되돌릴 수 있다(D2)."""
     p, agent_cd, ic = plan.provider, caller.auth.agent_cd, lgconfig.current().investigate
     base = {"purpose": PURPOSE, "provider": p.name, "model_id": p.model_id, "tier": gateway.TIER_EXTERNAL, "turn": plan.turn_no}
     if p.name == "bedrock" and p.model_id.split(".", 1)[0].lower() == lgconfig.DEMO_PROFILE_PREFIX:
@@ -608,8 +819,23 @@ def _call(database, caller: Caller, args: dict, plan: Plan) -> tuple[StepResult,
         perr = ProviderError("internal", type(e).__name__, transient=False)
     if perr is not None:
         result, calls, conclusion, removed, steps_enc = None, [], None, 0, None
+    held: dict | None = None
+    reasons: list[str] = []
+    ic = plan.cfg
+    if conclusion is not None and ic.change_check != "off":  # D2: 허브 표기와 되묻기
+        with database.session() as s:
+            conclusion["changes_unseen"] = _unseen(s, plan)
+        conclusion["reasked"] = plan.reasked
+        un = conclusion.get("changes_unaddressed") or []
+        if reask_ok and ic.change_check == "reask" and not plan.reasked and not plan.last:
+            reasons = [*(["changes"] if 1 <= len(un) <= 5 else []), *(["cause_cut"] if conclusion.get("cause_cut") else [])]
+        if reasons:
+            held, conclusion = conclusion, None
+            calls = _hold(plan, result, held, reasons, _reask_text(plan, un if "changes" in reasons else [], "cause_cut" in reasons))
     outcome = gateway.RES_OK if result else gateway.RES_PROVIDER_FAIL if perr.transient else gateway.RES_PROVIDER_ERROR
     clean = {"calls": [{k: c[k] for k in ("tool", "args", "why", "status", "error")} for c in calls], "conclusion": conclusion} if result else None
+    if held is not None:
+        clean["held_conclusion"] = held
     body = {"prompt": {"purpose": PURPOSE, "system": plan.req.system, "user": _shown_text(plan.new), "max_tokens": plan.req.max_tokens,
                        "turn": plan.turn_no, "tools": [t.name for t in plan.req.tools], "force": plan.req.force},
             "response_raw": result.steps if result else None, "response_clean": clean}
@@ -620,6 +846,14 @@ def _call(database, caller: Caller, args: dict, plan: Plan) -> tuple[StepResult,
               "output_tokens": o, "elapsed_ms": int((time.monotonic() - started) * 1000), "attempts": result.attempts if result else perr.attempts,
               "probe": bool(probe), "calls": waiting, "calls_refused": len(calls) - waiting, "concluded": conclusion is not None,
               "demo_data_only": ic.demo_data_only, "body_sha256": body_hash}
+    shown = conclusion or held or {}
+    detail |= {"switches": {"findings": ic.findings, "change_check": ic.change_check, "change_window_min": ic.change_window_min,
+                            "prior_cases": ic.prior_cases, "extra_rules": ic.extra_rules}, "guidance_sha": _stamp(ic), "rules_sha": plan.rules_sha}
+    if ic.findings and shown:
+        detail |= {"findings": len(shown.get("findings") or []), "findings_dropped": shown.get("findings_dropped", 0)}
+    if ic.change_check != "off" and shown:
+        detail |= {"reask": int(held is not None), "reask_reasons": reasons, "changes_unaddressed": len(shown.get("changes_unaddressed") or []),
+                   "changes_unseen": len(shown.get("changes_unseen") or []), "cause_cut": bool(shown.get("cause_cut"))}
     if result is not None and result.meta:  # anthropic: 실제 답한 모델·거절 대체 여부·버린 생각 블록 수(다른 모델이 답했는데 요청한 모델로 오해하지 않게)
         detail |= {k: result.meta[k] for k in ("served_model", "fallback", "thinking_dropped", "effort", "calls") if k in result.meta}
     if perr is not None:
@@ -641,27 +875,67 @@ def _call(database, caller: Caller, args: dict, plan: Plan) -> tuple[StepResult,
     return result, calls, conclusion
 
 
+def _finalize_held(database, caller: Caller, used_in: int = 0, used_out: int = 0) -> dict | None:
+    """D2: 되묻기가 끝내 결론을 못 받았다(공급자 실패·횟수·시간 부족). 되돌렸던 첫 결론을 확정한다. 되묻기 때문에 조사가 규칙 판정으로
+    떨어지는 일은 없어야 한다. 되돌린 결론이 없거나 이미 결론이 났으면 None."""
+    ic = lgconfig.current().investigate
+    with database.session() as s:
+        turns = list(s.scalars(select(LgInvestTurn).where(LgInvestTurn.scope == caller.scope).order_by(LgInvestTurn.turn_no)))
+        if not turns or any(t.conclusion for t in turns):
+            return None
+        for t in reversed(turns):
+            held = next((c["held"] for c in json.loads(t.calls) if c.get("held") is not None), None)
+            if held is not None:
+                break
+        else:
+            return None
+        held = held | {"reasked": True}
+        s.execute(update(LgInvestTurn).where(LgInvestTurn.turn_seq == t.turn_seq, LgInvestTurn.conclusion.is_(None))
+                  .values(conclusion=json.dumps(held, ensure_ascii=False)).execution_options(synchronize_session=False))
+        used = sum(c["status"] != C_REFUSED for x in turns for c in json.loads(x.calls))
+        return {"turn": t.turn_no, "calls": [], "conclusion": held, "remaining": {"turns": max(0, ic.max_turns - len(turns)),
+                                                                                 "tool_calls": max(0, ic.max_tool_calls - used)},
+                "provider": t.provider, "model": t.model_id,
+                "usage": {"input_tokens": used_in or t.in_tokens, "output_tokens": used_out or t.out_tokens}}
+
+
+# 결론을 이미 받았거나 조사 건이 닫힌 오류에서는 되돌렸던 결론을 확정하지 않는다
+_NO_FINALIZE = ("run_not_open", "investigation_concluded")
+
+
 def investigate(database, caller: Caller, run_id: str, args: dict) -> dict:
     """`POST /agent/v1/llm/investigate`. 시간 제한은 다시 부르는 것까지 합친 값이다."""
     deadline = time.monotonic() + lgconfig.current().investigate.timeout_sec
-    used_in = used_out = 0
+    used = [0, 0]
+    try:
+        return _investigate(database, caller, run_id, args, deadline, used)
+    except AppError as e:
+        if lgconfig.current().investigate.change_check == "reask" and e.code not in _NO_FINALIZE:
+            if (done := _finalize_held(database, caller, *used)) is not None:
+                return done
+        raise
+
+
+def _investigate(database, caller: Caller, run_id: str, args: dict, deadline: float, used: list[int]) -> dict:
     cut = False
     for n in range(1 + RECALLS):
         plan = _begin(database, caller, run_id, args if n == 0 else {}, again=n > 0, timeout=max(1.0, deadline - time.monotonic()), cut=cut)
+        # 되묻기는 조사 한 건에 한 번이고, 다시 부를 차례·시간·이 요청 안의 반복이 남아 있을 때만 한다(5.2절)
+        reask_ok = n < RECALLS and plan.turns_left > 0 and deadline - time.monotonic() >= MIN_RECALL_SEC
         try:
-            result, calls, conclusion = _call(database, caller, args if n == 0 else {}, plan)
+            result, calls, conclusion = _call(database, caller, args if n == 0 else {}, plan, reask_ok)
         except Unavailable as e:
             if e.extra.get("reason") != "max_tokens" or n == RECALLS or plan.turns_left <= 0 or deadline - time.monotonic() < MIN_RECALL_SEC:
                 raise
             cut = True
             continue
-        used_in, used_out = used_in + result.input_tokens, used_out + result.output_tokens
+        used[0], used[1] = used[0] + result.input_tokens, used[1] + result.output_tokens
         give = [{k: c[k] for k in ("call_id", "tool", "args", "why")} for c in calls if c["status"] == C_WAIT]
         if give or conclusion:
             return {"turn": plan.turn_no, "calls": give, "conclusion": conclusion,
                     "remaining": {"turns": plan.turns_left, "tool_calls": plan.calls_left - len(give)},
                     "provider": plan.provider.name, "model": plan.provider.model_id,
-                    "usage": {"input_tokens": used_in, "output_tokens": used_out}}
+                    "usage": {"input_tokens": used[0], "output_tokens": used[1]}}
         if plan.turns_left <= 0 or deadline - time.monotonic() < MIN_RECALL_SEC:
             break
     raise Unavailable("모델이 쓸 수 있는 조회나 결론을 내지 못했습니다. 모델 없이 결과를 만드십시오.", fallback=True, reason="no_usable_answer")

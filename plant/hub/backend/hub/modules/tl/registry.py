@@ -14,6 +14,7 @@ from typing import Any
 from plant_common.errors import Invalid
 
 from ...system import SYSTEMS
+from ..lg import guidance
 
 SEVERITIES = ("상", "중", "하", "정보")
 SYMPTOMS = ("연동오류", "화면오류", "기타")
@@ -70,7 +71,7 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          False, "허브 op_record", "사내"),
     Tool("rec.changes", "변경 기록: 설정 파일에서 바뀐 줄, 서비스의 시작과 중지",
          _obj({"host": _NAME, "service": _NAME, "contains": {"type": "string"}, **_SPAN}), False, "허브 op_record", "사내"),
-    Tool("rec.processes", "그 서버에서 가장 최근에 본 프로그램 목록(실행한 계정, 시작 시각, 명령줄)",
+    Tool("rec.processes", "그 서버에서 가장 최근에 본 프로그램 목록(실행한 계정, 시작 시각, 명령줄). " + guidance.PROCESSES_DESC_ADD,
          _obj({"host": _NAME}, ("host",)), False, "허브 op_record", "사내"),
     Tool("rec.transfers", "반출 기록(메일 검사 판정): 누가 어느 컴퓨터에서 어느 받는 곳으로 무엇을 보내 허용·차단·보류됐나. `registered`는 첨부가 등록 문서와 일치했다는 뜻이고 승인이 아니다. 승인은 `승인` 칸(text)에 번호나 어긋난 까닭으로 적힌다. user는 가명 토큰(P001)만 받는다. contains는 파일 이름·규칙·문서 번호에 든 낱말",
          _obj({"user": {"type": "string"}, "src": _NAME, "dst": {"type": "string", "description": "받는 도메인이나 협력사 이름"},
@@ -92,7 +93,7 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
     Tool("sys.reach", "시스템 구성 자료(설계): 방화벽의 허용 흐름. src와 dst를 모두 주면 직접 가는 허용 흐름이 있는지와 흐름을 세 단계까지 이은 길이 있는지를 판정한다. 허용 흐름이 없다는 것은 길이 설계에 없다는 뜻이지 안전하다는 뜻이 아니다",
          _obj({"src": _NAME, "dst": _NAME, "port": {"type": "integer"}}), False, "허브 sg_graph", "대외비"),
     Tool("sys.where", "시스템 구성 자료(설계): 어떤 자료의 원본이 어디에 있나. 맡은 서버·서비스, 설정 이름, 단일 원본 여부, 변경이 들어오는 기록",
-         _obj({"topic": {"type": "string", "description": "주제 이름(40자 이내). 예 승인"}}, ("topic",)), False, "허브 sg_graph", "대외비"),
+         _obj({"topic": {"type": "string", "description": guidance.WHERE_TOPIC_DESC_NEW}}, ("topic",)), False, "허브 sg_graph", "대외비"),
     Tool("llm.investigate", "단계별 조사의 모델 호출(AI 06 4절). 모델이 다음에 볼 기록이나 결론을 고른다. 대화 기록은 허브가 보관한다",
          {"type": "object", "properties": {"data_refs": {"type": "array"}, "note": {"type": "string"}}, "required": [], "additionalProperties": False},
          False, "게이트웨이", "—"),

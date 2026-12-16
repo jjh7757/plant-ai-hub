@@ -13,6 +13,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from .compose import WHY_NO_MODEL, subject
 from .hubclient import HubClient, HubError
@@ -89,8 +90,26 @@ def _text(v: object, limit: int) -> str:
     return str(v or "").strip()[:limit]
 
 
+PRIOR_WITHIN = timedelta(hours=2)  # 앞서 끝난 조사로 치는 시간
+MAX_PRIOR = 5
+
+
+def prior_refs(alerts: list[dict], now: datetime) -> list[str]:
+    """첫 자료에 더할 앞 조사의 경보 ref(AI 12 5.3절). `ops.alerts` 항목의 `inv_*` 칸(허브가 준다)에서, 최근 두 시간 안에 조사가 끝난 **다른** 조사 건의
+    경보를 조사 건마다 하나씩 가장 최근 것부터 다섯 개까지. 결론 글은 옮기지 않는다(가명 토큰이 조사마다 따로라 허브도 주지 않는다)."""
+    found: dict[object, tuple[datetime, str]] = {}
+    for a in alerts:
+        done = parse_time(a.get("inv_done_at"))
+        if a.get("inv_status") != "완료" or a.get("inv_this") is not False or done is None or not isinstance(a.get("ref"), str) or not now - PRIOR_WITHIN <= done <= now:
+            continue
+        key = a.get("inv_seq")
+        if key not in found or done > found[key][0]:
+            found[key] = (done, a["ref"])
+    return [ref for _, ref in sorted(found.values(), reverse=True)[:MAX_PRIOR]]
+
+
 def _conclusion(raw: dict) -> dict | None:
-    """허브가 준 결론을 다시 한번 모양만 맞춘다. 원인이 비었으면 결론으로 치지 않는다."""
+    """허브가 준 결론을 다시 한번 모양만 맞춘다. 원인이 비었으면 결론으로 치지 않는다. 허브의 오답 보완 칸(AI 12)은 허브가 줬을 때만 옮긴다."""
     cause = _text(raw.get("cause"), 100)
     if not cause:
         return None
@@ -102,7 +121,24 @@ def _conclusion(raw: dict) -> dict | None:
             "unknowns": [_text(x, 300) for x in raw.get("unknowns") or [] if _text(x, 300)][:8],
             "steps": [_text(x, 300) for x in raw.get("steps") or [] if _text(x, 300)][:8],
             "evidence_dropped": raw.get("evidence_dropped") if isinstance(raw.get("evidence_dropped"), int) else 0,
-            "likelihood_lowered": raw.get("likelihood_lowered") is True}
+            "likelihood_lowered": raw.get("likelihood_lowered") is True, **_hub_fields(raw, dicts)}
+
+
+def _hub_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
+    """AI 12의 새 칸. `findings`(모델이 낸 별개의 발견), `changes_unaddressed`·`changes_unseen`(허브가 센 변경 묶음), `reasked`·`cause_cut`(허브가 한 일)."""
+    out: dict = {}
+    if isinstance(raw.get("findings"), list):
+        out["findings"] = [{"ref": _text(x.get("ref"), 60), "what": _text(x.get("what"), 300)} for x in dicts("findings") if _text(x.get("ref"), 60) and _text(x.get("what"), 300)][:5]
+        out["findings_dropped"] = raw.get("findings_dropped") if isinstance(raw.get("findings_dropped"), int) else 0
+    for key in ("changes_unaddressed", "changes_unseen"):
+        if isinstance(raw.get(key), list):
+            out[key] = [{"host": _text(x.get("host"), 60), "service": _text(x.get("service"), 60),
+                         "count": x.get("count") if isinstance(x.get("count"), int) and not isinstance(x.get("count"), bool) else 0, "last_at": _text(x.get("last_at"), 30)}
+                        for x in dicts(key) if _text(x.get("host"), 60)][:20]
+    for key in ("reasked", "cause_cut"):
+        if isinstance(raw.get(key), bool):
+            out[key] = raw[key]
+    return out
 
 
 def _graph_meta(out: dict) -> dict | None:

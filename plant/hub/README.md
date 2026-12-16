@@ -388,6 +388,24 @@ thinking = "medium"          # low · medium · high · xhigh · max. 생각을 
 - 시험: `tests/test_invest_llm.py`의 "anthropic 어댑터" 구역(SDK 응답 타입을 쓴 가짜 클라이언트, 외부를 부르지 않는다).
 - 시험: `tests/test_invest_llm.py`의 "bedrock 어댑터" 구역(가짜 클라이언트, AWS를 부르지 않는다). 실습망 실측은 `plant/agents/incident/README.md`의 "Bedrock 단계별 조사".
 
+**조사 오답 보완 장치(2026-12-16 추가, AI 12 5절).** `[lg.investigate]`의 다섯 스위치. 모두 기본이 꺼짐이고, 모두 끄면 머리말·`conclude` 선언·응답·`ops.alerts`가 이 장치를 넣기 전과 바이트까지 같다
+(시험: `tests/test_invest_fix.py`의 "스위치가 모두 꺼지면…", `tests/test_leak_guard.py`의 "스위치가 꺼지면 쓰이지 않는다"). 문구는 모두 `lg/guidance.py`의 확정 상수이고 다른 곳에 다시 적지 않는다.
+
+| 키 | 기본 | 켜면 |
+|---|---|---|
+| `findings` | `false` | D1. `conclude`에 선택 칸 `findings[{ref, what}]`(5개, 200자). 이 조사에서 보여 준 ref만 남기고 가능성 셈에는 넣지 않는다 |
+| `change_check` | `"off"` | D2. `mark`: 모델이 본 변경 기록(`rec.changes`) 가운데 시각 창 안의 것을 (서버, 서비스)로 묶어 결론이 다뤘는지 허브가 센다. `reask`: 다루지 않은 묶음이 1~5개이거나 원인 글이 100자를 넘으면 한 번만 되묻는다 |
+| `change_window_min` | `30` | D2의 시각 창(경보 첫 시각 전 분, 1~720) |
+| `prior_cases` | `false` | D3. `ops.alerts` 항목에 그 경보를 다룬 조사의 `inv_seq`·`inv_status`·`inv_done_at`·`inv_likelihood`·`inv_verdict`·`inv_actions`·`inv_this`(조사한 적 없는 경보에는 없다) |
+| `extra_rules` | `false` | D4·D5. 기본 지침 8 뒤에 지침 9·10, 그래프 지침은 11~13으로 번호가 밀린다. 지침 5의 끝과 `cause` 설명이 "원인만 한 문장"으로 바뀐다. `findings`가 켜져 있어야 켠다 |
+
+- **응답에 더해지는 칸**(칸 추가뿐, 지우거나 이름을 바꾼 칸은 없다): `POST /agent/v1/llm/investigate`의 `conclusion`에 `findings`·`findings_dropped`(findings), `changes_unaddressed[{host, service, count, last_at, ref}]`·`changes_unseen[{host, service, count}]`·`reasked`(change_check), `cause_cut`(change_check 또는 extra_rules). `ops.alerts` 항목에 `inv_*`(prior_cases). 스위치가 꺼져 있으면 칸이 없다.
+- **되묻기는 조사 한 건에 한 번이다.** 되돌린 결론은 그 차례의 조회 줄(`held`)에 보관하고, 되묻는 호출이 실패하거나 차례·시간이 모자라면 보관한 첫 결론을 확정한다(규칙 판정으로 떨어지지 않는다). 마지막 차례·남은 시간 10초 미만·다루지 않은 묶음 6개 이상이면 되묻지 않고 허브 표기만 한다.
+  보지 않은 변경은 되묻지 않는다(`changes_unseen`에 서버·서비스·건수만).
+- **감사 `LLM호출` 세부**: 늘 `switches`(스위치 값)·`guidance_sha`(켠 장치의 문구 해시 앞 12자)·`rules_sha`(시각을 붙이기 전 머리말의 해시). 켠 장치에 따라 `findings`·`findings_dropped`, `reask`(0·1)·`reask_reasons`(`changes`·`cause_cut`)·`changes_unaddressed`·`changes_unseen`·`cause_cut`.
+- **스위치와 무관한 공통 수정**(두 팔 공통): D6 조사 기록·결론의 글에서 이 조사의 기록(`rec.processes`의 명령줄·서비스, `rec.changes`·`rec.logs`의 서비스 칸)에 그대로 있는 파일 이름은 지우지 않고 `x[.]sh`로 남긴다(기록에 없는 이름은 지금처럼 지운다). D7 `rec.processes` 설명에 수집 주기를, `sys.where`의 `topic` 설명에서 예시를 뺀다.
+- 상태 화면(`GET /api/v1/lg/status`)의 `investigate`에 다섯 값이 보인다(추가 칸).
+
 ## 사내 모델 경로 (04)
 
 설계는 AI 04(`docs/설계/50-AI/04-사내-모델.md`). 사내 추론 서버(llama.cpp `llama-server`, 운영은 vLLM)의 모델을 둘째 공급자로 쓴다.

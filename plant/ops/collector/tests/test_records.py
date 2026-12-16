@@ -572,3 +572,32 @@ def test_프로세스_목록이_그대로면_10분마다만_보내고_바뀌면_
     tops["c1"] = "깨진 머리글"
     b2 = collect(cfg, {}, NOW, io)
     assert not procs(b2) and "proc:mx" not in b2.commit and b2.notes
+
+
+def test_첫_창_폭은_기본_15분이고_설정으로만_줄인다():
+    from plantcollect.records import Ctx
+
+    now = at(0)
+    base = Ctx(Config(), {}, now, fake_io())
+    assert base.window("x") == (now - timedelta(minutes=15), now)
+    assert Config.from_env({}).first_back_sec == 900
+    cfg = Config.from_env({"PLANTCOLLECT_FIRST_BACK_SEC": "1"})
+    assert cfg.first_back_sec == 1
+    assert Ctx(cfg, {}, now, fake_io()).window("x") == (now - timedelta(seconds=1), now)
+    cur = {"x": iso(now - timedelta(minutes=3))}
+    assert Ctx(cfg, cur, now, fake_io()).window("x")[0] == now - timedelta(minutes=3)  # 커서가 있으면 그대로
+
+
+def test_이_시각_전은_보지_않음_설정은_창의_시작을_민다():
+    from plantcollect.records import Ctx
+    from plantcollect.runner import _window
+
+    now = at(0)
+    assert Config.from_env({}).ignore_before is None
+    cfg = Config.from_env({"PLANTCOLLECT_IGNORE_BEFORE": "2027-01-18T05:55:00"})  # 시간대가 없으면 한국 표준시
+    assert cfg.ignore_before == at(-5)
+    assert Ctx(cfg, {}, now, fake_io()).window("x") == (at(-5), now)  # 처음 창(15분)을 더 줄인다
+    assert Ctx(cfg, {"x": iso(at(-1))}, now, fake_io()).window("x")[0] == at(-1)  # 커서가 더 늦으면 커서
+    assert _window(None, now, cfg.ignore_before)[0] == at(-5) and _window(None, now)[0] == at(-15)
+    with pytest.raises(Exception):
+        Config.from_env({"PLANTCOLLECT_IGNORE_BEFORE": "어제"})

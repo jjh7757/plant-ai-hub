@@ -162,31 +162,44 @@ def test_도구_설명_인자_설명의_숫자_한도는_포트로_오인하지_
     assert not ports & {"100", "200", "1500", "300", "500"}  # 지침의 글자 수 한도(100자, 200자…)와 겹치지 않는다
 
 
-# ---------------------------------------------------------------- 그래프의 예시와 기운 낱말(4단계에서 고친다)
+# ---------------------------------------------------------------- 그래프의 예시와 기운 낱말(D7로 고쳤다)
 
-@pytest.mark.xfail(strict=True, reason="sys.where 의 topic 설명에 예시 '예 승인'이 남아 있다. 반출 승인 쪽으로 기운다. 4단계(D7)에서 뺀다(AI 12 12절 5번)")
 def test_sys_where_예시에_승인이_없다():
     desc = TOOLS["sys.where"].schema["properties"]["topic"]["description"]
-    assert guidance.WHERE_TOPIC_DESC_OLD == desc  # 지금 설명이 확정 문구의 '고치기 전'과 같다
-    assert desc == guidance.WHERE_TOPIC_DESC_NEW
+    assert desc == guidance.WHERE_TOPIC_DESC_NEW and "승인" not in desc
+
+
+def test_rec_processes_설명에_수집_주기가_있다():
+    assert guidance.PROCESSES_DESC_ADD in TOOLS["rec.processes"].description and "10분에 한 번" in TOOLS["rec.processes"].description
 
 
 def test_도구_설명의_고치기_전_문구가_확정_문구와_맞는다():
-    """4단계가 바꿀 곳이 실제로 있다(문구가 어긋나면 반영할 때 알아챈다)."""
-    assert guidance.WHERE_TOPIC_DESC_OLD in TOOLS["sys.where"].schema["properties"]["topic"]["description"]
+    """스위치가 바꾸는 곳이 실제로 있다(기본 지침·conclude 설명이 확정 문구의 '고치기 전'과 어긋나면 반영할 때 알아챈다)."""
     assert guidance.RULE5_OLD_TAIL in investigate.SYSTEM_BASE
     assert guidance.CAUSE_DESC_OLD == investigate.CONCLUDE_SPEC.parameters["properties"]["cause"]["description"]
-    assert "10분에 한 번" not in TOOLS["rec.processes"].description  # D7이 더할 문장은 아직 없다
-    assert guidance.EXTRA_RULES not in investigate.SYSTEM_BASE + investigate.SYS_RULES  # 아직 어디에서도 쓰지 않는다
+    assert guidance.EXTRA_RULES not in investigate.SYSTEM_BASE + investigate.SYS_RULES  # 기본 지침 상수에는 들어 있지 않다(스위치가 켜질 때만 더한다)
 
 
-def test_확정_문구는_어디에서도_쓰이지_않는다():
-    """1단계의 조건: 상수를 더했지만 기존 동작·응답은 바이트까지 그대로다. 스위치를 구현하는 5단계에서 이 시험을 "스위치가 꺼지면 쓰이지 않는다"로 바꾼다."""
-    src = Path(investigate.__file__).parent
-    for py in src.glob("*.py"):
-        if py.name == "guidance.py":
-            continue
-        assert "guidance" not in py.read_text(encoding="utf-8"), py.name
+SWITCHED = ("EXTRA_RULES", "RULE5_NEW_TAIL", "CAUSE_DESC_NEW", "FINDINGS_DESC", "FINDINGS_REF_DESC", "FINDINGS_WHAT_DESC", "REASK_HEAD", "REASK_TAIL",
+            "CAUSE_CUT_LINE")
+
+
+def test_확정_문구는_스위치가_꺼지면_쓰이지_않는다():
+    """D1~D5 문구는 스위치가 켜졌을 때만 나온다. 꺼져 있으면 머리말과 conclude 선언이 기본 상수와 바이트까지 같다(AI 12 5.8절)."""
+    for sys_rules in (False, True):
+        head = investigate.system_head(sys_rules, False)
+        assert head == (investigate.SYSTEM_BASE + investigate.SYS_RULES + investigate.SYSTEM_TAIL if sys_rules else investigate.SYSTEM)
+        text = investigate.build_system(8, 30, False, sys_rules=sys_rules)
+        assert not [k for k in SWITCHED if getattr(guidance, k) in text], sys_rules
+    assert investigate.conclude_spec(False, False) is investigate.CONCLUDE_SPEC
+    assert "findings" not in investigate.CONCLUDE_SPEC.parameters["properties"]
+    on = investigate.build_system(8, 30, False, sys_rules=True, extra_rules=True)
+    assert guidance.EXTRA_RULES in on and guidance.RULE5_NEW_TAIL in on and guidance.RULE5_OLD_TAIL not in on
+    assert "\n11. sys_로 시작하는" in on and "\n13. 구성 자료만으로는" in on  # 그래프 지침은 11~13으로 밀린다
+    spec = investigate.conclude_spec(True, True)
+    assert spec.parameters["properties"]["cause"]["description"] == guidance.CAUSE_DESC_NEW
+    assert spec.parameters["properties"]["findings"]["description"] == guidance.FINDINGS_DESC
+    assert "findings" not in spec.parameters["required"]
 
 
 # ---------------------------------------------------------------- 확정이 그대로인가

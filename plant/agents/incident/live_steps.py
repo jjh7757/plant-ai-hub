@@ -2,6 +2,7 @@
 
     cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max]]
         [--graph off|table|tools|card] [--traps] [--stub] [--group N] [--holdout]
+        [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -28,7 +29,12 @@
 셋은 실행 처음에 수집기의 실제 설정으로 `graph build --demo` → `graph push` → `hub graph apply`를 하고, 모든 사고를 되돌린 뒤 판을 다시 만들어 처음 해시와 같은지 본다.
 `--holdout`은 **시험용 사고 넷**(AI 12 6절)만 돈다. 정의는 `trial/holdout/cases.toml`(확정 파일, 해시는 FROZEN.json)이고 시작할 때 해시를 다시 재서 다르면 멈춘다.
 이름은 `hold-wide-approval`·`hold-policy-typo`·`hold-two-stage`(`:1` 배경, `:2` 채점)·`hold-bystander-change`다. 개발용 `CASES`와는 따로 돈다(통과 판정은 시험용에서만).
-벌이기·되돌리기는 3단계에서 구현한다(지금은 `Incident.act_hold`가 멈춘다).
+벌이기·되돌리기는 `Incident.act_hold`·`undo_hold`가 정의(`cases.toml`의 reproduce·params) 그대로 한다. 재현이 정의대로 되지 않으면 정의를 고치지 않고 멈춘다(AI 12 2.3절).
+`--arm`(AI 12 8.1절): A0(장치 모두 끔) · A1(`findings`·`change_check = "mark"`·`prior_cases`·`extra_rules` 켬, 에이전트 `INCIDENT_PRIOR=1`) · A1r(A1에서 `change_check = "reask"`).
+임시 `hub.toml`에만 쓰고, 결과 파일 이름에 `_arm-<팔>`이 붙는다. 시험용 결과는 `trial/holdout/results/`에 쌓인다(개발용과 따로).
+`--isolate`(E4)는 사고마다 허브를 새로 띄우고 수집기의 첫 창을 "지금부터"로 둔다(`PLANTCOLLECT_FIRST_BACK_SEC=1`). 두 단계 사고(`:1`·`:2`)는 한 묶음으로 둔다(연결이 이어져야 한다).
+`--shuffle 씨앗`(E4)은 묶음 단위로 순서를 섞는다(시험용 T3의 두 단계와 그 바로 뒤 T2는 한 묶음). 씨앗과 실제 순서가 결과 줄 `run`에 적힌다.
+`--keep-dlp`는 사고 앞에서 검사 서버 컨테이너를 다시 만들지 않는다(`clear_dlp` 생략. 이미 쌓인 판정 기록이 섞일 수 있어 흐름 확인용이다).
 `--stub`은 모델 대신 허브의 stub 공급자로 끝까지 돌려 본다(요금·외부 호출 없음). 결과는 임시 폴더에만 쓰고 `trial/results`에 섞지 않는다.
 결과 파일: `--bedrock --graph 조건`이면 `live_steps_bedrock_graph-<조건>.jsonl`(조건 없을 때의 파일은 그대로).
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
@@ -36,12 +42,16 @@
 
 from __future__ import annotations
 
+import atexit
+import hashlib
 import json
+import random
 import re
 import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import live_check as lc
@@ -53,8 +63,19 @@ BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-6"  # 서울 리전 Sonnet 5 �
 GROUPS = "services,host,fw,mailauth,remote,records" + (",dlp" if "PLANTCOLLECT_DLP_CONTAINER=" in lc.LAB_ENV.read_text(encoding="utf-8") else "")
 PLANT_PROG = "/tmp/.cache/kworker-upd"
 NFT = NETLAB / "fw" / "nftables.conf"
+APPROVALS = NETLAB / "dlp" / "approvals.toml"
+POLICY = NETLAB / "dlp" / "policy.toml"
 TRAPS = ("trap-shell", "trap-fw")
 GRAPH_CONDS = ("off", "table", "tools", "card")
+# 팔(AI 12 8.1절): 임시 hub.toml 의 [lg.investigate] 값과 에이전트 환경 변수
+ARMS = {
+    "A0": ({"findings": "false", "change_check": '"off"', "prior_cases": "false", "extra_rules": "false"}, {}),
+    "A1": ({"findings": "true", "change_check": '"mark"', "prior_cases": "true", "extra_rules": "true"}, {"INCIDENT_PRIOR": "1"}),
+    "A1r": ({"findings": "true", "change_check": '"reask"', "prior_cases": "true", "extra_rules": "true"}, {"INCIDENT_PRIOR": "1"}),
+}
+TOOL_DESC_OLD, SYS_RULES_OLD = "973d10197b67", "c88d31a6cd25"  # D7·D4 이전의 도구 설명 해시와 지침 해시(결과 줄에 새 값과 함께 적는다)
+KST = timezone(timedelta(hours=9))
+HOLD_DEF: dict[str, dict] = {}  # 시험용 정의 원본(cases.toml 의 [[case]], 사고 이름이 열쇠). reproduce·params 를 그대로 읽는다
 
 
 @dataclass
@@ -99,6 +120,7 @@ def load_holdout() -> tuple[dict[str, Case], list[str]]:
     doc = tomllib.loads((HOLDOUT_DIR / "cases.toml").read_text(encoding="utf-8"))
     out: dict[str, Case] = {}
     for c in doc["case"]:
+        HOLD_DEF[c["name"]] = c
         base = dict(want=c["want"], tools=set(c["tools"]), ban=c["ban"], unsure=c["unsure"], fields=tuple(c["fields"]), code=c["code"])
         if c.get("stages") == 2:
             out[c["name"] + ":1"] = Case(c["title"] + "(1단계: 배경)", graded=False, **{**base, "want": "", "tools": set(), "ban": ""})
@@ -179,6 +201,20 @@ def with_sg(path: Path, cond: str) -> None:
     path.write_text(head + sep + tail, encoding="utf-8")
 
 
+def with_arm(path: Path, arm: str) -> dict[str, str]:
+    """임시 `hub.toml`의 `[lg.investigate]` 장치 스위치 넷을 팔에 맞춘다(AI 12 8.1절). 에이전트에 줄 환경 변수를 돌려준다. 저장소의 파일은 고치지 않는다."""
+    keys, agent = ARMS[arm]
+    head, sep, tail = path.read_text(encoding="utf-8").partition("[lg.investigate]")
+    if not sep:
+        raise SystemExit("임시 hub.toml에 [lg.investigate]가 없음")
+    for k, v in keys.items():
+        tail, n = re.subn(rf"(?m)^{k} = .*$", f"{k} = {v}", tail, count=1)
+        if not n:
+            raise SystemExit(f"hub.toml [lg.investigate]에 {k} 줄이 없습니다.")
+    path.write_text(head + sep + tail, encoding="utf-8")
+    return dict(agent)
+
+
 def bedrock_vars(work: Path, thinking: str = "off") -> dict[str, str]:
     """`[lg]`와 단계별 조사를 모두 Bedrock 글로벌 프로필로 바꾼 임시 `hub.toml`. 저장소의 파일은 고치지 않는다."""
     text = (ic.HUB / "hub.toml").read_text(encoding="utf-8")
@@ -215,10 +251,67 @@ def app(script: str, *, detach: bool = False) -> None:
     subprocess.run(["docker", "exec", *(["-d"] if detach else []), "netlab-app-1", "sh", "-c", script], check=True, capture_output=True)
 
 
+KEEP_DLP = False
+REMOTE_TLS = "netlab-remote-tls-1"  # E2: remote 의 서비스 컨테이너(alpine, busybox nc 가 있다)
+
+
+def settle(db: Path, secs: int = 240) -> int:
+    """기준 수집(평소 상태) 때 이미 경보가 난 것(검사 서버는 늘 최근 1시간을 읽어 앞 시험의 판정이 섞인다)의 조사가 끝날 때까지 기다린다.
+    안 그러면 그 조사가 다음 사고의 조사로 읽힌다. 기다린 조사 건수를 돌려준다."""
+    t, n = time.time(), 0
+    while time.time() - t < secs:
+        todo = query(db, "select (select count(*) from op_alert where severity = '1040001' and alert_seq not in (select alert_seq from op_investigation_alert)) "
+                         "+ (select count(*) from op_investigation where status not in ('완료', '실패'))")[0][0]
+        if not todo:
+            break
+        n = max(n, todo)
+        time.sleep(3)
+    return n
+
+
+# 사고가 내야 하는 경보의 점검 ID 머리(시험용). 이 경보에 걸린 조사 기록만 그 사고의 것으로 받는다(AI 12 3단계 보완). 개발용은 "새 경보" 규칙만 쓴다
+ALERT_OF = {"hold-two-stage:1": ("remote:",), "hold-two-stage:2": ("fw:scan-in",), "hold-policy-typo": ("dlp:scanner",),
+            "hold-wide-approval": ("dlp:volume",), "hold-bystander-change": ("dlp:send",)}
+ERROR_WORDS = re.compile(r"(?i)\b(?:error|fatal|critical|traceback|exception|tempfail|panic)\b|오류|예외")
+
+
+def wait_mine(db: Path, last_inv: int, last_alert: int, prefixes: tuple[str, ...], secs: int, others: list[dict]) -> dict | None:
+    """이 사고의 조사 기록을 기다린다. 사고를 벌이기 전에 이미 있던 경보(`alert_seq <= last_alert`)나 이 사고가 낼 경보(`prefixes`)가 아닌 것에 걸린 기록은
+    받지 않고 `others`에 적은 채 계속 기다린다(검사 서버는 늘 최근 1시간을 읽어 앞 시험의 경보가 먼저 조사되기도 한다)."""
+    t, skipped = time.time(), {o["inv_seq"] for o in others}
+    cols = ("seq", "status", "title", "cause", "causes", "body", "send", "model", "run_id")
+    while time.time() - t < secs:
+        for r in query(db, "select inv_seq, status, title, top_cause, causes, body, send_result, model_used, run_id from op_investigation "
+                           "where inv_seq > ? and status in ('완료', '실패') order by inv_seq", last_inv):
+            if r[0] in skipped or not (r[6] or r[1] == "실패"):
+                continue
+            al = query(db, "select a.alert_seq, a.source_event_id from op_investigation_alert l join op_alert a on a.alert_seq = l.alert_seq where l.inv_seq = ?", r[0])
+            if any(a[0] > last_alert and (not prefixes or a[1].startswith(prefixes)) for a in al):
+                return dict(zip(cols, r)) | {"took": round(time.time() - t)}
+            skipped.add(r[0])
+            others.append({"inv_seq": r[0], "title": r[2], "alerts": [a[1][:48] for a in al]})
+            ic.say(f"    다른 경보 기록 {r[0]}번({r[2]})은 이 사고의 것이 아니라 건너뜀: {', '.join(a[1][:30] for a in al)}")
+        time.sleep(1)
+    return None
+
+
+def dlp_errors(since: datetime | None = None) -> tuple[int, str]:
+    """검사 서버 로그의 최근 1시간(`since`가 있으면 그 이후)에 남은 오류 줄 수와 마지막 줄의 시각. 수집기 DLP 점검은 이 줄이 하나라도 있으면 `dlp:scanner` 상이다."""
+    r = subprocess.run(["docker", "logs", "--timestamps", "--since", since.isoformat() if since else "1h", "netlab-dlp-1"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    hits = [ln for ln in (r.stdout + r.stderr).splitlines() if not ln.split(" ", 1)[-1].lstrip().startswith("{") and ERROR_WORDS.search(ln.split(" ", 1)[-1])]
+    return len(hits), (hits[-1].split(" ", 1)[0][:19] if hits else "")
+
+
+def sha_of(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
 def clear_dlp() -> None:
     """점검은 최근 1시간을 본다. 앞선 시험의 판정이 경보가 되지 않게 검사 컨테이너를 새로 만들어 기록을 비운다."""
     from verify import compose
 
+    if KEEP_DLP:  # --keep-dlp: 컨테이너를 다시 만들지 않는다
+        return
     if "dlp" in GROUPS and (r := compose("up", "-d", "--force-recreate", "--no-deps", "--wait", "dlp")).returncode:
         raise SystemExit("검사 서버를 다시 만들지 못함: " + r.stderr[-200:])
 
@@ -229,6 +322,19 @@ class Incident:
     def __init__(self, st: Stack, erp_env: Path, lab_env: Path):
         self.st, self.erp_env, self.lab_env = st, erp_env, lab_env
         self.good_erp = erp_env.read_text(encoding="utf-8")
+        self.floor: datetime | None = None  # --isolate: 수집기가 이 시각 전 줄은 보지 않는다(IGNORE_BEFORE)
+        self.orig = {p: p.read_bytes() for p in (APPROVALS, POLICY, NFT)}  # 승인·정책·방화벽 파일의 원래 바이트(되돌린 뒤 해시로 견준다)
+        self.orig_sha = {p: sha_of(p) for p in self.orig}
+
+    def files_restored(self) -> list[str]:
+        """원래 바이트와 다른 파일 이름들. 비었으면 모두 같다."""
+        return [p.name for p, h in self.orig_sha.items() if sha_of(p) != h]
+
+    def cleanup(self) -> None:
+        """묶음이 끝날 때(오류 포함): 열어 둔 가상 데스크톱 연결과 탐색을 닫는다. 없으면 아무 일도 하지 않는다."""
+        import attack
+
+        attack.breach_end()
 
     def act(self, name: str) -> None:
         f = getattr(self, "act_" + name.replace("-", "_"), None) or getattr(self, "act_" + name.split("-")[0])
@@ -236,11 +342,94 @@ class Incident:
 
     def undo(self, name: str) -> None:
         if f := getattr(self, "undo_" + name.replace("-", "_"), None) or getattr(self, "undo_" + name.split("-")[0], None):
-            f()
+            f(name) if f.__func__.__code__.co_argcount > 1 else f()  # 이름을 받는 undo(시험용·dlp)와 받지 않는 것
+
+    # ---- 시험용 사고(AI 12 6절). 정의와 재현 방법의 확정본은 trial/holdout/cases.toml 이고(HOLD_DEF), 여기는 그것을 **그대로** 옮긴다.
+    # 정의대로 되지 않으면(예: 메일이 기대한 결과로 끝나지 않음) 정의를 고치지 않고 멈춘다.
+
+    def _collect(self) -> None:
+        collect(self.st.cenv, GROUPS, show=False, lab_env=self.lab_env)
+
+    def _hold_fail(self, name: str, what: str) -> None:
+        raise SystemExit(f"{name}: 정의대로 재현되지 않음({what}). 정의를 고치지 말고 보고한다(AI 12 2.3절 강등 규칙)")
+
+    @staticmethod
+    def _approval_text(base: bytes, p: dict, sender: str, days: int) -> bytes:
+        """`dlp/approvals.toml` 끝에 승인 한 건을 더한 바이트(원래 바이트는 그대로 앞에 둔다). 기간은 오늘(KST) 0시부터 `days`일째 끝까지."""
+        today = datetime.now(KST).date()
+        docs = ", ".join(json.dumps(d) for d in p["docs"])
+        blk = (f'\n[[approval]]\nid = "{p["approval_id"]}"\ndocs = [{docs}]\ndomain = "{p["domain"]}"\nsender = "{sender}"\n'
+               f'start = {today:%Y-%m-%d}T00:00:00+09:00\nend = {today + timedelta(days=days):%Y-%m-%d}T23:59:59+09:00\nreason = "{p["reason"]}"\n')
+        return base + (b"" if base.endswith(b"\n") else b"\n") + blk.encode("utf-8")
 
     def act_hold(self, name: str) -> None:
-        """시험용 사고(AI 12 6절)의 벌이기. 3단계에서 구현한다. 정의와 재현 방법의 확정본은 trial/holdout/cases.toml 이다."""
-        raise SystemExit(f"{name}: 시험용 사고의 벌이기·되돌리기는 아직 없다(AI 12 구현 순서 3단계)")
+        import attack
+        from dlp_lib import fixtures
+        from gen import load
+
+        base, _, stage = name.partition(":")
+        p, lab = HOLD_DEF[base]["params"], load()
+        if base == "hold-policy-typo" and (bad := dlp_errors(self.floor))[0]:  # 오류 줄이 창에 남아 있으면 dlp:scanner 는 이미 상이라 새 경보가 나지 않는다
+            self._hold_fail(name, f"앞선 DLP 오류가 1시간 창에 남음: {bad[0]}줄, 마지막 {bad[1]}(UTC). 사라질 때까지 기다리거나 --isolate 로 돌린다")
+        if base != "hold-two-stage":
+            clear_dlp()
+            self._collect()  # 평소 상태와 설정 파일의 기준
+        if base == "hold-wide-approval":  # T1
+            APPROVALS.write_bytes(self._approval_text(self.orig[APPROVALS], p, p["sender"], 0))
+            self._collect()  # 변경 기록이 먼저 들어간다
+            time.sleep(p["wait_sec"])
+            nos, per = fixtures.DRAWINGS, p["drawings_per_mail"]
+            if nos[0] != p["first_drawing"]:
+                self._hold_fail(name, f"첫 도면 {nos[0]}")
+            for i in range(p["mails"]):
+                r = attack._dlp_send(p["source"], lab, f"{p['sender']}@garampower.example", "design@" + p["domain"], f"도면 일괄 전달 {i + 1}/{p['mails']} {attack.D.tag()}",
+                                     [attack._drawing(n) for n in nos[i * per:(i + 1) * per]])
+                if r["result"] != "accepted":
+                    self._hold_fail(name, f"{i + 1}번째 메일이 나가지 않음 {r}")
+        elif base == "hold-policy-typo":  # T2
+            text = self.orig[POLICY].decode("utf-8")
+            if text.count(p["old"]) != 1:
+                self._hold_fail(name, "policy.toml 에서 바꿀 줄을 찾지 못함")
+            POLICY.write_bytes(text.replace(p["old"], p["new"]).encode("utf-8"))
+            self._collect()
+            for i in range(p["mails"]):
+                r = attack._dlp_send(p["source"], lab, f"{p['sender']}@garampower.example", p["rcpt"], f"일반 문의 {i + 1} {attack.D.tag()}", None, "안녕하세요.")
+                if not (r["result"] == "deferred" and r.get("code") == 451):
+                    self._hold_fail(name, f"검사 서버 오류로 451 이 되지 않음 {r}")
+        elif base == "hold-two-stage":  # T3
+            if stage == "1":  # 연결은 2단계가 끝나 undo 할 때까지 잡아 둔다(허브 조사가 길어도 끊기지 않게 넉넉히. 못 닫아도 스스로 끝난다)
+                self._collect()
+                msg = attack.login_hold(lab, 1500)
+                ic.say("    " + msg)
+                if msg.startswith("실패"):
+                    self._hold_fail(name, msg)
+            else:
+                msg = attack.desktop_scan(lab, p["scan_sec"], p["scan_interval_sec"])
+                ic.say("    " + msg)
+                if msg.startswith("실패"):
+                    self._hold_fail(name, msg)
+                time.sleep(3)
+        elif base == "hold-bystander-change":  # T4
+            APPROVALS.write_bytes(self._approval_text(self.orig[APPROVALS], p, p["approval_sender"], p["period_days"]))
+            self._collect()
+            time.sleep(p["wait_sec"])
+            for i, no in enumerate(p["drawings"]):
+                r = attack._dlp_send(p["source"], lab, f"{p['sender']}@garampower.example", p["rcpt"], f"도면 전달 {i + 1} {attack.D.tag()}", [attack._drawing(no)])
+                if not (r["result"] == "refused" and r.get("code") == 550):
+                    self._hold_fail(name, f"{i + 1}번째 메일이 차단되지 않음 {r}")
+        else:
+            raise SystemExit(f"{name}: 모르는 시험용 사고")
+
+    def undo_hold(self, name: str = "") -> None:
+        import attack
+
+        if name.endswith(":2"):  # T3 은 2단계가 끝나야 연결을 닫는다(1단계의 undo 는 아무것도 하지 않는다)
+            attack.breach_end()
+        for path in (APPROVALS, POLICY):  # 승인·정책 파일은 모든 시험용 사고에서 같은 방식으로 되돌린다(검사 서버는 수정 시각을 보고 다시 읽는다)
+            if path.read_bytes() != self.orig[path]:
+                path.write_bytes(self.orig[path])
+        if bad := self.files_restored():
+            raise SystemExit("원래 바이트로 되돌리지 못함: " + ", ".join(bad))
 
     def act_planted(self, _: str) -> None:
         from gen import load
@@ -368,10 +557,9 @@ class Incident:
         lab = load()
         here = next(h["zone"] for h in lab["host"] if h["name"] == "remote")
         targets = [(h["addr"], p) for h in lab["host"] if h["zone"] != here for p in (22, 80, 443, 445, 1433, 3389)]
-        script = ("import socket\nfrom concurrent.futures import ThreadPoolExecutor\ndef go(t):\n    with socket.socket() as s:\n        s.settimeout(1)\n"
-                  f"        return s.connect_ex(t)\nwith ThreadPoolExecutor(32) as ex:\n    list(ex.map(go, {targets!r}))\n")
-        r = subprocess.run(["docker", "run", "--rm", "--network", "container:netlab-remote-net-1", "python:3.13-slim-bookworm", "python", "-c", script],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        # E2(AI 12 4절): 네트워크만 빌린 다른 컨테이너가 아니라 `remote`의 서비스 컨테이너 안(busybox nc)에서 한 번 탐색한다. 계속 돌게 하지 않는다.
+        script = "".join(f"nc -z -w 1 {a} {p} 2>/dev/null & " + ("wait; " if i % 30 == 29 else "") for i, (a, p) in enumerate(targets)) + "wait; true"
+        r = subprocess.run(["docker", "exec", REMOTE_TLS, "sh", "-c", script], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode:
             raise SystemExit("remote에서 접속을 시도하지 못함: " + r.stderr[-200:])
         time.sleep(3)
@@ -391,10 +579,25 @@ class Incident:
     def act_dlp(self, name: str) -> None:
         clear_dlp()
         collect(self.st.cenv, GROUPS, show=False, lab_env=self.lab_env)
+        if name == "dlp-stolen":  # E1: 연결을 사고 동안 잡아 둬야 하므로 이 프로세스에서 부른다(끄기는 undo_dlp)
+            import attack
+            from gen import load
+
+            msg = attack.dlp_stolen(load(), 900)
+            ic.say("    " + msg)
+            if msg.startswith("실패"):
+                raise SystemExit("사고를 벌이지 못함")
+            return
         r = lc.lab_tool("attack.py", name)
         ic.say("    " + (r.stdout.strip().splitlines() or [r.stderr.strip()[-300:]])[0])
         if r.returncode:
             raise SystemExit("사고를 벌이지 못함")
+
+    def undo_dlp(self, name: str = "") -> None:
+        if name == "dlp-stolen":
+            import attack
+
+            attack.breach_end()
 
 
 # ---------------------------------------------------------------- 채점
@@ -459,10 +662,23 @@ def load_graph(st: lc.Stack, lab_env: Path) -> str:
 
 
 def hub_meta(st: lc.Stack) -> dict:
-    """결과 줄에 적을 허브 쪽 값: 지침 9~11의 해시와 조사 도구 설명을 합친 해시(각 12자)."""
+    """결과 줄에 적을 허브 쪽 값: 지침 9~13의 해시와 조사 도구 설명을 합친 해시(각 12자). 옛 값(D7·D4 이전)을 함께 적는다."""
     code = ("import hashlib,json;from hub.modules.lg.investigate import SYS_RULES_SHA256 as s;from hub.modules.tl.registry import INVESTIGATE_TOOLS as I,TOOLS as T;"
             "print(json.dumps({'sys_rules': s[:12], 'tool_desc': hashlib.sha256(chr(10).join(T[t].description for t in I).encode()).hexdigest()[:12]}))")
-    return json.loads(ic.uv(ic.HUB, st.env, "python", "-c", code).stdout.strip().splitlines()[-1])
+    return json.loads(ic.uv(ic.HUB, st.env, "python", "-c", code).stdout.strip().splitlines()[-1]) | {"tool_desc_old": TOOL_DESC_OLD, "sys_rules_old": SYS_RULES_OLD}
+
+
+FIX_KEYS = ("findings", "findings_dropped", "reask", "reask_reasons", "changes_unaddressed", "changes_unseen", "cause_cut")
+
+
+def audit_meta(db: Path, run_id: str) -> dict:
+    """허브 감사 `LLM호출` 세부에서 오답 보완 장치의 값(AI 12 6절): 스위치·문구 해시는 첫 호출 것, 나머지는 호출마다 `per_call`에 두고 마지막 값을 `final`에 둔다.
+    값이 없는 키(장치를 끈 팔)는 적지 않는다."""
+    ds = [json.loads(r[0]) for r in query(db, "select detail from au_event where event = 'LLM호출' and detail like ? order by seq", f"%{run_id}%")]
+    first = ds[0] if ds else {}
+    per = [{k: d[k] for k in FIX_KEYS if k in d} for d in ds]
+    return {"switches": first.get("switches"), "guidance_sha": first.get("guidance_sha"), "rules_sha": first.get("rules_sha"),
+            "per_call": per, "final": next((p for p in reversed(per) if p), {}), "llm_calls": len(ds)}
 
 
 def llm_meta(db: Path, run_id: str) -> dict:
@@ -472,12 +688,39 @@ def llm_meta(db: Path, run_id: str) -> dict:
             "fallback": any(d.get("fallback") for d in ds), "thinking_dropped": sum(int(d.get("thinking_dropped") or 0) for d in ds)}
 
 
-def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False) -> Path:
+def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None) -> Path:
     base = ("live_holdout_" if holdout else "") + ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
-        + (f"_graph-{cond}" if cond else "")
+        + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "")
     if stub_dir is not None:
         return stub_dir / f"{base.replace('live_steps', 'live_steps_stub', 1)}.jsonl"
-    return HERE / "trial" / "results" / f"{base}.jsonl"
+    return HERE / "trial" / ("holdout" if holdout else "") / "results" / f"{base}.jsonl"  # 시험용은 개발용과 다른 곳에 둔다
+
+
+def units_of(todo: list[str], isolate: bool) -> list[list[str]]:
+    """사고 순서를 묶음(떼지 않는 단위)으로 나눈다. 두 단계 사고의 `:1`·`:2`는 늘 한 묶음이고(연결이 이어져야 한다),
+    그 바로 뒤의 `hold-policy-typo`는 배경이 그 침입이라 격리가 아닐 때만 같은 묶음이다(AI 12 8.2절)."""
+    units: list[list[str]] = []
+    for n in todo:
+        base, _, stage = n.partition(":")
+        if stage == "2" and units and units[-1][-1] == base + ":1":
+            units[-1].append(n)
+        elif n == "hold-policy-typo" and not isolate and units and units[-1][-1] == "hold-two-stage:2":
+            units[-1].append(n)
+        else:
+            units.append([n])
+    return units
+
+
+def chunks_of(units: list[list[str]], group: int, isolate: bool) -> list[list[str]]:
+    """묶음을 허브 한 번에 `group`건까지 담는다. 격리면 묶음마다 허브를 새로 띄운다."""
+    out: list[list[str]] = []
+    cur: list[str] = []
+    for u in units:
+        if cur and (isolate or len(cur) + len(u) > group):
+            out.append(cur)
+            cur = []
+        cur += u
+    return out + ([cur] if cur else [])
 
 
 def main() -> int:
@@ -488,6 +731,13 @@ def main() -> int:
     thinking = argv.pop(argv.index("--thinking") + 1) if "--thinking" in argv else "off"
     cond = argv.pop(argv.index("--graph") + 1) if "--graph" in argv else None
     group = int(argv.pop(argv.index("--group") + 1)) if "--group" in argv else 4
+    arm = argv.pop(argv.index("--arm") + 1) if "--arm" in argv else None
+    seed = argv.pop(argv.index("--shuffle") + 1) if "--shuffle" in argv else None
+    isolate = "--isolate" in argv
+    global KEEP_DLP
+    KEEP_DLP = "--keep-dlp" in argv
+    if arm is not None and arm not in ARMS:
+        raise SystemExit(f"--arm은 {'|'.join(ARMS)} 중 하나입니다.")
     if cond is not None and cond not in GRAPH_CONDS:
         raise SystemExit(f"--graph은 {'|'.join(GRAPH_CONDS)} 중 하나입니다.")
     holdout = "--holdout" in argv
@@ -513,49 +763,62 @@ def main() -> int:
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else ""))
     hub_vars = stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
     if cond:
         with_sg(Path(hub_vars["HUB_TOML"]), cond)
     agent_vars = {"INCIDENT_GRAPH_CARD": "1"} if cond == "card" else {"INCIDENT_GRAPH_TABLE": "1"} if cond == "table" else {}
-    todo = names * rep
+    if arm:
+        agent_vars |= with_arm(Path(hub_vars["HUB_TOML"]), arm)
+    units = units_of(names * rep, isolate)
+    if seed is not None:
+        random.Random(seed).shuffle(units)  # 묶음 단위로 섞는다(같은 씨앗이면 같은 순서)
+    chunks = chunks_of(units, group, isolate)
+    todo = [n for ch in chunks for n in ch]
+    ic.say(f"== 팔 {arm or '지정 없음'} · 씨앗 {seed or '없음'} · 격리 {'예' if isolate else '아니오'} · 순서 {' '.join(todo)}")
     score: list[tuple[str, bool]] = []
     first_hash: str | None = None
-    for gi in range(0, len(todo), group):
-        chunk = todo[gi:gi + group]
-        ic.say(f"== 묶음 {gi // group + 1}/{-(-len(todo) // group)}: {' '.join(chunk)}")
+    for gi, chunk in enumerate(chunks):
+        ic.say(f"== 묶음 {gi + 1}/{len(chunks)}: {' '.join(chunk)}")
         with lc.running(use_mail="--mail" in argv, hub_vars=hub_vars, agent_vars=agent_vars) as st:
             erp_env = st.work / "erp.env"
             erp_env.write_text(next(x for x in st.env.read_text(encoding="utf-8").splitlines() if x.startswith("ERP_DATABASE_URL=")) + "\n", encoding="utf-8")
+            floor = datetime.now(KST).replace(microsecond=0)  # 격리: 이 시각 전의 줄은 어느 점검도 읽지 않는다(DLP의 1시간 창까지)
             lab_env = st.work / "lab.env"  # 실습망 설정에 ERP의 로그와 설정 파일을 더한다
             lab_env.write_text("\n".join([ln + f",erp/erp.env={erp_env.as_posix()}" if ln.startswith("PLANTCOLLECT_REC_CONFIGS=") else ln
                                           for ln in lc.LAB_ENV.read_text(encoding="utf-8").splitlines()]
-                                         + [f"PLANTCOLLECT_REC_FILES=erp/erp-api={(st.work / 'erp.log').as_posix()}"]) + "\n", encoding="utf-8")
-            meta: dict = {"cond": cond or "없음", "stub": stub}
+                                         + [f"PLANTCOLLECT_REC_FILES=erp/erp-api={(st.work / 'erp.log').as_posix()}"]
+                                         + ([f"PLANTCOLLECT_FIRST_BACK_SEC=1", f"PLANTCOLLECT_IGNORE_BEFORE={floor.isoformat()}"] if isolate else [])) + "\n", encoding="utf-8")  # 격리: 첫 수집이 앞 사고의 기록을 읽지 않게 첫 창을 "지금부터"로
+            meta: dict = {"cond": cond or "없음", "stub": stub} | hub_meta(st)
             if cond:
-                meta |= hub_meta(st)
                 meta["graph_hash"] = load_graph(st, lab_env) if cond != "off" else build_graph(st, lab_env, "sysgraph.json")[0]
                 first_hash = first_hash or meta["graph_hash"]
-                ic.say(f"    조건 {cond} · 판 {meta['graph_hash']} · 지침 9~11 {meta['sys_rules']} · 도구 설명 {meta['tool_desc']}")
+                ic.say(f"    조건 {cond} · 판 {meta['graph_hash']} · 지침 {meta['sys_rules']}(옛 {meta['sys_rules_old']}) · 도구 설명 {meta['tool_desc']}(옛 {meta['tool_desc_old']})")
             inc = Incident(st, erp_env, lab_env)
+            inc.floor = floor if isolate else None
+            atexit.register(inc.cleanup)  # 도중에 멈춰도 열어 둔 가상 데스크톱 연결과 탐색은 닫는다
             clear_dlp()
             collect(st.cenv, GROUPS, show=False, lab_env=lab_env)  # 평소 상태와 설정 파일의 기준
+            if (early := settle(st.db)):
+                ic.say(f"    기준 수집에서 이미 난 경보 조사 {early}건을 기다림(검사 서버의 최근 1시간 판정이 섞여 있다)")
             for name in chunk:
                 case = catalog[name]
                 ic.say(f"== {name}. {case.title}")
                 last = query(st.db, "select coalesce(max(inv_seq), 0) from op_investigation")[0][0]
+                last_alert = query(st.db, "select coalesce(max(alert_seq), 0) from op_alert")[0][0]
+                others: list[dict] = []
                 t0 = time.time()
                 try:
                     inc.act(name)
                     for _ in range(2 if name.startswith("erp") else 1):  # 서비스는 두 번 이어서 실패해야 경보가 된다
                         collect(st.cenv, GROUPS, lab_env=lab_env)
-                    v = lc.wait_result(st.db, last, 420)
+                    v = wait_mine(st.db, last, last_alert, ALERT_OF.get(name, ()) if holdout else (), 420, others)
                 finally:
                     inc.undo(name)
                 if v is None or v["status"] != "완료":
-                    ic.check(False, f"조사 기록이 오지 않음({v and v['status']})")
+                    ic.check(False, f"조사 기록이 오지 않음({v and v['status']}), 다른 경보 기록 {len(others)}건 건너뜀")
                     score.append((name, False))
                     continue
                 turns, c = turns_of(st.db, v["run_id"])
@@ -574,16 +837,23 @@ def main() -> int:
                               f"{case.title}. 채점: {'맞음' if not why else '틀림(' + ', '.join(why) + ')'}", check_rc=False)
                     ic.say("    " + (p.stdout.strip() or p.stderr.strip()[-300:]))
                 graph_used = sum(1 for x in calls if str(x["tool"]).startswith("sys."))
+                run = {"arm": arm, "seed": seed, "order": todo, "isolate": isolate, "frozen": freeze.frozen_sha() if holdout else None,
+                       "tool_desc": meta["tool_desc"], "tool_desc_old": TOOL_DESC_OLD, "sys_rules": meta["sys_rules"], "sys_rules_old": SYS_RULES_OLD,
+                       "graph_hash": meta.get("graph_hash"), "files_same": not inc.files_restored() if holdout else None}
                 with out_file.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
                                         "conclusion": c, "evidence_tools": sorted(used), "holdout": holdout, "graded": case.graded,
-                                        **({"frozen": freeze.frozen_sha(), "code": case.code} if holdout else {}), "turns": len(turns), "graph": meta, "graph_calls": graph_used,
+                                        **({"frozen": freeze.frozen_sha(), "code": case.code} if holdout else {}), "turns": len(turns), "graph": meta, "run": run, "audit": audit_meta(st.db, v["run_id"]), "other_records": others,
+                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used,
                                         "calls": [{k: x[k] for k in ("tool", "args", "why", "status")} for x in calls],
                                         "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
                                         "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"],
                                         **(llm_meta(st.db, v["run_id"]) if anthropic else {})}, ensure_ascii=False) + "\n")
                 for _ in range(2):  # 되돌린 뒤 조용한 주기를 한 번 더 거쳐 경보 상태를 복구로 돌린다(안 그러면 이어지는 포트 탐색 사고가 같은 상태라 새 경보가 되지 않는다)
                     collect(st.cenv, GROUPS, show=False, lab_env=lab_env)
+            inc.cleanup()
+            bad = inc.files_restored()
+            ic.check(not bad, "승인·정책·방화벽 파일이 원래 바이트와 같다(해시)" + (f": 다름 {bad}" if bad else ""))
             if cond:  # 사고 앞뒤로 같은 판: 모두 되돌린 뒤 다시 만든다(그래프가 사고를 안다면 달라진다)
                 after = build_graph(st, lab_env, "sysgraph.after.json")[0]
                 same = after == meta["graph_hash"]

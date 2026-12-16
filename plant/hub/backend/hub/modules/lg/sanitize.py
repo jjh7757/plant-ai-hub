@@ -5,6 +5,7 @@
 - 링크(스킴이 있는 것: `https://`, `ftp://`, `javascript:`, `data:` …), 마크다운 링크·이미지 문법
 - 변형: `hxxp://`, `hxxps[:]//`, `[.]`·`(.)`·`{.}`·`[dot]`이 든 낱말
 - 스킴 없는 도메인(`evil.example`, `audit-check.evil.example`). 설정 파일·문서 이름(`nftables.conf`, `erp.env`)은 남긴다(`_FILE`)
+- 조사에서 기록으로 본 파일 이름(`known_files`, AI 12 5.6절)은 지우지 않고 누를 수 없는 표기(`backup-nightly[.]sh`)로 남긴다. 기록에 없는 이름은 지운다
 - 메일 주소(`a@b.c`, `a [at] b [dot] c` 꼴 포함)
 - HTML 태그
 - 앞서 전각 문자·폭 없는 문자를 정규화해 `evil．example`, `evil​.example` 같은 우회를 막는다.
@@ -49,11 +50,15 @@ def is_domain(text: str) -> bool:
     return bool(_DOMAIN.fullmatch(text)) and not re.search(r"[/:]", text)
 
 
-def clean_output(text: str, max_chars: int, known: frozenset[str] = frozenset()) -> tuple[str, int]:
+def clean_output(text: str, max_chars: int, known: frozenset[str] = frozenset(), files: frozenset[str] = frozenset()) -> tuple[str, int]:
     """모델 출력 정리. (정리한 글, 지운 곳 수). `known`은 허브가 기록에서 직접 본 도메인이다: 지우지 않고 누를 수 없는 표기
-    (`a[.]example`)로 남긴다. 주소·메일의 일부로 쓰였으면 다른 것처럼 지운다."""
-    t = normalize(text).translate({0xE000: None, 0xE001: None})  # 자리 표시에 쓰는 글자
+    (`a[.]example`)로 남긴다. 주소·메일의 일부로 쓰였으면 다른 것처럼 지운다. `files`는 기록에서 본 파일 이름(`x.sh`)이고
+    같은 표기(`x[.]sh`)로 남긴다. 뒤에 `/`·`:`가 붙어 주소로 쓰인 꼴이나 경로가 붙은 주소는 지운다."""
+    t = normalize(text).translate({0xE000: None, 0xE001: None, 0xE002: None, 0xE003: None})  # 자리 표시에 쓰는 글자
     n = 0
+    names = sorted(files, key=len, reverse=True)
+    for i, f in enumerate(names):
+        t = re.sub(r"(?<![A-Za-z0-9_\-.@:\]])(?<!//)" + re.escape(f) + r"(?![A-Za-z0-9_\-@/:\[]|\.[A-Za-z0-9])", f"\ue002{i}\ue003", t)
     hosts = sorted(known, key=len, reverse=True)
     for i, h in enumerate(hosts):
         t = re.sub(r"(?<![A-Za-z0-9_\-.@/:\]])" + r"(?:\.|\[\.\])".join(map(re.escape, h.split("."))) + r"(?!\[[.:/]|\.?[A-Za-z0-9_\-]|[/:@])",
@@ -73,17 +78,18 @@ def clean_output(text: str, max_chars: int, known: frozenset[str] = frozenset())
     t = sub(_SCHEME, ADDR, t)
     t = sub(_PSEUDO_SCHEME, ADDR, t)
     t = sub(_DEFANG_WORD, ADDR, t)
-    names: list[str] = []
+    kept: list[str] = []
 
     def keep_file(m: re.Match) -> str:
         if _FILE.fullmatch(m.group(0)):
-            names.append(m.group(0))
+            kept.append(m.group(0))
             return m.group(0)
         return ADDR
 
     t = sub(_DOMAIN, keep_file, t)
-    n -= len(names)  # 남긴 것은 지운 곳이 아니다
+    n -= len(kept)  # 남긴 것은 지운 곳이 아니다
     t = re.sub("\ue000(\\d+)\ue001", lambda m: hosts[int(m.group(1))].replace(".", "[.]"), t)
+    t = re.sub("\ue002(\\d+)\ue003", lambda m: names[int(m.group(1))].replace(".", "[.]"), t)
     t = t.replace("<", "‹").replace(">", "›")  # 남은 꺾쇠(태그 조각)도 글자로만 보이게
     t = re.sub(r"[ \t]+\n", "\n", t).strip()
     if len(t) > max_chars:

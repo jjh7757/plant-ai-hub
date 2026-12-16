@@ -10,6 +10,7 @@
 | `INCIDENT_INVESTIGATE_TIMEOUT_SEC` | 단계별 조사의 모델 호출(`llm/investigate`) 한 번의 응답 대기(기본 180초) |
 | `INCIDENT_GRAPH_CARD` | `1`이면 단계별 조사 첫 자료에 경보 자산의 시스템 그래프 카드(`sys.host`) 한 장을 함께 넣는다(많아야 두 장, AI 10 6.4절). 기본 꺼짐. 허브가 `sys.*`를 허용하지 않았거나 판이 없으면 조용히 건너뛴다 |
 | `INCIDENT_GRAPH_TABLE` | `1`이면 단계별 조사 첫 자료에 시스템 구성표(`sys.map` 결과 전부)를 넣는다(AI 10 8.1절 `table` 조건). 허브 `[sg] model_tools = false`와 함께 쓰면 모델은 `sys_*` 도구와 지침 9~11을 보지 못하고 표만 본다. 기본 꺼짐 |
+| `INCIDENT_PRIOR` | `1`이면 단계별 조사 첫 자료에 최근 두 시간 안에 조사가 끝난 다른 경보의 ref(`ops.alerts`의 `inv_*` 칸이 붙은 것, 많아야 다섯)를 함께 넣는다(AI 12 5.3절). 허브 `[lg.investigate] prior_cases = true`일 때만 칸이 온다. 기본 꺼짐 |
 | `INCIDENT_RULES` | 규칙 파일 경로(기본 `playbooks.toml`) |
 | `INCIDENT_DEMO_TODAY` | 시연 날짜(`2027-01-19`). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
 """
@@ -49,6 +50,7 @@ class Settings:
     investigate_timeout: float = 180.0
     graph_card: bool = False  # 첫 자료에 자산 카드를 넣을지(AI 10 6.4절 `도구+카드`)
     graph_table: bool = False  # 첫 자료에 구성표(sys.map)를 넣을지(AI 10 8.1절 `table`)
+    prior: bool = False  # 첫 자료에 앞서 끝난 다른 조사의 경보 ref를 넣을지(AI 12 5.3절)
 
     def secret_missing(self) -> bool:
         return not self.secret
@@ -69,7 +71,8 @@ def load_settings() -> Settings:
                     hub_timeout=float(g("INCIDENT_HUB_TIMEOUT_SEC") or 60),
                     investigate_timeout=float(g("INCIDENT_INVESTIGATE_TIMEOUT_SEC") or 180),
                     graph_card=(g("INCIDENT_GRAPH_CARD") or "").strip().lower() in ("1", "true", "yes", "on"),
-                    graph_table=(g("INCIDENT_GRAPH_TABLE") or "").strip().lower() in ("1", "true", "yes", "on"))
+                    graph_table=(g("INCIDENT_GRAPH_TABLE") or "").strip().lower() in ("1", "true", "yes", "on"),
+                    prior=(g("INCIDENT_PRIOR") or "").strip().lower() in ("1", "true", "yes", "on"))
 
 
 def load_rules(path: Path | None = None) -> dict[str, Any]:

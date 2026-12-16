@@ -150,11 +150,11 @@ def require_open(s: Session, agent_cd: str, run_id: str) -> OpInvestigation:
     return v
 
 
-def _clean(v: Any, limit: int = MAX_LINE, hosts: frozenset[str] = frozenset()) -> str:
-    return clean_output("" if v is None else str(v), limit, hosts)[0]
+def _clean(v: Any, limit: int = MAX_LINE, hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset()) -> str:
+    return clean_output("" if v is None else str(v), limit, hosts, files)[0]
 
 
-def clean_sections(raw: Any, hosts: frozenset[str] = frozenset()) -> list[dict]:
+def clean_sections(raw: Any, hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset()) -> list[dict]:
     """에이전트가 올린 구역을 정해진 모양으로만 받고 글을 정리한다. 모르는 칸은 버린다."""
     if not isinstance(raw, list) or not raw or len(raw) > MAX_SECTIONS or not all(isinstance(x, dict) for x in raw):
         raise Invalid(f"sections는 1~{MAX_SECTIONS}개 목록입니다.")
@@ -163,12 +163,12 @@ def clean_sections(raw: Any, hosts: frozenset[str] = frozenset()) -> list[dict]:
         lines, table = x.get("lines") or [], x.get("table")
         if not isinstance(lines, list) or len(lines) > MAX_LINES:
             raise Invalid(f"lines는 {MAX_LINES}줄 이내 목록입니다.")
-        sec: dict[str, Any] = {"title": _clean(x.get("title"), 200, hosts), "lines": [_clean(ln, hosts=hosts) for ln in lines]}
+        sec: dict[str, Any] = {"title": _clean(x.get("title"), 200, hosts, files), "lines": [_clean(ln, hosts=hosts, files=files) for ln in lines]}
         if table is not None:
             cols, rows = (table.get("columns"), table.get("rows")) if isinstance(table, dict) else (None, None)
             if not isinstance(cols, list) or not isinstance(rows, list) or len(rows) > MAX_LINES or not all(isinstance(r, list) for r in rows):
                 raise Invalid("table은 {columns[], rows[][]}입니다.")
-            sec["table"] = {"columns": [_clean(c, 50) for c in cols[:12]], "rows": [[_clean(c, 300, hosts) for c in r[:12]] for r in rows]}
+            sec["table"] = {"columns": [_clean(c, 50) for c in cols[:12]], "rows": [[_clean(c, 300, hosts, files) for c in r[:12]] for r in rows]}
         if x.get("model") is True:
             sec["model"] = True
         out.append(sec)
@@ -177,17 +177,17 @@ def clean_sections(raw: Any, hosts: frozenset[str] = frozenset()) -> list[dict]:
 
 def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     """조사 기록을 받아 조사 건을 닫는다. 받은 조사 건의 번호."""
-    from ..lg.investigate import known_hosts
+    from ..lg.investigate import known_files, known_hosts
     from ..tl.models import TlItem
 
     v = require_open(s, auth.agent_cd, str(body.get("run_id") or ""))
-    hosts = known_hosts(s, scope_of(v))
-    sections = clean_sections(body.get("sections"), hosts)
+    hosts, files = known_hosts(s, scope_of(v)), known_files(s, scope_of(v))
+    sections = clean_sections(body.get("sections"), hosts, files)
     causes = body.get("causes") or []
     if (not isinstance(causes, list) or len(causes) > 10
             or not all(isinstance(c, dict) and c.get("likelihood") in LIKELIHOODS and str(c.get("name") or "").strip() for c in causes)):
         raise Invalid(f"causes는 [{{name, likelihood}}] 10개 이내이고 likelihood는 {'·'.join(LIKELIHOODS)} 중 하나입니다.")
-    causes = [{"name": _clean(c["name"], 100, hosts), "likelihood": c["likelihood"]} for c in causes]
+    causes = [{"name": _clean(c["name"], 100, hosts, files), "likelihood": c["likelihood"]} for c in causes]
     refs = body.get("refs") or []
     if not isinstance(refs, list) or len(refs) > 200 or not all(isinstance(x, str) for x in refs):
         raise Invalid("refs는 참조 ID 200개 이내 목록입니다.")

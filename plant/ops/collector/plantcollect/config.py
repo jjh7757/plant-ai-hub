@@ -28,6 +28,8 @@
 | `PLANTCOLLECT_GRAPH_ACCOUNTS` | (빈 값) | 연동 계정 목록 파이썬 파일들(쉼표로 구분). 실행하지 않고 상수만 읽는다 |
 | `PLANTCOLLECT_BUSINESS_HOURS` | `7-20` | 업무 시간(평일). 밖의 원격 접속을 하로 알린다 |
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
+| `PLANTCOLLECT_FIRST_BACK_SEC` | `900` | 읽은 자리(커서)가 없을 때 처음 읽는 폭(초). 기본은 15분. 사고마다 허브를 새로 띄우는 시험(`live_steps.py --isolate`)만 `1`로 줘서 앞 사고의 기록이 들어오지 않게 한다 |
+| `PLANTCOLLECT_IGNORE_BEFORE` | (없음) | ISO 시각. 이 시각 전의 줄·기록은 모든 점검이 보지 않는다(읽는 창의 시작을 이 시각 이후로 민다). 기본 꺼짐. DLP는 늘 최근 1시간을 읽어 앞 사고의 판정이 섞이므로, 사고마다 허브를 새로 띄우는 시험(`live_steps.py --isolate`)이 시작 시각으로 준다 |
 | `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
 """
 
@@ -36,7 +38,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import date, time
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 DEFAULT_SERVICES = ("erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,"
@@ -53,6 +55,18 @@ def _pairs(text: str) -> list[tuple[str, str]]:
             k, _, v = part.partition("=")
             out.append((k.strip(), v.strip()))
     return out
+
+
+def _when(text: str) -> datetime | None:
+    """ISO 시각(시간대가 없으면 한국 표준시). 빈 값이면 None."""
+    text = text.strip()
+    if not text:
+        return None
+    try:
+        t = datetime.fromisoformat(text)
+    except ValueError as e:
+        raise ConfigError(f"PLANTCOLLECT_IGNORE_BEFORE는 ISO 시각이어야 합니다: '{text}'") from e
+    return t if t.tzinfo else t.replace(tzinfo=timezone(timedelta(hours=9)))
 
 
 class ConfigError(ValueError):
@@ -132,6 +146,8 @@ class Config:
     business_hours: tuple[int, int] = (7, 20)
     summary_at: time = time(7, 0)
     demo_today: date | None = None
+    ignore_before: datetime | None = None  # 이 시각 전 줄·기록은 모든 점검이 보지 않는다(기본 없음. 격리 시험이 앞 사고 흔적을 DLP의 1시간 창에서도 빼려고 쓴다, AI 12 E4)
+    first_back_sec: int = 900  # 커서가 없을 때 처음 읽는 폭(초). 기본 15분. 사고마다 허브를 새로 띄우는 시험이 "지금부터"로 두려고 1로 준다(AI 12 E4)
 
     @property
     def state_path(self) -> Path:
@@ -162,4 +178,5 @@ class Config:
             rec_containers=_pairs(g("REC_CONTAINERS")), rec_files=_pairs(g("REC_FILES")), rec_configs=_pairs(g("REC_CONFIGS")), folders=parse_folders(g("FOLDERS")),
             graph_lab=g("GRAPH_LAB").strip(), graph_extra=g("GRAPH_EXTRA").strip(), graph_accounts=items("GRAPH_ACCOUNTS"),
             business_hours=(int(start), int(end)),
-            summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None)
+            summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None,
+            first_back_sec=max(1, int(g("FIRST_BACK_SEC", "900") or 900)), ignore_before=_when(g("IGNORE_BEFORE")))
