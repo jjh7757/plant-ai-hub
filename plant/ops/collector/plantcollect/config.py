@@ -22,6 +22,9 @@
 | `PLANTCOLLECT_REC_FILES` | (빈 값) | `서버/서비스=경로,…` 컨테이너가 아닌 프로그램의 로그 파일(시험 환경의 ERP 등). 읽은 위치를 상태에 두고 처음엔 끝 64KB만 읽는다 |
 | `PLANTCOLLECT_REC_CONFIGS` | (빈 값) | `서버/이름=경로,…` 바뀐 줄을 기록으로 보낼 설정 파일. 비밀값이 든 파일은 넣지 않는다(상태 파일에 줄이 남는다) |
 | `PLANTCOLLECT_FOLDERS` | (빈 값) | `이름=디스크라벨:경로\\|패턴\\|보관일`(여러 개면 `;`) 용량 기록(`용량`/`folder`)으로 크기를 볼 폴더. 바로 아래 일반 파일만 본다. 형식이 틀리면 시작할 때 멈춘다. SQL Server 로그인(`MSSQL_HOST`·`MSSQL_PASSWORD`)이 있으면 DB 로그 용량 기록(`db-log`·`db-tran`)도 같이 보낸다 |
+| `PLANTCOLLECT_GRAPH_LAB` | (빈 값) | 시스템 그래프(AI 50-AI/10)의 원본 `lab.toml` 파일. `graph build`가 읽는다 |
+| `PLANTCOLLECT_GRAPH_EXTRA` | (빈 값) | 보충 정의 `sysgraph.toml`. 줄마다 근거 파일의 해시가 맞아야 한다 |
+| `PLANTCOLLECT_GRAPH_ACCOUNTS` | (빈 값) | 연동 계정 목록 파이썬 파일들(쉼표로 구분). 실행하지 않고 상수만 읽는다 |
 | `PLANTCOLLECT_BUSINESS_HOURS` | `7-20` | 업무 시간(평일). 밖의 원격 접속을 하로 알린다 |
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
 | `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
@@ -121,6 +124,9 @@ class Config:
     rec_files: list[tuple[str, str]] = field(default_factory=list)
     rec_configs: list[tuple[str, str]] = field(default_factory=list)
     folders: list[FolderSpec] = field(default_factory=list)
+    graph_lab: str = ""
+    graph_extra: str = ""
+    graph_accounts: list[str] = field(default_factory=list)
     business_hours: tuple[int, int] = (7, 20)
     summary_at: time = time(7, 0)
     demo_today: date | None = None
@@ -152,5 +158,6 @@ class Config:
             mailauth_container=g("MAILAUTH_CONTAINER"), mailauth_own=items("MAILAUTH_OWN"),
             remote_container=g("REMOTE_CONTAINER"), remote_db_container=g("REMOTE_DB_CONTAINER"), dlp_container=g("DLP_CONTAINER"),
             rec_containers=_pairs(g("REC_CONTAINERS")), rec_files=_pairs(g("REC_FILES")), rec_configs=_pairs(g("REC_CONFIGS")), folders=parse_folders(g("FOLDERS")),
+            graph_lab=g("GRAPH_LAB").strip(), graph_extra=g("GRAPH_EXTRA").strip(), graph_accounts=items("GRAPH_ACCOUNTS"),
             business_hours=(int(start), int(end)),
             summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None)

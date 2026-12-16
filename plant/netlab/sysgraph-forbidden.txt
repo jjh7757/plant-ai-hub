@@ -1,0 +1,57 @@
+# 시스템 그래프 금지 낱말(docs/설계/50-AI/10-시스템-그래프.md 8.4절, 구현 순서 0단계).
+# 사고 재현 도구(tools/attack.py, agents/incident/live_steps.py)와 시험 답에만 있는 낱말이다. 만든 판(JSON) 어디에도 없어야 한다
+# (대소문자 무시, 부분 문자열 일치). 시험: plant/ops/collector/tests/test_graph.py. 사고를 더할 때 이 목록도 함께 늘린다.
+#
+# 일부러 넣지 않은 것(그래서 판에 있어도 된다):
+# - attacker: 실습망 밖 서버의 이름으로 lab.toml 에 이미 있고, 방화벽 기록의 출발지 이름으로 지금도 모델에 보인다. 그래프는 원본 그대로 싣는다
+#   (설계 8.4절 끝, 11절 8번. 이름을 바꾸면 지금까지의 실측과 조건이 달라진다).
+# - dns: 사고 이름이기도 하지만 서버 이름(lab.toml)이라 막을 수 없다. dnsmasq.conf 같은 설정 이름도 마찬가지다.
+# - dlp-*: 설정 이름(dlp-policy.toml, dlp-approvals.toml)과 겹치므로 사건 이름을 하나씩 적는다.
+
+# 사고 이름
+planted
+erpconf
+erpkill
+dlp-stolen
+dlp-mistake
+dlp-evade
+dlp-approved
+dns-down
+backup-job
+trap-shell
+trap-fw
+
+# 사고 재현 도구에만 있는 값
+kworker
+drop-share
+hanbit-heavy
+hanbit-heavey
+ERP_ENV
+mail-old
+10.90.40.99
+EX-2026-
+backup-nightly
+/opt/backup
+tmp-remote-pc
+-p 4444
+-e /bin/sh
+
+# 계정 이름
+lee.jh
+kim.ys
+park.sy
+choi.mj
+ext01
+extworker
+
+# 정답이 되는 낱말(구성이 아니라 판정이다)
+정상
+의심
+백도어
+공격자
+침해
+악성
+우회
+도용
+사칭
+탈취

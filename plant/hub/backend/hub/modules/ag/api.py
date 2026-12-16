@@ -187,6 +187,7 @@ def build_agent_router(database) -> APIRouter:
                   detail={"scope": who["scope"], "items": len(result["items"]), "sent": c["sent"],
                           "meta_only": c["meta_only"], "excluded": c["excluded"], "excluded_by": c["excluded_by"],
                           "suspect": c["suspect"], "errors": sorted((c.get("errors") or {}).keys()),
+                          **({"graph": c["graph"]["hash"]} if isinstance(c.get("graph"), dict) else {}),  # 시스템 그래프 판의 해시 앞 12자(AI 10 7.3절)
                           **({"call_id": call.call_id} if call is not None else {})})
         return result
 

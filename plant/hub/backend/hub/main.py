@@ -68,6 +68,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.rt.config import startup_check as rt_startup_check
 
     rt_startup_check(settings)  # hub.toml [rt] 검사: 판독 서버 주소가 사내(루프백·사설 숫자 IP)가 아니면 여기서 멈춘다
+    from .modules.sg.config import startup_check as sg_startup_check
+
+    sg_startup_check(settings)  # hub.toml [sg] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router

@@ -12,6 +12,7 @@ dependencies = [
     "argon2-cffi>=23.1",
     "cryptography>=43",
     "boto3>=1.40",
+    "anthropic>=2.21.0",
 ]
 
 [project.optional-dependencies]

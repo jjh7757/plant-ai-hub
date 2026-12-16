@@ -73,7 +73,7 @@ def create_app(settings: Settings | None = None, client: HubClient | None = None
 
     def do_run(body: dict) -> None:
         try:
-            out = run(hub(), rules or load_rules(st.rules_path), body)
+            out = run(hub(), rules or load_rules(st.rules_path), body, card=st.graph_card, table=st.graph_table)
             app.state.runs.append(out)
             top = out.findings[0].causes[0].name if out.findings[0].causes else "-"
             log.info("조사 기록 올림: seq=%s 원인=%s 모델=%s 메일=%s", out.inv_seq, top, out.model_used, out.send_result)

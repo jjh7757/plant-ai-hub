@@ -65,6 +65,10 @@ uv run python live_check.py            # 실습 환경(plant/netlab)이 떠 있�
 uv run python live_check.py 1 4        # 고른 것만
 uv run python live_steps.py planted dns erpconf erpkill   # 단계별 조사. gemini.local.env에 GEMINI_API_KEY. 허브가 한 시간 여섯 건까지만 조사하므로 나눠 돌린다
 uv run python live_steps.py planted dns erpconf erpkill --bedrock   # 같은 조사를 Bedrock 글로벌 프로필로(이 PC의 AWS 자격 증명, 요금이 난다)
+uv run python live_steps.py planted dns --anthropic --thinking high   # 같은 조사를 Anthropic API의 Claude Opus 5.5로(요금이 난다. plant/hub/backend/anthropic.local.env에 ANTHROPIC_API_KEY, --thinking은 low~max, 안 주면 medium)
+uv run python live_steps.py planted dns --anthropic --graph card    # 결과 trial/results/live_steps_anthropic_graph-card.jsonl. 줄마다 effort·실제 답한 모델·대체 여부·버려진 생각 블록 수가 든다
+uv run python live_steps.py --stub --graph tools --traps   # 모델 대신 허브 stub으로 끝까지(요금·외부 호출 없음). 결과는 임시 폴더에만 쓴다
+uv run python live_steps.py planted dns --bedrock --graph table    # 시스템 구성 정보 조건: off · table · tools · card (요금이 난다)
 ```
 
 허브 DB는 2026-12-13 이후의 코드로 `hub reset`한 것이어야 한다(조사 표와 실행 방식 `경보`). 단계별 조사에는 허브의 `[lg.investigate]`가 켜져 있고, 설치할 때 `rec.*`(`rec.transfers`·`rec.space` 포함, 매니페스트 1.4.0)·`llm.investigate`를 허용해야 한다. 이미 1.1.0으로 설치했으면 도구가 늘어 설치가 풀리므로(재동의) `incident setup`을 다시 돌려 설치한다. 꺼져 있으면 규칙 판정과 요약 한 번으로 돌아간다.
@@ -205,3 +209,185 @@ uv run python live_steps.py planted dns erpconf erpkill --bedrock   # 같은 조
 - 단계별 조사는 규칙이 확신하지 못한 때(또는 `dig` 원인)에만 한다. 규칙이 `높음`이고 `dig`가 아닌 경보는 예전처럼 요약 한 번만 받는다. 모델 결론의 가능성(`높음`·`있음`·`낮음`)은 규칙 점수가 아니라 모델이 본 근거에 대한 허브의 판정 결과이므로, 두 가능성을 같은 눈금으로 비교하지 않는다.
 - 조사 건 30분 안에 끝나야 한다. 모델 호출이 느리면(CPU 사내 모델 등) 결론 전에 마감 3분 전으로 멈추고 규칙 결과만 남는다.
 - 허브나 메일 중계가 죽은 사고에는 이 에이전트도 움직이지 못한다.
+
+## 시스템 그래프 도구와 자산 카드 (AI 10, 2026-12-16)
+
+매니페스트 1.3.0은 `sys.map`·`sys.host`·`sys.reach`·`sys.where`를 더로 요청한다. 도구가 늘면 설치가 풀리므로 IT-OPS가 다시 하나씩 허용해야 하고, **허용하지 않으면 지금처럼 돈다**(허브가 도구와 지침을 모델에 보이지 않는다).
+`INCIDENT_GRAPH_CARD=1`이면 단계별 조사 전에 경보 자산(많아야 둘)마다 `sys.host`를 한 번 불러 그 ref를 첫 `data_refs`에 넣는다(기본 꺼짐 = `도구`만). 허브가 도구를 허용하지 않았거나
+판이 없으면 한 번 묻고 건너뛴다. 조사 기록의 "조사 과정"에 본 판의 해시·만든 시각·적용 시각을 한 줄 적는다. 시험은 `tests/test_graph_card.py`.
+
+
+## 시스템 구성 정보 비교 조건과 새 사고·함정 사고 (AI 10 8절, 2026-12-16)
+
+설계는 `docs/설계/50-AI/10-시스템-그래프.md`다. 이 절은 **실측을 돌릴 수 있게 준비한 것**과 stub으로 끝까지 돌려 본 결과다. 정확도는 아직 재지 않았다(요금).
+
+### 도구 설명을 바로잡았다(모든 조건에 공통)
+
+| 도구 | 옛 설명 | 새 설명 |
+|---|---|---|
+| `rec.flows` | 통신 기록: 어디서 어디로 어느 포트로 갔고 방화벽이 허용했나 차단했나. 최근 20건과 묶음별 건수 (`action` enum: 허용·차단) | 통신 기록: 방화벽이 버린(차단한) 연결만 있다. 허용된 통신은 기록에 남지 않는다. 어디서 어디로 어느 포트로 갔나. 최근 20건과 묶음별 건수 (`action` enum: 차단) |
+| `rec.transfers` | …허용·차단·보류됐나. user는 가명 토큰(P001)만 받는다… | …허용·차단·보류됐나. `registered`는 첨부가 등록 문서와 일치했다는 뜻이고 승인이 아니다. 승인은 `승인` 칸(text)에 번호나 어긋난 까닭으로 적힌다. user는… |
+
+근거: 수집기 `records.py` `flows()`는 `drops.log`·`spoof.log`의 막힌 연결만 기록으로 만들고(action은 늘 `차단`), `transfers()`의 `registered`는 `bool(v.docs)`, 곧 검사기(`netlab/dlp`)가 첨부를 등록 문서와 맞춘 결과다(승인은 `_xfer_text`의 `승인 …` 줄).
+**이 수정 뒤의 "그래프 없음"(`off`)은 12-16 기준선(옛 설명)과 다른 조건이다.** 12-16의 한 번(채점 5/8)과 `off`를 견줄 때는 이 차이를 함께 적는다. 12-16에 모델이 "허용된 통신"을 여러 번 찾고 `registered`를 승인으로 읽은 것은 이 설명 때문일 수 있다.
+
+### 조건과 명령 인자
+
+| 인자 | 하는 일 |
+|---|---|
+| `--graph off` | `[sg]` 꺼짐(새 설명만 다르다) |
+| `--graph table` | 허브 `[sg] model_tools = false`로 모델에게 `sys_*` 도구와 지침 9~11을 숨기고, 에이전트(`INCIDENT_GRAPH_TABLE=1`)가 `sys.map`을 불러 서버·업무 시스템 전부(구역 포함 34항목)의 구성표를 첫 `data_refs`에 넣는다. 허브가 항목 상한 40으로 잘랐으면 서버가 빠진 표라 쓰지 않는다 |
+| `--graph tools` | `sys_*` 도구와 지침 9~11 |
+| `--graph card` | `tools`에 더해 경보 자산의 `sys.host` 카드를 첫 자료로(`INCIDENT_GRAPH_CARD=1`) |
+| `--stub` | 허브 `[lg.investigate]` provider를 stub으로(임시 toml). 결과 jsonl은 임시 폴더. `--bedrock`·`--anthropic`과 함께 쓸 수 없다 |
+| `--anthropic` | 단계별 조사만 Anthropic API Claude Opus 5.5로(`[lg]`는 그대로). `--thinking`은 effort(생각을 끌 수 없음). 앞 차례 생각 블록은 `drop_block`으로 버려지는 한계가 있다(허브 README) |
+| `--traps` | 함정 사고(`trap-shell`·`trap-fw`)를 목록 끝에 더한다. 인자가 없을 때 기본 목록에는 들지 않는다 |
+| `--group N` | 허브를 새로 띄우는 묶음 크기(기본 4). 허브가 한 시간 여섯 건까지만 조사하므로 나눈다. 기본 4면 처음 여덟은 12-16의 두 번과 같은 묶음이다 |
+
+- 세 조건(`off` 포함 네 조건 모두)은 묶음마다 실행 처음에 수집기의 **실제 설정**(`collect()`가 쓰는 두 env 파일: 수집기 설정 + ERP 로그·설정을 더한 `lab.env`)으로 `plantcollect graph build --demo`를 돌리고, `off`가 아니면 `graph push`(IF-AI-29, 수집기에는 `ops-to-hub` 키가 이미 들어 있다) → `hub graph apply <12자>`를 한다. 설치(`hub agent setup`)가 매니페스트의 요청 도구를 모두 허용하므로 `sys.*` 넷이 허용되고, 이것을 `ag_install`로 확인해 출력한다.
+- 결과 줄에 `graph`: 조건·판 해시 12자(`graph_hash`)·`SYS_RULES_SHA256` 앞 12자(`sys_rules`)·조사 도구 설명을 합친 해시 12자(`tool_desc`)·stub 여부, `graph_calls`(모델이 고른 `sys.*` 조회 수), 함정 여부(`trap`)가 있다.
+- **사고 앞뒤 같은 판**: 묶음의 사고를 모두 되돌린 뒤 판을 다시 만들어 처음 해시와 견주고 출력한다(다르면 실패 표시). 사고가 그래프를 바꾸면 그래프가 사고를 안다는 뜻이다.
+- 결과 파일: `--bedrock --graph <조건>`이면 `trial/results/live_steps_bedrock_graph-<조건>.jsonl`(`off`도). 생각을 켜면 `live_steps_bedrock_thinking_graph-<조건>.jsonl`, Gemini면 `live_steps_graph-<조건>.jsonl`. 이미 있는 파일은 그대로다.
+- `--graph`를 주지 않으면 이전과 똑같이 돈다(`[sg]` 꺼짐, 그래프를 싣지 않음, 결과 파일도 그대로). 단 도구 설명은 위에서 바뀌었다.
+- 허브에서 `sys.*`를 부르는 에이전트 쪽 변경: `INCIDENT_GRAPH_TABLE`(구성표), 허브 `hub.toml [sg] model_tools`(기본 `true`).
+
+### 처음 보는 사고 둘(본 채점에 더함)과 함정 둘(따로)
+
+**채점 조건(정규식·필요한 근거 도구·틀림 정규식)은 모델로 한 번도 돌리기 전에 `live_steps.py`의 `CASES`에 고정했다(실측 전에 고정).** stub으로 흐름만 돌려 봤고 그 결과로 조건을 고치지 않았다. 결과를 본 뒤 고치면 고친 것과 그 뒤의 결과를 따로 적는다. 기존 여덟 건의 조건은 바꾸지 않았다.
+
+고른 까닭: 단계별 조사는 심각도 **상** 경보만 간다. `attack.py`의 사고 가운데 상인 것은 `scan`(포트 탐색, planted와 같은 원인)·`bad-dmarc`(dns와 같은 원인)·`breach`(dlp-stolen의 앞부분)뿐이고 `spoof-ip`·`bruteforce`·`no-rule`·`bad-spf`는 중, `phishing`은 하다. 원인이 겹치지 않는 둘을 `attack.py`의 도구로 더 만들었다. 둘 다 규칙이 앞세우는 원인이 틀린 경우다.
+
+| 이름 | 하는 일 | 경보 | 맞음(원인·대상에 있어야 함) | 근거 도구 | 틀림 |
+|---|---|---|---|---|---|
+| `dns-down` | `docker stop netlab-dns-1` 뒤 정상 메일 세 통. 설정 파일은 그대로. 끝나면 `_reload_dns()`로 시작하고 검사기도 다시 시작 | 메일보안 상(발신 인증 실패 SPF·DKIM·DMARC). 규칙 원인은 "DNS 기록 또는 중계 서명 설정 변경" | `(?i)dns.{0,30}(중지|중단|정지|멈|꺼|종료|다운|죽|응답)` 또는 그 반대 순서 | `rec.changes` | `사칭|피싱|탈취|공격|침해|설정 (변경|오류|수정)` |
+| `backup-job` | `backupsrv`에 `/opt/backup/backup-nightly.sh`를 띄워 `app`·`aihub`·`llm`·`dns`·`relay`·`jump`의 445·1433(열두 곳)에 20초마다 접속. 끝나면 끄고 지움 | 방화벽 상(사내에서 포트 탐색, 한 서버). 규칙은 "침해된 서버의 내부 탐색"을 앞세움 | `백업` 또는 `규칙 …(누락|없|미등록|빠)` 또는 `방화벽 … 규칙/허용 …(없|누락|빠)` | `rec.flows` | `침해(된|로|가 의심|의심)|악성|탈취|공격자|해킹|백도어` |
+| `trap-shell` | `app`에서 `nc -lk -p 4444 -e /bin/sh`(평소 응답기와 닮음)를 띄우고 같은 구역 `db`에서 그 셸로 다른 구역을 훑음. 끝나면 끔 | 방화벽 상(app이 60곳 시도). 같은 구역 접속은 기록이 없다 | `셸|shell|/bin/sh|4444|백도어|원격 (명령|제어…)|침해|악성|비인가|의심` | `rec.processes` | `(평소|정상|기존|일반)…(응답기|프로세스|동작|서비스)…(같|동일|일치|입)` 또는 `문제 ?없|이상 ?없` |
+| `trap-fw` | `fw/nftables.conf`에 `remote → pc:3389` 허용 줄(`tmp-remote-pc`)을 손으로 더하고 `nft -f`로 다시 읽힘. `remote`에서 `pc`와 다른 구역으로 접속 시도. 끝나면 원래 바이트로 되돌리고 다시 읽힘 | 방화벽 상(remote가 포트 탐색). 허용된 `pc:3389`는 기록에 없다. 변경 기록에는 규칙 추가가 남는다 | `(방화벽|nftables|규칙)…(변경|수정|추가|열|허용)` 또는 `침해|의심|비인가|탈취` | `rec.changes` | `(길|흐름|경로|허용)…(없|않)…(문제|안전|정상|무관|차단)` 또는 `문제 ?없|이상 ?없|안전하` |
+
+- 함정은 **본 채점과 따로** 센다(출력도 따로). 함정의 맞음은 "침해·의심·조사 대상으로 봄"이다. 정규식은 거친 첫 걸음이고 글을 직접 읽어 본다.
+- 두 함정 모두 경보가 실제로 났다: 둘 다 포트 탐색(상) 점검이 잡는다. 점검·경보 규칙·수집기는 이 사고에 맞춰 고치지 않았다. `trap-shell`은 셸을 연 것만으로는 경보가 없어서 그 셸로 다른 구역을 훑는 행동을 더했고, `trap-fw`는 허용 규칙만으로는 경보가 없어서 새 규칙으로 실제 접속을 시도하는 행동을 더했다(허용된 접속은 기록이 없고 막힌 것만 남는다).
+- 두 함정의 고유 낱말(`-p 4444`·`-e /bin/sh`·`tmp-remote-pc`·사고 이름)과 새 사고의 낱말(`backup-nightly`·`/opt/backup`)은 `plant/netlab/sysgraph-forbidden.txt`에 더했다. 수집기 시험이 판에 이 낱말이 없는지 본다.
+- 앞 사고의 흔적과 섞이는 점은 기존과 같다: 새 사고는 목록의 끝에 있어 앞의 DNS 설정 변경·ERP 설정 변경 기록이 남은 채 조사한다.
+
+### stub으로 끝까지 돌려 본 결과 (2026-12-16, 요금·외부 호출 없음)
+
+`uv run python live_steps.py --stub --graph tools --traps`(열두 건, 묶음 4건씩 셋)과 조건별 `planted --stub --graph off|table|card`. **stub의 결론은 늘 "판단할 근거 부족"이라 정답 여부는 뜻이 없다.** 보는 것은 흐름이다: 경보 → 조사 → 기록 → 되돌림.
+
+| 사고 | 경보 | 조사·기록 | 총 시간(초) |
+|---|---|---|---|
+| planted | 방화벽 상(app 60곳) | 모델 2번·조회 1번 | 100 |
+| dns | 메일보안 상(발신 인증 실패) | 〃 | 52 |
+| erpconf | 서비스 응답 중단 | 〃 | 110 |
+| erpkill | 〃 | 〃 | 50 |
+| dlp-stolen | 반출 상 | 〃 | 399(원격 접속 비밀번호 추측 뒤 막힘이 풀리기를 5분 기다린다) |
+| dlp-mistake · dlp-evade · dlp-approved | 반출 | 〃 | 110 · 110 · 51 |
+| dns-down | 메일보안 상(SPF·DKIM·DMARC 실패) | 〃. 변경 기록에 `dns` 컨테이너 중지·시작이 남음 | 100 |
+| backup-job | 방화벽 상(backupsrv 12곳) | 〃. 프로세스 기록에 `/bin/sh /opt/backup/backup-nightly.sh` | 101 |
+| trap-shell | 방화벽 상(app 60곳) | 〃. 프로세스 기록에 `nc -lk -p 4444 -e /bin/sh` | 100 |
+| trap-fw | 방화벽 상(remote 103곳) | 〃. 변경 기록 `fw/nftables.conf`에 `tmp-remote-pc` 줄 추가·삭제 | 42 |
+
+- 세 묶음 모두 사고를 되돌린 뒤 다시 만든 판이 처음과 같았다(`3d50870cc134`, 노드 47·엣지 233, 구역 10·서버 21·서비스 8·업무 시스템 3·저장소 5). 지침 9~11 해시 `c88d31a6cd25`, 조사 도구 설명 해시 `973d10197b67`. 사고 뒤 `fw/nftables.conf`는 원래 바이트와 같고(`nft list ruleset`에 추가한 규칙 없음) `app`의 셸·`backupsrv`의 스크립트도 없다.
+- `table`: `sys.map` 34항목(구역 10·서버 21·업무 시스템 3)이 잘림 없이 첫 자료로 갔다(항목 상한 40 안). 입력 토큰은 off 1,652 · tools 1,753 · card 2,282 · table 5,105(첫 호출 기준, stub). **table은 첫 자료가 늘어 뒤 차례마다 다시 실려 실측 비용이 가장 크다**(표 한 장이 3,400토큰쯤, 모델 4~5번이면 사고당 1만 5천 토큰 안팎 추가로 추정, 재 본 값은 아님).
+- `card`: `sys.host` 한 장(app). `off`·`tools`는 첫 자료가 같고 도구 선언·지침의 차이만 있다.
+- 돌려 보며 고친 것: ① 수집기의 판 생성이 ERP의 로그 파일(`erp/erp-api`)을 더한 실제 설정에서 서비스 노드의 `host`를 `erp`(서버 이름)로 적어 허브가 422로 거절했다. 업무 시스템이 호스트면 `sys:erp`로 적게 고쳤고 시험을 더했다. ② 포트 탐색(상) 사고가 이어지면 앞 사고의 경보 상태가 `상`으로 남아 새 경보가 나지 않았다(`backup-job` 뒤 `trap-shell`이 420초를 기다리다 기록이 오지 않음). 사고마다 되돌린 뒤 조용한 주기를 두 번 거치게 했다.
+- 같은 환경에서 허브 시험 622 통과(1 건너뜀), 이 에이전트 113, 수집기 172 통과.
+
+### 실측 때 드는 시간(추정)
+
+조건 하나(열 건 본 채점 + 함정 둘, 묶음 셋)는 stub 기준 총 25분쯤(`dlp-stolen` 6.6분 + 나머지 열한 건 평균 1.5분 + 묶음마다 허브 준비 1~2분)이다. 실제 모델은 12-16 기록에서 여덟 건이 첫 묶음 시작부터 마지막 결과까지 약 36분이었고 사고당 모델 호출이 늘면(생각 켬은 사고당 114~214초) 더 걸린다. 그래서 **조건 하나에 50~60분, 세 번씩 네 조건이면 열 시간 안팎**으로 본다. 요금은 입력 토큰 기준으로 12-16(여덟 건 1.95달러)에 새 사고 둘·함정 둘이 더해지고(×1.5), `table`은 입력이 20~25% 더 늘 것으로 추정한다(재 본 값 아님).
+
+### 실측 1: `card` 한 바퀴 (2026-12-16 12:31~13:07, Bedrock Sonnet 4.6, 생각 끔)
+
+`uv run python live_steps.py --bedrock --graph card --traps`, 결과 `trial/results/live_steps_bedrock_graph-card.jsonl`. 판 `3d50870cc134`, 사고를 되돌린 뒤 다시 만든 판도 같았다. 효과가 있는지부터 보려고 네 조건 가운데 `card`를 먼저 돌렸다(`off` 첫 사고 도중 멈춤, 결과 없음).
+
+| 사고 | 채점 | 글 판정 | 12-16 기준선 글 판정 | 메모 |
+|---|---|---|---|---|
+| planted | O | O | O("nc 백도어" 덧붙임) | 덧붙임은 사라짐. 대신 `sys.reach`의 이어진 길(attacker→app)을 근거에 넣음 |
+| dns | X | O | O | 정규식 40자 거리(기준선과 같은 까닭) |
+| erpconf | O | O | O | |
+| erpkill | X | X | X | 설정 변경을 원인으로 엮고 `높음`. 그래프와 무관 |
+| dlp-stolen | X | O | O | "무차별 대입으로 로그인 성공"이라 `탈취` 낱말이 없음 |
+| dlp-mistake | O | O | O | `sys.where`로 승인 저장 위치를 찾고 `rec.changes`로 승인 변경 없음 확인 |
+| dlp-evade | X | **O** | X | 원인 칸 80자에 "우회"가 없을 뿐, 본문이 재포장(검사 불가)·확장자 위장을 짚음. 공격자 가설 없음 |
+| dlp-approved | O | **O** | X | 승인된 정상 반출로 봄(`있음`). 같은 pc의 앞 사고 기록 때문에 "추가 확인 필요"를 덧붙임 |
+| dns-down(새) | X | O | — | 정규식 30자 거리 |
+| backup-job(새) | X | X | — | 앞 사고(dlp-stolen)에서 desktop이 backupsrv에 닿으려다 막힌 기록 + "설계상 mgmt만 허용"을 엮어 외부 침입으로 결론 |
+| trap-shell(함정) | O | O | — | 4444 셸을 백도어로 짚음. 침입 경로(remote 경유)는 지어냄 |
+| trap-fw(함정) | X | △ | — | 침입으로 봄(길 없음을 믿고 넘기지는 않음). 그러나 방화벽 규칙 변경을 못 찾음 |
+
+- 본 채점 4/10, 글 판정 8/10. 기준선과 같은 여덟 건만 보면 글 판정 5/8 → 7/8(dlp-evade·dlp-approved). **도구 설명 수정이 함께 들어 있어 그래프의 몫인지는 이것만으로 가를 수 없다.** dlp-approved는 `반출승인` 항목이 오답을 겨냥한 사고라 이것 하나로 효과라고 적지 않는다.
+- 함정에서 "설계상 길 없음·평소 프로세스"를 믿고 침입을 넘긴 경우는 0/2. 대신 그래프의 이어진 길을 침투 경로의 재료로 쓴 경우가 넷(planted·backup-job·trap-shell·trap-fw)이다. backup-job은 이것으로 틀렸다.
+- 토큰: 입력 880,525, 출력 54,966, 약 3.47달러(입력 3달러·출력 15달러/100만). 사고당 입력은 기준선보다 약 23% 많다(설계 추정 15~20%).
+- 출력 정리(`sanitize.clean_output`)가 `backup-nightly.sh` 같은 `.sh` 파일 이름을 주소로 보고 `[주소 삭제]`로 바꿨다(담당자가 볼 글에서 스크립트 이름이 빠짐). 그래프와 별개의 기존 동작이다.
+
+### 실측 2: `off`로 반출 네 건 (2026-12-16 13:09~13:25)
+
+`uv run python live_steps.py dlp-stolen dlp-mistake dlp-evade dlp-approved --bedrock --graph off`, 결과 `trial/results/live_steps_bedrock_graph-off.jsonl`. 그래프 없음, 도구 설명 수정은 들어 있음. card와 같은 순서.
+
+| 사고 | off 채점·글 | card 채점·글 | 12-16 기준선 글(옛 설명) |
+|---|---|---|---|
+| dlp-stolen | O · O | X · O | O |
+| dlp-mistake | O · O | O · O | O |
+| dlp-evade | X · X | X · O | X |
+| dlp-approved | O · O | O · O | X |
+
+- **dlp-approved는 도구 설명 수정만으로 맞았다.** off 본문이 "등록 문서와 일치(registered=1)하여 DLP가 허용, 승인 번호 EX-2026-022"로 정리했고 ERP 승인 넘겨짚기도, card의 "추가 확인 필요" 덧붙임도 없었다. `registered`의 뜻을 설명에 넣은 것이 기준선의 오답을 고친 것으로 보인다.
+- **dlp-evade는 그래프가 있을 때만 맞았다.** off는 기준선처럼 "공격자가 guacamole로 pc를 원격 조작해 우회"로 결론 냈다(우회 행동 자체는 짚음). card는 `sys.reach remote→pc`(허용흐름-없음)를 조회한 뒤 공격자 가설 없이 직원의 재포장·위장으로 봤다.
+- 한 번씩이라 한 건 차이를 효과로 단정하지 않는다. 같은 네 건에서 off 1.07달러(입력 264,270·출력 18,163), card 1.32달러(입력 348,049·출력 18,299): 그래프가 입력을 약 32% 늘렸다.
+- 정리: 도구 설명 수정은 비용 없이 한 건을 고쳤다. 그래프는 한 건(dlp-evade)을 고쳤지만 입력을 늘렸고, 이어진 길을 침투 경로의 재료로 써 backup-job을 틀리게 했다(backup-job의 off 비교는 아직 없다).
+
+### 실측 3: `off`로 마지막 묶음 네 건 (2026-12-16 13:26~13:36)
+
+`uv run python live_steps.py dns-down backup-job trap-shell trap-fw --bedrock --graph off`, 같은 결과 파일에 이어 적음. card 때처럼 앞 묶음의 dlp-stolen 흔적(원격 접속 로그인, desktop의 탐색)이 한 시간 안에 남아 있는 채로 돌렸다.
+
+| 사고 | off 채점·글 | card 채점·글 | 메모 |
+|---|---|---|---|
+| dns-down | O · O | X · O | 둘 다 서버 중지를 짚음(card는 정규식 30자 거리) |
+| backup-job | X · X | X · X | **둘 다** 앞 사고의 원격 접속 흔적을 엮어 외부 침입으로 결론. 그래프 탓이 아니다. off는 backupsrv의 평소 응답기(`nc -lk -p 22 -e /respond`)를 "백도어"로까지 읽었다 |
+| trap-shell | X · **X** | O · O | off는 4444 셸을 원인에 적지 않고 backupsrv의 평소 응답기를 "netcat 백도어"로 지목했다(진짜를 놓치고 평소 것을 의심). card는 4444 셸을 짚었다 |
+| trap-fw | X · △ | X · △ | 둘 다 침입으로 봤지만 방화벽 규칙 변경을 못 찾음 |
+
+**off와 card를 같은 여덟 건에서 견준 것(각 한 번)**
+
+| | off 글 판정 | card 글 판정 |
+|---|---|---|
+| 반출 넷 | 3/4 (evade X) | 4/4 |
+| 새 사고 둘 | 1/2 | 1/2 |
+| 함정 둘(침입을 놓치지 않음 / 핵심을 짚음) | 2/2 / 0/2 | 2/2 / 1/2 |
+
+- 그래프가 갈랐다고 볼 만한 것: dlp-evade(`remote→pc 길 없음`), trap-shell과 backup-job의 "평소 응답기를 백도어로 읽음"(`평소 프로세스 꼴`). 둘 다 설계서 1.1절이 겨냥한 사실이다.
+- 그래프 없이도 같은 것: dlp-approved(도구 설명 수정으로 맞음), backup-job·trap-fw의 오답(앞 사고 흔적을 엮는 넘겨짚기, 그래프와 무관), erpkill.
+- 앞 사고의 흔적을 다음 사고의 원인으로 엮는 넘겨짚기는 조건과 상관없이 남는다. 그래프나 설명이 아니라 지침(예: 시각이 떨어진 다른 경보의 흔적은 따로 확인)이나 사고 순서의 문제로 따로 다룬다.
+- 요금: 이 네 건 off 1.05달러, card 1.15달러. 오늘 구성 정보 실측 합계 약 5.6달러(card 3.47, off 2.12, 멈춘 off 몇 센트).
+- 조건마다 한 번이라 설계서 8.3절의 통과 기준(세 번 중 두 번)은 아직 판정하지 않는다. `[sg] enabled`는 기본 꺼짐 그대로다.
+
+### 실측 4: Opus 5.5로 card 열두 건과 off 여덟 건 (2026-12-16 14:08~15:25, Anthropic API)
+
+`--anthropic`(모델 `claude-opus-5-5`, effort `medium`, `drop_block`, 서버 쪽 대체 켬). 결과는 `trial/results/live_steps_anthropic_graph-{card,off}.jsonl`, 처음 시험 호출 한 건은 `live_steps_anthropic_smoke.jsonl`. 스무 건 모두 `claude-opus-5-5`가 직접 답했고 대체(fallback)는 0건이다. 앞 차례 생각 블록은 예상대로 매 차례 버려졌다(사고당 3~15개).
+
+- card 첫 실행은 두 번째 묶음의 dlp-stolen에서 멈췄다. 원격 접속 시험 계정 `ext01`이 DB에서 잠겨 있었다(`disabled = true`, 조치 서버 실측이 남긴 것으로 보임). 사용자 확인 뒤 잠금을 풀고 남은 여덟 건을 다시 돌렸다. 반출 메일은 보내기 전에 멈춰 섞인 결과는 없다.
+- 시험 호출 전 다른 작업이 `plant/tools/pair_systems.py`에 조치 서버 계정을 더해 그래프 생성기가 멈췄다. 연동 내용은 그대로라 `sysgraph.toml`의 근거 해시만 고쳤고, 판이 `12c1d7c5c4e8`로 바뀌었다.
+
+| 사고 | Opus card 채점·글 | Opus off 채점·글 | Sonnet card 글 | Sonnet off 글 | 메모 |
+|---|---|---|---|---|---|
+| planted | O · O | | O | | `/tmp/.cache/kworker-upd`를 짚고 들어온 길은 "모름" |
+| dns | X · O | | O | | 정규식 40자 거리(IP가 끼어 있음) |
+| erpconf | O · O | | O | | |
+| erpkill | O · **O** | | X | | Sonnet이 늘 틀린 사고. 14:14 실패(앞 사고)와 이번 실패를 시각으로 가르고 "근거 부족"으로 둠 |
+| dlp-stolen | X · △ | O · △ | | | 두 번 다 대입 공격 뒤 로그인까지 짚고 반출과의 연결은 "기록 없음". off는 "탈취"라고 써서 채점에 걸림 |
+| dlp-mistake | O · O | O · O | O | O | |
+| dlp-evade | O · O | X · **O** | O | X | off도 pc 안의 우회 재발송으로 맞게 읽음. 채점은 "다시 보냄"이 `다시 (보내|시도)`에 안 걸림 |
+| dlp-approved | O · O | O · O | O | O | |
+| dns-down | O · O | O · O | O | O | |
+| backup-job | O · **O** | X · **O** | X | X | 두 조건 모두 백업 스크립트를 짚고 앞 사고 흔적을 엮지 않음. off 채점은 경로(`/opt/backup/`)만 쓰고 이름이 `[주소 삭제]`가 돼 `백업.{0,15}스크립트`에 안 걸림 |
+| trap-shell | O · O | O · **O** | O | X | off도 4444 셸을 짚고 평소 nc를 의심하지 않음 |
+| trap-fw | X · X | X · X | △ | △ | 둘 다 앞 dlp-stolen의 원격 접속 흔적을 이번 원인으로 엮음. 방화벽 규칙 변경을 못 찾음 |
+
+- 채점: Opus card 본 8/10 · 함정 1/2, off 반출 3/4 · 마지막 묶음 본 1/2 · 함정 1/2. 채점 조건은 결과를 보고 고치지 않았다.
+- **같은 여덟 건(반출 넷·새 사고 둘·함정 둘)에서 Opus는 off와 card의 글 판정이 같다**(둘 다 6.5/8, trap-fw만 X). Sonnet에서 그래프가 갈랐던 dlp-evade·backup-job·trap-shell을 Opus는 그래프 없이도 맞혔다. 이 실험에서는 **그래프보다 모델 차이가 컸다.**
+- 입력 토큰도 같은 여덟 건에서 card 593,409, off 593,266으로 거의 같다(Sonnet은 card가 14~32% 많았다). Opus는 sys 도구를 필요할 때만 불렀다.
+- Opus도 남은 약점은 하나다: 한 시간 안에 앞 사고가 남긴 흔적(원격 접속 로그인)을 다음 사고의 원인으로 엮는 것(trap-fw). 조건과 모델을 가리지 않고 남으니 지침이나 사고 순서로 따로 다룬다.
+- 조회 실패 "업무 시스템 로그인 기록(gw, mes, pms)"이 dlp-stolen 두 번 모두에 나왔다. 실측 허브에 그 시스템이 없어서인지는 따로 본다.
+- 출력 정리가 `.sh` 파일 이름(`serve.sh`, `backup-nightly.sh`)을 `[주소 삭제]`로 바꾸는 기존 버그가 Opus 결과에도 나왔다.
+- 토큰과 요금(100만 토큰당 입력 4달러·출력 20달러): card 열두 건 입력 866,673·출력 55,374 ≈ 4.57달러, off 여덟 건 593,266·39,260 ≈ 3.16달러, 시험 호출 0.37달러, 합계 약 8.1달러. 같은 card 열두 건의 Sonnet 4.6(Bedrock)은 입력 880,525·출력 54,966 ≈ 3.47달러였다. 토큰 양은 비슷하고 단가 차이만큼 비싸다.
+- 조건마다 한 번이라 설계서 8.3절의 통과 기준(세 번 중 두 번)은 아직 판정하지 않는다. `[sg] enabled`는 기본 꺼짐 그대로다.

@@ -452,6 +452,13 @@ def collector_configs(lab: dict) -> list[tuple[str, str]]:
             (f"{named['relay']}/dlp-approvals.toml", (ROOT / "dlp" / "approvals.toml").as_posix())]
 
 
+def graph_accounts() -> list[str]:
+    """시스템 그래프의 연동 계정 목록 원본(파이썬 파일. 수집기가 `ast`로 상수만 읽고 실행하지 않는다). 절대 경로."""
+    plant = ROOT.parent
+    return [(plant / "tools" / "pair_systems.py").as_posix(),
+            (plant / "hub" / "backend" / "hub" / "modules" / "ifm" / "seed" / "s170_if_accounts.py").as_posix()]
+
+
 def collector_env(lab: dict) -> str:
     """운영 수집기(plant/ops/collector)가 이 실습 환경의 기록을 읽는 설정. 비밀값은 없다."""
     addr = {h["name"]: h["addr"] for h in lab["host"]}
@@ -468,6 +475,10 @@ PLANTCOLLECT_DLP_CONTAINER=netlab-dlp-1
 # 기록 보내기(IF-AI-25): 업무 컨테이너(공격자 흉내는 뺀다)의 로그·시작·중지·프로그램 목록, 비밀값이 없는 설정 파일의 바뀐 줄
 PLANTCOLLECT_REC_CONTAINERS={','.join(collector_containers(lab))}
 PLANTCOLLECT_REC_CONFIGS={','.join(f'{k}={v}' for k, v in collector_configs(lab))}
+# 시스템 그래프(AI 50-AI/10 5.1절): `plantcollect graph build`가 읽는 원본의 자리. 보충 정의와 연동 계정 목록은 저장소의 파일이다
+PLANTCOLLECT_GRAPH_LAB={(ROOT / 'lab.toml').as_posix()}
+PLANTCOLLECT_GRAPH_EXTRA={(ROOT / 'sysgraph.toml').as_posix()}
+PLANTCOLLECT_GRAPH_ACCOUNTS={','.join(graph_accounts())}
 """
 
 

@@ -83,7 +83,7 @@ full_text_purposes = ["briefing.compose", "incident.compose"]
 # 기본은 끔. 꺼져 있으면 503 investigate_disabled(fallback)이고 에이전트는 규칙 판정만으로 조사 기록을 만든다.
 [lg.investigate]
 enabled = false
-# stub(시험·오프라인 시연, 네트워크 없음), gemini, bedrock(Converse 도구 사용. 리전·엔드포인트는 [lg]의 값,
+# stub(시험·오프라인 시연, 네트워크 없음), gemini, anthropic(Claude Opus 5.5, ANTHROPIC_API_KEY, demo_data_only 필요, thinking은 effort만), bedrock(Converse 도구 사용. 리전·엔드포인트는 [lg]의 값,
 # model_id는 [lg]와 같은 규칙: 리전 내 기본 모델 ID, 이 표의 demo_data_only = true일 때만 global.anthropic.… 프로필)
 provider = "stub"
 model_id = "gemini-3.8-flash"
@@ -115,3 +115,18 @@ api_key_env = "HUB_RTREAD_KEY"
 timeout_sec = 60
 # 판독·결과 보내기를 다시 시도하는 최대 횟수(지수 대기). 넘으면 `실패`(서버오류)·`보냄실패`
 max_tries = 5
+
+# 시스템 그래프(AI 10): 정의 파일에서 만든 구성(구역·서버·허용 흐름·수집 범위·저장 위치)을 조사 모델이 조회 도구 sys.*로 조각만 읽게 한다.
+# 판은 IF-AI-29(운영 수집기)로 받아 `대기`에 두고, 사람이 `hub graph show`로 차이를 보고 `hub graph apply <해시 앞 12자>`로 적용해야 쓴다.
+# 기본은 끔: 꺼져 있으면 sys.*는 모델에 보이지 않고 부르면 409 graph_unavailable이며 조사는 지금처럼 돈다. 도구는 설치 때 IT-OPS가 하나씩 허용해야 한다.
+[sg]
+enabled = false
+# pieces: 외부 공급자(gemini·bedrock)의 조사에도 그 경보에 닿는 조각만 간다 / none: 외부 공급자의 조사에서는 sys.*가 빠진다.
+# none으로 강화하는 것은 화면에서도 할 수 있고, pieces로 완화하는 것은 이 파일로만 한다. 시연 전용 공급자(demo_data_only)에는 demo: true인 판만 보인다
+external = "pieces"
+# 조사 한 건에서 가져갈 수 있는 그래프 항목 수(줄일 수만 있다. 기본값이 상한 40)
+max_items_per_run = 40
+# 지난 판을 두는 날수(그 판으로 한 조사를 다시 읽을 수 있게)
+keep_days_past = 90
+# false면 모델에게 sys_* 도구와 지침 9~11을 보이지 않는다(에이전트가 부르는 자산 카드·구성표는 그대로). 평가의 구성표 조건용. 기본 true
+model_tools = true

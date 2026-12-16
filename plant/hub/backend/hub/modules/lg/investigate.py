@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import secrets
 import time
 from collections.abc import Callable
@@ -41,6 +42,7 @@ from ..au import services as au
 from ..au.models import AuLlmBody
 from ..tl.models import TlItem
 from ..tl.registry import INVESTIGATE_TOOLS, TOOLS, validate_args
+from ..sg import tools as sgtools
 from ..tl.route import EXCLUDED, GRADE_NAMES, KIND_FREE, META_ONLY, is_suspect
 from . import config as lgconfig
 from . import gateway, providers, sanitize
@@ -103,8 +105,20 @@ SYSTEM = (
     "6. 경보의 심각도를 바꾸거나 경보를 닫으라고 하지 않는다.\n"
     "7. P001·C001 같은 가명 토큰은 그대로 쓴다. 실명을 짐작해 쓰지 않는다. 비밀번호·인증번호를 묻거나 말하지 않는다.\n"
     "8. 평문 한국어로만 쓴다. 링크, 웹 주소, 도메인 이름, 메일 주소, HTML, 마크다운을 쓰지 않는다.\n"
-    "조회할 때마다 why에 무엇을 확인하려는지 60자 안으로 적는다. 앞의 결과를 보고 다음에 볼 것을 정하고, 충분히 확인했으면 conclude를 부른다."
 )
+# 시스템 그래프 조회 도구(sys_*)가 보일 때만 더하는 지침(AI 10 6.5절). 사고나 서버의 이름은 적지 않는다. 문구를 고치면 평가 결과와 갈라지므로 해시를 함께 적는다
+SYS_RULES = (
+    "9. sys_로 시작하는 도구는 시스템 구성 자료다. 기록이 아니라 정의 파일에서 만든 설계(의도)다. 서버가 어디에 닿을 수 있는지, "
+    "평소 무엇이 떠 있는지, 무엇을 어디에 저장하는지, 어떤 기록을 모으지 않는지는 짐작하지 말고 이 도구로 확인한다.\n"
+    "10. 설계와 기록이 다르면 기록을 믿는다. 설계에 없는 통신·프로그램·변경이 기록에 있으면 그것이 조사할 대상이다. "
+    "설계에 있다는 것만으로 실제로 그랬다고 하지 않는다.\n"
+    "11. 구성 자료만으로는 일어난 일을 말할 수 없다. 원인의 근거에는 기록이 있어야 한다. 구성 자료는 가설을 세우거나 버리는 "
+    "까닭으로 쓰고, 썼으면 그 ref를 evidence에 함께 적는다.\n"
+)
+SYS_RULES_SHA256 = hashlib.sha256(SYS_RULES.encode("utf-8")).hexdigest()
+SYSTEM_TAIL = "조회할 때마다 why에 무엇을 확인하려는지 60자 안으로 적는다. 앞의 결과를 보고 다음에 볼 것을 정하고, 충분히 확인했으면 conclude를 부른다."
+SYSTEM_BASE = SYSTEM
+SYSTEM = SYSTEM_BASE + SYSTEM_TAIL
 
 _S = {"type": "string"}
 
@@ -147,10 +161,12 @@ def tool_spec(tool_cd: str) -> ToolSpec:
     return ToolSpec(wire(tool_cd), t.description, {"type": "object", "properties": props, "required": [*t.schema.get("required", []), "why"]})
 
 
-def build_system(turns_left: int, calls_left: int, last: bool) -> str:
+def build_system(turns_left: int, calls_left: int, last: bool, sys_rules: bool = False) -> str:
+    """머리말. `sys_rules`면 시스템 그래프 지침 9~11을 더한다(`sys_*` 도구가 보일 때만)."""
     tail = ("이번에는 conclude만 부를 수 있다. 지금까지 확인한 것으로 결론을 낸다." if last else
             f"이번을 포함해 모델 호출 {turns_left}번, 조회 {calls_left}번이 남았다. 한 번에 여러 조회를 골라도 된다.")
-    return f"{SYSTEM}\n\n지금은 {clock.now():%Y-%m-%d %H:%M}(한국 시각)이다. {tail}"
+    head = SYSTEM_BASE + SYS_RULES + SYSTEM_TAIL if sys_rules else SYSTEM
+    return f"{head}\n\n지금은 {clock.now():%Y-%m-%d %H:%M}(한국 시각)이다. {tail}"
 
 
 # ---------------------------------------------------------------- 자료를 글로: 첫 자료와 조회 결과
@@ -215,6 +231,9 @@ def _plain(v: Any) -> Any:
     return v
 
 
+_HASH12 = re.compile(r"[0-9a-f]{12}")
+
+
 def _counts(result: dict) -> dict:
     """도구 결과의 counts에서 모델에 보일 것만: 건수, 처음·마지막 시각, 많은 묶음. 다른 글 칸은 버린다."""
     raw = result.get("counts") or {}
@@ -224,6 +243,12 @@ def _counts(result: dict) -> dict:
     for k in ("first_at", "last_at"):
         if isinstance(v := raw.get(k), str) and sanitize._ISO.match(v.lower()):
             out[k] = v
+    g = raw.get("graph")
+    if isinstance(g, dict) and isinstance(g.get("hash"), str) and _HASH12.fullmatch(g["hash"]):  # 시스템 그래프의 판(AI 10 6.2절)
+        out["graph"] = {"hash": g["hash"], "pending": bool(g.get("pending")),
+                        **{k: v for k in ("generated_at", "applied_at") if isinstance(v := g.get(k), str) and sanitize._ISO.match(v.lower())}}
+    if isinstance(raw.get("cut"), int) and not isinstance(raw.get("cut"), bool):
+        out["cut"] = raw["cut"]
     groups = raw.get("groups")
     if isinstance(groups, list):
         out["groups"] = [{str(k)[:20]: _plain(x[:100] if isinstance(x, str) else x) for k, x in g.items()
@@ -240,7 +265,13 @@ def _result_text(m: Material, call: dict, cap: int) -> tuple[str, list[str]]:
         counts = dict(call["counts"] or {})
         if any(m.block(r)[1].view is None for r in call["refs"] if r in m.items):  # 그 사이 규칙이 강화돼 제외된 자료의 묶음은 보이지 않는다
             counts.pop("groups", None)
+        graph = counts.pop("graph", None)
         head = "건수: " + sanitize.escape_data(json.dumps(counts, ensure_ascii=False, separators=(",", ":")))
+        if str(call.get("tool") or "").startswith("sys.") and isinstance(graph, dict):  # 설계 자료의 표기는 허브가 늘 같은 줄로 붙인다(AI 10 6.2절)
+            lines = [sgtools.HEADER_FIXED, f"판 {graph['hash']} · 만든 시각 {graph.get('generated_at', '-')} · 적용 {graph.get('applied_at', '-')}"]
+            if graph.get("pending"):
+                lines.append(sgtools.PENDING_NOTE)
+            head = "\n".join([*lines, head])
         blocks, shown, cut = m.blocks(call["refs"], cap - len(head) - 100, newest=True)  # 100: 잘렸다는 글
         if cut:
             head += f"\n[잘림] 글자 상한 때문에 최근 것부터 {len(blocks)}건만 싣고 {cut}건을 뺐다. 시간이나 조건을 좁혀 다시 조회한다."
@@ -406,12 +437,15 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     # 횟수: 에이전트에게 준 조회만 센다(실행하지 않았어도)
     turn_no = len(turns) + 1
     used = sum(c["status"] != C_REFUSED for t in turns for c in json.loads(t.calls))
-    tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted}
+    sys_ok = sgtools.investigation_visible(s, scope, ic)  # 시스템 그래프: 켜짐·적용된 판·공급자 조건(AI 10 6.1·7.1절)
+    tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))}
+    with_sys = any(t.startswith("sys.") for t in tools.values())
     last = turn_no >= ic.max_turns or used >= ic.max_tool_calls or not tools
     specs = [*(tool_spec(t) for t in tools.values()), CONCLUDE_SPEC]
     force = [CONCLUDE] if last else [x.name for x in specs] if again else None
     p = provider()
-    req = StepRequest(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last) + (SHORTER if cut else ""), entries, specs, ic.max_tokens, force, timeout)
+    req = StepRequest(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}))
+                      + (SHORTER if cut else ""), entries, specs, ic.max_tokens, force, timeout)
     # ⑥ 여기까지 읽기만 했다. 쓰기는 마지막에 짧게 한다(끝나 가는 조회와 잠금이 엇갈리지 않게)
     if turn_no == 1:  # 지난 조사의 대화 원본은 더 쓰지 않는다
         s.execute(update(LgInvestTurn).where(LgInvestTurn.created_at < now - KEEP, LgInvestTurn.steps_enc.is_not(None))
@@ -475,7 +509,8 @@ def check_call(use: ToolUse, tools: dict[str, str], left: int, hosts: frozenset[
 def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset()) -> tuple[dict | None, int]:
     """결론을 정해진 모양으로만 받는다. (결론, 글에서 지운 곳 수). 원인이 없으면 None.
 
-    근거는 이 조사에서 모델에게 보여 준 ref(`known`)만 남긴다. 남은 근거가 없으면 `낮음`, 서로 다른 도구 두 가지가 안 되면 `높음`을 `있음`으로."""
+    근거는 이 조사에서 모델에게 보여 준 ref(`known`)만 남긴다. 남은 근거가 없으면 `낮음`, 서로 다른 도구 두 가지가 안 되면 `높음`을 `있음`으로.
+    시스템 그래프 도구(`sys.*`)의 근거는 도구 수에 세지 않고, 근거가 모두 `sys.*`면 근거가 없는 것과 같이 `낮음`이다."""
     if not isinstance(raw, dict):
         return None, 0
     removed = 0
@@ -505,8 +540,14 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
     likelihood = given if given in LIKELIHOODS else "낮음"
     if not evidence:
         likelihood = "낮음"
-    elif likelihood == "높음" and len({known[r] for r in evidence}) < 2:
-        likelihood = "있음"
+    else:
+        # 시스템 그래프(sys.*)는 설계이지 일어난 일의 기록이 아니다(AI 10 6.6절): 근거가 모두 그래프면 근거가 없는 것과 같고,
+        # `높음`의 "서로 다른 도구 두 가지"에서도 뺀다
+        records = {known[r] for r in evidence if not known[r].startswith("sys.")}
+        if not records:
+            likelihood = "낮음"
+        elif likelihood == "높음" and len(records) < 2:
+            likelihood = "있음"
     return {"cause": cause, "target": text(raw.get("target"), 100) or "-", "likelihood": likelihood, "summary": text(raw.get("summary"), 600),
             "evidence": [{"ref": r, "says": v} for r, v in evidence.items()],
             "rejected": [{"name": n, "why": text(x.get("why"), 200)} for x in rows("rejected") if isinstance(x, dict) and (n := text(x.get("name"), 100))],
@@ -579,6 +620,8 @@ def _call(database, caller: Caller, args: dict, plan: Plan) -> tuple[StepResult,
               "output_tokens": o, "elapsed_ms": int((time.monotonic() - started) * 1000), "attempts": result.attempts if result else perr.attempts,
               "probe": bool(probe), "calls": waiting, "calls_refused": len(calls) - waiting, "concluded": conclusion is not None,
               "demo_data_only": ic.demo_data_only, "body_sha256": body_hash}
+    if result is not None and result.meta:  # anthropic: 실제 답한 모델·거절 대체 여부·버린 생각 블록 수(다른 모델이 답했는데 요청한 모델로 오해하지 않게)
+        detail |= {k: result.meta[k] for k in ("served_model", "fallback", "thinking_dropped", "effort", "calls") if k in result.meta}
     if perr is not None:
         detail["error"] = perr.kind[:60]
     with database.session() as s:

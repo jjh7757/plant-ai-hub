@@ -594,6 +594,19 @@ def ticket_forward(ctx: ToolContext, args: dict) -> dict:
     return _result(sh, [v] if v else [])
 
 
+# ---------------------------------------------------------------- sys.* (시스템 그래프, AI 10 6절). 구현은 `sg/tools.py`
+
+
+def _sys(name: str):
+    def run(ctx: ToolContext, args: dict) -> dict:
+        from ..sg import tools as sg_tools
+
+        return sg_tools.RUNNERS[name](ctx, args)
+
+    run.__name__ = name.replace(".", "_")
+    return run
+
+
 # `llm.converse`는 여기 없다: 에이전트 API가 게이트웨이(`lg/gateway.py`)로 보낸다(감사 사건도 `LLM호출`).
 RUNNERS = {
     "ops.summary": ops_summary,
@@ -611,4 +624,5 @@ RUNNERS = {
     "rec.transfers": rec_transfers,
     "rec.space": rec_space,
     "rec.sources": rec_sources,
+    **{n: _sys(n) for n in ("sys.map", "sys.host", "sys.reach", "sys.where")},
 }

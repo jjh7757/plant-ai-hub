@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -21,7 +22,9 @@ MAX_TURNS = 12  # 허브의 모델 호출 한도와 같다. 이 안에 결론이
 MAX_TOOL_CALLS = 30
 MARGIN_SEC = 180  # 조사 건 마감 3분 전에는 새 조회·호출을 하지 않는다
 OPEN_SEC = 1800  # 마감 시각을 모를 때: 허브가 조사 건을 여는 30분
+log = logging.getLogger(__name__)
 MAX_REFS = 60
+MAX_CARDS = 40  # 첫 자료에 함께 넣는 시스템 그래프 자료(카드는 많아야 둘, 구성표는 허브의 항목 상한 40까지)
 MAX_NOTE = 1500
 LIKELIHOODS = (HIGH, SOME, LOW)
 
@@ -45,6 +48,7 @@ class Result:
     provider: str | None = None
     model: str | None = None
     stopped: str | None = None  # 결론 없이 멈춘 까닭(기록에 적는다)
+    graph: dict | None = None  # 이 조사가 본 시스템 그래프의 판(해시 앞 12자·만든 시각·적용 시각). 조사 기록에 한 줄 적는다
     skip_summary: bool = False  # 마감이 코앞이거나 허브에 닿지 않아 요약 호출도 하지 않는다
 
 
@@ -101,7 +105,12 @@ def _conclusion(raw: dict) -> dict | None:
             "likelihood_lowered": raw.get("likelihood_lowered") is True}
 
 
-def _run_tool(client: HubClient, run_id: str, call: dict) -> Step:
+def _graph_meta(out: dict) -> dict | None:
+    g = (out.get("counts") or {}).get("graph")
+    return {k: g.get(k) for k in ("hash", "generated_at", "applied_at")} if isinstance(g, dict) and g.get("hash") else None
+
+
+def _run_tool(client: HubClient, run_id: str, call: dict, res: Result | None = None) -> Step:
     tool, args, why = call.get("tool"), call.get("args"), _text(call.get("why"), 300)
     if not isinstance(tool, str) or not tool or not isinstance(call.get("call_id"), str) or not isinstance(args or {}, dict):
         return Step(why, str(tool or "-"), {}, error="malformed_call")
@@ -111,14 +120,52 @@ def _run_tool(client: HubClient, run_id: str, call: dict) -> Step:
     except HubError as e:  # 한 조회가 실패해도 계속한다. 허브가 실패를 모델에 알린다
         step.error = e.code
         return step
+    if res is not None and res.graph is None and tool.startswith("sys."):
+        res.graph = _graph_meta(out)
     n = (out.get("counts") or {}).get("matched")
     step.matched = n if isinstance(n, int) and not isinstance(n, bool) else len(out.get("items") or [])
     return step
 
 
-def investigate(client: HubClient, run_id: str, findings: list[Finding], refs: list[str], left: Callable[[], float]) -> Result:
-    res = Result()
-    note, data_refs, calls_done = make_note(findings), refs[:MAX_REFS], 0
+def graph_cards(client: HubClient, run_id: str, triggers: list[dict]) -> tuple[list[str], dict | None]:
+    """경보의 자산마다 `sys.host`를 한 번 불러 그 ref를 모은다(많아야 둘). 허브가 도구를 허용하지 않았거나 판을 쓸 수 없으면 조용히 건너뛴다.
+    카드는 에이전트가 스스로 한 조회라 모델에는 허브가 첫 자료로 넘기는 ref로만 간다."""
+    refs: list[str] = []
+    graph = None
+    for asset in list(dict.fromkeys(str(a.get("asset") or "").strip() for a in triggers))[:2]:
+        if not asset or len(refs) >= 2:
+            continue
+        try:
+            out = client.tool("sys.host", {"name": asset[:100]}, run_id)
+        except HubError:
+            return refs, graph  # 쓸 수 없으면 더 묻지 않는다
+        if (out.get("counts") or {}).get("matched"):  # 그래프에 없는 이름(모름)은 카드가 아니다
+            refs += [r for r in out.get("refs") or [] if isinstance(r, str)][:1]
+            graph = graph or _graph_meta(out)
+    return refs, graph
+
+
+def graph_table(client: HubClient, run_id: str) -> tuple[list[str], dict | None]:
+    """구성표: `sys.map`의 결과 항목 전부의 ref(구역과 서버·업무 시스템마다 한 장). 허브가 도구를 허용하지 않았거나 판을 쓸 수 없으면 건너뛴다.
+    허브가 항목 상한(`[sg] max_items_per_run`)으로 잘랐으면(`counts.cut`) 서버가 빠진 표이므로 쓰지 않고 로그만 남긴다."""
+    try:
+        out = client.tool("sys.map", {}, run_id)
+    except HubError:
+        return [], None
+    counts = out.get("counts") or {}
+    refs = [r for r in out.get("refs") or [] if isinstance(r, str)]
+    if counts.get("cut") or (isinstance(counts.get("matched"), int) and counts["matched"] > len(refs)):
+        log.warning("구성표가 잘려 쓰지 않습니다(matched=%s, 받은 항목=%s)", counts.get("matched"), len(refs))
+        return [], None
+    return refs, _graph_meta(out)
+
+
+def investigate(client: HubClient, run_id: str, findings: list[Finding], refs: list[str], left: Callable[[], float],
+                cards: list[str] | None = None, graph: dict | None = None) -> Result:
+    """`cards`: 첫 자료에 함께 넣는 시스템 그래프 카드의 ref(많아야 둘). `graph`: 그 카드를 낸 판."""
+    res = Result(graph=graph)
+    cards = (cards or [])[:MAX_CARDS]
+    note, data_refs, calls_done = make_note(findings), [*refs[:MAX_REFS - len(cards)], *cards], 0
     for turn in range(MAX_TURNS):
         if left() < MARGIN_SEC:
             res.stopped, res.skip_summary = "조사 건 마감이 가까워 멈췄습니다", True
@@ -148,7 +195,7 @@ def investigate(client: HubClient, run_id: str, findings: list[Finding], refs: l
                 res.stopped = "조회 횟수를 모두 썼습니다"
                 return res
             calls_done += 1
-            res.steps.append(_run_tool(client, run_id, call))
+            res.steps.append(_run_tool(client, run_id, call, res))
     res.stopped = "조사 차례를 모두 썼습니다"
     return res
 

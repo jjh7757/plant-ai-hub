@@ -5,7 +5,7 @@
   "version": "1.4.0",
   "maker": "정보보안팀",
   "call_url": "http://127.0.0.1:9530",
-  "tools": ["ops.alerts", "ops.history", "ops.summary", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "rec.sources", "llm.converse", "llm.investigate"],
+  "tools": ["ops.alerts", "ops.history", "ops.summary", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "rec.sources", "sys.map", "sys.host", "sys.reach", "sys.where", "llm.converse", "llm.investigate"],
   "purpose": "incident.compose",
   "run_mode": "경보",
   "schedule": "긴급 경보 발생 시",

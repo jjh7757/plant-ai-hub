@@ -972,3 +972,214 @@ def test_생각만_있고_빈_답이면_생각은_남기고_자리를_채운다(
     p = providers.BedrockInvestigator("m", lgconfig.parse({}), thinking="low", client=FakeConverse(said(think, stop="end_turn")))
     r = p.step(providers.StepRequest("s", [{"role": "user", "text": "x"}], [], 100))
     assert r.steps == [think, {"text": "(빈 응답)"}] and r.calls == []
+
+
+# ---------------------------------------------------------------- anthropic 어댑터 (공식 SDK의 응답 타입, 가짜 클라이언트, 네트워크 없음)
+
+AN = {"provider": "anthropic", "model_id": "claude-opus-5-5", "demo_data_only": True, "thinking": "medium"}
+
+
+@pytest.mark.parametrize("raw,ok", [
+    (AN, True),
+    ({**AN, "thinking": "xhigh"}, True),
+    ({**AN, "thinking": "off"}, False),  # 생각을 끌 수 없다
+    ({k: v for k, v in AN.items() if k != "thinking"}, False),  # 기본값(off)을 medium으로 바꾸지 않는다
+    ({**AN, "demo_data_only": False}, False),
+    ({k: v for k, v in AN.items() if k != "demo_data_only"}, False),
+    ({**AN, "model_id": "anthropic.claude-opus-5-5"}, False),
+    ({**AN, "model_id": "gemini-3.8-flash"}, False),
+])
+def test_anthropic_조사_설정_규칙(raw, ok):
+    if ok:
+        c = lgconfig.parse({"investigate": raw}).investigate
+        assert c.provider == "anthropic" and c.thinking == raw["thinking"]
+    else:
+        with pytest.raises(ConfigError):
+            lgconfig.parse({"investigate": raw})
+
+
+def test_anthropic_외_공급자는_xhigh를_못_쓴다():
+    with pytest.raises(ConfigError):
+        lgconfig.parse({"investigate": {"provider": "gemini", "demo_data_only": True, "thinking": "xhigh"}})
+
+
+def msg(*blocks, stop="tool_use", i=900, o=40, model="claude-opus-5-5", iterations=None, transforms=None, details=None):
+    from anthropic.types.beta import BetaMessage
+
+    d = {"id": "msg_1", "type": "message", "role": "assistant", "model": model, "content": list(blocks), "stop_reason": stop,
+         "stop_sequence": None, "usage": {"input_tokens": i, "output_tokens": o}, "input_transformations": transforms}
+    if iterations is not None:
+        d["usage"]["iterations"] = iterations
+    if details is not None:
+        d["stop_details"] = details
+    return BetaMessage.model_validate(d)
+
+
+def atu(name, i, **args):
+    return {"type": "tool_use", "id": i, "name": name, "input": args}
+
+
+def atext(t):
+    return {"type": "text", "text": t}
+
+
+class FakeAnthropic:
+    """`anthropic.Anthropic` 흉내: `client.beta.messages.create`가 받은 요청을 남기고 정해진 응답(SDK의 `BetaMessage`)을 돌려준다."""
+
+    def __init__(self, *outs):
+        self.outs, self.reqs = list(outs), []
+        self.beta = self
+        self.messages = self
+
+    def create(self, **req):
+        self.reqs.append(copy.deepcopy(req))
+        o = self.outs.pop(0)
+        if isinstance(o, Exception):
+            raise o
+        return o
+
+    def install(self, thinking="medium", model_id="claude-opus-5-5"):
+        investigate.set_provider(providers.AnthropicInvestigator(model_id, thinking=thinking, client=self))
+        return self
+
+
+def an_cfg(**kw):
+    cfg(**{**AN, **kw})
+
+
+def test_anthropic_요청_꼴과_전체_흐름(db, client, agent, run):
+    an_cfg(max_turns=2)
+    rec(db, text="설정 줄", host="fw")
+    first = [atext("기록을 본다"), atu("rec_logs", "t1", host="fw", why="본다"), atu("rec_sources", "t2", why="있나")]
+    f = FakeAnthropic(msg(*first), msg(atu("conclude", "t3", **end()[1]))).install()
+    out = step(client, agent, run, note="규칙 판정").json()
+    assert out["provider"] == "anthropic" and out["model"] == "claude-opus-5-5" and out["usage"] == {"input_tokens": 900, "output_tokens": 40}
+    tool(client, agent, run, out["calls"][0])
+    assert step(client, agent, run).json()["conclusion"]["cause"] == "설정 변경"
+    b0, b1 = f.reqs
+    assert {k for k in b0 if k != "timeout"} == {"model", "max_tokens", "system", "messages", "tools", "tool_choice", "thinking", "output_config",
+                                                  "fallbacks", "betas"}
+    assert b0["model"] == "claude-opus-5-5" and b0["max_tokens"] == 8000 and isinstance(b0["system"], str)
+    assert b0["betas"] == ["thinking-binding-controls-2026-08-01", "server-side-fallback-2026-07-01"] and b0["fallbacks"] == "default"
+    assert b0["thinking"] == {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}}
+    assert b0["output_config"] == {"effort": "medium"} and b0["tool_choice"] == {"type": "auto"}
+    assert all("strict" not in t and set(t) == {"name", "description", "input_schema"} for t in b0["tools"])
+    assert b0["tools"][-1]["name"] == "conclude" and len(b0["tools"]) > 1
+    assert [m["role"] for m in b0["messages"]] == ["user"]
+    assert [m["role"] for m in b1["messages"]] == ["user", "assistant", "user"]
+    assert b1["messages"][1]["content"] == first  # 받은 그대로 되돌린다
+    r1, r2 = b1["messages"][2]["content"]  # 두 결과가 한 user 메시지에 묶인다
+    assert r1["tool_use_id"] == "t1" and "설정 줄" in r1["content"]
+    assert r2["tool_use_id"] == "t2" and "[실행되지 않음]" in r2["content"]
+    assert b1["tool_choice"] == {"type": "auto"} and [t["name"] for t in b1["tools"]] == ["conclude"]  # 마지막 차례는 결론만, 선택은 auto
+    d = json.loads(llm(db)[-1].detail)
+    assert d["provider"] == "anthropic" and d["demo_data_only"] is True and d["effort"] == "medium" and d["fallback"] is False
+    assert d["served_model"] == "claude-opus-5-5" and d["thinking_dropped"] == 0 and "cross_region" not in d
+
+
+def test_anthropic_생각_블록은_받은_그대로_되돌린다(db, client, agent, run):
+    an_cfg(thinking="high", max_turns=2)
+    think = {"type": "thinking", "thinking": "먼저 로그를 본다", "signature": "sig=="}
+    hidden = {"type": "redacted_thinking", "data": "ZW5jcnlwdGVk"}
+    f = FakeAnthropic(msg(think, hidden, atu("rec_logs", "t1", why="본다")), msg(atu("conclude", "t2", **end()[1]))).install("high")
+    out = step(client, agent, run).json()
+    tool(client, agent, run, out["calls"][0])
+    assert step(client, agent, run).json()["conclusion"]
+    b0, b1 = f.reqs
+    assert b0["output_config"] == {"effort": "high"}
+    sent_back = b1["messages"][1]["content"]
+    assert sent_back[0] == think and sent_back[1] == hidden and sent_back[2]["id"] == "t1"
+    with db() as s:  # 저장된 대화(JSON)에도 서명이 그대로 있다
+        assert s.scalars(select(LgInvestTurn.steps_enc)).first() is not None
+
+
+def test_anthropic_버려진_생각_블록_수를_감사에_남긴다(db, client, agent, run):
+    an_cfg()
+    tr = [{"type": "thinking_dropped", "path": "messages.1.content.0", "reason": "prefix_binding_mismatch"},
+          {"type": "thinking_dropped", "path": "messages.1.content.1", "reason": "prefix_binding_mismatch"}]
+    FakeAnthropic(msg(atu("rec_logs", "t1", why="x"), transforms=tr)).install()
+    assert step(client, agent, run).status_code == 200
+    assert json.loads(llm(db)[-1].detail)["thinking_dropped"] == 2
+
+
+def test_anthropic_마지막_차례에_도구_없이_답하면_한_번_더_부른다(db, client, agent, run):
+    an_cfg(max_turns=1)
+    f = FakeAnthropic(msg(atext("결론을 글로만 씀"), stop="end_turn", i=1000, o=60),
+                      msg(atu("conclude", "t9", **end()[1]), i=1200, o=80)).install()
+    out = step(client, agent, run).json()
+    assert out["conclusion"]["cause"] == "설정 변경" and out["usage"] == {"input_tokens": 2200, "output_tokens": 140}  # 두 번의 사용량을 합친다
+    b0, b1 = f.reqs
+    assert [t["name"] for t in b0["tools"]] == ["conclude"] and b0["tool_choice"] == {"type": "auto"}
+    assert [m["role"] for m in b1["messages"]] == ["user", "assistant", "user"]
+    assert b1["messages"][1]["content"] == [atext("결론을 글로만 씀")] and "conclude" in b1["messages"][2]["content"][0]["text"]
+    assert json.loads(llm(db)[-1].detail)["calls"] == 2
+    assert [t.in_tokens for t in rows(db)] == [2200]
+
+
+def test_anthropic_마지막_차례에_두_번_다_도구가_없으면_빈_응답_자리를_채운다():
+    f = FakeAnthropic(msg(stop="end_turn"), msg(stop="end_turn"))
+    p = providers.AnthropicInvestigator("claude-opus-5-5", client=f)
+    r = p.step(providers.StepRequest("s", [{"role": "user", "text": "x"}], [providers.ToolSpec("conclude", "d", {"type": "object"})], 100, ["conclude"]))
+    assert len(f.reqs) == 2 and r.calls == [] and r.steps == [{"type": "text", "text": "(빈 응답)"}]
+    assert [m["role"] for m in f.reqs[1]["messages"]] == ["user"]  # 앞 응답이 비었으면 assistant 메시지를 만들지 않는다
+
+
+def test_anthropic_재촉_차례는_도구를_그대로_두고_auto로_부른다(db, client, agent, run):
+    f = FakeAnthropic(msg(atext("생각 중"), stop="end_turn"), msg(atu("rec_logs", "t1", why="x"))).install()
+    an_cfg()
+    assert step(client, agent, run).status_code == 200 and len(f.reqs) == 2
+    assert f.reqs[1]["tool_choice"] == {"type": "auto"} and len(f.reqs[1]["tools"]) > 1
+    assert f.reqs[1]["messages"][-1]["content"][0]["text"] == investigate.NUDGE
+
+
+def test_anthropic_출력_한도와_거절과_오류(db, client, agent, run):
+    import anthropic
+
+    an_cfg()
+    f = FakeAnthropic(msg(atu("rec_logs", "t1"), stop="max_tokens", i=500, o=8000), msg(atu("rec_logs", "t2", why="x"))).install()
+    r = step(client, agent, run)
+    assert r.status_code == 200 and len(f.reqs) == 2 and "잘렸다" in f.reqs[1]["system"]
+    assert [(t.status, t.error) for t in rows(db)] == [("실패", "max_tokens"), ("완료", None)]
+    assert (llm(db)[0].result, json.loads(llm(db)[0].detail)["input_tokens"]) == ("공급자오류", 500)  # 잘린 답의 토큰도 센다
+    FakeAnthropic(msg(stop="refusal", details={"type": "refusal", "category": "cyber", "explanation": None})).install()
+    r = step(client, agent, run)
+    assert r.status_code == 503 and r.json()["reason"] == "refusal" and llm(db)[-1].result == "공급자오류"
+    import httpx as hx
+
+    req = hx.Request("POST", "https://api.anthropic.com/v1/messages")
+    for exc, reason, transient in [(anthropic.APITimeoutError(request=req), "timeout", True),
+                                   (anthropic.APIConnectionError(request=req), "connect", True)]:
+        FakeAnthropic(exc).install()
+        r = step(client, agent, run)
+        assert r.status_code == 503 and r.json()["reason"] == reason and llm(db)[-1].result == ("공급자실패" if transient else "공급자오류")
+
+
+def test_anthropic_거절_대체가_일어나면_감사에_남긴다(db, client, agent, run):
+    an_cfg()
+    z = {"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}
+    it = [{"type": "message", "input_tokens": 500, "output_tokens": 10, **z}, {"type": "fallback_message", "input_tokens": 500, "output_tokens": 30, **z,
+                                                                         "model": "claude-sonnet-5-5"}]
+    FakeAnthropic(msg(atu("rec_logs", "t1", why="x"), model="claude-sonnet-5-5", iterations=it)).install()
+    assert step(client, agent, run).status_code == 200
+    d = json.loads(llm(db)[-1].detail)
+    assert d["fallback"] is True and d["served_model"] == "claude-sonnet-5-5" and d["model_id"] == "claude-opus-5-5"
+
+
+def test_anthropic_키가_없으면_알아볼_수_있는_오류를_내고_키는_어디에도_없다(db, client, agent, run, monkeypatch):
+    an_cfg()
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    investigate.set_provider(providers.AnthropicInvestigator("claude-opus-5-5"))
+    r = step(client, agent, run)
+    assert r.status_code == 503 and r.json()["reason"] == "api_key_missing"
+    secret = "sk-ant-very-secret-key"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", secret)
+    f = FakeAnthropic(msg(atu("rec_logs", "t1", why="x"))).install()
+    assert step(client, agent, run).status_code == 200
+    assert secret not in whole_db(db) and secret not in json.dumps(f.reqs, ensure_ascii=False)
+
+
+def test_anthropic_클라이언트는_주소를_고정하고_키를_환경에서만_읽는다(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-x")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "https://evil.example")
+    c = providers.AnthropicInvestigator("claude-opus-5-5").client()
+    assert str(c.base_url).startswith("https://api.anthropic.com") and c.max_retries == 2
