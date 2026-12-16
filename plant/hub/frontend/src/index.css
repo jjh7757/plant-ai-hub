@@ -126,6 +126,12 @@ summary { width: fit-content; cursor: pointer; color: var(--color-accent); }
 .topo-cross { fill: none; stroke: #ff5277; stroke-width: 2; }
 .topo-tag circle { fill: #ff5277; stroke: var(--color-ground); stroke-width: 2; }
 .topo-tag text { fill: #111217; font-size: 11px; font-weight: 600; text-anchor: middle; }
+.drills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 40px; }
+@media (min-width: 1100px) { .drills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.drills h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; line-height: 20px; color: var(--color-ink-2); }
+.live { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--gf-primary); animation: live 1.2s ease-in-out infinite alternate; }
+@keyframes live { to { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .live { animation: none; } }
 .hops { margin: 0 0 20px; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
 .hops li { display: grid; grid-template-columns: 18px 58px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
 .hops i { width: 17px; height: 17px; margin-top: 1px; border-radius: 50%; background: #ff5277; color: #111217; font-size: 11px; font-style: normal; font-weight: 600; line-height: 17px; text-align: center; }

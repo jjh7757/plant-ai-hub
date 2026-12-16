@@ -305,10 +305,13 @@ def limits(s: Session, agent_cd: str) -> dict:
 
 
 def _period_day(now: datetime) -> str:
+    """한도를 세는 날짜·시간은 실제 날짜다. 시연 서버는 `set_today`로 날짜를 옮기고 다시 켜면 같은 날로 돌아가서, 옮긴 날짜로 세면 한도가 풀리지 않는다."""
+    now -= clock.offset()
     return "D" + now.date().isoformat()
 
 
 def _period_hour(now: datetime) -> str:
+    now -= clock.offset()
     return "H" + now.strftime("%Y-%m-%dT%H")
 
 

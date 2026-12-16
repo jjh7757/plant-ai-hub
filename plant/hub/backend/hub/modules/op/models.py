@@ -174,6 +174,18 @@ class OpInvestigationAlert(Base, CompanyMixin):
     inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), index=True)
 
 
+class OpDrill(Base, CompanyMixin):
+    """화면에서 시작한 조사 체험 하나(AI 02 9.9절, `drill.py`)와 그 조사 건."""
+
+    __tablename__ = "op_drill"
+    drill_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    case_cd: Mapped[str] = mapped_column(NStr(50))  # plant/hub/demo/drills/{case_cd}.json
+    inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), unique=True)
+    started_by: Mapped[str] = mapped_column(Str(50))
+    started_at: Mapped[datetime] = mapped_column(DT)
+    started_epoch: Mapped[int] = mapped_column(BigId, index=True)  # 옮기지 않은 실제 시각(초). 24시간 횟수를 이것으로 센다
+
+
 # 실행기가 고칠 수 있는 칸(SQL Server 열 단위 GRANT UPDATE). 바꾸면 cli.MSSQL_PERMISSIONS도 같이 바뀐다
 ACTION_EXEC_COLUMNS = ("state", "started_at", "done_at", "exec_code", "exec_message")
 

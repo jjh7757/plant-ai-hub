@@ -1,0 +1,18 @@
+{
+"case": "disklog",
+"group": "운영",
+"title": "서버 디스크가 거의 찼습니다.",
+"story": "오래된 로그가 지워지지 않았고 오늘 로그도 갑자기 커졌습니다.",
+"opened_at": "2026-12-16T16:24:47",
+"alerts": [
+{"source": "서버점검", "check": "disk:app|중", "severity": "중", "category": "디스크", "title": "디스크 app 여유 11.5% (20% 미만)", "detail": "여유 0.5GB / 전체 4.0GB", "asset": "app", "user": null, "occurred_at": "2026-12-16T16:24:01", "metrics": {"free_pct": 11.5, "free_gb": 0.5, "total_gb": 4.0, "level": "중", "previous_level": "정상"}, "grade": 2}
+],
+"records": [
+{"source_id": "cap-f914ce47379d6d0a851804b6", "kind": "용량", "at": "2026-12-16T16:22:47", "host": "app", "service": "folder", "level": "경고", "text": "폴더 applog · 2.0GB · 파일 15개 · 가장 큰 파일 app-2026-11-25.log 143.1MB · 보관 7일 지난 것 14개 2.0GB", "values": {"folder": "applog", "gb": 2.01, "files": 15, "keep_days": 7, "old_files": 14, "old_gb": 1.96}},
+{"source_id": "cap-9775c5920b5f883fc5648ed3", "kind": "용량", "at": "2026-12-16T16:24:01", "host": "app", "service": "folder", "level": "경고", "text": "폴더 applog · 2.8GB · 파일 15개 · 지난 기록보다 +0.8GB · 가장 큰 파일 app-2026-12-16.log 886.9MB · 보관 7일 지난 것 14개 2.0GB", "values": {"folder": "applog", "gb": 2.82, "files": 15, "grew_gb": 0.81, "keep_days": 7, "old_files": 14, "old_gb": 1.96}}
+],
+"checks": [
+{"at": "2026-12-16T16:22:48", "check_id": "disk:app", "asset": "app", "level": "정상", "every_sec": 3600, "values": {"free_pct": 31.7}},
+{"at": "2026-12-16T16:24:02", "check_id": "disk:app", "asset": "app", "level": "중", "every_sec": 3600, "values": {"free_pct": 11.5}}
+]
+}

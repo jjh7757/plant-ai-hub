@@ -20,6 +20,7 @@ from plant_common.codes import code_name
 from plant_common.settings import env_int
 
 from ..tl.route import is_suspect
+from .drill import real
 from .models import OpAlert, OpBackupRun, OpCheck, OpCheckLog, OpCheckReport
 
 OK, LOW, MID, HIGH, STALE, NONE = "정상", "하", "중", "상", "수집 안 됨", "점검 없음"
@@ -228,7 +229,7 @@ def history(s: Session, hours: int, now: datetime, alive: datetime | None = None
     by_check: dict[str, list] = {}
     for at, cid, asset, level, every, vals in s.execute(
             select(OpCheckLog.at, OpCheckLog.check_id, OpCheckLog.asset, OpCheckLog.level, OpCheckLog.every_sec, OpCheckLog.vals)
-            .where(OpCheckLog.at > start, OpCheckLog.at <= now).order_by(OpCheckLog.at, OpCheckLog.log_seq)):
+            .where(OpCheckLog.at > start, OpCheckLog.at <= now, real(OpCheckLog)).order_by(OpCheckLog.at, OpCheckLog.log_seq)):
         by_check.setdefault(cid, []).append(SimpleNamespace(t=int((at - start).total_seconds()), asset=asset, level=level, every_sec=every,
                                                            vals=_json(vals)))
     known_names = list(SYSTEM_LABELS)
@@ -276,7 +277,7 @@ def monitor_data(s: Session, hours: int) -> dict:
                "occurred_at": _iso(a.occurred_at), "sample": bool(a.sample), "recovered": _json(a.metrics).get("level") == OK,
                "suspect": is_suspect(a.title)}
               for a in s.scalars(select(OpAlert).where(or_(OpAlert.category != "요약", OpAlert.category.is_(None)),
-                                                       OpAlert.occurred_at >= now - timedelta(hours=24))
+                                                       OpAlert.occurred_at >= now - timedelta(hours=24), real(OpAlert))
                                  .order_by(OpAlert.occurred_at.desc(), OpAlert.alert_seq.desc()).limit(30))]
     return {"as_of": _iso(now),
             "collector": {"state": "보고 없음" if got is None else "끊김" if silent >= SILENT_MIN else "정상", "received_at": _iso(got),

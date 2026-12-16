@@ -2,8 +2,8 @@
 // 원인 후보와 가능성은 에이전트의 규칙이 정한 것이고 확정이 아니다. 맞았는지는 사람이 남기고, 원인별로 세어 규칙을 고칠 근거로 쓴다.
 import { get, post, useDialogs } from "@plant/ui";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
-import type { ActionBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
+import { Link, useNavigate, useParams } from "react-router";
+import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
 import { capacity } from "../lib/actions";
@@ -11,12 +11,14 @@ import { modelCause, recordLine, stepRows, type StepRow } from "../lib/investiga
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
 import { Evidence, SectionView } from "../parts/Report";
+import { Drill } from "../parts/Drill";
 import { ModelCause, Rejected, Rules, Unknown } from "../parts/Grounds";
 import { Respond } from "../parts/Respond";
 import { SystemMap, sent } from "../parts/SystemMap";
 import { TodoList } from "../parts/Todo";
 import { Badge, Block, Empty, ErrorLine, Info, PageTitle, Refresh, Tabs, errText, useLoad } from "../parts/Parts";
 
+const LIKELY: Record<string, string> = { 높음: "가능성이 높습니다", 있음: "가능성이 있습니다", 낮음: "가능성이 낮습니다" };
 const VERDICTS = ["맞음", "다름", "모름"] as const;
 const stateOf = (v: { status: string; verdict: string | null }) => (v.status === "완료" ? v.verdict ?? "판정 전" : v.status);
 const TABS = [{ key: "summary", label: "요약" }, { key: "todo", label: "직접 할 일" }, { key: "steps", label: "조사 과정" }, { key: "timeline", label: "시간 순서" }, { key: "evidence", label: "근거 자료" }] as const;
@@ -29,11 +31,19 @@ export default function Investigations() {
 function List() {
   const navigate = useNavigate();
   const { data, error, loading, reload } = useLoad(() => get<{ investigations: InvestigationRow[]; verdicts: VerdictCount[] }>("op/investigations"), []);
+  const { data: drill, reload: reloadDrill } = useLoad(() => get<DrillBoard>("op/drills"), []);
   const [tab, setTab] = useState<"list" | "stat">("list");
+  const running = drill?.on ? drill.running : null;
+  useEffect(() => {  // 맡긴 조사가 끝나면 목록과 단추를 다시 읽는다
+    if (running == null) return;
+    const t = setInterval(() => { if (!document.hidden) { void reload(); void reloadDrill(); } }, 5000);
+    return () => clearInterval(t);
+  }, [running, reload, reloadDrill]);
   const rows = data?.investigations ?? [];
   return (
     <div>
-      <PageTitle title="경보 조사"><Refresh onClick={() => void reload()} /></PageTitle>
+      <PageTitle title="경보 조사"><Refresh onClick={() => { void reload(); void reloadDrill(); }} /></PageTitle>
+      {drill?.on && <Drill b={drill} reload={reloadDrill} />}
       <Tabs items={[{ key: "list", label: "조사 기록" }, { key: "stat", label: "원인별 정확도" }]} on={tab} onPick={setTab} />
       <ErrorLine text={error} />
       {rows.length === 0 ? <Empty>{loading ? "불러오는 중..." : "조사 기록이 없습니다."}</Empty> : tab === "list" ? (
@@ -41,7 +51,7 @@ function List() {
           <thead><tr><th>경보</th><th>유력한 원인</th><th>판정</th><th>시작</th></tr></thead>
           <tbody>{rows.map((v) => (
             <tr key={v.inv_seq} className="click" onClick={() => navigate(`/investigations/${v.inv_seq}`)}>
-              <td>{v.title ?? `경보 ${v.alerts}건`}{v.archive && <span className="badge ml-2">옮겨 실은 기록</span>}</td><td>{v.top_cause ?? ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
+              <td>{v.title ?? `경보 ${v.alerts}건`}{v.archive && <span className="badge ml-2">옮겨 실은 기록</span>}{v.drill && <span className="badge ml-2">조사 체험</span>}</td><td>{v.top_cause ? polite(v.top_cause) : ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -60,6 +70,12 @@ function List() {
 function Detail({ seq }: { seq: number }) {
   const { data: d, error, reload } = useLoad(() => get<InvestigationDetail>(`op/investigations/${seq}`), [seq]);
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("summary");
+  const live = d?.status === "대기" || d?.status === "조사중";
+  useEffect(() => {  // 조사하는 동안 AI가 찾아본 것을 이어서 읽는다
+    if (!live) return;
+    const t = setInterval(() => { if (!document.hidden) void reload(); }, 2500);
+    return () => clearInterval(t);
+  }, [live, reload]);
   if (error) return <ErrorLine text={error} />;
   if (!d) return <Empty>불러오는 중...</Empty>;
   const done = d.status === "완료";
@@ -73,10 +89,11 @@ function Detail({ seq }: { seq: number }) {
   return (
     <div>
       <PageTitle title={d.title ?? d.alerts[0]?.title ?? `조사 ${d.inv_seq}`}
-        state={<><Badge name={stateOf(d)} /><span className="text-ink-2">{dt(d.alerts[0]?.occurred_at ?? d.opened_at)} 발생</span>{d.archive && <span className="badge" title={d.archive.source}>옮겨 실은 기록</span>}</>} />
+        state={<><Badge name={stateOf(d)} /><span className="text-ink-2">{dt(d.alerts[0]?.occurred_at ?? d.opened_at)} 발생</span>{d.archive && <span className="badge" title={d.archive.source}>옮겨 실은 기록</span>}{d.drill && <span className="badge">조사 체험</span>}</>} />
       {d.status === "실패" && <div className="gf-down" role="alert">조사에 실패했습니다. 경보를 직접 확인해 주세요.</div>}
-      {(d.status === "대기" || d.status === "조사중") && <Empty>에이전트가 조사하고 있습니다.</Empty>}
-      {!done ? <Alerts d={d} /> : (
+      {d.drill?.story && <p className="m-0 mb-4 max-w-[900px] ">{d.drill.title} {d.drill.story} <span className="text-ink-2">(이 설명은 AI에게 주지 않았습니다.)</span> {done && <Link className="link" to="/investigations">다른 문제 맡겨 보기</Link>}</p>}
+      {live && <div className="mb-4" role="status"><span className="live" aria-hidden="true" />{steps.length > 0 ? `AI가 기록 ${steps.length}건을 찾아봤고, 이어서 조사하고 있습니다.` : "AI가 경보를 받아 조사를 시작했습니다."}</div>}
+      {!done ? <><Block title="들어온 경보"><Alerts d={d} /></Block>{steps.length > 0 && <Block title="AI가 찾아본 기록"><Steps d={d} rows={steps} /></Block>}</> : (
         <>
           <Tabs items={TABS.filter((t) => t.key !== "steps" || steps.length > 0).map((t) => (t.key === "todo" && left > 0 ? { ...t, label: `${t.label} ${left}` } : t))} on={tab} onPick={setTab} />
           {tab === "summary" && <Summary d={d} cause={sections.filter(isModelCause).map((s) => modelCause(s.lines))[0] ?? null} onMore={() => setTab("todo")} left={left} />}
@@ -86,6 +103,7 @@ function Detail({ seq }: { seq: number }) {
           {tab === "evidence" && (
             <>
               {d.archive && <Origin a={d.archive} />}
+              {d.drill && <Block title="기록의 출처"><p className="m-0">실습용 서버에서 {dt(d.drill.captured_at)}에 실제로 벌인 일의 기록입니다. 시각만 지금으로 옮겼고, 조사는 이 서버에서 새로 했습니다.</p></Block>}
               {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} items={d.evidence} />)}
               <Rejected lines={sections.filter(isRejected).flatMap((s) => s.lines)} />
               {sections.filter(isCause).map((s, i) => <Rules key={i} s={s} rule={found} />)}
@@ -113,7 +131,7 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
   }, [on, reload]);
   return (
     <>
-      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">모델 의견, 가능성 {cause.likelihood}</span></> : (d.top_cause ? polite(d.top_cause) : "유력한 원인을 찾지 못했습니다.")}</p>
+      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">AI 의견이며 {LIKELY[cause.likelihood] ?? cause.likelihood}</span></> : (d.top_cause ? polite(d.top_cause) : "유력한 원인을 찾지 못했습니다.")}</p>
       <div className="incident">
         {(d.path.hops.length > 0 || d.path.marks.length > 0) && <SystemMap p={d.path} acts={acts} board={board} />}
         <div className="min-w-0">

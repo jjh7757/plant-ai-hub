@@ -608,7 +608,7 @@ def finalize() -> None:
     quotas = {"LG_CALLS.helpdesk": E.get("SHOWCASE_QUOTA_HELPDESK_CALLS", "150"),
               "HD_TURNS_PER_HOUR": E.get("SHOWCASE_QUOTA_HD_TURNS_PER_HOUR", "10"),
               "LG_CALLS.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_CALLS", "10"),
-              "LG_CALLS.incident": E.get("SHOWCASE_QUOTA_INCIDENT_CALLS", "20")}
+              "LG_CALLS.incident": E.get("SHOWCASE_QUOTA_INCIDENT_CALLS", "40")}
     qs = {f"!{k}": f"update sy_env set env_value = '{int(v)}' where env_key = '{k}'" for k, v in quotas.items()}
     r = D.db("hub", D.DAY, qs)
     D.check(all(n == 1 for n in r.values()), f"공개 서버 모델 호출 한도 {quotas}")

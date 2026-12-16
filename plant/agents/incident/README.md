@@ -35,6 +35,7 @@
 | `incident/hubclient.py` | 허브 에이전트 API 클라이언트 |
 | `manifest.json` | 허브 등록 매니페스트(도구 12개, 버전 1.2.0, 실행 방식 `경보`, 대상 `IT-OPS`) |
 | `live_check.py` | 실습망에서 사고를 실제로 벌여 정답과 대조한다 |
+| `make_drill.py` | 실습망에서 벌인 일의 원본 기록을 조사 체험 자료(`plant/hub/demo/drills`)로 뽑는다(AI 02 9.9절) |
 | `live_steps.py` | 규칙표로는 까닭을 알 수 없는 사고 여덟 가지를 실습망에서 벌이고 단계별 조사(Gemini)의 결론을 채점한다 |
 | `trial/` | 꾸민 사고 12건으로 방식을 비교한 시험(`06-단계별-조사.md` 6절) |
 

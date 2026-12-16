@@ -115,12 +115,18 @@ export interface InvestigationRow {
   verdict: string | null; verdict_note: string | null; verdict_by: string | null; verdict_at: string | null; alerts: number;
   /** 옮겨 실은 기록이면 true(AI 02 9.7절) */
   archive?: boolean;
+  /** 조사 체험이면 true(AI 02 9.9절) */
+  drill?: boolean;
 }
+
+/** AI에게 조사 맡겨 보기(op/drill.py). 시연 서버가 아니면 `{on: false}`뿐이다. */
+export type DrillBoard = { on: false } | { on: true; per_day: number; left: number; running: number | null; model: string | null; cases: { case: string; group: string; title: string; story: string; last: number | null }[] };
+export interface DrillInfo { case: string; title: string; story: string | null; captured_at: string | null }
 
 export interface InvestigationArchive { source: string; note: string | null; case: string; captured_at: string; loaded_at: string }
 
-export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "archive"> {
-  archive: InvestigationArchive | null;
+export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "archive" | "drill"> {
+  archive: InvestigationArchive | null; drill: DrillInfo | null;
   sections: BriefSection[]; shown: BriefSection[]; model_note: string | null; recipients: string[]; alerts: OpAlert[]; evidence: EvidenceItem[];
   turns: InvestTurn[]; turn_items: EvidenceItem[]; todo: TodoItem[]; path: IncidentPath;
 }

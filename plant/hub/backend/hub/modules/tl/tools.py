@@ -190,13 +190,14 @@ ALERT_KINDS = {"alert_seq": KIND_OPS, "source": KIND_OPS, "source_event_id": KIN
 
 
 def ops_alerts(ctx: ToolContext, args: dict) -> dict:
+    from ..op import drill
     from ..op.models import OpAlert
 
     s = ctx.s
     since = _since(args)
     floor = args.get("min_severity") or "중"
     wanted = {code("1040", n, session=s) for n in SEVERITIES[: SEVERITIES.index(floor) + 1]}
-    rows = s.scalars(select(OpAlert).where(OpAlert.severity.in_(wanted),
+    rows = s.scalars(select(OpAlert).where(OpAlert.severity.in_(wanted), drill.only_alerts(s, ctx.scope),
                                            or_(OpAlert.occurred_at >= since, OpAlert.received_at >= since))
                      .order_by(OpAlert.occurred_at.desc(), OpAlert.alert_seq.desc()).limit(200))
     sh = Shaper(s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
@@ -225,6 +226,7 @@ MAX_CHANGES = 20
 
 def ops_history(ctx: ToolContext, args: dict) -> dict:
     """점검마다 한 줄. 점검 이력에는 숫자와 단계만 있다(주소·계정·제목은 남기지 않는다, op/interfaces/ops.py `LOG_KEYS`)."""
+    from ..op import drill
     from ..op.models import OpCheckLog
     from ..op.monitor import RANK, SLACK_SEC
 
@@ -235,7 +237,7 @@ def ops_history(ctx: ToolContext, args: dict) -> dict:
         raise Invalid("since~until은 0보다 길고 48시간 이하입니다.", code="invalid_args")
     by_check: dict[str, list] = {}
     for r in s.execute(select(OpCheckLog.at, OpCheckLog.check_id, OpCheckLog.asset, OpCheckLog.level, OpCheckLog.every_sec, OpCheckLog.vals)
-                       .where(OpCheckLog.at >= since, OpCheckLog.at <= until).order_by(OpCheckLog.at, OpCheckLog.log_seq)):
+                       .where(OpCheckLog.at >= since, OpCheckLog.at <= until, drill.only(s, ctx.scope, OpCheckLog)).order_by(OpCheckLog.at, OpCheckLog.log_seq)):
         by_check.setdefault(r.check_id, []).append(r)
     sh = Shaper(s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
     items = []
@@ -369,11 +371,12 @@ def _rec_contains(args: dict) -> str | None:
 
 
 def _rec_start(ctx: ToolContext, args: dict, kind: str):
+    from ..op import drill
     from ..op.models import OpRecord as R
 
     since, until = _rec_span(args, clock.now())
     sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
-    conds = [R.kind == kind, R.at >= since, R.at <= until]
+    conds = [R.kind == kind, R.at >= since, R.at <= until, drill.only(ctx.s, ctx.scope, R)]
     return R, sh, conds, {"since": _iso(since), "until": _iso(until)}
 
 
@@ -456,10 +459,12 @@ def rec_space(ctx: ToolContext, args: dict) -> dict:
 
 def rec_processes(ctx: ToolContext, args: dict) -> dict:
     """그 서버에서 가장 최근에 본 목록(같은 `at`의 묶음)만."""
+    from ..op import drill
     from ..op.models import OpRecord as R
 
     sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
-    conds = [R.kind == "프로세스", _ieq(R.host, args["host"]), R.at >= clock.now() - timedelta(hours=RECORD_KEEP_HOURS)]
+    conds = [R.kind == "프로세스", _ieq(R.host, args["host"]), R.at >= clock.now() - timedelta(hours=RECORD_KEEP_HOURS),
+             drill.only(ctx.s, ctx.scope, R)]
     seen = ctx.s.scalar(select(func.max(R.at)).where(*conds))
     if seen is None:
         return _result(sh, [], matched=0, shown=0, first_at=None, last_at=None, groups=[], seen_at=None)
@@ -469,11 +474,13 @@ def rec_processes(ctx: ToolContext, args: dict) -> dict:
 
 def rec_sources(ctx: ToolContext, args: dict) -> dict:
     """서버와 기록 종류마다 건수와 마지막 시각(기록이 없는 것과 아무 일도 없던 것을 가른다)."""
+    from ..op import drill
     from ..op.models import OpRecord as R
 
     sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
     floor = clock.now() - timedelta(hours=RECORD_KEEP_HOURS)
-    rows = ctx.s.execute(select(R.host, R.kind, func.count(), func.max(R.at), func.min(R.at)).where(R.at >= floor)
+    rows = ctx.s.execute(select(R.host, R.kind, func.count(), func.max(R.at), func.min(R.at))
+                         .where(R.at >= floor, drill.only(ctx.s, ctx.scope, R))
                          .group_by(R.host, R.kind).order_by(R.host, R.kind)).all()
     fk = {k: KIND_OPS for k in ("host", "kind", "count", "last_at")}
     items = []

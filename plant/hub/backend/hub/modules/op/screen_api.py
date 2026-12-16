@@ -7,6 +7,7 @@
 | `GET /api/v1/op/monitor?hours=24&auto=1` | 상태판·진행 중인 이상·최근 변화·시간대별 상태와 그래프(`monitor.py`). `auto=1`은 화면의 자동 갱신(세션을 늘리지 않는다) |
 | `GET /api/v1/op/investigations` · `/{seq}` | 경보 조사 기록(최근 100)과 원인별 사람의 판정 수, 상세와 근거, 단계별 조사의 차례(`turns`, AI 06 4절)와 그때 본 기록(`turn_items`). 옮겨 실은 기록(AI 02 9.7절)은 목록 줄에 `archive: true`, 상세에 `archive: {source, note, case, captured_at, loaded_at}`(아니면 `null`)가 붙고 화면 자료는 보관한 것을 그대로 준다 |
 | `POST /api/v1/op/investigations/{seq}/verdict` | `{verdict: 맞음·다름·모름, note?}`. 원인이 맞았는지 사람이 남긴다(감사 `조사판정`) |
+| `GET /api/v1/op/drills` · `POST` `{case}` | 조사 체험(AI 02 9.9절, `drill.py`). 꺼진 서버는 `{on: false}`. 시작하면 `{inv_seq}`를 바로 주고 조사는 뒤에서 이어진다. 진행 중 409 `drill_running`, 횟수를 다 쓰면 409 `drill_limit` |
 | `GET /api/v1/op/investigations/{seq}/actions` | 할 일의 조치(AI 02 9.8절): 장비의 지금 상태(`device`, IF-AI-31)와 이 조사에서 한 조치(`log`). `auto=1`은 화면의 자동 갱신 |
 | `POST /api/v1/op/investigations/{seq}/actions` | `{kind: 주소차단·서버분리·계정잠금·서비스재시작, op: 적용·해제, target, minutes?}`. `todo`의 `acts`에 있는 대상만 받아 실행기에 넘긴다(감사 `조치요청`). 결과는 `GET /api/v1/op/actions/{action_seq}`로 본다 |
 
@@ -34,7 +35,7 @@ from ..sy.deps import require_groups
 from ..sy.login import undo_access
 from ..sy.services import IT_OPS
 from . import investigate as inv
-from . import actions, path, todo
+from . import actions, drill, path, todo
 from .archive import archive_info, archive_of, archive_view
 from .models import OpAction, OpAlert, OpBackupRun, OpInvestigation
 from .monitor import RANGES, monitor_data
@@ -72,9 +73,10 @@ def alert_json(a: OpAlert) -> dict:
 
 def inv_json(s, v: OpInvestigation, archived: bool = False) -> dict:
     """`archived`면 옮겨 실은 기록이다: 가명 토큰 표가 없으므로 제목을 그대로 쓴다(이미 풀린 글)."""
-    title = v.title if archived else reveal_sections(s, inv.scope_of(v), v.title)[0] if v.title else None
-    return {"inv_seq": v.inv_seq, "run_id": v.run_id, "agent_cd": v.agent_cd, "status": v.status, "title": title, "top_cause": v.top_cause,
-            "causes": _json(v.causes) or [], "opened_at": _iso(v.opened_at), "done_at": _iso(v.done_at), "model_used": bool(v.model_used),
+    causes = _json(v.causes) or []
+    title, top, causes = (v.title, v.top_cause, causes) if archived else reveal_sections(s, inv.scope_of(v), [v.title, v.top_cause, causes])[0]
+    return {"inv_seq": v.inv_seq, "run_id": v.run_id, "agent_cd": v.agent_cd, "status": v.status, "title": title, "top_cause": top,
+            "causes": causes, "opened_at": _iso(v.opened_at), "done_at": _iso(v.done_at), "model_used": bool(v.model_used),
             "send_result": v.send_result, "verdict": v.verdict, "verdict_note": v.verdict_note, "verdict_by": v.verdict_by,
             "verdict_at": _iso(v.verdict_at)}
 
@@ -91,6 +93,7 @@ def investigation_view(s, v: OpInvestigation) -> dict:
                "recipients": _json(v.recipients) or [], "alerts": [alert_json(x) for x in inv.alerts_of(s, v.inv_seq)],
                "evidence": evidence_rows(s, _json(v.refs) or [], scope),
                "turns": reveal_sections(s, scope, turns)[0], "turn_items": evidence_rows(s, seen, scope), "archive": None}
+    out["drill"] = drill.info(s, v.inv_seq)
     items = out["evidence"] + out["turn_items"]
     return {**out, "todo": todo.build(out["shown"], out["alerts"], items), "path": path.build(out["alerts"], items)}
 
@@ -161,12 +164,21 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
     @r.get("/api/v1/op/investigations", summary="경보 조사 기록 목록 (H15)")
     def investigations(p: Principal = Depends(itops)):
         with database.session() as s:
-            rows = []
+            rows, drills = [], drill.seqs(s)
             for v in s.scalars(select(OpInvestigation).order_by(OpInvestigation.inv_seq.desc()).limit(100)):
                 a = archive_of(s, v.inv_seq)
                 n = len(archive_view(a)["alerts"]) if a else len(inv.alerts_of(s, v.inv_seq))
-                rows.append({**inv_json(s, v, archived=a is not None), "alerts": n, "archive": a is not None})
+                rows.append({**inv_json(s, v, archived=a is not None), "alerts": n, "archive": a is not None, "drill": v.inv_seq in drills})
             return {"investigations": rows, "verdicts": inv.verdict_counts(s)}
+
+    @r.get("/api/v1/op/drills", summary="조사 체험 목록과 남은 횟수 (H15)")
+    def drills(p: Principal = Depends(itops)):
+        with database.session() as s:
+            return drill.board(s)
+
+    @r.post("/api/v1/op/drills", summary="조사 체험 시작하기 (H15)")
+    def start_drill(body: dict = Body(...), p: Principal = Depends(itops)):
+        return {"inv_seq": drill.start(database, body.get("case"), by=p.user_id)}
 
     @r.get("/api/v1/op/investigations/{inv_seq}", summary="경보 조사 기록 상세 (H15)")
     def investigation(inv_seq: int, p: Principal = Depends(itops)):
