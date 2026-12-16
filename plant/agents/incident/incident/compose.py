@@ -17,7 +17,7 @@ WHY_NO_MODEL = {"llm_disabled": "모델 사용 중지", "quota_exceeded": "한�
                 "leak_suspect": "허브의 유출 검사에서 차단", "scope_local_only": "사내 모델 사용 불가",
                 "investigate_disabled": "단계별 조사 사용 중지", "investigation_concluded": "이미 끝난 조사",
                 "call_mismatch": "모델이 고른 조회와 달라 허브가 거절", "run_not_open": "조사 건이 닫힘", "connection_error": "허브 연결 실패"}
-TOOL_NAME = {"rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록", "rec.transfers": "반출 기록",
+TOOL_NAME = {"rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록", "rec.transfers": "반출 기록", "rec.space": "용량 기록",
              "rec.sources": "수집 현황", "ops.alerts": "경보", "ops.history": "점검 이력"}
 ARG_NAME = {"host": "서버", "src": "출발지", "dst": "목적지", "port": "포트", "user": "계정", "service": "서비스", "level": "", "action": "", "result": "",
             "contains": "내용", "min_severity": "심각도", "since": "시작", "until": "끝"}  # 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)

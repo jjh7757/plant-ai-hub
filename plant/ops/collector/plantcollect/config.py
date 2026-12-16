@@ -21,6 +21,7 @@
 | `PLANTCOLLECT_REC_CONTAINERS` | (빈 값) | `이름=컨테이너,…` 기록(IF-AI-25)을 보낼 컨테이너. 이름은 `서버` 또는 `서버/서비스`. 로그(`docker logs`)·시작·중지·프로그램 목록(`docker top`)을 모은다 |
 | `PLANTCOLLECT_REC_FILES` | (빈 값) | `서버/서비스=경로,…` 컨테이너가 아닌 프로그램의 로그 파일(시험 환경의 ERP 등). 읽은 위치를 상태에 두고 처음엔 끝 64KB만 읽는다 |
 | `PLANTCOLLECT_REC_CONFIGS` | (빈 값) | `서버/이름=경로,…` 바뀐 줄을 기록으로 보낼 설정 파일. 비밀값이 든 파일은 넣지 않는다(상태 파일에 줄이 남는다) |
+| `PLANTCOLLECT_FOLDERS` | (빈 값) | `이름=디스크라벨:경로\\|패턴\\|보관일`(여러 개면 `;`) 용량 기록(`용량`/`folder`)으로 크기를 볼 폴더. 바로 아래 일반 파일만 본다. 형식이 틀리면 시작할 때 멈춘다. SQL Server 로그인(`MSSQL_HOST`·`MSSQL_PASSWORD`)이 있으면 DB 로그 용량 기록(`db-log`·`db-tran`)도 같이 보낸다 |
 | `PLANTCOLLECT_BUSINESS_HOURS` | `7-20` | 업무 시간(평일). 밖의 원격 접속을 하로 알린다 |
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
 | `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
@@ -29,6 +30,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import date, time
 from pathlib import Path
@@ -46,6 +48,49 @@ def _pairs(text: str) -> list[tuple[str, str]]:
         if part and "=" in part:
             k, _, v = part.partition("=")
             out.append((k.strip(), v.strip()))
+    return out
+
+
+class ConfigError(ValueError):
+    """설정이 틀렸다. 시작할 때 이 글을 보이고 멈춘다."""
+
+
+_WORD = re.compile(r"[\w가-힣.:/@\-]{1,100}")  # 허브의 글 칸 규칙(host)
+
+
+@dataclass(frozen=True)
+class FolderSpec:
+    name: str
+    label: str  # 디스크 라벨(경보의 asset과 같은 이름이 host가 된다)
+    path: str
+    pattern: str
+    keep_days: int
+
+
+def parse_folders(text: str) -> list[FolderSpec]:
+    """`이름=디스크라벨:경로|패턴|보관일`을 `;`로 이은 글."""
+    usage = "PLANTCOLLECT_FOLDERS는 `이름=디스크라벨:경로|패턴|보관일`(여러 개면 `;`) 형식이어야 합니다"
+    out: list[FolderSpec] = []
+    for part in (x.strip() for x in text.split(";")):
+        if not part:
+            continue
+        name, eq, rest = part.partition("=")
+        bits = rest.rsplit("|", 2)
+        label, colon, path = bits[0].partition(":")
+        if not (eq and colon and len(bits) == 3):
+            raise ConfigError(f"{usage}: '{part}'")
+        name, label, path, pattern, days = name.strip(), label.strip(), path.strip(), bits[1].strip(), bits[2].strip()
+        if not (name and label and path and pattern):
+            raise ConfigError(f"{usage}: '{part}'(빈 칸이 있습니다)")
+        if not _WORD.fullmatch(label) or not _WORD.fullmatch(name):
+            raise ConfigError(f"이름과 디스크라벨에는 글자·숫자와 . : / @ - 만 쓸 수 있습니다: '{part}'")
+        if len(label) == 1 and label.isalpha() and path[:1] in "\\/":
+            raise ConfigError(f"디스크라벨이 빠진 것 같습니다(드라이브 글자가 라벨로 읽힙니다): '{part}'")
+        if not days.isdigit() or int(days) < 1:
+            raise ConfigError(f"보관일은 1 이상의 정수여야 합니다: '{part}'")
+        if any(f.name == name for f in out):
+            raise ConfigError(f"폴더 이름이 겹칩니다: '{name}'")
+        out.append(FolderSpec(name, label, path, pattern, int(days)))
     return out
 
 
@@ -75,6 +120,7 @@ class Config:
     rec_containers: list[tuple[str, str]] = field(default_factory=list)
     rec_files: list[tuple[str, str]] = field(default_factory=list)
     rec_configs: list[tuple[str, str]] = field(default_factory=list)
+    folders: list[FolderSpec] = field(default_factory=list)
     business_hours: tuple[int, int] = (7, 20)
     summary_at: time = time(7, 0)
     demo_today: date | None = None
@@ -105,6 +151,6 @@ class Config:
             fw_container=g("FW_CONTAINER"), fw_external=items("FW_EXTERNAL"), fw_hosts=_pairs(g("FW_HOSTS")),
             mailauth_container=g("MAILAUTH_CONTAINER"), mailauth_own=items("MAILAUTH_OWN"),
             remote_container=g("REMOTE_CONTAINER"), remote_db_container=g("REMOTE_DB_CONTAINER"), dlp_container=g("DLP_CONTAINER"),
-            rec_containers=_pairs(g("REC_CONTAINERS")), rec_files=_pairs(g("REC_FILES")), rec_configs=_pairs(g("REC_CONFIGS")),
+            rec_containers=_pairs(g("REC_CONTAINERS")), rec_files=_pairs(g("REC_FILES")), rec_configs=_pairs(g("REC_CONFIGS")), folders=parse_folders(g("FOLDERS")),
             business_hours=(int(start), int(end)),
             summary_at=time(int(hh), int(mm or 0)), demo_today=date.fromisoformat(demo) if demo else None)

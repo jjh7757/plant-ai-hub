@@ -3,20 +3,24 @@ import type { InvestTurn } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
-  "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "ops.alerts": "경보", "ops.history": "점검 이력",
+  "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "rec.space": "용량 기록", "ops.alerts": "경보", "ops.history": "점검 이력",
 };
 // 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
 const ARG: Record<string, string> = {
   host: "서버", src: "출발지", dst: "목적지", port: "포트", user: "계정", service: "서비스", level: "", action: "", result: "", contains: "내용", min_severity: "심각도",
 };
+// 용량 기록(AI 11)은 host가 DB나 디스크 이름이고 service가 기록의 종류다
+const SPACE_ARG: Record<string, string> = { host: "대상", service: "종류" };
+const SPACE_KIND: Record<string, string> = { "db-log": "DB 로그", "db-tran": "끝나지 않은 작업", folder: "폴더" };
 const time = (v: unknown) => String(v).slice(5, 16).replace("T", " ");
 
 export const toolName = (tool: string): string => TOOL[tool] ?? tool;
 
 /** 조회 조건: `{src: "app", action: "차단"}` → "출발지 app, 차단". */
-export function argText(args: Record<string, unknown>): string {
+export function argText(args: Record<string, unknown>, tool = ""): string {
+  const space = tool === "rec.space";
   const out = Object.entries(args).filter(([k, v]) => k !== "since" && k !== "until" && v != null && v !== "")
-    .map(([k, v]) => [ARG[k] ?? k, k === "contains" ? `"${String(v)}"` : String(v)].filter(Boolean).join(" "));
+    .map(([k, v]) => [(space && SPACE_ARG[k]) || (ARG[k] ?? k), k === "contains" ? `"${String(v)}"` : space && k === "service" ? SPACE_KIND[String(v)] ?? String(v) : String(v)].filter(Boolean).join(" "));
   const { since, until } = args;
   if (since || until) out.push(`${since ? time(since) : ""} ~ ${until ? time(until) : ""}`.trim());
   return out.join(", ");
@@ -31,7 +35,7 @@ export function stepRows(turns: InvestTurn[]): StepRow[] {
   return turns.flatMap((t) => t.calls.map((c) => {
     const bad = c.status === "거절" || c.status === "오류";
     return {
-      turn: t.turn, why: c.why, tool: toolName(c.tool ?? ""), cond: argText(c.args), refs: c.refs, bad,
+      turn: t.turn, why: c.why, tool: toolName(c.tool ?? ""), cond: argText(c.args, c.tool ?? ""), refs: c.refs, bad,
       result: bad ? ERRORS[c.error ?? ""] ?? "조회 실패" : c.status === "완료" ? `${c.count ?? 0}건` : "미실행",
     };
   }));
@@ -53,6 +57,7 @@ export function recordLine(tool: string, v: unknown): { at: string; text: string
     "rec.logs": [s("level") === "정보" ? "" : s("level"), s("text"), times],
     "rec.changes": [s("host"), s("service"), s("action"), s("text")],
     "rec.processes": [s("host"), s("text") || s("service")],
+    "rec.space": [s("host"), s("text")],
     "rec.sources": [s("host"), s("kind"), `${s("count")}건`],
     "ops.alerts": [s("severity"), s("title")],
     "ops.history": [s("asset"), s("check_id"), s("level_first") === s("level_last") ? s("level_last") : `${s("level_first")} → ${s("level_last")}`],

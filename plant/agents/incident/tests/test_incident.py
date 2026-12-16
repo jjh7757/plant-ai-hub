@@ -145,6 +145,15 @@ CASES = {
     "판정 기록을 읽지 못함": ([alert(1, "dlp:scanner", asset="dlp")], [], "검사 서버 중단 또는 기록 수집 실패", "있음"),
     "백업 파일이 갑자기 쌓임": ([alert(1, "disk:data", asset="data")], [row("disk:data", "상", first="정상", changed_ago=0, free_pct=(31, 8))],
                       "대용량 파일 급증(백업·로그·덤프)", HIGH),
+    # 용량 부족(AI 11): 심각도 중 경보도 조사 대상으로 온다
+    "로그 백업이 끊겨 로그가 참": ([alert(1, "sql:erp:logused", "중", asset="erp")],
+                         [row("sql:erp:logused", "중", first="정상", changed_ago=0), row("sql:erp:logbackup", "중", first="정상", changed_ago=70)], "로그 백업 중단", HIGH),
+    "백업은 정상인데 로그가 참": ([alert(1, "sql:erp:logused", "중", asset="erp")],
+                         [row("sql:erp:logused", "중", first="중", changed_ago=0, log_used_pct=(82, 83)), row("sql:erp:logbackup")], "끝나지 않은 작업이 로그를 붙잡음", "있음"),
+    "백업 상태를 모르는데 로그가 갑자기 참": ([alert(1, "sql:erp:logused", "중", asset="erp")],
+                                [row("sql:erp:logused", "중", first="정상", changed_ago=0, log_used_pct=(50, 85))], "데이터 변경 급증", "있음"),
+    "디스크가 찼는데 DB 로그도 큼": ([alert(1, "disk:data", "중", asset="data")],
+                            [row("disk:data", "중", first="정상", changed_ago=0), row("sql:erp:logused", "중", first="정상", changed_ago=10)], "DB 로그 파일 증가", "있음"),
 }
 
 
@@ -306,3 +315,41 @@ def test_서버는_허브의_서명만_받는다(tmp_path):
     assert c.post("/run", content=raw, headers=h).status_code == 409  # 같은 요청은 한 번만
     raw, h = signed("s3", {"run_id": "a2"})
     assert c.post("/run", content=raw, headers=h).status_code == 422
+
+
+# ---------------------------------------------------------------- 용량 부족(AI 11)
+
+
+def test_다른_DB의_로그_백업은_근거로_삼지_않는다():
+    """erp의 로그가 찼는데 pms의 로그 백업만 멈췄다. 같은 이름의 점검만 본다."""
+    hub = FakeHub([alert(1, "sql:erp:logused", "중", asset="erp")],
+                  checks(row("sql:erp:logused", "중", first="정상", changed_ago=0), row("sql:pms:logbackup", "중", first="정상", changed_ago=70), row("sql:erp:logbackup")))
+    out = go(hub)
+    names = {x.name: x for x in out.findings[0].causes}
+    assert names["로그 백업 중단"].likelihood == LOW and not names["로그 백업 중단"].pros
+    assert out.findings[0].causes[0].name == "끝나지 않은 작업이 로그를 붙잡음"
+
+
+def test_자산_이름의_글롭_문자는_글자로_본다():
+    from incident.judge import check_pattern
+
+    sig = {"check": "sql:{asset}:logbackup"}
+    assert check_pattern(sig, {"asset": "er*[p]"}) == "sql:er[*][[]p]:logbackup" and check_pattern(sig, {}) == "sql::logbackup"
+
+
+def test_용량_경보의_머리와_확인_순서가_자연스럽다():
+    hub = FakeHub([alert(1, "sql:erp:logused", "중", asset="erp")],
+                  checks(row("sql:erp:logused", "중", first="정상", changed_ago=0), row("sql:erp:logbackup", "중", first="정상", changed_ago=70)))
+    out = go(hub)
+    assert out.sections[0]["title"] == "erp: DB 로그 용량 부족"
+    assert "가장 유력한 원인: 로그 백업 중단 (가능성 높음)" in out.sections[0]["lines"][1]
+    steps = "\n".join(sec(out, "확인 순서")["lines"])
+    assert "로그 백업을 실행하십시오." in steps and "SIMPLE로 바꾸지 마십시오. 시점 복구를 할 수 없게 됩니다." in steps
+
+
+def test_디스크_표에_파일_정리_단계가_있다():
+    pb = next(p for p in RULES["playbook"] if p["key"] == "disk")
+    assert "보관 기간이 지난 파일을 정리하십시오." in pb["steps"]
+    assert find_playbook(alert(1, "sql:conn"), RULES["playbook"])[1]["key"] == "sql-conn"
+    assert find_playbook(alert(1, "sql:erp:logused", "중"), RULES["playbook"])[1]["key"] == "dblog"
+    assert find_playbook(alert(1, "sql:erp:logbackup", "중"), RULES["playbook"])[1] is None

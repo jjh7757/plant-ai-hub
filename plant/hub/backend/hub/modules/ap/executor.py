@@ -46,6 +46,7 @@ EXEC_PREFIX = "hubx-to-"
 INTERVAL_SEC = 2
 TIMEOUT_SEC = 15.0
 ACTION_TIMEOUT_SEC = 60.0  # 서비스를 다시 시작하고 응답할 때까지 조치 서버가 기다린다
+ACTION_TIMEOUT_BY_KIND = {actions.LOGBACKUP: 150.0}  # 로그 백업은 오래 걸릴 수 있다(백업 명령 120초 + 다시 읽기, AI 11 5절)
 
 
 @dataclass
@@ -137,7 +138,9 @@ def execute_action(s: Session, action_seq: int, exec_key: str) -> str:
     """집은 조치를 한 번 실행하고 결과를 쓴다(02 9.8절)."""
     a = s.get(OpAction, action_seq)
     resp, code, message = _call_once(s, actions.EXEC_ACCOUNT, actions.IF_ACT, f"action:{action_seq}", actions.ACT_PATH, actions.payload_of(a), exec_key,
-                                     timeout=ACTION_TIMEOUT_SEC)
+                                     timeout=ACTION_TIMEOUT_BY_KIND.get(a.kind, ACTION_TIMEOUT_SEC))
+    if resp is not None and resp.ok and isinstance(resp.body, dict) and isinstance(resp.body.get("message"), str):
+        message = resp.body["message"]  # 성공해도 조치 서버가 한 문장을 줄 수 있다(AI 11 5절). 화면이 그대로 보인다
     if code == "connection_error":  # 보냈는지 모른다: 막혔다고도 안 막혔다고도 적지 않는다
         message = "조치 서버의 답을 받지 못했습니다. 장비의 지금 상태를 확인하십시오."
     return actions.finish(s, a, bool(resp and resp.ok), code, message, resp.status if resp else None)

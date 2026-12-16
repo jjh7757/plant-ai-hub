@@ -16,7 +16,7 @@ import os
 import sys
 
 from . import records
-from .config import Config
+from .config import Config, ConfigError
 from .model import LEVELS, now_kst
 from .runner import INTERVALS, run_cycle, run_forever
 from .sender import KeyMissing, send_records, store_key
@@ -77,7 +77,7 @@ def _once(cfg: Config, a) -> int:
 
 def _records(cfg: Config, a) -> int:
     if not records.enabled(cfg):
-        _out("기록을 보낼 설정이 없습니다(PLANTCOLLECT_FW_CONTAINER·REMOTE_CONTAINER·DLP_CONTAINER·REC_CONTAINERS·REC_FILES·REC_CONFIGS 중 하나).")
+        _out("기록을 보낼 설정이 없습니다(PLANTCOLLECT_FW_CONTAINER·REMOTE_CONTAINER·DLP_CONTAINER·REC_CONTAINERS·REC_FILES·REC_CONFIGS·FOLDERS·MSSQL_HOST와 MSSQL_PASSWORD 중 하나).")
         return 0
     state = State.load(cfg.state_path)
     batch = records.collect(cfg, state.data["rec"], now_kst())
@@ -144,10 +144,10 @@ def main(argv: list[str] | None = None) -> int:
     o.add_argument("--only", default="", help=f"쉼표로 구분: {','.join(INTERVALS)},records")
     o.add_argument("--summary", action="store_true", help="매일 요약도 지금 보낸다")
     o.add_argument("--dry-run", action="store_true", help="보내지도 상태를 저장하지도 않고 사건을 보여 준다")
-    r = sub.add_parser("records", help="기록(통신·로그인·로그·변경·프로세스)만 모아 보낸다")
+    r = sub.add_parser("records", help="기록(통신·로그인·로그·변경·프로세스·반출·용량)만 모아 보낸다")
     r.add_argument("--dry-run", action="store_true", help="보내지도 상태를 저장하지도 않고 건수와 앞 몇 줄을 보여 준다")
     r.add_argument("--head", type=int, default=5, help="종류마다 보여 줄 줄 수(기본 5)")
-    r.add_argument("--kind", default="", help="이 종류만 보여 준다(통신·로그인·로그·변경·프로세스)")
+    r.add_argument("--kind", default="", help="이 종류만 보여 준다(통신·로그인·로그·변경·프로세스·반출·용량)")
     sub.add_parser("status", help="지난 상태와 대기를 본다")
     k = sub.add_parser("ifkey", help="연동 인증키를 넣는다")
     ks = k.add_subparsers(dest="ifkey_cmd", required=True)
@@ -157,7 +157,11 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # 요청마다 한 줄씩 나오는 것을 줄인다
-    cfg = Config.from_env()
+    try:
+        cfg = Config.from_env()
+    except ConfigError as e:
+        print(f"설정 오류: {e}", file=sys.stderr)
+        return 2
     if a.cmd == "run":
         try:
             run_forever(cfg)

@@ -66,6 +66,7 @@ uv run --env-file ops.local.env --env-file ../../netlab/.generated/collector.env
 | 변경 | `PLANTCOLLECT_REC_CONFIGS`의 설정 파일에서 추가·삭제된 줄, 컨테이너 시작·중지(`docker inspect`의 StartedAt·FinishedAt·ExitCode) | 파일마다 40줄. 설정 파일은 첫 실행에 기준만 저장 |
 | 프로세스 | `docker top <컨테이너> -eo pid,user,etimes,pcpu,args`(Docker Desktop Windows에서 확인함) | 주기마다 한 묶음(같은 `at`), 컨테이너마다 200줄 |
 | 반출 | 메일 검사기(`PLANTCOLLECT_DLP_CONTAINER`)의 판정 JSON 줄 | 메일 한 통·받는 도메인마다 한 줄(`source_id`는 메일 id와 받는 도메인). 한 번에 300줄, 넘으면 차단·보류를 먼저 남긴다. 호스트 `relay`·서비스 `mail`, 계정(`sender`, 알 때만)·처리(허용·차단·보류), 글에 첨부 이름·걸린 규칙·문서·승인 |
+| 용량 | SQL Server 로그 상태·열린 트랜잭션(`PLANTCOLLECT_MSSQL_HOST`와 `_PASSWORD`가 있으면), 폴더 크기(`PLANTCOLLECT_FOLDERS=이름=디스크라벨:경로\|패턴\|보관일`, 여러 개면 `;`) | 서비스 `db-log`·`db-tran`·`folder`. 바뀔 때나 10분마다만 보낸다. 로그를 비우지 못하는 이유(`wait`)는 SQL Server 값(`wait_raw`)을 그대로 쓰지 않고 직접 판정한다. SQL 문장은 읽지 않는다. 코드 `plantcollect/capacity.py`, 설계 `docs/설계/50-AI/11-용량-부족.md` |
 
 - **먼저 보낸다.** 1분마다, 그리고 새 사건이 생긴 주기에는 바로 모아 **경보보다 먼저** 500건씩 보낸다(조사가 시작될 때 그 무렵의 기록이 허브에 있어야 한다). `once --only`로 점검을 고르면 `records`를 넣어야 돈다.
 - **상한을 넘으면** 잘랐다는 `로그` 한 줄(서비스 `plantcollect`)을 더한다. 포트 탐색으로 줄이 폭증해도 한 번에 보내는 양이 정해져 있다.

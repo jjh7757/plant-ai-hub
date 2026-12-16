@@ -1,6 +1,6 @@
 """기록 보내기(IF-AI-25, AI 06 2절): 경보 조사 에이전트가 나중에 조건을 걸어 찾아볼 원본에 가까운 기록을 모은다.
 
-경보는 "이상이 생겼다"는 요약이고, 기록은 그 뒤에 무슨 일이 있었는지 찾아볼 재료다. 여섯 종류다.
+경보는 "이상이 생겼다"는 요약이고, 기록은 그 뒤에 무슨 일이 있었는지 찾아볼 재료다. 일곱 종류다.
 
 | 종류 | 원본 | 묶는 법·상한 |
 |---|---|---|
@@ -9,6 +9,7 @@
 | 로그 | 설정한 컨테이너의 `docker logs --timestamps`, 설정한 로그 파일 | 한 번에 읽은 것 중 같은 글은 한 줄(`count`). 곳마다 오류·경고 150줄 + 그 밖 최근 50줄 |
 | 변경 | 설정 파일의 추가·삭제된 줄, 컨테이너 시작·중지 | 파일마다 40줄. 설정 파일은 첫 실행에 기준만 저장 |
 | 프로세스 | 설정한 컨테이너의 `docker top` | 서버마다 한 묶음(같은 `at`). 목록이 바뀌었거나 10분이 지났을 때만. 컨테이너마다 200줄 |
+| 용량 | SQL Server 로그 상태·열린 트랜잭션, 설정한 폴더(`capacity.py`, 설계 AI 11) | 바뀔 때나 10분마다만. DB·폴더마다 한 줄, 트랜잭션은 DB마다 다섯까지 |
 | 반출 | DLP 검사기 컨테이너의 판정 JSON 줄(AI 07 3절, `PLANTCOLLECT_DLP_CONTAINER`) | 메일 한 통·받는 도메인마다 한 줄. 한 번에 300줄(차단·보류를 먼저, 나머지는 최근 것) |
 
 상한을 넘기면 자른 만큼을 알리는 `로그` 한 줄(서비스 `plantcollect`)을 더한다.
@@ -39,6 +40,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any
 
+from . import capacity
 from .checks import dlp, firewall, remote
 from .checks.mail import ReadError, _docker
 from .config import Config
@@ -235,6 +237,8 @@ class IO:
     top: Callable[[str], str]
     read_file: Callable[[str, int | None], tuple[bytes, int, int]]
     read_config: Callable[[str], tuple[str, datetime]]
+    sql_cap: Callable[[Config], capacity.SqlSnap] = capacity.read_sql  # 용량: DB 로그·열린 트랜잭션
+    scan_folder: Callable[[str, str, int, float], capacity.FolderScan] = capacity.scan_folder  # 용량: 폴더 크기
 
 
 def default_io(cfg: Config) -> IO:
@@ -248,12 +252,17 @@ def default_io(cfg: Config) -> IO:
 def enabled(cfg: Config) -> bool:
     """기록을 보낼 설정이 하나라도 있는가. 하나도 없으면 수집기는 예전처럼 경보만 보낸다."""
     return bool(cfg.fw_container or cfg.remote_container or cfg.remote_db_container or cfg.dlp_container
-                or cfg.rec_containers or cfg.rec_files or cfg.rec_configs)
+                or cfg.rec_containers or cfg.rec_files or cfg.rec_configs or capacity_on(cfg))
+
+
+def capacity_on(cfg: Config) -> bool:
+    """용량 기록(`capacity.py`): SQL Server 로그인이 있거나 폴더를 적었으면 돈다."""
+    return bool(cfg.mssql_host and cfg.mssql_password) or bool(cfg.folders)
 
 
 # ---------------------------------------------------------------- 만들기
 
-PREFIX = {"통신": "net", "로그인": "login", "로그": "log", "변경": "chg", "프로세스": "proc", "반출": "xfer"}
+PREFIX = {"통신": "net", "로그인": "login", "로그": "log", "변경": "chg", "프로세스": "proc", "반출": "xfer", "용량": "cap"}
 
 
 class Maker:
@@ -640,7 +649,8 @@ def collect(cfg: Config, rec: dict[str, Any], now: datetime, io: IO | None = Non
     steps = [fn for fn, on in [(flows, bool(cfg.fw_container)), (logins, bool(cfg.remote_container or cfg.remote_db_container)),
                                (container_logs, bool(cfg.rec_containers)), (file_logs, bool(cfg.rec_files)),
                                (configs, bool(cfg.rec_configs)), (container_events, bool(cfg.rec_containers)),
-                               (processes, bool(cfg.rec_containers)), (transfers, bool(cfg.dlp_container))] if on]
+                               (processes, bool(cfg.rec_containers)), (transfers, bool(cfg.dlp_container)),
+                               (capacity.capacity, capacity_on(cfg))] if on]
 
     def run(fn: Callable[[Ctx], None]) -> Batch:
         c = Ctx(cfg, rec, now, io)

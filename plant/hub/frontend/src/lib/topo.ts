@@ -25,6 +25,15 @@ function edge(b: Box, to: Box): [number, number] {
   return [cx + dx * k, cy + dy * k];
 }
 
+/** 선분이 상자 안을 지나는가(양 끝은 바깥 테두리에서 시작하므로 끝점은 따지지 않는다). */
+function crosses(p: [number, number], q: [number, number], b: Box): boolean {
+  for (let t = 0.02; t < 0.99; t += 0.02) {
+    const x = p[0] + (q[0] - p[0]) * t, y = p[1] + (q[1] - p[1]) * t;
+    if (x > b.x - 3 && x < b.x + NW + 3 && y > b.y - 3 && y < b.y + NH + 3) return true;
+  }
+  return false;
+}
+
 export function lines(p: IncidentPath): Line[] {
   const at = boxes(p);
   let mails = 0;
@@ -46,6 +55,11 @@ export function lines(p: IncidentPath): Line[] {
     if (to.length === 1) {
       const [x1, y1] = edge(a, to[0]!), [x2, y2] = edge(to[0]!, a);
       const blocked = hop.state === "차단";
+      const b = to[0]!, others = [...at.values()].filter((o) => o !== a && o !== b);
+      if (a.row !== b.row && others.some((o) => crosses([x1, y1], [x2, y2], o))) {  // 곧은 선이 다른 칸을 지나면 줄 사이 틈으로 돌아간다
+        const down = b.row > a.row, gap = down ? a.y + NH + (ROW - NH) / 2 : a.y - (ROW - NH) / 2, bx = b.x + NW / 2, by = down ? b.y - 5 : b.y + NH + 5;
+        return { ...base, d: `M${mid} ${down ? a.y + NH : a.y} V${gap} H${bx} V${by}`, cross: blocked ? [[bx, by]] : [], arrow: !blocked, tag: [(mid + bx) / 2, gap] };
+      }
       return { ...base, d: `M${x1} ${y1} L${x2} ${y2}`, cross: blocked ? [[x2, y2]] : [], arrow: !blocked, tag: [(x1 + x2) / 2, (y1 + y2) / 2] };
     }
     const ends = to.map((b) => ({ s: edge(a, b), e: edge(b, a) }));

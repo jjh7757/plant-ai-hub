@@ -11,6 +11,7 @@
 #   asset     이 경보의 대상 이름이 `any` 중 하나로 시작한다
 #   change    이 경보의 점검에서 숫자 `key`가 조사 기간 동안 `value` 이상 바뀌었다(`op = "<"`면 그보다 적게)
 #   login     이 경보의 계정이 업무 시스템의 로그인 실패·잠김·관리자 로그인에도 나온다
+#   (check 칸의 `{asset}`은 이 경보의 대상 이름으로 바뀐다. 같은 DB의 점검만 보게 하는 데 쓴다: `sql:{asset}:logbackup`)
 #   bad_user  bad와 같지만 이 경보와 같은 계정(`user`, 가명 토큰이 같으면 같은 계정)의 경보만 본다. 경보에 계정이 없으면 모름
 #
 # 원인 후보의 선택 칸 `dig = true`: 어디인지는 알지만 왜인지는 모르는 원인이다(예: 서비스가 멈춘 것은 맞지만 왜 멈췄는지는 기록을 봐야 안다).
@@ -388,15 +389,47 @@ against = [
 ]
 
 [[playbook]]
+key = "dblog"
+match = ["sql:*:logused"]
+title = "DB 로그 용량 부족"
+steps = [
+  "로그 사용률과 로그가 비워지지 않는 이유, 마지막 로그 백업 시각을 확인하십시오.",
+  "이유가 로그 백업이면 로그 백업을 실행하십시오. 로그 파일을 잘라내거나 복구 모델을 SIMPLE로 바꾸지 마십시오. 시점 복구를 할 수 없게 됩니다.",
+  "이유가 끝나지 않은 작업이면 그 작업의 로그인과 프로그램, 열린 시간을 확인하고 담당자와 상의해 끝내십시오. 월 마감 같은 긴 작업은 끊으면 되돌리는 데 더 오래 걸리므로 담당자에게 먼저 물으십시오.",
+]
+unknowns = ["끝나지 않은 작업의 담당자: 확인이 필요합니다."]
+
+[[playbook.cause]]
+name = "로그 백업 중단"
+dig = true
+base = 0
+for = [{ test = "bad", check = "sql:{asset}:logbackup", level = "중", weight = 4, text = "같은 DB의 로그 백업이 1시간 넘게 오지 않았습니다.", unknown = "로그 백업 상태" }]
+against = []
+
+[[playbook.cause]]
+name = "끝나지 않은 작업이 로그를 붙잡음"
+dig = true
+base = 0
+for = [{ test = "ok", check = "sql:{asset}:logbackup", weight = 2, text = "같은 DB의 로그 백업은 정상입니다.", unknown = "로그 백업 상태" }]
+against = []
+
+[[playbook.cause]]
+name = "데이터 변경 급증"
+base = 0
+for = [{ test = "change", key = "log_used_pct", op = ">=", value = 10, weight = 2, text = "로그 사용률이 조사 기간에 10%p 이상 변했습니다.", unknown = "로그 사용률의 변화" }]
+against = []
+
+[[playbook]]
 key = "disk"
 match = ["disk:*"]
 title = "디스크 여유 부족"
 steps = [
   "백업·로그·덤프 폴더에서 큰 파일을 찾으십시오.",
   "삭제하기 전에 백업 보관 기간을 확인하십시오.",
-  "DB 로그 파일이 크면 로그 백업이 실행되는지 확인하십시오.",
+  "보관 기간이 지난 파일을 정리하십시오.",
+  "DB 로그 파일이 크면 로그 백업이 정상으로 오고 있는지 확인하십시오.",
 ]
-unknowns = ["용량이 늘어난 폴더: 서버 확인이 필요합니다."]
+unknowns = ["용량이 늘어난 폴더: 폴더 기록이 없으면 서버 확인이 필요합니다."]
 
 [[playbook.cause]]
 name = "대용량 파일 급증(백업·로그·덤프)"
@@ -409,6 +442,12 @@ against = []
 name = "데이터의 점진적 누적"
 base = 1
 for = [{ test = "change", key = "free_pct", op = "<", value = 5, weight = 2, text = "여유 공간의 변화가 5%p 미만입니다.", unknown = "여유율의 변화" }]
+against = []
+
+[[playbook.cause]]
+name = "DB 로그 파일 증가"
+base = 0
+for = [{ test = "bad", check = "sql:*:logused", level = "중", weight = 3, text = "DB 로그 사용률도 80% 이상입니다.", unknown = "DB 로그 사용률" }]
 against = []
 
 [[playbook]]

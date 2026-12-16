@@ -57,7 +57,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`, 심각도 상과 DB 로그·디스크 용량 `중` 경보), 기록 `용량`(IF-AI-25, AI 11), 조치 `로그백업`·`파일정리`(IF-AI-32), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -145,7 +145,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `AU.VERIFY` | 매일 00:20 | 어제 00:00부터 해시 사슬·앵커·백업 구역 사본 대조 |
 | `AU.BODY.PURGE` | 매일 03:00 | 모델 본문(90일)·자료 보관함·가명 토큰(24시간)·지난 토큰 정리 |
 | `OPS.MORNING` | 매일 07:30 | `ops_morning`에 `POST {call_url}/run`(서명)을 통지한다. 에이전트가 판정해 `/agent/v1/briefings`로 올리면 허브가 저장하고 IT-OPS에게 메일을 보낸다(`HUB_SMTP_HOST`가 있으면 사내 중계, 없으면 `mail.log`). 에이전트가 없거나 꺼져 있으면 작업이 실패로 남는다 |
-| `OP.ALERT.NOTIFY` | 1분마다 | 심각도 상 경보(견본 제외)를 IT-OPS에게 화면 알림·메일로 한 번 알린다. 한 시간 `OP_ALERT_MAIL_PER_HOUR`(6)통까지, 넘으면 모아서 보낸다(감사 `경보발송`, AI 02 4.5절) |
+| `OP.ALERT.NOTIFY` | 1분마다 | 심각도 상 경보(견본 제외, 용량 `중` 경보는 조사만 하고 알리지 않는다)를 IT-OPS에게 화면 알림·메일로 한 번 알린다. 한 시간 `OP_ALERT_MAIL_PER_HOUR`(6)통까지, 넘으면 모아서 보낸다(감사 `경보발송`, AI 02 4.5절) |
 | `OP.ALERT.INVESTIGATE` | 1분마다 | 상 경보(견본 제외)를 조사 건으로 묶어 실행 방식 `경보` 에이전트에 `POST {call_url}/run`(서명)을 통지한다. 30분 안에 결과가 없거나 세 번 부르지 못하면 실패로 닫는다. 한 시간 `OP_INVESTIGATE_PER_HOUR`(6)건까지. 설치한 경보 에이전트가 없으면 아무것도 하지 않는다(AI 02 9절) |
 | `RT.PREREAD` | 1분마다 | RT 선판독: 대기 영상 최대 10장을 판독(IF-AI-28 → 판독 서버)하고 끝난 요청의 결과를 IF-AI-27로 보낸다. 아래 "RT 선판독(09)" |
 | `OP.CHECK.PURGE` | 매일 00:40 | `OP_CHECK_LOG_DAYS`(14)일 지난 점검 이력 `op_check_log`를 지운다 |

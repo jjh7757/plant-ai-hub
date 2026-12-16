@@ -38,7 +38,7 @@ _TIME = {"type": "string", "format": "date-time"}
 _SPAN = {"since": _TIME, "until": _TIME}
 _NAME = {"type": "string", "description": "서버·서비스의 이름이나 주소"}
 # 단계별 조사에서 모델이 고를 수 있는 도구(설치 때 허용한 것만 보인다)
-INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "ops.alerts", "ops.history")
+INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "ops.alerts", "ops.history")
 
 TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
     Tool("ops.summary", "운영 요약(연동·작업·로그인·열람 거부·메일·키 만료). system을 주지 않으면 네 시스템을 합친다",
@@ -75,6 +75,14 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"user": {"type": "string"}, "src": _NAME, "dst": {"type": "string", "description": "받는 도메인이나 협력사 이름"},
                "action": {"type": "string", "enum": ["허용", "차단", "보류"]}, "contains": {"type": "string"}, **_SPAN}),
          False, "허브 op_record", "사내"),
+    Tool("rec.space", "용량 기록(AI 11): DB 로그와 디스크 폴더가 왜 찼나. host는 경보의 DB 이름이나 디스크 라벨. "
+                      "service가 db-log면 로그 사용률과 비우지 못하는 이유(LOG_BACKUP은 로그 백업이 오지 않아서라 로그 백업을 실행하면 비워지고, "
+                      "ACTIVE_TRANSACTION은 끝나지 않은 작업이 붙잡고 있어 로그 백업만으로는 비워지지 않는다. values.wait가 수집기가 판정한 이유이고 "
+                      "wait_raw는 마지막으로 비우려 했을 때의 값이라 늦을 수 있으니 근거로 삼지 않는다)와 마지막 로그 백업 시각, "
+                      "db-tran이면 끝나지 않은 작업(세션·로그인·접속한 곳·프로그램·열린 시간·로그 크기, 문장은 없다), "
+                      "folder면 폴더 크기와 지난 기록보다 늘어난 양과 보관 기간이 지난 파일의 수·크기. 최근 20건과 묶음별 건수",
+         _obj({"host": _NAME, "service": {"type": "string", "enum": ["db-log", "db-tran", "folder"]},
+               "level": {"type": "string", "enum": ["정보", "경고", "오류"]}, **_SPAN}), False, "허브 op_record", "사내"),
     Tool("rec.sources", "서버와 기록 종류마다 건수와 마지막 시각. 기록이 없는 것인지 아무 일도 없던 것인지 가른다",
          _obj({}), False, "허브 op_record", "사내"),
     Tool("llm.investigate", "단계별 조사의 모델 호출(AI 06 4절). 모델이 다음에 볼 기록이나 결론을 고른다. 대화 기록은 허브가 보관한다",

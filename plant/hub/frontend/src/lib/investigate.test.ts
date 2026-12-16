@@ -6,6 +6,10 @@ describe("단계별 조사", () => {
     expect(argText({ src: "app", action: "차단", port: 443, host: null })).toBe("출발지 app, 차단, 포트 443");
     expect(argText({ contains: "spf", since: "2026-12-14T09:00:00", until: "2026-12-14T10:30:00" })).toBe('내용 "spf", 12-14 09:00 ~ 12-14 10:30');
     expect(argText({})).toBe("");
+    expect(argText({ host: "erp", service: "db-log" }, "rec.space")).toBe("대상 erp, 종류 DB 로그");
+    expect(argText({ service: "db-tran" }, "rec.space")).toBe("종류 끝나지 않은 작업");
+    expect(argText({ service: "folder" }, "rec.space")).toBe("종류 폴더");
+    expect(argText({ host: "app", service: "db" })).toBe("서버 app, 서비스 db");
   });
 
   it("거절·오류·미실행 조회도 남긴다", () => {
@@ -25,6 +29,7 @@ describe("단계별 조사", () => {
     expect(recordLine("rec.transfers", { at, user: "kim", src_name: "pc", dst: "a.example", dst_name: "협력사", action: "허용", text: "첨부 a.pdf", values: "{잘림" })!.text)
       .toBe("kim pc → a.example 허용 첨부 a.pdf"); // 받는 곳은 도메인 그대로: 오타가 보여야 한다
     expect(recordLine("ops.history", { asset: "relay", check_id: "mail:auth", level_first: "정상", level_last: "상", last_at: at })!.text).toBe("relay mail:auth 정상 → 상");
+    expect(recordLine("rec.space", { at, host: "erp", service: "db-log", text: "로그 1024MB 중 92% 사용" })).toEqual({ at: at.slice(11, 19), text: "erp 로그 1024MB 중 92% 사용" });
     expect(recordLine("erp.x", { a: 1 })).toBeNull();
     expect(recordLine("rec.logs", "글")).toBeNull();
   });

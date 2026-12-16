@@ -9,6 +9,7 @@
 모델을 부르지 않는다. 붙이는 사실은 모두 저장된 기록(`refs`)에서 나오고, 모델의 글에서는 아무 값도 가져오지 않는다.
 사실은 `이름: 값`의 짝으로 준다. 사람에게 물어볼 일에는 담당자의 연락처를 붙인다(`people`, `contacts.toml`).
 주입 의심 표시가 있는 기록은 사실로도 조치 대상으로도 쓰지 않는다. 조치에는 화면에서 바로 실행할 대상을 붙인다(`acts`, 실행은 `actions.py`).
+용량 부족(AI 11)의 `logbackup`·`session`·`clean`은 `rec.space` 기록 중 가장 최근 것으로 판단하고, 조치 대상은 그 기록의 이름만 쓴다.
 """
 
 from __future__ import annotations
@@ -293,7 +294,168 @@ def changes(c: Case, asks: list[Ask]) -> Result:
 
 
 def restart(c: Case, asks: list[Ask]) -> Result:
-    return False, [_fact("서비스", x) for x in c.assets]
+    return False, [_fact("서비스", x) for x in c.assets if x not in capacity_assets(c)]
+
+
+# ---------------------------------------------------------------- 용량 부족(AI 11)
+
+CAP_ID = re.compile(r"(sql:[^|:]+:logused|disk:[^|]+)\|")  # 출처 사건 ID `점검ID|단계|시각`의 점검 ID
+WAIT_BACKUP, WAIT_TRAN = "LOG_BACKUP", "ACTIVE_TRANSACTION"
+WAIT_WORDS = {"NOTHING": "비워지지 않을 이유가 기록에 없습니다.", "REPLICATION": "복제가 아직 읽지 않았습니다.", "AVAILABILITY_REPLICA": "다른 복제본이 아직 받지 않았습니다.",
+              "DATABASE_MIRRORING": "미러링 상대가 아직 받지 않았습니다.", "ACTIVE_BACKUP_OR_RESTORE": "백업이나 복원이 진행 중입니다.", "CHECKPOINT": "체크포인트를 기다립니다."}
+OTHER_WAIT = "다른 이유로 비워지지 않습니다. 서버에서 확인해 주세요."
+MAX_TRANS = 3  # DB마다 보이는 끝나지 않은 작업
+MAX_TARGET = 64  # op_action.target 칸 길이
+
+
+def capacity_kind(a: dict) -> str:
+    """경보가 DB 로그(`dblog`)나 디스크(`disk`) 용량 경보인가. 출처 사건 ID로 가르고, 없으면 분류와 제목으로 가른다."""
+    sid = str(a.get("source_event_id") or "")
+    if m := CAP_ID.match(sid):
+        return "dblog" if m[1].startswith("sql:") else "disk"
+    if sid:  # 다른 점검(로그 백업·연결 등)은 용량 경보가 아니다
+        return ""
+    cat, title = str(a.get("category") or ""), str(a.get("title") or "")
+    return "dblog" if cat == "SQL Server" and "로그 사용률" in title else "disk" if cat == "디스크" else ""
+
+
+def capacity_assets(c: Case) -> set[str]:
+    """용량 경보의 자산 이름(`erp`처럼 업무 시스템과 같은 이름일 수 있다)."""
+    return {_name(a.get("asset")) for a in c.alerts if capacity_kind(a)} | {r.s("host") for r in c.of("rec.space") if r.s("host") in c.assets}
+
+
+def _vals(r: Rec) -> dict:
+    v = r.v.get("values")
+    try:
+        v = json.loads(v) if isinstance(v, str) else v
+    except ValueError:  # 길어서 잘린 값
+        return {}
+    return v if isinstance(v, dict) else {}
+
+
+def _num(v) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def _space(c: Case, service: str) -> list[Rec]:
+    return [r for r in c.of("rec.space") if r.s("service") == service]
+
+
+def _newest(rs: list[Rec]) -> Rec | None:
+    return max(rs, key=lambda r: r.at) if rs else None  # 같은 시각이면 먼저 나온 것(허브가 최근 순으로 준다)
+
+
+def _db_logs(c: Case) -> dict[str, Rec]:
+    """경보가 난 DB마다 가장 최근 `db-log` 기록."""
+    return {h: n for h in c.assets if (n := _newest([r for r in _space(c, "db-log") if r.s("host") == h]))}
+
+
+def _ago(m: float) -> str:
+    m = int(m)
+    return f"{m}분 전" if m < 60 else f"{m // 60}시간 {m % 60}분 전" if m % 60 else f"{m // 60}시간 전"
+
+
+def _size(mb: float) -> str:
+    return f"{mb / 1024:.1f}GB" if mb >= 1024 else f"{mb:.0f}MB"
+
+
+def _gb(g: float) -> str:
+    return f"{g:.1f}GB"
+
+
+def logbackup(c: Case, asks: list[Ask]) -> Result:
+    out = []
+    for h, r in _db_logs(c).items():
+        v = _vals(r)
+        out.append(_fact("DB", h, [r]))
+        if (u := _num(v.get("used_pct"))) is not None:
+            out.append(_fact("로그 사용률", f"{u:.0f}%"))
+        out.append(_fact("마지막 로그 백업", _ago(m) if (m := _num(v.get("last_log_min_ago"))) is not None else "백업 이력이 없습니다."))
+        if w := str(v.get("wait") or ""):
+            out.append(_fact("비워지지 않는 이유", {WAIT_BACKUP: "로그 백업이 오지 않았습니다.", WAIT_TRAN: "끝나지 않은 작업이 붙잡고 있습니다."}.get(w) or WAIT_WORDS.get(w, OTHER_WAIT)))
+    return False, out
+
+
+def logbackup_acts(c: Case) -> list[dict]:
+    """가장 최근 기록이 끝나지 않은 작업 때문이라고 하면 단추를 붙이지 않는다(로그 백업만으로는 비워지지 않는다)."""
+    return [_act("로그백업", h) for h, r in _db_logs(c).items() if _vals(r).get("wait") != WAIT_TRAN and len(h) <= MAX_TARGET]
+
+
+def logbackup_notes(c: Case) -> list[str]:
+    ws = {h: str(_vals(r).get("wait") or "") for h, r in _db_logs(c).items()}
+    out = []
+    if any(w == WAIT_TRAN for w in ws.values()):
+        out.append("끝나지 않은 작업이 로그를 붙잡고 있어 로그 백업을 해도 비워지지 않습니다. 끝나지 않은 작업을 먼저 확인해 주세요.")
+    if any(w not in ("", WAIT_BACKUP, WAIT_TRAN) for w in ws.values()):
+        out.append("다른 이유일 수 있어 실행한 뒤에도 로그가 비워졌는지 확인해 주세요.")
+    return out
+
+
+def _trans(c: Case) -> dict[str, list[Rec]]:
+    """DB마다 가장 최근에 본 끝나지 않은 작업 목록(그때와 2분 안의 것). 로그를 많이 쓴 순서."""
+    out = {}
+    for h in c.assets:
+        rs = [r for r in _space(c, "db-tran") if r.s("host") == h]
+        if last := _newest(rs):
+            try:
+                t0 = datetime.fromisoformat(last.at)
+                keep = [r for r in rs if abs((t0 - datetime.fromisoformat(r.at)).total_seconds()) <= 120]
+            except ValueError:
+                keep = [last]
+            out[h] = sorted(keep, key=lambda r: -(_num(_vals(r).get("log_mb")) or 0))[:MAX_TRANS]
+    return out
+
+
+def session(c: Case, asks: list[Ask]) -> Result:
+    out = []
+    for h, rs in _trans(c).items():
+        out.append(_fact("DB", h))
+        for r in rs:
+            v = _vals(r)
+            for label, val in (("세션", v.get("session_id")), ("로그인", v.get("login")), ("프로그램", v.get("program")),
+                               ("열린 시간", f"{int(v['open_min'])}분" if _num(v.get("open_min")) is not None else None),
+                               ("로그 크기", _size(_num(v.get("log_mb"))) if _num(v.get("log_mb")) is not None else None)):
+                if val not in (None, ""):
+                    out.append(_fact(label, str(val)[:60], [r] if label == "세션" else []))
+    if not out and _space(c, "db-log"):
+        out.append(_fact("끝나지 않은 작업", "조회한 기록에 없습니다."))
+    return False, out
+
+
+def db_owners(c: Case) -> list[dict]:
+    """그 DB를 쓰는 시스템의 담당자."""
+    return [{**contact_of("hosts", h), "ask": f"{h}에서 끝나지 않은 작업이 있는지", "refs": []} for h in _uniq([*_db_logs(c), *_trans(c)])]
+
+
+def _folders(c: Case) -> dict[tuple[str, str], Rec]:
+    """경보가 난 디스크의 폴더마다 가장 최근 `folder` 기록."""
+    best: dict[tuple[str, str], Rec] = {}
+    for r in _space(c, "folder"):
+        if r.s("host") in c.assets and (f := str(_vals(r).get("folder") or "")):
+            if (k := (r.s("host"), f)) not in best or r.at > best[k].at:
+                best[k] = r
+    return best
+
+
+def clean(c: Case, asks: list[Ask]) -> Result:
+    out = []
+    for (h, f), r in _folders(c).items():
+        v = _vals(r)
+        old, gb = int(_num(v.get("old_files")) or 0), _num(v.get("old_gb"))
+        out += [_fact("디스크", h), _fact("폴더", f, [r])]
+        if (g := _num(v.get("gb"))) is not None:
+            out.append(_fact("크기", _gb(g)))
+        days = f"(보관 {int(_num(v['keep_days']))}일)" if _num(v.get("keep_days")) is not None else ""
+        out.append(_fact("보관 기간이 지난 파일", f"{old}개{', ' + _gb(gb) if gb is not None else ''}{days}" if old else "없습니다."))
+    return False, out
+
+
+def clean_acts(c: Case) -> list[dict]:
+    return [_act("파일정리", f) for (h, f), r in _folders(c).items() if (_num(_vals(r).get("old_files")) or 0) > 0 and len(f) <= MAX_TARGET]
+
+
+def clean_notes(c: Case) -> list[str]:
+    return ["지운 파일은 되돌릴 수 없습니다. 정리하기 전에 백업이 있는지 확인해 주세요."] if clean_acts(c) else []
 
 
 def _approval(x: str) -> str:
@@ -344,7 +506,7 @@ def typists(c: Case) -> list[dict]:
     return [{**contact_of("accounts", u), "ask": "", "refs": []} for u in _uniq(r.s("user") for r in _typo(c))]
 
 
-PEOPLE: dict[str, Callable[[Case], list[dict]]] = {"call": callers, "owner": owners, "address": typists}
+PEOPLE: dict[str, Callable[[Case], list[dict]]] = {"call": callers, "owner": owners, "address": typists, "session": db_owners}
 
 
 # ---------------------------------------------------------------- 바로 실행할 조치의 대상
@@ -384,10 +546,14 @@ def lock_acts(c: Case) -> list[dict]:
 
 def restart_acts(c: Case) -> list[dict]:
     """응답이 없다는 점검 경보의 서비스. 다시 시작할 수 있는 이름인지는 조치 서버가 정한다."""
-    return [_act("서비스재시작", n) for n in _uniq(_name(a.get("asset")) for a in c.alerts if a.get("source") == "서버점검") if re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", n)]
+    skip = capacity_assets(c)  # 용량 경보의 자산은 `erp`처럼 서비스 이름과 같지만 응답이 멈춘 것이 아니다
+    return [_act("서비스재시작", n) for n in _uniq(_name(a.get("asset")) for a in c.alerts if a.get("source") == "서버점검" and not capacity_kind(a))
+            if n not in skip and re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", n)]
 
 
-ACTS: dict[str, Callable[[Case], list[dict]]] = {"block": block_acts, "isolate": isolate_acts, "lock": lock_acts, "restart": restart_acts}
+ACTS: dict[str, Callable[[Case], list[dict]]] = {"block": block_acts, "isolate": isolate_acts, "lock": lock_acts, "restart": restart_acts,
+                                                 "logbackup": logbackup_acts, "clean": clean_acts}
+NOTES: dict[str, Callable[[Case], list[str]]] = {"logbackup": logbackup_notes, "clean": clean_notes}  # 기록에서 나오는 주의
 
 
 @dataclass(frozen=True)
@@ -398,17 +564,20 @@ class Topic:
     pattern: str
     find: Callable[[Case, list[Ask]], Result]
     answered: str = ""  # 답이 다 나왔을 때의 제목
+    skip: str = ""  # 이 글이 든 줄은 이 주제로 보지 않는다(DB 작업을 끝내라는 줄이 계정 잠금으로 들어가지 않게)
 
+
+TRAN = r"트랜잭션|TRANSACTION|끝나지 않은 작업|열려 있는 작업|열린 작업|오래 열린"  # DB의 끝나지 않은 작업을 말하는 줄
 
 # 위에서부터 할 차례다. 한 줄이 여러 일을 시키면 해당하는 곳마다 들어간다
 TOPICS = (
     Topic("call", HUMAN, "본인에게 전화로 확인해 주세요.", r"전화로", nothing),
     Topic("owner", HUMAN, "서버 담당자에게 점검 작업이었는지 확인해 주세요.", r"담당자가 있는지", nothing),
-    Topic("lock", ACTION, "본인이 한 일이 아니면 계정을 잠가 주세요.", r"계정.{0,40}(잠그|비활성|정지)|세션.{0,10}종료", lock),
+    Topic("lock", ACTION, "본인이 한 일이 아니면 계정을 잠가 주세요.", r"계정.{0,40}(잠그|비활성|정지)|세션.{0,10}종료", lock, skip=TRAN),
     Topic("reset", HUMAN, "계정을 다시 쓰기 전에 비밀번호와 2단계 인증을 새로 등록해 주세요.", r"비밀번호.{0,20}(재설정|다시 등록)", reset),
     Topic("block", ACTION, "접속한 주소를 방화벽에서 차단해 주세요.", r"방화벽에서 (즉시 )?차단(하|합)", block),
     Topic("isolate", ACTION, "서버를 네트워크에서 분리해 주세요.", r"격리|네트워크에서 분리", isolate),
-    Topic("kill", ACTION, "의심 프로그램을 종료해 주세요.", r"프로세스.*강제 종료", kill),
+    Topic("kill", ACTION, "의심 프로그램을 종료해 주세요.", r"프로세스.*강제 종료", kill, skip=TRAN),
     Topic("sample", HUMAN, "의심 파일을 보관해 분석한 뒤 지워 주세요.", r"파일.{0,40}수집하(여|고)", sample),
     Topic("process", HUMAN, "실행 중인 프로그램을 서버에서 확인해 주세요.", r"실행 중인 프로세스|프로세스 상태|프로세스의 생존", process, "실행 중이던 프로그램"),
     Topic("recording", HUMAN, "로그인한 뒤에 무엇을 했는지 화면 녹화로 확인해 주세요.", r"화면 녹화", recording),
@@ -418,6 +587,9 @@ TOPICS = (
     Topic("patch", HUMAN, "들어온 경로를 찾아 취약점을 막아 주세요.", r"취약점", patch),
     Topic("collect", HUMAN, "빠진 기록이 수집되도록 설정해 주세요.", r"수집되도록", collect),
     Topic("held", HUMAN, "보류된 메일을 확인하고 풀거나 지워 주세요.", r"보류된 메일", held, "보류된 메일"),
+    Topic("logbackup", ACTION, "로그 백업을 실행해 주세요.", r"로그 ?백업을? ?(실행|수행|시도|진행)(하십시오|하세요|하고|하여|하면|해야|한다|합니다|해 주)|로그 ?백업을 (하|해|받)|트랜잭션 로그 백업", logbackup),
+    Topic("session", HUMAN, "끝나지 않은 작업을 확인하고 끝내 주세요.", TRAN, session),
+    Topic("clean", ACTION, "보관 기간이 지난 파일을 정리해 주세요.", r"보관 기간이 지난|오래된 (파일|로그|백업).{0,12}(정리|삭제|지우)|파일.{0,10}(정리|삭제)(하|해)", clean),
     Topic("restart", ACTION, "서비스를 다시 시작해 주세요.", r"재기동|재시작|다시 시작하", restart),
     Topic("mail", HUMAN, "메일을 보낸 내역을 확인해 주세요.", r"메일의 보낸 컴퓨터|보낸 사람과 받는 곳|승인된 .{0,6}반출|승인 번호", mail, "메일을 보낸 내역"),
     Topic("log", HUMAN, "마지막 오류 로그를 서버에서 확인해 주세요.", r"마지막 오류|오류 로그나", log, "마지막 로그"),
@@ -466,7 +638,7 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
     asks, c = asks_of(sections), case_of(alerts, items)
     out, used = [], set()
     for t in TOPICS:
-        mine = [a for a in asks if re.search(t.pattern, a.text)]
+        mine = [a for a in asks if re.search(t.pattern, a.text) and not (t.skip and re.search(t.skip, a.text))]
         if not mine:
             continue
         used |= {a.text for a in mine}
@@ -477,6 +649,7 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
         if not (facts or people or acts) and len(mine) == 1:  # 붙일 것이 없으면 줄이지 않고 원문을 보인다
             title = mine[0].text
         notes = [CALL_FIRST] if t.key == "call" and people else [] if title == mine[0].text else _cautions(mine)
+        notes = (NOTES[t.key](c) if t.key in NOTES else []) + notes
         out.append({"key": t.key, "kind": ANSWERED if done else t.kind, "title": title, "people": people, "facts": facts,
                     "notes": notes + ([BY_HAND] if t.kind == ACTION and t.key not in ACTS else []),
                     "acts": acts, "asks": [a.__dict__ for a in mine], "model": all(a.model for a in mine)})

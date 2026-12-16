@@ -5,7 +5,7 @@
 | IF-AI-31 지금 상태 | `GET /if/v1/ops/state` | `hub-to-ops`(허브 서버) |
 | IF-AI-32 조치 | `POST /if/v1/ops/act` | `hubx-to-ops`(허브의 실행기만) |
 
-조치는 넷이다. `주소차단`·`서버분리`·`계정잠금`은 되돌리는 `해제`가 있고, `서비스재시작`은 설정에 적은 서비스만 된다. 막는 시간은 하루를 넘지 못한다.
+조치는 여섯이다. `주소차단`·`서버분리`·`계정잠금`은 되돌리는 `해제`가 있고, `서비스재시작`·`로그백업`·`파일정리`는 설정에 적은 대상만 되며 `해제`가 없다(`파일정리`는 되돌릴 수 없다). 막는 시간은 하루를 넘지 못한다.
 허브가 무엇을 시키든 보호 주소(`PLANTRESPOND_PROTECT`)와 막을 수 없는 주소는 여기서 한 번 더 거절한다.
 """
 
@@ -25,13 +25,14 @@ from starlette.concurrency import run_in_threadpool
 from plant_common.integration.signing import H_ACCOUNT, H_REQUEST_ID, SignatureError, verify_request
 
 from .config import Config
-from .devices import ACCOUNT, DeviceError, Firewall, RemoteAccounts, Services
+from .devices import ACCOUNT, DeviceError, Firewall, Folders, LogBackup, RemoteAccounts, Services, sql_reader
 from .keys import EXEC, READ, sign_key
 
 log = logging.getLogger("plantrespond")
 
 SETS = {"주소차단": "blocked", "서버분리": "isolated"}
 LOCK, RESTART = "계정잠금", "서비스재시작"
+BACKUP, CLEAN = "로그백업", "파일정리"
 MAX_MINUTES = 24 * 60
 MAX_BODY = 16 * 1024
 KEEP_ID_SEC = 900  # 서명의 시각 허용 폭(앞뒤 300초)보다 길게
@@ -44,17 +45,21 @@ class Refused(Exception):
 
 
 class Responder:
-    def __init__(self, cfg: Config, fw: Firewall | None = None, remote: RemoteAccounts | None = None, services: Services | None = None):
+    def __init__(self, cfg: Config, fw: Firewall | None = None, remote: RemoteAccounts | None = None, services: Services | None = None,
+                 backup: LogBackup | None = None, folders: Folders | None = None):
         self.cfg = cfg
         self.fw = fw or (Firewall(cfg.fw) if cfg.fw else None)
         self.remote = remote or (RemoteAccounts(cfg.remote_db) if cfg.remote_db else None)
         self.services = services or Services(cfg.services)
+        self.backup = backup or (LogBackup(cfg.log_backup_cmd, cfg.log_backup_dbs, sql_reader(cfg.mssql_host, cfg.mssql_port, cfg.mssql_user, cfg.mssql_password))
+                                 if cfg.log_backup_cmd and cfg.log_backup_dbs and cfg.mssql_host else None)
+        self.folders = folders or (Folders(cfg.clean) if cfg.clean else None)
         self._seen: dict[str, float] = {}
         self._lock = threading.Lock()
 
     def state(self) -> dict:
         """장비마다 따로 읽는다. 하나가 죽어도 나머지는 보인다."""
-        out: dict[str, Any] = {"label": self.cfg.label, "can": [], "active": [], "sessions": [], "services": self.services.state(), "errors": []}
+        out: dict[str, Any] = {"label": self.cfg.label, "can": [], "active": [], "sessions": [], "services": self.services.state(), "db_logs": [], "folders": [], "errors": []}
         if out["services"]:
             out["can"].append(RESTART)
         if self.fw:
@@ -72,6 +77,17 @@ class Responder:
                 out["can"].append(LOCK)
             except DeviceError as e:
                 out["errors"].append(str(e))
+        if self.backup:
+            try:
+                out["db_logs"] = self.backup.state()
+                out["can"].append(BACKUP)
+            except DeviceError as e:
+                out["errors"].append(str(e))
+        if self.folders:
+            out["folders"], errs = self.folders.state()
+            out["errors"] += errs
+            if out["folders"]:
+                out["can"].append(CLEAN)
         return out
 
     def _address(self, target: str) -> IPv4Address:
@@ -89,8 +105,22 @@ class Responder:
         if not isinstance(body, dict):
             raise Refused(422, "invalid", "본문은 JSON 객체입니다.")
         kind, op, target, minutes = body.get("kind"), body.get("op"), body.get("target"), body.get("minutes")
-        if kind not in (*SETS, LOCK, RESTART) or op not in ("적용", "해제") or not isinstance(target, str):
+        if kind not in (*SETS, LOCK, RESTART, BACKUP, CLEAN) or op not in ("적용", "해제") or not isinstance(target, str):
             raise Refused(422, "invalid", "kind·op·target을 확인하십시오.")
+        if kind in (BACKUP, CLEAN):
+            if op != "적용":
+                raise Refused(422, "invalid", "로그 백업과 파일 정리는 해제가 없습니다.")
+            if kind == BACKUP:
+                if not self.backup or target not in self.backup.dbs:
+                    raise Refused(409, "no_device", "로그 백업을 할 수 있는 DB로 정해 두지 않았습니다.")
+                ok, message = self.backup.backup(target)
+            else:
+                if not self.folders or target not in self.folders.rules:
+                    raise Refused(409, "no_device", "정리할 수 있는 폴더로 정해 두지 않았습니다.")
+                ok, message = self.folders.clean(target)
+            if not ok:
+                raise Refused(502, "not_verified", message)
+            return {"result": "ok", "verified": True, "message": message}
         if kind == RESTART:
             if target not in self.services.rows:
                 raise Refused(409, "no_device", "다시 시작할 수 있는 서비스로 정해 두지 않았습니다.")

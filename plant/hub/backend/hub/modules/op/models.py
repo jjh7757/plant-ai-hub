@@ -184,9 +184,9 @@ class OpAction(Base, CompanyMixin):
     __tablename__ = "op_action"
     action_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), index=True)
-    kind: Mapped[str] = mapped_column(NStr(10))  # 주소차단·서버분리·계정잠금·서비스재시작
+    kind: Mapped[str] = mapped_column(NStr(10))  # 주소차단·서버분리·계정잠금·서비스재시작·로그백업·파일정리
     op: Mapped[str] = mapped_column(NStr(4))  # 적용·해제
-    target: Mapped[str] = mapped_column(Str(64))  # IPv4 주소, 원격 접속 계정, 서비스 이름
+    target: Mapped[str] = mapped_column(Str(64))  # IPv4 주소, 원격 접속 계정, 서비스 이름, DB 이름, 폴더 이름
     minutes: Mapped[int | None] = mapped_column(Int)  # 차단·분리만. 지나면 방화벽이 스스로 푼다
     state: Mapped[str] = mapped_column(NStr(10), index=True)  # 대기·실행중·성공·실패
     requested_by: Mapped[str] = mapped_column(Str(50))
@@ -194,7 +194,7 @@ class OpAction(Base, CompanyMixin):
     started_at: Mapped[datetime | None] = mapped_column(DT)
     done_at: Mapped[datetime | None] = mapped_column(DT)
     exec_code: Mapped[str | None] = mapped_column(Str(40))
-    exec_message: Mapped[str | None] = mapped_column(NStr(300))
+    exec_message: Mapped[str | None] = mapped_column(NStr(300))  # 실패 이유, 성공이면 조치 서버가 준 한 문장(없으면 빈 글)
 
 
 class OpInvestigationArchive(Base, CompanyMixin):

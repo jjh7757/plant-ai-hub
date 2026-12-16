@@ -67,7 +67,7 @@ uv run python live_steps.py planted dns erpconf erpkill   # 단계별 조사. ge
 uv run python live_steps.py planted dns erpconf erpkill --bedrock   # 같은 조사를 Bedrock 글로벌 프로필로(이 PC의 AWS 자격 증명, 요금이 난다)
 ```
 
-허브 DB는 2026-12-13 이후의 코드로 `hub reset`한 것이어야 한다(조사 표와 실행 방식 `경보`). 단계별 조사에는 허브의 `[lg.investigate]`가 켜져 있고, 설치할 때 `rec.*`(`rec.transfers` 포함, 매니페스트 1.2.0)·`llm.investigate`를 허용해야 한다. 이미 1.1.0으로 설치했으면 도구가 늘어 설치가 풀리므로(재동의) `incident setup`을 다시 돌려 설치한다. 꺼져 있으면 규칙 판정과 요약 한 번으로 돌아간다.
+허브 DB는 2026-12-13 이후의 코드로 `hub reset`한 것이어야 한다(조사 표와 실행 방식 `경보`). 단계별 조사에는 허브의 `[lg.investigate]`가 켜져 있고, 설치할 때 `rec.*`(`rec.transfers`·`rec.space` 포함, 매니페스트 1.4.0)·`llm.investigate`를 허용해야 한다. 이미 1.1.0으로 설치했으면 도구가 늘어 설치가 풀리므로(재동의) `incident setup`을 다시 돌려 설치한다. 꺼져 있으면 규칙 판정과 요약 한 번으로 돌아간다.
 
 | 환경 변수 | 뜻 |
 |---|---|

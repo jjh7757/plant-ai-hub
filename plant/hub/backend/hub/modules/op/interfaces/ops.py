@@ -5,7 +5,7 @@
 | IF-AI-21 백업 결과 | `POST /if/v1/hub/ops/backup-runs` | `backup-to-hub` |
 | IF-AI-22 운영 경보·점검 | `POST /if/v1/hub/ops/alerts` | `ops-to-hub` |
 | IF-AI-24 지금 상태 | `POST /if/v1/hub/ops/status` | `ops-to-hub` |
-| IF-AI-25 기록 | `POST /if/v1/hub/ops/records` | `ops-to-hub` |
+| IF-AI-25 기록(통신·로그인·로그·변경·프로세스·반출·용량) | `POST /if/v1/hub/ops/records` | `ops-to-hub` |
 
 서명 v2·허용 인터페이스(403)·같은 요청 ID(409)·본문 상한·연동 기록은 공용 수신 장식자(`@if_endpoint`)가 한다.
 같은 `run_id`(21), 같은 (`source`, `source_event_id`)(22)가 다시 오면 건너뛴다(`skipped`). 받으면 감사 기록 `운영자료수신`.
@@ -225,7 +225,7 @@ def status(req: InboundRequest) -> InboundResult:
 # ---------------------------------------------------------------- IF-AI-25 기록 (AI 06 2절)
 
 MAX_RECORDS = 500
-RECORD_KINDS = ("통신", "로그인", "로그", "변경", "프로세스", "반출")  # 반출: 자료 유출 방지(DLP)의 메일 판정(AI 07 4절)
+RECORD_KINDS = ("통신", "로그인", "로그", "변경", "프로세스", "반출", "용량")  # 반출: 자료 유출 방지(DLP)의 메일 판정(AI 07 4절). 용량: DB 로그·열린 작업·폴더 크기(AI 11, service는 db-log·db-tran·folder, host는 경보의 asset과 같은 이름)
 # 종류마다 쓰는 action 값. 로그·프로세스는 action을 쓰지 않지만 오면 글 칸 규칙만 본다
 RECORD_ACTIONS = {"통신": ("허용", "차단"), "로그인": ("성공", "실패"), "변경": ("추가", "삭제", "수정", "시작", "중지"),
                   "반출": ("허용", "차단", "보류")}

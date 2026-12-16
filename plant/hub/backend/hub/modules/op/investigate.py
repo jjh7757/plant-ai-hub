@@ -1,6 +1,7 @@
 """경보 조사 건(AI 02 9절): 열기·부르기·닫기, 조사 기록 받기, 메일, 사람의 판정.
 
-- 조사할 경보는 **허브가 고른다**: 심각도 상, 견본 아님, 받은 지 여섯 시간 안, 아직 조사하지 않은 것. 같은 때 온 것은 한 건으로 묶는다.
+- 조사할 경보는 **허브가 고른다**: 심각도 상(그리고 미리 조치해야 뜻이 있는 `중` 둘: DB 로그 사용률 `sql:*:logused`, 디스크 `disk:*`, AI 11 4절), 견본 아님,
+  받은 지 여섯 시간 안, 아직 조사하지 않은 것. 같은 때 온 것은 한 건으로 묶는다. 즉시 알림 메일의 기준(심각도 상)은 그대로다.
 - 조사 에이전트(실행 방식 `경보`)는 **열린 조사 건의 `run_id`로만** 도구와 모델을 쓴다(`require_open`). 30분이 지나거나 결과를 올리면 닫힌다.
 - 한 시간에 `OP_INVESTIGATE_PER_HOUR`(6)건까지. 넘으면 기다렸다가 다음 한 건에 모은다(경보를 쏟아 모델 비용을 쓰게 하는 것을 막는다).
 - 에이전트를 부르지 못하면 1분마다 세 번까지. 끝내 결과가 없으면 `실패`로 닫고 작업 실패로 남긴다(다음 아침 점검에 나온다).
@@ -15,7 +16,7 @@ import secrets
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from plant_common import clock, mail
@@ -43,6 +44,8 @@ MAX_TRIES = 3
 PER_HOUR = 6
 MAX_ALERTS = 50
 MAX_SECTIONS, MAX_LINES, MAX_LINE = 12, 200, 600
+# 심각도 `중`이어도 조사하는 경보(AI 11 4절): 출처 사건 ID는 `점검ID|단계|시각`이다. LIKE의 `%`만 쓰고(`_`·`[`는 쓰지 않는다) 단계 `중`까지 적어 복구(`정보`)는 잡지 않는다
+EARLY_MID_IDS = ("sql:%:logused|중|%", "disk:%|중|%")
 
 
 def scope_of(v: OpInvestigation) -> str:
@@ -60,8 +63,9 @@ def find_agent(s: Session) -> AgAgent | None:
 def _pending(s: Session, now) -> list[OpAlert]:
     return list(s.scalars(
         select(OpAlert).outerjoin(OpInvestigationAlert, OpInvestigationAlert.alert_seq == OpAlert.alert_seq)
-        .where(OpAlert.severity == code("1040", "상", session=s), OpAlert.sample.is_(False), OpAlert.received_at >= now - WITHIN,
-               OpInvestigationAlert.alert_seq.is_(None))
+        .where(or_(OpAlert.severity == code("1040", "상", session=s),
+                   and_(OpAlert.severity == code("1040", "중", session=s), or_(*(OpAlert.source_event_id.like(p) for p in EARLY_MID_IDS)))),
+               OpAlert.sample.is_(False), OpAlert.received_at >= now - WITHIN, OpInvestigationAlert.alert_seq.is_(None))
         .order_by(OpAlert.received_at, OpAlert.alert_seq).limit(MAX_ALERTS)))
 
 

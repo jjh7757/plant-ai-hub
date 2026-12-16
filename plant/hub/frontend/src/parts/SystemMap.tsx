@@ -16,6 +16,7 @@ function treated(p: IncidentPath, acts: TodoAct[], board: ActionBoard | null): M
       if (board?.device.services.some((s) => s.name === a.target && s.up)) out.set(a.target, "정상 응답");
       continue;
     }
+    if (a.kind === "로그백업" || a.kind === "파일정리") continue;  // 한 번 하고 끝나는 조치라 그림에 걸어 두지 않는다
     if (!board?.device.active.some((x) => x.kind === a.kind && x.target === a.target)) continue;
     const where = a.kind === "계정잠금" ? "remote" : a.kind === "서버분리" ? id(a.name) : p.marks.find((m) => m.text === a.target)?.id;
     if (where) out.set(where, a.kind === "계정잠금" ? `${a.target} ${DONE[a.kind]}` : DONE[a.kind]);

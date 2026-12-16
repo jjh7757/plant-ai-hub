@@ -4,6 +4,8 @@
 
 - `통과`: 그 접속이 된 기록이 있다. `차단`: 막힌 기록이 있다.
 - `추정`: 기록이 없다. 앞뒤 기록과 방화벽 규칙(원격 접속 게이트웨이는 가상 데스크톱에만 붙는다, F14)으로 이은 것이라 화면이 점선으로 그린다.
+- 용량 경보(AI 11)는 응답 중단이 아니다. DB 로그는 DB 칸을 `이상`으로, 원인이 로그 백업이면 백업 칸을, 끝나지 않은 작업이면 그 DB를 쓰는 업무 시스템 칸을
+  `주의`로 표시하고 DB로 잇는다. 디스크는 라벨이 그림의 서버 이름일 때만 그 칸을 표시한다.
 - 조사한 경보와 상관없는 기록(앞 사고의 흔적, 다른 서버의 차단)은 그리지 않는다: 경보의 자산이 출발지인 것과, 실패 뒤 성공한 로그인만 본다.
 """
 
@@ -12,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from .todo import REMOTE, Case, Rec, _group, _name, _uniq, case_of
+from .todo import REMOTE, WAIT_BACKUP, WAIT_TRAN, Case, Rec, _ago, _db_logs, _group, _name, _num, _trans, _uniq, _vals, capacity_kind, case_of
 
 PASS, BLOCKED, GUESS = "통과", "차단", "추정"
 BAD, WARN = "이상", "주의"
@@ -94,12 +96,32 @@ def build(alerts: list[dict], items: list[dict]) -> dict:
         if a.get("source") == "방화벽" and (h := _scan(c, name, str(a.get("title") or ""))):
             hops.append(h)
             mark(name, BAD, "내부 탐색")
-        if a.get("source") == "서버점검" and name in WHERE:
+        if a.get("source") == "서버점검" and name in WHERE and not capacity_kind(a):
             ups = [r.at for r in c.of("rec.logs") if r.s("host") == name and " 200 OK" in r.s("text") and r.at < str(a.get("occurred_at") or "")]
             hops.append({"from": WHERE[name], "to": [], "state": BLOCKED, "at": str(a.get("occurred_at") or ""), "refs": [],
                          "text": f"{LABEL[WHERE[name]]} 서비스가 응답하지 않았습니다." + (f" 마지막 정상 응답은 {max(ups)[11:19]}입니다." if ups else "")})
             mark(name, BAD, "응답 중단")
-    # 4. 회사 밖으로 보낸 메일: 보낸 컴퓨터 → 메일 발송 서버(검사) → 받는 곳
+    # 4. 용량 부족: 응답 중단으로 그리지 않는다
+    for a, name in hit:
+        if (kind := capacity_kind(a)) == "disk":
+            if name in WHERE:
+                mark(name, BAD, "디스크 여유 부족")
+        elif kind == "dblog":
+            r = _db_logs(c).get(name)
+            v = _vals(r) if r else {}
+            used, wait, at = _num(v.get("used_pct")), v.get("wait"), str(a.get("occurred_at") or "")
+            mark("db", BAD, f"로그 {used:.0f}% 사용" if used is not None else "로그 사용률 높음")
+            if wait == WAIT_BACKUP:
+                ago = _num(v.get("last_log_min_ago"))
+                mark("backupsrv", WARN, "로그 백업 중단")
+                hops.append({"from": "backupsrv", "to": ["db"], "state": BLOCKED, "at": at, "refs": _refs([r]),
+                             "text": f"{name} 로그 백업이 오지 않았습니다." + (f" 마지막 로그 백업은 {_ago(ago)}입니다." if ago is not None else " 백업 이력이 없습니다.")})
+            elif wait == WAIT_TRAN and name in WHERE and WHERE[name] != "db":
+                rs = _trans(c).get(name, [])
+                mark(name, WARN, "끝나지 않은 작업")
+                hops.append({"from": WHERE[name], "to": ["db"], "state": PASS, "at": at, "refs": _refs([r, *rs]),
+                             "text": f"끝나지 않은 작업이 {name}의 로그를 붙잡고 있습니다." + (f" 기록에 {len(rs)}건 있습니다." if rs else "")})
+    # 5. 회사 밖으로 보낸 메일: 보낸 컴퓨터 → 메일 발송 서버(검사) → 받는 곳
     for (src, dst, action), rs in _group(c.of("rec.transfers"), lambda r: (r.s("src_name"), r.s("dst"), r.s("action"))).items():
         if src not in WHERE:
             continue

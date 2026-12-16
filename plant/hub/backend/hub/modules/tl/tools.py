@@ -309,7 +309,8 @@ def _rec_group_defs(kind: str) -> list[tuple[str, Any, Any]]:
     dst = ("dst", func.coalesce(R.dst_name, R.dst), lambda r: r.dst_name or r.dst)
     return {"통신": [src, dst, col("port"), col("action")], "로그인": [col("user", "user_ref"), src, col("action")],
             "로그": [col("host"), col("service"), col("level")], "변경": [col("host"), col("service"), col("action")],
-            "프로세스": [col("host"), col("user", "user_ref")], "반출": [col("user", "user_ref"), dst, col("action")]}[kind]
+            "프로세스": [col("host"), col("user", "user_ref")], "반출": [col("user", "user_ref"), dst, col("action")],
+            "용량": [col("host"), col("service"), col("level")]}[kind]
 
 
 def _rec_groups(sh: Shaper, defs: list, raw: list[tuple[tuple, int]]) -> list[dict]:
@@ -439,6 +440,18 @@ def rec_transfers(ctx: ToolContext, args: dict) -> dict:
         conds.append(R.action == args["action"])
     return _rec_fetch(ctx, sh, "반출", conds, ("user", "src", "src_name", "dst", "dst_name", "action", "service", "text", "values"), extra,
                       contains=_rec_contains(args))
+
+
+def rec_space(ctx: ToolContext, args: dict) -> dict:
+    """용량 기록(AI 11 3절): DB 로그 사용률과 비우지 못하는 이유, 끝나지 않은 작업, 폴더 크기. 묶음은 서버·종류·수준이다."""
+    R, sh, conds, extra = _rec_start(ctx, args, "용량")
+    if args.get("host"):
+        conds.append(_ieq(R.host, args["host"]))
+    if args.get("service"):
+        conds.append(_ieq(R.service, args["service"]))
+    if args.get("level"):
+        conds.append(R.level == args["level"])
+    return _rec_fetch(ctx, sh, "용량", conds, ("service", "level", "text", "values"), extra)
 
 
 def rec_processes(ctx: ToolContext, args: dict) -> dict:
@@ -596,5 +609,6 @@ RUNNERS = {
     "rec.changes": rec_changes,
     "rec.processes": rec_processes,
     "rec.transfers": rec_transfers,
+    "rec.space": rec_space,
     "rec.sources": rec_sources,
 }

@@ -1,4 +1,5 @@
 """원인 판정(AI 02 9.4절): `playbooks.toml`의 신호를 허브가 준 자료로 확인한다. 같은 자료면 늘 같은 판정이 나온다.
+신호의 `check` 패턴에 든 `{asset}`은 이 경보의 대상 이름으로 바뀐다(같은 DB의 점검만 보게 하려고, AI 11).
 
 신호의 결과는 셋이다: 맞음(True)·아님(False)·모름(None). 모름은 점수에 넣지 않고 "추가 확인 필요"으로 돌려준다.
 경보보다 앞서 점검한 "정상"은 경보 뒤에도 정상이라는 근거가 아니므로 모름으로 본다.
@@ -128,17 +129,24 @@ def _op(v: float, op: str, limit: float) -> bool:
     return v >= limit if op == ">=" else v < limit
 
 
+def check_pattern(sig: dict, trigger: dict) -> str:
+    """`{asset}`을 이 경보의 대상 이름으로 바꾼 점검 ID 패턴. 이름 속의 `*?[`는 글자 그대로 본다."""
+    asset = "".join(f"[{ch}]" if ch in "*?[" else ch for ch in str(trigger.get("asset") or ""))
+    return str(sig.get("check", "")).replace("{asset}", asset)
+
+
 def check_signal(sig: dict, c: Case, trigger: dict) -> Signal:
     kind, t0, own = sig["test"], parse_time(trigger.get("occurred_at")) or c.now, check_of(trigger)
+    pat = check_pattern(sig, trigger)
     if kind == "bad":
-        bad = _bad_ids(c, t0, sig["check"], sig.get("level", "중"), sig.get("before_min", 60))
+        bad = _bad_ids(c, t0, pat, sig.get("level", "중"), sig.get("before_min", 60))
         if len(bad) >= sig.get("min", 1):
             return Signal(True, set(bad), [r for refs in bad.values() for r in refs])
-        why = _unchecked(c, t0, _known(c, sig["check"]))
+        why = _unchecked(c, t0, _known(c, pat))
         return Signal(None, why_unknown=why) if why else Signal(False)
     if kind in ("ok", "ok_others"):
-        ids = _known(c, sig["check"]) - ({own} if kind == "ok_others" else set())
-        if _bad_ids(c, t0, sig["check"], "중", 60).keys() & ids:
+        ids = _known(c, pat) - ({own} if kind == "ok_others" else set())
+        if _bad_ids(c, t0, pat, "중", 60).keys() & ids:
             return Signal(False)
         if why := _unchecked(c, t0, ids):
             return Signal(None, why_unknown=why)
@@ -170,11 +178,11 @@ def check_signal(sig: dict, c: Case, trigger: dict) -> Signal:
         if not user:
             return Signal(None, why_unknown="이 경보에 계정이 없습니다.")
         since = t0 - timedelta(minutes=sig.get("before_min", 60))
-        hits = [a for a in c.alerts if fnmatchcase(check_of(a), sig["check"]) and not recovered(a) and a.get("user") == user
+        hits = [a for a in c.alerts if fnmatchcase(check_of(a), pat) and not recovered(a) and a.get("user") == user
                 and RANK.get(a.get("severity"), 0) >= RANK[sig.get("level", "중")] and (t := parse_time(a.get("occurred_at"))) and t >= since]
         if hits:
             return Signal(True, {check_of(a) for a in hits}, [a["ref"] for a in hits if a.get("ref")])
-        why = _unchecked(c, t0, _known(c, sig["check"]))
+        why = _unchecked(c, t0, _known(c, pat))
         return Signal(None, why_unknown=why) if why else Signal(False)
     raise ValueError(f"모르는 신호: {kind}")
 
