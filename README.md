@@ -93,10 +93,3 @@ python plant/tools/live_ai_demo.py
 시연에는 SQL Server, 메일 서버, 사내 모델 서버가 먼저 떠 있어야 합니다. 준비 방법은 [실연동 점검](plant/docs/실연동-점검.md)에, 설계 문서는 [docs/설계](docs/설계/)에 있습니다.
 
 </details>
-
-<details>
-<summary><b>이전 프로젝트: 온웍스 에이전트 허브 (부트캠프)</b></summary>
-
-`groupware/`와 `agents/`는 앞서 만든 부트캠프 프로젝트입니다. 가상 핀테크 회사의 그룹웨어와, 그 안에서 일하는 업무 에이전트를 담았습니다. 실행 방법은 [groupware/README.md](groupware/README.md)와 [agents/README.md](agents/README.md)에 있습니다.
-
-</details>
