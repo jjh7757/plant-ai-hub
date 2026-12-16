@@ -353,3 +353,12 @@ def test_디스크_표에_파일_정리_단계가_있다():
     assert find_playbook(alert(1, "sql:conn"), RULES["playbook"])[1]["key"] == "sql-conn"
     assert find_playbook(alert(1, "sql:erp:logused", "중"), RULES["playbook"])[1]["key"] == "dblog"
     assert find_playbook(alert(1, "sql:erp:logbackup", "중"), RULES["playbook"])[1] is None
+
+
+def test_점검이_한_번뿐이면_변하지_않았다고_하지_않는다():
+    from incident.judge import Case, check_signal
+
+    sig, a = {"test": "change", "key": "free_pct", "op": "<", "value": 5}, alert(1, "disk:data")
+    for samples, want in ((1, None), (2, True)):
+        c = Case([a], [a], {"disk:data": {**row("disk:data", "상", free_pct=(8.0, 8.0)), "samples": samples}}, [], T0, T0, timedelta())
+        assert check_signal(sig, c, a).hit is want

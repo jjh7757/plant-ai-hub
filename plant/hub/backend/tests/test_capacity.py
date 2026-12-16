@@ -160,32 +160,43 @@ def by(items):
 
 def test_로그_백업이_이유면_백업_단추가_붙고_사실은_뜻으로_적는다():
     d = by(todo.build(steps(CHECK, BACKUP), [DBALERT], [log_rec("R1", "10", "LOG_BACKUP")]))
-    assert {k for k in d if not k.startswith("x:")} == {"logbackup"} and d["logbackup"]["kind"] == "조치" and d["logbackup"]["title"] == "로그 백업을 실행해 주세요."
+    assert set(d) == {"logbackup", "logstate"} and d["logstate"]["kind"] == todo.ANSWERED and d["logbackup"]["kind"] == "조치" and d["logbackup"]["title"] == "로그 백업을 실행해 주세요."
     assert d["logbackup"]["acts"] == [{"kind": "로그백업", "target": "erp", "name": ""}]
-    assert [(f["label"], f["text"]) for f in d["logbackup"]["facts"]] == [("DB", "erp"), ("로그 사용률", "92%"), ("마지막 로그 백업", "5시간 10분 전"),
-                                                                   ("비워지지 않는 이유", "로그 백업이 오지 않았습니다.")]
+    assert [(f["label"], f["text"]) for f in d["logbackup"]["facts"]] == [("DB", "erp"), ("로그 사용률", "92%"), ("마지막 백업", "5시간 10분 전"),
+                                                                   ("원인", "로그 백업이 오지 않았습니다.")]
     assert "SIMPLE" in " ".join(d["logbackup"]["notes"]) and "·" not in json.dumps(d["logbackup"]["facts"], ensure_ascii=False)
     assert "LOG_BACKUP" not in json.dumps(d["logbackup"]["facts"])  # 영문 코드가 아니라 뜻으로
 
 
-def test_끝나지_않은_작업이_이유면_단추를_붙이지_않고_작업과_담당자를_보인다():
+def test_붙잡는_작업이_없으면_작업을_끝내라는_일은_답이_나온_것이다():
+    d = by(todo.build(steps(CHECK, BACKUP, TRAN, "(모델 의견) 로그 백업 완료 후 DB erp의 로그 사용률이 정상 범위로 감소하는지 확인합니다"), [DBALERT], [log_rec("R1", "10", "LOG_BACKUP")]))
+    assert d["session"]["kind"] == todo.ANSWERED and d["session"]["people"] == [] and d["session"]["title"] == "끝나지 않은 작업"
+    assert d["logstate"]["kind"] == todo.ANSWERED and not [k for k in d if k.startswith("x:")]
+    assert by(todo.build(steps(TRAN), [DBALERT], []))["session"]["kind"] == "사람"  # 기록이 없으면 사람이 본다
+    d = by(todo.build(steps("(모델 의견) erp 데이터베이스의 트랜잭션 로그 백업을 수동으로 즉시 실행합니다"), [DBALERT], []))
+    assert set(d) == {"logbackup"}  # "트랜잭션 로그"는 끝나지 않은 작업이 아니다
+
+
+def test_끝나지_않은_작업이_이유면_작업과_담당자를_보인다():
     recs = [log_rec("R1", "10", "ACTIVE_TRANSACTION"), tran_rec("R2", "10", 57, 410), tran_rec("R3", "10", 61, 12, login="hr_app")]
     d = by(todo.build(steps(CHECK, BACKUP, TRAN), [DBALERT], recs))
-    assert d["logbackup"]["acts"] == [] and any("붙잡고 있어" in n for n in d["logbackup"]["notes"])
+    assert d["logbackup"]["acts"][0]["target"] == "erp"  # 작업이 끝나면 눌러야 한다. 지금 누를 수 있는지는 화면이 장비 상태로 정한다
     s = d["session"]
     assert s["kind"] == "사람" and s["title"] == "끝나지 않은 작업을 확인하고 끝내 주세요." and s["acts"] == []
     assert [(f["label"], f["text"]) for f in s["facts"]][:6] == [("DB", "erp"), ("세션", "57"), ("로그인", "erp_app"), ("프로그램", "batch"), ("열린 시간", "95분"), ("로그 크기", "410MB")]
     assert s["people"][0]["id"] == "erp" and s["people"][0]["name"]  # contacts.toml의 hosts
     assert any("월 마감" in n for n in s["notes"])
+    more = by(todo.build(steps("(모델 의견) 필요 시 세션 57 연결 종료 또는 batch 프로그램 정상 종료"), [DBALERT], recs))
+    assert set(more) == {"session"}  # 2026-12-16 실제 모델 글
     assert "lock" not in d and "kill" not in d  # 작업을 끝내라는 줄이 계정 잠금으로 가지 않는다
 
 
 def test_가장_최근_기록으로_판단한다():
     old_tran = [log_rec("R1", "01", "ACTIVE_TRANSACTION"), log_rec("R2", "20", "LOG_BACKUP")]
-    assert by(todo.build(steps(BACKUP), [DBALERT], old_tran))["logbackup"]["acts"][0]["target"] == "erp"
+    assert by(todo.build(steps(TRAN), [DBALERT], old_tran))["session"]["kind"] == todo.ANSWERED
     new_tran = [log_rec("R1", "01", "LOG_BACKUP"), log_rec("R2", "20", "ACTIVE_TRANSACTION")]
-    assert by(todo.build(steps(BACKUP), [DBALERT], new_tran))["logbackup"]["acts"] == []
-    assert by(todo.build(steps(BACKUP), [DBALERT], new_tran[::-1]))["logbackup"]["acts"] == []  # 줄 순서와 상관없다
+    assert by(todo.build(steps(TRAN), [DBALERT], new_tran))["session"]["kind"] == "사람"
+    assert by(todo.build(steps(TRAN), [DBALERT], new_tran[::-1]))["session"]["kind"] == "사람"  # 줄 순서와 상관없다
 
 
 def test_모델이_쓴_글과_의심_기록에서는_대상을_가져오지_않는다():
@@ -226,7 +237,7 @@ def test_보관_기간이_지난_파일이_있는_폴더만_정리_대상이다(
     assert c["kind"] == "조치" and c["title"] == "보관 기간이 지난 파일을 정리해 주세요." and c["acts"] == [{"kind": "파일정리", "target": "applog", "name": ""}]
     assert ("보관 기간이 지난 파일", "80개, 9.4GB(보관 7일)") in [(f["label"], f["text"]) for f in c["facts"]]
     assert ("보관 기간이 지난 파일", "없습니다.") in [(f["label"], f["text"]) for f in c["facts"]]
-    assert any("되돌릴 수 없습니다" in n for n in c["notes"])
+    assert any("백업이 있는지" in n for n in c["notes"])
     none = by(todo.build(steps("보관 기간이 지난 파일을 정리하십시오."), [disk], [folder("R1", "05", "dump", 0)]))["clean"]
     assert none["acts"] == [] and not any("되돌릴" in n for n in none["notes"])
 
@@ -238,7 +249,23 @@ def test_기존_할_일과_겹치지_않는다():
     for line, key in cases.items():
         got = {x["key"] for x in todo.build(steps(line), [alert("app")], []) if not x["key"].startswith("x:")}
         assert got == ({key} if key else set()), line
-    assert all(x["key"].startswith("x:") for x in todo.build(steps(CHECK), [DBALERT], []))  # 확인하라는 첫 줄은 어느 조치로도 가지 않는다
+    assert [(x["key"], x["kind"], x["acts"]) for x in todo.build(steps(CHECK), [DBALERT], [])] == [("logstate", "사람", [])]  # 기록이 없으면 사람이 확인한다
+
+
+def test_디스크_부족은_기록으로_답이_나온_일을_사람에게_시키지_않는다():
+    disk = {"asset": "app", "source": "서버점검", "category": "디스크", "source_event_id": "disk:app|상|1", "occurred_at": AT + "40"}
+    recs = [rec("rec.space", "R1", at=AT + "10", host="app", service="folder", values=json.dumps({"folder": "erplog", "gb": 2.95, "files": 17, "grew_gb": 2.25, "keep_days": 7, "old_files": 14, "old_gb": 2.87})),
+            rec("rec.space", "R2", at=AT + "10", host="erp", service="db-log", values=json.dumps({"used_pct": 3, "log_mb": 256, "wait": "LOG_BACKUP"}))]
+    lines = ("(모델 의견) app 서버의 erplog 폴더에 접근하여 파일 목록 및 사용량 확인",  # 2026-12-16 실제 모델 글
+             "(모델 의견) 7일 보관 기한이 지난 2.87GB 분량의 로그 파일(app-2026-11-01.log 등 14개)을 삭제하거나 외부 저장소로 이동하여 디스크 공간 확보",
+             "(모델 의견) erplog 폴더의 로그 자동 정리 및 보관 정책 정상 작동 여부 점검", "백업·로그·덤프 폴더에서 큰 파일을 찾으십시오.", "삭제하기 전에 백업 보관 기간을 확인하십시오.",
+             "보관 기간이 지난 파일을 정리하십시오.", "DB 로그 파일이 크면 로그 백업이 정상으로 오고 있는지 확인하십시오.")
+    out = todo.build(steps(*lines), [disk], recs)
+    d = by(out)
+    assert d["clean"]["acts"] == [{"kind": "파일정리", "target": "erplog", "name": ""}] and d["folders"]["kind"] == d["dbfile"]["kind"] == todo.ANSWERED
+    assert [f["text"] for f in d["folders"]["facts"]] == ["erplog", "3.0GB" if f"{2.95:.1f}" == "3.0" else "2.9GB", "2.2GB 늘었습니다." if f"{2.25:.1f}" == "2.2" else "2.3GB 늘었습니다."]
+    assert d["dbfile"]["facts"][0]["text"] == "로그 256MB 중 3% 사용"
+    assert [x["title"] for x in out if x["kind"] == "사람"] == ["erplog 폴더의 로그 자동 정리 및 보관 정책 정상 작동 여부 점검"]
 
 
 def test_확인_순서의_문장은_중간점을_쓰지_않는다():
@@ -261,6 +288,7 @@ def test_끝나지_않은_작업이_이유면_업무_시스템_칸을_표시하�
     marks = {m["id"]: m for m in p["marks"]}
     assert marks["db"]["level"] == "이상" and marks["erp"]["level"] == "주의" and "backupsrv" not in marks
     assert [(h["from"], h["to"], h["state"]) for h in p["hops"]] == [("erp", ["db"], "통과")] and p["hops"][0]["refs"] == ["R1", "R2"]
+    assert p["hops"][0]["text"] == "끝나지 않은 작업이 erp의 로그를 붙잡고 있습니다. batch / erp_app, 95분째 열려 있습니다."
     assert "응답" not in json.dumps(p, ensure_ascii=False)
 
 
@@ -341,12 +369,12 @@ def test_해제와_조사에_없는_대상은_거절한다(ops, acturl, itops): 
     assert ops.calls == []
 
 
-def test_끝나지_않은_작업이_이유면_로그_백업을_요청할_수_없다(ops, tmp_path, run_cli, itops):  # noqa: F811
+def test_끝나지_않은_작업이_이유였어도_로그_백업을_요청할_수_있다(ops, tmp_path, run_cli, itops):  # noqa: F811
     view = {"shown": steps(BACKUP), "alerts": [DBALERT], "turn_items": [], "evidence": [log_rec("R1", "10", "ACTIVE_TRANSACTION")]}
     write(tmp_path, "b.json", sample(view=view))
     assert run_cli(tmp_path) == 0
     seq = itops.get("/api/v1/op/investigations").json()["investigations"][0]["inv_seq"]
-    assert itops.post(f"/api/v1/op/investigations/{seq}/actions", json=BACKUP_ACT).status_code == 422
+    assert itops.post(f"/api/v1/op/investigations/{seq}/actions", json=BACKUP_ACT).json()["state"] == "대기"  # 작업이 끝난 뒤에 누른다. 아직이면 조치 서버가 실패와 까닭을 준다
 
 
 def test_조치_서버_상태에_db_logs와_folders가_있고_예전_서버면_빈_목록이다(ops, acturl, itops):  # noqa: F811

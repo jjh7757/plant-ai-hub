@@ -32,6 +32,17 @@ WHERE = {m: nid for _, nodes in ROWS for nid, _, members in nodes for m in (nid,
 LABEL = {nid: name for _, nodes in ROWS for nid, name, _ in nodes}
 
 
+def _holder(name: str, rs: list[Rec]) -> str:
+    """로그를 붙잡은 작업을 한 문장으로: 로그를 가장 많이 쓴 것의 프로그램·로그인·열린 시간."""
+    if not rs:
+        return f"끝나지 않은 작업이 {name}의 로그를 붙잡고 있습니다."
+    v = _vals(rs[0])
+    who = " / ".join(str(v[k])[:40] for k in ("program", "login") if v.get(k))
+    m = _num(v.get("open_min"))
+    return (f"끝나지 않은 작업이 {name}의 로그를 붙잡고 있습니다." + (f" {who}" if who else "")
+            + (f", {int(m)}분째 열려 있습니다." if who and m is not None and m >= 1 else "." if who else "") + (f" 모두 {len(rs)}건입니다." if len(rs) > 1 else ""))
+
+
 def _refs(rs: list[Rec]) -> list[str]:
     return [r.ref for r in rs][:50]
 
@@ -120,7 +131,7 @@ def build(alerts: list[dict], items: list[dict]) -> dict:
                 rs = _trans(c).get(name, [])
                 mark(name, WARN, "끝나지 않은 작업")
                 hops.append({"from": WHERE[name], "to": ["db"], "state": PASS, "at": at, "refs": _refs([r, *rs]),
-                             "text": f"끝나지 않은 작업이 {name}의 로그를 붙잡고 있습니다." + (f" 기록에 {len(rs)}건 있습니다." if rs else "")})
+                             "text": _holder(name, rs)})
     # 5. 회사 밖으로 보낸 메일: 보낸 컴퓨터 → 메일 발송 서버(검사) → 받는 곳
     for (src, dst, action), rs in _group(c.of("rec.transfers"), lambda r: (r.s("src_name"), r.s("dst"), r.s("action"))).items():
         if src not in WHERE:

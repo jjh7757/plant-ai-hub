@@ -218,7 +218,7 @@ def ops_alerts(ctx: ToolContext, args: dict) -> dict:
 
 # ---------------------------------------------------------------- ops.history (op_check_log)
 
-HISTORY_KINDS = {k: KIND_OPS for k in ("check_id", "asset", "level_first", "level_last", "worst", "changes", "last_at", "every_sec", "stale", "values")}
+HISTORY_KINDS = {k: KIND_OPS for k in ("check_id", "asset", "level_first", "level_last", "worst", "changes", "last_at", "every_sec", "samples", "stale", "values")}
 HISTORY_MAX = timedelta(hours=48)
 MAX_CHANGES = 20
 
@@ -248,7 +248,7 @@ def ops_history(ctx: ToolContext, args: dict) -> dict:
         last = rows[-1]
         row = {"check_id": cid, "asset": last.asset, "level_first": rows[0].level, "level_last": last.level,
                "worst": max((r.level for r in rows), key=RANK.__getitem__), "changes": changes[-MAX_CHANGES:], "last_at": _iso(last.at),
-               "every_sec": last.every_sec, "stale": (until - last.at).total_seconds() > 2 * last.every_sec + SLACK_SEC,
+               "every_sec": last.every_sec, "samples": len(rows), "stale": (until - last.at).total_seconds() > 2 * last.every_sec + SLACK_SEC,
                "values": {k: {"first": v[0], "min": min(v), "max": max(v), "last": v[-1]} for k, v in series.items()}}
         v = sh.shape(row, HISTORY_KINDS, grade=GRADE_INTERNAL, origin=ORIGIN_OWN, source_system="hub", section="history")
         if v is not None:

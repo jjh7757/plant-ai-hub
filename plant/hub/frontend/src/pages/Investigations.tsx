@@ -6,6 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import type { ActionBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
+import { capacity } from "../lib/actions";
 import { modelCause, recordLine, stepRows, type StepRow } from "../lib/investigate";
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
@@ -104,8 +105,8 @@ function Detail({ seq }: { seq: number }) {
 function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: ReturnType<typeof modelCause>; left: number; onMore: () => void }) {
   const acts = d.todo.flatMap((x) => x.acts.map((a) => ({ ...a, notes: x.notes }))), url = `op/investigations/${d.inv_seq}/actions`;
   const { data: board, error, reload } = useLoad(async () => (acts.length ? await get<ActionBoard>(`${url}?auto=1`) : null), [url, acts.length]);
-  const on = (board?.device.active.length ?? 0) > 0;
-  useEffect(() => {  // 걸린 조치가 있는 동안 남은 시간과 막은 횟수를 새로 읽는다
+  const on = (board?.device.active.length ?? 0) > 0 || acts.some((a) => board && capacity(a.kind, a.target, board.device)?.wait);
+  useEffect(() => {  // 걸린 조치가 있으면 남은 시간과 막은 횟수를, 기다리는 조치가 있으면 이제 할 수 있는지를 새로 읽는다
     if (!on) return;
     const t = setInterval(() => { if (!document.hidden) void reload(); }, 15000);
     return () => clearInterval(t);
@@ -114,7 +115,7 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
     <>
       <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">모델 의견, 가능성 {cause.likelihood}</span></> : (d.top_cause ? polite(d.top_cause) : "유력한 원인을 찾지 못했습니다.")}</p>
       <div className="incident">
-        {d.path.hops.length > 0 && <SystemMap p={d.path} acts={acts} board={board} />}
+        {(d.path.hops.length > 0 || d.path.marks.length > 0) && <SystemMap p={d.path} acts={acts} board={board} />}
         <div className="min-w-0">
           {d.path.hops.length > 0 && (
             <ol className="hops">{d.path.hops.map((h, i) => (

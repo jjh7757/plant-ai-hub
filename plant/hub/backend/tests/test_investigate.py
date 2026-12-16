@@ -224,7 +224,7 @@ def test_ops_history는_정상이던_점검과_바뀐_시각을_준다(app, db, 
     assert set(rows) == {"disk:data", "svc:erp"}
     d = rows["disk:data"]
     assert (d["level_first"], d["level_last"], d["worst"]) == ("정상", "상", "상") and len(d["changes"]) == 1 and not d["stale"]
-    assert d["values"]["free_pct"] == {"first": 30, "min": 8, "max": 30, "last": 8}
+    assert d["values"]["free_pct"] == {"first": 30, "min": 8, "max": 30, "last": 8} and d["samples"] >= 2
     assert rows["svc:erp"]["stale"]  # 점검이 끊긴 것은 정상이라고 하지 않는다
     assert tool(client, agent, "ops.history", run, since=(now - timedelta(hours=60)).isoformat()).status_code == 422
     assert tool(client, agent, "ops.history", run).status_code == 422

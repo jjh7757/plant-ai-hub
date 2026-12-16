@@ -34,13 +34,14 @@ export function left(sec: number): string {
 export const LOG_OK = 80;
 const size = (mb: number) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)}GB` : `${Math.round(mb)}MB`);
 
-/** 용량 조치(로그백업, 파일정리)에 대한 장비의 지금 값. missing: 장비 목록에 대상이 없다, normal: 할 일이 끝났다, now: 설명에 덧붙일 글. 다른 조치는 null. */
-export function capacity(kind: ActionKind, target: string, d: ActionBoard["device"]): { missing: boolean; normal: string; now: string; effect?: string } | null {
+/** 용량 조치(로그백업, 파일정리)에 대한 장비의 지금 값. missing: 장비 목록에 대상이 없다, normal: 할 일이 끝났다, wait: 지금 눌러도 소용없는 까닭(풀리면 누를 수 있다), now: 설명에 덧붙일 글. 다른 조치는 null. */
+export function capacity(kind: ActionKind, target: string, d: ActionBoard["device"]): { missing: boolean; normal: string; now: string; effect?: string; wait?: string } | null {
   if (kind === "로그백업") {
     if (!d.db_logs) return { missing: false, normal: "", now: "" };
     const x = d.db_logs.find((l) => l.name === target);
     if (!x) return { missing: true, normal: "", now: "" };
     return x.used_pct < LOG_OK ? { missing: false, normal: `로그 사용률이 ${x.used_pct}%로 정상입니다.`, now: "" }
+      : x.wait === "ACTIVE_TRANSACTION" ? { missing: false, normal: "", now: "", wait: `지금 로그 사용률은 ${x.used_pct}%입니다. 끝나지 않은 작업이 로그를 붙잡고 있어 백업해도 비워지지 않습니다. 작업이 끝나면 여기에서 실행할 수 있습니다.` }
       : { missing: false, normal: "", now: `지금 로그 사용률은 ${x.used_pct}%입니다.` };
   }
   if (kind === "파일정리") {

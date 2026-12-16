@@ -166,6 +166,8 @@ def check_signal(sig: dict, c: Case, trigger: dict) -> Signal:
         a, b = num(v.get("first")), num(v.get("last"))
         if a is None or b is None:
             return Signal(None, why_unknown="점검 기록이 없습니다.")
+        if row.get("samples") == 1:  # 처음과 마지막이 같은 점검이다. 변하지 않은 것이 아니라 알 수 없다
+            return Signal(None, why_unknown="점검 기록이 한 번뿐이라 변화를 알 수 없습니다.")
         return Signal(_op(abs(b - a), sig["op"], sig["value"]), refs=[row["ref"]] if row.get("ref") else [])
     if kind == "login":
         user = trigger.get("user")

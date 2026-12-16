@@ -34,7 +34,7 @@ export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url:
       ? board.device.errors[0] ?? "이 조치를 할 장비가 연결되어 있지 않습니다." : "";
     return { a, k: keyOf(a), now, up, no, cap, last: board?.log.find((x) => x.kind === a.kind && x.target === a.target) };
   };
-  const rows = acts.map(row), open = rows.filter((r) => !r.now && !r.up && !r.no), picked = open.filter((r) => !off.has(r.k));
+  const rows = acts.map(row), open = rows.filter((r) => !r.now && !r.up && !r.no && !r.cap?.wait), picked = open.filter((r) => !off.has(r.k));
   async function run(a: TodoAct, op: "적용" | "해제") {
     const k = keyOf(a);
     say(setFail, k);
@@ -55,7 +55,7 @@ export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url:
     <Block title="조치">
       {error && <div className="mb-2 text-danger" role="alert">{error}</div>}
       <ul className="acts">{rows.map(({ a, k, now, up, no, cap, last }) => {
-        const w = WORD[a.kind], free = !now && !up && !no;
+        const w = WORD[a.kind], free = !now && !up && !no && !cap?.wait;
         return (
           <li key={k}>
             <label>
@@ -66,7 +66,7 @@ export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url:
             <div className="acts-sub">
               {busy.has(k) ? <span role="status">{busy.get(k)}</span>
                 : now ? <span className="text-ok">{w.now}{now.left_sec != null && ` ${left(now.left_sec)} 뒤에 자동으로 풀립니다.`}{now.hits > 0 && ` 지금까지 패킷 ${now.hits.toLocaleString()}개를 막았습니다.`}</span>
-                : up ? <span className="text-ok">{cap?.normal || "정상으로 응답하고 있습니다."}</span> : no || [cap?.effect ?? w.effect, cap?.now, ...a.notes.map(please)].filter(Boolean).join(" ")}
+                : up ? <span className="text-ok">{cap?.normal || "정상으로 응답하고 있습니다."}</span> : no || cap?.wait || [cap?.effect ?? w.effect, cap?.now, ...a.notes.map(please)].filter(Boolean).join(" ")}
               {fail.has(k) ? <div className="text-danger" role="alert">{fail.get(k)}</div> : last && !busy.has(k) && <div>{actionState(last)}</div>}
             </div>
           </li>

@@ -41,6 +41,9 @@ describe("조치", () => {
       db_logs: [{ name: "erp", used_pct: 92, log_mb: 1024, wait: "LOG_BACKUP" }, { name: "mes", used_pct: 4, log_mb: 512, wait: "NOTHING" }],
       folders: [{ name: "applog", old_files: 80, old_mb: 9625.6, keep_days: 7 }, { name: "tmp", old_files: 0, old_mb: 0, keep_days: 3 }] };
     expect(capacity("로그백업", "erp", d)).toEqual({ missing: false, normal: "", now: "지금 로그 사용률은 92%입니다." });
+    const held = (used_pct: number) => capacity("로그백업", "erp", { ...d, db_logs: [{ name: "erp", used_pct, log_mb: 1024, wait: "ACTIVE_TRANSACTION" }] })!;
+    expect(held(92).wait).toContain("작업이 끝나면 여기에서 실행할 수 있습니다.");
+    expect(held(40).wait).toBeUndefined();  // 부족하지 않으면 기다릴 것도 없다
     expect(capacity("로그백업", "mes", d)!.normal).toBe("로그 사용률이 4%로 정상입니다.");
     expect(capacity("로그백업", "pms", d)!.missing).toBe(true);
     expect(capacity("파일정리", "applog", d)!.effect).toBe("보관 기간 7일이 지난 파일 80개(9.4GB)를 지웁니다. 되돌릴 수 없습니다.");
