@@ -62,8 +62,14 @@ def test_누르면_기록을_지금_시각으로_넣고_바로_부른다(on, app
         assert now - timedelta(minutes=2) < last <= now
         for a in s.scalars(select(OpAlert)):
             assert now - 3 * MIN < a.occurred_at <= now and re.fullmatch(r"[a-z]+:.+\|[상중]\|\d{10}", a.source_event_id)
-        texts = " ".join(x.body or "" for x in s.scalars(select(OpRecord))) + " ".join(x.vals or "" for x in s.scalars(select(OpRecord)))
-    assert src["opened_at"][:13] not in texts or src["opened_at"][:13] == f"{now:%Y-%m-%dT%H}"
+        # 글과 값 속의 시각도 모두 경보와 같은 폭으로 옮겨졌다(시험을 몇 시에 돌리든 같다)
+        by = s.get(OpAlert, body["alert_seqs"][0]).occurred_at - datetime.fromisoformat(src["alerts"][0]["occurred_at"])
+        times = lambda x: [datetime.fromisoformat(f"{m[1]}T{m[3]}:{m[5]}:{m[7]}") for m in drill.FULL_TIME.finditer(x)]  # noqa: E731
+        was = {x["source_id"]: x for x in src["records"]}
+        for x in s.scalars(select(OpRecord)):
+            o = was[x.source_id]
+            assert times(x.body or "") == [m + by for m in times(o.get("text") or "")]
+            assert sorted(times(x.vals or "")) == sorted(m + by for m in times(json.dumps(o.get("values") or {}, ensure_ascii=False)))
     assert events(db, "조사시작")[-1].actor_id == "120015"
 
 
