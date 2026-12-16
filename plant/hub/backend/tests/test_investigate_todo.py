@@ -150,3 +150,8 @@ def test_조치에는_기록에서_나온_대상만_붙는다():
     assert d["lock"]["acts"] == [{"kind": "계정잠금", "target": "kim", "name": ""}]
     assert d["isolate"]["acts"] == [{"kind": "서버분리", "target": "10.0.0.2", "name": "desktop"}]
     assert d["kill"]["acts"] == [] and d["kill"]["notes"] == [todo.BY_HAND]
+
+
+def test_바로_하라는_말이_끼어도_로그_백업_하나로_묶는다():
+    got = todo.build(steps("erp_hist에 대해 수동 로그 백업을 즉시 실행하여 로그 공간 확보", "로그 백업을 실행하십시오."), [alert("db")], [])
+    assert [x["key"] for x in got] == ["logbackup"] and len(got[0]["asks"]) == 2
