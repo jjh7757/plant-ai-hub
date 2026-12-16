@@ -4,88 +4,135 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>(가칭) 발전기자재 주식회사 사내 시스템 — 공개 시연 서버</title>
+<title>(가칭) 발전기자재 주식회사 사내 시스템 시연</title>
+<link rel="preload" href="/assets/Pretendard-Regular.subset.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  :root { --fg:#1d2733; --muted:#5b6876; --line:#d9dee4; --accent:#1f5fa8; --warn:#8a5a00; --warnbg:#fff6e0; }
+  /* 글꼴 Pretendard 1.3(SIL OFL 1.1, assets/Pretendard-LICENSE.txt). 이 서버 안에서만 받는다 */
+  @font-face { font-family: Pretendard; font-weight: 400; font-display: swap; src: url(/assets/Pretendard-Regular.subset.woff2) format("woff2"); }
+  @font-face { font-family: Pretendard; font-weight: 600; font-display: swap; src: url(/assets/Pretendard-SemiBold.subset.woff2) format("woff2"); }
+  :root { --ink: #212121; --sub: #63666b; --line: #dfe0e3; --head: #f5f5f6; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: "Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; color:var(--fg); background:#f6f8fa; line-height:1.6; }
-  main { max-width: 980px; margin: 0 auto; padding: 32px 20px 64px; }
-  h1 { font-size: 1.6rem; margin: 0 0 4px; }
-  h2 { font-size: 1.15rem; margin: 32px 0 10px; }
-  p.sub { margin: 0; color: var(--muted); }
-  .notice { margin: 20px 0; padding: 14px 16px; border: 1px solid #f0d38a; background: var(--warnbg); color: var(--warn); border-radius: 8px; }
-  .notice strong { color: #6b4500; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-  .card { display:block; background:#fff; border:1px solid var(--line); border-radius:8px; padding:14px 16px; text-decoration:none; color:inherit; }
-  .card:hover { border-color: var(--accent); }
-  .card b { color: var(--accent); }
-  .card span { display:block; color: var(--muted); font-size: .92rem; }
-  table { width:100%; border-collapse: collapse; background:#fff; border:1px solid var(--line); border-radius: 8px; overflow:hidden; }
-  th, td { text-align:left; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: .95rem; vertical-align: top; }
-  th { background:#eef2f6; font-weight:600; }
-  code { background:#eef2f6; padding: 1px 6px; border-radius: 4px; font-size: .95em; }
-  ol li, ul li { margin: 4px 0; }
-  footer { margin-top: 40px; color: var(--muted); font-size: .88rem; }
+  body { margin: 0; font: 400 15px/1.6 Pretendard, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: var(--ink); background: #fff; word-break: keep-all; }
+  a { color: inherit; text-underline-offset: 3px; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  .top { border-bottom: 1px solid var(--line); }
+  .top .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; }
+  .top b { font-weight: 600; }
+  .top nav { display: flex; gap: 20px; font-size: 14px; }
+  .top nav a { text-decoration: none; }
+  .top nav a:hover { text-decoration: underline; }
+
+  .intro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 56px; align-items: center; padding-top: 56px; padding-bottom: 64px; }
+  h1 { margin: 0 0 14px; font-size: 34px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+  .intro p { margin: 0; color: var(--sub); }
+  .intro p.lead { font-size: 17px; }
+  form { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 30px 0 28px; }
+  .acts span { font-size: 14px; color: var(--sub); }
+  .main { padding: 13px 26px; border: 1px solid var(--ink); border-radius: 4px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 600; }
+  .main:hover { background: #000; }
+  td button { padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; }
+  .intro p.small { font-size: 14px; }
+  figure { margin: 0; }
+  .shot { display: block; width: 100%; height: 430px; padding: 0; border: 0; text-align: left; overflow: hidden; border-radius: 6px; background: #111217; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { margin-top: 10px; font-size: 13px; color: var(--sub); }
+
+  h2 { margin: 0 0 12px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+  section { margin-bottom: 52px; }
+  table { width: 100%; border-collapse: collapse; border-top: 1px solid var(--ink); table-layout: fixed; }
+  th, td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+  thead th { padding-top: 8px; padding-bottom: 8px; font-size: 13px; font-weight: 400; color: var(--sub); }
+  tbody th { font-weight: 600; }
+  td.who { color: var(--sub); }
+  .c1 { width: 19%; } .c3 { width: 30%; } .c4 { width: 64px; }
+  td:last-child, thead th:last-child { padding-right: 0; text-align: right; }
+
+  footer { padding: 28px 0 56px; border-top: 1px solid var(--line); font-size: 14px; color: var(--sub); }
+  footer p { margin: 0 0 4px; }
+
+  @media (max-width: 900px) {
+    .intro { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 36px; padding-bottom: 48px; }
+    h1 { font-size: 27px; }
+    .shot { height: auto; max-height: 340px; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 18px; }
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr { display: grid; grid-template-columns: 1fr auto; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    tbody th, tbody td { padding: 0; border: 0; }
+    tbody td:nth-child(2), td.who { grid-column: 1 / -1; }
+    tbody td:last-child { grid-column: 2; grid-row: 1; }
+  }
 </style>
 </head>
 <body>
-<main>
-  {{- $scheme := env "SHOWCASE_SCHEME" | default "https" -}}
-  {{- $domain := env "SHOWCASE_DOMAIN" -}}
-  {{- $suffix := env "SHOWCASE_URL_SUFFIX" -}}
-  <h1>(가칭) 발전기자재 주식회사 — 사내 시스템과 AI 허브</h1>
-  <p class="sub">ERP · PMS · MES · 그룹웨어 결재 · AI 허브(아침 점검·헬프데스크·경보 조사) 공개 시연 서버</p>
+{{- $s := env "SHOWCASE_SCHEME" | default "https" -}}
+{{- $d := printf "%s%s" (env "SHOWCASE_DOMAIN") (env "SHOWCASE_URL_SUFFIX") }}
+<header class="top">
+  <div class="wrap">
+    <b>(가칭) 발전기자재 주식회사</b>
+    <nav>
+      <a href="{{$s}}://mail.{{$d}}/" target="_blank" rel="noopener">메일함</a>
+      <a href="https://github.com/jjh7757/plant-ai-hub" target="_blank" rel="noopener">소스 코드</a>
+    </nav>
+  </div>
+</header>
 
-  <div class="notice">
-    <strong>가상 회사·가상 자료입니다.</strong> 이 서버의 회사·사람·거래처·금액·메일은 모두 시연용으로 지어낸 것이며 실제 회사와 관계가 없습니다.
-    <strong>누구나 들어오는 공개 시연 서버</strong>라 다른 방문자가 자료를 바꿀 수 있고, 운영자가 재시드하면 처음 상태로 돌아갑니다.
-    실제 개인정보·비밀번호·업무 자료를 넣지 마십시오.
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <h1>제조사 사내 시스템과<br>AI 허브</h1>
+      <p class="lead">경보가 울리면 AI가 기록을 찾아 원인을 조사합니다. 시스템을 바꾸는 일은 담당자가 승인해야 실행됩니다.</p>
+      <div class="acts">
+        <form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations"><button class="main">AI 허브 열기</button></form>
+        <span>IT 운영 담당자로 바로 들어갑니다</span>
+      </div>
+      <p class="small">가상 회사의 지어낸 자료입니다. 누구나 들어오는 서버이니 실제 개인정보나 비밀번호는 넣지 마십시오.</p>
+    </div>
+    <figure>
+      <form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations"><button class="shot"><img src="/assets/investigation.png" width="1433" height="1131" alt="AI 허브의 경보 조사 화면. 원격 접속 경보 한 건을 조사하며 확인한 이유, 조회한 기록, 결과 건수가 차례로 적혀 있다"></button></form>
+      <figcaption>경보 조사 화면. AI가 어떤 기록을 왜 찾아봤는지 남습니다.</figcaption>
+    </figure>
   </div>
 
-  <h2>시스템</h2>
-  <div class="grid">
-    <a class="card" href="{{$scheme}}://erp.{{$domain}}{{$suffix}}/"><b>ERP</b><span>영업·구매·생산·회계·인사. 원천 시스템</span></a>
-    <a class="card" href="{{$scheme}}://pms.{{$domain}}{{$suffix}}/"><b>PMS</b><span>프로젝트·WBS·제조 일정(호기별)</span></a>
-    <a class="card" href="{{$scheme}}://mes.{{$domain}}{{$suffix}}/"><b>MES</b><span>작업지시·실적·품질. 현장 단말은 <code>/pop/</code></span></a>
-    <a class="card" href="{{$scheme}}://gw.{{$domain}}{{$suffix}}/"><b>그룹웨어 결재</b><span>ERP 문서 결재, 근태</span></a>
-    <a class="card" href="{{$scheme}}://hub.{{$domain}}{{$suffix}}/"><b>AI 허브</b><span>아침 점검 브리핑, 헬프데스크, 경보 조사, 승인함, 감사 기록, 사내 모델 반입</span></a>
-    <a class="card" href="{{$scheme}}://mail.{{$domain}}{{$suffix}}/"><b>메일함</b><span>모든 시연 메일이 여기로 옵니다. 2단계 인증번호를 여기서 확인합니다</span></a>
-  </div>
+  <section>
+    <h2>AI 허브</h2>
+    <table>
+      <thead><tr><th class="c1">화면</th><th>볼 것</th><th class="c3">들어가는 사람</th><th class="c4"></th></tr></thead>
+      <tbody>
+        <tr><th>경보 조사</th><td>원인 후보와 근거, AI가 기록을 찾아본 순서</td><td class="who">서동민 과장, IT 운영</td><td><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations"><button aria-label="경보 조사 열기">열기</button></form></td></tr>
+        <tr><th>아침 점검</th><td>시스템, 백업, 보안 경보를 매일 아침 정리한 브리핑</td><td class="who">서동민 과장, IT 운영</td><td><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/briefings"><button aria-label="아침 점검 열기">열기</button></form></td></tr>
+        <tr><th>헬프데스크</th><td>“PMS 로그인이 안 돼요”라고 물어보기</td><td class="who">김도윤 대리, 프로젝트팀</td><td><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=150012&amp;next=/helpdesk"><button aria-label="헬프데스크 열기">열기</button></form></td></tr>
+        <tr><th>승인함</th><td>계정 잠금 해제처럼 시스템을 바꾸는 요청을 승인하기(인증번호는 메일함에서 확인)</td><td class="who">서동민 과장, IT 운영</td><td><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/approvals"><button aria-label="승인함 열기">열기</button></form></td></tr>
+        <tr><th>사내 모델</th><td>모델을 들여올 때 거친 검사와 두 사람의 승인</td><td class="who">윤가영 차장, 정보보안팀장</td><td><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=110008&amp;next=/models"><button aria-label="사내 모델 열기">열기</button></form></td></tr>
+        <tr><th>감사 기록</th><td>모델에 보낸 요청마다 쓴 모델과 가린 항목</td><td class="who">서동민 과장, IT 운영</td><td><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/audit"><button aria-label="감사 기록 열기">열기</button></form></td></tr>
+      </tbody>
+    </table>
+  </section>
 
-  <h2>시연 계정</h2>
-  <p>사용자ID는 사원번호입니다. 아래 계정의 비밀번호는 모두 <code>{{env "SHOWCASE_DEMO_PASSWORD" | default "Demo#pass2027"}}</code> 입니다.
-     2단계 인증을 묻는 화면이 나오면 <a href="{{$scheme}}://mail.{{$domain}}{{$suffix}}/">메일함</a>에서 그 사람 앞으로 온 인증번호를 확인하십시오.</p>
-  <table>
-    <thead><tr><th>사원번호</th><th>이름·부서</th><th>보면 좋은 곳</th></tr></thead>
-    <tbody>
-      <tr><td><code>120015</code></td><td>서동민 과장 · 정보보안팀(IT 운영)</td><td>AI 허브: 아침 점검 결과, 승인함, 감사 기록, 게이트웨이·사내 모델. MES 시스템관리자, PMS 시스템관리자(2단계 인증)</td></tr>
-      <tr><td><code>110008</code></td><td>윤가영 차장 · 정보보안팀장(IT 운영)</td><td>AI 허브: 사내 모델 반입을 승인한 두 번째 IT 운영 담당</td></tr>
-      <tr><td><code>150012</code></td><td>김도윤 대리 · 프로젝트팀(PM)</td><td>AI 허브 헬프데스크(“PMS 로그인이 안 돼요”), PMS 프로젝트, ERP</td></tr>
-      <tr><td><code>080003</code></td><td>정민아 부장 · 프로젝트팀장</td><td>그룹웨어 결재(결재자), PMS</td></tr>
-      <tr><td><code>170031</code></td><td>오세훈 과장 · 생산관리</td><td>ERP 생산계획, MES 작업지시</td></tr>
-      <tr><td><code>200031</code></td><td>이하늘 사원 · 구매팀</td><td>ERP 구매요청·발주, 그룹웨어 결재 상신</td></tr>
-    </tbody>
-  </table>
-  <p>AI 허브에는 위의 서동민·윤가영·김도윤 계정만 비밀번호가 정해져 있습니다. 시스템 관리자(<code>admin</code>·<code>hubadmin</code>) 계정은 공개하지 않습니다.</p>
+  <section>
+    <h2>업무 시스템</h2>
+    <table>
+      <thead><tr><th class="c1">시스템</th><th>볼 것</th><th class="c3">들어가는 사람</th><th class="c4"></th></tr></thead>
+      <tbody>
+        <tr><th>ERP</th><td>구매요청과 발주 올리기</td><td class="who">이하늘 사원, 구매팀</td><td><form method="post" target="plant-erp" action="{{$s}}://erp.{{$d}}/api/v1/auth/demo?user=200031&amp;next=/"><button aria-label="ERP 열기">열기</button></form></td></tr>
+        <tr><th>그룹웨어</th><td>ERP에서 올라온 문서 결재, 근태</td><td class="who">정민아 부장, 프로젝트팀장</td><td><form method="post" target="plant-gw" action="{{$s}}://gw.{{$d}}/api/v1/gw/auth/demo?user=080003&amp;next=/"><button aria-label="그룹웨어 열기">열기</button></form></td></tr>
+        <tr><th>PMS</th><td>프로젝트와 WBS, 호기별 제조 일정</td><td class="who">김도윤 대리, 프로젝트팀</td><td><form method="post" target="plant-pms" action="{{$s}}://pms.{{$d}}/api/v1/pms/auth/demo?user=150012&amp;next=/"><button aria-label="PMS 열기">열기</button></form></td></tr>
+        <tr><th>MES</th><td>작업지시와 실적, 품질</td><td class="who">오세훈 과장, 생산관리</td><td><form method="post" target="plant-mes" action="{{$s}}://mes.{{$d}}/api/v1/mes/auth/demo?user=170031&amp;next=/"><button aria-label="MES 열기">열기</button></form></td></tr>
+      </tbody>
+    </table>
+  </section>
 
-  <h2>둘러보는 순서(예)</h2>
-  <ol>
-    <li>AI 허브에 <code>120015</code>로 로그인 → 메일함에서 인증번호 확인 → <b>아침 점검 결과</b>: 네 시스템·백업·보안 경보를 규칙으로 판정하고 사내 모델(kanana-2-3b, CPU)이 의견을 붙인 브리핑</li>
-    <li>같은 화면의 <b>감사 기록</b>: 모델 호출마다 경로(사내/사외)·가린 항목·주입 의심 생략 건수가 해시 사슬로 남습니다</li>
-    <li>AI 허브에 <code>150012</code>로 로그인 → <b>헬프데스크</b>에 “PMS 로그인이 안 돼요”. 계정이 잠겨 있으면 잠금 해제 요청 버튼 → 메일 인증번호 → IT 운영(<code>120015</code>)이 승인함에서 승인하면 승인 실행기가 PMS에 반영합니다</li>
-    <li>같은 허브에서 <b>경보 조사</b>(IT 운영 계정 <code>120015</code>): (가) 이 서버에서 ERP를 실제로 내려 만든 경보를 규칙 판정과 사내 모델 요약으로 조사한 기록, (나) 실습망에서 실제로 벌인 사고를 Gemini로 단계별 조사한 기록(옮겨 실은 것이라 표시가 붙어 있습니다). 이 서버는 인터넷으로 나가는 길을 막아 외부 모델을 부르지 않으므로 (나)는 옮겨 실었습니다</li>
-    <li>ERP·MES·그룹웨어: 새 거래(구매요청 → 결재 → 발주, 작업지시 → 실적)가 시스템 사이 연동으로 흘러갑니다</li>
-  </ol>
-
-  <h2>알아 둘 것</h2>
-  <ul>
-    <li>시연 날짜는 <code>2027-01-19</code>로 고정되어 있습니다(화면의 “오늘”).</li>
-    <li>사내 모델은 이 서버의 CPU로 돕니다. 헬프데스크 답이 수십 초 걸릴 수 있고, 하루·시간당 호출 한도가 있습니다.</li>
-    <li>이 서버는 필요할 때만 켭니다. 꺼져 있으면 접속되지 않습니다.</li>
-    <li>소스: <a href="https://github.com/jjh7757/plant-ai-hub">github.com/jjh7757/plant-ai-hub</a></li>
-  </ul>
-
-  <footer>가상 회사 “(가칭) 발전기자재 주식회사” 공개 시연 서버. 메일 도메인 garampower.example은 예시용 도메인입니다.</footer>
+  <footer>
+    <p>오래 두어 화면이 잠기면 비밀번호는 {{env "SHOWCASE_DEMO_PASSWORD" | default "Demo#pass2027"}}입니다. 화면의 오늘 날짜는 2027-01-19로 고정되어 있습니다.</p>
+    <p>사내 모델은 이 서버의 CPU로 돌아 헬프데스크 답이 수십 초 걸릴 수 있고, 호출 횟수에 한도가 있습니다.</p>
+    <p>이 서버는 평소에 인터넷으로 나가는 길을 막아 둡니다. Gemini로 조사한 경보 기록은 실습망에서 만들어 옮겨 실은 것입니다.</p>
+    <p>방문자가 바꾼 자료는 운영자가 처음 상태로 되돌립니다.</p>
+  </footer>
 </main>
 </body>
 </html>

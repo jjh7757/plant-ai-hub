@@ -29,6 +29,7 @@ from plant_common import context as ctxmod
 from plant_common.errors import FieldError, Forbidden, Invalid, Unauthenticated
 from plant_common.security import PasswordPolicy, check_password, hash_password, new_token, sha256_hex, verify_password
 from plant_common.web import Principal, SessionAuth
+from plant_common.web.demo_login import LOCKED, NOT_USABLE, add_demo_login
 
 from ..md.models import MdDept, MdPlant, MdWorker
 from .models import SyLoginLog, SyPwHistory, SySession, SyUser, SyUserGroupMember
@@ -231,6 +232,21 @@ def build_auth_router(database, sa: SessionAuth) -> APIRouter:
         """회사 표시 이름(`sy.company_name`)만 준다. 민감한 값은 담지 않는다."""
         with database.session() as s:
             return {"company_name": env("sy.company_name", "", session=s) or "", "system_name": "MES"}
+
+    def open_demo(user_id: str, request: Request, response: Response) -> str | None:
+        """시연 서버의 바로 로그인(plant_common.web.demo_login). 비밀번호와 로그인 2단계 인증만 건너뛰고 계정 상태는 똑같이 본다."""
+        with database.session() as s, _ctx(s, request):
+            u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
+            if u is None or u.is_deleted or not u.can_login:
+                return NOT_USABLE
+            blocked = status_blocks_login(u) or ("사용불가상태" if worker_blocks_login(s, u) else None)
+            if blocked is not None:
+                _log_login(s, input_user_id=user_id, user=u, result=blocked, request=request)
+                return LOCKED if blocked == "잠김" else NOT_USABLE
+            open_session(s, u, request, response, sa)
+        return None
+
+    add_demo_login(r, "MES_DEMO_LOGIN", open_demo)
 
     @r.post("/login", summary="로그인 (01-01, 7.3절)")
     def login(request: Request, response: Response, body: dict = Body(...)):

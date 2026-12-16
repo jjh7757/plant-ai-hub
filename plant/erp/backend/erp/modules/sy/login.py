@@ -36,6 +36,7 @@ from plant_common.security import (
 )
 from plant_common.settings import env_bool
 from plant_common.web import Principal, SessionAuth
+from plant_common.web.demo_login import LOCKED, NOT_USABLE, add_demo_login
 
 from ..da.models import DaAccUnit, DaBizUnit, DaDept
 from ..hr.models import HrEmp
@@ -259,6 +260,23 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
     def _ctx(request: Request, user_seq=None):
         return ctxmod.use(ctxmod.RunContext(user_seq=user_seq, actor_kind="user",
                                             client_ip=request.client.host if request.client else None))
+
+    def open_demo(user_id: str, request: Request, response: Response) -> str | None:
+        """시연 서버의 바로 로그인(plant_common.web.demo_login). 비밀번호와 로그인 2단계 인증만 건너뛰고 계정 상태는 똑같이 본다."""
+        with database.session() as s, _ctx(request):
+            u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
+            if u is None or u.is_deleted:
+                return NOT_USABLE
+            blocked = status_blocks_login(u)
+            if blocked is None and ip_blocked(s, u, request.client.host if request.client else None):
+                blocked = "IP차단"
+            if blocked is not None:
+                _log_login(s, input_user_id=user_id, user=u, result=blocked, request=request)
+                return LOCKED if blocked == "잠김" else NOT_USABLE
+            open_session(s, u, request, response, sa)
+        return None
+
+    add_demo_login(r, "ERP_DEMO_LOGIN", open_demo)
 
     @r.post("/login", summary="로그인 (4.4절)")
     def login(request: Request, response: Response, body: dict = Body(...)):

@@ -292,6 +292,7 @@ services:
       ERP_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:?secrets}
       ERP_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       ERP_GW_MODE: http
+      ERP_DEMO_LOGIN: "200031"  # 안내 페이지의 바로 로그인(비밀번호 없이). 적힌 사번만. plant_common/web/demo_login.py
       ERP_ENV: ${SHOWCASE_APP_ENV:-prod}
       ERP_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       ERP_SMTP_HOST: 127.0.0.1
@@ -317,6 +318,7 @@ services:
       PMS_ADMIN_PASSWORD: ${PMS_ADMIN_PASSWORD:?secrets}
       PMS_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       PMS_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
+      PMS_DEMO_LOGIN: "150012"
       PMS_SMTP_HOST: 127.0.0.1
       PMS_SMTP_PORT: "1025"
       PMS_SMTP_FROM: no-reply-pms@garampower.example
@@ -338,6 +340,7 @@ services:
       MES_SECRET_KEY: ${MES_SECRET_KEY:?secrets}
       MES_ENC_KEY: ${MES_ENC_KEY:?secrets}
       MES_ADMIN_PASSWORD: ${MES_ADMIN_PASSWORD:?secrets}
+      MES_DEMO_LOGIN: "170031"
       MES_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       MES_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
     volumes: [mes-data:/app/plant/mes/backend/data]
@@ -360,6 +363,7 @@ services:
       GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:?secrets}
       GW_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       GW_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
+      GW_DEMO_LOGIN: "080003"
       GW_SMTP_HOST: 127.0.0.1
       GW_SMTP_PORT: "1025"
       GW_SMTP_FROM: no-reply-gw@garampower.example
@@ -384,6 +388,7 @@ services:
       HUB_ADMIN_PASSWORD: ${HUB_ADMIN_PASSWORD:?secrets}
       HUB_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       HUB_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
+      HUB_DEMO_LOGIN: "120015,150012,110008"
       HUB_PUBLIC_URL: ${SHOWCASE_SCHEME:-https}://hub.${SHOWCASE_DOMAIN:?SHOWCASE_DOMAIN}${SHOWCASE_URL_SUFFIX:-}
       HUB_ENV: ${SHOWCASE_APP_ENV:-prod}
       # 경보 조사의 모델 방식(server/llm.sh가 runtime.env에 적는다). 기본은 사내 모델: 중계 주소가 비어 있고 자격 증명 폴더도 비어 있다

@@ -38,6 +38,7 @@ from plant_common.security import (
     verify_password,
 )
 from plant_common.web import Principal, SessionAuth
+from plant_common.web.demo_login import LOCKED, NOT_USABLE, add_demo_login
 
 from ..au import services as au
 from .models import SyLoginLog, SyMfaChallenge, SyPwHistory, SySession, SyUser
@@ -180,6 +181,23 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
     def _ctx(request: Request, user_seq=None):
         return ctxmod.use(ctxmod.RunContext(user_seq=user_seq, actor_kind="user",
                                             client_ip=request.client.host if request.client else None))
+
+    def open_demo(user_id: str, request: Request, response: Response) -> str | None:
+        """시연 서버의 바로 로그인(plant_common.web.demo_login). 비밀번호와 로그인 2단계 인증만 건너뛰고 계정 상태는 똑같이 본다."""
+        ip = request.client.host if request.client else None
+        with database.session() as s, _ctx(request):
+            u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
+            blocked = "없는사용자" if u is None else status_blocks_login(u)
+            if blocked is not None:
+                _log_login(s, input_user_id=user_id, user=u, result=blocked, request=request)
+            else:
+                open_session(s, u, request, response, sa)
+        _audit_login(blocked is None, user_id, f"시연 바로 로그인({blocked})" if blocked else "시연 바로 로그인", ip)
+        if blocked is None:
+            return None
+        return LOCKED if blocked == "잠김" else NOT_USABLE
+
+    add_demo_login(r, "HUB_DEMO_LOGIN", open_demo)
 
     @r.post("/login", summary="로그인 (01 2.1절)")
     def login(request: Request, response: Response, body: dict = Body(...)):

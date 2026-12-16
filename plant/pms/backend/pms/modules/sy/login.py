@@ -33,6 +33,7 @@ from plant_common.security import (
     sign_ticket, verify_password,
 )
 from plant_common.web import Principal, SessionAuth
+from plant_common.web.demo_login import LOCKED, NOT_USABLE, add_demo_login
 
 from .models import SyBizUnit, SyDept, SyLoginLog, SySession, SyUser
 from .notify import nt_put
@@ -230,6 +231,21 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
     def _ctx(request: Request, user_seq=None):
         return ctxmod.use(ctxmod.RunContext(user_seq=user_seq, actor_kind="user" if user_seq else "system",
                                             actor_label=None, client_ip=request.client.host if request.client else None))
+
+    def open_demo(user_id: str, request: Request, response: Response) -> str | None:
+        """시연 서버의 바로 로그인(plant_common.web.demo_login). 비밀번호와 로그인 2단계 인증만 건너뛰고 계정 상태는 똑같이 본다."""
+        with database.session() as s, _ctx(request):
+            u = s.scalars(select(SyUser).where(SyUser.login_id == user_id)).first()
+            if u is None or u.is_deleted or not is_login_account(u):
+                return NOT_USABLE
+            if u.acct_status_cd != _acct("사용"):
+                locked = u.acct_status_cd == _acct("잠김")
+                _log_login(s, login_id=user_id, user=u, result="잠김" if locked else "사용불가상태", request=request)
+                return LOCKED if locked else NOT_USABLE
+            open_session(s, u, request, response, sa)
+        return None
+
+    add_demo_login(r, "PMS_DEMO_LOGIN", open_demo)
 
     @r.post("/login", summary="로그인 (01 4.5절)")
     def login(request: Request, response: Response, body: dict = Body(...)):

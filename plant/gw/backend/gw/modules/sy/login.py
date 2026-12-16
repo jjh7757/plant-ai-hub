@@ -40,6 +40,7 @@ from plant_common.security import (
     verify_password,
 )
 from plant_common.web import Principal, SessionAuth
+from plant_common.web.demo_login import LOCKED, NOT_USABLE, add_demo_login
 
 from ..nt.mailing import SECRET_MASKS, send_secret_mail
 from ..og.models import OgEmp
@@ -403,6 +404,21 @@ def build_auth_router(database, sa: SessionAuth, secret: str) -> APIRouter:
     def safe_next(path: str = Query("")):
         with database.session() as s:
             return {"path": auth_safe_next(path, session=s)}
+
+    def open_demo(user_id: str, request: Request, response: Response) -> str | None:
+        """시연 서버의 바로 로그인(plant_common.web.demo_login). 비밀번호와 로그인 2단계 인증만 건너뛰고 계정 상태는 똑같이 본다."""
+        with database.session() as s, _ctx(s, request):
+            u = s.scalars(select(SyUser).where(SyUser.user_id == user_id)).first()
+            if u is None or not u.can_login:
+                return NOT_USABLE
+            if not user_can_login(s, u):
+                blocked = status_blocks_login(u) or "사용불가상태"
+                _log_login(s, input_user_id=user_id, user=u, result=blocked, request=request)
+                return LOCKED if blocked == "잠김" else NOT_USABLE
+            open_session(s, u, request, response, sa)
+        return None
+
+    add_demo_login(r, "GW_DEMO_LOGIN", open_demo)
 
     @r.post("/login", summary="로그인 (7.3절)")
     def login(request: Request, response: Response, body: dict = Body(...)):
