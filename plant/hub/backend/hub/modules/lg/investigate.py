@@ -637,12 +637,15 @@ def _mentions(raw: dict) -> str:
     return "\n".join(parts)
 
 
+CAUSE_MAX = 200  # 원인 글의 상한. 목록에 쓰는 이름(`top_cause`)은 100자다
+
+
 def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset(), *,
                      findings: bool = False, marks: bool = False, cut: bool = False, groups: tuple = ()) -> tuple[dict | None, int]:
     """결론을 정해진 모양으로만 받는다. (결론, 글에서 지운 곳 수). 원인이 없으면 None.
 
     스위치(AI 12): `findings`면 `findings`·`findings_dropped`, `marks`면 `changes_unaddressed`(모델이 본 변경 묶음 가운데 결론이 다루지 않은 것),
-    `cut`이면 `cause_cut`(원인 글이 100자를 넘어 잘렸나)를 더한다. 모두 꺼져 있으면 지금과 같은 칸만 낸다.
+    `cut`이면 `cause_cut`(원인 글이 100자를 넘었나)를 더한다. 모두 꺼져 있으면 지금과 같은 칸만 낸다.
 
     근거는 이 조사에서 모델에게 보여 준 ref(`known`)만 남긴다. 남은 근거가 없으면 `낮음`, 서로 다른 도구 두 가지가 안 되면 `높음`을 `있음`으로.
     시스템 그래프 도구(`sys.*`)의 근거는 도구 수에 세지 않고, 근거가 모두 `sys.*`면 근거가 없는 것과 같이 `낮음`이다."""
@@ -660,7 +663,7 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
         v = raw.get(key)
         return v[:limit] if isinstance(v, list) else []
 
-    cause = text(raw.get("cause"), 100)
+    cause = sanitize.fit(text(raw.get("cause"), 10_000), CAUSE_MAX)  # 부탁은 100자이지만 넘쳐도 문장 중간에서 끊지 않는다
     if not cause:
         return None, removed
     evidence: dict[str, str] = {}
@@ -699,7 +702,7 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
             else:
                 kept[ref] = what
         out |= {"findings": [{"ref": r, "what": w} for r, w in kept.items()], "findings_dropped": cut_n}
-    if cut:  # D5: 원인 글이 100자에서 잘렸나(정리한 뒤의 글 길이)
+    if cut:  # D5: 원인 글이 부탁한 100자를 넘었나(정리한 뒤의 글 길이)
         out["cause_cut"] = len(_text(raw.get("cause"), 10_000, hosts, files)[0]) > 100
     if marks:  # D2: 본 변경 가운데 결론이 다루지 않은 묶음. 허브가 센 값이다
         said = _mentions(raw)

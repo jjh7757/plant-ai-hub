@@ -161,6 +161,8 @@ export interface ActionBoard {
     db_logs?: { name: string; used_pct: number; log_mb: number; wait: string }[];
     folders?: { name: string; old_files: number; old_mb: number; keep_days: number }[] };
   log: ActionRow[];
+  /** 다른 조사에서 하루 안에 끝낸 용량 조치(대상마다 마지막 것). 예전 허브는 보내지 않는다. */
+  elsewhere?: (ActionRow & { inv_seq: number })[];
 }
 
 /** 단계별 조사의 차례: 모델이 고른 조회와 결론(허브가 보관한 기록). */

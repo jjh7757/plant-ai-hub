@@ -68,11 +68,16 @@ export function recordLine(tool: string, v: unknown): { at: string; text: string
 
 export interface ModelCause { name: string; likelihood: string; target: string; text: string[]; proofs: { text: string; ref: string }[]; notes: string[] }
 
+/** 글자 수에서 잘려 저장된 글이면 끊긴 마지막 문장을 빼고 보여 준다. 온전한 문장이 하나도 없으면 그대로 둔다. */
+export function whole(t: string): string {
+  return /(…|\.{2,})$/.test(t) ? /^[\s\S]*[^.…][.!?](?=\s)/.exec(t)?.[0] ?? t : t;
+}
+
 /** `[모델 의견] 원인` 구역(agents/incident compose.py). 꼴이 다르면 null이고 화면은 글 그대로 보인다. */
 export function modelCause(lines: string[]): ModelCause | null {
   const head = /^(.+) \(가능성 ([^()]+)\)$/.exec(lines[0] ?? "");
   if (!head) return null;
-  const out: ModelCause = { name: head[1]!, likelihood: head[2]!, target: "", text: [], proofs: [], notes: [] };
+  const out: ModelCause = { name: whole(head[1]!), likelihood: head[2]!, target: "", text: [], proofs: [], notes: [] };
   for (const ln of lines.slice(1)) {
     const proof = /^· 근거: ([\s\S]+?)(?: \[([^\]\s]+)\])?$/.exec(ln);
     if (ln.startsWith("손댈 대상: ")) out.target = ln.slice(7).replace(/^-$/, "");

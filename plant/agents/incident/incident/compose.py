@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from .hubclient import HubClient, HubError
@@ -190,6 +191,14 @@ def _no_model(why: str) -> dict:
 # ---------------------------------------------------------------- 단계별 조사(AI 06 5절)
 
 
+def fit(text: str, limit: int) -> str:
+    """길면 문장 끝에서 끊는다. 첫 문장부터 넘치면 그때만 글자 수에서 자르고 `…`를 붙인다."""
+    if len(text) <= limit:
+        return text
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", text[: limit + 1])]
+    return text[: ends[-1]] if ends else text[: limit - 1].rstrip() + "…"
+
+
 def _cut(v: object, n: int = 300) -> str:
     t = " ".join(str(v or "").split())
     return t if len(t) <= n else t[: n - 1] + "…"
@@ -228,7 +237,7 @@ def _mark_conclusion(conclusion: dict) -> str | None:
     if conclusion.get("findings_dropped"):
         out.append(f"허브가 이 조사에서 보여 주지 않은 자료를 가리킨 별개의 발견 {conclusion['findings_dropped']}개를 뺐습니다.")
     if conclusion.get("cause_cut"):
-        out.append("원인 글이 100자를 넘어 허브가 잘랐습니다.")
+        out.append("원인 글이 100자를 넘었습니다.")
     if conclusion.get("reasked"):
         out.append("허브가 이 결론을 한 번 되물은 뒤 받았습니다.")
     return " ".join(out) or None
@@ -281,5 +290,6 @@ def merge_causes(findings: list[Finding], conclusion: dict | None) -> list[dict]
     ordered = mine + rule if conclusion and conclusion["evidence"] else rule[:1] + mine + rule[1:]
     out: dict[str, dict] = {}
     for x in ordered:
-        out.setdefault(x["name"][:100], {"name": x["name"][:100], "likelihood": x["likelihood"]})
+        name = fit(x["name"], 100)
+        out.setdefault(name, {"name": name, "likelihood": x["likelihood"]})
     return list(out.values())[:10]

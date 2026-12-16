@@ -28,7 +28,7 @@ from ..ag import services as ag
 from ..ag.models import AgAgent
 from ..au import services as au
 from ..bf.services import SEND_FAIL, SEND_LOG, SEND_NONE, SEND_OK, SEND_PARTIAL, recipients, render_text, reveal_sections
-from ..lg.sanitize import clean_output
+from ..lg.sanitize import clean_output, fit
 from ..sy.models import SyNotice
 from ..sy.services import IT_OPS
 from .models import OpAlert, OpInvestigation, OpInvestigationAlert
@@ -187,7 +187,7 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     if (not isinstance(causes, list) or len(causes) > 10
             or not all(isinstance(c, dict) and c.get("likelihood") in LIKELIHOODS and str(c.get("name") or "").strip() for c in causes)):
         raise Invalid(f"causes는 [{{name, likelihood}}] 10개 이내이고 likelihood는 {'·'.join(LIKELIHOODS)} 중 하나입니다.")
-    causes = [{"name": _clean(c["name"], 100, hosts, files), "likelihood": c["likelihood"]} for c in causes]
+    causes = [{"name": fit(_clean(c["name"], hosts=hosts, files=files), 100), "likelihood": c["likelihood"]} for c in causes]
     refs = body.get("refs") or []
     if not isinstance(refs, list) or len(refs) > 200 or not all(isinstance(x, str) for x in refs):
         raise Invalid("refs는 참조 ID 200개 이내 목록입니다.")

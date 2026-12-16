@@ -62,7 +62,7 @@ def test_별개의_발견은_원인_구역에_따로_확인할_것_건수는_머
     i = cause.index("원인과 별개로 확인할 것:")
     assert cause[i + 1] == "· 누가 더했는지 모르는 설정 변경 [RC1]" and cause[i + 2] == "· 평소 목록에 없는 프로그램 [RC2]"
     note = next(x for x in cause if "별개의 발견 1개를 뺐습니다" in x)
-    assert "원인 글이 100자를 넘어 허브가 잘랐습니다." in note and "한 번 되물은 뒤 받았습니다." in note
+    assert "원인 글이 100자를 넘었습니다." in note and "한 번 되물은 뒤 받았습니다." in note
     within_hub_limits(hub.posted)
 
 

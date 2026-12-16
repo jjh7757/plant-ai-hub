@@ -64,6 +64,17 @@ def log_of(s: Session, inv_seq: int) -> list[dict]:
     return [action_json(a, name) for a, name in rows]
 
 
+def done_elsewhere(s: Session, inv_seq: int) -> list[dict]:
+    """다른 조사에서 하루 안에 성공한 용량 조치(대상마다 마지막 것). 이미 비워져 누를 것이 없을 때 누가 언제 했는지 적는 데 쓴다."""
+    rows = s.execute(select(OpAction, SyEmp.emp_name).outerjoin(SyEmp, SyEmp.emp_no == OpAction.requested_by)
+                     .where(OpAction.inv_seq != inv_seq, OpAction.kind.in_((LOGBACKUP, CLEAN)), OpAction.state == DONE,
+                            OpAction.done_at > clock.now() - timedelta(days=1)).order_by(OpAction.action_seq.desc()).limit(100))
+    found: dict[tuple, dict] = {}
+    for a, name in rows:
+        found.setdefault((a.kind, a.target), {**action_json(a, name), "inv_seq": a.inv_seq})
+    return list(found.values())
+
+
 def action_json(a: OpAction, name: str | None = None) -> dict:
     iso = lambda v: v.isoformat(timespec="seconds") if v else None  # noqa: E731
     return {"action_seq": a.action_seq, "kind": a.kind, "op": a.op, "target": a.target, "minutes": a.minutes, "state": a.state,

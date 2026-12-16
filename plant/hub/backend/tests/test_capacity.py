@@ -360,6 +360,23 @@ def test_파일_정리는_한_번만_하고_일반_조치는_60초다(ops, actur
     assert itops.get(f"/api/v1/op/actions/{a['action_seq']}").json()["message"] == "파일 80개, 9.4GB를 지웠습니다."
 
 
+def test_다른_조사에서_이미_정리했으면_누가_했는지_알려_준다(ops, tmp_path, acturl, run_cli, itops):  # noqa: F811
+    view = {"shown": steps("보관 기간이 지난 파일을 정리하십시오."), "alerts": [{"asset": "data", "source": "서버점검", "source_event_id": "disk:data|중|1"}],
+            "turn_items": [], "evidence": [], "run_id": "a-other"}
+    write(tmp_path, "c.json", sample(case="other", captured_at="2026-12-16T11:00:00", view=view))
+    assert run_cli(tmp_path) == 0
+    mine = int(acturl.split("/")[5])
+    other = next(x["inv_seq"] for x in itops.get("/api/v1/op/investigations").json()["investigations"] if x["inv_seq"] != mine)
+    there = f"/api/v1/op/investigations/{other}/actions"
+    ops.fail = httpx.Response(200, json={"result": "ok", "message": "파일 80개, 9.4GB를 지웠습니다."})
+    itops.post(acturl, json=CLEAN_ACT)
+    assert itops.get(there).json()["elsewhere"] == []  # 아직 실행하지 않았다
+    assert executor.run_once(EXEC_KEY)[0][1] == "성공"
+    got = itops.get(there).json()
+    assert got["log"] == [] and [(x["kind"], x["target"], x["inv_seq"], x["message"]) for x in got["elsewhere"]] == [("파일정리", "applog", mine, "파일 80개, 9.4GB를 지웠습니다.")]
+    assert itops.get(acturl).json()["elsewhere"] == []  # 자기 조사에서 한 것은 log에 있다
+
+
 def test_해제와_조사에_없는_대상은_거절한다(ops, acturl, itops):  # noqa: F811
     for kind in (BACKUP_ACT, CLEAN_ACT):
         r = itops.post(acturl, json={**kind, "op": "해제"})

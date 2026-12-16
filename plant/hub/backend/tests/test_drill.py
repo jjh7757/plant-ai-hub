@@ -134,6 +134,16 @@ def test_체험_조사는_자기_자료만_실제_조사는_실제_자료만_본
     assert go(app)["opened"] == 0  # 체험 경보로 조사 건을 또 열지 않는다
 
 
+def test_시작하면_실습_자리에_알리고_알리지_못해도_조사한다(on, app, db, itops, agent, monkeypatch, tmp_path):
+    monkeypatch.setenv("HUB_DRILL_SIGNAL", str(tmp_path / "want"))
+    assert start(itops).status_code == 200 and (tmp_path / "want").read_text().isdigit()
+
+
+def test_알릴_곳이_없어도_조사는_시작한다(on, app, db, itops, agent, monkeypatch, tmp_path):
+    monkeypatch.setenv("HUB_DRILL_SIGNAL", str(tmp_path / "없는 폴더" / "want"))
+    assert start(itops).status_code == 200 and agent.calls
+
+
 def test_에이전트가_없으면_아무것도_넣지_않는다(on, app, db, itops):
     r = start(itops)
     assert r.status_code == 409 and r.json()["code"] == "no_agent"

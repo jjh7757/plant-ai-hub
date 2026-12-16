@@ -15,7 +15,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .compose import WHY_NO_MODEL, subject
+from .compose import WHY_NO_MODEL, fit, subject
 from .hubclient import HubClient, HubError
 from .judge import HIGH, LOW, SOME, Finding, parse_time
 
@@ -90,6 +90,9 @@ def _text(v: object, limit: int) -> str:
     return str(v or "").strip()[:limit]
 
 
+CAUSE_MAX = 200  # 허브가 주는 원인 글의 상한
+
+
 PRIOR_WITHIN = timedelta(hours=2)  # 앞서 끝난 조사로 치는 시간
 MAX_PRIOR = 5
 
@@ -110,7 +113,7 @@ def prior_refs(alerts: list[dict], now: datetime) -> list[str]:
 
 def _conclusion(raw: dict) -> dict | None:
     """허브가 준 결론을 다시 한번 모양만 맞춘다. 원인이 비었으면 결론으로 치지 않는다. 허브의 오답 보완 칸(AI 12)은 허브가 줬을 때만 옮긴다."""
-    cause = _text(raw.get("cause"), 100)
+    cause = fit(str(raw.get("cause") or "").strip(), CAUSE_MAX)
     if not cause:
         return None
     dicts = lambda key: [x for x in raw.get(key) or [] if isinstance(x, dict)]  # noqa: E731

@@ -5,6 +5,8 @@
 - 결과를 미리 넣어 두지 않는다. 조사 건을 연 뒤의 길(에이전트 → 도구 → 모델 → 기록 → 메일)은 실제 경보와 같다.
 - **섞이지 않게 허브가 가른다**(`only`·`only_alerts`): 체험 조사는 자기 체험 자료만, 나머지 조사와 화면은 실제 자료만 본다.
 - 한 번에 하나만 한다. 시작할 때 지난 체험의 기록과 점검 이력을 지운다. 조사 기록과 근거는 조사 건에 따로 보관되어 남는다.
+- 환경 변수 `HUB_DRILL_SIGNAL`(파일 경로)이 있으면 시작할 때 그 파일을 새로 쓴다. 시연 서버의 실습 자리(`showcase/lab/lab.py`)가 보고 앞사람이
+  비운 로그와 폴더를 바로 다시 채운다. 쓰지 못해도 조사는 시작한다.
 - 횟수와 진행 여부는 `set_today`로 옮긴 날짜가 아니라 실제 시각(`started_epoch`)으로 센다. 시연 서버는 다시 켤 때마다 같은 날짜로 돌아가기 때문이다.
 
 자료는 `plant/hub/demo/drills/*.json`(`plant/agents/incident/make_drill.py`가 실습망의 허브 DB에서 뽑음).
@@ -13,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import secrets
@@ -35,6 +38,7 @@ from . import investigate as inv
 from .interfaces.ops import _record_row
 from .models import OpAlert, OpCheckLog, OpDrill, OpInvestigation, OpInvestigationAlert, OpInvestigationArchive, OpRecord
 
+log = logging.getLogger("hub.drill")
 ACCOUNT = "drill"
 FOLDER = Path(__file__).resolve().parents[4] / "demo" / "drills"
 ORDER = ("erpconf", "dblog", "disklog", "dns", "dlp-stolen", "planted", "dlp-mistake")  # 화면의 차례. 앞의 넷은 평소 운영에서 생기는 문제다
@@ -152,8 +156,17 @@ def start(database, case_cd: Any, *, by: str) -> int:
             seq = _open(s, case_cd, by)
     except IntegrityError:  # 둘이 같은 때 눌렀다
         raise Conflict("다른 사람이 방금 조사를 시작했습니다.", code="drill_running") from None
+    _signal()
     inv.call_one(database, seq)  # 조사 건을 저장한 뒤에 부른다. 못 부르면 예약 작업이 이어서 부른다
     return seq
+
+
+def _signal() -> None:
+    if path := (os.environ.get("HUB_DRILL_SIGNAL") or "").strip():
+        try:
+            Path(path).write_text(str(clock.epoch_seconds()), encoding="ascii")
+        except OSError as e:
+            log.warning("실습 자리에 알리지 못했습니다: %s", type(e).__name__)
 
 
 def _open(s: Session, case_cd: Any, by: str) -> int:

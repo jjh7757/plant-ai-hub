@@ -261,7 +261,7 @@ def test_변경이_쏟아진_때는_되묻지_않고_건수만_적는다(db, cli
     assert len(c["changes_unaddressed"]) == 6 and c["reasked"] is False and len(investigate.provider().calls) == 2
 
 
-def test_원인이_100자를_넘으면_함께_되묻고_다시_넘으면_자르고_표기한다(db, client, agent, run):
+def test_원인이_100자를_넘으면_함께_되묻고_다시_넘으면_표기한다(db, client, agent, run):
     cfg(change_check="reask")
     long = "가" * 150
     refs = alerts(client, agent, run)["refs"]
@@ -269,9 +269,19 @@ def test_원인이_100자를_넘으면_함께_되묻고_다시_넘으면_자르�
     c = r.json()["conclusion"]
     back = investigate.provider().calls[2].history[-1]["text"]
     assert back == guidance.CAUSE_CUT_LINE  # 변경 묶음이 없으면 이 한 줄만
-    assert c["cause_cut"] is True and c["cause"].endswith("…") and len(c["cause"]) == 100 and c["reasked"] is True
+    assert c["cause_cut"] is True and c["cause"] == long and c["reasked"] is True
     d = [json.loads(e.detail) for e in llm(db) if e.result == "성공"]
     assert d[1]["reask_reasons"] == ["cause_cut"]
+
+
+@pytest.mark.parametrize("cause,want", [
+    ("가" * 98 + "다. 왜 늘었는지(어느 프로그램이 쓰는지)는 모른다", "가" * 98 + "다. 왜 늘었는지(어느 프로그램이 쓰는지)는 모른다"),  # 100자는 넘어도 온전히 남는다
+    ("app 로그가 늘었다. " + "나" * 250, "app 로그가 늘었다."),  # 상한을 넘으면 문장 끝에서 끊는다
+    ("다" * 250, "다" * 199 + "…"),
+])
+def test_원인_글은_문장_중간에서_끊지_않는다(db, client, agent, run, cause, want):
+    refs = alerts(client, agent, run)["refs"]
+    assert conclude(client, agent, run, refs, use(ask()), lambda req: use(end(refs, cause=cause))).json()["conclusion"]["cause"] == want
 
 
 def test_변경도_원인_길이도_함께_되묻는다(db, client, agent, run):

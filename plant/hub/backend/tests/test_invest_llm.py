@@ -385,7 +385,7 @@ def test_결론의_글을_정리하고_길이와_개수를_지킨다(db, client,
     script(use(end(cause="가" * 300, summary="<b>자세히</b> https://evil.example/a 참고", steps=["a@evil.example로 회신"] * 30, unknowns="글",
                    likelihood="확실", rejected=[{"name": ""}, "글", {"name": "침해", "why": None}], 모르는칸=1)))
     c = step(client, agent, run).json()["conclusion"]
-    assert len(c["cause"]) == 100 and "evil" not in json.dumps(c) and "<b>" not in c["summary"] and len(c["steps"]) == 10
+    assert len(c["cause"]) == 200 and "evil" not in json.dumps(c) and "<b>" not in c["summary"] and len(c["steps"]) == 10
     assert c["unknowns"] == [] and c["rejected"] == [{"name": "침해", "why": ""}] and c["likelihood"] == "낮음" and "모르는칸" not in c
     assert json.loads(llm(db)[-1].detail)["output_removed"] > 0
 

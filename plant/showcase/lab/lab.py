@@ -2,9 +2,11 @@
 
 | 자리 | 무엇 | 비운 뒤 |
 |---|---|---|
-| 실습용 DB `erp_hist` | 로그 128MB 고정. 86%까지 채워 둔다 | 10분 뒤 다시 채운다 |
-| 실습용 폴더 `applog` | 보관 기간이 지난 로그 14개(2.0GB)와 오늘 로그(0.9GB). **크기만 있고 디스크를 쓰지 않는 파일**이다 | 10분 뒤 다시 만든다 |
+| 실습용 DB `erp_hist` | 로그 128MB 고정. 86%까지 채워 둔다 | 3분 뒤 다시 채운다 |
+| 실습용 폴더 `applog` | 보관 기간이 지난 로그 14개(2.0GB)와 오늘 로그(0.9GB). **크기만 있고 디스크를 쓰지 않는 파일**이다 | 3분 뒤 다시 만든다 |
 
+- 누가 조사 체험을 시작하면 기다리지 않고 바로 채운다. 허브가 `LAB_SIGNAL` 파일을 새로 쓰는 것으로 안다(허브는 이 자리에 다른 길이 없다).
+  그래야 앞사람이 비운 직후에 맡긴 조사에서도 조치를 실행할 수 있다.
 - 업무 DB와 서버의 실제 로그는 여기서 다루지 않는다. 로그인 `lab_op`는 실습용 DB만 채우고 백업할 수 있다.
 - 채울 때마다 백업 자리를 비우고 전체 백업을 새로 받는다. 그래서 여러 번 눌러도 백업 파일이 쌓이지 않고 로그 백업의 순서는 이 자리 안에서 이어진다.
 - 실패해도 조치 서버는 계속 돈다. 그때 화면에는 용량 조치를 할 수 없다고 나온다.
@@ -30,8 +32,9 @@ LOGS = Path(os.environ.get("LAB_LOG_DIR", "/var/lib/plant/lab-log"))
 REPO = Path(os.environ.get("PLANTBACKUP_DATA_DIR", "/var/lib/plant/lab-backup"))
 STAGING = Path(os.environ.get("PLANTBACKUP_STAGING_DIR", "/var/lib/plant/lab-staging"))
 BACKUP = os.environ.get("LAB_BACKUP_BIN", "/app/plant/ops/backup/.venv/bin/plantbackup")
+SIGNAL = Path(os.environ.get("LAB_SIGNAL", "/run/lab-signal/want"))
 FILL_PCT, LOW_PCT = 86, 80  # 여기까지 채운다 / 이보다 낮으면 누군가 비운 것이다
-AGAIN_SEC = 600
+AGAIN_SEC = 180
 KEEP_DAYS, OLD_FILES = 7, 14
 OLD_SIZE, TODAY_SIZE = 150_000_000, 930_000_000
 MAX_BATCH = 400  # 채우기 한 번의 상한(한 묶음이 약 0.5MB라 로그 크기를 넘지 않는다)
@@ -108,13 +111,13 @@ class Spot:
         self.since: float | None = None
         self.first = True
 
-    def tick(self) -> bool:
+    def tick(self, at_once: bool = False) -> bool:
         if not self.empty():
             self.since, self.first = None, False
             return False
         now = self.clock()
         self.since = now if self.since is None else self.since
-        if not self.first and now - self.since < AGAIN_SEC:
+        if not self.first and not at_once and now - self.since < AGAIN_SEC:
             return False
         self.fill()
         self.since, self.first = None, False
@@ -122,14 +125,33 @@ class Spot:
         return True
 
 
+def asked() -> float:
+    """허브가 마지막으로 알린 때(없으면 0)."""
+    try:
+        return SIGNAL.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def wait(seen: float, every: float, step: float = 1, sleep=time.sleep) -> bool:
+    """`every`초를 기다린다. 그 사이에 허브가 알리면 곧바로 True."""
+    for _ in range(int(every / step)):
+        if asked() != seen:
+            return True
+        sleep(step)
+    return asked() != seen
+
+
 def keep(spots: list[Spot], every: float = 20) -> None:
+    seen, at_once = asked(), False
     while True:
         for s in spots:
             try:
-                s.tick()
+                s.tick(at_once)
             except Exception as e:  # noqa: BLE001 - 실습 자리의 오류가 조치 서버를 멈추지 않는다
                 log.warning("실습 자리 %s: %s: %s", s.name, type(e).__name__, str(e)[:200])
-        time.sleep(every)
+        if at_once := wait(seen, every):
+            seen = asked()
 
 
 def main() -> None:

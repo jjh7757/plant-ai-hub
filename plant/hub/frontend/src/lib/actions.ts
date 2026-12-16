@@ -13,6 +13,9 @@ export const KIND: Record<ActionKind, { undo: boolean; timed: boolean; startOff:
   파일정리: { undo: false, timed: false, startOff: true, sure: true, sec: 60 },
 };
 
+/** 처음에 고르지 않을 조치: 업무가 멈추거나 되돌릴 수 없는 것. 누른 뒤 한 번 더 묻는 조치가 하나뿐이면 골라 둔다(버튼만 누르면 된다). */
+export const startOff = <T extends { kind: ActionKind }>(acts: T[]): T[] => acts.filter((a) => KIND[a.kind].startOff && !(acts.length === 1 && KIND[a.kind].sure));
+
 /** 요청을 보내고 끝날 때까지 1초마다 묻는다. 정해 둔 시간(기본 60초)이 지나면 그때의 상태 그대로 돌려준다(끝났다고 하지 않는다). */
 export async function runAction(send: () => Promise<ActionRow>, read: (seq: number) => Promise<ActionRow>, onSlow: () => void,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), seconds = 60): Promise<ActionRow> {

@@ -1,8 +1,9 @@
 // 조사 화면 첫 쪽의 조치: 고른 것을 한 번에 실행하고 결과를 그 자리에 적는다(op/actions.py). 대상은 저장된 기록에서 허브가 채운다.
 import { get, post, useDialogs } from "@plant/ui";
 import { useState } from "react";
+import { Link } from "react-router";
 import type { ActionBoard, ActionKind, ActionRow, TodoAct } from "../api";
-import { KIND, actionState, capacity, left, runAction } from "../lib/actions";
+import { KIND, actionState, capacity, left, runAction, startOff } from "../lib/actions";
 import { please } from "../lib/polite";
 import { Block, errText } from "./Parts";
 
@@ -22,7 +23,7 @@ const keyOf = (a: TodoAct) => a.kind + a.target;
 export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url: string; board: ActionBoard | null; error: string; reload: () => Promise<void> }) {
   const { confirm } = useDialogs();
   const [minutes, setMinutes] = useState(60);
-  const [off, setOff] = useState<Set<string>>(() => new Set(acts.filter((a) => KIND[a.kind].startOff).map(keyOf)));  // 업무가 멈추거나 되돌릴 수 없는 것은 처음에 고르지 않는다
+  const [off, setOff] = useState<Set<string>>(() => new Set(startOff(acts).map(keyOf)));
   const [busy, setBusy] = useState<Map<string, string>>(new Map());
   const [fail, setFail] = useState<Map<string, string>>(new Map());
   const say = (f: typeof setBusy, k: string, t?: string) => f((m) => { const n = new Map(m); if (t) n.set(k, t); else n.delete(k); return n; });
@@ -32,7 +33,8 @@ export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url:
     const up = (a.kind === "서비스재시작" && board?.device.services.some((s) => s.name === a.target && s.up)) || !!cap?.normal;
     const no = !board ? "" : !board.device.can.includes(a.kind) || cap?.missing || (a.kind === "서비스재시작" && !board.device.services.some((s) => s.name === a.target))
       ? board.device.errors[0] ?? "이 조치를 할 장비가 연결되어 있지 않습니다." : "";
-    return { a, k: keyOf(a), now, up, no, cap, last: board?.log.find((x) => x.kind === a.kind && x.target === a.target) };
+    return { a, k: keyOf(a), now, up, no, cap, last: board?.log.find((x) => x.kind === a.kind && x.target === a.target),
+      other: cap?.normal ? board?.elsewhere?.find((x) => x.kind === a.kind && x.target === a.target) : undefined };
   };
   const rows = acts.map(row), open = rows.filter((r) => !r.now && !r.up && !r.no && !r.cap?.wait), picked = open.filter((r) => !off.has(r.k));
   async function run(a: TodoAct, op: "적용" | "해제") {
@@ -54,7 +56,7 @@ export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url:
   return (
     <Block title="조치">
       {error && <div className="mb-2 text-danger" role="alert">{error}</div>}
-      <ul className="acts">{rows.map(({ a, k, now, up, no, cap, last }) => {
+      <ul className="acts">{rows.map(({ a, k, now, up, no, cap, last, other }) => {
         const w = WORD[a.kind], free = !now && !up && !no && !cap?.wait;
         return (
           <li key={k}>
@@ -67,7 +69,7 @@ export function Respond({ acts, url, board, error, reload }: { acts: Act[]; url:
               {busy.has(k) ? <span role="status">{busy.get(k)}</span>
                 : now ? <span className="text-ok">{w.now}{now.left_sec != null && ` ${left(now.left_sec)} 뒤에 자동으로 풀립니다.`}{now.hits > 0 && ` 지금까지 패킷 ${now.hits.toLocaleString()}개를 막았습니다.`}</span>
                 : up ? <span className="text-ok">{cap?.normal || "정상으로 응답하고 있습니다."}</span> : no || cap?.wait || [cap?.effect ?? w.effect, cap?.now, ...a.notes.map(please)].filter(Boolean).join(" ")}
-              {fail.has(k) ? <div className="text-danger" role="alert">{fail.get(k)}</div> : last && !busy.has(k) && <div>{actionState(last)}</div>}
+              {fail.has(k) ? <div className="text-danger" role="alert">{fail.get(k)}</div> : !busy.has(k) && (last ? <div>{actionState(last)}</div> : other && <div>{actionState(other)} <Link className="link" to={`/investigations/${other.inv_seq}`}>{other.inv_seq}번 조사</Link>에서 처리했습니다.</div>)}
             </div>
           </li>
         );

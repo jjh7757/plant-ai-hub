@@ -7,7 +7,7 @@ import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, Ve
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
 import { capacity } from "../lib/actions";
-import { modelCause, recordLine, stepRows, type StepRow } from "../lib/investigate";
+import { modelCause, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
 import { Evidence, SectionView } from "../parts/Report";
@@ -119,19 +119,21 @@ function Detail({ seq }: { seq: number }) {
   );
 }
 
+const stuck = (c: ReturnType<typeof capacity>) => !!(c?.wait || c?.normal);
+
 /** 첫 쪽: 구성 그림에 이상이 난 곳과 지나간 길, 그 옆에 바로 실행할 조치. 설명과 근거는 다른 탭에 있다. */
 function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: ReturnType<typeof modelCause>; left: number; onMore: () => void }) {
   const acts = d.todo.flatMap((x) => x.acts.map((a) => ({ ...a, notes: x.notes }))), url = `op/investigations/${d.inv_seq}/actions`;
   const { data: board, error, reload } = useLoad(async () => (acts.length ? await get<ActionBoard>(`${url}?auto=1`) : null), [url, acts.length]);
-  const on = (board?.device.active.length ?? 0) > 0 || acts.some((a) => board && capacity(a.kind, a.target, board.device)?.wait);
-  useEffect(() => {  // 걸린 조치가 있으면 남은 시간과 막은 횟수를, 기다리는 조치가 있으면 이제 할 수 있는지를 새로 읽는다
+  const on = (board?.device.active.length ?? 0) > 0 || acts.some((a) => board && stuck(capacity(a.kind, a.target, board.device)));
+  useEffect(() => {  // 걸린 조치가 있으면 남은 시간과 막은 횟수를, 지금은 할 것이 없는 용량 조치가 있으면 다시 할 수 있게 됐는지를 새로 읽는다
     if (!on) return;
     const t = setInterval(() => { if (!document.hidden) void reload(); }, 15000);
     return () => clearInterval(t);
   }, [on, reload]);
   return (
     <>
-      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">AI 의견이며 {LIKELY[cause.likelihood] ?? cause.likelihood}</span></> : (d.top_cause ? polite(d.top_cause) : "유력한 원인을 찾지 못했습니다.")}</p>
+      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">AI 의견이며 {LIKELY[cause.likelihood] ?? cause.likelihood}</span></> : (d.top_cause ? polite(whole(d.top_cause)) : "유력한 원인을 찾지 못했습니다.")}</p>
       <div className="incident">
         {(d.path.hops.length > 0 || d.path.marks.length > 0) && <SystemMap p={d.path} acts={acts} board={board} />}
         <div className="min-w-0">

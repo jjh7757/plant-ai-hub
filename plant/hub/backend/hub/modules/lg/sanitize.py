@@ -98,6 +98,14 @@ def clean_output(text: str, max_chars: int, known: frozenset[str] = frozenset(),
     return t, n
 
 
+def fit(text: str, limit: int) -> str:
+    """길면 문장 끝에서 끊는다. 첫 문장부터 넘치면 그때만 글자 수에서 자르고 `…`를 붙인다."""
+    if len(text) <= limit:
+        return text
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", text[: limit + 1])]
+    return text[: ends[-1]] if ends else text[: limit - 1].rstrip() + "…"
+
+
 def escape_data(text: str) -> str:
     """데이터 구획 안의 글: `<`·`>`를 바꿔 넣어 구획을 닫거나 새로 열지 못하게 한다(01 4.4절)."""
     return normalize(text).replace("<", "‹").replace(">", "›")

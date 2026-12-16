@@ -221,6 +221,14 @@ def test_원인_이름은_100자까지만_올린다():
     within_hub_limits(hub.posted)
 
 
+def test_긴_원인은_기록에는_온전히_이름에는_문장_끝까지만_적는다():
+    first = "applog 폴더의 로그 파일이 약 0.8GB 늘어났고, 보관 7일이 지난 로그 2.0GB도 정리되지 않았다."
+    cause = first + " 왜 늘었는지(어느 프로그램이 쓰는지)는 이 서버에서 프로그램과 로그와 변경 기록이 들어오지 않아 확인하지 못했다. 담당자가 서버에서 확인해야 한다"
+    hub = InvHub(PMS, [concludes(cause=cause)])
+    go(hub)
+    assert hub.posted["causes"][0]["name"] == first and any(ln.startswith(cause + " (가능성") for x in hub.posted["sections"] for ln in x["lines"])
+
+
 # ---------------------------------------------------------------- 허브가 거절하거나 늦을 때
 
 

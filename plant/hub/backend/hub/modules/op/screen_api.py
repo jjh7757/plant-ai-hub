@@ -195,7 +195,7 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
                 undo_access(s, p)
             if s.get(OpInvestigation, inv_seq) is None:
                 raise NotFound("조사 기록이 없습니다.")
-            return {"device": actions.device(s), "log": actions.log_of(s, inv_seq)}
+            return {"device": actions.device(s), "log": actions.log_of(s, inv_seq), "elsewhere": actions.done_elsewhere(s, inv_seq)}
 
     @r.post("/api/v1/op/investigations/{inv_seq}/actions", summary="조치 실행하기 (H15)")
     def act(inv_seq: int, body: dict = Body(...), p: Principal = Depends(itops)):

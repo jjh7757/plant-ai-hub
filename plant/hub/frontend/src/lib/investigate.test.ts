@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argText, modelCause, recordLine, stepRows } from "./investigate";
+import { argText, modelCause, recordLine, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
@@ -32,6 +32,13 @@ describe("단계별 조사", () => {
     expect(recordLine("rec.space", { at, host: "erp", service: "db-log", text: "로그 1024MB 중 92% 사용" })).toEqual({ at: at.slice(11, 19), text: "erp 로그 1024MB 중 92% 사용" });
     expect(recordLine("erp.x", { a: 1 })).toBeNull();
     expect(recordLine("rec.logs", "글")).toBeNull();
+  });
+
+  it("글자 수에서 잘린 글은 끊긴 문장을 빼고 보인다", () => {
+    expect(whole("app-2026-12-16.log가 늘었고 2.0GB도 정리되지 않았다. 왜 늘었는지(어느 프로그램이 쓰는…")).toBe("app-2026-12-16.log가 늘었고 2.0GB도 정리되지 않았다.");
+    expect(whole("정리되지 않았다. 왜 늘었는지(어느 프로그램이 쓰는...")).toBe("정리되지 않았다.");
+    expect(whole("문장 하나뿐인데 잘린 글이라 그대로…")).toBe("문장 하나뿐인데 잘린 글이라 그대로…");
+    expect(whole("원인이다. 이유는 모른다")).toBe("원인이다. 이유는 모른다");
   });
 
   it("모델의 결론을 나눈다", () => {

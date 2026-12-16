@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ActionRow } from "../api";
-import { KIND, actionState, capacity, left, runAction } from "./actions";
+import { KIND, actionState, capacity, left, runAction, startOff } from "./actions";
 
 const row = (o: Partial<ActionRow>): ActionRow => ({ action_seq: 7, kind: "주소차단", op: "적용", target: "10.0.0.9", minutes: 60, state: "대기",
   by: "서동민", requested_at: "2027-01-18T10:00:00", done_at: null, message: null, ...o });
@@ -51,6 +51,12 @@ describe("조치", () => {
     expect(capacity("파일정리", "etc", d)!.missing).toBe(true);
     expect(capacity("파일정리", "applog", { ...d, folders: undefined })).toEqual({ missing: false, normal: "", now: "" });  // 예전 허브
     expect(capacity("주소차단", "10.0.0.9", d)).toBeNull();
+  });
+  it("되돌릴 수 없는 조치는 처음에 고르지 않고, 한 번 더 묻는 조치 하나뿐이면 골라 둔다", () => {
+    const off = (...ks: (keyof typeof KIND)[]) => startOff(ks.map((kind) => ({ kind }))).map((a) => a.kind);
+    expect(off("파일정리")).toEqual([]);
+    expect(off("로그백업", "파일정리")).toEqual(["파일정리"]);
+    expect(off("서버분리")).toEqual(["서버분리"]);  // 누르면 묻지 않고 업무가 멈춘다
   });
   it("종류별 성질: 용량 조치는 해제와 시간이 없고 파일 정리만 처음에 고르지 않고 다시 묻는다", () => {
     expect([KIND.로그백업, KIND.파일정리].map((k) => [k.undo, k.timed])).toEqual([[false, false], [false, false]]);
