@@ -343,6 +343,25 @@ demo_data_only = true     # 꾸민 자료만 보낸다는 표시. 추론이 서�
 
 생각 기능은 어댑터가 `additionalModelRequestFields = {"thinking": {"type": "disabled"}}`로 명시해 끈다. Sonnet 5는 이 값을 받는다. 3에서 이 값 때문에 `ValidationException`이 나면, 모델 카드의 최신 끄는 방식을 확인해 `providers.THINKING_OFF`를 고친다.
 
+**단계별 조사도 Bedrock으로(2026-12-16 추가).** `[lg.investigate]`의 `provider`에 `bedrock`을 받는다(`providers.BedrockInvestigator`, Converse 도구 사용).
+
+```toml
+[lg.investigate]
+enabled = true
+provider = "bedrock"
+model_id = "anthropic.claude-sonnet-5"       # 운영. 시연 계정은 "global.anthropic.claude-sonnet-4-6"과 아래 줄
+demo_data_only = false                       # global. 프로필은 이 표에도 true라고 적어야 뜬다
+```
+
+- 리전·엔드포인트(`endpoint_url`)·연결 시간 제한·throttling 재시도 횟수는 `[lg]`의 값을 쓴다. 읽기 시간 제한은 이 표의 `timeout_sec`이다.
+- `model_id`는 `[lg]`와 같은 규칙으로 검사한다(`check_model_id`). `us.`·`apac.` 프로필과 ARN은 거부하고, `global.`은 이 표의 `demo_data_only = true`일 때만 받는다.
+  Gemini와 달리 `api_key_env`는 쓰지 않는다. 자격 증명은 boto3 기본 체인이다.
+- 대화는 허브가 보관하고 매번 다시 보낸다. 모델이 낸 content 블록(`text`·`toolUse`)을 받은 그대로 되돌리고, 조회 결과는 다음 user 메시지의 `toolResult`로 묶는다.
+  결론만 받아야 할 때는 `toolChoice = {tool: conclude}`, 다시 부를 때는 `{any: {}}`(여러 개 중 고르기는 Converse에 없어서 허브가 다시 검사한다).
+- `stopReason = max_tokens`면 도구 인자가 잘렸을 수 있어 결과를 버리고 `max_tokens`로 알린다(허브가 짧게 쓰라고 하고 다시 부른다). 생각 기능은 위와 같이 끈다.
+- 글로벌 프로필이면 감사 `LLM호출`(목적 `incident.investigate`) 세부에 `cross_region = "global"`이 붙는다.
+- 시험: `tests/test_invest_llm.py`의 "bedrock 어댑터" 구역(가짜 클라이언트, AWS를 부르지 않는다). 실습망 실측은 `plant/agents/incident/README.md`의 "Bedrock 단계별 조사".
+
 ## 사내 모델 경로 (04)
 
 설계는 AI 04(`docs/설계/50-AI/04-사내-모델.md`). 사내 추론 서버(llama.cpp `llama-server`, 운영은 vLLM)의 모델을 둘째 공급자로 쓴다.

@@ -838,3 +838,106 @@ def test_기록에서_본_도메인은_누를_수_없는_표기로_남긴다():
                 "hanbit-heavey.example.evil.example", "www.hanbit-heavey.example", "hanbit-heavey[.]example[.]evil", "evil.example"):
         out, n = go(f"여기 {bad} 확인")
         assert "hanbit" not in out and "evil" not in out and n >= 1, (bad, out)
+
+
+# ---------------------------------------------------------------- bedrock 어댑터 (가짜 클라이언트, 네트워크 없음)
+
+
+@pytest.mark.parametrize("raw,ok", [
+    ({"provider": "bedrock", "model_id": "anthropic.claude-sonnet-5"}, True),
+    ({"provider": "bedrock", "model_id": "global.anthropic.claude-sonnet-4-6", "demo_data_only": True}, True),
+    ({"provider": "bedrock", "model_id": "global.anthropic.claude-sonnet-4-6"}, False),  # 시연 표시 없이 글로벌 프로필은 안 된다
+    ({"provider": "bedrock", "model_id": "us.anthropic.claude-sonnet-4-6", "demo_data_only": True}, False),
+    ({"provider": "bedrock", "model_id": "gemini-3.8-flash"}, False),
+])
+def test_bedrock_조사_모델은_lg와_같은_규칙(raw, ok):
+    if ok:
+        assert lgconfig.parse({"investigate": raw}).investigate.provider == "bedrock"
+    else:
+        with pytest.raises(ConfigError):
+            lgconfig.parse({"investigate": raw})
+
+
+class FakeConverse:
+    """bedrock-runtime 클라이언트 흉내: 받은 요청을 남기고 정해진 응답을 돌려준다."""
+
+    def __init__(self, *outs):
+        self.outs, self.reqs = list(outs), []
+
+    def converse(self, **req):
+        self.reqs.append(json.loads(json.dumps(req)))
+        o = self.outs.pop(0)
+        if isinstance(o, Exception):
+            raise o
+        return o
+
+    def install(self, model_id="anthropic.claude-sonnet-5"):
+        investigate.set_provider(providers.BedrockInvestigator(model_id, lgconfig.parse({}), client=self, sleep=lambda s: None))
+        return self
+
+
+def tu(name, i, **args):
+    return {"toolUse": {"toolUseId": i, "name": name, "input": args}}
+
+
+def said(*blocks, stop="tool_use", i=900, o=40):
+    return {"output": {"message": {"role": "assistant", "content": list(blocks)}}, "stopReason": stop,
+            "usage": {"inputTokens": i, "outputTokens": o, "totalTokens": i + o}}
+
+
+def test_bedrock_요청_꼴과_전체_흐름(db, client, agent, run):
+    cfg(provider="bedrock", model_id="anthropic.claude-sonnet-5", max_turns=2)
+    rec(db, text="설정 줄", host="fw")
+    first = [{"text": "기록을 본다"}, tu("rec_logs", "t1", host="fw", why="본다"), tu("rec_sources", "t2", why="있나")]
+    f = FakeConverse(said(*first), said(tu("conclude", "t3", **end()[1]))).install()
+    out = step(client, agent, run, note="규칙 판정").json()
+    assert out["provider"] == "bedrock" and out["usage"] == {"input_tokens": 900, "output_tokens": 40}
+    tool(client, agent, run, out["calls"][0])
+    assert step(client, agent, run).json()["conclusion"]["cause"] == "설정 변경"
+    b0, b1 = f.reqs
+    assert set(b0) == {"modelId", "system", "messages", "toolConfig", "inferenceConfig", "additionalModelRequestFields"}
+    assert b0["inferenceConfig"] == {"maxTokens": 8000} and b0["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
+    assert [m["role"] for m in b0["messages"]] == ["user"] and "toolChoice" not in b0["toolConfig"]
+    assert b0["toolConfig"]["tools"][-1]["toolSpec"]["name"] == "conclude"
+    assert "inputSchema" in b0["toolConfig"]["tools"][0]["toolSpec"]
+    assert [m["role"] for m in b1["messages"]] == ["user", "assistant", "user"]
+    assert b1["messages"][1]["content"] == first  # 받은 그대로 되돌린다
+    r1, r2 = b1["messages"][2]["content"]  # 두 결과가 한 user 메시지에 묶인다
+    assert r1["toolResult"]["toolUseId"] == "t1" and "설정 줄" in r1["toolResult"]["content"][0]["text"]
+    assert r2["toolResult"]["toolUseId"] == "t2" and "[실행되지 않음]" in r2["toolResult"]["content"][0]["text"]
+    assert b1["toolConfig"]["toolChoice"] == {"tool": {"name": "conclude"}}  # 마지막 차례는 결론만
+
+
+def test_bedrock_글로벌_프로필은_감사에_표시한다(db, client, agent, run):
+    cfg(provider="bedrock", model_id="global.anthropic.claude-sonnet-4-6", demo_data_only=True)
+    FakeConverse(said(tu("rec_logs", "t1", why="x"))).install("global.anthropic.claude-sonnet-4-6")
+    assert step(client, agent, run).status_code == 200
+    d = json.loads(llm(db)[-1].detail)
+    assert d["cross_region"] == "global" and d["demo_data_only"] is True and d["provider"] == "bedrock"
+
+
+def test_bedrock_글만_낸_차례_뒤에는_재촉하고_빈_응답은_자리를_채운다(db, client, agent, run):
+    f = FakeConverse(said({"text": "생각 중"}, stop="end_turn"), said(stop="end_turn"), said(tu("rec_logs", "t1", why="x"))).install()
+    cfg(provider="bedrock", model_id="anthropic.claude-sonnet-5")
+    assert step(client, agent, run).status_code == 200 and len(f.reqs) == 3
+    m = f.reqs[2]["messages"]
+    assert [x["role"] for x in m] == ["user", "assistant", "user", "assistant", "user"]
+    assert m[3]["content"] == [{"text": "(빈 응답)"}] and m[4]["content"][0]["text"] == investigate.NUDGE
+    assert f.reqs[1]["toolConfig"]["toolChoice"] == {"any": {}}  # 다시 부를 때는 도구를 반드시 고른다
+
+
+def test_bedrock_출력_한도와_오류(db, client, agent, run):
+    from botocore.exceptions import ClientError
+
+    cfg(provider="bedrock", model_id="anthropic.claude-sonnet-5")
+    f = FakeConverse(said(tu("rec_logs", "t1"), stop="max_tokens", i=500, o=8000), said(tu("rec_logs", "t2", why="x"))).install()
+    r = step(client, agent, run)
+    assert r.status_code == 200 and len(f.reqs) == 2 and "잘렸다" in f.reqs[1]["system"][0]["text"]
+    assert [(t.status, t.error) for t in rows(db)] == [("실패", "max_tokens"), ("완료", None)]
+    err = lambda code, st: ClientError({"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": st}}, "Converse")  # noqa: E731
+    f = FakeConverse(err("ThrottlingException", 429), said(tu("rec_logs", "t3", why="x"))).install()
+    assert step(client, agent, run).status_code == 200 and len(f.reqs) == 2  # throttling만 다시
+    f = FakeConverse(err("AccessDeniedException", 403)).install()
+    r = step(client, agent, run)
+    assert r.status_code == 503 and r.json()["reason"] == "AccessDeniedException" and len(f.reqs) == 1
+    assert llm(db)[-1].result == "공급자오류"

@@ -83,7 +83,8 @@ full_text_purposes = ["briefing.compose", "incident.compose"]
 # 기본은 끔. 꺼져 있으면 503 investigate_disabled(fallback)이고 에이전트는 규칙 판정만으로 조사 기록을 만든다.
 [lg.investigate]
 enabled = false
-# stub(시험·오프라인 시연, 네트워크 없음) 또는 gemini
+# stub(시험·오프라인 시연, 네트워크 없음), gemini, bedrock(Converse 도구 사용. 리전·엔드포인트는 [lg]의 값,
+# model_id는 [lg]와 같은 규칙: 리전 내 기본 모델 ID, 이 표의 demo_data_only = true일 때만 global.anthropic.… 프로필)
 provider = "stub"
 model_id = "gemini-3.8-flash"
 # API 키 값은 이 환경 변수에만 둔다(이 파일·감사·로그에 남기지 않는다)

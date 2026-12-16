@@ -80,9 +80,10 @@ def provider() -> Investigator:
     global _investigator, _investigator_for
     if _forced is not None:
         return _forced
-    ic = lgconfig.current().investigate
+    lg = lgconfig.current()
+    ic = lg.investigate
     if _investigator is None or _investigator_for is not ic:
-        _investigator, _investigator_for = providers.build_investigator(ic), ic
+        _investigator, _investigator_for = providers.build_investigator(ic, lg), ic
     return _investigator
 
 
@@ -543,6 +544,8 @@ def _call(database, caller: Caller, args: dict, plan: Plan) -> tuple[StepResult,
     """한 번 부르고 감사·사용량·차례를 남긴다. 실패면 503 `llm_unavailable`(fallback)."""
     p, agent_cd, ic = plan.provider, caller.auth.agent_cd, lgconfig.current().investigate
     base = {"purpose": PURPOSE, "provider": p.name, "model_id": p.model_id, "tier": gateway.TIER_EXTERNAL, "turn": plan.turn_no}
+    if p.name == "bedrock" and p.model_id.split(".", 1)[0].lower() == lgconfig.DEMO_PROFILE_PREFIX:
+        base["cross_region"] = "global"  # 글로벌 추론 프로필(시연 전용): 추론이 서울 밖에서 될 수 있다
     probe = gateway.breaker_admit(database, p.name)
     if probe is None:  # 부르지 않았으므로 횟수에 세지 않는다
         with database.session() as s:

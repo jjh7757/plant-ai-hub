@@ -25,7 +25,8 @@
 
 단계별 조사(AI 06 4.1절, 2026-12-14 추가):
 
-- `[lg.investigate]`: 조사 공급자(`stub`·`gemini`). Gemini 무료 등급은 00 3.3절의 조건(서울 리전 안 처리, 학습 미사용)을 만족하지 않는 시연용이라
+- `[lg.investigate]`: 조사 공급자(`stub`·`gemini`·`bedrock`). `bedrock`은 `[lg]`의 리전·엔드포인트·연결 시간 제한·throttling 재시도를 쓰고,
+  `model_id`는 `[lg]`와 같은 규칙(리전 내 기본 모델 ID, 이 표의 `demo_data_only = true`일 때만 `global.` 프로필)으로 검사한다. Gemini 무료 등급은 00 3.3절의 조건(서울 리전 안 처리, 학습 미사용)을 만족하지 않는 시연용이라
   `demo_data_only = true`라고 적어야만 뜬다(꺼 두었어도 검사한다). 횟수·토큰·시간의 상한은 기본값보다 줄일 수만 있다.
   키 값은 `api_key_env`가 가리키는 환경 변수에만 있고, 허브의 다른 비밀을 가리키면 뜨지 않는다(그 값이 밖으로 나간다).
 """
@@ -117,7 +118,7 @@ class LocalConfig:
     full_text_purposes: tuple[str, ...] = ("briefing.compose", "incident.compose")
 
 
-INVESTIGATE_PROVIDERS = ("stub", "gemini")
+INVESTIGATE_PROVIDERS = ("stub", "gemini", "bedrock")
 # 기본값이 곧 상한이다(06 4.1절). 파일로는 줄일 수만 있다
 INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "enabled": False,
@@ -366,6 +367,11 @@ def check_investigate(raw: Any) -> InvestigateConfig:
                           "꾸민 자료와 실습망 기록만 보낸다는 뜻으로 demo_data_only = true를 적어야 허브가 뜹니다.")
     if not isinstance(r["model_id"], str) or not _INVESTIGATE_MODEL_RE.match(r["model_id"]):
         raise ConfigError("[lg.investigate] model_id는 영문 소문자·숫자·.-로 된 2~64자입니다.")
+    if r["provider"] == "bedrock":  # [lg]와 같은 규칙: 리전 내 기본 모델 ID, demo_data_only일 때만 global. 프로필
+        try:
+            check_model_id(r["model_id"], demo_data_only=r["demo_data_only"])
+        except ConfigError as e:
+            raise ConfigError(f"[lg.investigate] {e.message}") from None
     env = r["api_key_env"]
     if not isinstance(env, str) or not _ENV_NAME_RE.match(env):
         raise ConfigError("[lg.investigate] api_key_env는 환경 변수 이름(영문 대문자·숫자·_)입니다. 키 값은 이 파일에 넣지 않습니다.")

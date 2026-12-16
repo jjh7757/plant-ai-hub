@@ -1,6 +1,6 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
-    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더]
+    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -12,6 +12,8 @@
 
 조건은 벌이기 전에 이 파일에 적어 두었다(`CASES`). 글로 된 답이라 낱말로 대조하고, 전문은 `trial/results/live_steps.jsonl`에 남겨 사람이 다시 읽는다.
 모델은 Gemini다. 키는 `gemini.local.env`(저장소 밖)의 `GEMINI_API_KEY`이고 허브 프로세스에만 준다. **실습망의 기록과 꾸민 자료만** 나간다.
+`--bedrock`이면 허브의 `[lg]`와 `[lg.investigate]`를 모두 Bedrock 글로벌 프로필(`BEDROCK_MODEL`, 시연 전용 `demo_data_only`)로 바꾼다.
+자격 증명은 이 PC의 AWS 기본 체인이고, 결과는 Gemini 기록과 섞이지 않게 `trial/results/live_steps_bedrock.jsonl`에 남긴다.
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
 """
 
@@ -30,6 +32,8 @@ from live_check import HERE, NETLAB, PLANT, Stack, collect, ic, query
 
 sys.path.insert(0, str(NETLAB / "tools"))
 OUT = HERE / "trial" / "results" / "live_steps.jsonl"
+OUT_BEDROCK = HERE / "trial" / "results" / "live_steps_bedrock.jsonl"
+BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-6"  # 서울 리전 Sonnet 5 이용 자격이 막힌 개인 계정에서 부를 수 있는 모델(허브 README "실제 Bedrock 확인")
 GROUPS = "services,host,fw,mailauth,remote,records" + (",dlp" if "PLANTCOLLECT_DLP_CONTAINER=" in lc.LAB_ENV.read_text(encoding="utf-8") else "")
 PLANT_PROG = "/tmp/.cache/kworker-upd"
 
@@ -69,6 +73,22 @@ def gemini_vars(work: Path) -> dict[str, str]:
     path = work / "hub.gemini.toml"
     path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
     return {"HUB_TOML": str(path), "HUB_GEMINI_KEY": key}
+
+
+
+def bedrock_vars(work: Path) -> dict[str, str]:
+    """`[lg]`와 단계별 조사를 모두 Bedrock 글로벌 프로필로 바꾼 임시 `hub.toml`. 저장소의 파일은 고치지 않는다."""
+    text = (ic.HUB / "hub.toml").read_text(encoding="utf-8")
+    head, _, tail = text.partition("[lg.investigate]")
+    for pat, new in ((r'^provider = "stub"', 'provider = "bedrock"'), (r'^model_id = "anthropic\.claude-sonnet-5"', f'model_id = "{BEDROCK_MODEL}"'),
+                     (r"^demo_data_only = false", "demo_data_only = true")):
+        head = re.sub("(?m)" + pat, new, head, count=1)
+    for pat, new in ((r"^enabled = false", "enabled = true"), (r'^provider = "stub"', 'provider = "bedrock"'),
+                     (r'^model_id = "gemini-3\.8-flash"', f'model_id = "{BEDROCK_MODEL}"'), (r"^demo_data_only = false", "demo_data_only = true")):
+        tail = re.sub("(?m)" + pat, new, tail, count=1)
+    path = work / "hub.bedrock.toml"
+    path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
+    return {"HUB_TOML": str(path)}
 
 
 # ---------------------------------------------------------------- 사고
@@ -219,7 +239,10 @@ def main() -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
     score: list[tuple[str, bool]] = []
-    with lc.running(use_mail="--mail" in argv, hub_vars=gemini_vars(tmp)) as st:
+    global OUT
+    if "--bedrock" in argv:
+        OUT = OUT_BEDROCK
+    with lc.running(use_mail="--mail" in argv, hub_vars=bedrock_vars(tmp) if "--bedrock" in argv else gemini_vars(tmp)) as st:
         erp_env = st.work / "erp.env"
         erp_env.write_text(next(x for x in st.env.read_text(encoding="utf-8").splitlines() if x.startswith("ERP_DATABASE_URL=")) + "\n", encoding="utf-8")
         lab_env = st.work / "lab.env"  # 실습망 설정에 ERP의 로그와 설정 파일을 더한다

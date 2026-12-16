@@ -6,7 +6,8 @@
 | `bedrock` | boto3 `bedrock-runtime` Converse. 서울 리전, 설정의 `endpoint_url`, 리전 내 기본 모델 ID, `maxTokens` 명시, 생각 기능 끔, 시간 제한, ThrottlingException만 다시 시도 |
 | `openai_compat` | 사내 추론 서버(AI 04). 이름(차단기 키)은 `local`. 사내 `stub`도 이름 `local`로 만든다(`build_local`) |
 
-단계별 조사(AI 06 4절)는 단계 호출용 인터페이스 `Investigator`를 쓴다(맨 아래): `stub`과 `gemini`(Interactions API, 시연용).
+단계별 조사(AI 06 4절)는 단계 호출용 인터페이스 `Investigator`를 쓴다(맨 아래): `stub`, `gemini`(Interactions API, 시연용),
+`bedrock`(Converse 도구 사용).
 
 어댑터는 `ProviderResult` 또는 `ProviderError`를 낸다. `ProviderError.transient`가 참인 것(시간 초과·5xx·throttling 재시도 소진)만
 회로 차단기의 실패로 센다(01 4.5절). 설정 오류(권한·모델 접근·검증 실패)는 차단기를 열지 않는다.
@@ -510,8 +511,121 @@ class GeminiInvestigator:
         return StepResult(steps, [ToolUse(x["id"], x["name"], x.get("arguments")) for x in fcs], i, o, attempts)
 
 
-def build_investigator(ic: Any) -> Investigator:
-    """`[lg.investigate]`(`InvestigateConfig`) → 조사 공급자."""
+class BedrockInvestigator:
+    """Bedrock Converse의 도구 사용(toolConfig)으로 한 단계를 부른다. 대화는 허브가 보관하고 매번 다시 보낸다.
+
+    - 리전·엔드포인트·연결 시간 제한·throttling 재시도 횟수는 `[lg]`의 값을 쓴다(`BedrockProvider`와 같은 길).
+    - `steps`는 모델이 낸 assistant 메시지의 content 블록(`text`·`toolUse`)을 받은 그대로 저장하고 다음 호출에 되돌린다.
+    - 도구 결과는 Converse 규칙대로 바로 다음 user 메시지의 `toolResult` 블록으로 묶는다. 이어지는 user 차례는 한 메시지로 합친다.
+    - `force`가 하나면 그 도구를, 여럿이면 아무 도구나(`any`) 고르게 한다(Converse는 여러 개 중 고르기를 받지 않는다. 허브가 다시 검사한다).
+    - 출력 한도에 걸리면(`stopReason = max_tokens`) 도구 인자가 잘렸을 수 있으므로 결과를 버리고 `max_tokens`로 알린다(허브가 짧게 다시 부른다).
+    """
+
+    name = "bedrock"
+
+    def __init__(self, model_id: str, lg: LgConfig, *, timeout_sec: int = 120, client: Any = None,
+                 sleep: Callable[[float], None] = time.sleep):
+        self.model_id = model_id
+        self.region = lg.region
+        self.endpoint_url = lg.endpoint_url or None
+        self.connect_timeout_sec = lg.connect_timeout_sec
+        self.throttle_retries = lg.throttle_retries
+        self.timeout_sec = timeout_sec
+        self._client = client
+        self._sleep = sleep
+
+    def client(self) -> Any:
+        if self._client is None:
+            import boto3
+            from botocore.config import Config
+
+            bc = Config(region_name=self.region, connect_timeout=self.connect_timeout_sec, read_timeout=self.timeout_sec,
+                        retries={"total_max_attempts": 1, "mode": "standard"})
+            self._client = boto3.session.Session().client("bedrock-runtime", region_name=self.region,
+                                                          endpoint_url=self.endpoint_url, config=bc)
+        return self._client
+
+    def request(self, req: StepRequest) -> dict:
+        messages: list[dict] = []
+
+        def add(role: str, blocks: list[dict]) -> None:
+            if messages and messages[-1]["role"] == role:
+                messages[-1]["content"].extend(blocks)
+            else:
+                messages.append({"role": role, "content": list(blocks)})
+
+        for h in req.history:
+            if h["role"] == "model":
+                add("assistant", h["steps"])
+            elif h["role"] == "tool":
+                add("user", [{"toolResult": {"toolUseId": h["id"], "content": [{"text": h["text"] or "(빈 결과)"}]}}])
+            else:
+                add("user", [{"text": h["text"]}])
+        tool_config: dict[str, Any] = {"tools": [{"toolSpec": {"name": t.name, "description": t.description,
+                                                               "inputSchema": {"json": t.parameters}}} for t in req.tools]}
+        if req.force:
+            tool_config["toolChoice"] = {"tool": {"name": req.force[0]}} if len(req.force) == 1 else {"any": {}}
+        return {"modelId": self.model_id, "system": [{"text": req.system}], "messages": messages, "toolConfig": tool_config,
+                "inferenceConfig": {"maxTokens": int(req.max_tokens)}, "additionalModelRequestFields": THINKING_OFF}
+
+    def step(self, req: StepRequest) -> StepResult:
+        from botocore.exceptions import (
+            BotoCoreError, ClientError, ConnectTimeoutError, EndpointConnectionError, NoCredentialsError,
+            ReadTimeoutError,
+        )
+
+        body = self.request(req)
+        deadline = time.monotonic() + req.timeout_sec
+        attempts = 0
+        while True:
+            attempts += 1
+            try:
+                resp = self.client().converse(**body)
+                break
+            except ClientError as e:
+                code = (e.response.get("Error") or {}).get("Code") or "ClientError"
+                status = int((e.response.get("ResponseMetadata") or {}).get("HTTPStatusCode") or 0)
+                if code == "ThrottlingException":
+                    wait = min(8.0, 1.0 * (2 ** (attempts - 1)))
+                    if attempts <= self.throttle_retries and deadline - time.monotonic() - wait >= 5.0:
+                        self._sleep(wait)
+                        continue
+                    raise ProviderError("throttling", "ThrottlingException 재시도를 모두 썼습니다.", transient=True,
+                                        attempts=attempts) from None
+                transient = code in TRANSIENT_CODES or status >= 500
+                raise ProviderError(code, f"{code}({status})", transient=transient, attempts=attempts) from None
+            except (ReadTimeoutError, ConnectTimeoutError, EndpointConnectionError) as e:
+                raise ProviderError("timeout", type(e).__name__, transient=True, attempts=attempts) from None
+            except NoCredentialsError:
+                raise ProviderError("credentials", "AWS 자격 증명이 없습니다.", transient=False, attempts=attempts) from None
+            except BotoCoreError as e:
+                raise ProviderError("botocore", type(e).__name__, transient=True, attempts=attempts) from None
+        usage = resp.get("usage") or {}
+        used = (int(usage.get("inputTokens") or 0), int(usage.get("outputTokens") or 0))
+        if resp.get("stopReason") == "max_tokens":
+            raise ProviderError("max_tokens", "응답이 출력 한도에 걸려 잘렸습니다.", transient=False, attempts=attempts, usage=used)
+        try:
+            content = resp["output"]["message"]["content"]
+            if not isinstance(content, list) or not all(isinstance(b, dict) for b in content):
+                raise ValueError
+            steps = [b for b in content if "text" in b or "toolUse" in b]  # 다음 호출에 되돌릴 수 있는 블록만
+            uses = [b["toolUse"] for b in steps if "toolUse" in b]
+            if not all(isinstance(u.get("toolUseId"), str) and u["toolUseId"] and isinstance(u.get("name"), str) for u in uses):
+                raise ValueError
+        except (ValueError, TypeError, KeyError):
+            raise ProviderError("bad_response", "응답 모양이 Converse와 다릅니다.", transient=True, attempts=attempts) from None
+        steps = [b for b in steps if "toolUse" in b or (isinstance(b.get("text"), str) and b["text"].strip())]
+        if not steps:  # 빈 assistant 메시지는 다음 호출에서 거절된다
+            steps = [{"text": "(빈 응답)"}]
+        return StepResult(steps, [ToolUse(u["toolUseId"], u["name"], u.get("input")) for u in uses], *used, attempts)
+
+
+def build_investigator(ic: Any, lg: LgConfig | None = None) -> Investigator:
+    """`[lg.investigate]`(`InvestigateConfig`) → 조사 공급자. `bedrock`은 `[lg]`(`lg`)의 리전·엔드포인트를 쓴다."""
     if ic.provider == "gemini":
         return GeminiInvestigator(ic.model_id, api_key_env=ic.api_key_env)
+    if ic.provider == "bedrock":
+        if lg is None:
+            raise ValueError("bedrock 조사 공급자에는 [lg] 설정이 필요합니다.")
+        return BedrockInvestigator(ic.model_id, lg, timeout_sec=ic.timeout_sec)
     return StubInvestigator()

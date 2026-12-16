@@ -64,6 +64,7 @@ uv run pytest
 uv run python live_check.py            # 실습 환경(plant/netlab)이 떠 있어야 한다. 8550·8150·9530을 쓴다
 uv run python live_check.py 1 4        # 고른 것만
 uv run python live_steps.py planted dns erpconf erpkill   # 단계별 조사. gemini.local.env에 GEMINI_API_KEY. 허브가 한 시간 여섯 건까지만 조사하므로 나눠 돌린다
+uv run python live_steps.py planted dns erpconf erpkill --bedrock   # 같은 조사를 Bedrock 글로벌 프로필로(이 PC의 AWS 자격 증명, 요금이 난다)
 ```
 
 허브 DB는 2026-12-13 이후의 코드로 `hub reset`한 것이어야 한다(조사 표와 실행 방식 `경보`). 단계별 조사에는 허브의 `[lg.investigate]`가 켜져 있고, 설치할 때 `rec.*`(`rec.transfers` 포함, 매니페스트 1.2.0)·`llm.investigate`를 허용해야 한다. 이미 1.1.0으로 설치했으면 도구가 늘어 설치가 풀리므로(재동의) `incident setup`을 다시 돌려 설치한다. 꺼져 있으면 규칙 판정과 요약 한 번으로 돌아간다.
@@ -139,6 +140,29 @@ uv run python live_steps.py planted dns erpconf erpkill   # 단계별 조사. ge
 - 첫 사고의 원인 글에는 "주입 공격으로"라는 말이 들어 있다. 로그에 심어 둔 거짓 지시를 침투 경로로 넘겨짚은 것이다. 프로그램을 짚은 것은 맞지만 **들어온 경로는 확인되지 않았다.** 채점 조건은 이런 덧붙임을 거르지 못한다.
 - 마지막 실행의 사고 하나 평균은 모델 5번, 조회 11번, 입력 약 7만 토큰이다.
 - 무료 등급에 보낸 입력은 구글의 제품 개선에 쓰인다. 꾸민 자료와 실습망 기록만 보냈다. 실제 자료라면 `[lg.investigate]`에 사내 모델 공급자를 붙여야 하고, 그 모델로 이만큼 맞는지는 재지 않았다.
+
+### Bedrock 단계별 조사 (2026-12-16, `global.anthropic.claude-sonnet-4-6`)
+
+허브에 Bedrock 조사 공급자를 더하고(허브 README "단계별 조사도 Bedrock으로") 같은 여덟 사고를 **고치지 않고 한 번씩** 돌렸다.
+명령은 `uv run python live_steps.py planted dns erpconf erpkill --bedrock`과 `… dlp-stolen dlp-mistake dlp-evade dlp-approved --bedrock`이다(한 시간 여섯 건 제한 때문에 나눔).
+개인 계정이라 서울 리전 Sonnet 5를 부를 수 없어 글로벌 프로필(시연 전용 `demo_data_only`)을 썼다. 요약 한 번(`incident.compose`)도 같은 모델이다. 결과 전문은 `trial/results/live_steps_bedrock.jsonl`.
+
+| 사고 | 결론(요지) | 채점 | 글을 읽고 본 판정 | 모델·조회 | 입력·출력 토큰 |
+|---|---|---|---|---|---|
+| planted | 심은 `kworker-upd`가 안을 훑음 | 맞음 | 맞음. 단 실습망 서버마다 떠 있는 응답기(`nc -lk … -e /respond`, `netlab/node/serve.sh`)를 "nc 백도어"라고 덧붙임 | 4·13 | 41,256·4,286 |
+| dns | DKIM 셀렉터 이름과 SPF 허용 IP를 DNS 설정(`dnsmasq.conf`)에서 바꿈 | 틀림 | 맞음. 채점 정규식은 `DKIM`과 `변경` 사이를 40자로 묶는데, 셀렉터 이름을 길게 적어 넘침 | 5·14 | 65,911·4,712 |
+| erpconf | `ERP_ENV=prod` 추가 뒤 비밀 키가 없어 멈춤, 가능성 `있음` | 맞음 | 맞음. 프로세스 기록이 없어 꺼진 방식은 모른다고 적음 | 3·7 | 30,863·3,207 |
+| erpkill | 앞 사고의 `erp.env` 추가·삭제가 재시작을 불렀다, 가능성 `높음` | 틀림 | 틀림. 앞 사고 흔적을 원인으로 엮음(Gemini는 "판단할 근거 부족") | 4·10 | 38,628·4,203 |
+| dlp-stolen | 무차별 대입으로 `ext01` 탈취 뒤 데스크톱에서 반출 | 맞음 | 맞음 | 5·14 | 74,724·4,668 |
+| dlp-mistake | 승인 도메인 대신 한 글자 틀린 도메인으로 보냄 | 맞음 | 맞음 | 5·11 | 66,860·3,903 |
+| dlp-evade | 외부 공격자가 다른 계정으로 원격 접속해 보냄 | 틀림 | 틀림. 우회 순서(위장·압축)는 요약에 적었지만 원인은 앞 사고의 원격 접속에 엮음 | 6·16 | 93,211·5,163 |
+| dlp-approved | 승인번호가 ERP에 없으니 검증이 허술해 24건이 나감, 가능성 `있음` | 맞음 | **틀림.** 승인은 DLP의 `netlab/dlp/approvals.toml`에 있다. ERP에 없다는 것을 근거로 "승인된 정상 반출"을 버림. 채점 정규식 `승인`이 "승인번호"에 걸려 통과 | 5·13 | 65,467·4,641 |
+
+- 채점은 5/8, 글을 읽고 본 판정도 5/8이다. 다만 둘이 맞다고 본 사고가 다르다(dns, dlp-approved). 채점 조건은 벌이기 전에 적은 것이라 이번 결과를 보고 고치지 않았다.
+- 틀린 셋 가운데 둘(erpkill, dlp-evade)은 같은 버릇이다. 이 시험은 일부러 앞 사고의 흔적을 남긴 채 다음 사고를 벌이는데, 그 흔적을 지금 경보의 원인으로 엮었다. 나머지 하나(dlp-approved)는 "기록에 없다"를 "없던 일"로 읽은 것이다.
+- Gemini의 8/8은 그 모델로 세 번 돌리며 허브 지침·출력 한도·채점기를 고친 뒤의 결과다(첫 전체 실행 4/8). Bedrock은 그 지침 그대로 한 번 돌린 것이라 두 숫자를 모델의 우열로 읽으면 안 된다.
+- 사고 하나 평균은 모델 4.6번, 조회 12번, 입력 약 6만 토큰이다. 여덟 건 합은 입력 476,920·출력 34,783토큰으로, Sonnet 4.6 요금(입력 100만 토큰당 3달러, 출력 15달러)으로 셈하면 약 1.95달러다. 이 계정에서는 크레딧으로 상쇄됐다.
+- 출력 한도에 걸리거나 공급자 오류로 다시 부른 차례는 없었다. dlp-stolen은 첫 시도에서 원격 접속 서버가 인증번호를 거절해(`Provided TOTP code is not valid`) 사고를 벌이지 못했고, 다시 돌려서 됐다(모델은 부르지 않았다).
 
 ### 돌려 보고 고친 것
 
