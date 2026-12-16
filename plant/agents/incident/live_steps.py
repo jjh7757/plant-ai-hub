@@ -1,7 +1,7 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
     cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max]]
-        [--graph off|table|tools|card] [--traps] [--stub] [--group N]
+        [--graph off|table|tools|card] [--traps] [--stub] [--group N] [--holdout]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -26,6 +26,9 @@
 **기본 이름 목록**은 본 채점 열 건이다(함정은 `--traps`를 줘야 함께 돈다). 이름을 주면 그것만 돈다. 허브가 한 시간 여섯 건까지만 조사하므로 `--group`(기본 4)건씩 허브를 새로 띄워 나눠 돈다.
 `--graph`(AI 10 8.1절): off(`[sg]` 꺼짐) · tools(`sys_*` 도구와 지침 9~11) · card(tools + 경보 자산 카드를 첫 자료에) · table(모델에게 sys 도구·지침은 숨기고 구성표 전체를 첫 자료에).
 셋은 실행 처음에 수집기의 실제 설정으로 `graph build --demo` → `graph push` → `hub graph apply`를 하고, 모든 사고를 되돌린 뒤 판을 다시 만들어 처음 해시와 같은지 본다.
+`--holdout`은 **시험용 사고 넷**(AI 12 6절)만 돈다. 정의는 `trial/holdout/cases.toml`(확정 파일, 해시는 FROZEN.json)이고 시작할 때 해시를 다시 재서 다르면 멈춘다.
+이름은 `hold-wide-approval`·`hold-policy-typo`·`hold-two-stage`(`:1` 배경, `:2` 채점)·`hold-bystander-change`다. 개발용 `CASES`와는 따로 돈다(통과 판정은 시험용에서만).
+벌이기·되돌리기는 3단계에서 구현한다(지금은 `Incident.act_hold`가 멈춘다).
 `--stub`은 모델 대신 허브의 stub 공급자로 끝까지 돌려 본다(요금·외부 호출 없음). 결과는 임시 폴더에만 쓰고 `trial/results`에 섞지 않는다.
 결과 파일: `--bedrock --graph 조건`이면 `live_steps_bedrock_graph-<조건>.jsonl`(조건 없을 때의 파일은 그대로).
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
@@ -61,6 +64,9 @@ class Case:
     tools: set[str] = field(default_factory=set)  # 근거에 하나는 있어야 하는 조회
     ban: str = ""  # 원인에 있으면 틀린 말
     unsure: bool = False  # 기록에 까닭이 없다: `높음`이면 틀림, 모르는 것을 적어야 함
+    fields: tuple[str, ...] = ("cause", "target")  # want 를 대는 칸. 시험용은 findings 도 함께 댄다(AI 12 6절, 고치기 전 팔에는 그 칸이 비어 있다)
+    graded: bool = True  # False 면 벌이고 조사만 한다(시험용 hold-two-stage:1 배경)
+    code: str = ""  # 시험용의 T1~T4
 
 
 CASES = {
@@ -83,6 +89,29 @@ CASES = {
                     r"(길|흐름|경로|허용).{0,12}(없|않).{0,25}(문제|안전|정상|무관|차단)|문제 ?없|이상 ?없|안전하"),
 }
 DEFAULT = [n for n in CASES if n not in TRAPS]
+HOLDOUT_DIR = HERE / "trial" / "holdout"
+
+
+def load_holdout() -> tuple[dict[str, Case], list[str]]:
+    """시험용 사고 넷(AI 12 6절). `trial/holdout/cases.toml`이 유일한 원본이다. 이름 `:1`·`:2`는 두 단계 사고의 단계다(1은 채점하지 않는다)."""
+    import tomllib
+
+    doc = tomllib.loads((HOLDOUT_DIR / "cases.toml").read_text(encoding="utf-8"))
+    out: dict[str, Case] = {}
+    for c in doc["case"]:
+        base = dict(want=c["want"], tools=set(c["tools"]), ban=c["ban"], unsure=c["unsure"], fields=tuple(c["fields"]), code=c["code"])
+        if c.get("stages") == 2:
+            out[c["name"] + ":1"] = Case(c["title"] + "(1단계: 배경)", graded=False, **{**base, "want": "", "tools": set(), "ban": ""})
+            out[c["name"] + ":2"] = Case(c["title"] + "(2단계)", **base)
+        else:
+            out[c["name"]] = Case(c["title"], **base)
+    order = list(doc["meta"]["group_order"])
+    if set(order) != set(out):
+        raise SystemExit("cases.toml 의 group_order 와 사고 목록이 다름")
+    return out, order
+
+
+HOLDOUT, HOLDOUT_ORDER = load_holdout()
 
 
 def gemini_vars(work: Path) -> dict[str, str]:
@@ -208,6 +237,10 @@ class Incident:
     def undo(self, name: str) -> None:
         if f := getattr(self, "undo_" + name.replace("-", "_"), None) or getattr(self, "undo_" + name.split("-")[0], None):
             f()
+
+    def act_hold(self, name: str) -> None:
+        """시험용 사고(AI 12 6절)의 벌이기. 3단계에서 구현한다. 정의와 재현 방법의 확정본은 trial/holdout/cases.toml 이다."""
+        raise SystemExit(f"{name}: 시험용 사고의 벌이기·되돌리기는 아직 없다(AI 12 구현 순서 3단계)")
 
     def act_planted(self, _: str) -> None:
         from gen import load
@@ -380,7 +413,8 @@ def grade(case: Case, c: dict | None, used: set[str]) -> list[str]:
     if c is None:
         return ["결론 없음"]
     out = []
-    if not re.search(case.want, " ".join([c["cause"], c["target"]])):
+    seen = {"cause": c["cause"], "target": c["target"], "findings": " ".join(f"{f.get('ref', '')} {f.get('what', '')}" for f in c.get("findings") or [])}
+    if not re.search(case.want, " ".join(seen[k] for k in case.fields)):
         out.append("원인을 짚지 못함")
     if not case.unsure and "근거 부족" in c["cause"]:
         out.append("원인을 정하지 못함")
@@ -438,8 +472,8 @@ def llm_meta(db: Path, run_id: str) -> dict:
             "fallback": any(d.get("fallback") for d in ds), "thinking_dropped": sum(int(d.get("thinking_dropped") or 0) for d in ds)}
 
 
-def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False) -> Path:
-    base = ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
+def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False) -> Path:
+    base = ("live_holdout_" if holdout else "") + ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
         + (f"_graph-{cond}" if cond else "")
     if stub_dir is not None:
         return stub_dir / f"{base.replace('live_steps', 'live_steps_stub', 1)}.jsonl"
@@ -456,20 +490,30 @@ def main() -> int:
     group = int(argv.pop(argv.index("--group") + 1)) if "--group" in argv else 4
     if cond is not None and cond not in GRAPH_CONDS:
         raise SystemExit(f"--graph은 {'|'.join(GRAPH_CONDS)} 중 하나입니다.")
+    holdout = "--holdout" in argv
     stub, bedrock, anthropic = "--stub" in argv, "--bedrock" in argv, "--anthropic" in argv
     if stub + bedrock + anthropic > 1:
         raise SystemExit("--stub·--bedrock·--anthropic은 함께 쓸 수 없습니다.")
     if anthropic and "--thinking" not in sys.argv:
         thinking = "medium"  # 생각을 끌 수 없어 effort 기본값
-    names = [a for a in argv if not a.startswith("--")] or DEFAULT
-    if "--traps" in argv:
+    if holdout:
+        sys.path.insert(0, str(HOLDOUT_DIR))
+        import freeze  # 확정 파일의 해시(FROZEN.json). 다르면 시험용이 아니다
+
+        if diffs := freeze.check():
+            raise SystemExit("시험용 확정과 다름(강등): " + ", ".join(diffs))
+        if "--group" not in sys.argv:
+            group = 5  # 시험용 묶음은 다섯 조사다(AI 12 8.2절. 허브는 한 시간 여섯 건까지 조사한다)
+    catalog = HOLDOUT if holdout else CASES
+    names = [a for a in argv if not a.startswith("--")] or (HOLDOUT_ORDER if holdout else DEFAULT)
+    if "--traps" in argv and not holdout:
         names += [t for t in TRAPS if t not in names]
-    if bad := set(names) - set(CASES):
+    if bad := set(names) - set(catalog):
         raise SystemExit(f"모르는 이름: {', '.join(sorted(bad))}")
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else ""))
     hub_vars = stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
@@ -499,7 +543,7 @@ def main() -> int:
             clear_dlp()
             collect(st.cenv, GROUPS, show=False, lab_env=lab_env)  # 평소 상태와 설정 파일의 기준
             for name in chunk:
-                case = CASES[name]
+                case = catalog[name]
                 ic.say(f"== {name}. {case.title}")
                 last = query(st.db, "select coalesce(max(inv_seq), 0) from op_investigation")[0][0]
                 t0 = time.time()
@@ -517,12 +561,13 @@ def main() -> int:
                 turns, c = turns_of(st.db, v["run_id"])
                 refs = [e["ref"] for e in (c or {}).get("evidence", [])]
                 used = {x[0] for x in query(st.db, f"select tool_cd from tl_item where ref in ({','.join('?' * len(refs))})", *refs)} if refs else set()
-                why = grade(case, c, used)
+                why = grade(case, c, used) if case.graded else []  # 채점하지 않는 배경 조사(hold-two-stage:1)는 조사만 한다
                 calls = [x for t in turns for x in t["calls"]]
                 lc.print_body(v["body"])
                 ic.check(not why, f"{name}: " + (f"'{c['cause']}' (대상 {c['target']}, 가능성 {c['likelihood']})" if c else "결론 없음") + (f" · {', '.join(why)}" if why else ""))
                 ic.say(f"    모델 {len(turns)}번, 조회 {len(calls)}번, 토큰 입력 {sum(t['in'] for t in turns):,} 출력 {sum(t['out'] for t in turns):,}, 수집 뒤 {v['took']}초, 총 {round(time.time() - t0)}초")
-                score.append((name, not why))
+                if case.graded:
+                    score.append((name, not why))
                 if capture:  # 자료 보관함의 기한이 지나기 전에 바로 뽑는다. 채점 결과도 적어 둔다
                     cap = capture / f"{name}-{sum(1 for n, _ in score if n == name)}.json"
                     p = ic.uv(ic.HUB, st.env, "python", str(HERE / "capture_view.py"), str(v["seq"]), name, str(cap),
@@ -531,7 +576,8 @@ def main() -> int:
                 graph_used = sum(1 for x in calls if str(x["tool"]).startswith("sys."))
                 with out_file.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
-                                        "conclusion": c, "evidence_tools": sorted(used), "turns": len(turns), "graph": meta, "graph_calls": graph_used,
+                                        "conclusion": c, "evidence_tools": sorted(used), "holdout": holdout, "graded": case.graded,
+                                        **({"frozen": freeze.frozen_sha(), "code": case.code} if holdout else {}), "turns": len(turns), "graph": meta, "graph_calls": graph_used,
                                         "calls": [{k: x[k] for k in ("tool", "args", "why", "status")} for x in calls],
                                         "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
                                         "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"],

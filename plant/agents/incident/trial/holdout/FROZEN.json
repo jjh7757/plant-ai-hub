@@ -1,0 +1,46 @@
+{
+  "frozen_at": "2026-12-16",
+  "design": "docs/설계/50-AI/12-조사-오답-보완.md",
+  "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py",
+  "files": {
+    "plant/agents/incident/trial/holdout/cases.toml": "c2e5b8d98d3c10e930d2412bfa70c0798a054f7374b442b95540784fad119149",
+    "plant/agents/incident/trial/holdout/rubric.toml": "32c48e8019b3c4d6dd2c274b9a501a838976d3610b45ce189463c6ca6e2ed7ff",
+    "plant/agents/incident/trial/holdout/judge_prompt.txt": "4723c5bb9ef57fc6494fee1cae5ec7bdae430fb09f70a96804a7d1062db8b957",
+    "plant/hub/backend/hub/modules/lg/guidance.py": "196bcc10edcbe3d3cca20a784a01253cafb4b7eb7f2feabdeceab9f45b5970d1"
+  },
+  "constants": {
+    "CAUSE_CUT_LINE": "67e813a7e473636b07bdec1ac6740700e366b4726d3b1435cf9c5f7c25746e57",
+    "CAUSE_DESC_NEW": "45547e07b70d048c12b10618f6ef9f4f60d0bb05a5bce8ae81f039b3a83f5ea6",
+    "CAUSE_DESC_OLD": "59666ab510a474417f4c70dc8e33d2d94195873dcd907b48fb2574165e4a708c",
+    "EXTRA_RULES": "ac8df69fb5f574f87e5f46c9548c44dd61eafd7f3cd10c65d7e7052f25cd13b7",
+    "FINDINGS_DESC": "ae0aa4658863ec5fa66820d2e6a092abb8da0d7335205320dbdc5b8929b4ab94",
+    "FINDINGS_REF_DESC": "db2a58bc45a9e2aaece266e72d5e0df09a1cc143f1618d726a7d64bbdbaff031",
+    "FINDINGS_WHAT_DESC": "29bfecb05bfaa6f69ad7647bb011f15a230f7152f9965bc70af337581f77a600",
+    "PROCESSES_DESC_ADD": "2c54323d5caf84f3e77edbd272f5a42dc0b245c1f048a8b303f1d24b1fc8180a",
+    "REASK_HEAD": "429e0a6a3fd401727b04c7cb9dd0062ee1da0b73ff31184a56288116a0a3d32f",
+    "REASK_ITEM": "779857fd365d0236c7db93151ee181983caf8a6d686367a0b735a4b7615e787c",
+    "REASK_TAIL": "0ffb918e736e16b37b531201694f8054a290b089a8d480594c72ddd885d34cd3",
+    "RULE5_NEW_TAIL": "c4226ead59292fc24938bb9f19f1b1bdf00f5a8e8fa8dcd3c96fb41158bc6fd3",
+    "RULE5_OLD_TAIL": "98832a22b71250e4869d4a29bfbd88b1091cddafc0ce6e1e6c47c97d663e9fba",
+    "WHERE_TOPIC_DESC_NEW": "93d0eaa7ec3991dc3afe4ae366b25a146590797c9b4034457f77a054779331e9",
+    "WHERE_TOPIC_DESC_OLD": "1b3f8576abce80d08c1c88627ffcea5788e4a47f915a319d2353edab3d92859d"
+  },
+  "context": {
+    "playbooks_sha256": "40f007c0dc364008d108a5110f6fa1395bfba67e6f63f322baddece53f7331e8",
+    "sysgraph_toml_sha256_without_checked": "c3d0122f8793f81224e671e7131a86793816ed8d503d330bfe5050241f7b17ce",
+    "investigate.SYSTEM": "b8d483307f66f31cc26ac3d922c38f000c105cd2e81d5e9e90f16db8465a624d",
+    "investigate.SYS_RULES": "7ad64c8bcc42cd659c98a2c331d776d284ba66d2835eba71dab6f67b62a18c23",
+    "investigate.SYSTEM_TAIL": "642f88ec999e1f14d1bba6a3b5cc5a120b25994879c6397654e92870d6ef2880"
+  },
+  "registered_words": [
+    "hold-wide-approval",
+    "hold-policy-typo",
+    "hold-two-stage",
+    "hold-bystander-change",
+    "daeyang-eng",
+    "quick-transfer",
+    "outside-check",
+    "match_ratio = 3",
+    "jung.hw"
+  ]
+}
