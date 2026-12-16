@@ -51,7 +51,7 @@ function List() {
           <thead><tr><th>경보</th><th>유력한 원인</th><th>판정</th><th>시작</th></tr></thead>
           <tbody>{rows.map((v) => (
             <tr key={v.inv_seq} className="click" onClick={() => navigate(`/investigations/${v.inv_seq}`)}>
-              <td>{v.title ?? `경보 ${v.alerts}건`}{v.archive && <span className="badge ml-2">옮겨 실은 기록</span>}{v.drill && <span className="badge ml-2">조사 체험</span>}</td><td>{v.top_cause ? polite(v.top_cause) : ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
+              <td>{v.title ?? `경보 ${v.alerts}건`}{v.archive && <span className="badge ml-2">옮겨 실은 기록</span>}{v.drill && <span className="badge ml-2">조사 체험</span>}</td><td>{v.cause_text ? polite(whole(v.cause_text)) : ""}</td><td><Badge name={stateOf(v)} /></td><td className="t">{dt(v.opened_at)}</td>
             </tr>
           ))}</tbody>
         </table>
@@ -59,7 +59,7 @@ function List() {
         <table className="tbl max-w-[720px]">
           <thead><tr><th>원인</th><th className="n">조사</th><th className="n">일치</th><th className="n">불일치</th><th className="n">보류</th></tr></thead>
           <tbody>{data!.verdicts.map((v) => (
-            <tr key={v.cause}><td>{v.cause}</td><td className="n">{v.total}</td><td className="n">{v.맞음}</td><td className="n">{v.다름}</td><td className="n">{v.모름}</td></tr>
+            <tr key={v.cause}><td>{polite(whole(v.cause))}</td><td className="n">{v.total}</td><td className="n">{v.맞음}</td><td className="n">{v.다름}</td><td className="n">{v.모름}</td></tr>
           ))}</tbody>
         </table>
       )}

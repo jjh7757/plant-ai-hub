@@ -68,9 +68,9 @@ export function recordLine(tool: string, v: unknown): { at: string; text: string
 
 export interface ModelCause { name: string; likelihood: string; target: string; text: string[]; proofs: { text: string; ref: string }[]; notes: string[] }
 
-/** 글자 수에서 잘려 저장된 글이면 끊긴 마지막 문장을 빼고 보여 준다. 온전한 문장이 하나도 없으면 그대로 둔다. */
+/** 글자 수에서 잘려 저장된 글이면 끊긴 마지막 문장을 빼고 보여 준다. 첫 문장의 괄호 안에서 끊겼으면 괄호만 뺀다. 온전한 문장이 하나도 없으면 그대로 둔다. */
 export function whole(t: string): string {
-  return /(…|\.{2,})$/.test(t) ? /^[\s\S]*[^.…][.!?](?=\s)/.exec(t)?.[0] ?? t : t;
+  return /(…|\.{2,})$/.test(t) ? /^[\s\S]*[^.…][.!?](?=\s)/.exec(t)?.[0] ?? /^(.*[함됨임음])\([^()]*$/.exec(t)?.[1] ?? t : t;
 }
 
 /** `[모델 의견] 원인` 구역(agents/incident compose.py). 꼴이 다르면 null이고 화면은 글 그대로 보인다. */

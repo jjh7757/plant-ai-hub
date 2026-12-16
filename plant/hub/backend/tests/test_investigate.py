@@ -239,3 +239,20 @@ def test_경보는_조사_건_하나에만_든다(app, db, agent):
     with db() as s:
         assert [x.inv_seq for x in s.scalars(select(OpInvestigationAlert).order_by(OpInvestigationAlert.alert_seq))] == [1, 2]
         assert s.scalar(select(OpAlert.severity)) == code("1040", "상", session=s)
+
+
+def test_목록의_원인은_본문의_전체_글이고_이름도_되돌린다(app, db, client, itops, agent):
+    run = opened(app, db, agent, user_ref="150012")
+    refs = tool(client, agent, "ops.alerts", run).json()["refs"]
+    full = "P001 계정으로 설정 파일을 바꾼 뒤 " + "서비스가 다시 뜨지 못했고 " * 8 + "멈춘 것으로 보임"
+    r = post(client, agent, run, refs=refs, sections=[{"title": "머리", "lines": ["x"]}, {"title": "[모델 의견] 원인", "lines": [f"{full} (가능성 있음)"], "model": True}],
+             causes=[{"name": full, "likelihood": "있음"}])
+    assert r.status_code == 200, r.text
+    row = itops.get("/api/v1/op/investigations").json()["investigations"][0]
+    assert row["top_cause"].endswith("…") and row["cause_text"] == full.replace("P001", "김도윤(150012)")
+
+
+def test_모델의_결론이_없으면_규칙의_첫째_원인을_쓴다(app, db, client, itops, agent):
+    assert post(client, agent, opened(app, db, agent)).status_code == 200
+    row = itops.get("/api/v1/op/investigations").json()["investigations"][0]
+    assert row["cause_text"] == row["top_cause"] == "침해된 서버"

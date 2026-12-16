@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 
 from fastapi import APIRouter, Body, Depends, Query
@@ -69,6 +70,18 @@ def alert_json(a: OpAlert) -> dict:
             "asset": a.asset, "user": a.user_ref, "occurred_at": _iso(a.occurred_at), "metrics": _json(a.metrics),
             "grade": a.grade, "sample": bool(a.sample), "received_at": _iso(a.received_at),
             "suspect": is_suspect(a.title) or is_suspect(a.detail)}
+
+
+CAUSE_LINE = re.compile(r"(.+) \(가능성 [^()]+\)", re.S)
+
+
+def cause_text(sections: list | None) -> str | None:
+    """조사 기록 본문에 있는 모델 결론의 전체 글(상세 화면의 첫 줄과 같은 글). 모델이 결론을 내지 않았으면 None.
+    목록의 `top_cause`는 원인별 집계의 열쇠이고 100자 칸이라 긴 원인이 잘린다."""
+    for sec in sections or []:
+        if sec.get("title") == "[모델 의견] 원인" and (m := CAUSE_LINE.fullmatch((sec.get("lines") or [""])[0])):
+            return m[1]
+    return None
 
 
 def inv_json(s, v: OpInvestigation, archived: bool = False) -> dict:
@@ -167,8 +180,11 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
             rows, drills = [], drill.seqs(s)
             for v in s.scalars(select(OpInvestigation).order_by(OpInvestigation.inv_seq.desc()).limit(100)):
                 a = archive_of(s, v.inv_seq)
-                n = len(archive_view(a)["alerts"]) if a else len(inv.alerts_of(s, v.inv_seq))
-                rows.append({**inv_json(s, v, archived=a is not None), "alerts": n, "archive": a is not None, "drill": v.inv_seq in drills})
+                view = archive_view(a) if a else None
+                n = len(view["alerts"]) if view else len(inv.alerts_of(s, v.inv_seq))
+                row = inv_json(s, v, archived=a is not None)
+                full = cause_text(view.get("shown") or view.get("sections")) if view else reveal_sections(s, inv.scope_of(v), cause_text(_json(v.body)))[0]
+                rows.append({**row, "cause_text": full or row["top_cause"], "alerts": n, "archive": a is not None, "drill": v.inv_seq in drills})
             return {"investigations": rows, "verdicts": inv.verdict_counts(s)}
 
     @r.get("/api/v1/op/drills", summary="조사 체험 목록과 남은 횟수 (H15)")

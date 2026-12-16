@@ -1,6 +1,7 @@
 """조사 체험(AI 02 9.9절): 실습망에서 실제로 벌인 사고의 원본 기록을 지금 시각으로 옮겨 넣고, 조사 에이전트를 바로 부른다.
 
-- **기본은 꺼짐.** `HUB_DRILL_PER_DAY`가 1 이상인 서버(시연 서버)에서만 된다. 값은 24시간에 시작할 수 있는 횟수다(모델 요금의 상한).
+- **기본은 꺼짐.** `HUB_DRILL_PER_DAY`를 정한 서버(시연 서버)에서만 된다. 숫자는 24시간에 시작할 수 있는 횟수이고 `unlimited`는 제한 없음이다.
+  제한이 없으면 모델 요금은 에이전트의 하루 한도(`LG_CALLS.incident` 등)만 막는다.
 - 어디에도 공격하지 않는다. 넣는 것은 경보(`op_alert`), 수집 기록(`op_record`), 점검 이력(`op_check_log`)이고 계정은 모두 `drill`이다.
 - 결과를 미리 넣어 두지 않는다. 조사 건을 연 뒤의 길(에이전트 → 도구 → 모델 → 기록 → 메일)은 실제 경보와 같다.
 - **섞이지 않게 허브가 가른다**(`only`·`only_alerts`): 체험 조사는 자기 체험 자료만, 나머지 조사와 화면은 실제 자료만 본다.
@@ -48,10 +49,14 @@ FULL_TIME = re.compile(r"(20\d\d-\d\d-\d\d)([T ])(\d\d)(:|%3A)(\d\d)(:|%3A)(\d\d
 HEAD_TIME = re.compile(r"^(\d\d:\d\d:\d\d)(?=\.\d{3} \[)")
 
 
-def per_day() -> int:
-    """서버의 환경 변수다. DB 설정(`sy_env`)에 두면 서버에 들어가지 않고도 요금의 상한을 바꿀 길이 생긴다."""
+UNLIMITED = "unlimited"
+
+
+def per_day() -> int | None:
+    """24시간에 시작할 수 있는 횟수. 0은 꺼짐, None은 제한 없음.
+    서버의 환경 변수다. DB 설정(`sy_env`)에 두면 서버에 들어가지 않고도 요금의 상한을 바꿀 길이 생긴다."""
     raw = (os.environ.get("HUB_DRILL_PER_DAY") or "").strip()
-    return int(raw) if raw.isdecimal() else 0
+    return None if raw == UNLIMITED else int(raw) if raw.isdecimal() else 0
 
 
 @cache
@@ -130,10 +135,10 @@ def _last(s: Session) -> dict[str, int]:
 def board(s: Session) -> dict:
     """화면의 체험 구역. 꺼져 있으면 `on: false`뿐이다."""
     limit = per_day()
-    if not limit or not cases():
+    if limit == 0 or not cases():
         return {"on": False}
     ic, last = lgconfig.current().investigate, _last(s)
-    return {"on": True, "per_day": limit, "left": max(0, limit - len(_recent(s))), "running": _running(s), "model": ic.model_id if ic.enabled else None,
+    return {"on": True, "per_day": limit, "left": None if limit is None else max(0, limit - len(_recent(s))), "running": _running(s), "model": ic.model_id if ic.enabled else None,
             "cases": [{**{k: d[k] for k in ("case", "group", "title", "story")}, "last": last.get(d["case"])} for d in cases().values()]}
 
 
@@ -171,12 +176,12 @@ def _signal(case_cd: str) -> None:
 
 def _open(s: Session, case_cd: Any, by: str) -> int:
     limit = per_day()
-    d = cases().get(case_cd) if limit and isinstance(case_cd, str) else None
+    d = cases().get(case_cd) if limit != 0 and isinstance(case_cd, str) else None
     if d is None:
         raise NotFound("고를 수 없는 문제입니다.")
     if _running(s) is not None:
         raise Conflict("AI가 다른 문제를 조사하고 있습니다. 끝난 뒤에 시작해 주세요.", code="drill_running")
-    if len(_recent(s)) >= limit:
+    if limit is not None and len(_recent(s)) >= limit:
         raise Conflict(f"조사는 24시간에 {limit}번까지 맡길 수 있습니다.", code="drill_limit")
     a = inv.find_agent(s)
     if a is None:

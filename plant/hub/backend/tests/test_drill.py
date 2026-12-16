@@ -99,6 +99,19 @@ def test_한_번에_하나_24시간에_정한_횟수만(on, app, db, client, ito
     assert b["left"] == 2 and {c["case"]: c["last"] for c in b["cases"] if c["last"]} == {"dlp-stolen": 1, "planted": 2}
 
 
+def test_제한을_없애면_횟수를_세지_않고_한_번에_하나만_지킨다(on, app, db, client, itops, agent, monkeypatch):
+    monkeypatch.setenv("HUB_DRILL_PER_DAY", "unlimited")
+    for _ in range(3):  # 픽스처의 2번을 넘긴다
+        assert start(itops).status_code == 200
+        assert start(itops, "planted").json()["code"] == "drill_running"
+        assert post(client, agent, run_of(agent)).status_code == 200
+    b = itops.get("/api/v1/op/drills").json()
+    assert b["on"] and b["per_day"] is None and b["left"] is None
+    for v in ("", "0", "-1", "abc"):  # 잘못 적으면 열리지 않고 꺼진다
+        monkeypatch.setenv("HUB_DRILL_PER_DAY", v)
+        assert itops.get("/api/v1/op/drills").json() == {"on": False}
+
+
 def test_지난_체험의_기록은_지우고_조사_기록은_남긴다(on, app, db, client, itops, agent):
     first = start(itops, "dlp-stolen").json()["inv_seq"]
     run = run_of(agent)

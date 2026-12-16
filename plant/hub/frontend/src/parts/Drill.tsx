@@ -53,7 +53,7 @@ export function Drill({ b, reload }: { b: DrillBoard & { on: true }; reload: () 
       ))}</div>
       <div className="mt-2 text-[12px] text-ink-2" role="status">
         {b.running != null ? <>AI가 다른 문제를 조사하고 있습니다. <button className="link" onClick={() => navigate(`/investigations/${b.running}`)}>조사 보기</button></>
-          : b.left === 0 ? `24시간 동안 맡길 수 있는 ${b.per_day}번을 모두 썼습니다. 아래의 지난 조사 기록을 봐 주세요.` : `24시간에 ${b.per_day}번까지 맡길 수 있고, ${b.left}번 남았습니다.`}
+          : b.left == null ? null : b.left === 0 ? `24시간 동안 맡길 수 있는 ${b.per_day}번을 모두 썼습니다. 아래의 지난 조사 기록을 봐 주세요.` : `24시간에 ${b.per_day}번까지 맡길 수 있고, ${b.left}번 남았습니다.`}
       </div>
     </Block>
   );

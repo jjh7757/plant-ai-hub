@@ -204,7 +204,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | `api` | Anthropic API `claude-opus-5-5`(생각 medium) | Parameter Store에 넣어 둔 API 키 |
 | `bedrock` | 글로벌 프로필 `global.anthropic.claude-opus-4-6-v1` | 역할 `plant-showcase-bedrock`의 한 시간짜리 임시 자격 증명 |
 
-헬프데스크·아침 점검·조사 요약은 켜도 사내 모델이다. 방문자가 외부 모델 요금을 만드는 것은 **조사 체험**(AI 02 9.9절) 하나이고, 모든 방문자를 합쳐 24시간에 5번까지다.
+헬프데스크·아침 점검·조사 요약은 켜도 사내 모델이다. 방문자가 외부 모델 요금을 만드는 것은 **조사 체험**(AI 02 9.9절) 하나이고, 횟수 제한은 없고 한 번에 하나씩 한다(2026-12-17 사용자 결정). 요금은 아래 하루 한도가 막는다.
 조사 체험은 새 표(`op_drill`)를 쓰므로 이 기능이 처음 들어간 배포 뒤에는 재시드해야 한다.
 
 | Actions `showcase` | 하는 일 | 요금 |
@@ -238,7 +238,7 @@ aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-a
 | 권한은 모델 하나 | 역할 `plant-showcase-bedrock`은 그 모델의 `bedrock:InvokeModel`뿐. 서버 역할의 자격 증명은 컨테이너에 주지 않는다(IMDS 홉 1 그대로) |
 | API 키(`api`) | Parameter Store의 SecureString → 서버의 root만 읽는 비밀값 파일 → 허브 웹 컨테이너의 환경 변수. 저장소·이미지·Actions 기록에 없고 `llm-local`이면 서버에서 지운다 |
 | 키를 두지 않는다(`bedrock`) | 한 시간짜리 임시 자격 증명을 systemd 타이머가 15분마다 새로 받아 허브 웹 컨테이너만 읽는 폴더에 쓴다 |
-| 요금 | 허브 한도: 경보 조사 모델 호출 하루 40회(`SHOWCASE_QUOTA_INCIDENT_CALLS`, 재시드 때 들어간다)와 입력 60만·출력 6만 토큰, 방문자의 조사 체험 24시간에 5번(`SHOWCASE_DRILL_PER_DAY`), 경보로 시작하는 조사 한 시간 여섯 건. 2026-12-16 Sonnet 4.6 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러였다. Opus 5.5(`api`)는 약 0.4달러였고, Opus 4.6의 조사 한 건 요금은 아직 재지 않았다(한도는 호출 횟수이고 금액이 아니다) |
+| 요금 | 허브 한도: 경보 조사 모델 호출 하루 400회(`SHOWCASE_QUOTA_INCIDENT_CALLS`)와 입력 600만·출력 60만 토큰(`…_IN`·`…_OUT`), 조사로는 80건쯤이다. 넘으면 그날은 규칙과 사내 모델로만 조사한다. 배포 때마다 `seed.py quotas`로 넣는다. 조사 체험의 횟수 제한은 없다(`SHOWCASE_DRILL_PER_DAY`, 숫자를 넣으면 24시간에 그만큼), 경보로 시작하는 조사 한 시간 여섯 건. 2026-12-16 Sonnet 4.6 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러였다. Opus 5.5(`api`)는 약 0.4달러였고, Opus 4.6의 조사 한 건 요금은 아직 재지 않았다(한도는 호출 횟수이고 금액이 아니다) |
 | 자료 | 글로벌 프로필은 추론을 AWS가 고르는 리전에서 한다. 꾸민 자료만 있는 이 서버에서만 쓴다(`demo_data_only = true`, 감사 기록에 `cross_region`) |
 
 로컬 확인(2026-12-16, AWS에 적용·배포하지 않음): `showcase/tests` 22개 통과. 실제 앱 컨테이너에서 Bedrock 방식은 Bedrock 주소까지 닿고 다른 주소·메타데이터는 막히며,
@@ -288,7 +288,7 @@ DB reset → 짝짓기 → 새 거래 → 백업·복구 시험 → 수집기 1�
   허브 작업 `OP.ALERT.INVESTIGATE`가 조사 건을 열고(경보를 20초 기다려 묶음) 에이전트가 규칙 판정(`해당 서비스만 중단`)과 사내 모델 요약으로 기록을 올린다.
   시드는 상태 완료·첫째 원인·IT-OPS 메일 둘·모델 호출이 모두 `incident.compose`·사내 경로인지 확인하고, ERP를 다시 띄워 복구를 확인한다.
 - 옮겨 실은 기록: 이 서버는 인터넷으로 나가지 않아 Gemini를 부르지 못한다. 개발 PC의 실습망과 시험용 DB·폴더에서 단계별 조사한 기록(`plant/hub/demo/investigations/*.json`)을 `hub demo load-investigations`로 싣고 화면에는 표시가 붙는다. 파일이 없으면 해당 없음.
-- 모델 호출 한도 키 `LG_CALLS.incident`(기본 40, `SHOWCASE_QUOTA_INCIDENT_CALLS`)는 허브 seed가 만든 키를 시드가 고친다.
+- 모델 호출 한도 키 `LG_CALLS.incident`(기본 400, `SHOWCASE_QUOTA_INCIDENT_CALLS`)는 허브 seed가 만든 키를 시드와 배포가 고친다.
 - 걸리는 시간·메모리·사내 모델 요약 시간은 아직 재지 않았다.
 
 ## 로컬 확인

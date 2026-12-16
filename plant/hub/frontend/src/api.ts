@@ -110,7 +110,7 @@ export interface OpAlert {
 
 // ---- 경보 조사 (op/investigations, H15) ----
 export interface InvestigationRow {
-  inv_seq: number; run_id: string; agent_cd: string; status: string; title: string | null; top_cause: string | null;
+  inv_seq: number; run_id: string; agent_cd: string; status: string; title: string | null; top_cause: string | null; cause_text?: string | null;
   causes: { name: string; likelihood: string }[]; opened_at: string; done_at: string | null; model_used: boolean; send_result: string | null;
   verdict: string | null; verdict_note: string | null; verdict_by: string | null; verdict_at: string | null; alerts: number;
   /** 옮겨 실은 기록이면 true(AI 02 9.7절) */
@@ -120,7 +120,7 @@ export interface InvestigationRow {
 }
 
 /** AI에게 조사 맡겨 보기(op/drill.py). 시연 서버가 아니면 `{on: false}`뿐이다. */
-export type DrillBoard = { on: false } | { on: true; per_day: number; left: number; running: number | null; model: string | null; cases: { case: string; group: string; title: string; story: string; last: number | null }[] };
+export type DrillBoard = { on: false } | { on: true; per_day: number | null; left: number | null; running: number | null; model: string | null; cases: { case: string; group: string; title: string; story: string; last: number | null }[] };
 export interface DrillInfo { case: string; title: string; story: string | null; captured_at: string | null }
 
 export interface InvestigationArchive { source: string; note: string | null; case: string; captured_at: string; loaded_at: string }

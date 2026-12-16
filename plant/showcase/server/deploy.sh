@@ -87,5 +87,7 @@ if [ ! -f "$BASE/.seeded" ]; then
 fi
 "${C[@]}" up -d --remove-orphans
 bash "$APPDIR/server/health.sh"
+echo "== 하루 모델 한도(재시드 없이 바뀐 값을 넣는다)"
+"${C[@]}" --profile reseed run --rm --no-deps seeder quotas
 docker image prune -f --filter "until=168h" >/dev/null || true
 echo "배포 끝: $APP_IMAGE"

@@ -598,6 +598,19 @@ def load_archived() -> None:
     D.check(st == 200 and len(arch) == len(files), f"경보 조사 목록에 archive 표시 {len(arch)}건 = 파일 {len(files)}개")
 
 
+def set_quotas() -> bool:
+    """공개 서버의 하루 모델 한도. 배포 때도 `seed.py quotas`로 이것만 다시 넣는다(재시드하지 않아도 바뀐다)."""
+    quotas = {"LG_CALLS.helpdesk": E.get("SHOWCASE_QUOTA_HELPDESK_CALLS", "150"),
+              "HD_TURNS_PER_HOUR": E.get("SHOWCASE_QUOTA_HD_TURNS_PER_HOUR", "10"),
+              "LG_CALLS.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_CALLS", "10"),
+              "LG_CALLS.incident": E.get("SHOWCASE_QUOTA_INCIDENT_CALLS", "400"),
+              "LG_IN.incident": E.get("SHOWCASE_QUOTA_INCIDENT_IN", "6000000"),
+              "LG_OUT.incident": E.get("SHOWCASE_QUOTA_INCIDENT_OUT", "600000")}
+    qs = {f"!{k}": f"update sy_env set env_value = '{int(v)}' where env_key = '{k}'" for k, v in quotas.items()}
+    r = D.db("hub", D.DAY, qs)
+    return D.check(all(n == 1 for n in r.values()), f"공개 서버 모델 호출 한도 {quotas}")
+
+
 def finalize() -> None:
     D.stage("끝: 시연 비밀번호(서버마다), 공개 서버 한도, 메일함 정리")
     D.run_sys("hub", D.DAY, "hub", "job", "run", "AU.ANCHOR")
@@ -605,13 +618,7 @@ def finalize() -> None:
     for s in D.SYSTEMS:
         p = D.run_sys(s, D.DAY, "python", str(SEED_DIR / "set_demo_password.py"), s, env=pw_env, check_rc=False, timeout=1800)
         D.check(p.returncode == 0, (p.stdout.strip().splitlines() or [p.stderr.strip()[-300:]])[-1])
-    quotas = {"LG_CALLS.helpdesk": E.get("SHOWCASE_QUOTA_HELPDESK_CALLS", "150"),
-              "HD_TURNS_PER_HOUR": E.get("SHOWCASE_QUOTA_HD_TURNS_PER_HOUR", "10"),
-              "LG_CALLS.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_CALLS", "10"),
-              "LG_CALLS.incident": E.get("SHOWCASE_QUOTA_INCIDENT_CALLS", "40")}
-    qs = {f"!{k}": f"update sy_env set env_value = '{int(v)}' where env_key = '{k}'" for k, v in quotas.items()}
-    r = D.db("hub", D.DAY, qs)
-    D.check(all(n == 1 for n in r.values()), f"공개 서버 모델 호출 한도 {quotas}")
+    set_quotas()
     keep = set(getattr(D, "BRIEF_MAIL_IDS", [])) | set(getattr(D, "INCIDENT_MAIL_IDS", []))
     ids = [m["ID"] for m in D.mp_json("/api/v1/messages?limit=5000").get("messages", []) if m["ID"] not in keep]
     if ids:
@@ -621,6 +628,9 @@ def finalize() -> None:
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
+    if sys.argv[1:] == ["quotas"]:
+        write_env_files()
+        return 0 if set_quotas() else 1
     t_all = time.time()
     D.EXEC_KEY = E["HUB_EXEC_ENC_KEY"]
     D.LLM_KEY = E["SHOWCASE_LLM_API_KEY"]
