@@ -54,7 +54,7 @@ class FakeHub:
     def __init__(self, alerts, history=None, logins=(), fail=(), converse=None):
         self.alerts, self.history, self.logins, self.fail = alerts, checks() if history is None else history, logins, fail
         self.converse = converse or (200, {"text": "요약입니다.", "provider": "stub", "model": "m", "tier": "사외"})
-        self.calls, self.posted = [], None
+        self.calls, self.posted, self.space = [], None, []
 
     def __call__(self, req):
         path, body = req.url.path, json.loads(req.content)
@@ -71,7 +71,7 @@ class FakeHub:
         if name == "investigations":
             self.posted = body
             return httpx.Response(200, json={"inv_seq": 1, "send_result": "기록만"})
-        items = {"ops.alerts": self.alerts, "ops.history": self.history, "ops.summary": list(self.logins)}[name]
+        items = {"ops.alerts": self.alerts, "ops.history": self.history, "ops.summary": list(self.logins), "rec.space": self.space}[name]
         return httpx.Response(200, json={"items": items, "counts": {"errors": {"mes": {"code": "x"}} if name == "ops.summary" else {}}})
 
 
@@ -345,6 +345,22 @@ def test_용량_경보의_머리와_확인_순서가_자연스럽다():
     assert "가장 유력한 원인: 로그 백업 중단 (가능성 높음)" in out.sections[0]["lines"][1]
     steps = "\n".join(sec(out, "확인 순서")["lines"])
     assert "로그 백업을 실행하십시오." in steps and "SIMPLE로 바꾸지 마십시오. 시점 복구를 할 수 없게 됩니다." in steps
+
+
+@pytest.mark.parametrize("fail, refs", [((), ["S1", "S2"]), (("rec.space",), [])])
+def test_단계별_조사가_없어도_용량_기록을_근거로_붙인다(fail, refs):
+    hub = FakeHub([alert(1, "disk:app", "중", asset="app")], checks(row("disk:app", "중", first="정상", changed_ago=0, free_pct=(31, 11))), fail=fail)
+    hub.space = [{"ref": "S1"}, {"ref": "S2"}]
+    go(hub)
+    (asked,) = [b for n, b in hub.calls if n == "rec.space"]
+    assert asked["args"]["host"] == "app" and asked["run_id"] == "a1"
+    assert [r for r in hub.posted["refs"] if r.startswith("S")] == refs  # 조회하지 못해도 기록은 올린다
+
+
+def test_용량_경보가_아니면_용량_기록을_조회하지_않는다():
+    hub = FakeHub([alert(1, "svc:erp", asset="erp")], checks(row("svc:erp", "상", first="정상", changed_ago=0)))
+    go(hub)
+    assert "rec.space" not in [n for n, _ in hub.calls]
 
 
 def test_디스크_표에_파일_정리_단계가_있다():

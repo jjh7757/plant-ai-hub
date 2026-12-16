@@ -68,6 +68,18 @@ def collect(client: HubClient, rules: dict, job: dict) -> tuple[Case, list[str]]
                 lag=timedelta(minutes=rules["window"]["lag_min"]), history_ok=history_ok), errors
 
 
+def space_refs(client: HubClient, case: Case, findings: list[Finding], run_id: str) -> list[str]:
+    """용량 부족(지침에 `space = true`)이면 그 DB나 디스크의 용량 기록. 단계별 조사가 없어도 화면이 조치할 대상(로그 백업할 DB, 정리할 폴더)을 안다."""
+    out: list[str] = []
+    for host in dict.fromkeys(f.trigger.get("asset") for f in findings if (f.playbook or {}).get("space") and f.trigger.get("asset")):
+        try:
+            items = client.tool("rec.space", {"host": host, "since": max(case.start, case.now - MAX_HISTORY).isoformat()}, run_id).get("items") or []
+        except HubError:  # 없어도 기록은 올린다. 화면에는 사람이 할 일로 나온다
+            continue
+        out += [x["ref"] for x in items if x.get("ref")]
+    return out
+
+
 def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None, card: bool = False,
         table: bool = False, prior: bool = False) -> Outcome:
     """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
@@ -105,7 +117,7 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
             model["lines"].append(f"단계별 조사는 끝내지 못했습니다({inv.stopped}). 규칙 판정 결과입니다.")
         partial = [compose.process_section(inv, True)] if inv and inv.steps else []  # 멈추기 전까지 한 조회는 남긴다
         sections = [compose.header(case, findings), *partial, *rule, timeline, steps, unknowns, model]
-        evidence = []
+        evidence = space_refs(client, case, findings, run_id)
     causes = compose.merge_causes(findings, done)
     res = client.investigation(run_id, sections, causes, list(dict.fromkeys(evidence + refs))[:200], note)
     return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"), inv)

@@ -390,6 +390,7 @@ against = [
 
 [[playbook]]
 key = "dblog"
+space = true  # 단계별 조사가 없어도 용량 기록(rec.space)을 근거로 붙인다
 match = ["sql:*:logused"]
 title = "DB 로그 용량 부족"
 steps = [
@@ -421,6 +422,7 @@ against = []
 
 [[playbook]]
 key = "disk"
+space = true
 match = ["disk:*"]
 title = "디스크 여유 부족"
 steps = [
