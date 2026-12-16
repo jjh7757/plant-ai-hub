@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { condFromSearch, condSig, findLeaf, jumpToOpenRequest, programIdFromPath, searchOfCond, withFixed } from "./nav";
+import { condFromSearch, condSig, findLeaf, jumpToOpenRequest, programIdFromPath, requestFromUrl, searchOfCond, withFixed } from "./nav";
 
 describe("화면 주소", () => {
   it("#/s/{프로그램ID}에서 프로그램ID를 뽑는다", () => {
@@ -42,5 +42,25 @@ describe("Jump ③과 고정 조건", () => {
     expect(findLeaf(menu, "P")?.id).toBe("1");
     expect(findLeaf(menu, "P", { mod: "hr" })?.id).toBe("2");
     expect(findLeaf(menu, "P", { mod: "xx" })).toBeUndefined();
+  });
+});
+
+describe("주소로 화면 열기", () => {
+  const menu = [{ id: "m", name: "m", children: [
+    { id: "1", name: "작업지시조회", program_id: "02-04" },
+    { id: "2", name: "인사", program_id: "P", cond: { mod: "hr" } },
+  ] }];
+  it("조건이 없으면 화면만 연다(조회하지 않는다)", () => {
+    expect(requestFromUrl(menu, "02-04", "")).toEqual({ programId: "02-04", fixedCond: undefined });
+  });
+  it("메뉴의 고정 조건과 같으면 그 항목을 연다", () => {
+    expect(requestFromUrl(menu, "P", "?mod=hr")).toEqual({ programId: "P", fixedCond: { mod: "hr" } });
+  });
+  it("고정 조건이 아니면 조회조건을 채워 바로 조회한다", () => {
+    expect(requestFromUrl(menu, "02-04", "?erp_wo_no=A1")).toEqual({ programId: "02-04", cond: { erp_wo_no: "A1" } });
+  });
+  it("메뉴에 없거나, 고정 조건으로만 있는 화면에 다른 조건을 주면 열지 않는다", () => {
+    expect(requestFromUrl(menu, "없음", "?a=1")).toBeUndefined();
+    expect(requestFromUrl(menu, "P", "?mod=xx")).toBeUndefined();
   });
 });

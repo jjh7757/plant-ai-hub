@@ -48,6 +48,17 @@ export function findLeaf(nodes: MenuNode[], programId: string, cond?: Json): Men
   return all.find((n) => !n.cond || !Object.keys(n.cond).length) ?? all[0];
 }
 
+/**
+ * 화면 주소(`#/s/프로그램ID?…`)를 열기 요청으로 바꾼다. 메뉴에 없으면 undefined.
+ * 주소의 조건이 메뉴의 고정 조건과 같으면 그 항목이고, 아니면 조회조건을 채워 바로 조회한다(알림·안내 페이지의 링크).
+ */
+export function requestFromUrl(nodes: MenuNode[], programId: string, search: string): { programId: string; fixedCond?: Json; cond?: Json } | undefined {
+  const c = condFromSearch(search);
+  if (findLeaf(nodes, programId, c)) return { programId, fixedCond: c };
+  const leaf = c && findLeaf(nodes, programId);
+  return leaf && !Object.keys(leaf.cond ?? {}).length ? { programId, cond: c } : undefined;
+}
+
 /** 화면 노드를 지금 열 수 있는가. 아니면 이유 문구. */
 export function unavailableReason(leaf: MenuNode | undefined): string | null {
   if (!leaf) return "없는 화면입니다.";

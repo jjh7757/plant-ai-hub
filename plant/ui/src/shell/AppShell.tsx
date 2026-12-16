@@ -8,7 +8,7 @@ import { LoginView, PasswordChangeForm } from "../auth/LoginView";
 import { ScreenLock } from "../auth/ScreenLock";
 import { ScreenView } from "../screen/ScreenView";
 import { DialogsProvider, Modal, useDialogs } from "./Dialogs";
-import { condFromSearch, condSig, findLeaf, programIdFromPath, searchOfCond, unavailableReason } from "../logic/nav";
+import { condFromSearch, condSig, findLeaf, programIdFromPath, requestFromUrl, searchOfCond, unavailableReason } from "../logic/nav";
 import { groupByBundle } from "../logic/proc";
 import { ProcView } from "./ProcView";
 import { ShellCtx, getRegisteredScreen, type OpenRequest, type ShellValue } from "./ShellContext";
@@ -133,8 +133,9 @@ function Shell({ systemName, headerExtra, homeProgramId }: AppShellProps) {
     const cur = docsRef.current.find((d) => d.id === activeRef.current);
     const urlCond = condFromSearch(location.search);
     if (cur?.programId === urlProgramId && condSig(cur.fixedCond) === condSig(urlCond)) return; // 탭 전환이 만든 주소 변경
-    if (!findLeaf(menuRef.current, urlProgramId, urlCond)) { notify("없는 화면입니다.", "error"); navigate("/", { replace: true }); return; }
-    openScreen({ programId: urlProgramId, fixedCond: urlCond });
+    const req = requestFromUrl(menuRef.current, urlProgramId, location.search);
+    if (!req) { notify("없는 화면입니다.", "error"); navigate("/", { replace: true }); return; }
+    openScreen(req);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urlProgramId, location.search, menu, openScreen, navigate, notify]);
   // 처음 열린 탭이 없으면 홈 화면을 연다(메뉴에 없거나 못 열면 조용히 넘어간다). 주소로 화면을 지정했으면 그쪽이 먼저다.
