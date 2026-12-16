@@ -1,6 +1,6 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
-    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock]
+    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max]]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -14,6 +14,7 @@
 모델은 Gemini다. 키는 `gemini.local.env`(저장소 밖)의 `GEMINI_API_KEY`이고 허브 프로세스에만 준다. **실습망의 기록과 꾸민 자료만** 나간다.
 `--bedrock`이면 허브의 `[lg]`와 `[lg.investigate]`를 모두 Bedrock 글로벌 프로필(`BEDROCK_MODEL`, 시연 전용 `demo_data_only`)로 바꾼다.
 자격 증명은 이 PC의 AWS 기본 체인이고, 결과는 Gemini 기록과 섞이지 않게 `trial/results/live_steps_bedrock.jsonl`에 남긴다.
+`--thinking`을 함께 주면 단계별 조사에만 그 수준의 생각을 켜고(허브 `[lg.investigate] thinking`), 결과는 `live_steps_bedrock_thinking.jsonl`에 남긴다.
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
 """
 
@@ -76,7 +77,7 @@ def gemini_vars(work: Path) -> dict[str, str]:
 
 
 
-def bedrock_vars(work: Path) -> dict[str, str]:
+def bedrock_vars(work: Path, thinking: str = "off") -> dict[str, str]:
     """`[lg]`와 단계별 조사를 모두 Bedrock 글로벌 프로필로 바꾼 임시 `hub.toml`. 저장소의 파일은 고치지 않는다."""
     text = (ic.HUB / "hub.toml").read_text(encoding="utf-8")
     head, _, tail = text.partition("[lg.investigate]")
@@ -86,6 +87,9 @@ def bedrock_vars(work: Path) -> dict[str, str]:
     for pat, new in ((r"^enabled = false", "enabled = true"), (r'^provider = "stub"', 'provider = "bedrock"'),
                      (r'^model_id = "gemini-3\.8-flash"', f'model_id = "{BEDROCK_MODEL}"'), (r"^demo_data_only = false", "demo_data_only = true")):
         tail = re.sub("(?m)" + pat, new, tail, count=1)
+    tail, n = re.subn(r'(?m)^thinking = "off"$', f'thinking = "{thinking}"', tail, count=1)
+    if not n:
+        raise SystemExit('hub.toml [lg.investigate]에 thinking = "off" 줄이 없습니다.')
     path = work / "hub.bedrock.toml"
     path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
     return {"HUB_TOML": str(path)}
@@ -232,6 +236,7 @@ def main() -> int:
     rep = int(argv.pop(argv.index("--rep") + 1)) if "--rep" in argv else 1
     # --capture DIR: 조사마다 상세 화면(H15) 자료를 DIR/<이름>-<차례>.json으로 뽑는다(시연 서버에 옮겨 싣는 용도, capture_view.py)
     capture = Path(argv.pop(argv.index("--capture") + 1)).resolve() if "--capture" in argv else None
+    thinking = argv.pop(argv.index("--thinking") + 1) if "--thinking" in argv else "off"
     names = [a for a in argv if not a.startswith("--")] or list(CASES)
     if bad := set(names) - set(CASES):
         raise SystemExit(f"모르는 이름: {', '.join(sorted(bad))}")
@@ -241,8 +246,8 @@ def main() -> int:
     score: list[tuple[str, bool]] = []
     global OUT
     if "--bedrock" in argv:
-        OUT = OUT_BEDROCK
-    with lc.running(use_mail="--mail" in argv, hub_vars=bedrock_vars(tmp) if "--bedrock" in argv else gemini_vars(tmp)) as st:
+        OUT = OUT_BEDROCK if thinking == "off" else OUT_BEDROCK.with_name("live_steps_bedrock_thinking.jsonl")
+    with lc.running(use_mail="--mail" in argv, hub_vars=bedrock_vars(tmp, thinking) if "--bedrock" in argv else gemini_vars(tmp)) as st:
         erp_env = st.work / "erp.env"
         erp_env.write_text(next(x for x in st.env.read_text(encoding="utf-8").splitlines() if x.startswith("ERP_DATABASE_URL=")) + "\n", encoding="utf-8")
         lab_env = st.work / "lab.env"  # 실습망 설정에 ERP의 로그와 설정 파일을 더한다

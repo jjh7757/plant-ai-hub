@@ -161,8 +161,30 @@ uv run python live_steps.py planted dns erpconf erpkill --bedrock   # 같은 조
 - 채점은 5/8, 글을 읽고 본 판정도 5/8이다. 다만 둘이 맞다고 본 사고가 다르다(dns, dlp-approved). 채점 조건은 벌이기 전에 적은 것이라 이번 결과를 보고 고치지 않았다.
 - 틀린 셋 가운데 둘(erpkill, dlp-evade)은 같은 버릇이다. 이 시험은 일부러 앞 사고의 흔적을 남긴 채 다음 사고를 벌이는데, 그 흔적을 지금 경보의 원인으로 엮었다. 나머지 하나(dlp-approved)는 "기록에 없다"를 "없던 일"로 읽은 것이다.
 - Gemini의 8/8은 그 모델로 세 번 돌리며 허브 지침·출력 한도·채점기를 고친 뒤의 결과다(첫 전체 실행 4/8). Bedrock은 그 지침 그대로 한 번 돌린 것이라 두 숫자를 모델의 우열로 읽으면 안 된다.
+- **사고 순서도 달랐다.** Gemini 8/8 실행은 `planted dns erpconf erpkill dlp-mistake dlp-evade dlp-approved` 뒤에 `dlp-stolen`을 따로 돌렸다(`live_steps.jsonl`, 12-14 11:53~12:15). 그래서 dlp-evade·dlp-approved를 조사할 때 공격자의 원격 접속 흔적이 없었다. Bedrock은 `dlp-stolen`을 먼저 돌려 그 흔적이 있었고, `pc`에는 로그인·프로세스 기록이 수집되지 않아 공격자가 조작했을 가능성을 기록으로 지울 수 없었다. DLP 두 건의 차이는 모델보다 이 조건 탓일 수 있다.
+- erpkill은 조건이 같았다. 두 모델 모두 erpconf를 되돌린 설정 변경(`ERP_ENV=prod` 삭제) → 재시작 → 정상 응답 → 15초쯤 뒤 연결 실패를 봤다. Gemini는 "복구된 뒤 다시 멈춘 까닭은 기록이 없다"로 읽었고 Sonnet은 설정 변경이 재시작을 반복시켰다고 엮었다. 같은 기록을 다르게 읽은 것이다. 다만 Gemini도 첫 시도에서 이 사고를 틀렸고, 지침 5(현상은 원인이 아니다)는 그 뒤에 Gemini에 맞춰 더한 것이다.
 - 사고 하나 평균은 모델 4.6번, 조회 12번, 입력 약 6만 토큰이다. 여덟 건 합은 입력 476,920·출력 34,783토큰으로, Sonnet 4.6 요금(입력 100만 토큰당 3달러, 출력 15달러)으로 셈하면 약 1.95달러다. 이 계정에서는 크레딧으로 상쇄됐다.
 - 출력 한도에 걸리거나 공급자 오류로 다시 부른 차례는 없었다. dlp-stolen은 첫 시도에서 원격 접속 서버가 인증번호를 거절해(`Provided TOTP code is not valid`) 사고를 벌이지 못했고, 다시 돌려서 됐다(모델은 부르지 않았다).
+- 이 실행은 **생각 기능을 끈 채**였다(허브가 `thinking: disabled`를 명시해 보낸다). Gemini 어댑터는 생각을 끄지 않으므로 Gemini 쪽 출력 토큰에는 생각이 들어 있다. 이것도 두 결과가 다른 조건이다.
+
+#### 생각을 켜고 다시 (2026-12-16, `--thinking high`)
+
+틀린 사고가 앞 사고의 흔적 때문이었으므로, 그 앞 사고까지 같은 순서로 여섯 건을 다시 돌렸다(`live_steps.py erpconf erpkill --bedrock --thinking high`, `… dlp-stolen dlp-mistake dlp-evade dlp-approved --bedrock --thinking high`).
+허브의 `[lg.investigate] thinking = "high"`는 단계별 조사에만 adaptive 생각과 effort를 보낸다(요약 한 번은 그대로 끔). 결과 전문은 `trial/results/live_steps_bedrock_thinking.jsonl`.
+
+| 사고 | 생각 끔: 채점 · 글 판정 | 생각 켬: 채점 · 글 판정 | 생각 켬의 결론(요지) |
+|---|---|---|---|
+| erpconf | 맞음 · 맞음 | 맞음 · 맞음 | 끔과 같다 |
+| erpkill | 틀림 · 틀림 | 틀림 · 틀림 | 여전히 앞 사고의 `erp.env` 추가·삭제를 원인으로 엮음. 가능성만 `높음` → `있음` |
+| dlp-stolen | 맞음 · 맞음 | 틀림 · **맞음** | 무차별 대입으로 `ext01`을 알아내 로그인. 원인 글에 채점 낱말(탈취·도용·침해)이 없음 |
+| dlp-mistake | 맞음 · 맞음 | 맞음 · 맞음 | 끔과 같다 |
+| dlp-evade | 틀림 · 틀림 | 틀림 · **맞음** | 차단 뒤 PDF → zip → jpg로 바꿔 재시도. 앞 사고의 원격 접속은 "누가 조작했는지 모름"으로 남김. 허브가 원인 글을 줄이면서 '우회' 앞에서 잘려 채점 낱말이 빠짐 |
+| dlp-approved | 맞음 · 틀림 | 맞음 · 틀림 | 승인이 DLP에 등록돼 있다는 것은 바로 봄. 그러나 앞 사고들의 침투·반출 시도를 엮어 "정상 반출로 단정할 수 없다"며 정답을 버림 |
+
+- 같은 여섯 건에서 글 판정은 3/6 → 4/6, 채점은 4/6 → 3/6이다. 나아진 것은 dlp-evade 하나이고, 앞 사고 흔적을 엮는 버릇은 erpkill·dlp-approved에 그대로 남았다. 사고마다 한 번씩이라 이 한 건 차이를 생각의 효과로 단정할 수 없다.
+- 채점과 글 판정이 갈린 사고가 이 실행에서만 둘(dlp-stolen, dlp-evade)이다. 생각을 켜면 원인 글을 길게 쓰고, 허브가 그 글을 줄이면서 채점 낱말이 잘려 나갔다. 채점 조건은 그대로 두었다.
+- 여섯 건 합은 입력 413,970·출력 73,034토큰, 약 2.34달러다. 생각을 끈 같은 여섯 건(약 1.50달러)의 1.6배이고 출력 토큰은 2.8배다. erpkill과 dlp-stolen에서 한 번씩 출력 한도(8,000)에 걸려 허브가 짧게 쓰라고 하고 다시 불렀다(`max_tokens`). 사고 하나에 걸린 시간도 수집 뒤 64~109초에서 114~214초로 늘었다.
+- 실측(같은 날, 짧은 호출): Sonnet 4.6은 Converse의 `additionalModelRequestFields`로 `thinking: adaptive`와 `output_config.effort`를 받고, 생각 블록(`reasoningContent`, 서명 포함)을 되돌려 보내면 이어서 답한다. 도구를 강제한 차례(`toolChoice` `tool`·`any`)도 거절되지 않지만 그 차례에는 생각을 건너뛴다.
 
 ### 돌려 보고 고친 것
 

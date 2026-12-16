@@ -358,7 +358,11 @@ demo_data_only = false                       # global. 프로필은 이 표에�
   Gemini와 달리 `api_key_env`는 쓰지 않는다. 자격 증명은 boto3 기본 체인이다.
 - 대화는 허브가 보관하고 매번 다시 보낸다. 모델이 낸 content 블록(`text`·`toolUse`)을 받은 그대로 되돌리고, 조회 결과는 다음 user 메시지의 `toolResult`로 묶는다.
   결론만 받아야 할 때는 `toolChoice = {tool: conclude}`, 다시 부를 때는 `{any: {}}`(여러 개 중 고르기는 Converse에 없어서 허브가 다시 검사한다).
-- `stopReason = max_tokens`면 도구 인자가 잘렸을 수 있어 결과를 버리고 `max_tokens`로 알린다(허브가 짧게 쓰라고 하고 다시 부른다). 생각 기능은 위와 같이 끈다.
+- `stopReason = max_tokens`면 도구 인자가 잘렸을 수 있어 결과를 버리고 `max_tokens`로 알린다(허브가 짧게 쓰라고 하고 다시 부른다).
+- 생각 기능은 기본으로 위와 같이 끈다. `thinking = "low"|"medium"|"high"|"max"`를 적으면 단계별 조사에만 `thinking: adaptive`와 `output_config.effort`를 보낸다
+  (`bedrock`에서만 받는다. `[lg]`의 `thinking = false` 규칙은 그대로라 요약·브리핑·헬프데스크는 계속 끈다). 생각도 `max_tokens`에 들어가므로 출력 한도에 더 자주 걸린다.
+  생각 블록(`reasoningContent`)은 서명째 `steps`에 남겨 되돌리고, 가려진 생각(`redactedContent`, 바이트)은 base64 글로 저장했다가 보낼 때 되돌린다.
+  결론 강제 등 `toolChoice`를 보내는 차례에는 모델이 생각을 건너뛴다. 실측 비교는 `plant/agents/incident/README.md` "생각을 켜고 다시".
 - 글로벌 프로필이면 감사 `LLM호출`(목적 `incident.investigate`) 세부에 `cross_region = "global"`이 붙는다.
 - 시험: `tests/test_invest_llm.py`의 "bedrock 어댑터" 구역(가짜 클라이언트, AWS를 부르지 않는다). 실습망 실측은 `plant/agents/incident/README.md`의 "Bedrock 단계별 조사".
 

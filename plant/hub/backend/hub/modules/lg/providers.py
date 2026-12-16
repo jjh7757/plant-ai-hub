@@ -511,6 +511,25 @@ class GeminiInvestigator:
         return StepResult(steps, [ToolUse(x["id"], x["name"], x.get("arguments")) for x in fcs], i, o, attempts)
 
 
+def _pack_reasoning(b: dict) -> dict:
+    """가려진 생각의 바이트를 저장할 수 있는 글로(JSON). 다른 블록은 그대로."""
+    rc = b.get("reasoningContent")
+    if isinstance(rc, dict) and isinstance(rc.get("redactedContent"), (bytes, bytearray)):
+        import base64
+
+        return {"reasoningContent": {"redactedContent_b64": base64.b64encode(bytes(rc["redactedContent"])).decode("ascii")}}
+    return b
+
+
+def _unpack_reasoning(b: dict) -> dict:
+    rc = b.get("reasoningContent")
+    if isinstance(rc, dict) and "redactedContent_b64" in rc:
+        import base64
+
+        return {"reasoningContent": {"redactedContent": base64.b64decode(rc["redactedContent_b64"])}}
+    return b
+
+
 class BedrockInvestigator:
     """Bedrock Converse의 도구 사용(toolConfig)으로 한 단계를 부른다. 대화는 허브가 보관하고 매번 다시 보낸다.
 
@@ -519,13 +538,17 @@ class BedrockInvestigator:
     - 도구 결과는 Converse 규칙대로 바로 다음 user 메시지의 `toolResult` 블록으로 묶는다. 이어지는 user 차례는 한 메시지로 합친다.
     - `force`가 하나면 그 도구를, 여럿이면 아무 도구나(`any`) 고르게 한다(Converse는 여러 개 중 고르기를 받지 않는다. 허브가 다시 검사한다).
     - 출력 한도에 걸리면(`stopReason = max_tokens`) 도구 인자가 잘렸을 수 있으므로 결과를 버리고 `max_tokens`로 알린다(허브가 짧게 다시 부른다).
+    - `thinking`이 `off`가 아니면 adaptive 생각과 그 effort를 보낸다(`[lg.investigate] thinking`). 생각 블록(`reasoningContent`)은 서명째
+      `steps`에 남겨 다음 호출에 그대로 되돌린다. 가려진 생각(`redactedContent`, 바이트)은 저장할 수 있게 base64 글로 바꿔 두고 보낼 때 되돌린다.
+      도구를 강제하는 차례(`force`)에는 모델이 생각을 건너뛴다(2026-12-16 실측, Sonnet 4.6).
     """
 
     name = "bedrock"
 
-    def __init__(self, model_id: str, lg: LgConfig, *, timeout_sec: int = 120, client: Any = None,
+    def __init__(self, model_id: str, lg: LgConfig, *, timeout_sec: int = 120, thinking: str = "off", client: Any = None,
                  sleep: Callable[[float], None] = time.sleep):
         self.model_id = model_id
+        self.thinking = thinking
         self.region = lg.region
         self.endpoint_url = lg.endpoint_url or None
         self.connect_timeout_sec = lg.connect_timeout_sec
@@ -556,7 +579,7 @@ class BedrockInvestigator:
 
         for h in req.history:
             if h["role"] == "model":
-                add("assistant", h["steps"])
+                add("assistant", [_unpack_reasoning(b) for b in h["steps"]])
             elif h["role"] == "tool":
                 add("user", [{"toolResult": {"toolUseId": h["id"], "content": [{"text": h["text"] or "(빈 결과)"}]}}])
             else:
@@ -565,8 +588,9 @@ class BedrockInvestigator:
                                                                "inputSchema": {"json": t.parameters}}} for t in req.tools]}
         if req.force:
             tool_config["toolChoice"] = {"tool": {"name": req.force[0]}} if len(req.force) == 1 else {"any": {}}
+        extra = THINKING_OFF if self.thinking == "off" else {"thinking": {"type": "adaptive"}, "output_config": {"effort": self.thinking}}
         return {"modelId": self.model_id, "system": [{"text": req.system}], "messages": messages, "toolConfig": tool_config,
-                "inferenceConfig": {"maxTokens": int(req.max_tokens)}, "additionalModelRequestFields": THINKING_OFF}
+                "inferenceConfig": {"maxTokens": int(req.max_tokens)}, "additionalModelRequestFields": extra}
 
     def step(self, req: StepRequest) -> StepResult:
         from botocore.exceptions import (
@@ -608,15 +632,15 @@ class BedrockInvestigator:
             content = resp["output"]["message"]["content"]
             if not isinstance(content, list) or not all(isinstance(b, dict) for b in content):
                 raise ValueError
-            steps = [b for b in content if "text" in b or "toolUse" in b]  # 다음 호출에 되돌릴 수 있는 블록만
+            steps = [_pack_reasoning(b) for b in content if "text" in b or "toolUse" in b or "reasoningContent" in b]  # 다음 호출에 되돌릴 블록만
             uses = [b["toolUse"] for b in steps if "toolUse" in b]
             if not all(isinstance(u.get("toolUseId"), str) and u["toolUseId"] and isinstance(u.get("name"), str) for u in uses):
                 raise ValueError
         except (ValueError, TypeError, KeyError):
             raise ProviderError("bad_response", "응답 모양이 Converse와 다릅니다.", transient=True, attempts=attempts) from None
-        steps = [b for b in steps if "toolUse" in b or (isinstance(b.get("text"), str) and b["text"].strip())]
-        if not steps:  # 빈 assistant 메시지는 다음 호출에서 거절된다
-            steps = [{"text": "(빈 응답)"}]
+        steps = [b for b in steps if "toolUse" in b or "reasoningContent" in b or (isinstance(b.get("text"), str) and b["text"].strip())]
+        if not any("toolUse" in b or "text" in b for b in steps):  # 빈 assistant 메시지는 다음 호출에서 거절된다
+            steps = [*steps, {"text": "(빈 응답)"}]  # 생각 블록은 남긴다
         return StepResult(steps, [ToolUse(u["toolUseId"], u["name"], u.get("input")) for u in uses], *used, attempts)
 
 
@@ -627,5 +651,5 @@ def build_investigator(ic: Any, lg: LgConfig | None = None) -> Investigator:
     if ic.provider == "bedrock":
         if lg is None:
             raise ValueError("bedrock 조사 공급자에는 [lg] 설정이 필요합니다.")
-        return BedrockInvestigator(ic.model_id, lg, timeout_sec=ic.timeout_sec)
+        return BedrockInvestigator(ic.model_id, lg, timeout_sec=ic.timeout_sec, thinking=getattr(ic, "thinking", "off"))
     return StubInvestigator()

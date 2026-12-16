@@ -130,7 +130,10 @@ INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "max_tool_calls": 30,
     "max_tokens": 8000,
     "timeout_sec": 120,
+    "thinking": "off",
 }
+# bedrock 조사의 생각 수준. off는 끔(THINKING_OFF), 나머지는 adaptive + effort. 출력 토큰(max_tokens)에 생각도 들어간다
+INVESTIGATE_THINKING = ("off", "low", "medium", "high", "max")
 _INVESTIGATE_MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")
 # 조사 공급자의 키 자리에 적으면 그 값이 외부 요청 머리글로 나가는 이름들
 SECRET_ENVS = ("HUB_SECRET_KEY", "HUB_ENC_KEY", "HUB_EXEC_ENC_KEY", "HUB_ADMIN_PASSWORD", "HUB_DATABASE_URL", "HUB_OWNER_DATABASE_URL",
@@ -150,6 +153,7 @@ class InvestigateConfig:
     max_tool_calls: int = 30
     max_tokens: int = 8000
     timeout_sec: int = 120
+    thinking: str = "off"
 
 
 @dataclass(frozen=True)
@@ -377,10 +381,14 @@ def check_investigate(raw: Any) -> InvestigateConfig:
         raise ConfigError("[lg.investigate] api_key_env는 환경 변수 이름(영문 대문자·숫자·_)입니다. 키 값은 이 파일에 넣지 않습니다.")
     if env in SECRET_ENVS:
         raise ConfigError(f"[lg.investigate] api_key_env에 {env}은(는) 쓸 수 없습니다. 그 값이 외부 공급자에게 나갑니다.")
+    if r["thinking"] not in INVESTIGATE_THINKING:
+        raise ConfigError(f"[lg.investigate] thinking은 {'·'.join(INVESTIGATE_THINKING)} 중 하나입니다.")
+    if r["thinking"] != "off" and r["provider"] != "bedrock":
+        raise ConfigError("[lg.investigate] thinking은 provider = \"bedrock\"에서만 켤 수 있습니다.")
     caps = {k: _int(r[k], f"[lg.investigate] {k}", 1, INVESTIGATE_DEFAULTS[k])
             for k in ("max_turns", "max_tool_calls", "max_tokens", "timeout_sec")}
     return InvestigateConfig(enabled=r["enabled"], provider=r["provider"], model_id=r["model_id"], api_key_env=env,
-                             demo_data_only=r["demo_data_only"], **caps)
+                             demo_data_only=r["demo_data_only"], thinking=r["thinking"], **caps)
 
 
 def parse(raw: dict[str, Any] | None) -> LgConfig:

@@ -97,6 +97,8 @@ max_turns = 12
 max_tool_calls = 30
 max_tokens = 8000
 timeout_sec = 120
+# bedrock 조사의 생각 수준: off(끔) · low · medium · high · max(adaptive + effort). 생각도 max_tokens에 들어간다. bedrock이 아니면 off만 받는다
+thinking = "off"
 
 # RT 필름 선판독(AI 09 4.2절). 사내 판독 서버(plant/rtread) 하나로만 영상을 보낸다. 외부 모델로 보내는 설정은 없다.
 # 기본은 끔: 꺼져 있으면 IF-AI-26은 받되 결과를 `꺼짐`으로 돌려준다. 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 판독한다

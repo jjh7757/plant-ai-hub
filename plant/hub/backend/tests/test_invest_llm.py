@@ -1,5 +1,6 @@
 """단계별 조사의 모델 호출(AI 06 4절). 네트워크 없이: 공급자는 시나리오를 끼운 stub 또는 httpx MockTransport를 낀 gemini다."""
 
+import copy
 import json
 import threading
 from datetime import timedelta
@@ -865,7 +866,7 @@ class FakeConverse:
         self.outs, self.reqs = list(outs), []
 
     def converse(self, **req):
-        self.reqs.append(json.loads(json.dumps(req)))
+        self.reqs.append(copy.deepcopy(req))  # 가려진 생각의 바이트도 그대로 본다
         o = self.outs.pop(0)
         if isinstance(o, Exception):
             raise o
@@ -941,3 +942,33 @@ def test_bedrock_출력_한도와_오류(db, client, agent, run):
     r = step(client, agent, run)
     assert r.status_code == 503 and r.json()["reason"] == "AccessDeniedException" and len(f.reqs) == 1
     assert llm(db)[-1].result == "공급자오류"
+
+
+@pytest.mark.parametrize("raw", [{"thinking": "medium"}, {"provider": "gemini", "demo_data_only": True, "thinking": "high"},
+                                 {"provider": "bedrock", "model_id": "anthropic.claude-sonnet-5", "thinking": "xhigh"}])
+def test_생각은_bedrock에서_정한_수준만(raw):
+    with pytest.raises(ConfigError):
+        lgconfig.parse({"investigate": raw})
+
+
+def test_bedrock_생각을_켜면_adaptive와_effort를_보내고_생각_블록을_되돌린다(db, client, agent, run):
+    cfg(provider="bedrock", model_id="anthropic.claude-sonnet-5", thinking="high", max_turns=2)
+    think = {"reasoningContent": {"reasoningText": {"text": "먼저 로그를 본다", "signature": "sig=="}}}
+    hidden = {"reasoningContent": {"redactedContent": b"\x00\x01secret"}}
+    f = FakeConverse(said(think, hidden, tu("rec_logs", "t1", why="본다")), said(tu("conclude", "t2", **end()[1])))
+    investigate.set_provider(providers.BedrockInvestigator("anthropic.claude-sonnet-5", lgconfig.parse({}), thinking="high", client=f))
+    out = step(client, agent, run).json()
+    tool(client, agent, run, out["calls"][0])
+    assert step(client, agent, run).json()["conclusion"]
+    b0, b1 = f.reqs
+    assert b0["additionalModelRequestFields"] == {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}}
+    sent_back = b1["messages"][1]["content"]
+    assert sent_back[0] == think and sent_back[1] == hidden and sent_back[2]["toolUse"]["toolUseId"] == "t1"  # 서명·바이트째 그대로
+    assert b1["toolConfig"]["toolChoice"] == {"tool": {"name": "conclude"}}  # 강제 규칙은 그대로
+
+
+def test_생각만_있고_빈_답이면_생각은_남기고_자리를_채운다():
+    think = {"reasoningContent": {"reasoningText": {"text": "음", "signature": "s"}}}
+    p = providers.BedrockInvestigator("m", lgconfig.parse({}), thinking="low", client=FakeConverse(said(think, stop="end_turn")))
+    r = p.step(providers.StepRequest("s", [{"role": "user", "text": "x"}], [], 100))
+    assert r.steps == [think, {"text": "(빈 응답)"}] and r.calls == []
