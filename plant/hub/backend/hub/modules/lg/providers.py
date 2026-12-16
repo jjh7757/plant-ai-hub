@@ -7,7 +7,7 @@
 | `openai_compat` | 사내 추론 서버(AI 04). 이름(차단기 키)은 `local`. 사내 `stub`도 이름 `local`로 만든다(`build_local`) |
 
 단계별 조사(AI 06 4절)는 단계 호출용 인터페이스 `Investigator`를 쓴다(맨 아래): `stub`, `gemini`(Interactions API, 시연용),
-`bedrock`(Converse 도구 사용).
+`bedrock`(Converse 도구 사용), `anthropic`(Anthropic API의 Claude Opus 5.5, 공식 SDK `anthropic`).
 
 어댑터는 `ProviderResult` 또는 `ProviderError`를 낸다. `ProviderError.transient`가 참인 것(시간 초과·5xx·throttling 재시도 소진)만
 회로 차단기의 실패로 센다(01 4.5절). 설정 오류(권한·모델 접근·검증 실패)는 차단기를 열지 않는다.
@@ -330,6 +330,7 @@ class StepResult:
     input_tokens: int = 0
     output_tokens: int = 0  # 생각 토큰 포함
     attempts: int = 1
+    meta: dict[str, Any] = field(default_factory=dict)  # 감사에 더 남길 값(anthropic: 실제 답한 모델·대체 여부·버린 생각 블록 수)
 
 
 @dataclass
@@ -652,4 +653,158 @@ def build_investigator(ic: Any, lg: LgConfig | None = None) -> Investigator:
         if lg is None:
             raise ValueError("bedrock 조사 공급자에는 [lg] 설정이 필요합니다.")
         return BedrockInvestigator(ic.model_id, lg, timeout_sec=ic.timeout_sec, thinking=getattr(ic, "thinking", "off"))
+    if ic.provider == "anthropic":
+        return AnthropicInvestigator(ic.model_id, timeout_sec=ic.timeout_sec, thinking=ic.thinking)
     return StubInvestigator()
+
+
+class AnthropicInvestigator:
+    """Anthropic API(Claude Opus 5.5)의 도구 사용으로 한 단계를 부른다. 공식 SDK `anthropic`의 `client.beta.messages.create`를 쓴다.
+
+    - 키는 환경 변수 `ANTHROPIC_API_KEY`에서만 읽는다. 오류·감사·로그에는 상태 숫자와 종류만 남기고 키와 응답 글은 옮기지 않는다.
+      주소는 코드에 고정한다(SDK가 읽는 `ANTHROPIC_BASE_URL`로 키가 다른 곳에 가지 않게). 재시도는 SDK(`max_retries=2`)가 한다.
+    - 생각은 끌 수 없다. 늘 `thinking = adaptive` + `output_config.effort`(`[lg.investigate] thinking`)를 보낸다.
+      beta `thinking-binding-controls-2026-08-01`의 `block_binding.prefix_mismatch_behavior = "drop_block"`을 함께 보낸다:
+      허브는 매 차례 system 글(남은 차례·시각)과 옛 조회 결과의 잘린 길이를 바꾸므로, 앞 차례의 생각 블록은 API가 대화가 달라졌다고
+      보고 **버린다**(400이 되지 않게). 이것은 알고 받아들인 한계다. 버려진 수는 응답의 `input_transformations`에서 세어 `meta`에 남긴다.
+      블록은 받은 그대로(`signature`·`data` 포함) `steps`에 저장하고 다음 호출에 되돌린다.
+    - 강제 도구 선택이 없다(`tool_choice`는 늘 `auto`). 마지막 차례(`force == [conclude]`)에는 도구 목록에 conclude만 넣고, 도구를 부르지 않고
+      끝나면 같은 호출 안에서 한 번만 더 부른다(앞 응답과 "conclude를 부르라"는 글을 붙여). 두 호출의 토큰은 합친다.
+      강제가 여럿(재촉)이면 그대로 둔다(허브의 `NUDGE`가 다음 차례를 맡는다).
+    - 거절 대비 자동 대체(beta `server-side-fallback-2026-07-01`, `fallbacks = "default"`)를 켠다. 다른 모델이 답했는지는
+      `usage.iterations`의 `fallback_message`와 `response.model`로 알아 `meta`(실제 답한 모델·대체 여부)에 남긴다.
+    - 도구 정의에 `strict`는 붙이지 않는다(허브 스키마에 `additionalProperties: false`가 없다). 프롬프트 캐시는 쓰지 않는다(system이 매번 바뀐다).
+    """
+
+    name = "anthropic"
+    URL = "https://api.anthropic.com"
+    KEY_ENV = "ANTHROPIC_API_KEY"
+    BETAS = ["thinking-binding-controls-2026-08-01", "server-side-fallback-2026-07-01"]
+    BLOCK_TYPES = ("text", "tool_use", "thinking", "redacted_thinking", "fallback")  # 다음 호출에 되돌릴 블록
+    CONCLUDE_NUDGE = "conclude 도구를 불러 지금까지 확인한 것으로 결론을 낸다."
+    MAX_RETRIES = 2
+
+    def __init__(self, model_id: str, *, timeout_sec: int = 120, thinking: str = "medium", client: Any = None):
+        self.model_id = model_id
+        self.thinking = thinking
+        self.timeout_sec = timeout_sec
+        self._client = client
+
+    def client(self) -> Any:
+        if self._client is None:
+            import os
+
+            key = (os.environ.get(self.KEY_ENV) or "").strip()
+            if not key or not key.isascii() or not key.isprintable():  # 머리글에 실을 수 없는 값은 HTTP 라이브러리 오류 글에 그대로 실린다
+                raise ProviderError("api_key_missing", f"환경 변수 {self.KEY_ENV}에 쓸 수 있는 API 키가 없습니다.", transient=False)
+            import anthropic
+
+            self._client = anthropic.Anthropic(api_key=key, base_url=self.URL, timeout=float(self.timeout_sec), max_retries=self.MAX_RETRIES)
+        return self._client
+
+    @staticmethod
+    def _messages(req: StepRequest, extra: list[dict] | None = None) -> list[dict]:
+        messages: list[dict] = []
+
+        def add(role: str, blocks: list[dict]) -> None:
+            if messages and messages[-1]["role"] == role:
+                messages[-1]["content"].extend(blocks)
+            else:
+                messages.append({"role": role, "content": list(blocks)})
+
+        for h in req.history:
+            if h["role"] == "model":
+                add("assistant", list(h["steps"]))  # 생각 블록까지 받은 그대로
+            elif h["role"] == "tool":
+                add("user", [{"type": "tool_result", "tool_use_id": h["id"], "content": h["text"] or "(빈 결과)"}])
+            else:
+                add("user", [{"type": "text", "text": h["text"]}])
+        for role, blocks in extra or []:
+            add(role, blocks)
+        return messages
+
+    def request(self, req: StepRequest, extra: list[tuple[str, list[dict]]] | None = None) -> dict:
+        """`client.beta.messages.create`에 줄 인자(키는 들어가지 않는다)."""
+        only_conclude = bool(req.force) and list(req.force) == ["conclude"]
+        tools = [t for t in req.tools if t.name == "conclude"] if only_conclude else req.tools
+        return {"model": self.model_id, "max_tokens": int(req.max_tokens), "system": req.system, "messages": self._messages(req, extra),
+                "tools": [{"name": t.name, "description": t.description, "input_schema": t.parameters} for t in tools],
+                "tool_choice": {"type": "auto"},  # 강제 선택(tool·any)은 400이다
+                "thinking": {"type": "adaptive", "block_binding": {"prefix_mismatch_behavior": "drop_block"}},
+                "output_config": {"effort": self.thinking}, "fallbacks": "default", "betas": list(self.BETAS)}
+
+    def _create(self, body: dict, deadline: float) -> Any:
+        import anthropic
+
+        try:
+            return self.client().beta.messages.create(**body, timeout=max(1.0, deadline - time.monotonic()))
+        except anthropic.APITimeoutError as e:
+            raise ProviderError("timeout", type(e).__name__, transient=True, attempts=1 + self.MAX_RETRIES) from None
+        except anthropic.APIConnectionError as e:
+            raise ProviderError("connect", type(e).__name__, transient=True, attempts=1 + self.MAX_RETRIES) from None
+        except anthropic.APIStatusError as e:
+            st = int(getattr(e, "status_code", 0) or 0)
+            transient = st in (408, 409, 429) or st >= 500
+            raise ProviderError("throttling" if st == 429 else f"http_{st}", f"Anthropic {st}", transient=transient) from None
+
+    @staticmethod
+    def _used(resp: Any) -> tuple[int, int]:
+        u = getattr(resp, "usage", None)
+        if u is None:
+            return 0, 0
+        n = lambda v: int(v or 0)  # noqa: E731
+        return (n(u.input_tokens) + n(getattr(u, "cache_creation_input_tokens", 0)) + n(getattr(u, "cache_read_input_tokens", 0)),
+                n(u.output_tokens))
+
+    @staticmethod
+    def _meta(resp: Any) -> dict:
+        its = getattr(getattr(resp, "usage", None), "iterations", None) or []
+        return {"served_model": str(getattr(resp, "model", "") or ""), "fallback": any(getattr(i, "type", None) == "fallback_message" for i in its),
+                "thinking_dropped": sum(getattr(t, "type", None) == "thinking_dropped" for t in (getattr(resp, "input_transformations", None) or []))}
+
+    def _once(self, req: StepRequest, extra: list | None, deadline: float, used: tuple[int, int]) -> tuple[Any, tuple[int, int], dict]:
+        """한 번 부르고 (응답, 지금까지 쓴 토큰, meta). 쓸 수 없는 응답은 `ProviderError`(쓴 토큰 포함)."""
+        resp = self._create(self.request(req, extra), deadline)
+        i, o = self._used(resp)
+        used = (used[0] + i, used[1] + o)
+        stop = getattr(resp, "stop_reason", None)
+        if stop == "max_tokens":
+            raise ProviderError("max_tokens", "응답이 출력 한도에 걸려 잘렸습니다.", transient=False, usage=used)
+        if stop == "refusal":
+            cat = getattr(getattr(resp, "stop_details", None), "category", None)
+            raise ProviderError("refusal", "모델이 답을 거절했습니다" + (f"(분류 {cat})." if cat else "."), transient=False, usage=used)
+        if stop not in ("end_turn", "tool_use", "stop_sequence"):
+            raise ProviderError(f"stop_{stop}"[:40], f"예상하지 못한 종료 사유({stop}).", transient=False, usage=used)
+        return resp, used, self._meta(resp)
+
+    def _blocks(self, resp: Any) -> list[dict]:
+        out = []
+        for b in resp.content or []:
+            if getattr(b, "type", None) not in self.BLOCK_TYPES:
+                continue
+            d = b.model_dump(mode="json", by_alias=True, exclude_none=True)  # JSON으로 저장할 수 있는 꼴. 서명·data는 그대로
+            if d["type"] == "text" and not str(d.get("text") or "").strip():
+                continue  # 빈 글 블록은 다음 호출에서 거절된다
+            out.append(d)
+        return out
+
+    def step(self, req: StepRequest) -> StepResult:
+        deadline = time.monotonic() + req.timeout_sec
+        only_conclude = bool(req.force) and list(req.force) == ["conclude"]
+        resp, used, meta = self._once(req, None, deadline, (0, 0))
+        steps = self._blocks(resp)
+        if only_conclude and not any(b["type"] == "tool_use" for b in steps):  # 강제 선택이 없어 글만 낸 마지막 차례: 한 번만 더
+            extra: list[tuple[str, list[dict]]] = [("user", [{"type": "text", "text": self.CONCLUDE_NUDGE}])]
+            if steps:
+                extra.insert(0, ("assistant", steps))
+            resp, used, m2 = self._once(req, extra, deadline, used)
+            meta = {"served_model": m2["served_model"], "fallback": meta["fallback"] or m2["fallback"],
+                    "thinking_dropped": meta["thinking_dropped"] + m2["thinking_dropped"], "calls": 2}
+            steps = self._blocks(resp)
+        uses = [b for b in steps if b["type"] == "tool_use"]
+        if not all(isinstance(u.get("id"), str) and u["id"] and isinstance(u.get("name"), str) for u in uses):
+            raise ProviderError("bad_response", "응답 모양이 Messages API와 다릅니다.", transient=True, usage=used)
+        if not any(b["type"] in ("tool_use", "text") for b in steps):  # 빈 assistant 메시지는 다음 호출에서 거절된다
+            steps = [*steps, {"type": "text", "text": "(빈 응답)"}]
+        meta["effort"] = self.thinking
+        return StepResult(steps, [ToolUse(u["id"], u["name"], u.get("input")) for u in uses], used[0], used[1], 1, meta)

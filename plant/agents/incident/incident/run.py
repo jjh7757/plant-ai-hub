@@ -68,7 +68,8 @@ def collect(client: HubClient, rules: dict, job: dict) -> tuple[Case, list[str]]
                 lag=timedelta(minutes=rules["window"]["lag_min"]), history_ok=history_ok), errors
 
 
-def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None) -> Outcome:
+def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None, card: bool = False,
+        table: bool = False) -> Outcome:
     """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
     started = time.monotonic()
     case, errors = collect(client, rules, job)
@@ -76,7 +77,12 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
     run_id = job["run_id"]
     refs = [r for a in case.triggers if (r := a.get("ref"))] + [r for f in findings for x in f.causes for r in x.refs]
     refs = list(dict.fromkeys(refs))
-    inv = investigate.investigate(client, run_id, findings, refs, left or investigate.time_left(job, started)) if investigate.needed(findings) else None
+    inv = None
+    if investigate.needed(findings):
+        cards, graph = investigate.graph_cards(client, run_id, case.triggers) if card else ([], None)  # 기본은 끔(도구만, AI 10 6.4절)
+        if table and not cards:  # 구성표 조건: 서버·업무 시스템 목록 전부를 첫 자료로(AI 10 8.1절). 카드와 함께 쓰지 않는다
+            cards, graph = investigate.graph_table(client, run_id)
+        inv = investigate.investigate(client, run_id, findings, refs, left or investigate.time_left(job, started), cards, graph)
     done = inv.conclusion if inv else None
 
     unknowns = compose.unknown_section(case, findings, errors, done["unknowns"] if done else None)

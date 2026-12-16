@@ -226,6 +226,9 @@ def process_section(res, stopped_without_conclusion: bool = False) -> dict:
     """조사 과정 표: 순서, 확인한 이유, 조회, 결과. 모델 호출 횟수와 공급자도 적는다."""
     who = f" ({res.provider}/{res.model})" if res.provider or res.model else ""
     lines = [f"모델 {res.turns}차례{who}, 조회 {len(res.steps)}건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."]
+    if res.graph:  # 조사 기록에 본 판을 한 줄 적는다(AI 10 5.3절)
+        g = res.graph
+        lines.append(f"시스템 구성 자료(설계) 판 {g.get('hash')}, 만든 시각 {g.get('generated_at') or '-'}, 적용 {g.get('applied_at') or '-'}. 기록이 아니라 정의 파일에서 만든 구성입니다.")
     if stopped_without_conclusion:
         lines.append(f"결론 없이 멈췄습니다({res.stopped}). 아래는 멈추기 전까지의 조회이고, 원인은 규칙 판정을 따릅니다.")
     sec: dict = {"title": "[모델 의견] 조사 과정", "lines": lines, "model": True}

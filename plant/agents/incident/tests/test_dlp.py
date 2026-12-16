@@ -89,5 +89,5 @@ def test_큰_반출과_검사_서버의_확인_순서():
 
 def test_매니페스트에_반출_도구가_있고_버전을_올렸다():
     m = json.loads((Path(__file__).resolve().parent.parent / "manifest.json").read_text(encoding="utf-8"))
-    assert "rec.transfers" in m["tools"] and m["version"] == "1.2.0" and len(m["tools"]) == len(set(m["tools"])) == 12
+    assert "rec.transfers" in m["tools"] and m["version"] == "1.3.0" and len(m["tools"]) == len(set(m["tools"])) == 16
     assert callable(evaluate)

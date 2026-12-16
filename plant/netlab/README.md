@@ -27,6 +27,8 @@ AI 허브 aihub · 백업 backupsrv · 관리 jump · 사내 추론 llm
 | `dlp/` | 메일 DLP 검사 서버(milter)·정책·등록 문서 지문·반출 승인·시험. 설명은 `dlp/README.md` |
 | `tools/live_check.py` | 위의 일을 벌이고 운영 수집기 → 허브 → 상 경보 메일, 아침 점검 브리핑에 나오는지 확인(약 4분) |
 | `tools/verify_remote.py` | TLS, 2단계 인증, 데스크톱 화면, 녹화 |
+| `sysgraph.toml` | 시스템 그래프의 **보충 정의**(평소 프로세스 꼴·저장 위치·통제 낱말). 줄마다 근거 파일과 그 해시. 아래 "시스템 그래프" 절 |
+| `sysgraph-forbidden.txt` | 그래프(판)에 있으면 안 되는 낱말(사고 이름·답이 되는 낱말). 수집기 시험이 대조한다 |
 
 ## 실행
 
@@ -66,6 +68,25 @@ cd dlp ; uv run pytest -q                                   # Docker 없는 단�
 ```
 
 수집기 설정(`.generated/collector.env`)에는 `PLANTCOLLECT_DLP_CONTAINER=netlab-dlp-1` 이 더해진다. 판정 줄이 일반 로그로 이중으로 들어가지 않게 기록 컨테이너 목록(`PLANTCOLLECT_REC_CONTAINERS`)에는 `dlp` 를 넣지 않았다. 정책·승인 파일(`dlp/policy.toml`·`approvals.toml`)의 바뀐 줄은 설정 기록으로 보낸다.
+
+## 시스템 그래프(AI 50-AI/10)
+
+경보 조사 모델이 "어느 서버가 어디에 닿는가, 평소 무엇이 떠 있는가, 무엇을 어디에 저장하는가, 무엇을 모으지 않는가"를 조회로 확인하게, 이 폴더의 정의 파일에서 그래프 한 판을 만든다. 만드는 쪽은 운영 수집기(`plant/ops/collector`)다.
+
+- 원본: `lab.toml`(구역·서버·허용 흐름), `sysgraph.toml`(보충), 수집 설정(`.generated/collector.env`), 연동 계정 목록(`plant/tools/pair_systems.py`, 허브 `s170_if_accounts.py`).
+  `gen.py`가 `collector.env`에 원본 자리 세 줄(`PLANTCOLLECT_GRAPH_LAB`·`_EXTRA`·`_ACCOUNTS`)을 함께 적는다.
+- `sysgraph.toml`의 줄마다 `source`(근거 파일, 저장소 뿌리 기준)와 `checked`(그 파일의 SHA-256, 줄 끝을 `\n`으로 맞춘 값)가 있다. 근거 파일이 바뀌면 판을 만들지 않는다.
+  다시 확인한 뒤 `checked`를 고친다: `uv run --directory ../ops/collector --env-file .generated/collector.env plantcollect graph check`가 바뀐 파일의 새 해시를 보여 준다.
+  `lab.toml`·`gen.py`·`serve.sh`(대역 서버의 `nc` 꼴)·`docs/설계/50-AI/05·07`이 근거다.
+- 사고에 대한 말과 시험 답이 될 말은 쓰지 않는다. 운영 칸(이름·낱말)에는 공백과 특수문자를 쓰지 않는다(허브 규칙). 자유글은 흐름의 `why`뿐이고 의심 낱말·주소가 있으면 판이 만들어지지 않는다.
+- 평소 프로세스는 대역 서버(`node`)만 넣었다. 다른 종류는 실습망에서 `docker top` 목록을 확인한 뒤에 넣는다(설계 12절).
+- `sysgraph-forbidden.txt`는 사고 이름·재현 도구의 값·정답 낱말이다. `attacker`·`dns`는 `lab.toml`에 이미 있는 서버 이름이라 뺐고 그 까닭이 파일에 적혀 있다.
+
+```powershell
+cd plant/ops/collector
+uv run --env-file ../../netlab/.generated/collector.env plantcollect graph build --demo --out $env:TEMP\sysgraph.json   # 파일만 읽는다. 허브·Docker 불필요
+uv run --env-file ../../netlab/.generated/collector.env plantcollect graph push $env:TEMP\sysgraph.json                # 허브 IF-AI-29(`ops-to-hub` 키 필요)
+```
 
 ## 직접 해 볼 것
 

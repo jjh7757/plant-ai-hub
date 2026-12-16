@@ -104,7 +104,7 @@ why = "사내 모델 호출"
 id = "F06"
 from = ["server", "hub"]
 to = ["relay:587"]
-why = "알림·인증번호 메일"
+why = "알림·본인 확인 메일"
 
 [[flow]]
 id = "F07"

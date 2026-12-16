@@ -121,9 +121,10 @@ def act(no: int) -> None:
 
 
 @contextmanager
-def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None):
+def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None, agent_vars: dict[str, str] | None = None):
     """ERP·허브·에이전트를 임시 폴더에 띄우고 연동 키까지 맞춘다. 끝나면 모두 멈추고 에이전트 `.env`를 지운다.
-    `hub_vars`는 허브에만 주는 환경 변수(`HUB_TOML`, 모델 키). 파일이나 화면에 적지 않는다."""
+    `hub_vars`는 허브에만 주는 환경 변수(`HUB_TOML`, 모델 키). 파일이나 화면에 적지 않는다.
+    `agent_vars`는 에이전트에만 주는 환경 변수(`INCIDENT_GRAPH_CARD` 등)."""
     for port, name in ((8150, "ERP"), (8550, "허브"), (9530, "에이전트")):
         if ic.port_open(port):
             raise SystemExit(f"포트 {port}({name})이 이미 쓰이고 있습니다.")
@@ -167,7 +168,12 @@ def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None):
                             "--base-url", HUB_URL], capture_output=True, encoding="utf-8", env={**UTF8, "PLANT_IF_KEY": os.environ.pop("PLANT_IF_KEY")})
         ic.check(r.returncode == 0, "수집기에 연동 키 입력")
         ic.uv(ic.HUB, env, "hub", "agent", "setup", str(HERE / "manifest.json"), "--env-file", str(agent_env), "--prefix", "INCIDENT", "--hub-url", HUB_URL)
-        ic.start(HERE, env, "incident", "serve", log=work / "agent.log")
+        os.environ.update(agent_vars or {})
+        try:
+            ic.start(HERE, env, "incident", "serve", log=work / "agent.log")
+        finally:
+            for k in agent_vars or {}:
+                os.environ.pop(k, None)
         ic.wait_port(9530, "에이전트")
         start_hub("worker", "worker")
         now = datetime.now().replace(microsecond=0).isoformat()

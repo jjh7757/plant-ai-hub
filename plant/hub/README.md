@@ -61,6 +61,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
+| `sg` | 시스템 그래프(AI 10): IF-AI-29 받기·검사·`graph_hash` 재계산, 판 보관(본문 암호화)·`대기`→`적용`→`지난`, 조회 도구 `sys.*`(`tools.py`), 설정 `[sg]`(`config.py`), 예약 작업 `SG.GRAPH.PURGE`(`jobs/`). 설명은 아래 "시스템 그래프(10)" | `sg_graph` |
 | `rt` | RT 필름 선판독 중계(AI 09): IF-AI-26 받기, 모델 확인·등급·차단 스위치, IF-AI-28 영상 가져오기, 사내 판독 서버 호출, IF-AI-27 보내기, 모델 반입(`intake.py`), 예약 작업 `RT.PREREAD`(`jobs/`) | `rt_req` `rt_img` (+ `lg_switch` `rt` 줄, `lg_model`) |
 
 ## 주소
@@ -72,7 +73,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 - 화면용 읽기: `/api/v1/{sy,bf,op,au,lg,ag,hd}/…`(`hub/modules/*/screen_api.py`, 아래 "화면" 절). 화면 앱은 `/`.
 - 에이전트: `/agent/v1/token`, `GET /agent/v1/tools`, `POST /agent/v1/tools/{tool_cd}`, `/agent/v1/llm/converse`(게이트웨이, 아래 절),
   `/agent/v1/briefings`, `/agent/v1/investigations`, `/agent/v1/conversations/{id}/reply`. 허브 → 에이전트는 `POST {call_url}/turn`·`/event`(헤더 `X-Hub-*` 서명).
-- 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/{alerts,status}`(IF-AI-22·24, `ops-to-hub`),
+- 연동 수신: `POST /if/v1/hub/ops/backup-runs`(IF-AI-21, `backup-to-hub`), `POST /if/v1/hub/ops/{alerts,status,records,graph}`(IF-AI-22·24·25·29, `ops-to-hub`),
   `GET /if/v1/hub/audit/anchors?after_seq=`(IF-AI-23, `backup-to-hub`).
   `POST /if/v1/hub/rt/requests`(IF-AI-26, `mes-to-hub`).
 - 송신: `hub-to-{erp,pms,mes,gw}`(IF-AI-01·02, ERP는 03, MES는 영상 가져오기 IF-AI-28도), `hubx-to-*`(IF-AI-11·12, 승인 실행기만), `hubr-to-mes`(IF-AI-27, RT 선판독 결과).
@@ -148,6 +149,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `OP.ALERT.NOTIFY` | 1분마다 | 심각도 상 경보(견본 제외)를 IT-OPS에게 화면 알림·메일로 한 번 알린다. 한 시간 `OP_ALERT_MAIL_PER_HOUR`(6)통까지, 넘으면 모아서 보낸다(감사 `경보발송`, AI 02 4.5절) |
 | `OP.ALERT.INVESTIGATE` | 1분마다 | 상 경보(견본 제외)를 조사 건으로 묶어 실행 방식 `경보` 에이전트에 `POST {call_url}/run`(서명)을 통지한다. 30분 안에 결과가 없거나 세 번 부르지 못하면 실패로 닫는다. 한 시간 `OP_INVESTIGATE_PER_HOUR`(6)건까지. 설치한 경보 에이전트가 없으면 아무것도 하지 않는다(AI 02 9절) |
 | `RT.PREREAD` | 1분마다 | RT 선판독: 대기 영상 최대 10장을 판독(IF-AI-28 → 판독 서버)하고 끝난 요청의 결과를 IF-AI-27로 보낸다. 아래 "RT 선판독(09)" |
+| `SG.GRAPH.PURGE` | 매일 00:50 | `[sg] keep_days_past`(90)일 지난 `지난` 시스템 그래프 판을 지운다. 대기·적용 판은 지우지 않는다 |
 | `OP.CHECK.PURGE` | 매일 00:40 | `OP_CHECK_LOG_DAYS`(14)일 지난 점검 이력 `op_check_log`를 지운다 |
 | `AP.EXPIRE` | 5분마다 | 2시간 지난 `요청됨`을 `만료`(감사 `만료`), 30분 지난 대기를 IT-OPS에게 한 번 다시 알림 |
 | `AP.NOTIFY` | 1분마다 | 끝난 승인 건의 결과를 요청자 화면 알림·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`로 알린다(한 번) |
@@ -216,7 +218,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 |---|---|
 | `gateway.py` | 처리 순서 ①~⑪, 차단 스위치, 회로 차단기, 한도 |
 | `config.py` | `hub.toml [lg]` 읽기와 검사. 맞지 않으면 **허브가 뜨지 않는다** |
-| `providers.py` | `stub`(결정적 응답, 시험·오프라인 시연의 기본), `bedrock`(boto3 Converse) |
+| `providers.py` | `stub`(결정적 응답, 시험·오프라인 시연의 기본), `bedrock`(boto3 Converse), 단계별 조사는 `gemini`·`anthropic`도 |
 | `templates.py` | 목적별 머리말과 문장틀 |
 | `sanitize.py` | 데이터 구획 감싸기, 누출 대조, 출력 정리 |
 | `api.py` | IT-OPS용 `GET /api/v1/lg/status`, `POST /api/v1/lg/switch` |
@@ -364,6 +366,26 @@ demo_data_only = false                       # global. 프로필은 이 표에�
   생각 블록(`reasoningContent`)은 서명째 `steps`에 남겨 되돌리고, 가려진 생각(`redactedContent`, 바이트)은 base64 글로 저장했다가 보낼 때 되돌린다.
   결론 강제 등 `toolChoice`를 보내는 차례에는 모델이 생각을 건너뛴다. 실측 비교는 `plant/agents/incident/README.md` "생각을 켜고 다시".
 - 글로벌 프로필이면 감사 `LLM호출`(목적 `incident.investigate`) 세부에 `cross_region = "global"`이 붙는다.
+**단계별 조사를 Anthropic API로(2026-12-16 추가).** `provider = "anthropic"`이면 공식 SDK `anthropic`(`client.beta.messages.create`)으로 Claude Opus 5.5를 부른다
+(`providers.AnthropicInvestigator`). 개인 계정의 외부 API라 `demo_data_only = true`가 필요하다. 요금은 100만 토큰당 입력 4달러·출력 20달러다.
+
+```toml
+[lg.investigate]
+provider = "anthropic"
+model_id = "claude-opus-5-5"
+demo_data_only = true
+thinking = "medium"          # low · medium · high · xhigh · max. 생각을 끌 수 없어 off는 거부, 안 적어도 거부
+```
+
+- 키는 허브 프로세스의 환경 변수 `ANTHROPIC_API_KEY`에서만 읽는다(`api_key_env`와 무관). 없으면 조사 첫 호출이 `api_key_missing`(503, fallback)으로 실패한다. 주소는 코드에 고정(`ANTHROPIC_BASE_URL`을 따르지 않는다).
+  키는 로그·감사·예외 글에 넣지 않는다. 재시도는 SDK(`max_retries=2`)가 한다.
+- 요청: beta `thinking-binding-controls-2026-08-01`·`server-side-fallback-2026-07-01`, `thinking = {adaptive, block_binding.prefix_mismatch_behavior = drop_block}`,
+  `output_config.effort`, `fallbacks = "default"`, `tool_choice = auto`(강제 선택은 400이라 늘 auto). 마지막 차례에는 도구 목록에 conclude만 넣고, 도구 없이 답하면 한 번만 더 부른다(두 호출의 토큰은 합친다).
+- **한계: 앞 차례의 생각 블록은 `drop_block`으로 버려진다.** 허브가 매 차례 system 글(남은 차례·시각)과 옛 조회 결과의 자른 길이를 바꾸므로 API가 대화가 달라졌다고 본다.
+  블록은 받은 그대로 저장하고 되돌려 보내지만 모델은 앞 차례의 생각을 이어받지 못한다. 버려진 수는 감사 `LLM호출` 세부 `thinking_dropped`에 남는다.
+- 감사 `LLM호출` 세부에 `served_model`(실제 답한 모델), `fallback`(거절 대체 여부), `thinking_dropped`, `effort`가 붙는다. 거절로 다른 모델이 답했는데 Opus 결과로 오해하지 않게 하려는 것이다.
+- 도구 정의에 `strict`는 붙이지 않는다(허브 스키마에 `additionalProperties: false`가 없다). 프롬프트 캐시는 쓰지 않는다.
+- 시험: `tests/test_invest_llm.py`의 "anthropic 어댑터" 구역(SDK 응답 타입을 쓴 가짜 클라이언트, 외부를 부르지 않는다).
 - 시험: `tests/test_invest_llm.py`의 "bedrock 어댑터" 구역(가짜 클라이언트, AWS를 부르지 않는다). 실습망 실측은 `plant/agents/incident/README.md`의 "Bedrock 단계별 조사".
 
 ## 사내 모델 경로 (04)
@@ -477,3 +499,40 @@ max_tries = 5                        # 판독·결과 보내기 다시 시도 �
 등급·출처 null이면 영상을 가져오지도 보내지도 않고 `확인불가`/`등급`) → 모델 확인(판독 서버 `/v1/rt/model`의 `model_cd`·`threshold_cd`가 설정과 같고, `lg_model`이 `승인`이고,
 서버가 말한 파일로 만든 목록 해시가 승인 해시와 같아야 한다. 3분 캐시, 승인 상태는 매번 새로 본다. 어긋나면 `실패`/`모델불일치`) → 영상 해시가 요청 때 받은 값과 다르면 `실패`/`해시불일치`.
 판독 서버가 응답하지 않거나 5xx면 `max_tries`까지 다시 시도하고 넘으면 `실패`/`서버오류`. 감사 `RT선판독`(접수, 판독 한 건마다 요청 ID·attach_seq·sha256·모델·문턱·분류·걸린 ms. marks·영상은 넣지 않는다).
+
+## 시스템 그래프(10)
+
+설계는 AI 10(`docs/설계/50-AI/10-시스템-그래프.md`). 코드는 `hub/modules/sg/`. 정의 파일에서 만든 시스템 구성(구역·서버·허용 흐름·수집 범위·저장 위치)을
+운영 수집기가 판 한 장으로 보내고(IF-AI-29), 사람이 적용하면 단계별 조사의 모델이 조회 도구 `sys.map`·`sys.host`·`sys.reach`·`sys.where`로 필요한 조각만 읽는다.
+**그래프는 설계(의도)이고 기록이 아니다.** 사고의 답은 담지 않는다.
+
+**설정** (`hub.toml`, 파일만. 기본 꺼짐). 어기면 허브가 뜨지 않는다(모르는 키 포함).
+
+```toml
+[sg]
+enabled = false            # 꺼져 있으면 sys.*는 모델에 보이지 않고 부르면 409 graph_unavailable
+external = "pieces"        # none이면 외부 공급자(gemini·bedrock)의 조사에서 sys.*가 빠진다. none으로의 강화는 화면에서도, pieces로의 완화는 파일로만
+max_items_per_run = 40     # 조사 한 건에서 가져갈 수 있는 그래프 항목. 줄일 수만 있다
+keep_days_past = 90        # 지난 판 보관일
+model_tools = true         # false면 모델에게 sys_* 도구와 지침 9~11을 숨긴다(에이전트가 부르는 자산 카드·구성표는 그대로). 평가의 `table` 조건용
+```
+
+**받기·적용 순서.**
+
+1. 수집기가 `POST /if/v1/hub/ops/graph`(IF-AI-29, `ops-to-hub`, 서명 v2)로 판을 보낸다. 허브는 크기(1MiB·노드 500·엣지 5,000)·모르는 키·운영 칸 규칙·엣지 양끝을 보고
+   `graph_hash`를 직접 다시 계산해 다르면 422 `hash_mismatch`(정규 JSON은 `generated_at`·`graph_hash`를 뺀 문서를 키 정렬·`(",", ":")`·`ensure_ascii=False`로 직렬화한 UTF-8의 SHA-256).
+   같은 해시는 `skipped`. 받은 판은 `대기`이고 응답은 `{processed, skipped, status, active_hash}`다. 감사 `그래프반입`(거절도 결과 `거절`로 남는다).
+2. `uv run hub graph show`: 적용된 판과 대기 판, 대기 판의 앞 판과의 차이(더한·뺀·바뀐 노드와 엣지).
+3. `uv run hub graph apply <해시 앞 12자>`: 차이를 먼저 찍고 적용한다. 앞 판은 `지난`이 되고(적용은 늘 하나), 감사 `그래프적용`. `지난` 판도 다시 적용해 되돌릴 수 있다
+   (같은 원본이면 같은 해시라 다시 보내도 `skipped`이기 때문이다).
+
+**조회.** 결과는 다른 도구와 같이 `{items[], counts, refs[]}`이고 모든 항목에 `basis`가 있다. 항목 등급은 대외비(3)·출처 자사(1)라 에이전트와 외부 모델에는 운영 칸만 가고
+흐름의 사유 `why`(자유글)는 `[대외비 글 생략]`이다. 결과 머리에 허브가 늘 `[설계 자료] …` 줄과 `판 {해시 12자} · 만든 시각 · 적용` 줄을 붙이고, 더 새 `대기` 판이 있으면 `[주의]` 줄도 붙인다.
+한도: 결과 하나 20항목(`sys.map` 60), 항목 하나 2,000자, 조사 한 건 40항목(넘으면 409 `graph_limit`, 남은 자리보다 많으면 `counts.cut`만큼 자른다), 조회 횟수는 30번에 함께 센다.
+조사 한 건은 처음 조회한 판을 끝까지 쓴다. 보이는 조건: 설치 때 허용, `[sg] enabled`, 적용된 판 있음, `external = "none"`이면 외부 공급자 제외, `demo_data_only` 조사 공급자에는 `demo: true`인 판만.
+조건이 하나라도 안 맞으면 도구와 지침 9~11이 함께 빠지고 조사는 지금처럼 돈다. 경보 에이전트의 열린 조사 건에서만 쓴다.
+
+**근거 셈.** `높음`의 "서로 다른 도구 두 가지"에서 `sys.*`는 뺀다(기록 하나와 그래프 하나는 `있음`). 근거가 모두 `sys.*`면 `낮음`이다. 허브가 강제하므로 모델이 어길 수 없다.
+
+아직 없는 것: 화면 H17(판 목록·차이·적용), `changed_since`·`blocked_seen`(기록 대조 칸). 수집기 쪽 생성 도구는 `plant/ops/collector`.
+

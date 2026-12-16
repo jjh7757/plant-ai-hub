@@ -6,7 +6,7 @@
   `--yes-i-know`가 없으면 멈춘다.
 - serve: http://127.0.0.1:8500. 시작 때 `hub.toml`의 해시와 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절).
   서버 프로세스는 `HUB_EXEC_ENC_KEY`를 갖지 않는다: 환경에 있으면 지우고 경고한다(01 5.3절).
-- worker: 예약 작업 실행기(`RT.PREREAD`·`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`·`OP.RECORD.PURGE`).
+- worker: 예약 작업 실행기(`RT.PREREAD`·`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`·`OP.RECORD.PURGE`·`SG.GRAPH.PURGE`).
 - executor [--interval 2] [--once]: 승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`가 있어야 뜬다. `승인` 건을 집어 실행 계정
   `hubx-to-{sys}`로 IF-AI-11·12를 한 번 부른다(재시도 없음). 조사 화면의 조치(02 9.8절)도 `hubx-to-ops`로 IF-AI-32를 한 번 부른다.
 - ifkey: 다른 시스템과 같은 설치 길이다. `issue <받음 계정>`은 표준 출력에 키 원문 한 줄만, `input <보냄 계정>`은 환경 변수
@@ -24,6 +24,9 @@
   - verify MODEL_CD --file F: 승인 해시와 비교. 다르면 `중지`·감사 `해시불일치`, 종료 코드 1.
 - rt model-intake --model-cd C --seg F --band F --eval F [--note …] [--requested-by 사번]: RT 판독 모델 반입(AI 09 3.1절, `rt/intake.py`).
   파일 해시를 재고 `lg_model`에 `심사중`으로 넣는다. 승인은 사내 모델과 같은 화면 절차(재인증)다.
+- graph show | apply <해시 앞 12자>: 시스템 그래프(AI 10 5.3절, `sg/graph.py`). IF-AI-29로 받은 판은 `대기`이고 사람이 적용해야 조회 도구가 쓴다.
+  `show`는 대기 판마다 지금 적용된 판과의 차이를 보여 주고, `apply`는 차이를 먼저 찍은 뒤 적용한다(앞 판은 `지난`, 감사 `그래프적용`).
+  `지난` 판을 다시 적용해 되돌릴 수도 있다.
 - demo push-alerts [--file F] [--hub-url U]: 견본 운영 경보(`plant/hub/demo/alerts.json`, AI 02 4.2·7.2절)를 IF-AI-22로 서명해
   떠 있는 허브에 보낸다. 키는 `hub ifkey issue ops-to-hub`의 것을 환경 변수 `PLANT_IF_KEY`로만 받는다(수집기와 같은 키).
 - demo load-investigations [--dir D]: 실습망에서 실제로 조사한 기록의 상세 화면 자료(`plant/hub/demo/investigations/*.json`)를
@@ -137,6 +140,9 @@ def record_startup(settings) -> None:
     rt = settings.toml.get("rt")
     if rt:  # RT 선판독 설정(AI 09 4.2절). 키 값은 파일에 없고 환경 변수 이름만 있다
         detail["rt"] = {k: rt.get(k) for k in sorted(rt)}
+    sg = settings.toml.get("sg")
+    if sg:  # 시스템 그래프 설정(AI 10 5.3절)
+        detail["sg"] = {k: sg.get(k) for k in sorted(sg)}
     au.record("설정변경", actor_kind=au.HUB, actor_id="hub serve", target="hub.toml", result="시작", detail=detail)
 
 
@@ -452,6 +458,42 @@ def _rt(a) -> int:
     return 0
 
 
+def _graph(a) -> int:
+    """`hub graph show|apply`: 받은 시스템 그래프 판의 차이를 보고 적용한다(AI 10 5.3절)."""
+    import getpass
+
+    from plant_common.errors import AppError
+
+    from .modules.sg import graph as sg
+
+    cfg = _boot()
+    try:
+        with cfg.database.session() as s:
+            cur = sg.active(s)
+            curg = sg.open_graph(cur) if cur else None
+            if a.graph_cmd == "show":
+                print("적용된 판: " + (f"{cur.graph_hash[:12]} (만든 {cur.generated_at:%Y-%m-%d %H:%M}, 적용 {cur.applied_at:%Y-%m-%d %H:%M} {cur.applied_by})"
+                                       + (" 꾸민 망" if cur.demo else "") if cur else "없음"))
+                waiting = sg.pending(s)
+                if not waiting:
+                    print("대기 판 없음")
+                for r in waiting:
+                    print(f"대기 {r.graph_hash[:12]}: 노드 {r.node_count}·엣지 {r.edge_count}, 만든 {r.generated_at:%Y-%m-%d %H:%M}, "
+                          f"받음 {r.received_at:%Y-%m-%d %H:%M}" + (" 꾸민 망" if r.demo else ""))
+                    print("\n".join(sg.diff_text(sg.diff(curg, sg.open_graph(r)))))
+                return 0
+            row = sg.by_prefix(s, a.prefix)
+            if row.status == "적용":
+                return _fail("이미 적용된 판입니다.")
+            print(f"{row.graph_hash[:12]}을(를) 적용합니다. 지금 적용된 판({cur.graph_hash[:12] if cur else '없음'})과의 차이:")
+            print("\n".join(sg.diff_text(sg.diff(curg, sg.open_graph(row)))))
+            row, d = sg.apply(s, a.prefix, f"CLI {getpass.getuser()}")
+            print(f"적용했습니다: {row.graph_hash[:12]} (더함·뺌·바뀜 {d['summary']})")
+            return 0
+    except (AppError, LookupError) as e:
+        return _fail(getattr(e, "message", None) or str(e))
+
+
 def _job_run(task: str, since: str | None) -> int:
     from sqlalchemy import select
 
@@ -553,6 +595,11 @@ def main(argv: list[str] | None = None) -> int:
     rti.add_argument("--eval", required=True, help="시험 결과 JSON 파일(result: 통과·경고·실패)")
     rti.add_argument("--note", default=None)
     rti.add_argument("--requested-by", dest="requested_by", default=None)
+    gp = sub.add_parser("graph", help="시스템 그래프(AI 10)")
+    gps = gp.add_subparsers(dest="graph_cmd", required=True)
+    gps.add_parser("show", help="적용된 판과 대기 판, 대기 판의 차이")
+    gpa = gps.add_parser("apply", help="대기 판을 적용한다(차이를 먼저 보여 준다)")
+    gpa.add_argument("prefix", help="판 해시의 앞 12자 이상")
     jp = sub.add_parser("job", help="예약 작업")
     jps = jp.add_subparsers(dest="job_cmd", required=True)
     jrun = jps.add_parser("run", help="작업을 지금 한 번 실행한다(수동)")
@@ -586,6 +633,8 @@ def main(argv: list[str] | None = None) -> int:
         return _agent_setup(a)
     if a.cmd == "rt":
         return _rt(a)
+    if a.cmd == "graph":
+        return _graph(a)
     if a.cmd == "job":
         return _job_run(a.task, a.since)
     if a.cmd == "model":

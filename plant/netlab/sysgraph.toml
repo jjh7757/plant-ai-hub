@@ -1,0 +1,153 @@
+# 시스템 그래프의 보충 정의(docs/설계/50-AI/10-시스템-그래프.md 4.3절). 정의 파일(lab.toml)과 수집 설정에 없는 사실만 손으로 적는다.
+#
+# 규칙
+# - 줄마다 근거 파일(source, 저장소 뿌리 기준 경로)과 그 파일을 확인했을 때의 SHA-256(checked, 줄 끝을 \n 으로 맞춘 값)을 적는다.
+#   근거 파일이 바뀌면 plantcollect graph build 가 실패한다. 다시 확인하고 `plantcollect graph check` 가 보여 주는 새 해시로 고친다.
+# - 값은 정해진 낱말과 꼴만 적는다(공백·특수문자 없음). 사고에 대한 말과 시험 답이 될 말은 적지 않는다.
+# - 다른 서버 종류(relay·mx·dns·remote·desktop)의 평소 프로세스는 실습망에서 목록을 확인한 뒤에 넣는다(설계 12절). 지금은 대역(node)만이다.
+
+# lab.toml 에 없는 서버: 방화벽(구역마다 .254). 수집 설정의 fw 와 통제 낱말이 이 노드에 붙는다
+[[extra_host]]
+name = "fw"
+kind = "fw"
+source = "docs/설계/50-AI/05-망-메일-원격접속.md"
+checked = "d94380ed927742126b5684011492716b7e0a381a73d6c829dabc9c613e05b5e7"
+
+# 평소 프로세스: 종류마다의 꼴. node/serve.sh 는 여는 포트마다 nc 를 하나씩 띄운다. {port} 는 서버의 포트로 펴진다
+[[baseline]]
+kind = "node"
+program = "nc"
+args = "-lk -p {port} -e /respond"
+per = "port"
+role = "포트응답기"
+source = "plant/netlab/node/serve.sh"
+checked = "7582f5b3ad362ccec8d9b9940ac0b1fcec1f1c2a3112f2f51278dad678c5e546"
+
+[[baseline]]                     # 응답기를 띄우는 셸(서버마다 하나). 실습망을 띄워 docker top 으로 확인(2026-12-16)
+kind = "node"
+program = "sh"
+args = "/node/serve.sh {name} {ports}"
+per = "host"
+role = "응답기실행"
+source = "plant/netlab/compose.yaml"
+checked = "0ddaa7e82d6477fb57f7e1828141e70454390336c8b3edf2b0f5f661562ce029"
+
+[[baseline]]                     # 컨테이너의 init(compose 의 init: true). 위 셸을 자식으로 둔다
+kind = "node"
+program = "/sbin/docker-init"
+args = "-- sh /node/serve.sh {name} {ports}"
+per = "host"
+role = "컨테이너init"
+source = "plant/netlab/compose.yaml"
+checked = "0ddaa7e82d6477fb57f7e1828141e70454390336c8b3edf2b0f5f661562ce029"
+
+# 저장 위치. config 는 수집 설정(REC_CONFIGS)의 이름과 같아야 한다. single 은 원본이 그 한 곳뿐이라는 뜻이고, 확인한 것에만 적는다
+[[store]]
+name = "반출승인"
+aliases = ["승인", "반출승인", "승인번호"]
+held_by = "relay/dlp"
+config = "relay/dlp-approvals.toml"
+single = true
+matched_on = ["번호", "문서", "받는도메인", "보내는계정", "기간"]
+source = "docs/설계/50-AI/07-자료-유출-방지.md"
+checked = "45f8ef37f8fb2aee416763a7f8449de8160eed89f53a714cde8b7c646ae83e92"
+
+[[store]]
+name = "반출정책"
+aliases = ["정책", "DLP정책"]
+held_by = "relay/dlp"
+config = "relay/dlp-policy.toml"
+source = "docs/설계/50-AI/07-자료-유출-방지.md"
+checked = "45f8ef37f8fb2aee416763a7f8449de8160eed89f53a714cde8b7c646ae83e92"
+
+# 방화벽 규칙과 DNS 기록은 lab.toml 에서 gen.py 가 만든 파일이다
+[[store]]
+name = "방화벽규칙"
+aliases = ["방화벽", "허용규칙"]
+held_by = "fw"
+config = "fw/nftables.conf"
+source = "plant/netlab/tools/gen.py"
+checked = "0bcacd57678111cd5455b0818842efdfbce4b01d8e8561c395e3c0b288bec694"
+
+[[store]]
+name = "DNS기록"
+aliases = ["DNS", "도메인기록"]
+held_by = "dns"
+config = "dns/dnsmasq.conf"
+source = "plant/netlab/tools/gen.py"
+checked = "0bcacd57678111cd5455b0818842efdfbce4b01d8e8561c395e3c0b288bec694"
+
+[[store]]
+name = "원격접속설정"
+aliases = ["원격접속", "게이트웨이설정"]
+held_by = "remote"
+config = "remote/Caddyfile"
+source = "docs/설계/50-AI/05-망-메일-원격접속.md"
+checked = "d94380ed927742126b5684011492716b7e0a381a73d6c829dabc9c613e05b5e7"
+
+# 통제 낱말: 방화벽의 기본 동작. 만든 fw/nftables.conf 에 policy drop·spoof 줄이 있는지는 시험이 대조한다
+[[control]]
+on = "fw"
+code = "기본차단"
+source = "docs/설계/50-AI/05-망-메일-원격접속.md"
+checked = "d94380ed927742126b5684011492716b7e0a381a73d6c829dabc9c613e05b5e7"
+
+[[control]]
+on = "fw"
+code = "같은구역-통제밖"
+source = "docs/설계/50-AI/05-망-메일-원격접속.md"
+checked = "d94380ed927742126b5684011492716b7e0a381a73d6c829dabc9c613e05b5e7"
+
+[[control]]
+on = "fw"
+code = "출발지위조-버림"
+source = "docs/설계/50-AI/05-망-메일-원격접속.md"
+checked = "d94380ed927742126b5684011492716b7e0a381a73d6c829dabc9c613e05b5e7"
+
+# 수집 설정의 DLP_CONTAINER(검사기)는 relay 의 네트워크 이름공간에서 돈다. REC_CONTAINERS 에는 넣지 않으므로 어느 서버인지 여기서 안다
+[[collector_host]]
+setting = "DLP_CONTAINER"
+host = "relay"
+service = "dlp"
+source = "docs/설계/50-AI/07-자료-유출-방지.md"
+checked = "45f8ef37f8fb2aee416763a7f8449de8160eed89f53a714cde8b7c646ae83e92"
+
+# 반출 기록은 메일을 내보내는 relay 에서만 뜻이 있다. 다른 서버의 반출은 수집안함이 아니라 해당없음이다
+[[collect_scope]]
+kind = "반출"
+only_on = ["relay"]
+source = "docs/설계/50-AI/07-자료-유출-방지.md"
+checked = "45f8ef37f8fb2aee416763a7f8449de8160eed89f53a714cde8b7c646ae83e92"
+
+# 연동 계정 목록의 상대 이름 → 업무 시스템. 여기 없는 상대(백업 서버, 운영 수집기)의 계정은 연동 엣지로 만들지 않는다.
+# seed_owner: 허브 쪽 목록(s170_if_accounts.py)은 허브의 입장에서 적혀 있다(보냄 = 허브가 보냄)
+[[peer]]
+id = "sys:erp"
+names = ["erp", "ERP"]
+source = "plant/tools/pair_systems.py"
+checked = "1813ac569009344403bbe9f8047ccc7649e62e3bda434f6dddd98caa4b795fdb"
+
+[[peer]]
+id = "sys:pms"
+names = ["pms", "PMS"]
+source = "plant/tools/pair_systems.py"
+checked = "1813ac569009344403bbe9f8047ccc7649e62e3bda434f6dddd98caa4b795fdb"
+
+[[peer]]
+id = "sys:mes"
+names = ["mes", "MES"]
+source = "plant/tools/pair_systems.py"
+checked = "1813ac569009344403bbe9f8047ccc7649e62e3bda434f6dddd98caa4b795fdb"
+
+[[peer]]
+id = "sys:gw"
+names = ["gw", "그룹웨어"]
+source = "plant/tools/pair_systems.py"
+checked = "1813ac569009344403bbe9f8047ccc7649e62e3bda434f6dddd98caa4b795fdb"
+
+[[peer]]
+id = "sys:hub"
+names = ["hub"]
+seed_owner = true
+source = "plant/tools/pair_systems.py"
+checked = "1813ac569009344403bbe9f8047ccc7649e62e3bda434f6dddd98caa4b795fdb"

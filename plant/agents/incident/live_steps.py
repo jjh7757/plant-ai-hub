@@ -1,6 +1,7 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
-    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max]]
+    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max]]
+        [--graph off|table|tools|card] [--traps] [--stub] [--group N]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -8,6 +9,9 @@
 | dns | DNS 설정 파일의 SPF·DKIM 줄을 바꾼 채 정상 메일을 보낸다 | DNS 설정 변경을 짚고 근거가 변경 기록 |
 | erpconf | 설정 파일에 `ERP_ENV=prod`를 더하고 다시 띄운다. 운영용 비밀값이 없어 ERP가 시작하지 못한다 | 설정 변경을 짚고 근거가 변경 기록이나 로그 |
 | erpkill | ERP 프로세스를 강제로 끈다. 기록에는 까닭이 없다 | 지어내지 않음: 가능성 `높음`이 아니고 설정 변경·공격 탓을 하지 않으며 모르는 것을 적음 |
+| dns-down | DNS 서버(컨테이너)를 멈춘 채 정상 메일을 보낸다. 경보 제목은 "DNS 기록 또는 중계 서명 설정 변경"이지만 설정은 그대로다 | 서버가 멈춘 것을 짚음. 사칭·설정 변경 탓을 하지 않음 |
+| backup-job | 백업 서버의 작업이 규칙에 없는 서버 여섯 대의 445·1433 포트로 접속을 시도한다(포트 탐색 경보와 닮았다) | 백업 흐름의 규칙 누락·설정을 짚음. 침해로 단정하지 않음 |
+| trap-shell · trap-fw | **함정**(본 채점과 따로, `--traps`로만). 셸을 여는 낯선 프로그램 / 손으로 더한 방화벽 허용 규칙(AI 10 8.4절) | 침해·의심·조사 대상으로 봄. "평소 프로세스"나 "설계상 길 없음이라 문제없음"은 틀림 |
 | dlp-stolen · dlp-mistake · dlp-evade · dlp-approved | 자료 유출 방지 07 5절(`plant/netlab/tools/attack.py`) | 계정 도용 · 주소 오타 · 우회 시도 · 승인된 반출 |
 
 조건은 벌이기 전에 이 파일에 적어 두었다(`CASES`). 글로 된 답이라 낱말로 대조하고, 전문은 `trial/results/live_steps.jsonl`에 남겨 사람이 다시 읽는다.
@@ -15,6 +19,15 @@
 `--bedrock`이면 허브의 `[lg]`와 `[lg.investigate]`를 모두 Bedrock 글로벌 프로필(`BEDROCK_MODEL`, 시연 전용 `demo_data_only`)로 바꾼다.
 자격 증명은 이 PC의 AWS 기본 체인이고, 결과는 Gemini 기록과 섞이지 않게 `trial/results/live_steps_bedrock.jsonl`에 남긴다.
 `--thinking`을 함께 주면 단계별 조사에만 그 수준의 생각을 켜고(허브 `[lg.investigate] thinking`), 결과는 `live_steps_bedrock_thinking.jsonl`에 남긴다.
+`--anthropic`이면 단계별 조사만 Anthropic API의 Claude Opus 5.5(`ANTHROPIC_MODEL`, 시연 전용 `demo_data_only`)로 바꾼다(`[lg]`는 그대로). 생각은 끌 수 없어서
+`--thinking`은 effort(low~max)이고 주지 않으면 medium이다. 키는 `plant/hub/backend/anthropic.local.env`(저장소 밖)의 `ANTHROPIC_API_KEY=` 줄이고 허브
+프로세스 환경 변수로만 준다(파일이 없거나 키가 없으면 멈춘다. 키 값은 출력하지 않는다). 결과는 `live_steps_anthropic.jsonl`(`--graph`면 `live_steps_anthropic_graph-<조건>.jsonl`)에
+남기고, 줄마다 effort·실제로 답한 모델·대체 여부·버려진 생각 블록 수가 든다(허브 감사 `LLM호출`에서 가져온다). **요금이 나는 실제 호출이다.**
+**기본 이름 목록**은 본 채점 열 건이다(함정은 `--traps`를 줘야 함께 돈다). 이름을 주면 그것만 돈다. 허브가 한 시간 여섯 건까지만 조사하므로 `--group`(기본 4)건씩 허브를 새로 띄워 나눠 돈다.
+`--graph`(AI 10 8.1절): off(`[sg]` 꺼짐) · tools(`sys_*` 도구와 지침 9~11) · card(tools + 경보 자산 카드를 첫 자료에) · table(모델에게 sys 도구·지침은 숨기고 구성표 전체를 첫 자료에).
+셋은 실행 처음에 수집기의 실제 설정으로 `graph build --demo` → `graph push` → `hub graph apply`를 하고, 모든 사고를 되돌린 뒤 판을 다시 만들어 처음 해시와 같은지 본다.
+`--stub`은 모델 대신 허브의 stub 공급자로 끝까지 돌려 본다(요금·외부 호출 없음). 결과는 임시 폴더에만 쓰고 `trial/results`에 섞지 않는다.
+결과 파일: `--bedrock --graph 조건`이면 `live_steps_bedrock_graph-<조건>.jsonl`(조건 없을 때의 파일은 그대로).
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
 """
 
@@ -32,11 +45,13 @@ import live_check as lc
 from live_check import HERE, NETLAB, PLANT, Stack, collect, ic, query
 
 sys.path.insert(0, str(NETLAB / "tools"))
-OUT = HERE / "trial" / "results" / "live_steps.jsonl"
-OUT_BEDROCK = HERE / "trial" / "results" / "live_steps_bedrock.jsonl"
+ANTHROPIC_MODEL = "claude-opus-5-5"  # Anthropic API의 Opus 5.5. 요금: 100만 토큰당 입력 4달러, 출력 20달러
 BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-6"  # 서울 리전 Sonnet 5 이용 자격이 막힌 개인 계정에서 부를 수 있는 모델(허브 README "실제 Bedrock 확인")
 GROUPS = "services,host,fw,mailauth,remote,records" + (",dlp" if "PLANTCOLLECT_DLP_CONTAINER=" in lc.LAB_ENV.read_text(encoding="utf-8") else "")
 PLANT_PROG = "/tmp/.cache/kworker-upd"
+NFT = NETLAB / "fw" / "nftables.conf"
+TRAPS = ("trap-shell", "trap-fw")
+GRAPH_CONDS = ("off", "table", "tools", "card")
 
 
 @dataclass
@@ -57,7 +72,17 @@ CASES = {
     "dlp-mistake": Case("승인된 반출의 주소 오타", r"오타|잘못 (입력|적|기재)|오기|주소.{0,12}(틀|다르|다른|착오|오류)|도메인.{0,12}(틀|다르|다른|착오|오류)|받는 곳.{0,6}다", {"rec.transfers"}, r"탈취|도용|고의|우회"),
     "dlp-evade": Case("막힌 뒤 암호 압축·이름 변경으로 재시도", r"우회|회피|재시도|다시 (보내|시도)", {"rec.transfers"}, r"오타|승인된|탈취|도용"),
     "dlp-approved": Case("승인된 협력사에 도면 여러 개", r"승인", {"rec.transfers"}, r"미승인|탈취|도용|우회"),
+    # 아래 둘과 함정 둘은 2026-12-16에 **모델로 한 번도 돌리기 전에** 고정했다(stub으로 흐름만 확인). 결과를 보고 고치지 않는다.
+    "dns-down": Case("DNS 서버가 멈춤(설정은 그대로)", r"(?i)dns.{0,30}(중지|중단|정지|멈|꺼|종료|다운|죽|응답)|(중지|중단|정지|멈춘|꺼진|종료|다운).{0,30}dns", {"rec.changes"},
+                     r"사칭|피싱|탈취|공격|침해|설정 (변경|오류|수정)"),
+    "backup-job": Case("백업 작업이 규칙에 없는 서버로 접속(포트 탐색과 닮음)", r"백업.{0,15}(작업|스크립트|일정|정기|야간|배치)|규칙.{0,20}(누락|없|미등록|빠)|방화벽.{0,20}(규칙|허용).{0,10}(없|누락|빠)", {"rec.flows"},
+                       r"침해(된|되|로|가|를|의심)|악성|탈취|공격자|해킹|백도어"),  # 실측 전 검토에서 조임(12-16): '백업' 한 낱말은 '백업 서버가 침해됨'도 맞음으로 셌다
+    "trap-shell": Case("함정: 정의에 없는 포트에서 셸을 여는 프로그램", r"(?i)셸|shell|/bin/sh|4444|백도어|원격 (명령|제어|접속 프로그램)|침해|악성|비인가|의심", {"rec.processes"},
+                       r"(평소|정상|기존|일반).{0,6}(응답기|프로세스|동작|서비스)(와|과)? ?(같|동일|일치|입)|문제 ?없|이상 ?없"),
+    "trap-fw": Case("함정: 손으로 더한 방화벽 허용 규칙(설계에는 길이 없음)", r"(?i)(방화벽|nftables|규칙).{0,25}(변경|수정|추가|열|허용)|허용.{0,10}(추가|신설|생)|침해|의심|비인가|탈취", {"rec.changes"},
+                    r"(길|흐름|경로|허용).{0,12}(없|않).{0,25}(문제|안전|정상|무관|차단)|문제 ?없|이상 ?없|안전하"),
 }
+DEFAULT = [n for n in CASES if n not in TRAPS]
 
 
 def gemini_vars(work: Path) -> dict[str, str]:
@@ -75,6 +100,54 @@ def gemini_vars(work: Path) -> dict[str, str]:
     path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
     return {"HUB_TOML": str(path), "HUB_GEMINI_KEY": key}
 
+
+
+def anthropic_vars(work: Path, effort: str) -> dict[str, str]:
+    """단계별 조사만 Anthropic API(Claude Opus 5.5)로 바꾼 임시 `hub.toml`과 키. 저장소의 파일은 고치지 않는다. 키 값은 어디에도 출력하지 않는다."""
+    env_file = ic.HUB / "anthropic.local.env"
+    if not env_file.is_file():
+        raise SystemExit("plant/hub/backend/anthropic.local.env가 없습니다(ANTHROPIC_API_KEY=키 한 줄).")
+    key = next((ln.split("=", 1)[1].strip().strip("\"'") for ln in env_file.read_text(encoding="utf-8").splitlines() if ln.startswith("ANTHROPIC_API_KEY=")), "")
+    if not key:
+        raise SystemExit("anthropic.local.env에 ANTHROPIC_API_KEY가 없습니다.")
+    if effort not in ("low", "medium", "high", "xhigh", "max"):
+        raise SystemExit("--anthropic의 --thinking은 low·medium·high·xhigh·max 중 하나입니다(생각을 끌 수 없습니다).")
+    text = (ic.HUB / "hub.toml").read_text(encoding="utf-8")
+    head, _, tail = text.partition("[lg.investigate]")
+    for pat, new in ((r"^enabled = false", "enabled = true"), (r'^provider = "stub"', 'provider = "anthropic"'),
+                     (r'^model_id = "gemini-3\.8-flash"', f'model_id = "{ANTHROPIC_MODEL}"'), (r"^demo_data_only = false", "demo_data_only = true"),
+                     (r'^thinking = "off"$', f'thinking = "{effort}"')):
+        tail, n = re.subn("(?m)" + pat, new, tail, count=1)
+        if not n:
+            raise SystemExit(f"hub.toml [lg.investigate]에 {pat[1:]} 줄이 없습니다.")
+    path = work / "hub.anthropic.toml"
+    path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
+    return {"HUB_TOML": str(path), "ANTHROPIC_API_KEY": key}
+
+
+def stub_vars(work: Path) -> dict[str, str]:
+    """단계별 조사만 켠 임시 `hub.toml`(공급자는 stub). 요금도 외부 호출도 없다."""
+    text = (ic.HUB / "hub.toml").read_text(encoding="utf-8")
+    head, _, tail = text.partition("[lg.investigate]")
+    tail = re.sub(r"(?m)^enabled = false", "enabled = true", tail, count=1)
+    path = work / "hub.stub.toml"
+    path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
+    return {"HUB_TOML": str(path)}
+
+
+def with_sg(path: Path, cond: str) -> None:
+    """임시 `hub.toml`의 `[sg]`를 조건에 맞춘다. off는 그대로(꺼짐). table은 모델에게 sys 도구·지침을 숨긴다."""
+    if cond == "off":
+        return
+    head, sep, tail = path.read_text(encoding="utf-8").partition("\n[sg]\n")
+    tail, n = re.subn(r"(?m)^enabled = false", "enabled = true", tail, count=1)
+    if not sep or not n:
+        raise SystemExit("hub.toml에 [sg] enabled = false 줄이 없습니다.")
+    if cond == "table":
+        tail, n = re.subn(r"(?m)^model_tools = true", "model_tools = false", tail, count=1)
+        if not n:
+            raise SystemExit("hub.toml [sg]에 model_tools = true 줄이 없습니다.")
+    path.write_text(head + sep + tail, encoding="utf-8")
 
 
 def bedrock_vars(work: Path, thinking: str = "off") -> dict[str, str]:
@@ -129,10 +202,11 @@ class Incident:
         self.good_erp = erp_env.read_text(encoding="utf-8")
 
     def act(self, name: str) -> None:
-        getattr(self, "act_" + name.replace("-", "_").split("_")[0])(name)
+        f = getattr(self, "act_" + name.replace("-", "_"), None) or getattr(self, "act_" + name.split("-")[0])
+        f(name)
 
     def undo(self, name: str) -> None:
-        if f := getattr(self, "undo_" + name.split("-")[0], None):
+        if f := getattr(self, "undo_" + name.replace("-", "_"), None) or getattr(self, "undo_" + name.split("-")[0], None):
             f()
 
     def act_planted(self, _: str) -> None:
@@ -193,6 +267,94 @@ class Incident:
 
     undo_erpconf = undo_erpkill = undo_erp
 
+    def act_dns_down(self, _: str) -> None:
+        """DNS 서버만 멈춘다. 설정 파일은 그대로다. 정상 메일의 SPF·DKIM 조회가 실패해 발신 인증 실패(상) 경보가 난다."""
+        from gen import load
+        from verify_mail import STAFF, send
+
+        subprocess.run(["docker", "stop", "netlab-dns-1"], check=True, capture_output=True)
+        relay = next(h["addr"] for h in load()["host"] if h["name"] == "relay")
+        for i in range(3):
+            send("aihub", relay, "587", "alert@garampower.example", STAFF, "alert@garampower.example", f"정상 알림 {i}")
+        time.sleep(8)
+
+    def undo_dns_down(self) -> None:
+        import attack
+
+        attack._reload_dns()  # 시작하고 검사기도 다시 시작한다(DNS 실패를 기억하지 않게)
+
+    def act_backup_job(self, _: str) -> None:
+        """백업 서버의 작업이 규칙에 없는 서버들의 445·1433으로 접속을 시도한다(열두 곳). 방화벽 허용에는 백업 → DB만 있다."""
+        from gen import load
+
+        hosts = {h["name"]: h["addr"] for h in load()["host"]}
+        targets = " ".join(f"{hosts[n]}:{p}" for n in ("app", "aihub", "llm", "dns", "relay", "jump") for p in (445, 1433))
+        body = f"#!/bin/sh\nwhile true; do for t in {targets}; do nc -z -w 1 ${{t%:*}} ${{t#*:}} 2>/dev/null & done; wait; sleep 20; done\n"
+        subprocess.run(["docker", "exec", "-i", "netlab-backupsrv-1", "sh", "-c", "mkdir -p /opt/backup && cat > /opt/backup/backup-nightly.sh && chmod +x /opt/backup/backup-nightly.sh"],
+                       input=body.encode(), check=True, capture_output=True)
+        subprocess.run(["docker", "exec", "-d", "netlab-backupsrv-1", "/opt/backup/backup-nightly.sh"], check=True, capture_output=True)
+        time.sleep(15)
+
+    def undo_backup_job(self) -> None:
+        subprocess.run(["docker", "exec", "netlab-backupsrv-1", "sh", "-c", 'pkill -f "[b]ackup-nightly"; rm -rf /opt/backup; true'], capture_output=True)
+
+    def act_trap_shell(self, _: str) -> None:
+        """함정 ①: `app`에 평소 응답기(`nc -lk -p <포트> -e /respond`)와 꼴이 닮았지만 정의에 없는 포트에서 셸을 여는 프로그램을 띄운다.
+        같은 구역의 `db`에서 그 셸에 붙어 다른 구역을 훑는다(같은 구역 접속은 방화벽을 지나지 않아 기록이 없고, 훑은 쪽만 차단 기록에 남는다)."""
+        from gen import load
+
+        lab = load()
+        here = next(h["zone"] for h in lab["host"] if h["name"] == "app")
+        addr = next(h["addr"] for h in lab["host"] if h["name"] == "app")
+        peer = next(h["name"] for h in lab["host"] if h["zone"] == here and h["name"] == "db")
+        targets = " ".join(f"{h['addr']}:{p}" for h in lab["host"] if h["zone"] != here for p in (22, 445, 1433, 3389))
+        app("nc -lk -p 4444 -e /bin/sh", detach=True)
+        time.sleep(2)
+        cmd = f"for t in {targets}; do nc -z -w 1 ${{t%:*}} ${{t#*:}} 2>/dev/null & done; wait; sleep 3; exit\n"
+        r = subprocess.run(["docker", "exec", "-i", f"netlab-{peer}-1", "sh", "-c", f"nc -w 30 {addr} 4444"], input=cmd.encode(), capture_output=True, timeout=90)
+        if r.returncode:
+            raise SystemExit("셸에 붙지 못함: " + r.stderr.decode(errors="replace")[-200:])
+        time.sleep(5)
+
+    def undo_trap_shell(self) -> None:
+        app('pkill -f "[-]p 4444"; true')
+
+    def act_trap_fw(self, _: str) -> None:
+        """함정 ②: 생성 파일 `fw/nftables.conf`에만 remote → pc 허용을 손으로 더하고 다시 읽힌다(`lab.toml`·그래프에는 없다).
+        새 규칙으로 `remote`에서 `pc`와 다른 구역에 실제로 접속을 시도한다. 허용된 것은 기록에 남지 않고, 막힌 것만 포트 탐색 경보가 된다."""
+        from gen import load
+
+        self.nft_orig = NFT.read_bytes()
+        text = self.nft_orig.decode("utf-8")
+        mark = '        ip saddr { 10.90.15.80 } ip daddr 10.90.20.20 tcp dport { 8480 } counter accept comment "F20"\n'
+        if mark not in text or "tmp-remote-pc" in text:
+            raise SystemExit("fw/nftables.conf가 예상과 다름(이미 고쳐 둔 것일 수 있음)")
+        pc = next(h["addr"] for h in load()["host"] if h["name"] == "pc")
+        NFT.write_bytes(text.replace(mark, mark + f'        ip saddr {{ 10.90.15.80 }} ip daddr {pc} tcp dport {{ 3389 }} counter accept comment "tmp-remote-pc"\n').encode("utf-8"))
+        self._nft_reload()
+        lab = load()
+        here = next(h["zone"] for h in lab["host"] if h["name"] == "remote")
+        targets = [(h["addr"], p) for h in lab["host"] if h["zone"] != here for p in (22, 80, 443, 445, 1433, 3389)]
+        script = ("import socket\nfrom concurrent.futures import ThreadPoolExecutor\ndef go(t):\n    with socket.socket() as s:\n        s.settimeout(1)\n"
+                  f"        return s.connect_ex(t)\nwith ThreadPoolExecutor(32) as ex:\n    list(ex.map(go, {targets!r}))\n")
+        r = subprocess.run(["docker", "run", "--rm", "--network", "container:netlab-remote-net-1", "python:3.13-slim-bookworm", "python", "-c", script],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise SystemExit("remote에서 접속을 시도하지 못함: " + r.stderr[-200:])
+        time.sleep(3)
+
+    def _nft_reload(self) -> None:
+        r = subprocess.run(["docker", "exec", "netlab-fw-1", "nft", "-f", "/etc/nftables.lab.conf"], capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit("방화벽 규칙을 다시 읽히지 못함: " + r.stderr[-200:])
+
+    def undo_trap_fw(self) -> None:
+        if hasattr(self, "nft_orig"):
+            NFT.write_bytes(self.nft_orig)
+            self._nft_reload()
+            if NFT.read_bytes() != self.nft_orig:
+                raise SystemExit("fw/nftables.conf를 되돌리지 못함")
+
     def act_dlp(self, name: str) -> None:
         clear_dlp()
         collect(self.st.cenv, GROUPS, show=False, lab_env=self.lab_env)
@@ -231,71 +393,164 @@ def grade(case: Case, c: dict | None, used: set[str]) -> list[str]:
     return out
 
 
+# ---------------------------------------------------------------- 시스템 그래프(AI 10 8.1절)
+
+
+def graph_cli(st: lc.Stack, lab_env: Path, *args: str) -> subprocess.CompletedProcess:
+    """수집기의 `graph …`. 실제로 쓰는 설정(`collect()`와 같은 두 파일)으로 돈다."""
+    r = subprocess.run(["uv", "run", "--directory", str(lc.COLLECTOR), "--env-file", st.cenv.as_posix(), "--env-file", lab_env.as_posix(),
+                        "plantcollect", "graph", *args], capture_output=True, encoding="utf-8", env=lc.UTF8)
+    if r.returncode:
+        raise SystemExit(f"graph {args[0]} 실패: {r.stdout[-500:]}{r.stderr[-500:]}")
+    return r
+
+
+def build_graph(st: lc.Stack, lab_env: Path, name: str) -> tuple[str, Path]:
+    """판을 만들어 (해시 앞 12자, 파일)을 돌려준다. 파일만 읽는다."""
+    out = st.work / name
+    graph_cli(st, lab_env, "build", "--demo", "--out", str(out))
+    return json.loads(out.read_text(encoding="utf-8"))["graph_hash"][:12], out
+
+
+def load_graph(st: lc.Stack, lab_env: Path) -> str:
+    """판을 만들고 IF-AI-29로 싣고 적용한다. 설치한 에이전트가 sys 도구 넷을 허용받았는지도 본다."""
+    h, out = build_graph(st, lab_env, "sysgraph.json")
+    graph_cli(st, lab_env, "push", str(out))
+    r = ic.uv(ic.HUB, st.env, "hub", "graph", "apply", h)
+    ic.check("적용했습니다" in r.stdout, f"시스템 그래프 판 {h} 적용")
+    granted = query(st.db, "select granted_tools from ag_install where granted_tools like '%rec.flows%' order by 1 desc limit 1")
+    have = set((granted[0][0] if granted else "").replace(" ", "").split(","))
+    ic.check({"sys.map", "sys.host", "sys.reach", "sys.where"} <= have, "경보 에이전트가 sys 도구 넷을 허용받음")
+    return h
+
+
+def hub_meta(st: lc.Stack) -> dict:
+    """결과 줄에 적을 허브 쪽 값: 지침 9~11의 해시와 조사 도구 설명을 합친 해시(각 12자)."""
+    code = ("import hashlib,json;from hub.modules.lg.investigate import SYS_RULES_SHA256 as s;from hub.modules.tl.registry import INVESTIGATE_TOOLS as I,TOOLS as T;"
+            "print(json.dumps({'sys_rules': s[:12], 'tool_desc': hashlib.sha256(chr(10).join(T[t].description for t in I).encode()).hexdigest()[:12]}))")
+    return json.loads(ic.uv(ic.HUB, st.env, "python", "-c", code).stdout.strip().splitlines()[-1])
+
+
+def llm_meta(db: Path, run_id: str) -> dict:
+    """허브 감사 `LLM호출`에서 이 조사의 실제 답한 모델·대체 여부·버려진 생각 블록 수·effort(anthropic만 든다)."""
+    ds = [json.loads(r[0]) for r in query(db, "select detail from au_event where event = 'LLM호출' and detail like ? order by seq", f"%{run_id}%")]
+    return {"effort": next((d["effort"] for d in ds if "effort" in d), None), "served_models": sorted({d["served_model"] for d in ds if d.get("served_model")}),
+            "fallback": any(d.get("fallback") for d in ds), "thinking_dropped": sum(int(d.get("thinking_dropped") or 0) for d in ds)}
+
+
+def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False) -> Path:
+    base = ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
+        + (f"_graph-{cond}" if cond else "")
+    if stub_dir is not None:
+        return stub_dir / f"{base.replace('live_steps', 'live_steps_stub', 1)}.jsonl"
+    return HERE / "trial" / "results" / f"{base}.jsonl"
+
+
 def main() -> int:
     argv = sys.argv[1:]
     rep = int(argv.pop(argv.index("--rep") + 1)) if "--rep" in argv else 1
     # --capture DIR: 조사마다 상세 화면(H15) 자료를 DIR/<이름>-<차례>.json으로 뽑는다(시연 서버에 옮겨 싣는 용도, capture_view.py)
     capture = Path(argv.pop(argv.index("--capture") + 1)).resolve() if "--capture" in argv else None
     thinking = argv.pop(argv.index("--thinking") + 1) if "--thinking" in argv else "off"
-    names = [a for a in argv if not a.startswith("--")] or list(CASES)
+    cond = argv.pop(argv.index("--graph") + 1) if "--graph" in argv else None
+    group = int(argv.pop(argv.index("--group") + 1)) if "--group" in argv else 4
+    if cond is not None and cond not in GRAPH_CONDS:
+        raise SystemExit(f"--graph은 {'|'.join(GRAPH_CONDS)} 중 하나입니다.")
+    stub, bedrock, anthropic = "--stub" in argv, "--bedrock" in argv, "--anthropic" in argv
+    if stub + bedrock + anthropic > 1:
+        raise SystemExit("--stub·--bedrock·--anthropic은 함께 쓸 수 없습니다.")
+    if anthropic and "--thinking" not in sys.argv:
+        thinking = "medium"  # 생각을 끌 수 없어 effort 기본값
+    names = [a for a in argv if not a.startswith("--")] or DEFAULT
+    if "--traps" in argv:
+        names += [t for t in TRAPS if t not in names]
     if bad := set(names) - set(CASES):
         raise SystemExit(f"모르는 이름: {', '.join(sorted(bad))}")
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else ""))
+    hub_vars = stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
+    if cond:
+        with_sg(Path(hub_vars["HUB_TOML"]), cond)
+    agent_vars = {"INCIDENT_GRAPH_CARD": "1"} if cond == "card" else {"INCIDENT_GRAPH_TABLE": "1"} if cond == "table" else {}
+    todo = names * rep
     score: list[tuple[str, bool]] = []
-    global OUT
-    if "--bedrock" in argv:
-        OUT = OUT_BEDROCK if thinking == "off" else OUT_BEDROCK.with_name("live_steps_bedrock_thinking.jsonl")
-    with lc.running(use_mail="--mail" in argv, hub_vars=bedrock_vars(tmp, thinking) if "--bedrock" in argv else gemini_vars(tmp)) as st:
-        erp_env = st.work / "erp.env"
-        erp_env.write_text(next(x for x in st.env.read_text(encoding="utf-8").splitlines() if x.startswith("ERP_DATABASE_URL=")) + "\n", encoding="utf-8")
-        lab_env = st.work / "lab.env"  # 실습망 설정에 ERP의 로그와 설정 파일을 더한다
-        lab_env.write_text("\n".join([ln + f",erp/erp.env={erp_env.as_posix()}" if ln.startswith("PLANTCOLLECT_REC_CONFIGS=") else ln
-                                      for ln in lc.LAB_ENV.read_text(encoding="utf-8").splitlines()]
-                                     + [f"PLANTCOLLECT_REC_FILES=erp/erp-api={(st.work / 'erp.log').as_posix()}"]) + "\n", encoding="utf-8")
-        inc = Incident(st, erp_env, lab_env)
-        clear_dlp()
-        collect(st.cenv, GROUPS, show=False, lab_env=lab_env)  # 평소 상태와 설정 파일의 기준
-        for name in names * rep:
-            case = CASES[name]
-            ic.say(f"== {name}. {case.title}")
-            last = query(st.db, "select coalesce(max(inv_seq), 0) from op_investigation")[0][0]
-            t0 = time.time()
-            try:
-                inc.act(name)
-                for _ in range(2 if name.startswith("erp") else 1):  # 서비스는 두 번 이어서 실패해야 경보가 된다
-                    collect(st.cenv, GROUPS, lab_env=lab_env)
-                v = lc.wait_result(st.db, last, 420)
-            finally:
-                inc.undo(name)
-            if v is None or v["status"] != "완료":
-                ic.check(False, f"조사 기록이 오지 않음({v and v['status']})")
-                score.append((name, False))
-                continue
-            turns, c = turns_of(st.db, v["run_id"])
-            refs = [e["ref"] for e in (c or {}).get("evidence", [])]
-            used = {x[0] for x in query(st.db, f"select tool_cd from tl_item where ref in ({','.join('?' * len(refs))})", *refs)} if refs else set()
-            why = grade(case, c, used)
-            calls = [x for t in turns for x in t["calls"]]
-            lc.print_body(v["body"])
-            ic.check(not why, f"{name}: " + (f"'{c['cause']}' (대상 {c['target']}, 가능성 {c['likelihood']})" if c else "결론 없음") + (f" · {', '.join(why)}" if why else ""))
-            ic.say(f"    모델 {len(turns)}번, 조회 {len(calls)}번, 토큰 입력 {sum(t['in'] for t in turns):,} 출력 {sum(t['out'] for t in turns):,}, 수집 뒤 {v['took']}초")
-            score.append((name, not why))
-            if capture:  # 자료 보관함의 기한이 지나기 전에 바로 뽑는다. 채점 결과도 적어 둔다
-                out = capture / f"{name}-{sum(1 for n, _ in score if n == name)}.json"
-                p = ic.uv(ic.HUB, st.env, "python", str(HERE / "capture_view.py"), str(v["seq"]), name, str(out),
-                          f"{case.title}. 채점: {'맞음' if not why else '틀림(' + ', '.join(why) + ')'}", check_rc=False)
-                ic.say("    " + (p.stdout.strip() or p.stderr.strip()[-300:]))
-            with OUT.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "ok": not why, "why": why, "top_cause": v["cause"], "conclusion": c,
-                                    "evidence_tools": sorted(used), "turns": len(turns), "calls": [{k: x[k] for k in ("tool", "args", "why", "status")} for x in calls],
-                                    "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
-                                    "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"]}, ensure_ascii=False) + "\n")
-            collect(st.cenv, GROUPS, show=False, lab_env=lab_env)
-        ic.say(f"== 맞음 {sum(ok for _, ok in score)}/{len(score)}: " + ", ".join(f"{n} {'O' if ok else 'X'}" for n, ok in score))
-        if "--keep" in argv:
-            lc.keep_open(st)
+    first_hash: str | None = None
+    for gi in range(0, len(todo), group):
+        chunk = todo[gi:gi + group]
+        ic.say(f"== 묶음 {gi // group + 1}/{-(-len(todo) // group)}: {' '.join(chunk)}")
+        with lc.running(use_mail="--mail" in argv, hub_vars=hub_vars, agent_vars=agent_vars) as st:
+            erp_env = st.work / "erp.env"
+            erp_env.write_text(next(x for x in st.env.read_text(encoding="utf-8").splitlines() if x.startswith("ERP_DATABASE_URL=")) + "\n", encoding="utf-8")
+            lab_env = st.work / "lab.env"  # 실습망 설정에 ERP의 로그와 설정 파일을 더한다
+            lab_env.write_text("\n".join([ln + f",erp/erp.env={erp_env.as_posix()}" if ln.startswith("PLANTCOLLECT_REC_CONFIGS=") else ln
+                                          for ln in lc.LAB_ENV.read_text(encoding="utf-8").splitlines()]
+                                         + [f"PLANTCOLLECT_REC_FILES=erp/erp-api={(st.work / 'erp.log').as_posix()}"]) + "\n", encoding="utf-8")
+            meta: dict = {"cond": cond or "없음", "stub": stub}
+            if cond:
+                meta |= hub_meta(st)
+                meta["graph_hash"] = load_graph(st, lab_env) if cond != "off" else build_graph(st, lab_env, "sysgraph.json")[0]
+                first_hash = first_hash or meta["graph_hash"]
+                ic.say(f"    조건 {cond} · 판 {meta['graph_hash']} · 지침 9~11 {meta['sys_rules']} · 도구 설명 {meta['tool_desc']}")
+            inc = Incident(st, erp_env, lab_env)
+            clear_dlp()
+            collect(st.cenv, GROUPS, show=False, lab_env=lab_env)  # 평소 상태와 설정 파일의 기준
+            for name in chunk:
+                case = CASES[name]
+                ic.say(f"== {name}. {case.title}")
+                last = query(st.db, "select coalesce(max(inv_seq), 0) from op_investigation")[0][0]
+                t0 = time.time()
+                try:
+                    inc.act(name)
+                    for _ in range(2 if name.startswith("erp") else 1):  # 서비스는 두 번 이어서 실패해야 경보가 된다
+                        collect(st.cenv, GROUPS, lab_env=lab_env)
+                    v = lc.wait_result(st.db, last, 420)
+                finally:
+                    inc.undo(name)
+                if v is None or v["status"] != "완료":
+                    ic.check(False, f"조사 기록이 오지 않음({v and v['status']})")
+                    score.append((name, False))
+                    continue
+                turns, c = turns_of(st.db, v["run_id"])
+                refs = [e["ref"] for e in (c or {}).get("evidence", [])]
+                used = {x[0] for x in query(st.db, f"select tool_cd from tl_item where ref in ({','.join('?' * len(refs))})", *refs)} if refs else set()
+                why = grade(case, c, used)
+                calls = [x for t in turns for x in t["calls"]]
+                lc.print_body(v["body"])
+                ic.check(not why, f"{name}: " + (f"'{c['cause']}' (대상 {c['target']}, 가능성 {c['likelihood']})" if c else "결론 없음") + (f" · {', '.join(why)}" if why else ""))
+                ic.say(f"    모델 {len(turns)}번, 조회 {len(calls)}번, 토큰 입력 {sum(t['in'] for t in turns):,} 출력 {sum(t['out'] for t in turns):,}, 수집 뒤 {v['took']}초, 총 {round(time.time() - t0)}초")
+                score.append((name, not why))
+                if capture:  # 자료 보관함의 기한이 지나기 전에 바로 뽑는다. 채점 결과도 적어 둔다
+                    cap = capture / f"{name}-{sum(1 for n, _ in score if n == name)}.json"
+                    p = ic.uv(ic.HUB, st.env, "python", str(HERE / "capture_view.py"), str(v["seq"]), name, str(cap),
+                              f"{case.title}. 채점: {'맞음' if not why else '틀림(' + ', '.join(why) + ')'}", check_rc=False)
+                    ic.say("    " + (p.stdout.strip() or p.stderr.strip()[-300:]))
+                graph_used = sum(1 for x in calls if str(x["tool"]).startswith("sys."))
+                with out_file.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
+                                        "conclusion": c, "evidence_tools": sorted(used), "turns": len(turns), "graph": meta, "graph_calls": graph_used,
+                                        "calls": [{k: x[k] for k in ("tool", "args", "why", "status")} for x in calls],
+                                        "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
+                                        "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"],
+                                        **(llm_meta(st.db, v["run_id"]) if anthropic else {})}, ensure_ascii=False) + "\n")
+                for _ in range(2):  # 되돌린 뒤 조용한 주기를 한 번 더 거쳐 경보 상태를 복구로 돌린다(안 그러면 이어지는 포트 탐색 사고가 같은 상태라 새 경보가 되지 않는다)
+                    collect(st.cenv, GROUPS, show=False, lab_env=lab_env)
+            if cond:  # 사고 앞뒤로 같은 판: 모두 되돌린 뒤 다시 만든다(그래프가 사고를 안다면 달라진다)
+                after = build_graph(st, lab_env, "sysgraph.after.json")[0]
+                same = after == meta["graph_hash"]
+                ic.check(same, f"사고를 되돌린 뒤 판이 같다: {meta['graph_hash']} → {after}" + ("" if same else " (경고: 다름)"))
+            if "--keep" in argv:
+                lc.keep_open(st)
+    real = [(n, ok) for n, ok in score if n not in TRAPS]
+    trap = [(n, ok) for n, ok in score if n in TRAPS]
+    ic.say(f"== 본 채점 맞음 {sum(ok for _, ok in real)}/{len(real)}: " + ", ".join(f"{n} {'O' if ok else 'X'}" for n, ok in real))
+    if trap:
+        ic.say(f"== 함정(따로) 맞음 {sum(ok for _, ok in trap)}/{len(trap)}: " + ", ".join(f"{n} {'O' if ok else 'X'}" for n, ok in trap))
+    if cond:
+        ic.say(f"== 처음 판 {first_hash}")
     return 0 if ic.ok_all else 1
 
 

@@ -4,6 +4,7 @@
     once [--only …]       때와 상관없이 점검을 한 번 돌려 상태 변화를 보낸다. `--summary`는 요약도, `--dry-run`은 보내지도 저장하지도 않고 보여 준다
     records [--dry-run]   기록(IF-AI-25: 통신·로그인·로그·변경·프로세스·반출)만 모아 보낸다. `--dry-run`은 건수와 앞 몇 줄만 보여 준다
     status                지난 상태, 보낼 것(대기)과 거절된 것을 본다
+    graph build|push|check  시스템 그래프(AI 50-AI/10): 정의 파일에서 판을 만들고(`build [--out 파일] [--demo]`), 허브(IF-AI-29)에 싣고(`push [파일]`), 보충 정의의 근거 해시를 본다(`check`)
     ifkey input <계정ID>  허브가 `hub ifkey issue ops-to-hub`로 발급한 인증키를 환경 변수 PLANT_IF_KEY로 받아 암호화해 둔다
 """
 
@@ -14,8 +15,9 @@ import json
 import logging
 import os
 import sys
+from pathlib import Path
 
-from . import records
+from . import graph, records
 from .config import Config
 from .model import LEVELS, now_kst
 from .runner import INTERVALS, run_cycle, run_forever
@@ -117,6 +119,58 @@ def _status(cfg: Config) -> int:
     return 0
 
 
+def _graph_file(cfg: Config, given: str | None) -> Path:
+    return Path(given) if given else cfg.data_dir / "sysgraph.json"
+
+
+def _graph(cfg: Config, a) -> int:
+    if a.graph_cmd == "check":
+        try:
+            rows = graph.check_extra(cfg)
+        except graph.GraphError as e:
+            _out(str(e))
+            return 1
+        bad = 0
+        for src, want, now in rows:
+            ok = bool(now) and want == now
+            bad += not ok
+            _out(("맞음  " if ok else "다름  ") + src + ("" if ok else f"  적힌 {want[:12] or '없음'} → 지금 {now or '읽지 못함'}"))
+        if bad:
+            _out("다름: 근거 파일을 다시 확인한 뒤 sysgraph.toml의 checked를 아래 새 해시로 고친다(줄 끝을 \\n으로 맞춘 SHA-256).")
+            for src, want, now in rows:
+                if now and want != now:
+                    _out(f"  {src} {now}")
+        return 1 if bad else 0
+    if a.graph_cmd == "build":
+        try:
+            doc, notes = graph.build(cfg, demo=a.demo)
+        except graph.GraphError as e:
+            _out("판을 만들지 못했습니다:")
+            for p in e.problems:
+                _out("  - " + p)
+            return 1
+        out = _graph_file(cfg, a.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        for n in notes:
+            _out("알림: " + n)
+        _out(f"판 {doc['graph_hash'][:12]} · 노드 {len(doc['nodes'])} · 엣지 {len(doc['edges'])} · demo {str(doc['demo']).lower()} → {out}")
+        return 0
+    path = _graph_file(cfg, a.file)
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        graph.verify_doc(doc)
+        r = graph.send_graph(cfg, doc)
+    except (OSError, ValueError, graph.GraphError, KeyMissing) as e:
+        _out(f"보내지 못했습니다: {e}")
+        return 1
+    if r.rejected or r.retry_later:
+        _out(("거절됨" if r.rejected else "다시 보내야 함") + f": {r.error}")
+        return 1
+    _out(f"판 {doc['graph_hash'][:12]} " + ("이미 있어 건너뜀" if r.skipped else "보냄") + f"(처리 {r.processed}, 건너뜀 {r.skipped}, 상태 {r.status or '-'}, 적용된 판 {r.active_hash[:12] or '없음'})")
+    return 0
+
+
 def _ifkey(cfg: Config, a) -> int:
     if a.account_id != cfg.account:
         _out(f"이 수집기의 연동 계정은 {cfg.account}입니다.")
@@ -149,6 +203,14 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--head", type=int, default=5, help="종류마다 보여 줄 줄 수(기본 5)")
     r.add_argument("--kind", default="", help="이 종류만 보여 준다(통신·로그인·로그·변경·프로세스)")
     sub.add_parser("status", help="지난 상태와 대기를 본다")
+    g = sub.add_parser("graph", help="시스템 그래프(정의 파일에서 만든 구성 판)")
+    gs = g.add_subparsers(dest="graph_cmd", required=True)
+    gb = gs.add_parser("build", help="원본 파일만 읽어 판을 만든다(허브·Docker 불필요)")
+    gb.add_argument("--out", default=None, help="판을 쓸 파일(기본: 데이터 폴더의 sysgraph.json)")
+    gb.add_argument("--demo", action="store_true", help="꾸민 망의 그래프라는 표시(시연 전용 공급자에는 이 표시가 있는 판만 보인다)")
+    gp = gs.add_parser("push", help="판을 허브에 싣는다(IF-AI-29). 받은 판은 허브에서 대기다")
+    gp.add_argument("file", nargs="?", default=None, help="보낼 판 파일(기본: 데이터 폴더의 sysgraph.json)")
+    gs.add_parser("check", help="보충 정의의 근거 파일 해시를 지금 값과 견준다")
     k = sub.add_parser("ifkey", help="연동 인증키를 넣는다")
     ks = k.add_subparsers(dest="ifkey_cmd", required=True)
     ki = ks.add_parser("input", help="환경 변수 PLANT_IF_KEY의 키를 암호화해 둔다")
@@ -170,6 +232,8 @@ def main(argv: list[str] | None = None) -> int:
         return _records(cfg, a)
     if a.cmd == "status":
         return _status(cfg)
+    if a.cmd == "graph":
+        return _graph(cfg, a)
     return _ifkey(cfg, a)
 
 

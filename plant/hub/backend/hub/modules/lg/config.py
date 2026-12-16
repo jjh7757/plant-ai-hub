@@ -29,6 +29,9 @@
   `model_id`는 `[lg]`와 같은 규칙(리전 내 기본 모델 ID, 이 표의 `demo_data_only = true`일 때만 `global.` 프로필)으로 검사한다. Gemini 무료 등급은 00 3.3절의 조건(서울 리전 안 처리, 학습 미사용)을 만족하지 않는 시연용이라
   `demo_data_only = true`라고 적어야만 뜬다(꺼 두었어도 검사한다). 횟수·토큰·시간의 상한은 기본값보다 줄일 수만 있다.
   키 값은 `api_key_env`가 가리키는 환경 변수에만 있고, 허브의 다른 비밀을 가리키면 뜨지 않는다(그 값이 밖으로 나간다).
+- `provider = "anthropic"`(Anthropic API, Claude Opus 5.5): 개인 계정의 외부 API라 `demo_data_only = true`가 필요하다. `model_id`는 `claude-`로
+  시작하는 ID. 키는 허브 프로세스의 환경 변수 `ANTHROPIC_API_KEY`(`api_key_env`와 무관). 생각은 끌 수 없어서 `thinking`에
+  effort(low·medium·high·xhigh·max)를 반드시 적는다(`off`는 거부).
 """
 
 from __future__ import annotations
@@ -118,7 +121,7 @@ class LocalConfig:
     full_text_purposes: tuple[str, ...] = ("briefing.compose", "incident.compose")
 
 
-INVESTIGATE_PROVIDERS = ("stub", "gemini", "bedrock")
+INVESTIGATE_PROVIDERS = ("stub", "gemini", "bedrock", "anthropic")
 # 기본값이 곧 상한이다(06 4.1절). 파일로는 줄일 수만 있다
 INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "enabled": False,
@@ -133,7 +136,10 @@ INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "thinking": "off",
 }
 # bedrock 조사의 생각 수준. off는 끔(THINKING_OFF), 나머지는 adaptive + effort. 출력 토큰(max_tokens)에 생각도 들어간다
-INVESTIGATE_THINKING = ("off", "low", "medium", "high", "max")
+INVESTIGATE_THINKING = ("off", "low", "medium", "high", "xhigh", "max")
+BEDROCK_THINKING = ("off", "low", "medium", "high", "max")  # bedrock(Sonnet 4.6)은 xhigh를 받지 않는다
+ANTHROPIC_EFFORTS = ("low", "medium", "high", "xhigh", "max")  # anthropic(Opus 5.5)은 생각을 끌 수 없다
+ANTHROPIC_KEY_ENV = "ANTHROPIC_API_KEY"  # anthropic 공급자의 키 자리. 설정으로 바꾸지 못한다
 _INVESTIGATE_MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")
 # 조사 공급자의 키 자리에 적으면 그 값이 외부 요청 머리글로 나가는 이름들
 SECRET_ENVS = ("HUB_SECRET_KEY", "HUB_ENC_KEY", "HUB_EXEC_ENC_KEY", "HUB_ADMIN_PASSWORD", "HUB_DATABASE_URL", "HUB_OWNER_DATABASE_URL",
@@ -371,6 +377,12 @@ def check_investigate(raw: Any) -> InvestigateConfig:
                           "꾸민 자료와 실습망 기록만 보낸다는 뜻으로 demo_data_only = true를 적어야 허브가 뜹니다.")
     if not isinstance(r["model_id"], str) or not _INVESTIGATE_MODEL_RE.match(r["model_id"]):
         raise ConfigError("[lg.investigate] model_id는 영문 소문자·숫자·.-로 된 2~64자입니다.")
+    if r["provider"] == "anthropic":
+        if not r["demo_data_only"]:
+            raise ConfigError("[lg.investigate] provider = \"anthropic\"는 시연용입니다(개인 계정의 외부 API라 서울 리전 밖에서 처리된다). "
+                              "꾸민 자료와 실습망 기록만 보낸다는 뜻으로 demo_data_only = true를 적어야 허브가 뜹니다.")
+        if not r["model_id"].startswith("claude-"):
+            raise ConfigError("[lg.investigate] provider = \"anthropic\"의 model_id는 claude-로 시작하는 Anthropic API 모델 ID입니다(예 claude-opus-5-5).")
     if r["provider"] == "bedrock":  # [lg]와 같은 규칙: 리전 내 기본 모델 ID, demo_data_only일 때만 global. 프로필
         try:
             check_model_id(r["model_id"], demo_data_only=r["demo_data_only"])
@@ -383,8 +395,13 @@ def check_investigate(raw: Any) -> InvestigateConfig:
         raise ConfigError(f"[lg.investigate] api_key_env에 {env}은(는) 쓸 수 없습니다. 그 값이 외부 공급자에게 나갑니다.")
     if r["thinking"] not in INVESTIGATE_THINKING:
         raise ConfigError(f"[lg.investigate] thinking은 {'·'.join(INVESTIGATE_THINKING)} 중 하나입니다.")
-    if r["thinking"] != "off" and r["provider"] != "bedrock":
-        raise ConfigError("[lg.investigate] thinking은 provider = \"bedrock\"에서만 켤 수 있습니다.")
+    if r["provider"] == "anthropic":
+        if r["thinking"] not in ANTHROPIC_EFFORTS:
+            raise ConfigError(f"[lg.investigate] provider = \"anthropic\"는 생각을 끌 수 없습니다. thinking에 {'·'.join(ANTHROPIC_EFFORTS)} 중 하나를 정하십시오.")
+    elif r["thinking"] != "off" and r["provider"] != "bedrock":
+        raise ConfigError("[lg.investigate] thinking은 provider = \"bedrock\" 또는 \"anthropic\"에서만 켤 수 있습니다.")
+    elif r["thinking"] not in BEDROCK_THINKING:
+        raise ConfigError(f"[lg.investigate] provider = \"bedrock\"의 thinking은 {'·'.join(BEDROCK_THINKING)} 중 하나입니다.")
     caps = {k: _int(r[k], f"[lg.investigate] {k}", 1, INVESTIGATE_DEFAULTS[k])
             for k in ("max_turns", "max_tool_calls", "max_tokens", "timeout_sec")}
     return InvestigateConfig(enabled=r["enabled"], provider=r["provider"], model_id=r["model_id"], api_key_env=env,
