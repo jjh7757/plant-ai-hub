@@ -99,9 +99,9 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | 시연 계정 비밀번호가 공개돼 있다 | 가상 회사·가상 자료뿐. 비밀번호는 서버마다 정한다(`SHOWCASE_DEMO_PASSWORD`, 기본은 저장소 값). 관리자 계정은 무작위 비밀번호로 공개하지 않는다 |
 | 2단계 인증번호가 공개 메일함에 보인다 | 공개 시연이라 의도한 것. 메일함 지우기·보내기 API는 막아 다른 사람의 인증번호 메일을 지우거나 가짜 메일을 넣지 못한다 |
 | 사내 모델(CPU) 호출 남용 | 허브 호출 한도: 헬프데스크 하루 150회, 사람당 시간당 10턴, 아침 점검 하루 10회, 경보 조사 하루 20회(`sy_env`, 시드가 넣음). 경보 조사는 허브가 한 시간 여섯 건까지만 연다. 추론 서버는 병렬 1, CPU 상한 |
-| 방문자가 관리 화면에 외부 주소를 넣어 서버가 밖으로 요청 | 앱 컨테이너는 인터넷 경로 없는 내부 망(pod)에만 있다. 허브 `[lg.local]`은 파일 설정이라 화면에서 못 바꾼다 |
+| 방문자가 관리 화면에 외부 주소를 넣어 서버가 밖으로 요청 | 앱 컨테이너는 인터넷 경로 없는 내부 망(pod)에만 있다(Bedrock을 켜면 중계로 Bedrock 주소 한 곳만 닿는다). 허브 `[lg.local]`은 파일 설정이라 화면에서 못 바꾼다 |
 | 연동·에이전트 API를 밖에서 두드림 | `/if/*`·`/agent/*`·`/docs`는 Caddy에서 404. 에이전트·SQL Server·추론 서버는 127.0.0.1에만 묶였다 |
-| 서버 침입 뒤 AWS로 번짐 | 인스턴스 역할은 SSM 관리 + 이 ECR 받기 + 모델 버킷 읽기뿐. IMDSv2만, 홉 한도 1이라 컨테이너에서는 자격 증명에 닿지 않는다. SSH 없음 |
+| 서버 침입 뒤 AWS로 번짐 | 인스턴스 역할은 SSM 관리 + 이 ECR 받기 + 모델 버킷 읽기 + Bedrock 전용 역할 맡기뿐. IMDSv2만, 홉 한도 1이라 컨테이너에서는 자격 증명에 닿지 않는다. SSH 없음 |
 | 검색 엔진 색인 | `X-Robots-Tag: noindex`, 안내 화면 `robots` 메타 |
 | 크레딧 고갈로 느려짐 | t3 `unlimited`(기준선 넘는 만큼 따로 청구, 아래 비용). 꺼 두면 0 |
 | Let's Encrypt 발급 실패 반복(제한) | DNS A 레코드를 먼저 달고 `deploy`한다(아래 순서) |
@@ -159,6 +159,37 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 
 서버 안에서 직접 보려면 SSM 세션(`aws ssm start-session --target <인스턴스>`) → `sudo plant-showcase status`.
 
+## Bedrock 켜고 끄기(경보 조사만)
+
+기본은 **사내 모델**이고 외부로 나가는 길이 없다. 원할 때만 경보의 단계별 조사를 Bedrock(`global.anthropic.claude-sonnet-4-6`)으로 켰다가 되돌린다.
+헬프데스크·아침 점검·조사 요약은 켜도 사내 모델이다. 그래서 방문자가 직접 부르는 기능은 Bedrock 요금을 만들지 않는다.
+
+| Actions `showcase` | 하는 일 | 요금 |
+|---|---|---|
+| `llm-status` | 지금 방식, 중계와 임시 자격 증명 상태 | 없음 |
+| `llm-bedrock` | 임시 자격 증명 → 중계 → 허브를 Bedrock 설정으로 다시 띄움 → 길 확인. 하나라도 안 되면 사내 모델로 되돌리고 실패로 끝난다 | 켜는 것 자체는 없음 |
+| `llm-check` | 짧은 질문 하나(출력 10토큰까지)로 실제 호출 확인 | 아주 조금 |
+| `llm-local` | 사내 모델로 되돌림. 중계를 내리고 자격 증명을 지운다 | 없음 |
+
+네 동작 모두 서버가 꺼져 있으면 켠다. 다 쓰면 `stop`. 켠 방식은 `deploy`·`reseed`·`stop`/`start` 뒤에도 그대로다(`/opt/plant-showcase/llm-mode`).
+재시드가 벌이는 경보 조사는 어느 쪽이든 사내 모델로 돈다(시드는 늘 `hub.showcase.toml`을 쓴다).
+
+**한 번만 할 준비**(순서대로. 앞의 둘이 빠지면 `llm-bedrock`이 되돌아온다):
+1. 경계 정책 갱신(관리자 자격 증명이 있는 PC): 위 "처음 켜기" 1번의 `bootstrap_ci.py … --apply`. 작업 역할이 `plant-showcase-bedrock`을 맡을 수 있게 한 줄이 늘었다.
+2. `up`: 역할 `plant-showcase-bedrock`을 만든다. 계획에 **서버(`aws_instance`)가 다시 만들어지거나 바뀐다고 나오면 승인하지 않는다**(바뀔 것은 IAM뿐이다).
+3. `deploy`: 중계·전환 스크립트가 든 이미지를 올린다.
+
+| 지키는 것 | 방법 |
+|---|---|
+| 나가는 길은 하나 | 파드 망은 그대로 인터넷이 없다. 중계(`bedrock/proxy.py`)가 서울 리전 `bedrock-runtime` 443만 잇고 나머지는 403. 켰을 때만 뜬다 |
+| 권한은 모델 하나 | 역할 `plant-showcase-bedrock`은 그 모델의 `bedrock:InvokeModel`뿐. 서버 역할의 자격 증명은 컨테이너에 주지 않는다(IMDS 홉 1 그대로) |
+| 키를 두지 않는다 | 한 시간짜리 임시 자격 증명을 systemd 타이머가 15분마다 새로 받아 허브 웹 컨테이너만 읽는 폴더에 쓴다 |
+| 요금 | 허브 한도: 경보 조사 모델 호출 하루 20회(`SHOWCASE_QUOTA_INCIDENT_CALLS`, 재시드 때 들어간다), 조사 한 시간 여섯 건. 2026-12-16 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러라 하루 네 건, 1달러쯤이다(상한을 보장하는 값은 아니다) |
+| 자료 | 글로벌 프로필은 추론을 AWS가 고르는 리전에서 한다. 꾸민 자료만 있는 이 서버에서만 쓴다(`demo_data_only = true`, 감사 기록에 `cross_region`) |
+
+로컬 확인(2026-12-16, AWS에 적용·배포하지 않음): `showcase/tests` 22개 통과. 실제 앱 컨테이너에서 Bedrock 방식은 Bedrock 주소까지 닿고 다른 주소·메타데이터는 막히며,
+사내 모델 방식은 모두 막힌다. `llm.sh`는 가짜 `docker`·`aws`·`systemctl`로 켜기·끄기·실패 때 되돌리기를 확인했다. **실제 역할로 한 호출과 서버의 systemd는 아직 확인하지 않았다.**
+
 ## 파일
 
 | 파일 | 하는 일 |
@@ -172,11 +203,14 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | `seed/model_fetch.py` | `hub model upstream` + 원본 파일 받기(해시 대조) |
 | `seed/set_demo_password.py` | 네 시스템의 시연 비밀번호를 서버 값으로(그 시스템의 `set_password` 그대로) |
 | `server/plant-showcase.sh` | 서버 명령(user_data가 설치). 이미지 받기·구성 꺼내기 → `deploy.sh` |
+| `server/llm.sh` | 경보 조사 모델 바꾸기(사내 모델 ↔ Bedrock), 임시 자격 증명 새로 받기 |
+| `bedrock/proxy.py`, `bedrock/aws.config`, `bedrock/check.py` | Bedrock 주소 하나만 잇는 중계, 허브의 자격 증명 설정(키 없음), 길 확인 |
+| `tests/` | 위 두 방식의 설정과 중계 시험(`cd plant/hub/backend; uv run pytest ../../showcase/tests`) |
 | `server/deploy.sh`, `server/reseed.sh`, `server/health.sh`, `server/init_secrets.py` | 배포·재시드·확인·비밀값 |
-| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 헬프데스크·경보 조사 요약도 사내, 단계별 조사 `[lg.investigate]`는 꺼진 채인지 확인) |
+| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 헬프데스크·경보 조사 요약도 사내, 단계별 조사 `[lg.investigate]`는 꺼진 채인지 확인). 단계별 조사만 Bedrock으로 켠 둘째 파일 `hub.bedrock.toml`도 만든다 |
 | `../infra/terraform/envs/showcase/` | VPC·EC2·EIP·보안그룹·ECR·모델 버킷·인스턴스 역할, `user_data.sh.tftpl` |
 | `../infra/ci/showcase-deploy-policy.json` | 배포 역할 권한 |
-| `../../.github/workflows/showcase.yml` | up·deploy·reseed·start·stop·down |
+| `../../.github/workflows/showcase.yml` | up·deploy·reseed·start·stop·down·llm-* |
 
 저장소 코드에서 바꾼 것(기본 동작은 그대로, 환경 변수가 있을 때만 달라진다):
 - PMS·그룹웨어(웹 서버와 `gw worker`) 메일을 `mailer_from_env`로: `PMS_SMTP_HOST`·`GW_SMTP_HOST`가 있으면 SMTP, 없으면 전처럼 기록 파일.

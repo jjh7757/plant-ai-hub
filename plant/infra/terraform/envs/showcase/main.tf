@@ -38,6 +38,8 @@ locals {
   prefix       = var.name_prefix
   account_id   = data.aws_caller_identity.current.account_id
   model_bucket = "${local.prefix}-${local.account_id}-models"
+
+  bedrock_profile_arn = "arn:aws:bedrock:${var.region}:${local.account_id}:inference-profile/global.${var.bedrock_model}"
 }
 
 # ---------------------------------------------------------------- 네트워크: 전용 VPC, 공개 서브넷 하나, 인터넷 게이트웨이
@@ -219,7 +221,7 @@ resource "aws_s3_bucket_policy" "models" {
   })
 }
 
-# ---------------------------------------------------------------- 인스턴스 역할: SSM 관리 + 이 ECR에서 받기 + 모델 버킷 읽기만
+# ---------------------------------------------------------------- 인스턴스 역할: SSM 관리 + 이 ECR에서 받기 + 모델 버킷 읽기 + Bedrock 전용 역할 맡기만
 
 resource "aws_iam_role" "ec2" {
   name = "${local.prefix}-ec2"
@@ -256,6 +258,59 @@ resource "aws_iam_role_policy" "ec2" {
       },
       { Sid = "ModelList", Effect = "Allow", Action = "s3:ListBucket", Resource = aws_s3_bucket.models.arn },
       { Sid = "ModelRead", Effect = "Allow", Action = "s3:GetObject", Resource = "${aws_s3_bucket.models.arn}/*" },
+      { Sid = "BedrockRole", Effect = "Allow", Action = "sts:AssumeRole", Resource = aws_iam_role.bedrock.arn },
+    ]
+  })
+}
+
+# Bedrock 호출만 되는 역할. 만들어 두기만 하고, 서버에서 켰을 때만(plant/showcase/server/llm.sh bedrock) 인스턴스 역할이 한 시간짜리
+# 자격 증명을 받아 허브 컨테이너에 준다. 허브가 털려도 이 모델 하나를 부르는 것 말고는 할 수 있는 일이 없다.
+resource "aws_iam_role" "bedrock" {
+  name                 = "${local.prefix}-bedrock"
+  permissions_boundary = "arn:aws:iam::${local.account_id}:policy/plant-workload-boundary"
+  max_session_duration = 3600
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { AWS = aws_iam_role.ec2.arn }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+# 글로벌 추론 프로필은 셋을 모두 허용해야 불린다: 서울의 프로필, 서울의 기본 모델, 리전이 없는 글로벌 모델 ARN(요청 리전이 unspecified).
+resource "aws_iam_role_policy" "bedrock" {
+  name = "invoke-one-model"
+  role = aws_iam_role.bedrock.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "GlobalProfileInSeoul"
+        Effect   = "Allow"
+        Action   = "bedrock:InvokeModel"
+        Resource = local.bedrock_profile_arn
+      },
+      {
+        Sid       = "ModelInSeoulThroughProfile"
+        Effect    = "Allow"
+        Action    = "bedrock:InvokeModel"
+        Resource  = "arn:aws:bedrock:${var.region}::foundation-model/${var.bedrock_model}"
+        Condition = { StringEquals = { "bedrock:InferenceProfileArn" = local.bedrock_profile_arn } }
+      },
+      {
+        Sid      = "ModelGlobalThroughProfile"
+        Effect   = "Allow"
+        Action   = "bedrock:InvokeModel"
+        Resource = "arn:aws:bedrock:::foundation-model/${var.bedrock_model}"
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion"         = "unspecified"
+            "bedrock:InferenceProfileArn" = local.bedrock_profile_arn
+          }
+        }
+      },
     ]
   })
 }

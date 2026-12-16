@@ -72,6 +72,12 @@ variable "model_sha256" {
   default     = "1ce1b6a7a9b0653a4718930ee5e284c654e4867d13db217a3c86f10f1c07d5a7"
 }
 
+variable "bedrock_model" {
+  type        = string
+  description = "경보 조사를 Bedrock으로 켰을 때(plant/showcase/server/llm.sh) 부를 수 있는 모델 하나. 글로벌 추론 프로필 global.<이 값>으로만 부른다(시연 전용)"
+  default     = "anthropic.claude-sonnet-4-6"
+}
+
 variable "force_destroy" {
   type        = bool
   description = "down(destroy) 때 ECR 이미지·모델 버킷 객체도 지울지. showcase.yml이 true로 준다"

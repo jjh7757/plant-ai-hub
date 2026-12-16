@@ -68,6 +68,7 @@ LLAMA_CPUS=${LLAMA_CPUS:-3}
 LLM_THREADS=${LLM_THREADS:-3}
 EOF
 chmod 0644 "$BASE/runtime.env"
+bash "$APPDIR/server/llm.sh" write-env  # 경보 조사 모델 방식(사내 모델·Bedrock)은 배포해도 그대로 둔다
 
 cd "$APPDIR"
 C=(docker compose --env-file "$BASE/runtime.env" --env-file "$SECRETS/showcase.env")

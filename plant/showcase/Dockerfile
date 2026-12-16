@@ -94,7 +94,7 @@ COPY --from=web /src/hub/frontend/dist/ hub/frontend/dist/
 # 3) 시연 서버 파일(시드, 허브 설정, compose·서버 스크립트: deploy.sh가 이미지에서 꺼내 쓴다)
 COPY showcase/ showcase/
 RUN set -eu; \
-    python3 showcase/tools/make_hub_toml.py hub/backend/hub.toml showcase/hub.showcase.toml; \
+    python3 showcase/tools/make_hub_toml.py hub/backend/hub.toml showcase/hub.showcase.toml --bedrock-out showcase/hub.bedrock.toml; \
     # 에이전트 비밀(.env)은 이미지 밖(볼륨 /run/agent-secrets/*)에 둔다. 에이전트는 자기 폴더의 .env를 읽으므로 그리로 잇는다
     ln -s /run/agent-secrets/ops_morning/.env agents/ops_morning/.env; \
     ln -s /run/agent-secrets/helpdesk/.env agents/helpdesk/.env; \

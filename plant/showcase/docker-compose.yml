@@ -7,6 +7,7 @@
 # - SQL Server·추론 서버·에이전트·메일 SMTP는 127.0.0.1에만 묶는다. 파드 밖(Caddy)에서 닿는 것은 화면 다섯과 메일함 화면뿐이다.
 # - 파드 망(`pod`)은 internal이라 앱은 인터넷으로 나가지 못한다(방문자가 관리자 설정에 외부 주소를 넣어도 나가지 않는다).
 #   인터넷에 닿는 것은 Caddy(인증서)와 모델 원본 받기(model-fetch, 일회성)뿐이다.
+# - Bedrock을 켰을 때만(server/llm.sh bedrock, 프로필 `bedrock`) 중계 하나가 더 뜬다. 허브가 이 중계로 Bedrock 주소 한 곳에만 닿는다.
 #
 # 변수: --env-file 둘. 설정(showcase.conf, 비밀 아님)과 비밀(secrets/showcase.env, root만 읽음, server/init_secrets.py가 처음 켤 때 만든다).
 #   docker compose --env-file <conf> --env-file <secrets> up -d
@@ -385,12 +386,19 @@ services:
       HUB_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       HUB_PUBLIC_URL: ${SHOWCASE_SCHEME:-https}://hub.${SHOWCASE_DOMAIN:?SHOWCASE_DOMAIN}${SHOWCASE_URL_SUFFIX:-}
       HUB_ENV: ${SHOWCASE_APP_ENV:-prod}
-      HUB_TOML: /app/plant/showcase/hub.showcase.toml
+      # 경보 조사의 모델 방식(server/llm.sh가 runtime.env에 적는다). 기본은 사내 모델: 중계 주소가 비어 있고 자격 증명 폴더도 비어 있다
+      HUB_TOML: /app/plant/showcase/${HUB_TOML_NAME:-hub.showcase.toml}
+      HTTPS_PROXY: ${HUB_HTTPS_PROXY:-}
+      NO_PROXY: 127.0.0.1,localhost
+      AWS_CONFIG_FILE: /app/plant/showcase/bedrock/aws.config
+      AWS_EC2_METADATA_DISABLED: "true"
       HUB_LOCAL_LLM_KEY: ${LLM_API_KEY}
       HUB_SMTP_HOST: 127.0.0.1
       HUB_SMTP_PORT: "1025"
       HUB_SMTP_FROM: no-reply@garampower.example
-    volumes: [hub-data:/app/plant/hub/backend/data]
+    volumes:
+      - hub-data:/app/plant/hub/backend/data
+      - ${BEDROCK_CRED_DIR:-./.local/bedrock-creds}:/run/bedrock:ro  # Bedrock 호출만 되는 임시 자격 증명. 허브 웹 서버만 받는다
     mem_limit: 640m
   hub-worker:
     <<: *app
@@ -408,8 +416,28 @@ services:
       HUB_ENC_KEY: ${HUB_ENC_KEY}
       HUB_EXEC_ENC_KEY: ${HUB_EXEC_ENC_KEY:?secrets}
       HUB_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
-      HUB_TOML: /app/plant/showcase/hub.showcase.toml
+      HUB_TOML: /app/plant/showcase/${HUB_TOML_NAME:-hub.showcase.toml}
     mem_limit: 192m
+
+  # Bedrock으로 가는 길 하나(CONNECT, 서울 리전 bedrock-runtime:443만). 켰을 때만 뜬다(bedrock/proxy.py)
+  bedrock-proxy:
+    image: ${APP_IMAGE:?APP_IMAGE}
+    profiles: [bedrock]
+    command: ["python3", "/app/plant/showcase/bedrock/proxy.py"]
+    networks: [pod, bedrock]
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      <<: *env-common
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    mem_limit: 64m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
   # ---------------------------------------------------------------- 에이전트(127.0.0.1에만 묶인다. 비밀은 시드가 쓴 볼륨의 .env)
   ops-morning:
@@ -430,7 +458,7 @@ services:
       HELPDESK_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-hd-secret:/run/agent-secrets/helpdesk:ro]
     mem_limit: 192m
-  # 경보 조사: 허브 [lg.investigate]는 끈 채라(인터넷 경로 없음) 규칙 판정 + 요약 한 번(incident.compose, 사내 모델)으로 기록을 만든다
+  # 경보 조사: 기본은 허브 [lg.investigate]가 꺼져 있어(인터넷 경로 없음) 규칙 판정 + 요약 한 번(incident.compose, 사내 모델)으로 기록을 만든다
   incident:
     <<: *app
     command: ["/app/plant/agents/incident/.venv/bin/incident", "serve"]
@@ -489,6 +517,7 @@ services:
       SHOWCASE_QUOTA_HELPDESK_CALLS: ${SHOWCASE_QUOTA_HELPDESK_CALLS:-150}
       SHOWCASE_QUOTA_HD_TURNS_PER_HOUR: ${SHOWCASE_QUOTA_HD_TURNS_PER_HOUR:-10}
       SHOWCASE_QUOTA_MORNING_CALLS: ${SHOWCASE_QUOTA_MORNING_CALLS:-10}
+      SHOWCASE_QUOTA_INCIDENT_CALLS: ${SHOWCASE_QUOTA_INCIDENT_CALLS:-20}
       # DB 비밀번호(시드가 접속 주소를 만든다)
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
       ERP_DB_PASSWORD: ${ERP_DB_PASSWORD}
@@ -597,6 +626,8 @@ networks:
   # Caddy(인증서 발급)와 모델 원본 받기만
   edge: {}
   egress: {}
+  # Bedrock 중계만(프로필 `bedrock`)
+  bedrock: {}
 
 volumes:
   mssql-data:

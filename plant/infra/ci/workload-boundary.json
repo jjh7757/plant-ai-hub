@@ -8,6 +8,12 @@
       "Resource": "*"
     },
     {
+      "Sid": "ShowcaseBedrockRoleOnly",
+      "Effect": "Allow",
+      "Action": "sts:AssumeRole",
+      "Resource": "arn:aws:iam::*:role/plant-showcase-bedrock"
+    },
+    {
       "Sid": "OffsiteAndModelObjects",
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:GetObject", "s3:ListBucket"],
