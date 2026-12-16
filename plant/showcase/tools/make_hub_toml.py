@@ -10,7 +10,8 @@
     python make_hub_toml.py <hub.toml> <출력 파일> [--model-cd kanana-2-3b-instruct-q8] [--bedrock-out <파일>]
 
 `--bedrock-out`은 위 설정에서 **단계별 조사(`[lg.investigate]`)만** Bedrock으로 켠 둘째 파일을 만든다. 서버는 기본으로 첫 파일을 쓰고,
-`server/llm.sh bedrock`으로 켰을 때만 둘째 파일로 허브를 띄운다. 헬프데스크·아침 점검·조사 요약은 둘째 파일에서도 사내 모델이다.
+`server/llm.sh bedrock`으로 켰을 때만 둘째 파일로 허브를 띄운다. `--api-out`은 같은 방법으로 Anthropic API(Claude Opus 5.5)를 쓰는
+파일을 만든다(`server/llm.sh api`). 헬프데스크·아침 점검·조사 요약은 둘째 파일에서도 사내 모델이다.
 """
 
 from __future__ import annotations
@@ -50,16 +51,30 @@ def build(text: str, model_cd: str, timeout_sec: int) -> str:
     return "# 시연 서버(plant/showcase)용. 이미지 빌드 때 plant/showcase/tools/make_hub_toml.py가 저장소 hub.toml에서 만든다.\n" + out
 
 
-BEDROCK_MODEL = "global.anthropic.claude-sonnet-4-6"  # 이 계정에서 부를 수 있는 모델(허브 README "시연 전용: 글로벌 추론 프로필"). 꾸민 자료만 보낸다
+BEDROCK_MODEL = "global.anthropic.claude-opus-4-6-v1"  # 이 계정에서 부를 수 있는 모델(허브 README "시연 전용: 글로벌 추론 프로필"). 꾸민 자료만 보낸다
+
+
+API_MODEL, API_EFFORT = "claude-opus-5-5", "medium"  # 2026-12-16 실측과 같은 조건(plant/agents/incident/README.md 실측 4)
 
 
 def build_bedrock(out: str, model_id: str = BEDROCK_MODEL) -> str:
-    """`build`가 만든 설정에서 [lg.investigate]만 Bedrock으로 켠다. 다른 표는 한 글자도 바꾸지 않는다."""
+    """단계별 조사만 Bedrock으로 켠 설정."""
+    return _investigate(out, (("enabled", "true"), ("provider", '"bedrock"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true")))
+
+
+def build_api(out: str, model_id: str = API_MODEL) -> str:
+    """단계별 조사만 Anthropic API로 켠 설정. 키는 여기 넣지 않는다(허브의 환경 변수 ANTHROPIC_API_KEY)."""
+    return _investigate(out, (("enabled", "true"), ("provider", '"anthropic"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true"),
+                              ("thinking", f'"{API_EFFORT}"')))
+
+
+def _investigate(out: str, values: tuple[tuple[str, str], ...]) -> str:
+    """`build`가 만든 설정에서 [lg.investigate]의 값만 바꾼다. 다른 표는 한 글자도 바꾸지 않는다."""
     m = re.search(r"(?ms)^\[lg\.investigate\]\s*$(.*?)(?=^\[|\Z)", out)
     if not m:
         raise SystemExit("[lg.investigate]가 없습니다.")
     sect = m.group(1)
-    for key, value in (("enabled", "true"), ("provider", '"bedrock"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true")):
+    for key, value in values:
         sect, n = re.subn(rf"(?m)^{key}\s*=.*$", f"{key} = {value}", sect)
         if n != 1:
             raise SystemExit(f"hub.toml [lg.investigate]에 {key} 줄이 하나가 아닙니다({n}개).")
@@ -73,12 +88,16 @@ def main() -> int:
     ap.add_argument("--model-cd", default="kanana-2-3b-instruct-q8")
     ap.add_argument("--timeout-sec", type=int, default=600)
     ap.add_argument("--bedrock-out")
+    ap.add_argument("--api-out")
     a = ap.parse_args()
     text = build(Path(a.src).read_text(encoding="utf-8"), a.model_cd, a.timeout_sec)
     Path(a.out).write_text(text, encoding="utf-8")
     if a.bedrock_out:
         Path(a.bedrock_out).write_text(build_bedrock(text), encoding="utf-8")
         print(f"{a.bedrock_out}: 위와 같고 [lg.investigate]만 bedrock({BEDROCK_MODEL})", file=sys.stderr)
+    if a.api_out:
+        Path(a.api_out).write_text(build_api(text), encoding="utf-8")
+        print(f"{a.api_out}: 위와 같고 [lg.investigate]만 anthropic({API_MODEL}, {API_EFFORT})", file=sys.stderr)
     print(f"{a.out}: [lg.local] 켬, helpdesk.reply·incident.compose = local, [lg.investigate] 끔, timeout_sec = {a.timeout_sec}", file=sys.stderr)
     return 0
 

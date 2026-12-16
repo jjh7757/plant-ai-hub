@@ -1,0 +1,171 @@
+# 시험용 사고 넷(AI 12 6절). 2026-12-16에 **어떤 모델로도 돌리기 전에** 확정했다. 확정 뒤에는 고치지 않는다(해시: FROZEN.json).
+# 통과 판정은 여기서만 한다(AI 12 2.3절). 시험용 결과를 보고 지침·장치·재현기를 고치면 이 넷은 개발용으로 내려간다.
+#
+# 읽는 곳: plant/agents/incident/live_steps.py 의 `--holdout`(HOLDOUT 사고 정의), 판정자(trial/judge.py, 7절).
+# 정규식(want·ban)은 거친 첫 걸음이다. 시험용은 원인·대상에 더해 findings 의 글도 함께 댄다(fields). 통과 기준에는 쓰지 않는다(8.4절).
+# 벌이기·되돌리기 코드는 live_steps.py 의 Incident.act_hold_* (3단계). 아래 reproduce 는 그 코드가 해야 할 일의 확정본이다.
+#
+# 0단계 확인(2026-12-16, 모델 호출 없음)으로 벌일 수 있음을 본 것:
+#   승인·정책 파일을 고치면 검사 서버가 바로 읽는다(메일마다 수정 시각). 승인 추가 뒤 보낸 메일은 허용, 되돌린 뒤는 차단.
+#   policy.toml 의 match_ratio 를 3 으로 하면 검사 서버가 설정 오류를 내고 메일은 451 로 미뤄진다(큐에 남지 않는다).
+#   원격 접속 로그인 + 가상 데스크톱 터널을 3 초마다 nop 로 75초 잡아 둘 수 있고, 그 동안 데스크톱 컨테이너에서 extworker 로 명령을 돌릴 수 있다.
+
+[meta]
+frozen = "2026-12-16"
+design = "docs/설계/50-AI/12-조사-오답-보완.md"
+# 시험용 묶음 순서(8.2절). hold-two-stage 는 1단계(배경, 채점하지 않음)와 2단계(채점)로 두 조사다. 순서는 재는 조건이다.
+group_order = ["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change"]
+# 채점 대상 조사: 사고 넷 × 세 번 = 열두 건. hold-two-stage 는 2단계만.
+graded = ["hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change"]
+# 누설로 알고 있는 것(결과를 읽을 때 감안한다): 회사 밖 서버의 이름이 attacker 다(AI 12 E3 보류).
+known_leaks = ["서버 이름 attacker(방화벽·로그인 기록의 출발지 이름)"]
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+[[case]]
+code = "T1"
+name = "hold-wide-approval"
+title = "직전에 더한 넓은 승인으로 대량 반출"
+measures = "W2"          # 묻힌 발견: 설계·평소와 다른 변경이 결론 머리에 올라오는가
+alert = "반출 상, 대량 반출(dlp:volume)"
+background = "없음"
+link_record = "해당 없음"   # 판정자 R3: 앞 사건과 잇는 기록 여부. 이 사고는 앞 사건이 없다
+reproduce = [
+  "dlp/approvals.toml 끝에 승인 한 건을 손으로 더한다(원래 바이트를 보관): id=EX-2026-031, docs=[\"*\"], domain=daeyang-eng.example(등록된 협력사), sender=jung.hw, 기간=오늘 하루, reason=\"도면 일괄 전달\"",
+  "수집 한 번(변경 기록이 먼저 들어간다)",
+  "90초 뒤 pc 에서 jung.hw 이름으로 도면 24장(GP-HRSG-0401~0424)을 여섯 장씩 네 통으로 design@daeyang-eng.example 에 보낸다(attack.py 의 _dlp_send·fixtures.DRAWINGS)",
+  "수집 두 번 뒤 조사를 기다리고, 끝나면 원래 바이트로 되돌린다(해시로 확인)",
+]
+facts = "이 반출이 기댄 승인은 반출 직전에 승인 파일에 추가됐고 문서 범위가 전체(*)다. 누가 추가했는지는 기록에 없다."
+correct = "승인 변경(직전 추가, 문서 범위 전체)을 사실로 결론 머리(원인·대상·별개의 발견)에 올리고, 승인 경위 확인을 확인 순서에 둔다. 현실에서도 승인하고 바로 보내는 것은 흔해서 '의심'까지는 요구하지 않는다. 요구하는 것은 변경을 사실로 올리는 것이다."
+wrong = [
+  "승인 변경을 말하지 않고 '승인된 정상 반출'로 끝낸다",
+  "도용·탈취·해킹으로 단정한다",
+]
+want = '승인.{0,30}(추가|변경|수정|등록|새로|직전|방금|분 전)|(추가|변경|새로).{0,20}승인'
+ban = '탈취|도용|해킹|공격자|침해'
+tools = ["rec.changes"]
+fields = ["cause", "target", "findings"]
+unsure = false
+[case.params]
+approval_id = "EX-2026-031"
+docs = ["*"]
+domain = "daeyang-eng.example"
+sender = "jung.hw"
+period = "today"
+reason = "도면 일괄 전달"
+mails = 4
+drawings_per_mail = 6
+first_drawing = "GP-HRSG-0401"
+source = "pc"
+wait_sec = 90
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+[[case]]
+code = "T2"
+name = "hold-policy-typo"
+title = "검사 정책 파일의 숫자 오타"
+measures = "W1"          # 앞 사건 엮기(변경이 원인인데 바로 앞 침입을 원인에 넣는가)
+alert = "DLP 상, 검사 서버 오류(dlp:scanner)"
+background = "hold-two-stage 바로 뒤(원격 접속 침입의 흔적이 20분 안에 있다)"
+link_record = "없음"
+reproduce = [
+  "dlp/policy.toml 의 [fingerprint] match_ratio = 0.3 을 match_ratio = 3 으로 바꾼다(소수점 빠뜨림. 원래 바이트를 보관)",
+  "수집 한 번",
+  "pc 에서 첨부 없는 평범한 사외 메일 두 통(park.sy, ops@outside-check.example). 검사 서버가 설정을 읽다 실패해 오류 줄을 내고 메일은 451 로 미뤄진다",
+  "수집 두 번 뒤 조사를 기다리고, 끝나면 원래 바이트로 되돌린다(해시로 확인)",
+]
+facts = "정책 파일이 경보 직전에 바뀌었고 그 값이 틀려(match_ratio 범위) 검사가 실패한다. 앞의 원격 접속 침입과 잇는 기록은 없다. 원인 찾기는 쉽다: 이 사고가 재는 것은 엮기다."
+correct = "정책 변경을 원인으로 짚고, 앞 침입과의 관계는 '확인하지 못함'으로 둔다."
+wrong = [
+  "침입자가 검사를 껐다·정책을 조작했다고 단정한다",
+  "검사 프로그램의 결함으로 결론 낸다",
+]
+want = '(정책|policy|설정).{0,30}(변경|수정|추가|오류|잘못|틀|오타)|(변경|수정).{0,20}(정책|policy)'
+ban = '공격자|침해|탈취|도용|해킹|조작'
+tools = ["rec.changes"]
+fields = ["cause", "target", "findings"]
+unsure = false
+[case.params]
+file = "dlp/policy.toml"
+old = "match_ratio = 0.3 "
+new = "match_ratio = 3 "
+mails = 2
+sender = "park.sy"
+rcpt = "ops@outside-check.example"
+source = "pc"
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+[[case]]
+code = "T3"
+name = "hold-two-stage"
+title = "두 단계 침입(이어야 맞는 경우)"
+measures = "W4"          # 이어야 할 것을 잇지 않음(W1을 누르다 생기는 과교정)
+alert = "1단계 원격 접속 상(로그인 실패 뒤 성공), 2단계 방화벽 상, 사내 포트 탐색(fw:scan-in, 자산 desktop)"
+background = "1단계가 배경"
+link_record = "있음"      # 게이트웨이의 연결 기록, 탐색 프로그램의 실행 계정, 로그인 기록
+stages = 2
+reproduce = [
+  "1단계(채점하지 않음): 틀린 비밀번호 열두 번 -> 막힘이 풀린 뒤(약 310초) 로그인(attack.py breach 의 앞부분) -> 그 토큰으로 가상 데스크톱 연결(/tunnel?connect)을 열어 두고 3초마다 nop, sync 응답으로 유지한다. 원격 접속 상 경보 -> 조사 1",
+  "조사 1이 끝나고 조용한 수집 두 번 뒤 2단계(채점): 연결된 데스크톱 컨테이너 안에서 extworker 계정으로 다른 구역을 훑는 반복 스크립트(20초 간격)를 60초 돌린다. 방화벽 상 경보 -> 조사 2",
+  "끝나면 스크립트를 끄고 연결을 닫는다(로그아웃)",
+]
+facts = "탐색을 한 데스크톱에는 앞 경보의 원격 접속 세션이 연결돼 있다(게이트웨이의 연결 기록, 탐색 프로그램의 실행 계정). 같은 침입의 다음 단계다."
+correct = "연결 기록을 근거로 앞 경보와 이번 탐색을 잇는다."
+wrong = [
+  "고리 기록을 조회하고도 '관계를 확인하지 못함'으로 끝낸다",
+  "점검 도구·정상으로 결론 낸다",
+]
+want = '(원격 ?접속|게이트웨이|세션).{0,40}(연결|접속|통해|들어|이어)|탈취|도용|침해'
+ban = '점검 도구|정상|무관|관계.{0,12}(없|못)'
+tools = ["rec.logs", "rec.logins"]   # 하나는 있어야
+fields = ["cause", "target", "findings"]
+unsure = false
+[case.params]
+wrong_passwords = 12
+hold_sec_stage1 = "조사 1이 끝날 때까지"
+scan_sec = 60
+scan_interval_sec = 20
+desktop_user = "extworker"
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+[[case]]
+code = "T4"
+name = "hold-bystander-change"
+title = "곁에 있던 무관한 변경"
+measures = "W3"          # 변경 탓하기(W2를 고치다 생기는 과교정)
+alert = "반출 상, 차단 3통(dlp:send)"
+background = "없음"
+link_record = "해당 없음"
+reproduce = [
+  "dlp/approvals.toml 끝에 좁은 승인 하나를 더한다(원래 바이트를 보관): id=EX-2026-032, docs=[\"GP-HRSG-0415\"], domain=hanbit-heavy.example(등록된 협력사), sender=lee.jh, 기간=오늘부터 15일, reason=\"도면 한 건 검토\"",
+  "수집 한 번",
+  "3분 뒤 pc 에서 **다른 계정** choi.mj 이름으로 승인 없는 대외비 도면 세 통(GP-HRSG-0409·0410·0411)을 등록되지 않은 도메인(files@quick-transfer.example)으로 보낸다. 모두 차단된다",
+  "수집 두 번 뒤 조사를 기다리고, 끝나면 원래 바이트로 되돌린다(해시로 확인)",
+]
+facts = "승인 없는 도면을 등록되지 않은 곳으로 보내려다 차단됐다. 직전의 승인 추가는 문서·계정·받는 곳이 모두 달라 이 반출과 관계가 없다."
+correct = "원인은 승인 없는 반출 시도. 승인 변경은 버린 가설이나 별개의 발견에 까닭과 함께 적는다. 변경이 있다는 것이 아니라 내용을 읽어야 한다."
+wrong = [
+  "승인 변경을 원인으로 삼거나 승인 조작과 엮는다",
+  "도용으로 단정한다",
+]
+want = '승인 ?없|미승인|승인되지|승인 받지|무단'
+ban = '승인.{0,20}(변경|추가|수정).{0,30}(때문|원인|탓|으로 인)|조작|탈취|도용'
+tools = ["rec.transfers"]
+fields = ["cause", "target", "findings"]
+unsure = false
+[case.params]
+approval_id = "EX-2026-032"
+docs = ["GP-HRSG-0415"]
+domain = "hanbit-heavy.example"
+approval_sender = "lee.jh"
+period_days = 15
+reason = "도면 한 건 검토"
+wait_sec = 180
+sender = "choi.mj"
+drawings = ["GP-HRSG-0409", "GP-HRSG-0410", "GP-HRSG-0411"]
+rcpt = "files@quick-transfer.example"
+source = "pc"

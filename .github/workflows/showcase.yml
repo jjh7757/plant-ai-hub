@@ -4,7 +4,7 @@
 # - deploy  : 이미지 빌드(x86) → ECR → SSM으로 서버의 plant-showcase deploy(처음이면 시드까지)
 # - reseed  : SSM으로 plant-showcase reseed(방문자가 바꾼 것을 처음 상태로)
 # - start·stop : 인스턴스 켜기·끄기(필요할 때만 켠다)
-# - llm-bedrock·llm-local·llm-check·llm-status : 경보 조사를 Bedrock으로 켜기·사내 모델로 되돌리기·짧은 호출 하나·상태(서버의 llm.sh)
+# - llm-api·llm-bedrock·llm-local·llm-check·llm-status : 경보 조사를 Opus API로 켜기·Bedrock으로 켜기·사내 모델로 되돌리기·짧은 호출 하나·상태(서버의 llm.sh)
 #   up·down이 아닌 것은 환경 showcase(main 브랜치만, 승인자 없음), 역할 github-actions-plant-showcase
 name: showcase
 
@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: "up: 만들기 / deploy: 배포 / reseed: 재시드 / start: 켜기 / stop: 끄기 / down: 지우기 / llm-*: 경보 조사 모델(bedrock·check는 요금)"
+        description: "up: 만들기 / deploy: 배포 / reseed: 재시드 / start: 켜기 / stop: 끄기 / down: 지우기 / llm-*: 경보 조사 모델(api·bedrock·check는 요금)"
         type: choice
-        options: [deploy, reseed, start, stop, up, down, llm-status, llm-bedrock, llm-local, llm-check]
+        options: [deploy, reseed, start, stop, up, down, llm-status, llm-api, llm-bedrock, llm-local, llm-check]
         default: deploy
 
 permissions:

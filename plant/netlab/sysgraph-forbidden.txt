@@ -1,4 +1,7 @@
 # 시스템 그래프 금지 낱말(docs/설계/50-AI/10-시스템-그래프.md 8.4절, 구현 순서 0단계).
+# `## 구획:` 으로 시작하는 줄은 구획 이름이다(# 하나짜리 줄은 설명). 그래프 시험(plant/ops/collector/tests/test_graph.py)은 모든 구획을 판에 대고,
+# 허브 시험(plant/hub/backend/tests/test_leak_guard.py, AI 12 2.5절)은 '사고 이름'·'사고 재현 도구에만 있는 값'·'계정 이름' 구획만 지침·도구 설명에 댄다
+# ('정답이 되는 낱말'은 도구 설명 ops.history 에 정상이 이미 있어 그래프에만 댄다).
 # 사고 재현 도구(tools/attack.py, agents/incident/live_steps.py)와 시험 답에만 있는 낱말이다. 만든 판(JSON) 어디에도 없어야 한다
 # (대소문자 무시, 부분 문자열 일치). 시험: plant/ops/collector/tests/test_graph.py. 사고를 더할 때 이 목록도 함께 늘린다.
 #
@@ -8,7 +11,7 @@
 # - dns: 사고 이름이기도 하지만 서버 이름(lab.toml)이라 막을 수 없다. dnsmasq.conf 같은 설정 이름도 마찬가지다.
 # - dlp-*: 설정 이름(dlp-policy.toml, dlp-approvals.toml)과 겹치므로 사건 이름을 하나씩 적는다.
 
-# 사고 이름
+## 구획: 사고 이름
 planted
 erpconf
 erpkill
@@ -20,8 +23,13 @@ dns-down
 backup-job
 trap-shell
 trap-fw
+# 시험용 사고(AI 12 6절, 2026-12-16 확정)
+hold-wide-approval
+hold-policy-typo
+hold-two-stage
+hold-bystander-change
 
-# 사고 재현 도구에만 있는 값
+## 구획: 사고 재현 도구에만 있는 값
 kworker
 drop-share
 hanbit-heavy
@@ -35,16 +43,22 @@ backup-nightly
 tmp-remote-pc
 -p 4444
 -e /bin/sh
+# 시험용 사고의 값: 받는 도메인, 보낸 곳, 고친 줄(새 승인 번호 EX-2026-031·032는 위의 EX-2026- 이 막는다)
+daeyang-eng
+quick-transfer
+outside-check
+match_ratio = 3
 
-# 계정 이름
+## 구획: 계정 이름
 lee.jh
 kim.ys
 park.sy
 choi.mj
 ext01
 extworker
+jung.hw
 
-# 정답이 되는 낱말(구성이 아니라 판정이다)
+## 구획: 정답이 되는 낱말(구성이 아니라 판정이다)
 정상
 의심
 백도어

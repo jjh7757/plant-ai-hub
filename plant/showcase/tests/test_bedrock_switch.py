@@ -1,4 +1,4 @@
-"""경보 조사 모델 바꾸기(사내 모델 ↔ Bedrock)의 준비물. AWS를 부르지 않는다.
+"""경보 조사 모델 바꾸기(사내 모델 ↔ Bedrock·Anthropic API)의 준비물. 외부를 부르지 않는다.
 
     cd plant/hub/backend; uv run pytest ../../showcase/tests
 """
@@ -57,6 +57,24 @@ def test_hub_accepts_both(tomls):
     assert not local.investigate.enabled
     assert bed.investigate.enabled and bed.investigate.provider == "bedrock"
     assert bed.investigate.model_id == make.BEDROCK_MODEL
+
+
+def test_api_changes_only_investigate():
+    from hub.modules.lg import config as lgconfig
+
+    text = make.build(HUB_TOML.read_text(encoding="utf-8"), "kanana-2-3b-instruct-q8", 600)
+    local, api = tomllib.loads(text), tomllib.loads(make.build_api(text))
+    ic = lgconfig.parse(api["lg"]).investigate
+    assert (ic.enabled, ic.provider, ic.model_id, ic.thinking, ic.demo_data_only) == (True, "anthropic", "claude-opus-5-5", "medium", True)
+    api["lg"].pop("investigate"), local["lg"].pop("investigate")
+    assert api == local
+    assert "sk-ant" not in make.build_api(text)
+
+
+def test_proxy_host_follows_mode(monkeypatch):
+    monkeypatch.setattr(proxy, "ALLOW_HOST", "api.anthropic.com")  # compose가 LLM_PROXY_HOST로 준다
+    assert proxy.allowed(proxy.target("CONNECT api.anthropic.com:443 HTTP/1.1"))
+    assert not proxy.allowed(proxy.target("CONNECT bedrock-runtime.ap-northeast-2.amazonaws.com:443 HTTP/1.1"))
 
 
 def test_terraform_allows_the_same_model():

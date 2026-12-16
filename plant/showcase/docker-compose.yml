@@ -7,7 +7,7 @@
 # - SQL Server·추론 서버·에이전트·메일 SMTP는 127.0.0.1에만 묶는다. 파드 밖(Caddy)에서 닿는 것은 화면 다섯과 메일함 화면뿐이다.
 # - 파드 망(`pod`)은 internal이라 앱은 인터넷으로 나가지 못한다(방문자가 관리자 설정에 외부 주소를 넣어도 나가지 않는다).
 #   인터넷에 닿는 것은 Caddy(인증서)와 모델 원본 받기(model-fetch, 일회성)뿐이다.
-# - Bedrock을 켰을 때만(server/llm.sh bedrock, 프로필 `bedrock`) 중계 하나가 더 뜬다. 허브가 이 중계로 Bedrock 주소 한 곳에만 닿는다.
+# - 외부 모델을 켰을 때만(server/llm.sh bedrock·api, 프로필 `bedrock`) 중계 하나가 더 뜬다. 허브가 이 중계로 켠 모델의 주소 한 곳에만 닿는다.
 #
 # 변수: --env-file 둘. 설정(showcase.conf, 비밀 아님)과 비밀(secrets/showcase.env, root만 읽음, server/init_secrets.py가 처음 켤 때 만든다).
 #   docker compose --env-file <conf> --env-file <secrets> up -d
@@ -410,6 +410,7 @@ services:
       NO_PROXY: 127.0.0.1,localhost
       AWS_CONFIG_FILE: /app/plant/showcase/bedrock/aws.config
       AWS_EC2_METADATA_DISABLED: "true"
+      ANTHROPIC_API_KEY: ${HUB_ANTHROPIC_API_KEY:-}  # llm.sh api로 켰을 때만 값이 있다. 허브 웹 서버만 받는다
       HUB_LOCAL_LLM_KEY: ${LLM_API_KEY}
       HUB_SMTP_HOST: 127.0.0.1
       HUB_SMTP_PORT: "1025"
@@ -421,7 +422,9 @@ services:
   hub-worker:
     <<: *app
     command: ["/app/plant/hub/backend/.venv/bin/hub", "worker"]
-    environment: *hub-env
+    environment:
+      <<: *hub-env
+      ANTHROPIC_API_KEY: ""  # 모델은 허브 웹만 부른다
     volumes: [hub-data:/app/plant/hub/backend/data]
     mem_limit: 256m
   # 승인 실행기: 실행 계정 키(HUB_EXEC_ENC_KEY)와 hub_exec 로그인은 이 컨테이너만 받는다(AI 01 5.3절)
@@ -524,7 +527,7 @@ services:
     command: ["sh", "-c", "ip route replace default via 10.90.40.254 && while :; do nc -l -p 443 </dev/null >/dev/null; done"]
     networks: { lab-server: { ipv4_address: 10.90.40.11 } }
 
-  # Bedrock으로 가는 길 하나(CONNECT, 서울 리전 bedrock-runtime:443만). 켰을 때만 뜬다(bedrock/proxy.py)
+  # 외부 모델로 가는 길 하나(CONNECT, LLM_PROXY_HOST:443만. 기본은 서울 리전 bedrock-runtime, api 방식이면 api.anthropic.com). 켰을 때만 뜬다(bedrock/proxy.py)
   bedrock-proxy:
     image: ${APP_IMAGE:?APP_IMAGE}
     profiles: [bedrock]
@@ -536,6 +539,7 @@ services:
     cap_drop: [ALL]
     environment:
       <<: *env-common
+      ALLOW_HOST: ${LLM_PROXY_HOST:-bedrock-runtime.ap-northeast-2.amazonaws.com}
     healthcheck:
       test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 3).close()"]
       interval: 10s
