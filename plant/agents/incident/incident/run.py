@@ -18,6 +18,8 @@ from .judge import Case, Finding, evaluate, find_playbook
 MAX_HISTORY = timedelta(hours=47)  # ops.history·ops.summary는 48시간까지
 SPACE_BOOKS = ("dblog", "disk")  # 용량 부족을 보는 지침(`playbooks.toml`의 key)
 
+CONF_DID = ("추가", "삭제", "수정")  # 설정 파일의 줄이 바뀐 기록(시작·중지는 뺀다)
+
 
 @dataclass
 class Outcome:
@@ -81,6 +83,26 @@ def space_refs(client: HubClient, case: Case, findings: list[Finding], run_id: s
     return out
 
 
+def change_refs(client: HubClient, case: Case, findings: list[Finding], run_id: str) -> list[str]:
+    """응답이 멈춘 서비스와, 보내는 메일의 인증이 깨졌을 때의 DNS에서 바뀐 설정 기록. AI가 찾아보지 않았어도 화면이 되돌릴 설정을 안다.
+    원인이라고 적지는 않는다. 근거 자료로만 붙인다."""
+    hosts = []
+    for f in findings:
+        source, asset = f.trigger.get("source"), str(f.trigger.get("asset") or "").split("(")[0].strip()
+        if source == "서버점검" and asset and (f.playbook or {}).get("key") not in SPACE_BOOKS:
+            hosts.append(asset)
+        elif source == "메일보안":
+            hosts.append("dns")
+    out: list[str] = []
+    for host in dict.fromkeys(hosts):
+        try:
+            items = client.tool("rec.changes", {"host": host, "since": max(case.start, case.now - MAX_HISTORY).isoformat()}, run_id).get("items") or []
+        except HubError:  # 없어도 기록은 올린다
+            continue
+        out += [x["ref"] for x in items if x.get("ref") and x.get("action") in CONF_DID]
+    return out
+
+
 def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None, card: bool = False,
         table: bool = False, prior: bool = False) -> Outcome:
     """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
@@ -119,6 +141,7 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
         partial = [compose.process_section(inv, True)] if inv and inv.steps else []  # 멈추기 전까지 한 조회는 남긴다
         sections = [compose.header(case, findings), *partial, *rule, timeline, steps, unknowns, model]
         evidence = space_refs(client, case, findings, run_id)
+    evidence += change_refs(client, case, findings, run_id)
     causes = compose.merge_causes(findings, done)
     res = client.investigation(run_id, sections, causes, list(dict.fromkeys(evidence + refs))[:200], note)
     return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"), inv)

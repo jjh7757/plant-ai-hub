@@ -23,7 +23,7 @@ RUNTIME=${SHOWCASE_RUNTIME_ENV:-$BASE/runtime.env}
 SECRETS_ENV=${SHOWCASE_SECRETS_ENV:-$BASE/secrets/showcase.env}
 cd "$APPDIR"
 C=(docker compose --env-file "$RUNTIME" --env-file "$SECRETS_ENV")
-APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor respond ops-morning helpdesk incident collector)
+APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor lab-svc respond ops-morning helpdesk incident collector)
 
 t0=$(date +%s)
 echo "== 1. 상시 앱 멈춤"

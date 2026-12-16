@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
-import { capacity } from "../lib/actions";
+import { capacity, personalHosts } from "../lib/actions";
 import { modelCause, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
@@ -142,7 +142,7 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
               <li key={i}><i aria-hidden="true" className={sent(h) ? "sent" : ""}>{i + 1}</i><span className="font-mono">{h.at.slice(11, 19)}</span><span>{h.state === "추정" && <span className="badge mr-1">추정</span>}{h.text}</span></li>
             ))}</ol>
           )}
-          {acts.length > 0 && <Respond acts={acts} url={url} board={board} error={error} reload={reload} />}
+          {acts.length > 0 && <Respond acts={acts} personal={personalHosts(d.path)} url={url} board={board} error={error} reload={reload} />}
           {left > 0 && <button className="link text-[13px]" onClick={onMore}>{acts.length > 0 ? "" : "바로 실행할 조치는 없습니다. "}직접 할 일 {left}개 보기</button>}
         </div>
       </div>

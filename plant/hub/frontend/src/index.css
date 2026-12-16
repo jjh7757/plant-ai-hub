@@ -121,11 +121,15 @@ summary { width: fit-content; cursor: pointer; color: var(--color-accent); }
 .topo-line.rest { stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.6; }
 .topo-line.fan { stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.55; }
 .topo-line.sent { stroke: #a9abba; stroke-width: 1.5; }
+.topo-line.over { stroke: #6b6e7a; stroke-width: 1.5; }
 .topo-head { fill: #ff5277; }
 .topo-head.sent, .topo-tag.sent circle { fill: #a9abba; }
+.topo-head.over, .topo-tag.over circle { fill: #6b6e7a; }
 .topo-cross { fill: none; stroke: #ff5277; stroke-width: 2; }
+.topo-cross.over { stroke: #6b6e7a; }
 .topo-tag circle { fill: #ff5277; stroke: var(--color-ground); stroke-width: 2; }
 .topo-tag text { fill: #111217; font-size: 11px; font-weight: 600; text-anchor: middle; }
+.topo-tag.over text { fill: #fff; }
 .drills { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px 40px; }
 @media (min-width: 1100px) { .drills { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .drills h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; line-height: 20px; color: var(--color-ink-2); }
@@ -141,7 +145,8 @@ summary { width: fit-content; cursor: pointer; color: var(--color-accent); }
 .acts label { display: flex; align-items: flex-start; gap: 8px; }
 .acts b { font-weight: 500; color: #fff; }
 .acts input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--gf-primary); }
-.acts-sub .text-ok { color: #6ccf8e; }
+.acts-sub .text-ok, .acts-all { color: #6ccf8e; }
+.acts-all, .acts-some { margin: 0 0 8px; font-size: 13px; }
 .acts-sub { grid-column: 1 / -1; font-size: 12px; line-height: 18px; color: var(--color-ink-2); }
 
 /* 대화 상자와 알림 */

@@ -196,7 +196,7 @@ class OpAction(Base, CompanyMixin):
     __tablename__ = "op_action"
     action_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
     inv_seq: Mapped[int] = mapped_column(Int, ForeignKey("op_investigation.inv_seq"), index=True)
-    kind: Mapped[str] = mapped_column(NStr(10))  # 주소차단·서버분리·계정잠금·서비스재시작·로그백업·파일정리
+    kind: Mapped[str] = mapped_column(NStr(10))  # 주소차단·서버분리·계정잠금·서비스재시작·설정복구·로그백업·파일정리
     op: Mapped[str] = mapped_column(NStr(4))  # 적용·해제
     target: Mapped[str] = mapped_column(Str(64))  # IPv4 주소, 원격 접속 계정, 서비스 이름, DB 이름, 폴더 이름
     minutes: Mapped[int | None] = mapped_column(Int)  # 차단·분리만. 지나면 방화벽이 스스로 푼다

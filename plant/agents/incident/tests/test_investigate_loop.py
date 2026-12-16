@@ -52,7 +52,8 @@ class InvHub(FakeHub):
         path = req.url.path
         if path.startswith("/agent/v1/tools/rec."):
             body, name = json.loads(req.content), path.rsplit("/", 1)[-1]
-            self.tools.append({**body, "tool": name})
+            if "call_id" in body:  # AI가 시킨 조회만 센다. 에이전트가 늘 하는 조회(run.py change_refs)는 뺀다
+                self.tools.append({**body, "tool": name})
             self.calls.append((name, body))
             self.timeouts[name] = req.extensions["timeout"]["read"]
             if name in self.tool_fail:

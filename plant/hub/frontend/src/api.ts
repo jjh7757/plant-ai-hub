@@ -147,7 +147,7 @@ export interface TodoItem {
 }
 
 /** 조사 화면에서 바로 실행하는 조치(op/actions.py). 대상은 저장된 기록에서만 나온다. */
-export type ActionKind = "주소차단" | "서버분리" | "계정잠금" | "서비스재시작" | "로그백업" | "파일정리";
+export type ActionKind = "주소차단" | "서버분리" | "계정잠금" | "서비스재시작" | "설정복구" | "로그백업" | "파일정리";
 export interface TodoAct { kind: ActionKind; target: string; name: string }
 export interface ActionRow {
   action_seq: number; kind: ActionKind; op: "적용" | "해제"; target: string; minutes: number | null; state: "대기" | "실행중" | "성공" | "실패";
@@ -157,6 +157,8 @@ export interface ActionRow {
 export interface ActionBoard {
   device: { connected: boolean; label: string; can: ActionKind[]; active: { kind: ActionKind; target: string; left_sec: number | null; hits: number }[];
     sessions: { user: string; from: string; since: string }[]; services: { name: string; up: boolean }[]; errors: string[];
+    /** 되돌릴 수 있는 설정 파일이 정상본과 다른가. 예전 허브는 보내지 않는다. */
+    configs?: { name: string; changed: boolean }[];
     /** 용량 조치(AI 11)용. 예전 허브는 보내지 않는다. */
     db_logs?: { name: string; used_pct: number; log_mb: number; wait: string }[];
     folders?: { name: string; old_files: number; old_mb: number; keep_days: number }[] };

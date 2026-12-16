@@ -54,7 +54,7 @@ class FakeHub:
     def __init__(self, alerts, history=None, logins=(), fail=(), converse=None):
         self.alerts, self.history, self.logins, self.fail = alerts, checks() if history is None else history, logins, fail
         self.converse = converse or (200, {"text": "요약입니다.", "provider": "stub", "model": "m", "tier": "사외"})
-        self.calls, self.posted, self.space = [], None, []
+        self.calls, self.posted, self.space, self.changes = [], None, [], []
 
     def __call__(self, req):
         path, body = req.url.path, json.loads(req.content)
@@ -71,7 +71,7 @@ class FakeHub:
         if name == "investigations":
             self.posted = body
             return httpx.Response(200, json={"inv_seq": 1, "send_result": "기록만"})
-        items = {"ops.alerts": self.alerts, "ops.history": self.history, "ops.summary": list(self.logins), "rec.space": self.space}[name]
+        items = {"ops.alerts": self.alerts, "ops.history": self.history, "ops.summary": list(self.logins), "rec.space": self.space, "rec.changes": self.changes}[name]
         return httpx.Response(200, json={"items": items, "counts": {"errors": {"mes": {"code": "x"}} if name == "ops.summary" else {}}})
 
 
@@ -361,6 +361,24 @@ def test_용량_경보가_아니면_용량_기록을_조회하지_않는다():
     hub = FakeHub([alert(1, "svc:erp", asset="erp")], checks(row("svc:erp", "상", first="정상", changed_ago=0)))
     go(hub)
     assert "rec.space" not in [n for n, _ in hub.calls]
+
+
+@pytest.mark.parametrize("one, host", [(alert(1, "svc:erp", asset="erp"), "erp"), (alert(1, "mailauth:own", metrics={"own": 1, "own_failed": 1}), "dns")])
+def test_멈춘_서비스와_메일_인증은_바뀐_설정을_근거로_붙인다(one, host):
+    hub = FakeHub([one])
+    hub.changes = [{"ref": "C1", "action": "추가"}, {"ref": "C2", "action": "시작"}]
+    go(hub)
+    (asked,) = [b for n, b in hub.calls if n == "rec.changes"]
+    assert asked["args"]["host"] == host and "C1" in hub.posted["refs"] and "C2" not in hub.posted["refs"]  # 시작·중지는 설정 변경이 아니다
+
+
+def test_설정_변경을_읽지_못해도_기록은_올리고_다른_경보에서는_묻지_않는다():
+    hub = FakeHub([alert(1, "svc:erp", asset="erp")], fail=("rec.changes",))
+    go(hub)
+    assert hub.posted["refs"]
+    hub = FakeHub([alert(1, "disk:app", "중", asset="app")])
+    go(hub)
+    assert "rec.changes" not in [n for n, _ in hub.calls]
 
 
 def test_디스크_표에_파일_정리_단계가_있다():

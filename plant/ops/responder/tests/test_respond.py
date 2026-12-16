@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 
 from plant_common.integration.signing import derive_sign_key, sign_headers
 from plantrespond import keys
-from plantrespond.app import Responder, build_app
-from plantrespond.config import Config
+from plantrespond.app import Refused, Responder, build_app
+from plantrespond.config import Config, parse_configs
 from plantrespond.devices import Firewall, RemoteAccounts, Services
 
 
@@ -170,3 +170,53 @@ def test_정해_둔_서비스만_다시_시작하고_답할_때까지_본다(tmp
         with pytest.raises(Exception, match="정해 두지|되돌릴 수"):
             r.act(act("서비스재시작", target, op))
     assert len(calls) == 2
+
+
+# ---------------------------------------------------------------- 설정 되돌리기
+
+
+@pytest.fixture()
+def conf(tmp_path):
+    """`erp.env`에 한 줄이 더 들어가 서비스가 뜨지 않는 자리. 정상본과 같아야만 답한다."""
+    now, good = tmp_path / "erp.env", tmp_path / "erp.env.good"
+    good.write_text("A=1\n")
+    now.write_text("A=1\nERP_ENV=prod\n")
+    calls = []
+    cfg = parse_configs(f"erp={now}|{good}", {"erp"})
+    s = Services((("erp", "box", "http://x/health"),), lambda a, i: (calls.append(a), (0, "", ""))[1], lambda url: now.read_text() == good.read_text(),
+                 wait_sec=0, cmd=("svc", "restart"), configs=cfg)
+    return Responder(Config(data_dir=tmp_path), services=s), now, calls
+
+
+def test_설정을_바뀌기_전으로_되돌리고_다시_시작한다(conf):
+    r, now, calls = conf
+    assert r.state()["configs"] == [{"name": "erp", "changed": True}] and "설정복구" in r.state()["can"]
+    with pytest.raises(Refused) as e:  # 다시 시작만 해서는 살아나지 않고, 까닭을 알린다
+        r.act(act("서비스재시작", "erp"))
+    assert "설정 파일이 바뀌어" in e.value.message
+    got = r.act(act("설정복구", "erp"))
+    assert got["verified"] and "설정(erp.env)을 바뀌기 전으로 되돌리고" in got["message"] and calls[-1] == ["svc", "restart", "box"]
+    assert now.read_text() == "A=1\n" and "ERP_ENV=prod" in (now.parent / "erp.env.replaced").read_text()
+    assert r.state()["configs"] == [{"name": "erp", "changed": False}] and "다시 시작만" in r.act(act("설정복구", "erp"))["message"]
+
+
+def test_되돌려도_답하지_않으면_됐다고_하지_않는다(conf):
+    r, _, _ = conf
+    r.services.up = lambda url: False
+    with pytest.raises(Refused) as e:
+        r.act(act("설정복구", "erp"))
+    assert e.value.status == 502 and "아직 답하지 않습니다" in e.value.message
+    for bad, status in ((act("설정복구", "pms"), 409), (act("설정복구", "erp", "해제"), 422)):
+        with pytest.raises(Refused) as e:
+            r.act(bad)
+        assert e.value.status == status
+
+
+@pytest.mark.parametrize("text", ["erp=/a", "erp=/a|/a", "erp=a|/b", "pms=/a|/b", "erp=/a|/b;erp=/c|/d"])
+def test_되돌릴_설정의_형식이_틀리면_시작하지_않는다(text):
+    with pytest.raises(SystemExit):
+        parse_configs(text, {"erp"})
+
+
+def test_계정_DB는_소켓으로도_붙는다(tmp_path):
+    assert RemoteAccounts("socket:/run/pg").cmd[:3] == ["psql", "-h", "/run/pg"] and RemoteAccounts("guac").cmd[:4] == ["docker", "exec", "-i", "guac"]

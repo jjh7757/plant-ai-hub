@@ -297,6 +297,38 @@ def restart(c: Case, asks: list[Ask]) -> Result:
     return False, [_fact("서비스", x) for x in c.assets if x not in capacity_assets(c)]
 
 
+CONF_FILE = re.compile(r"[\w-][\w.-]*\.(env|conf|cnf|ini|toml|ya?ml|json)")
+CONF_DID = {"추가": "추가", "삭제": "삭제", "수정": "수정"}
+
+
+def config_changes(c: Case) -> dict[str, list[Rec]]:
+    """이상이 나기 전에 설정 파일이 바뀐 서비스 → 그 변경 기록. 응답이 멈춘 서비스 자신과, 보내는 메일의 인증이 깨졌을 때의 DNS만 본다.
+    앞뒤만 맞으면 원인이라고 하지는 않는다: 되돌릴지는 사람이 누르고, 되돌린 뒤 정상인지는 조치 서버가 장비에서 확인한다."""
+    out: dict[str, list[Rec]] = {}
+    for a in c.alerts:
+        host = _name(a.get("asset")) if a.get("source") == "서버점검" and not capacity_kind(a) else "dns" if a.get("source") == "메일보안" else ""
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", host):
+            continue
+        rs = sorted((r for r in c.of("rec.changes") if r.s("host") == host and r.s("action") in CONF_DID and CONF_FILE.fullmatch(r.s("service"))
+                     and r.at <= str(a.get("occurred_at") or "9")), key=lambda r: r.at)
+        if rs:
+            out[host] = rs
+    return out
+
+
+def config_said(rs: list[Rec]) -> str:
+    """바뀐 것을 한 문장으로. 한 줄이고 짧으면 그 줄을 그대로 적는다."""
+    file, at = rs[-1].s("service"), _hm(rs[0].at)
+    if len(rs) == 1 and 0 < len(rs[0].s("text")) <= 60:
+        return f"{at}에 {file} 파일의 한 줄이 {CONF_DID[rs[0].s('action')]}됐습니다: {rs[0].s('text')}"
+    n = {k: sum(1 for r in rs if r.s("action") == k) for k in CONF_DID}
+    return f"{at}에 {file} 파일이 바뀌었습니다({', '.join(f'{v}줄 {k}' for k, v in n.items() if v)})."
+
+
+def revert(c: Case, asks: list[Ask]) -> Result:
+    return False, [_fact(h, config_said(rs), rs) for h, rs in config_changes(c).items()]
+
+
 # ---------------------------------------------------------------- 용량 부족(AI 11)
 
 CAP_ID = re.compile(r"(sql:[^|:]+:logused|disk:[^|]+)\|")  # 출처 사건 ID `점검ID|단계|시각`의 점검 ID
@@ -582,13 +614,22 @@ def lock_acts(c: Case) -> list[dict]:
 def restart_acts(c: Case) -> list[dict]:
     """응답이 없다는 점검 경보의 서비스. 다시 시작할 수 있는 이름인지는 조치 서버가 정한다."""
     skip = capacity_assets(c)  # 용량 경보의 자산은 `erp`처럼 서비스 이름과 같지만 응답이 멈춘 것이 아니다
+    skip = skip | set(config_changes(c))  # 설정이 바뀌어 멈춘 것은 다시 시작해도 살아나지 않는다. 되돌리기가 다시 시작까지 한다
     return [_act("서비스재시작", n) for n in _uniq(_name(a.get("asset")) for a in c.alerts if a.get("source") == "서버점검" and not capacity_kind(a))
             if n not in skip and re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", n)]
 
 
-ACTS: dict[str, Callable[[Case], list[dict]]] = {"block": block_acts, "isolate": isolate_acts, "lock": lock_acts, "restart": restart_acts,
+def revert_acts(c: Case) -> list[dict]:
+    return [_act("설정복구", h) for h in config_changes(c)]
+
+
+def revert_notes(c: Case) -> list[str]:
+    return [config_said(rs) for rs in config_changes(c).values()]
+
+
+ACTS: dict[str, Callable[[Case], list[dict]]] = {"revert": revert_acts, "block": block_acts, "isolate": isolate_acts, "lock": lock_acts, "restart": restart_acts,
                                                  "logbackup": logbackup_acts, "clean": clean_acts}
-NOTES: dict[str, Callable[[Case], list[str]]] = {"logbackup": logbackup_notes, "clean": clean_notes}  # 기록에서 나오는 주의
+NOTES: dict[str, Callable[[Case], list[str]]] = {"logbackup": logbackup_notes, "clean": clean_notes, "revert": revert_notes}  # 기록에서 나오는 주의
 
 
 @dataclass(frozen=True)
@@ -604,6 +645,8 @@ class Topic:
 
 
 TRAN = r"트랜잭션(?! ?로그)|TRANSACTION|끝나지 않은 작업|열려 있는 작업|열린 작업|오래 열린"  # DB의 끝나지 않은 작업을 말하는 줄
+
+RESTART = r"재기동|재시작|다시 시작하"
 
 # 위에서부터 할 차례다. 한 줄이 여러 일을 시키면 해당하는 곳마다 들어간다
 TOPICS = (
@@ -630,7 +673,8 @@ TOPICS = (
           cap=r"보관 기(간|한)이? ?(이 )?(지난|경과|넘)|삭제하기 전에|(삭제|정리|이동)하(거나|여|고).{0,24}(공간|용량)"),
     Topic("folders", HUMAN, "큰 파일이 있는 폴더를 서버에서 찾아 주세요.", "", folders, "커진 폴더", cap=r"큰 파일을 찾|대용량 파일을?.{0,10}(점검|확인)|용량 점유|파일 목록|(폴더|디렉터리)별"),
     Topic("dbfile", HUMAN, "DB 로그 파일이 커졌는지 확인해 주세요.", "", dbfile, "DB 로그", cap=r"DB 로그 파일"),
-    Topic("restart", ACTION, "서비스를 다시 시작해 주세요.", r"재기동|재시작|다시 시작하", restart),
+    Topic("revert", ACTION, "설정을 바뀌기 전으로 되돌려 주세요.", r"(설정|변경|레코드|파일).{0,30}(되돌리|되돌려|원복|복원|원래대로)|(되돌리|원복).{0,20}(설정|변경)", revert),
+    Topic("restart", ACTION, "서비스를 다시 시작해 주세요.", RESTART, restart),
     Topic("mail", HUMAN, "메일을 보낸 내역을 확인해 주세요.", r"메일의 보낸 컴퓨터|보낸 사람과 받는 곳|승인된 .{0,6}반출|승인 번호", mail, "메일을 보낸 내역"),
     Topic("log", HUMAN, "마지막 오류 로그를 서버에서 확인해 주세요.", r"마지막 오류|오류 로그나", log, "마지막 로그"),
     Topic("changes", HUMAN, "최근 배포와 설정 변경을 서버에서 확인해 주세요.", r"최근 배포|설정 변경을 확인", changes, "최근 배포와 설정 변경"),
@@ -677,7 +721,7 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
     """`[{key, kind, title, people[{id, name, dept, tel, email, ask, refs[]}], facts[{label, text, refs[]}], notes[], acts[{kind, target, name}], asks[{text, model}], model}]`. 바로 실행할 것, 직접 할 일(할 차례대로), 기록으로 답한 것 차례."""
     asks, c = asks_of(sections), case_of(alerts, items)
     cap = bool(c.alerts) and all(capacity_kind(a) for a in c.alerts)  # 용량 경보뿐이면 "세션을 끝내라"는 계정 도용이 아니라 DB 작업이다
-    out, used = [], set()
+    out, used, reverts = [], set(), config_changes(c)
     for t in TOPICS:
         if cap and t.key in ("lock", "kill"):
             continue
@@ -685,7 +729,13 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
         if not pattern:
             continue
         mine = [a for a in asks if re.search(pattern, a.text) and not (t.skip and re.search(t.skip, a.text))]
-        if not mine:
+        if t.key == "revert":  # 조사 글이 되돌리라고 적지 않았어도 바뀐 기록이 있으면 바로 실행할 수 있게 보인다
+            if not reverts:
+                continue
+            mine += [a for a in asks if a not in mine and re.search(RESTART, a.text)]
+        elif t.key == "restart" and reverts and not restart_acts(c):
+            continue
+        if not mine and t.key != "revert":
             continue
         used |= {a.text for a in mine}
         done, facts, *own = t.find(c, mine)
@@ -694,11 +744,11 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
         title = own[0] if own else t.answered if done else t.title
         if not (facts or people or acts) and len(mine) == 1:  # 붙일 것이 없으면 줄이지 않고 원문을 보인다
             title = mine[0].text
-        notes = [CALL_FIRST] if t.key == "call" and people else [] if title == mine[0].text else _cautions(mine)
+        notes = [CALL_FIRST] if t.key == "call" and people else [] if t.key == "revert" or title == mine[0].text else _cautions(mine)
         notes = (NOTES[t.key](c) if t.key in NOTES else []) + notes
         out.append({"key": t.key, "kind": ANSWERED if done else t.kind, "title": _polite(title), "people": people, "facts": facts,
                     "notes": notes + ([BY_HAND] if t.kind == ACTION and t.key not in ACTS else []),
-                    "acts": acts, "asks": [a.__dict__ for a in mine], "model": all(a.model for a in mine)})
+                    "acts": acts, "asks": [a.__dict__ for a in mine], "model": bool(mine) and all(a.model for a in mine)})
     for a in asks:
         if a.text not in used:
             used.add(a.text)

@@ -71,7 +71,9 @@ services:
         # 실습 자리(lab/lab.py): 조치 서버(root, 권한 무시 능력 없음)가 지울 수 있게 주인은 root, SQL Server는 그룹으로 쓴다
         chown 0:10001 /v/lab-staging && chmod 0770 /v/lab-staging
         chown 0:0 /v/lab-backup /v/lab-log && chmod 0700 /v/lab-backup /v/lab-log
-        chown 10500:10500 /v/lab-sock /v/lab-signal && chmod 0755 /v/lab-signal
+        chown 10500:10500 /v/lab-sock /v/lab-signal /v/lab-svc && chmod 0755 /v/lab-signal /v/lab-svc
+        chown 0:0 /v/lab-conf && chmod 0755 /v/lab-conf
+        chown 70:70 /v/lab-pg && chmod 0755 /v/lab-pg
     volumes:
       - erp-data:/v/erp-data
       - pms-data:/v/pms-data
@@ -92,6 +94,9 @@ services:
       - lab-log:/v/lab-log
       - lab-sock:/v/lab-sock
       - lab-signal:/v/lab-signal
+      - lab-conf:/v/lab-conf
+      - lab-svc:/v/lab-svc
+      - lab-pg:/v/lab-pg
     mem_limit: 64m
 
   # ---------------------------------------------------------------- DB
@@ -446,7 +451,8 @@ services:
 
   # ---------------------------------------------------------------- 조치 서버와 작은 실습망(AI 02 9.8절)
   # 조사 화면에서 누른 차단·분리를 실제로 받는 방화벽(nft)이다. 공개 서버의 방화벽이나 호스트에는 손대지 않는다: 자기 이름공간만 바꾸고,
-  # 그 양쪽에 조사 기록과 같은 주소의 작은 컨테이너가 있어 막기 전과 뒤의 접속이 실제로 달라진다. 원격 접속 서버는 여기 없다(계정 잠금은 못 한다).
+  # 그 양쪽에 조사 기록과 같은 주소의 작은 컨테이너가 있어 막기 전과 뒤의 접속이 실제로 달라진다.
+  # 계정 잠금은 실습용 계정 DB(lab-accounts)에, 설정 되돌리기와 다시 시작은 실습용 ERP와 DNS(lab-svc)에만 한다. 업무 ERP는 건드리지 못한다.
   # 용량 조치(로그 백업, 파일 정리, AI 11)는 실습용 DB erp_hist와 실습용 폴더 applog에만 한다. lab/lab.py가 그 둘을 채워 둔다.
   respond:
     image: ${APP_IMAGE:?APP_IMAGE}
@@ -464,6 +470,7 @@ services:
       volumes-init: { condition: service_completed_successfully }
       mssql-init: { condition: service_completed_successfully }
       lab-relay: { condition: service_started }
+      lab-accounts: { condition: service_healthy }
     environment: &respond-env
       <<: *env-common
       PLANTRESPOND_FW: local
@@ -472,6 +479,10 @@ services:
       PLANTRESPOND_ENC_KEY: ${PLANTRESPOND_ENC_KEY:?secrets}
       PLANTRESPOND_DATA_DIR: /var/lib/plant/respond
       PLANTRESPOND_HOST: 0.0.0.0
+      PLANTRESPOND_REMOTE_DB: socket:/run/lab-pg
+      PLANTRESPOND_SERVICES: erp=lab-erp@http://127.0.0.1:8100/api/v1/health,dns=lab-dns@http://127.0.0.1:8053/dns
+      PLANTRESPOND_RESTART_CMD: '["python3","/app/plant/showcase/lab/svc.py","restart"]'
+      PLANTRESPOND_CONFIGS: erp=/run/lab-conf/erp.env|/run/lab-conf/erp.env.good;dns=/run/lab-conf/dnsmasq.conf|/run/lab-conf/dnsmasq.conf.good
       PLANTRESPOND_LOG_BACKUP_CMD: '["/app/plant/ops/backup/.venv/bin/plantbackup"]'
       PLANTRESPOND_LOG_BACKUP_DBS: erp_hist
       PLANTRESPOND_MSSQL_HOST: 127.0.0.1  # lab.py가 여는 자리. lab-relay를 지나 파드의 SQL Server로 간다
@@ -491,6 +502,9 @@ services:
       - lab-log:/var/lib/plant/lab-log
       - lab-sock:/run/lab
       - lab-signal:/run/lab-signal:ro  # 조사 체험이 시작된 때(허브가 쓴다). lab.py가 보고 바로 채운다
+      - lab-conf:/run/lab-conf
+      - lab-svc:/run/lab-svc:ro
+      - lab-pg:/run/lab-pg
     networks:
       pod: {}
       lab-outside: { ipv4_address: 10.90.90.254 }
@@ -506,6 +520,42 @@ services:
     environment: *env-common
     volumes: [lab-sock:/run/lab]
     mem_limit: 48m
+  # 실습용 ERP와 DNS(lab/svc.py). 조치 서버와 같은 이름공간에서 127.0.0.1에만 연다: 밖에서도 실습망에서도 닿지 않는다
+  lab-svc:
+    image: ${APP_IMAGE:?APP_IMAGE}
+    command: ["python3", "/app/plant/showcase/lab/svc.py", "run"]
+    network_mode: "service:respond"
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - lab-conf:/run/lab-conf:ro
+      - lab-svc:/run/lab-svc
+    mem_limit: 256m
+    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
+  # 실습용 원격 접속 계정(lab/accounts.sql). 망이 없고 유닉스 소켓은 조치 서버만 받는다. 자료는 메모리에만 있어 다시 뜨면 처음 상태다
+  lab-accounts:
+    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    command: ["postgres", "-c", "listen_addresses=", "-c", "unix_socket_directories=/var/run/postgresql,/run/lab-pg", "-c", "shared_buffers=16MB", "-c", "max_connections=10"]
+    user: "70:70"
+    network_mode: none
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700,size=128m", "/var/run/postgresql:uid=70,gid=70,size=1m", "/tmp:size=8m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      volumes-init: { condition: service_completed_successfully }
+    environment: { POSTGRES_DB: guacamole, POSTGRES_USER: guacamole, POSTGRES_HOST_AUTH_METHOD: trust, PGDATA: /var/lib/postgresql/data }
+    volumes:
+      - lab-pg:/run/lab-pg
+      - ./lab/accounts.sql:/docker-entrypoint-initdb.d/accounts.sql:ro
+    healthcheck: { test: ["CMD", "psql", "-h", "/run/lab-pg", "-U", "guacamole", "-d", "guacamole", "-c", "SELECT 1 FROM guacamole_user LIMIT 1"], interval: 3s, timeout: 5s, retries: 40 }
+    mem_limit: 128m
+    logging: { driver: json-file, options: { max-size: "1m", max-file: "1" } }
   # 실습망의 컴퓨터 넷. 앞의 둘은 5초마다 상대에게 접속해 보고, 뒤의 둘은 443을 열어 둔다
   lab-attacker: &lab
     image: *small
@@ -780,6 +830,9 @@ volumes:
   lab-backup:
   lab-log:
   lab-signal:
+  lab-conf:
+  lab-svc:
+  lab-pg:
   lab-sock:
   agent-ops-secret:
   agent-hd-secret:

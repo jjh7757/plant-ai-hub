@@ -136,7 +136,7 @@ def test_체험_조사는_자기_자료만_실제_조사는_실제_자료만_본
 
 def test_시작하면_실습_자리에_알리고_알리지_못해도_조사한다(on, app, db, itops, agent, monkeypatch, tmp_path):
     monkeypatch.setenv("HUB_DRILL_SIGNAL", str(tmp_path / "want"))
-    assert start(itops).status_code == 200 and (tmp_path / "want").read_text().isdigit()
+    assert start(itops).status_code == 200 and (tmp_path / "want").read_text().split()[1] == "dlp-stolen"
 
 
 def test_알릴_곳이_없어도_조사는_시작한다(on, app, db, itops, agent, monkeypatch, tmp_path):

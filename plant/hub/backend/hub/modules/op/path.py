@@ -6,6 +6,7 @@
 - `추정`: 기록이 없다. 앞뒤 기록과 방화벽 규칙(원격 접속 게이트웨이는 가상 데스크톱에만 붙는다, F14)으로 이은 것이라 화면이 점선으로 그린다.
 - 용량 경보(AI 11)는 응답 중단이 아니다. DB 로그는 DB 칸을 `이상`으로, 원인이 로그 백업이면 백업 칸을, 끝나지 않은 작업이면 그 DB를 쓰는 업무 시스템 칸을
   `주의`로 표시하고 DB로 잇는다. 디스크는 라벨이 그림의 서버 이름일 때만 그 칸을 표시한다.
+- 보내는 메일의 인증이 깨졌으면 메일 발송 칸을, 그 전에 DNS 설정 파일이 바뀌었으면 DNS 칸도 표시하고 잇는다.
 - 조사한 경보와 상관없는 기록(앞 사고의 흔적, 다른 서버의 차단)은 그리지 않는다: 경보의 자산이 출발지인 것과, 실패 뒤 성공한 로그인만 본다.
 """
 
@@ -14,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 
-from .todo import REMOTE, WAIT_BACKUP, WAIT_TRAN, Case, Rec, _ago, _db_logs, _group, _name, _num, _trans, _uniq, _vals, capacity_kind, case_of
+from .todo import REMOTE, WAIT_BACKUP, WAIT_TRAN, Case, Rec, _ago, _db_logs, _group, _name, _num, _trans, _uniq, _vals, capacity_kind, case_of, config_changes
 
 PASS, BLOCKED, GUESS = "통과", "차단", "추정"
 BAD, WARN = "이상", "주의"
@@ -112,6 +113,18 @@ def build(alerts: list[dict], items: list[dict]) -> dict:
             hops.append({"from": WHERE[name], "to": [], "state": BLOCKED, "at": str(a.get("occurred_at") or ""), "refs": [],
                          "text": f"{LABEL[WHERE[name]]} 서비스가 응답하지 않았습니다." + (f" 마지막 정상 응답은 {max(ups)[11:19]}입니다." if ups else "")})
             mark(name, BAD, "응답 중단")
+    changed = config_changes(c)
+    for a, name in hit:
+        if a.get("source") == "서버점검" and name in changed and name in WHERE:
+            hops.append({"from": WHERE[name], "to": [], "state": PASS, "at": changed[name][0].at, "refs": _refs(changed[name]),
+                         "text": f"설정 파일({changed[name][-1].s('service')})이 바뀌었습니다."})
+        if a.get("source") == "메일보안":
+            at = str(a.get("occurred_at") or "")
+            mark("relay", BAD, "메일 인증 실패")
+            if rs := changed.get("dns"):
+                mark("dns", BAD, "설정 변경")
+                hops.append({"from": "dns", "to": ["relay"], "state": PASS, "at": rs[0].at, "refs": _refs(rs), "text": f"DNS 설정 파일({rs[-1].s('service')})이 바뀌었습니다."})
+            hops.append({"from": "relay", "to": [], "state": BLOCKED, "at": at, "refs": [], "text": "보낸 메일이 인증에 실패하기 시작했습니다."})
     # 4. 용량 부족: 응답 중단으로 그리지 않는다
     for a, name in hit:
         if (kind := capacity_kind(a)) == "disk":

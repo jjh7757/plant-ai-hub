@@ -42,7 +42,7 @@ ENV UV_PYTHON_DOWNLOADS=never \
     PYTHONUNBUFFERED=1 \
     TZ=Asia/Seoul
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tzdata nftables \
+ && apt-get install -y --no-install-recommends tzdata nftables postgresql-client dnsmasq-base \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 10500 plant && useradd -u 10500 -g plant -M -d /nonexistent -s /usr/sbin/nologin plant
 WORKDIR /app/plant

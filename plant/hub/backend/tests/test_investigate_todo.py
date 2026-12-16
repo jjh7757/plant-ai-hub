@@ -155,3 +155,39 @@ def test_조치에는_기록에서_나온_대상만_붙는다():
 def test_바로_하라는_말이_끼어도_로그_백업_하나로_묶는다():
     got = todo.build(steps("erp_hist에 대해 수동 로그 백업을 즉시 실행하여 로그 공간 확보", "로그 백업을 실행하십시오."), [alert("db")], [])
     assert [x["key"] for x in got] == ["logbackup"] and len(got[0]["asks"]) == 2
+
+
+# ---------------------------------------------------------------- 바뀐 설정 되돌리기
+
+
+def change(ref, sec, host, file, action, text):
+    return rec("rec.changes", ref, at=AT + sec, host=host, service=file, action=action, text=text)
+
+
+def test_설정이_바뀐_뒤_멈췄으면_다시_시작_대신_되돌리기를_붙인다():
+    look = "프로세스 상태를 확인하고, 중단됐으면 로그를 보관한 뒤 다시 시작하십시오."
+    plain = by_key(todo.build(steps(look), [alert("erp", "서버점검")], []))
+    assert plain["restart"]["acts"] == [{"kind": "서비스재시작", "target": "erp", "name": ""}] and "revert" not in plain
+    d = by_key(todo.build(steps(look), [alert("erp", "서버점검")], [change("R1", "20", "erp", "erp.env", "추가", "ERP_ENV=prod")]))
+    assert d["revert"]["acts"] == [{"kind": "설정복구", "target": "erp", "name": ""}] and "restart" not in d
+    assert d["revert"]["notes"] == ["12월 15일 17:29:20에 erp.env 파일의 한 줄이 추가됐습니다: ERP_ENV=prod"] and d["revert"]["facts"][0]["refs"] == ["R1"]
+
+
+@pytest.mark.parametrize("item", [
+    change("R1", "55", "erp", "erp.env", "추가", "A=1"),  # 멈춘 뒤에 바뀌었다
+    change("R1", "20", "pms", "pms.env", "추가", "A=1"),  # 다른 서비스
+    change("R1", "20", "erp", "erp-api", "시작", "컨테이너 시작"),  # 설정 파일이 아니다
+    {**change("R1", "20", "erp", "erp.env", "추가", "A=1"), "suspect": True},  # 주입 의심 기록
+])
+def test_상관없는_변경으로는_되돌리기를_권하지_않는다(item):
+    d = by_key(todo.build(steps("다시 시작하십시오."), [alert("erp", "서버점검")], [item]))
+    assert "revert" not in d and d["restart"]["acts"][0]["kind"] == "서비스재시작"
+
+
+def test_발신_메일_인증이_깨졌으면_DNS_설정을_되돌린다():
+    items = [change("R1", "10", "dns", "dnsmasq.conf", "삭제", "txt-record=a" * 10), change("R2", "10", "dns", "dnsmasq.conf", "추가", "txt-record=b"), change("R3", "11", "dns", "dns", "시작", "컨테이너 시작")]
+    alerts = [alert("mail-relay", "메일보안")]
+    d = by_key(todo.build(steps("DNS 레코드를 확인하십시오."), alerts, items))
+    assert d["revert"]["acts"] == [{"kind": "설정복구", "target": "dns", "name": ""}] and "(1줄 추가, 1줄 삭제)" in d["revert"]["notes"][0] and d["revert"]["asks"] == []
+    p = path.build(alerts, items)
+    assert {m["id"]: m["text"] for m in p["marks"]} == {"dns": "설정 변경", "relay": "메일 인증 실패"} and (p["hops"][0]["from"], p["hops"][0]["to"]) == ("dns", ["relay"])

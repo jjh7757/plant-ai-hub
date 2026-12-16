@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ActionRow } from "../api";
-import { KIND, actionState, capacity, left, runAction, startOff } from "./actions";
+import type { ActionBoard, ActionRow, IncidentPath, TodoAct } from "../api";
+import { KIND, actionState, capacity, left, personalHosts, runAction, settled, startOff, treated } from "./actions";
 
 const row = (o: Partial<ActionRow>): ActionRow => ({ action_seq: 7, kind: "주소차단", op: "적용", target: "10.0.0.9", minutes: 60, state: "대기",
   by: "서동민", requested_at: "2027-01-18T10:00:00", done_at: null, message: null, ...o });
@@ -62,5 +62,37 @@ describe("조치", () => {
     expect([KIND.로그백업, KIND.파일정리].map((k) => [k.undo, k.timed])).toEqual([[false, false], [false, false]]);
     expect(Object.entries(KIND).filter(([, k]) => k.startOff).map(([n]) => n)).toEqual(["서버분리", "파일정리"]);
     expect(Object.entries(KIND).filter(([, k]) => k.sure).map(([n]) => n)).toEqual(["파일정리"]);
+  });
+});
+
+describe("조치한 칸은 초록으로", () => {
+  const node = (id: string, hosts = [id]) => ({ id, name: id, hosts });
+  const p: IncidentPath = { outside: [], hops: [], rows: [{ name: "회사 밖", nodes: [node("attacker")] }, { name: "외부 접점", nodes: [node("remote")] }, { name: "사용자", nodes: [node("desktop"), node("vdi", ["vdi01"])] },
+    { name: "업무 시스템", nodes: [node("erp", [])] }, { name: "서버", nodes: [node("app"), node("db"), node("dns"), node("relay")] }, { name: "관리", nodes: [node("backupsrv")] }],
+    marks: [{ id: "attacker", level: "이상", text: "10.9.9.9" }, { id: "relay", level: "이상", text: "메일 인증 실패" }, { id: "backupsrv", level: "주의", text: "로그 백업 중단" }, { id: "app", level: "이상", text: "디스크 여유 부족" }] };
+  const act = (kind: TodoAct["kind"], target: string, name = ""): TodoAct => ({ kind, target, name });
+  const board = (o: Partial<ActionBoard["device"]>, log: ActionRow[] = []): ActionBoard => ({ log, device: { connected: true, label: "", can: [], active: [], sessions: [], services: [], errors: [], ...o } });
+  const on = (a: TodoAct) => ({ kind: a.kind, target: a.target, left_sec: 60, hits: 0 });
+
+  it("막고 잠그고 분리하면 그 칸이 모두 바뀐다", () => {
+    const acts = [act("주소차단", "10.9.9.9"), act("계정잠금", "ext01"), act("서버분리", "10.0.0.2", "desktop")];
+    expect([...treated(p, acts, board({}))]).toEqual([]);
+    expect([...treated(p, acts, board({ active: [on(acts[0]!)] })).keys()]).toEqual(["attacker"]);
+    expect([...treated(p, acts, board({ active: acts.map(on) })).keys()].sort()).toEqual(["attacker", "desktop", "remote"]);
+  });
+  it("한 번 하고 끝나는 조치는 이 조사에서 성공했으면 바뀐 채로 남는다", () => {
+    const a = act("로그백업", "erp"), full = { db_logs: [{ name: "erp", used_pct: 90, log_mb: 1, wait: "LOG_BACKUP" }] };
+    expect(settled(a, board(full))).toBe("");
+    expect([...treated(p, [a], board(full, [row({ kind: "로그백업", target: "erp", state: "성공" })])).keys()].sort()).toEqual(["backupsrv", "db"]);
+    expect(settled(a, board(full, [row({ kind: "로그백업", target: "erp", state: "실패" })]))).toBe("");
+  });
+  it("설정을 되돌린 서비스는 답하고 설정도 정상본과 같아야 정상이다", () => {
+    const a = act("설정복구", "dns"), up = [{ name: "dns", up: true }];
+    expect(settled(a, board({ services: up, configs: [{ name: "dns", changed: true }] }))).toBe("");
+    expect([...treated(p, [a], board({ services: up, configs: [{ name: "dns", changed: false }] })).keys()].sort()).toEqual(["dns", "relay"]);
+  });
+  it("한 사람이 쓰는 컴퓨터의 분리는 골라 두고 서버의 분리는 고르지 않는다", () => {
+    const me = personalHosts(p);
+    expect(startOff([act("서버분리", "1", "desktop"), act("서버분리", "2", "vdi01"), act("서버분리", "3", "app")], me).map((a) => a.target)).toEqual(["3"]);
   });
 });

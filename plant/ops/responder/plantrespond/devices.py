@@ -1,4 +1,4 @@
-"""장비 다섯: 방화벽(nftables), 원격 접속 계정 DB(Guacamole, PostgreSQL), 정해 둔 서비스(컨테이너), DB 로그 백업(SQL Server), 정해 둔 폴더의 오래된 파일.
+"""장비 다섯: 방화벽(nftables), 원격 접속 계정 DB(Guacamole, PostgreSQL), 정해 둔 서비스(컨테이너, 설정 파일), DB 로그 백업(SQL Server), 정해 둔 폴더의 오래된 파일.
 
 - 방화벽은 **자기 표 `inet hubctl`만** 만들고 고친다. 원래 규칙(`netlab`이 정의에서 만든 것)은 건드리지 않는다.
   우선순위가 앞서서(-10) 이미 열린 연결도 바로 끊기고, 원소마다 시간이 있어 지나면 방화벽이 스스로 푼다.
@@ -21,8 +21,9 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
 from ipaddress import IPv4Address
+from pathlib import Path
 
-from .config import CleanRule
+from .config import CleanRule, ConfigFile
 
 log = logging.getLogger("plantrespond")
 
@@ -97,7 +98,8 @@ class Firewall:
 
 class RemoteAccounts:
     def __init__(self, container: str, run: Run = run):
-        self.cmd = ["docker", "exec", "-i", container, "psql", "-U", "guacamole", "-d", "guacamole", "-XAtq", "-v", "ON_ERROR_STOP=1"]
+        at = ["psql", "-h", container.removeprefix("socket:")] if container.startswith("socket:") else ["docker", "exec", "-i", container, "psql"]
+        self.cmd = [*at, "-U", "guacamole", "-d", "guacamole", "-XAtq", "-v", "ON_ERROR_STOP=1"]
         self.run = run
 
     def _sql(self, sql: str, account: str | None = None) -> list[list[str]]:
@@ -133,22 +135,57 @@ def http_up(url: str) -> bool:
 class Services:
     """설정에 적은 서비스만 다시 시작한다. 컨테이너가 떴다는 것으로 끝내지 않고 상태 주소가 답할 때까지 본다. 로그는 컨테이너에 그대로 남는다."""
 
-    def __init__(self, rows: tuple[tuple[str, str, str], ...], run: Run = run, up: Callable[[str], bool] = http_up, wait_sec: float = 45):
+    def __init__(self, rows: tuple[tuple[str, str, str], ...], run: Run = run, up: Callable[[str], bool] = http_up, wait_sec: float = 45,
+                 cmd: tuple[str, ...] = ("docker", "restart", "-t", "10"), configs: tuple[ConfigFile, ...] = ()):
         self.rows = {name: (box, url) for name, box, url in rows}
-        self.run, self.up, self.wait_sec = run, up, wait_sec
+        self.run, self.up, self.wait_sec, self.cmd = run, up, wait_sec, list(cmd)
+        self.configs = {c.name: c for c in configs}
 
     def state(self) -> list[dict]:
         return [{"name": n, "up": self.up(url)} for n, (_, url) in self.rows.items()]
 
     def restart(self, name: str) -> bool:
         box, url = self.rows[name]
-        rc, _, err = self.run(["docker", "restart", "-t", "10", box], "")
+        rc, _, err = self.run([*self.cmd, box], "")
         if rc != 0:
             raise DeviceError(f"서비스를 다시 시작하지 못했습니다: {(err.strip().splitlines() or ['응답 없음'])[0][:200]}")
         end = time.monotonic() + self.wait_sec
         while not (ok := self.up(url)) and time.monotonic() < end:
             time.sleep(1)
         return ok
+
+    def changed(self, name: str) -> bool:
+        """설정 파일이 정상본과 다른가."""
+        c = self.configs[name]
+        try:
+            return Path(c.path).read_bytes() != Path(c.good).read_bytes()
+        except OSError as e:
+            raise DeviceError(f"{name}의 설정 파일을 읽지 못했습니다({type(e).__name__}).") from None
+
+    def config_state(self) -> tuple[list[dict], list[str]]:
+        rows, errors = [], []
+        for name in self.configs:
+            try:
+                rows.append({"name": name, "changed": self.changed(name)})
+            except DeviceError as e:
+                errors.append(str(e))
+        return rows, errors
+
+    def revert(self, name: str) -> tuple[bool, str]:
+        """설정 파일을 정상본으로 바꾸고 다시 시작해 답할 때까지 본다. 바꾸기 전 파일은 옆에 `.replaced`로 남긴다(원인을 볼 때 쓴다)."""
+        c, was = self.configs[name], self.changed(name)
+        file = os.path.basename(c.path)
+        if was:
+            try:
+                keep, new = Path(c.path + ".replaced"), Path(c.path + ".new")
+                keep.write_bytes(Path(c.path).read_bytes())
+                new.write_bytes(Path(c.good).read_bytes())
+                os.replace(new, c.path)  # 반만 쓰인 설정으로 시작하는 일이 없게 한 번에 바꾼다
+            except OSError as e:
+                raise DeviceError(f"{file}을(를) 바꾸지 못했습니다({type(e).__name__}).") from None
+        ok = self.restart(name)
+        did = f"설정({file})을 바뀌기 전으로 되돌리고 다시 시작했습니다." if was else f"설정({file})이 이미 바뀌기 전과 같아 다시 시작만 했습니다."
+        return ok and not self.changed(name), did + (" 서비스가 정상으로 응답합니다." if ok else " 하지만 서비스가 아직 답하지 않습니다.")
 
 
 # ---------------------------------------------------------------- DB 로그 백업

@@ -76,3 +76,66 @@ def test_채우지_못하면_다음에_다시_해_본다(lab):
     with pytest.raises(RuntimeError):
         s.tick()
     assert s.tick() and len(n) == 2
+
+
+# ---------------------------------------------------------------- 실습용 ERP와 DNS(svc.py)
+
+
+@pytest.fixture()
+def svc(tmp_path, monkeypatch, lab):
+    import svc as m
+
+    conf, ack = tmp_path / "conf", tmp_path / "ack"
+    conf.mkdir(), ack.mkdir()
+    monkeypatch.setattr(m, "CONF", conf)
+    monkeypatch.setattr(m, "ACK", ack)
+    return m
+
+
+class Child:
+    def __init__(self):
+        self.alive = True
+
+    def poll(self):
+        return None if self.alive else 1
+
+    def terminate(self):
+        self.alive = False
+
+    def wait(self, *_):
+        return 0
+
+
+def test_부탁이_바뀔_때만_띄우고_멈춘다(svc):
+    made = []
+    k = svc.Keeper("erp", lambda: (made.append(Child()), made[-1])[1])
+    assert not k.tick()  # 부탁이 없다
+    assert not svc.ask("erp", True, wait_sec=0) and k.tick() and not k.tick() and len(made) == 1
+    made[0].alive = False  # 설정이 틀려 스스로 죽은 것은 살리지 않는다
+    assert not k.tick() and len(made) == 1
+    svc.ask("erp", True, wait_sec=0)
+    assert k.tick() and len(made) == 2 and int((svc.ACK / "erp.ack").read_text()) == k.seen
+    svc.ask("erp", False, wait_sec=0)
+    assert k.tick() and not made[1].alive and k.child is None
+
+
+def test_문제에_맞게_ERP를_멈춘다(svc, lab, monkeypatch):
+    asked = []
+    monkeypatch.setattr(svc, "ask", lambda name, run: asked.append((name, run)) or True)
+    lab.break_erp("erpconf")
+    assert svc.read_env((svc.CONF / "erp.env").read_text(encoding="utf-8"))["ERP_ENV"] == "prod" and "ERP_ENV" not in (svc.CONF / "erp.env.good").read_text(encoding="utf-8")
+    lab.break_erp("")  # 프로세스만 죽은 사고: 설정은 정상이라 다시 시작하면 산다
+    assert (svc.CONF / "erp.env").read_text(encoding="utf-8") == (svc.CONF / "erp.env.good").read_text(encoding="utf-8") and asked == [("erp", True), ("erp", False)]
+    lab.break_dns()
+    good, bad = ((svc.CONF / f"dnsmasq.conf{x}").read_text(encoding="utf-8") for x in (".good", ""))
+    look = lambda text: lambda name: next((ln.encode() for ln in text.splitlines() if ln.startswith(f"txt-record={name},")), b"")  # noqa: E731
+    assert svc.mail_records_ok(look(good)) and not svc.mail_records_ok(look(bad))
+
+
+def test_조사가_시작되면_고른_문제에_맞게_다시_만든다(lab, tmp_path, monkeypatch):
+    monkeypatch.setattr(lab, "SIGNAL", tmp_path / "want")
+    assert lab.case_now() == ""
+    lab.SIGNAL.write_text("1797430000 erpconf")
+    made = []
+    s = lab.Spot("x", lambda: False, made.append, clock=lambda: 0.0, always=True)
+    assert s.tick() and not s.tick() and s.tick(True, lab.case_now()) and made == ["", "erpconf"]
