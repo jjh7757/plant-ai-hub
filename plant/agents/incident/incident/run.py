@@ -16,6 +16,7 @@ from .hubclient import HubClient, HubError
 from .judge import Case, Finding, evaluate, find_playbook
 
 MAX_HISTORY = timedelta(hours=47)  # ops.history·ops.summary는 48시간까지
+SPACE_BOOKS = ("dblog", "disk")  # 용량 부족을 보는 지침(`playbooks.toml`의 key)
 
 
 @dataclass
@@ -69,9 +70,9 @@ def collect(client: HubClient, rules: dict, job: dict) -> tuple[Case, list[str]]
 
 
 def space_refs(client: HubClient, case: Case, findings: list[Finding], run_id: str) -> list[str]:
-    """용량 부족(지침에 `space = true`)이면 그 DB나 디스크의 용량 기록. 단계별 조사가 없어도 화면이 조치할 대상(로그 백업할 DB, 정리할 폴더)을 안다."""
+    """용량 부족(`SPACE_BOOKS`)이면 그 DB나 디스크의 용량 기록. 단계별 조사가 없어도 화면이 조치할 대상(로그 백업할 DB, 정리할 폴더)을 안다."""
     out: list[str] = []
-    for host in dict.fromkeys(f.trigger.get("asset") for f in findings if (f.playbook or {}).get("space") and f.trigger.get("asset")):
+    for host in dict.fromkeys(f.trigger.get("asset") for f in findings if (f.playbook or {}).get("key") in SPACE_BOOKS and f.trigger.get("asset")):
         try:
             items = client.tool("rec.space", {"host": host, "since": max(case.start, case.now - MAX_HISTORY).isoformat()}, run_id).get("items") or []
         except HubError:  # 없어도 기록은 올린다. 화면에는 사람이 할 일로 나온다
