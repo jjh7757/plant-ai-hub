@@ -21,6 +21,7 @@
 | `PLANTCOLLECT_REC_CONTAINERS` | (빈 값) | `이름=컨테이너,…` 기록(IF-AI-25)을 보낼 컨테이너. 이름은 `서버` 또는 `서버/서비스`. 로그(`docker logs`)·시작·중지·프로그램 목록(`docker top`)을 모은다 |
 | `PLANTCOLLECT_REC_FILES` | (빈 값) | `서버/서비스=경로,…` 컨테이너가 아닌 프로그램의 로그 파일(시험 환경의 ERP 등). 읽은 위치를 상태에 두고 처음엔 끝 64KB만 읽는다 |
 | `PLANTCOLLECT_REC_CONFIGS` | (빈 값) | `서버/이름=경로,…` 바뀐 줄을 기록으로 보낼 설정 파일. 비밀값이 든 파일은 넣지 않는다(상태 파일에 줄이 남는다) |
+| `PLANTCOLLECT_MSSQL_SKIP` | (빈 값) | 점검과 용량 기록에서 뺄 DB(쉼표). 시연 서버의 실습용 DB처럼 일부러 채워 둔 것 |
 | `PLANTCOLLECT_FOLDERS` | (빈 값) | `이름=디스크라벨:경로\\|패턴\\|보관일`(여러 개면 `;`) 용량 기록(`용량`/`folder`)으로 크기를 볼 폴더. 바로 아래 일반 파일만 본다. 형식이 틀리면 시작할 때 멈춘다. SQL Server 로그인(`MSSQL_HOST`·`MSSQL_PASSWORD`)이 있으면 DB 로그 용량 기록(`db-log`·`db-tran`)도 같이 보낸다 |
 | `PLANTCOLLECT_GRAPH_LAB` | (빈 값) | 시스템 그래프(AI 50-AI/10)의 원본 `lab.toml` 파일. `graph build`가 읽는다 |
 | `PLANTCOLLECT_GRAPH_EXTRA` | (빈 값) | 보충 정의 `sysgraph.toml`. 줄마다 근거 파일의 해시가 맞아야 한다 |
@@ -111,6 +112,7 @@ class Config:
     mssql_port: int = 1433
     mssql_user: str = "monitor_op"
     mssql_password: str = ""
+    mssql_skip: tuple[str, ...] = ()  # 점검하지도 기록하지도 않을 DB
     mail_container: str = "plant-mail-relay"
     fw_container: str = ""
     fw_external: list[str] = field(default_factory=list)
@@ -153,7 +155,7 @@ class Config:
             services=_pairs(g("SERVICES", DEFAULT_SERVICES)), mail_smtp=g("MAIL_SMTP", "127.0.0.1:2525"),
             disks=_pairs(g("DISKS", "작업볼륨=.")) or [], hosts=_pairs(g("HOSTS")), mssql_host=g("MSSQL_HOST", "127.0.0.1"),
             mssql_port=int(g("MSSQL_PORT", "1433")), mssql_user=g("MSSQL_USER", "monitor_op"),
-            mssql_password=g("MSSQL_PASSWORD"), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),
+            mssql_password=g("MSSQL_PASSWORD"), mssql_skip=tuple(x.strip() for x in g("MSSQL_SKIP").split(",") if x.strip()), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),
             fw_container=g("FW_CONTAINER"), fw_external=items("FW_EXTERNAL"), fw_hosts=_pairs(g("FW_HOSTS")),
             mailauth_container=g("MAILAUTH_CONTAINER"), mailauth_own=items("MAILAUTH_OWN"),
             remote_container=g("REMOTE_CONTAINER"), remote_db_container=g("REMOTE_DB_CONTAINER"), dlp_container=g("DLP_CONTAINER"),

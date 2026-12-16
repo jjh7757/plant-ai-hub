@@ -273,6 +273,8 @@ def capacity(c: "Ctx") -> None:
     if c.cfg.mssql_host and c.cfg.mssql_password:
         with c.guard("용량(SQL Server)"):
             snap = c.io.sql_cap(c.cfg)
+            snap.dbs = [d for d in snap.dbs if d.name not in c.cfg.mssql_skip]
+            snap.trans = [t for t in snap.trans if t.db not in c.cfg.mssql_skip]
             _db_rows(c, snap)
             _tran_rows(c, snap)
     if c.cfg.folders:

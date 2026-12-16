@@ -68,6 +68,10 @@ services:
         chown 10500:0 /v/rt-share && chmod 0775 /v/rt-share
         # SQL Server(uid·gid 10001)가 쓰는 .bak은 0640·그룹 10001이다. 시드는 그룹 10001을 더해 읽기만 한다(읽기 전용 마운트)
         chown 10001:10001 /v/mssql-backup /v/cert-xfer && chmod 0770 /v/mssql-backup && chmod 0700 /v/cert-xfer
+        # 실습 자리(lab/lab.py): 조치 서버(root, 권한 무시 능력 없음)가 지울 수 있게 주인은 root, SQL Server는 그룹으로 쓴다
+        chown 0:10001 /v/lab-staging && chmod 0770 /v/lab-staging
+        chown 0:0 /v/lab-backup /v/lab-log && chmod 0700 /v/lab-backup /v/lab-log
+        chown 10500:10500 /v/lab-sock
     volumes:
       - erp-data:/v/erp-data
       - pms-data:/v/pms-data
@@ -83,6 +87,10 @@ services:
       - mssql-backup:/v/mssql-backup
       - cert-xfer:/v/cert-xfer
       - respond-data:/v/respond
+      - lab-staging:/v/lab-staging
+      - lab-backup:/v/lab-backup
+      - lab-log:/v/lab-log
+      - lab-sock:/v/lab-sock
     mem_limit: 64m
 
   # ---------------------------------------------------------------- DB
@@ -101,6 +109,7 @@ services:
       - mssql-data:/var/opt/mssql
       - mssql-backup:/var/opt/mssql/backup
       - cert-xfer:/var/opt/mssql/certxfer
+      - lab-staging:/var/opt/mssql/lab  # 실습용 DB의 백업만(업무 DB의 백업과 섞지 않는다)
     depends_on:
       pod: { condition: service_started }
       volumes-init: { condition: service_completed_successfully }
@@ -112,7 +121,7 @@ services:
     mem_limit: 2560m
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
-  # DB 다섯·로그인·백업 인증서(plant/db/init.sql 그대로). 이미 있으면 건너뛴다
+  # DB 다섯·로그인·백업 인증서(plant/db/init.sql 그대로)와 실습용 DB 하나(sql/lab_db.sql). 이미 있으면 건너뛴다
   mssql-init:
     image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
     network_mode: "service:pod"
@@ -131,8 +140,10 @@ services:
       MONITOR_OP_DB_PASSWORD: ${MONITOR_OP_DB_PASSWORD:?secrets}
       BACKUP_OP_DB_PASSWORD: ${BACKUP_OP_DB_PASSWORD:?secrets}
       MSSQL_DMK_PASSWORD: ${MSSQL_DMK_PASSWORD:?secrets}
+      LAB_OP_DB_PASSWORD: ${LAB_OP_DB_PASSWORD:?secrets}
     volumes:
       - ../db/init.sql:/init/init.sql:ro
+      - ./sql/lab_db.sql:/init/lab_db.sql:ro
     entrypoint: ["/bin/bash", "-c"]
     command:
       - |
@@ -143,6 +154,7 @@ services:
           HUB_OWNER_DB_PASSWORD="$$HUB_OWNER_DB_PASSWORD" HUB_APP_DB_PASSWORD="$$HUB_APP_DB_PASSWORD" \
           HUB_EXEC_DB_PASSWORD="$$HUB_EXEC_DB_PASSWORD" MONITOR_OP_DB_PASSWORD="$$MONITOR_OP_DB_PASSWORD" \
           BACKUP_OP_DB_PASSWORD="$$BACKUP_OP_DB_PASSWORD" MSSQL_DMK_PASSWORD="$$MSSQL_DMK_PASSWORD" -i /init/init.sql
+        /opt/mssql-tools18/bin/sqlcmd -C -b -S 127.0.0.1,1433 -U sa -P "$$MSSQL_SA_PASSWORD" -v LAB_OP_DB_PASSWORD="$$LAB_OP_DB_PASSWORD" -i /init/lab_db.sql
     mem_limit: 256m
 
   # 복구 시험 인스턴스(AI 03 5.3절). 시드 때만 켠다(메모리 2GB). 운영 인스턴스와 다른 서버.
@@ -428,9 +440,10 @@ services:
   # ---------------------------------------------------------------- 조치 서버와 작은 실습망(AI 02 9.8절)
   # 조사 화면에서 누른 차단·분리를 실제로 받는 방화벽(nft)이다. 공개 서버의 방화벽이나 호스트에는 손대지 않는다: 자기 이름공간만 바꾸고,
   # 그 양쪽에 조사 기록과 같은 주소의 작은 컨테이너가 있어 막기 전과 뒤의 접속이 실제로 달라진다. 원격 접속 서버는 여기 없다(계정 잠금은 못 한다).
+  # 용량 조치(로그 백업, 파일 정리, AI 11)는 실습용 DB erp_hist와 실습용 폴더 applog에만 한다. lab/lab.py가 그 둘을 채워 둔다.
   respond:
     image: ${APP_IMAGE:?APP_IMAGE}
-    command: ["sh", "-c", "nft -f /app/plant/showcase/respond/lab.nft && exec /app/plant/ops/responder/.venv/bin/plantrespond serve"]
+    command: ["sh", "-c", "nft -f /app/plant/showcase/respond/lab.nft && { /app/plant/ops/responder/.venv/bin/python /app/plant/showcase/lab/lab.py & } && exec /app/plant/ops/responder/.venv/bin/plantrespond serve"]
     user: "0:0"  # nft는 NET_ADMIN이 있는 root만 쓴다. 나머지 권한은 모두 뺀다
     restart: unless-stopped
     read_only: true
@@ -438,25 +451,53 @@ services:
     cap_add: [NET_ADMIN]
     security_opt: ["no-new-privileges:true"]
     sysctls: { net.ipv4.ip_forward: "1" }
+    group_add: ["10001"]  # SQL Server가 쓴 실습용 백업 파일(0640)을 읽는다
+    init: true
     depends_on:
       volumes-init: { condition: service_completed_successfully }
+      mssql-init: { condition: service_completed_successfully }
+      lab-relay: { condition: service_started }
     environment: &respond-env
       <<: *env-common
       PLANTRESPOND_FW: local
-      PLANTRESPOND_LABEL: 시연 서버의 실습용 방화벽
+      PLANTRESPOND_LABEL: 시연 서버의 실습용 장비
       PLANTRESPOND_PROTECT: 10.90.90.254/32,10.90.15.254/32,10.90.20.254/32,10.90.40.254/32
       PLANTRESPOND_ENC_KEY: ${PLANTRESPOND_ENC_KEY:?secrets}
       PLANTRESPOND_DATA_DIR: /var/lib/plant/respond
       PLANTRESPOND_HOST: 0.0.0.0
-    volumes: [respond-data:/var/lib/plant/respond:ro]
+      PLANTRESPOND_LOG_BACKUP_CMD: '["/app/plant/ops/backup/.venv/bin/plantbackup"]'
+      PLANTRESPOND_LOG_BACKUP_DBS: erp_hist
+      PLANTRESPOND_MSSQL_HOST: 127.0.0.1  # lab.py가 여는 자리. lab-relay를 지나 파드의 SQL Server로 간다
+      PLANTRESPOND_MSSQL_USER: lab_op
+      PLANTRESPOND_MSSQL_PASSWORD: ${LAB_OP_DB_PASSWORD}
+      PLANTRESPOND_CLEAN: applog=/var/lib/plant/lab-log|*.log|7
+      PLANTBACKUP_TARGETS: erp_hist
+      PLANTBACKUP_MSSQL_USER: lab_op
+      PLANTBACKUP_MSSQL_PASSWORD: ${LAB_OP_DB_PASSWORD}
+      PLANTBACKUP_DATA_DIR: /var/lib/plant/lab-backup
+      PLANTBACKUP_STAGING_DIR: /var/lib/plant/lab-staging
+      PLANTBACKUP_STAGING_PATH: /var/opt/mssql/lab
+    volumes:
+      - respond-data:/var/lib/plant/respond:ro
+      - lab-backup:/var/lib/plant/lab-backup
+      - lab-staging:/var/lib/plant/lab-staging
+      - lab-log:/var/lib/plant/lab-log
+      - lab-sock:/run/lab
     networks:
       pod: {}
       lab-outside: { ipv4_address: 10.90.90.254 }
       lab-dmz: { ipv4_address: 10.90.15.254 }
       lab-vdi: { ipv4_address: 10.90.20.254 }
       lab-server: { ipv4_address: 10.90.40.254 }
-    mem_limit: 128m
+    mem_limit: 256m
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
+  # 조치 서버가 파드의 SQL Server에 닿는 길(유닉스 소켓, lab/relay.py). 망에 포트를 열지 않는다
+  lab-relay:
+    <<: *app
+    command: ["python3", "/app/plant/showcase/lab/relay.py", "pod"]
+    environment: *env-common
+    volumes: [lab-sock:/run/lab]
+    mem_limit: 48m
   # 실습망의 컴퓨터 넷. 앞의 둘은 5초마다 상대에게 접속해 보고, 뒤의 둘은 443을 열어 둔다
   lab-attacker: &lab
     image: *small
@@ -546,6 +587,7 @@ services:
       PLANTCOLLECT_DATA_DIR: /var/lib/plant/collector
       PLANTCOLLECT_MAIL_CONTAINER: ""
       PLANTCOLLECT_MAIL_SMTP: 127.0.0.1:1025
+      PLANTCOLLECT_MSSQL_SKIP: erp_hist  # 실습용 DB. 늘 차 있으므로 점검하면 경보와 조사가 되풀이된다
       PLANTCOLLECT_DISKS: 작업볼륨=/var/lib/plant/collector
       PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health
@@ -724,6 +766,10 @@ volumes:
   backup-data:
   model-intake:
   respond-data:
+  lab-staging:
+  lab-backup:
+  lab-log:
+  lab-sock:
   agent-ops-secret:
   agent-hd-secret:
   agent-inc-secret:

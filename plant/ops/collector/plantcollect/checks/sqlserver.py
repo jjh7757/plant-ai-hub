@@ -121,7 +121,9 @@ def check_sql(cfg: Config, *, fetcher=fetch) -> list[CheckResult]:
     if not cfg.mssql_host:
         return []
     try:
-        return evaluate(fetcher(cfg))
+        snap = fetcher(cfg)
+        snap.dbs = [d for d in snap.dbs if d.name not in cfg.mssql_skip]
+        return evaluate(snap)
     except SqlError as e:
         return [CheckResult(check_id="sql:conn", source=SRC_SERVER, category="SQL Server", asset="mssql", level="상",
                             failed=True, title="SQL Server 연결 실패", ok_title="SQL Server 연결",

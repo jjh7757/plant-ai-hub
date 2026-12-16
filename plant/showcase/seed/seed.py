@@ -108,7 +108,7 @@ def write_env_files() -> None:
     ]
     collect = [
         f"PLANTCOLLECT_DATA_DIR={COLLECT_DATA}", f"PLANTCOLLECT_MSSQL_PASSWORD={E['MONITOR_OP_DB_PASSWORD']}",
-        "PLANTCOLLECT_MAIL_CONTAINER=", "PLANTCOLLECT_MAIL_SMTP=127.0.0.1:1025", f"PLANTCOLLECT_DISKS=작업볼륨={COLLECT_DATA}",
+        "PLANTCOLLECT_MAIL_CONTAINER=", "PLANTCOLLECT_MAIL_SMTP=127.0.0.1:1025", "PLANTCOLLECT_MSSQL_SKIP=erp_hist", f"PLANTCOLLECT_DISKS=작업볼륨={COLLECT_DATA}",
     ]
     for path, lines in ((ENV_APP, app), (ENV_OWNER, owner), (ENV_BACKUP, backup), (ENV_COLLECT, collect),
                         (ENV_RESPOND, ["PLANTRESPOND_DATA_DIR=/var/lib/plant/respond"])):

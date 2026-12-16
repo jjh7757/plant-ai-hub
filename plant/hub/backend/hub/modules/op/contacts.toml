@@ -39,7 +39,7 @@ email = "lee.jh@garampower.example"
 
 [[contact]]
 accounts = ["jung.hw"]
-hosts = ["app", "erp", "pms", "mes", "gw", "db"]
+hosts = ["app", "erp", "erp_hist", "pms", "mes", "gw", "db"]
 name = "정해원"
 dept = "IT팀, 업무 서버 담당"
 tel = "내선 1136"

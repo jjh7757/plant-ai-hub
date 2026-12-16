@@ -275,3 +275,14 @@ def test_글의_이유는_판정값이고_원래_값은_wait_raw에_둔다():
     (r,) = collect(sql_cfg(), {}, NOW, io_with(s)).records
     assert "비우지 못하는 이유 ACTIVE_TRANSACTION" in r["text"]
     assert r["values"]["wait"] == "ACTIVE_TRANSACTION" and r["values"]["wait_raw"] == "LOG_BACKUP"
+
+
+def test_빼기로_한_DB는_점검도_기록도_하지_않는다(tmp_path):
+    from plantcollect.checks.sqlserver import DbInfo, SqlSnapshot, check_sql
+
+    cfg = Config(data_dir=tmp_path, mssql_host="h", mssql_password="x", mssql_skip=("erp_hist",))
+    got = check_sql(cfg, fetcher=lambda _: SqlSnapshot(NOW, [DbInfo("erp", "FULL", log_used_pct=3), DbInfo("erp_hist", "FULL", log_used_pct=86)]))
+    assert {r.asset for r in got} == {"erp", "mssql"}  # mssql은 연결 점검
+    snap = SqlSnap([DbLog("erp", 3, 256, "LOG_BACKUP", 5), DbLog("erp_hist", 86, 128, "LOG_BACKUP", 5)], [Tran("erp_hist", 60, "lab_op", "h", "p", "sleeping", 20, 50)])
+    rows = collect(cfg, {}, NOW, fake_io(sql_cap=lambda _: snap)).records
+    assert {r["host"] for r in rows if r["kind"] == "용량"} == {"erp"}
