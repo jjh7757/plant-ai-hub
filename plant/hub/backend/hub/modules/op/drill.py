@@ -21,7 +21,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -33,11 +33,11 @@ from ..au import services as au
 from ..lg import config as lgconfig
 from . import investigate as inv
 from .interfaces.ops import _record_row
-from .models import OpAlert, OpCheckLog, OpDrill, OpInvestigation, OpInvestigationAlert, OpRecord
+from .models import OpAlert, OpCheckLog, OpDrill, OpInvestigation, OpInvestigationAlert, OpInvestigationArchive, OpRecord
 
 ACCOUNT = "drill"
 FOLDER = Path(__file__).resolve().parents[4] / "demo" / "drills"
-ORDER = ("erpconf", "dblog", "disk", "dns", "dlp-stolen", "planted", "dlp-mistake")  # 화면의 차례. 앞의 넷은 평소 운영에서 생기는 문제다
+ORDER = ("erpconf", "dblog", "disklog", "dns", "dlp-stolen", "planted", "dlp-mistake")  # 화면의 차례. 앞의 넷은 평소 운영에서 생기는 문제다
 DAY_SEC = 24 * 3600
 # 글 속의 시각도 같은 폭으로 옮긴다. 한국 시각이든 UTC든 옮기는 폭은 같다. 둘째는 줄 앞에 시각만 적는 로그(guacamole)
 FULL_TIME = re.compile(r"(20\d\d-\d\d-\d\d)([T ])(\d\d)(:|%3A)(\d\d)(:|%3A)(\d\d)")
@@ -115,14 +115,22 @@ def _running(s: Session) -> int | None:
                            OpDrill.started_epoch > clock.epoch_seconds() - int(inv.OPEN_FOR.total_seconds())).order_by(OpDrill.drill_seq.desc()).limit(1))
 
 
+def _last(s: Session) -> dict[str, int]:
+    """문제마다 마지막으로 끝난 조사. 체험한 적이 없으면 옮겨 실은 기록(9.7절). 새로 시작할 수 없을 때 대신 보여 준다."""
+    old = select(OpInvestigationArchive.case_cd, func.max(OpInvestigationArchive.inv_seq)).group_by(OpInvestigationArchive.case_cd)
+    new = (select(OpDrill.case_cd, func.max(OpDrill.inv_seq)).join(OpInvestigation, OpInvestigation.inv_seq == OpDrill.inv_seq)
+           .where(OpInvestigation.status == inv.DONE).group_by(OpDrill.case_cd))
+    return {**{c: n for c, n in s.execute(old)}, **{c: n for c, n in s.execute(new)}}
+
+
 def board(s: Session) -> dict:
     """화면의 체험 구역. 꺼져 있으면 `on: false`뿐이다."""
     limit = per_day()
     if not limit or not cases():
         return {"on": False}
-    ic = lgconfig.current().investigate
+    ic, last = lgconfig.current().investigate, _last(s)
     return {"on": True, "per_day": limit, "left": max(0, limit - len(_recent(s))), "running": _running(s), "model": ic.model_id if ic.enabled else None,
-            "cases": [{k: d[k] for k in ("case", "group", "title", "story")} for d in cases().values()]}
+            "cases": [{**{k: d[k] for k in ("case", "group", "title", "story")}, "last": last.get(d["case"])} for d in cases().values()]}
 
 
 def info(s: Session, inv_seq: int) -> dict | None:

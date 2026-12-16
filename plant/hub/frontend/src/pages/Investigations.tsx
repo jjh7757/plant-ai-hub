@@ -2,7 +2,7 @@
 // 원인 후보와 가능성은 에이전트의 규칙이 정한 것이고 확정이 아니다. 맞았는지는 사람이 남기고, 원인별로 세어 규칙을 고칠 근거로 쓴다.
 import { get, post, useDialogs } from "@plant/ui";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
@@ -91,7 +91,7 @@ function Detail({ seq }: { seq: number }) {
       <PageTitle title={d.title ?? d.alerts[0]?.title ?? `조사 ${d.inv_seq}`}
         state={<><Badge name={stateOf(d)} /><span className="text-ink-2">{dt(d.alerts[0]?.occurred_at ?? d.opened_at)} 발생</span>{d.archive && <span className="badge" title={d.archive.source}>옮겨 실은 기록</span>}{d.drill && <span className="badge">조사 체험</span>}</>} />
       {d.status === "실패" && <div className="gf-down" role="alert">조사에 실패했습니다. 경보를 직접 확인해 주세요.</div>}
-      {d.drill?.story && <p className="m-0 mb-4 max-w-[900px] ">{d.drill.title} {d.drill.story} <span className="text-ink-2">(이 설명은 AI에게 주지 않았습니다.)</span></p>}
+      {d.drill?.story && <p className="m-0 mb-4 max-w-[900px] ">{d.drill.title} {d.drill.story} <span className="text-ink-2">(이 설명은 AI에게 주지 않았습니다.)</span> {done && <Link className="link" to="/investigations">다른 문제 맡겨 보기</Link>}</p>}
       {live && <div className="mb-4" role="status"><span className="live" aria-hidden="true" />{steps.length > 0 ? `AI가 기록 ${steps.length}건을 찾아봤고, 이어서 조사하고 있습니다.` : "AI가 경보를 받아 조사를 시작했습니다."}</div>}
       {!done ? <><Block title="들어온 경보"><Alerts d={d} /></Block>{steps.length > 0 && <Block title="AI가 찾아본 기록"><Steps d={d} rows={steps} /></Block>}</> : (
         <>

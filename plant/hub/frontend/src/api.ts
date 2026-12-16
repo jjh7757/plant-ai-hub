@@ -120,7 +120,7 @@ export interface InvestigationRow {
 }
 
 /** AI에게 조사 맡겨 보기(op/drill.py). 시연 서버가 아니면 `{on: false}`뿐이다. */
-export type DrillBoard = { on: false } | { on: true; per_day: number; left: number; running: number | null; model: string | null; cases: { case: string; group: string; title: string; story: string }[] };
+export type DrillBoard = { on: false } | { on: true; per_day: number; left: number; running: number | null; model: string | null; cases: { case: string; group: string; title: string; story: string; last: number | null }[] };
 export interface DrillInfo { case: string; title: string; story: string | null; captured_at: string | null }
 
 export interface InvestigationArchive { source: string; note: string | null; case: string; captured_at: string; loaded_at: string }

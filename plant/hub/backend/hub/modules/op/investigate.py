@@ -259,13 +259,13 @@ def alerts_of(s: Session, inv_seq: int) -> list[OpAlert]:
 
 
 def verdict_counts(s: Session) -> list[dict]:
-    """가장 가능성 높다고 한 원인마다 사람의 판정 수."""
+    """가장 가능성 높다고 한 원인마다 사람의 판정 수. 가명 토큰은 조사마다 다른 사람이라 되돌린 글로 묶는다."""
     out: dict[str, dict] = {}
-    for cause, verdict, n in s.execute(select(OpInvestigation.top_cause, OpInvestigation.verdict, func.count())
-                                       .where(OpInvestigation.status == DONE).group_by(OpInvestigation.top_cause, OpInvestigation.verdict)):
-        row = out.setdefault(cause or "(원인 미상)", {"cause": cause or "(원인 미상)", "total": 0, **{k: 0 for k in VERDICTS}})
-        row["total"] += n
-        if verdict in VERDICTS:
-            row[verdict] += n
+    for v in s.scalars(select(OpInvestigation).where(OpInvestigation.status == DONE).order_by(OpInvestigation.inv_seq)):
+        cause = reveal_sections(s, scope_of(v), v.top_cause)[0] or "(원인 미상)"
+        row = out.setdefault(cause, {"cause": cause, "total": 0, **{k: 0 for k in VERDICTS}})
+        row["total"] += 1
+        if v.verdict in VERDICTS:
+            row[v.verdict] += 1
     return sorted(out.values(), key=lambda r: -r["total"])
 

@@ -73,9 +73,10 @@ def alert_json(a: OpAlert) -> dict:
 
 def inv_json(s, v: OpInvestigation, archived: bool = False) -> dict:
     """`archived`면 옮겨 실은 기록이다: 가명 토큰 표가 없으므로 제목을 그대로 쓴다(이미 풀린 글)."""
-    title = v.title if archived else reveal_sections(s, inv.scope_of(v), v.title)[0] if v.title else None
-    return {"inv_seq": v.inv_seq, "run_id": v.run_id, "agent_cd": v.agent_cd, "status": v.status, "title": title, "top_cause": v.top_cause,
-            "causes": _json(v.causes) or [], "opened_at": _iso(v.opened_at), "done_at": _iso(v.done_at), "model_used": bool(v.model_used),
+    causes = _json(v.causes) or []
+    title, top, causes = (v.title, v.top_cause, causes) if archived else reveal_sections(s, inv.scope_of(v), [v.title, v.top_cause, causes])[0]
+    return {"inv_seq": v.inv_seq, "run_id": v.run_id, "agent_cd": v.agent_cd, "status": v.status, "title": title, "top_cause": top,
+            "causes": causes, "opened_at": _iso(v.opened_at), "done_at": _iso(v.done_at), "model_used": bool(v.model_used),
             "send_result": v.send_result, "verdict": v.verdict, "verdict_note": v.verdict_note, "verdict_by": v.verdict_by,
             "verdict_at": _iso(v.verdict_at)}
 

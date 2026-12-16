@@ -674,6 +674,7 @@ services:
       SHOWCASE_SCHEME: ${SHOWCASE_SCHEME:-https}
       SHOWCASE_URL_SUFFIX: ${SHOWCASE_URL_SUFFIX:-}
       SHOWCASE_DEMO_PASSWORD: ${SHOWCASE_DEMO_PASSWORD:-Demo#pass2027}
+      SHOWCASE_DRILL_PER_DAY: ${SHOWCASE_DRILL_PER_DAY:-5}  # 첫 화면에 적는 조사 횟수(허브의 HUB_DRILL_PER_DAY와 같은 값)
       CADDY_SITE_PREFIX: ${CADDY_SITE_PREFIX:-}
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro

@@ -89,7 +89,8 @@ def test_한_번에_하나_24시간에_정한_횟수만(on, app, db, client, ito
     with db() as s:  # 하루가 지나면 다시 된다. 옮긴 날짜가 아니라 실제 시각으로 센다
         for d in s.scalars(select(OpDrill)):
             d.started_epoch -= drill.DAY_SEC
-    assert itops.get("/api/v1/op/drills").json()["left"] == 2
+    b = itops.get("/api/v1/op/drills").json()
+    assert b["left"] == 2 and {c["case"]: c["last"] for c in b["cases"] if c["last"]} == {"dlp-stolen": 1, "planted": 2}
 
 
 def test_지난_체험의_기록은_지우고_조사_기록은_남긴다(on, app, db, client, itops, agent):

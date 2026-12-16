@@ -166,7 +166,8 @@ def test_기록은_IT_OPS에게만_가고_이름은_사람에게만_되돌린다
     run = opened(app, db, agent, user_ref="150012")
     r = tool(client, agent, "ops.alerts", run)
     assert r.json()["items"][0]["user"] == "P001"
-    r = post(client, agent, run, refs=r.json()["refs"], sections=[{"title": "P001 계정", "lines": ["P001이 로그인함"], "버릴칸": 1}])
+    r = post(client, agent, run, refs=r.json()["refs"], sections=[{"title": "P001 계정", "lines": ["P001이 로그인함"], "버릴칸": 1}],
+             causes=[{"name": "P001 입력 오류", "likelihood": "높음"}])
     assert r.status_code == 200 and r.json()["send_result"] == "기록만"
     sent = [m for m in mailer().sent if "경보 조사" in m.subject]
     assert [m.to for m in sent] == ["120015@example.invalid"] and "김도윤(150012)" in sent[0].body
@@ -176,7 +177,9 @@ def test_기록은_IT_OPS에게만_가고_이름은_사람에게만_되돌린다
         assert s.scalars(select(SyNotice).where(SyNotice.kind == "경보조사")).one().to_group_cd == "IT-OPS"
     d = itops.get("/api/v1/op/investigations/1").json()
     assert d["title"] == "김도윤(150012) 계정" and d["evidence"][0]["available"] and d["alerts"][0]["severity"] == "상"
-    assert "김도윤" not in events(db, "조사기록")[0].detail
+    board = itops.get("/api/v1/op/investigations").json()
+    assert "김도윤(150012) 입력 오류" == d["top_cause"] == d["causes"][0]["name"] == board["investigations"][0]["top_cause"] == board["verdicts"][0]["cause"]
+    assert "김도윤" not in events(db, "조사기록")[0].detail and v.top_cause == "P001 입력 오류"
 
 
 def test_기록에_든_링크와_주소는_허브가_지운다(app, db, client, agent):
