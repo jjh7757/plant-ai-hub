@@ -1,0 +1,46 @@
+# 계정과 서버의 담당자 연락처(AI 02 9.8절). 조사 화면의 "본인에게 전화로 확인"에 쓴다. 모두 가상 인물이다.
+# 업무용 연락처만 적는다(개인 휴대전화는 허브가 갖지 않는다, 02 2.5절). 화면(IT-OPS)에만 보이고 에이전트와 모델에는 보내지 않는다.
+# 국번 000은 쓰이지 않는 번호다.
+
+[[contact]]
+accounts = ["ext01"]
+name = "문재혁"
+dept = "대양엔지니어링(협력사)"
+tel = "000-0000-2201"
+email = "jh.moon@daeyang-eng.example"
+
+[[contact]]
+accounts = ["kim.ys"]
+name = "김윤서"
+dept = "기계설계팀"
+tel = "내선 1412"
+email = "kim.ys@garampower.example"
+
+[[contact]]
+accounts = ["choi.mj"]
+name = "최민재"
+dept = "기계설계팀"
+tel = "내선 1417"
+email = "choi.mj@garampower.example"
+
+[[contact]]
+accounts = ["park.sy"]
+name = "박소연"
+dept = "구매팀"
+tel = "내선 1503"
+email = "park.sy@garampower.example"
+
+[[contact]]
+accounts = ["lee.jh"]
+name = "이준호"
+dept = "PM팀"
+tel = "내선 1308"
+email = "lee.jh@garampower.example"
+
+[[contact]]
+accounts = ["jung.hw"]
+hosts = ["app", "erp", "pms", "mes", "gw", "db"]
+name = "정해원"
+dept = "IT팀, 업무 서버 담당"
+tel = "내선 1136"
+email = "jung.hw@garampower.example"

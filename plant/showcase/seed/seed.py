@@ -80,6 +80,7 @@ ENV_APP = D.WORK / "showcase.env"
 ENV_OWNER = D.WORK / "showcase-owner.env"
 ENV_BACKUP = D.WORK / "backup.env"
 ENV_COLLECT = D.WORK / "collector.env"
+ENV_RESPOND = D.WORK / "respond.env"
 
 
 def write_env_files() -> None:
@@ -109,7 +110,8 @@ def write_env_files() -> None:
         f"PLANTCOLLECT_DATA_DIR={COLLECT_DATA}", f"PLANTCOLLECT_MSSQL_PASSWORD={E['MONITOR_OP_DB_PASSWORD']}",
         "PLANTCOLLECT_MAIL_CONTAINER=", "PLANTCOLLECT_MAIL_SMTP=127.0.0.1:1025", f"PLANTCOLLECT_DISKS=작업볼륨={COLLECT_DATA}",
     ]
-    for path, lines in ((ENV_APP, app), (ENV_OWNER, owner), (ENV_BACKUP, backup), (ENV_COLLECT, collect)):
+    for path, lines in ((ENV_APP, app), (ENV_OWNER, owner), (ENV_BACKUP, backup), (ENV_COLLECT, collect),
+                        (ENV_RESPOND, ["PLANTRESPOND_DATA_DIR=/var/lib/plant/respond"])):
         path.write_text("# 시연 서버 시드(컨테이너 /tmp에만, 끝나면 없어진다)\n" + "\n".join(lines) + "\n", encoding="utf-8")
         path.chmod(0o600)
     for day in (D.PREP_DAY, D.DAY):
@@ -239,12 +241,12 @@ def reset_and_pair() -> None:
             D.say(f"--- reset_{s}.log 끝\n" + "\n".join((D.WORK / f"reset_{s}.log").read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
         raise RuntimeError("reset 실패")
 
-    D.stage("① 짝짓기: 네 시스템 여섯 + 허브 읽기 넷 + RT 선판독 둘 + 실행 넷(HUB_EXEC_ENC_KEY) + backup-to-hub")
+    D.stage("① 짝짓기: 네 시스템 여섯 + 허브 읽기 넷 + RT 선판독 둘 + 실행 넷(HUB_EXEC_ENC_KEY) + backup-to-hub + 조치 서버 둘")
     p = subprocess.run([sys.executable, str(PLANT / "tools" / "pair_systems.py"), "--env-file", ENV_APP.as_posix(), "--backup",
-                        "--backup-env-file", ENV_BACKUP.as_posix()], capture_output=True, encoding="utf-8", errors="replace",
+                        "--backup-env-file", ENV_BACKUP.as_posix(), "--respond", "--respond-env-file", ENV_RESPOND.as_posix(), "--respond-host", "respond"], capture_output=True, encoding="utf-8", errors="replace",
                        env=dict(base_env(), HUB_EXEC_ENC_KEY=E["HUB_EXEC_ENC_KEY"]))
     (D.WORK / "pair.log").write_text(p.stdout + p.stderr, encoding="utf-8")
-    D.check(p.returncode == 0 and p.stdout.count("완료") == 17, f"연동 계정 17개 짝짓기({p.stdout.count('완료')}개 완료)")
+    D.check(p.returncode == 0 and p.stdout.count("완료") == 19, f"연동 계정 19개 짝짓기({p.stdout.count('완료')}개 완료)")
     if p.returncode != 0:
         raise RuntimeError("짝짓기 실패:\n" + p.stdout[-800:] + p.stderr[-800:])
 

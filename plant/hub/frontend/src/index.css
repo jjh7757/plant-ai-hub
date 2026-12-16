@@ -80,6 +80,63 @@ summary { width: fit-content; cursor: pointer; color: var(--color-accent); }
 .doc ul { list-style: disc; }
 .doc li { padding: 2px 0; }
 .doc li::marker { color: var(--color-ink-2); }
+/* 경보 조사의 할 일 */
+.todo { max-width: 760px; margin: 0; padding: 0; list-style: none; }
+.todo > li { padding: 16px 0; border-top: 1px solid var(--color-line-soft); }
+.todo-title { margin-bottom: 8px; font-size: 15px; line-height: 22px; color: #fff; }
+.todo-note { margin-bottom: 4px; font-size: 13px; line-height: 20px; color: var(--color-ink-2); }
+.todo-more { margin-top: 4px; color: var(--color-ink-2); font-size: 12px; line-height: 18px; word-break: break-all; }
+.todo-raw { max-width: 760px; font-size: 13px; line-height: 20px; color: var(--color-ink-2); }
+.todo-raw summary { cursor: pointer; }
+.todo-raw ul { margin: 8px 0 0; padding-left: 18px; list-style: disc; }
+.pairs { margin: 0 0 8px; font-size: 14px; line-height: 22px; }
+.pairs + .pairs { padding-top: 8px; }
+.pairs > div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 12px; }
+@media (min-width: 900px) { .pairs.wide > div { grid-template-columns: 120px minmax(0, 1fr); padding: 3px 0; } }
+.pairs dt { color: var(--color-ink-2); }
+.pairs dd { margin: 0; overflow-wrap: anywhere; }
+/* 경보 조사 첫 쪽: 구성 그림과 조치 */
+.cause { max-width: 900px; margin: 0 0 16px; font-size: 15px; line-height: 22px; color: #fff; }
+.incident { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
+@media (min-width: 1100px) { .incident { grid-template-columns: minmax(0, 620px) minmax(300px, 1fr); } }
+.topo { display: block; width: 100%; max-width: 620px; height: auto; }
+.topo text { font-family: inherit; }
+.topo-zone { fill: var(--color-ink-2); font-size: 10.5px; text-anchor: end; }
+.topo-rule { stroke: var(--color-line-soft); }
+.topo-node rect { fill: #1f2127; stroke: rgba(204, 204, 220, 0.25); }
+.topo-node text { fill: var(--color-ink); font-size: 12px; text-anchor: middle; }
+.topo-node text.small { font-size: 9.5px; }
+.topo-node .sub { font-size: 10px; }
+.topo-node.dim text { fill: rgba(204, 204, 220, 0.5); }
+.topo-node.dim rect { fill: #181a1f; stroke: rgba(204, 204, 220, 0.14); }
+.topo-node.on rect { stroke: rgba(204, 204, 220, 0.6); }
+.topo-node.bad rect { fill: #4a1621; stroke: #ff5277; stroke-width: 1.5; }
+.topo-node.bad text { fill: #fff; }
+.topo-node.warn rect { stroke: #fbad37; stroke-width: 1.5; }
+.topo-node.warn .sub { fill: #fbad37; }
+.topo-node.ok rect { fill: #12301d; stroke: #6ccf8e; stroke-width: 1.5; }
+.topo-node.ok .sub { fill: #6ccf8e; }
+.topo-line { fill: none; stroke: #ff5277; stroke-width: 2; }
+.topo-line.guess { stroke-dasharray: 5 4; }
+.topo-line.rest { stroke-width: 1; stroke-dasharray: 2 4; opacity: 0.6; }
+.topo-line.fan { stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.55; }
+.topo-line.sent { stroke: #a9abba; stroke-width: 1.5; }
+.topo-head { fill: #ff5277; }
+.topo-head.sent, .topo-tag.sent circle { fill: #a9abba; }
+.topo-cross { fill: none; stroke: #ff5277; stroke-width: 2; }
+.topo-tag circle { fill: #ff5277; stroke: var(--color-ground); stroke-width: 2; }
+.topo-tag text { fill: #111217; font-size: 11px; font-weight: 600; text-anchor: middle; }
+.hops { margin: 0 0 20px; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
+.hops li { display: grid; grid-template-columns: 18px 58px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.hops i { width: 17px; height: 17px; margin-top: 1px; border-radius: 50%; background: #ff5277; color: #111217; font-size: 11px; font-style: normal; font-weight: 600; line-height: 17px; text-align: center; }
+.hops i.sent { background: #a9abba; }
+.acts { margin: 0; padding: 0; list-style: none; }
+.acts li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 7px 0; border-top: 1px solid var(--color-line-soft); }
+.acts label { display: flex; align-items: flex-start; gap: 8px; }
+.acts b { font-weight: 500; color: #fff; }
+.acts input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--gf-primary); }
+.acts-sub .text-ok { color: #6ccf8e; }
+.acts-sub { grid-column: 1 / -1; font-size: 12px; line-height: 18px; color: var(--color-ink-2); }
 
 /* 대화 상자와 알림 */
 .dlg-back { background: rgba(34, 36, 45, 0.5); }

@@ -4,10 +4,11 @@
 |---|---|
 | 키 | 실행 계정(`hubx-to-{sys}`)의 서명 키는 `HUB_EXEC_ENC_KEY`로 묶여 있다. 이 키는 이 프로세스만 받는다(`serve`·`worker`는 지우고 시작) |
 | 계정 고르기 | 계정 ID로 지정한다(`hubx-to-pms`). SQL Server에서는 실행 계정 행만 보이는 보기 `v_exec_account`로 읽는다 |
-| 동작 | 10초마다 `승인` 건을 하나씩 조건부 UPDATE로 `실행중`으로 바꿔 집고(중복 실행 방지), IF-AI-11 또는 12를 **한 번** 부른다 |
+| 동작 | 2초마다 `승인` 건을 하나씩 조건부 UPDATE로 `실행중`으로 바꿔 집고(중복 실행 방지), IF-AI-11 또는 12를 **한 번** 부른다 |
 | 본문 | `{approval_no, approver_emp_no, requester_emp_no, reason}` |
 | 결과 | `실행됨` 또는 `실행실패`(시스템 응답 코드·메시지). 실패해도 다시 부르지 않는다. 감사 사건 `실행`·`실행실패` |
-| DB 권한 | `ap_request`의 상태·실행 칸 갱신, `au_event` 추가, `if_log` 추가(보낸 기록), 실행 계정 보기 읽기, 코드 읽기만 |
+| 조치 | 조사 화면의 차단·분리·계정 잠금(`op_action`, 02 9.8절)도 같은 길로 조치 서버에 한 번 보낸다(`hubx-to-ops`, IF-AI-32) |
+| DB 권한 | `ap_request`·`op_action`의 상태·실행 칸 갱신, `au_event` 추가, `if_log` 추가(보낸 기록), 실행 계정 보기 읽기, 코드 읽기만 |
 
 결과 알림(요청자 화면 알림·메일·대화의 허브 턴·에이전트 `/event`)은 실행기가 하지 않는다. 그 표에 쓸 권한과 에이전트 서명 키
 (`HUB_ENC_KEY`)가 필요하기 때문이다. 허브 작업자의 `AP.NOTIFY`(1분 간격)가 끝난 건을 읽어 알린다.
@@ -34,14 +35,17 @@ from plant_common.system import cfg
 
 from ..au import services as au
 from ..ifm.keys import WRAP_EXEC
+from ..op import actions
+from ..op.models import OpAction
 from . import services as ap
 from .models import ApRequest
 
 log = logging.getLogger("hub.executor")
 
 EXEC_PREFIX = "hubx-to-"
-INTERVAL_SEC = 10
+INTERVAL_SEC = 2
 TIMEOUT_SEC = 15.0
+ACTION_TIMEOUT_SEC = 60.0  # 서비스를 다시 시작하고 응답할 때까지 조치 서버가 기다린다
 
 
 @dataclass
@@ -103,18 +107,10 @@ def _fail_detail(resp: IfResponse) -> tuple[str, str]:
     return str(body.get("code") or f"http_{resp.status}")[:40], str(body.get("message") or resp.text[:300])[:300]
 
 
-def execute_one(s: Session, ap_seq: int, exec_key: str) -> str:
-    """집은 건을 한 번 실행하고 결과를 쓴다(같은 트랜잭션에 감사 사건). 결과 상태 이름."""
-    r = s.get(ApRequest, ap_seq)
-    kind = code_name(r.kind) or ""
-    if_no, leaf = ap.KIND_IF[kind]
-    account_id = EXEC_PREFIX + r.system
-    path = f"/if/v1/{r.system}/ai/accounts/{r.target_emp_no}/{leaf}"
-    payload = {"approval_no": r.approval_no, "approver_emp_no": r.approver_emp_no, "requester_emp_no": r.requester_emp_no,
-               "reason": f"AI 허브 헬프데스크 {ap.KIND_LABEL[kind]} 요청(대화 {r.conversation_seq}, 승인 {r.approval_no})"}
-    started = clock.now_ms()
-    base = dict(direction=accounts.direction_code("보냄"), if_no=if_no, if_key=r.approval_no, account_id=account_id,
-                started_at=started)
+def _call_once(s: Session, account_id: str, if_no: str, if_key: str, path: str, payload: dict, exec_key: str,
+               timeout: float = TIMEOUT_SEC) -> tuple[IfResponse | None, str, str]:
+    """실행 계정으로 서명해 한 번 부르고 보낸 기록을 남긴다. (응답, 코드, 메시지). 계정을 쓸 수 없으면 부르지 않고 응답이 None."""
+    base = dict(direction=accounts.direction_code("보냄"), if_no=if_no, if_key=if_key, account_id=account_id, started_at=clock.now_ms())
     a = load_exec_account(s, account_id)
     reason = "실행 계정이 없습니다." if a is None else a.usable()
     if reason is None and if_no not in {x.strip() for x in (a.allowed_if or "").split(",")}:
@@ -125,19 +121,39 @@ def execute_one(s: Session, ap_seq: int, exec_key: str) -> str:
             key = Cipher(exec_key).decrypt(a.key_enc)
         except ValueError:
             reason = "실행 계정 키를 풀 수 없습니다(HUB_EXEC_ENC_KEY를 확인하십시오)."
-    resp = None
     if reason is not None:
         write_if_log_later(s, **base, peer_system=a.peer_system if a else None, agent_result=result_value("실패"),
                            agent_detail=reason, body=None)
-        code, message, http = "account_unusable", reason, None
-    else:
-        resp = IfClient(base_url=a.base_url, account_id=account_id, sign_key=key, timeout=TIMEOUT_SEC).request(
-            "POST", path, payload=payload)
-        code, message = ("ok", "") if resp.ok else _fail_detail(resp)
-        http = resp.status
-        write_if_log_later(s, **base, peer_system=a.peer_system, request_id=resp.request_id, http_status=resp.status,
-                           agent_result=result_value("성공" if resp.ok else "실패"),
-                           agent_detail=None if resp.ok else f"{code} {message}".strip(), body=None)
+        return None, "account_unusable", reason
+    resp = IfClient(base_url=a.base_url, account_id=account_id, sign_key=key, timeout=timeout).request("POST", path, payload=payload)
+    code, message = ("ok", "") if resp.ok else _fail_detail(resp)
+    write_if_log_later(s, **base, peer_system=a.peer_system, request_id=resp.request_id, http_status=resp.status,
+                       agent_result=result_value("성공" if resp.ok else "실패"),
+                       agent_detail=None if resp.ok else f"{code} {message}".strip(), body=None)
+    return resp, code, message
+
+
+def execute_action(s: Session, action_seq: int, exec_key: str) -> str:
+    """집은 조치를 한 번 실행하고 결과를 쓴다(02 9.8절)."""
+    a = s.get(OpAction, action_seq)
+    resp, code, message = _call_once(s, actions.EXEC_ACCOUNT, actions.IF_ACT, f"action:{action_seq}", actions.ACT_PATH, actions.payload_of(a), exec_key,
+                                     timeout=ACTION_TIMEOUT_SEC)
+    if code == "connection_error":  # 보냈는지 모른다: 막혔다고도 안 막혔다고도 적지 않는다
+        message = "조치 서버의 답을 받지 못했습니다. 장비의 지금 상태를 확인하십시오."
+    return actions.finish(s, a, bool(resp and resp.ok), code, message, resp.status if resp else None)
+
+
+def execute_one(s: Session, ap_seq: int, exec_key: str) -> str:
+    """집은 건을 한 번 실행하고 결과를 쓴다(같은 트랜잭션에 감사 사건). 결과 상태 이름."""
+    r = s.get(ApRequest, ap_seq)
+    kind = code_name(r.kind) or ""
+    if_no, leaf = ap.KIND_IF[kind]
+    account_id = EXEC_PREFIX + r.system
+    path = f"/if/v1/{r.system}/ai/accounts/{r.target_emp_no}/{leaf}"
+    payload = {"approval_no": r.approval_no, "approver_emp_no": r.approver_emp_no, "requester_emp_no": r.requester_emp_no,
+               "reason": f"AI 허브 헬프데스크 {ap.KIND_LABEL[kind]} 요청(대화 {r.conversation_seq}, 승인 {r.approval_no})"}
+    resp, code, message = _call_once(s, account_id, if_no, r.approval_no, path, payload, exec_key)
+    http = resp.status if resp else None
     ok = resp is not None and resp.ok
     result: dict = {"code": code}
     if ok and isinstance(resp.body, dict):
@@ -159,9 +175,21 @@ def execute_one(s: Session, ap_seq: int, exec_key: str) -> str:
 
 
 def run_once(exec_key: str, *, limit: int = 20) -> list[tuple[str, str]]:
-    """`승인` 건을 하나씩 집어 실행한다. (승인 번호, 결과) 목록. 건마다 따로 커밋한다."""
+    """기다리는 조치와 `승인` 건을 하나씩 집어 실행한다. (번호, 결과) 목록. 건마다 따로 커밋한다."""
     db = cfg().database
     done: list[tuple[str, str]] = []
+    for _ in range(limit):  # 조치가 먼저다
+        with db.session() as s:
+            seq = actions.claim(s)
+        if seq is None:
+            break
+        with db.session() as s:
+            try:
+                state = execute_action(s, seq, exec_key)
+            except Exception:  # noqa: BLE001  실행중으로 남는다(사람이 장비를 본다)
+                log.exception("조치 %s 실행 중 오류", seq)
+                state = "오류"
+        done.append((f"action:{seq}", state))
     for _ in range(limit):
         with db.session() as s:
             seq = claim_next(s)

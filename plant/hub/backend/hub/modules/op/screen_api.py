@@ -7,6 +7,8 @@
 | `GET /api/v1/op/monitor?hours=24&auto=1` | 상태판·진행 중인 이상·최근 변화·시간대별 상태와 그래프(`monitor.py`). `auto=1`은 화면의 자동 갱신(세션을 늘리지 않는다) |
 | `GET /api/v1/op/investigations` · `/{seq}` | 경보 조사 기록(최근 100)과 원인별 사람의 판정 수, 상세와 근거, 단계별 조사의 차례(`turns`, AI 06 4절)와 그때 본 기록(`turn_items`). 옮겨 실은 기록(AI 02 9.7절)은 목록 줄에 `archive: true`, 상세에 `archive: {source, note, case, captured_at, loaded_at}`(아니면 `null`)가 붙고 화면 자료는 보관한 것을 그대로 준다 |
 | `POST /api/v1/op/investigations/{seq}/verdict` | `{verdict: 맞음·다름·모름, note?}`. 원인이 맞았는지 사람이 남긴다(감사 `조사판정`) |
+| `GET /api/v1/op/investigations/{seq}/actions` | 할 일의 조치(AI 02 9.8절): 장비의 지금 상태(`device`, IF-AI-31)와 이 조사에서 한 조치(`log`). `auto=1`은 화면의 자동 갱신 |
+| `POST /api/v1/op/investigations/{seq}/actions` | `{kind: 주소차단·서버분리·계정잠금·서비스재시작, op: 적용·해제, target, minutes?}`. `todo`의 `acts`에 있는 대상만 받아 실행기에 넘긴다(감사 `조치요청`). 결과는 `GET /api/v1/op/actions/{action_seq}`로 본다 |
 
 경보의 `title`·`detail`은 밖에서 온 자유글이다. 화면은 글로만 그리고(HTML로 해석하지 않는다), 의심 표시(01 4.4절 사전)를 붙인다.
 """
@@ -32,8 +34,9 @@ from ..sy.deps import require_groups
 from ..sy.login import undo_access
 from ..sy.services import IT_OPS
 from . import investigate as inv
+from . import actions, path, todo
 from .archive import archive_info, archive_of, archive_view
-from .models import OpAlert, OpBackupRun, OpInvestigation
+from .models import OpAction, OpAlert, OpBackupRun, OpInvestigation
 from .monitor import RANGES, monitor_data
 
 SEVERITIES = ("상", "중", "하", "정보")
@@ -74,6 +77,22 @@ def inv_json(s, v: OpInvestigation, archived: bool = False) -> dict:
             "causes": _json(v.causes) or [], "opened_at": _iso(v.opened_at), "done_at": _iso(v.done_at), "model_used": bool(v.model_used),
             "send_result": v.send_result, "verdict": v.verdict, "verdict_note": v.verdict_note, "verdict_by": v.verdict_by,
             "verdict_at": _iso(v.verdict_at)}
+
+
+def investigation_view(s, v: OpInvestigation) -> dict:
+    """상세 화면 자료. 할 일(`todo`)과 구성 그림(`path`)은 저장하지 않고 여기서 만든다."""
+    a = archive_of(s, v.inv_seq)
+    if a is not None:  # 옮겨 실은 기록: 보관한 화면 자료를 그대로 돌려준다
+        out = {**inv_json(s, v, archived=True), **archive_view(a), "archive": archive_info(a)}
+    else:
+        scope, sections, turns = inv.scope_of(v), _json(v.body) or [], turns_view(s, inv.scope_of(v))
+        seen = list(dict.fromkeys(ref for t in turns for c in t["calls"] for ref in c["refs"]))
+        out = {**inv_json(s, v), "sections": sections, "shown": reveal_sections(s, scope, sections)[0], "model_note": v.model_note,
+               "recipients": _json(v.recipients) or [], "alerts": [alert_json(x) for x in inv.alerts_of(s, v.inv_seq)],
+               "evidence": evidence_rows(s, _json(v.refs) or [], scope),
+               "turns": reveal_sections(s, scope, turns)[0], "turn_items": evidence_rows(s, seen, scope), "archive": None}
+    items = out["evidence"] + out["turn_items"]
+    return {**out, "todo": todo.build(out["shown"], out["alerts"], items), "path": path.build(out["alerts"], items)}
 
 
 def _days(days: int) -> int:
@@ -155,17 +174,33 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
             v = s.get(OpInvestigation, inv_seq)
             if v is None:
                 raise NotFound("조사 기록이 없습니다.")
-            a = archive_of(s, inv_seq)
-            if a is not None:  # 옮겨 실은 기록: 보관한 화면 자료를 그대로 돌려준다
-                return {**inv_json(s, v, archived=True), **archive_view(a), "archive": archive_info(a)}
-            sections = _json(v.body) or []
-            turns = turns_view(s, inv.scope_of(v))
-            seen = list(dict.fromkeys(ref for t in turns for c in t["calls"] for ref in c["refs"]))
-            return {**inv_json(s, v), "sections": sections, "shown": reveal_sections(s, inv.scope_of(v), sections)[0], "model_note": v.model_note,
-                    "recipients": _json(v.recipients) or [], "alerts": [alert_json(a) for a in inv.alerts_of(s, inv_seq)],
-                    "evidence": evidence_rows(s, _json(v.refs) or [], inv.scope_of(v)),
-                    "turns": reveal_sections(s, inv.scope_of(v), turns)[0], "turn_items": evidence_rows(s, seen, inv.scope_of(v)),
-                    "archive": None}
+            return investigation_view(s, v)
+
+    @r.get("/api/v1/op/investigations/{inv_seq}/actions", summary="조치할 장비의 지금 상태와 한 조치 (H15)")
+    def action_board(inv_seq: int, auto: bool = Query(default=False), p: Principal = Depends(itops)):
+        with database.session() as s:
+            if auto:
+                undo_access(s, p)
+            if s.get(OpInvestigation, inv_seq) is None:
+                raise NotFound("조사 기록이 없습니다.")
+            return {"device": actions.device(s), "log": actions.log_of(s, inv_seq)}
+
+    @r.post("/api/v1/op/investigations/{inv_seq}/actions", summary="조치 실행하기 (H15)")
+    def act(inv_seq: int, body: dict = Body(...), p: Principal = Depends(itops)):
+        with database.session() as s:
+            v = s.get(OpInvestigation, inv_seq)
+            if v is None:
+                raise NotFound("조사 기록이 없습니다.")
+            acts = [a for x in investigation_view(s, v)["todo"] for a in x["acts"]]
+            return actions.action_json(actions.request(s, v, acts, body, by=p.user_id))
+
+    @r.get("/api/v1/op/actions/{action_seq}", summary="조치 하나의 결과 (H15)")
+    def action(action_seq: int, p: Principal = Depends(itops)):
+        with database.session() as s:
+            a = s.get(OpAction, action_seq)
+            if a is None:
+                raise NotFound("조치가 없습니다.")
+            return actions.action_json(a)
 
     @r.post("/api/v1/op/investigations/{inv_seq}/verdict", summary="원인이 맞았는지 남기기 (H15)")
     def verdict(inv_seq: int, body: dict = Body(...), p: Principal = Depends(itops)):

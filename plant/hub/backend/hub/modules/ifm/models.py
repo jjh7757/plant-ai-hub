@@ -35,7 +35,7 @@ class IfAccount(Base, CompanyMixin, AuditMixin):
     prev_key_enc: Mapped[bytes | None] = mapped_column(Bin(512))
     prev_valid_until: Mapped[datetime | None] = mapped_column(DT)
     key_hint: Mapped[str | None] = mapped_column(Char(4))
-    # 서명 키를 묶은 암호화 키: 일반(HUB_ENC_KEY) · 실행(HUB_EXEC_ENC_KEY). 실행은 hubx-to-* 넷뿐이다(01 5.3절)
+    # 서명 키를 묶은 암호화 키: 일반(HUB_ENC_KEY) · 실행(HUB_EXEC_ENC_KEY). 실행은 hubx-to-* 다섯뿐이다(01 5.3절)
     key_wrap: Mapped[str] = mapped_column(NStr(4), default="일반")
     base_url: Mapped[str | None] = mapped_column(Str(200))
     allowed_if: Mapped[str | None] = mapped_column(Str(200))

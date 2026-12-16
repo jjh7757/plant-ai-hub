@@ -7,8 +7,8 @@
 - serve: http://127.0.0.1:8500. 시작 때 `hub.toml`의 해시와 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절).
   서버 프로세스는 `HUB_EXEC_ENC_KEY`를 갖지 않는다: 환경에 있으면 지우고 경고한다(01 5.3절).
 - worker: 예약 작업 실행기(`RT.PREREAD`·`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`·`OP.RECORD.PURGE`).
-- executor [--interval 10] [--once]: 승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`가 있어야 뜬다. `승인` 건을 집어 실행 계정
-  `hubx-to-{sys}`로 IF-AI-11·12를 한 번 부른다(재시도 없음).
+- executor [--interval 2] [--once]: 승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`가 있어야 뜬다. `승인` 건을 집어 실행 계정
+  `hubx-to-{sys}`로 IF-AI-11·12를 한 번 부른다(재시도 없음). 조사 화면의 조치(02 9.8절)도 `hubx-to-ops`로 IF-AI-32를 한 번 부른다.
 - ifkey: 다른 시스템과 같은 설치 길이다. `issue <받음 계정>`은 표준 출력에 키 원문 한 줄만, `input <보냄 계정>`은 환경 변수
   `PLANT_IF_KEY`로만 키를 받는다. 실행 계정(`hubx-to-*`)은 `HUB_EXEC_ENC_KEY`가 있어야 넣을 수 있다.
 - audit verify [--from YYYY-MM-DD]: 해시 사슬·앵커·백업 구역 사본 대조. 실패면 종료 코드 1.
@@ -43,6 +43,7 @@ from pathlib import Path
 from plant_common.db import Database
 
 from .modules.ap.models import EXEC_COLUMNS
+from .modules.op.models import ACTION_EXEC_COLUMNS
 
 log = logging.getLogger("hub.cli")
 
@@ -63,6 +64,10 @@ MSSQL_PERMISSIONS = [
     "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.ap_request TO hub_exec",
     "IF USER_ID(N'hub_exec') IS NOT NULL GRANT UPDATE (" + ", ".join(EXEC_COLUMNS) + ") ON dbo.ap_request TO hub_exec",
     "IF USER_ID(N'hub_exec') IS NOT NULL DENY INSERT, DELETE ON dbo.ap_request TO hub_exec",
+    # - 조사 화면의 조치(op_action, 02 9.8절): 읽기와 상태·결과 칸만. 대상은 못 고친다
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.op_action TO hub_exec",
+    "IF USER_ID(N'hub_exec') IS NOT NULL GRANT UPDATE (" + ", ".join(ACTION_EXEC_COLUMNS) + ") ON dbo.op_action TO hub_exec",
+    "IF USER_ID(N'hub_exec') IS NOT NULL DENY INSERT, DELETE ON dbo.op_action TO hub_exec",
     # - 보낸 기록(if_log) 추가와 코드 읽기(상태 코드·연동 방향)
     "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT, INSERT ON dbo.if_log TO hub_exec",  # INSERT의 OUTPUT(새 번호)에 SELECT가 필요하다
     "IF USER_ID(N'hub_exec') IS NOT NULL GRANT SELECT ON dbo.sy_minor_code TO hub_exec",
@@ -494,7 +499,7 @@ def main(argv: list[str] | None = None) -> int:
     wp.add_argument("--interval", type=int, default=20)
     wp.add_argument("--once", action="store_true")
     ep = sub.add_parser("executor", help="승인 실행기(HUB_EXEC_ENC_KEY 필요)")
-    ep.add_argument("--interval", type=int, default=10)
+    ep.add_argument("--interval", type=int, default=2)
     ep.add_argument("--once", action="store_true")
     ikp = sub.add_parser("ifkey", help="연동 계정의 인증키를 발급(받음)하거나 넣는다(보냄)")
     iks = ikp.add_subparsers(dest="ifkey_cmd", required=True)

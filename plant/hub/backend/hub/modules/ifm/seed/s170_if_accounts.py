@@ -1,9 +1,10 @@
-"""허브의 연동 계정 열두 개(AI 02 1절, RT 선판독 AI 09 4.1절). 키는 설치 때 넣는다(`hub ifkey issue|input`, `plant/tools/pair_systems.py`).
+"""허브의 연동 계정 열네 개(AI 02 1절, RT 선판독 AI 09 4.1절). 키는 설치 때 넣는다(`hub ifkey issue|input`, `plant/tools/pair_systems.py`).
 
 - 보냄 `hub-to-{sys}`: 읽기. 서명 키는 `HUB_ENC_KEY`로 묶는다(허브 서버가 푼다).
 - 보냄 `hubx-to-{sys}`: 실행(IF-AI-11·12). 서명 키는 `HUB_EXEC_ENC_KEY`로 묶는다(`key_wrap = 실행`, 승인 실행기만 푼다).
 - 받음 `backup-to-hub`(IF-AI-21·23), `ops-to-hub`(IF-AI-22·24·25), `mes-to-hub`(IF-AI-26).
 - 보냄 `hub-to-mes`는 영상 가져오기(IF-AI-28, 읽기)도 한다. 보냄 `hubr-to-mes`: RT 선판독 결과(IF-AI-27, MES `qi_nde_ai`에만 쓴다).
+- 보냄 `hub-to-ops`·`hubx-to-ops`: 조치 서버의 상태 읽기(IF-AI-31)와 조치(IF-AI-32, 실행 묶음. 02 9.8절).
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ ACCOUNTS = [
     ("운영수집기", "받음", "ops-to-hub", "IF-AI-22,IF-AI-24,IF-AI-25", None, "일반"),
     ("MES", "받음", "mes-to-hub", "IF-AI-26", None, "일반"),
     ("MES", "보냄", "hubr-to-mes", "IF-AI-27", "http://127.0.0.1:8300", "일반"),
+    ("조치서버", "보냄", "hub-to-ops", "IF-AI-31", "http://127.0.0.1:8700", "일반"),
+    ("조치서버", "보냄", "hubx-to-ops", "IF-AI-32", "http://127.0.0.1:8700", "실행"),
 ]
 
 

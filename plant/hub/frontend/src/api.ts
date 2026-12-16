@@ -122,7 +122,36 @@ export interface InvestigationArchive { source: string; note: string | null; cas
 export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "archive"> {
   archive: InvestigationArchive | null;
   sections: BriefSection[]; shown: BriefSection[]; model_note: string | null; recipients: string[]; alerts: OpAlert[]; evidence: EvidenceItem[];
-  turns: InvestTurn[]; turn_items: EvidenceItem[];
+  turns: InvestTurn[]; turn_items: EvidenceItem[]; todo: TodoItem[]; path: IncidentPath;
+}
+
+/** 구성 그림에 그릴 것(op/path.py). `추정`은 기록이 없는 구간이다. */
+export interface PathHop { from: string; to: string[]; via?: string; state: "통과" | "차단" | "추정"; at: string; text: string; refs: string[] }
+export interface IncidentPath {
+  rows: { name: string; nodes: { id: string; name: string; hosts: string[] }[] }[]; outside: { id: string; name: string }[];
+  marks: { id: string; level: "이상" | "주의"; text: string }[]; hops: PathHop[];
+}
+
+/** 물어볼 사람(op/contacts.toml). 목록에 없는 계정이면 이름·전화·메일이 빈다. */
+export interface TodoPerson { id: string; name: string; dept: string; tel: string; email: string; ask: string; refs: string[] }
+/** 확인 순서를 묶고 저장된 기록에서 답을 붙인 할 일(op/todo.py). `조회`는 답이 다 나온 것. */
+export interface TodoItem {
+  key: string; kind: "조회" | "사람" | "조치"; title: string; people: TodoPerson[]; facts: { label: string; text: string; refs: string[] }[]; notes: string[];
+  acts: TodoAct[]; asks: { text: string; model: boolean }[]; model: boolean;
+}
+
+/** 조사 화면에서 바로 실행하는 조치(op/actions.py). 대상은 저장된 기록에서만 나온다. */
+export type ActionKind = "주소차단" | "서버분리" | "계정잠금" | "서비스재시작";
+export interface TodoAct { kind: ActionKind; target: string; name: string }
+export interface ActionRow {
+  action_seq: number; kind: ActionKind; op: "적용" | "해제"; target: string; minutes: number | null; state: "대기" | "실행중" | "성공" | "실패";
+  by: string; requested_at: string; done_at: string | null; message: string | null;
+}
+/** 장비의 지금 상태(IF-AI-31)와 이 조사에서 한 조치(최근 것부터). */
+export interface ActionBoard {
+  device: { connected: boolean; label: string; can: ActionKind[]; active: { kind: ActionKind; target: string; left_sec: number | null; hits: number }[];
+    sessions: { user: string; from: string; since: string }[]; services: { name: string; up: boolean }[]; errors: string[] };
+  log: ActionRow[];
 }
 
 /** 단계별 조사의 차례: 모델이 고른 조회와 결론(허브가 보관한 기록). */

@@ -12,7 +12,7 @@ uv run hub reset                         # 스키마 + seed (data/hub.db). 시�
 uv run hub serve                         # http://127.0.0.1:8500  (HUB_DOCS=1이면 /docs)
 # HUB_TOML=<경로>를 주면 저장소의 hub.toml 대신 그 파일을 읽는다(점검용 임시 설정). 시작 때 감사 `설정변경`의 해시도 그 파일의 것
 uv run hub worker                        # 예약 작업 실행기 (--once 한 번만)
-$env:HUB_EXEC_ENC_KEY="…"; uv run hub executor   # 승인 실행기(10초 간격, --once 한 번만). 이 키는 이 프로세스에만 준다
+$env:HUB_EXEC_ENC_KEY="…"; uv run hub executor   # 승인 실행기(2초 간격, --once 한 번만). 이 키는 이 프로세스에만 준다
 uv run hub job run OPS.MORNING [--since 2027-01-18T00:00:00]   # 예약 작업 하나를 지금 수동 실행
 uv run hub agent setup ../../agents/ops_morning/manifest.json --env-file ../../agents/ops_morning/.env   # 시연: 등록·설치, 비밀은 .env에만
 uv run hub sync-employees [--full]       # 사원 동기화 지금 한 번 (ERP IF-AI-03)
@@ -57,7 +57,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`), 옮겨 실은 조사 기록(`archive.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -95,7 +95,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `/login`, `/setup#토큰` | H01 로그인·2단계 인증·첫 비밀번호 | 전원 | `auth/{login,mfa,setup,logout,me}` |
 | `/dashboard` | H02 대시보드 | IT-OPS | `sy/dashboard` |
 | `/monitor` | H14 모니터링(숫자·시간대별 상태·그래프·진행 중인 이상, 1분마다 갱신) | IT-OPS | `op/monitor` |
-| `/investigations[/{seq}]` | H15 경보 조사(조사 기록·조사한 경보·근거, 원인 판정) | IT-OPS | `op/investigations[/{seq}[/verdict]]`. 옮겨 실은 기록은 목록 `archive`(참·거짓), 상세 `archive`(출처·메모·사례·뽑은 시각·실은 시각, 아니면 null) |
+| `/investigations[/{seq}]` | H15 경보 조사(조사 기록·조사한 경보·근거, 원인 판정) | IT-OPS | `op/investigations[/{seq}[/verdict·/actions]]`, `op/actions/{번호}`. 첫 쪽은 구성 그림(`path`)과 바로 실행하는 조치(AI 02 9.8절). 옮겨 실은 기록은 목록 `archive`(참·거짓), 상세 `archive`(출처·메모·사례·뽑은 시각·실은 시각, 아니면 null) |
 | `/briefings[/{seq}]` | H03 아침 점검 결과 | IT-OPS | `bf/briefings[/{seq}]` |
 | `/approvals[/{no}]` | H07 승인함 | IT-OPS | `ap/requests…` (승인은 [인증번호 받기] → [승인] 두 단계) |
 | `/agents[/{cd}]` | H04·H05 에이전트 관리·설치 | IT-OPS | `ag/agents…`, `ag/tools` |
@@ -175,7 +175,7 @@ npm run test:hub         # vitest(화면 계산 함수)
    - 요청자 본인은 승인·반려할 수 없다(403 `self_approval`).
    - 승인마다 그 건에 묶인 인증번호를 다시 받는다(`…/mfa` → `…/approve {code}`). 로그인 때의 2단계 인증으로 대신하지 않는다.
    - 승인 직전에 IF-AI-02로 다시 본다. 이미 풀렸으면 `취소`(사유 "이미 해결", 감사 `취소`)하고 409 `already_resolved`를 돌려준다.
-6. `hub executor`가 10초마다 `승인` 건을 조건부 UPDATE로 `실행중`으로 집는다. 그리고 `hubx-to-{sys}`로 IF-AI-11·12를 **한 번** 부른다(서명 v2).
+6. `hub executor`가 2초마다 `승인` 건을 조건부 UPDATE로 `실행중`으로 집는다. 그리고 `hubx-to-{sys}`로 IF-AI-11·12를 **한 번** 부른다(서명 v2).
    결과는 `실행됨` 또는 `실행실패`(시스템 응답 코드·메시지)이고, 감사 `실행`·`실행실패`가 남는다. 다시 부르지 않는다.
 7. 작업자의 `AP.NOTIFY`가 결과를 알린다: 요청자 화면 알림(`sy_notice`)·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`.
    `/event` 본문은 `{event: "approval.resolved", conversation_id, approval_no, kind, system, state, result_code}`이고 사번은 없다.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 재시드(서버, root): 방문자가 바꾼 것을 모두 처음 시연 상태로 되돌린다. 로컬 실측 9분, t3.xlarge는 CPU 추론이 느려 더 걸린다.
-# 1. 상시 앱 컨테이너를 멈춘다(시드가 같은 포트로 임시 서버를 띄운다). DB·메일함·추론 서버·Caddy는 그대로.
+# 1. 상시 앱 컨테이너를 멈춘다(시드가 같은 포트로 임시 서버를 띄운다. 조치 서버는 다시 뜨면서 방문자가 건 차단이 풀린다). DB·메일함·추론 서버·Caddy는 그대로.
 # 2. 복구 시험 인스턴스(mssql-rt)와 그 준비(마스터 키·restore_rt·백업 인증서 넘기기)를 켠다.
 # 3. 모델 원본 받기(model-fetch: 고정 revision 목록을 다시 받고, 없는 원본 파일만 받는다).
 # 4. 시드(seeder): DB reset → 짝짓기 → 새 거래 → 경보 → 백업·복구 시험 → 수집기 → 모델 반입 → 에이전트 → 아침 점검 → 대조.
@@ -23,7 +23,7 @@ RUNTIME=${SHOWCASE_RUNTIME_ENV:-$BASE/runtime.env}
 SECRETS_ENV=${SHOWCASE_SECRETS_ENV:-$BASE/secrets/showcase.env}
 cd "$APPDIR"
 C=(docker compose --env-file "$RUNTIME" --env-file "$SECRETS_ENV")
-APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor ops-morning helpdesk incident collector)
+APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor respond ops-morning helpdesk incident collector)
 
 t0=$(date +%s)
 echo "== 1. 상시 앱 멈춤"

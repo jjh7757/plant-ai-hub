@@ -2,6 +2,7 @@
 import type { EvidenceItem } from "../api";
 import { listOf, plainTitle, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
+import { recordLine, toolName } from "../lib/investigate";
 import { stateColor } from "../lib/monitor";
 import { label } from "../lib/status";
 import { Badge, Block, Empty } from "./Parts";
@@ -42,14 +43,14 @@ export function Evidence({ items }: { items: EvidenceItem[] }) {
   return (
     <div className="overflow-x-auto">
       <table className="tbl">
-        <thead><tr><th>도구</th><th>구역</th><th>모델 전송</th><th>값</th></tr></thead>
+        <thead><tr><th>기록</th><th>시각</th><th>내용</th><th>모델 전송</th></tr></thead>
         <tbody>
           {items.map((it) => it.available ? (
             <tr key={it.ref} title={`${it.ref}, ${it.grade_name}, ${dt(it.expires_at)}까지 보관`}>
-              <td className="whitespace-nowrap">{it.tool_cd}</td>
-              <td className="whitespace-nowrap">{it.source_system}{it.section ? ` ${it.section}` : ""}</td>
+              <td className="whitespace-nowrap">{toolName(it.tool_cd ?? "")}<div className="text-[12px] text-ink-2">{it.source_system}{it.section ? ` ${it.section}` : ""}</div></td>
+              <td className="font-mono whitespace-nowrap">{recordLine(it.tool_cd ?? "", it.value)?.at}</td>
+              <td className="break-all">{it.suspect && <span className="badge badge-bad mr-1">주입 의심</span>}{it.value == null ? "" : recordLine(it.tool_cd ?? "", it.value)?.text ?? brief(it.value)}</td>
               <td className="whitespace-nowrap"><i className="gf-dot" style={{ background: stateColor(ROUTE[it.route ?? ""] ?? "중") }} />{label(it.route)}</td>
-              <td className="text-[12px] break-all text-ink-2">{it.suspect && <span className="badge badge-bad mr-1">주입 의심</span>}{it.value == null ? "" : brief(it.value)}</td>
             </tr>
           ) : <tr key={it.ref}><td colSpan={4} className="text-ink-2">보관 기간이 지났습니다.</td></tr>)}
         </tbody>

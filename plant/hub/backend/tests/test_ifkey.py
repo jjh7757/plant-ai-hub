@@ -33,13 +33,15 @@ def acct(db, account_id):
 def test_seeded_accounts(db):
     with db() as s:
         rows = {a.account_id: a for a in s.scalars(select(IfAccount))}
-        assert len(rows) == 12
+        assert len(rows) == 14
         assert rows["hub-to-erp"].allowed_if == "IF-AI-01,IF-AI-02,IF-AI-03" and code_name(rows["hub-to-erp"].direction) == "보냄"
         assert all(rows[f"hubx-to-{x}"].key_wrap == "실행" and rows[f"hubx-to-{x}"].allowed_if == "IF-AI-11,IF-AI-12"
                    for x in ("erp", "pms", "mes", "gw"))
         assert all(rows[f"hub-to-{x}"].key_wrap == "일반" for x in ("erp", "pms", "mes", "gw"))
         assert rows["backup-to-hub"].allowed_if == "IF-AI-21,IF-AI-23" and rows["ops-to-hub"].allowed_if == "IF-AI-22,IF-AI-24,IF-AI-25"
         assert code_name(rows["backup-to-hub"].peer_system) == "백업서버"
+        assert (rows["hub-to-ops"].allowed_if, rows["hub-to-ops"].key_wrap) == ("IF-AI-31", "일반")  # 허브 서버는 상태만 읽는다
+        assert (rows["hubx-to-ops"].allowed_if, rows["hubx-to-ops"].key_wrap) == ("IF-AI-32", "실행")
 
 
 def test_issue_prints_key_only_once(boot, db, capsys):

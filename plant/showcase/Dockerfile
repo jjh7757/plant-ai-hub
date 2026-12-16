@@ -42,7 +42,7 @@ ENV UV_PYTHON_DOWNLOADS=never \
     PYTHONUNBUFFERED=1 \
     TZ=Asia/Seoul
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tzdata \
+ && apt-get install -y --no-install-recommends tzdata nftables \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd -g 10500 plant && useradd -u 10500 -g plant -M -d /nonexistent -s /usr/sbin/nologin plant
 WORKDIR /app/plant
@@ -59,14 +59,15 @@ COPY agents/helpdesk/pyproject.toml agents/helpdesk/uv.lock agents/helpdesk/
 COPY agents/incident/pyproject.toml agents/incident/uv.lock agents/incident/
 COPY ops/collector/pyproject.toml ops/collector/uv.lock ops/collector/
 COPY ops/backup/pyproject.toml ops/backup/uv.lock ops/backup/
+COPY ops/responder/pyproject.toml ops/responder/uv.lock ops/responder/
 RUN set -eu; export UV_CACHE_DIR=/tmp/uv-build; \
     for d in erp/backend pms/backend mes/backend gw/backend hub/backend; do \
       uv sync --frozen --no-dev --extra mssql --no-install-project --directory "$d"; done; \
-    for d in agents/ops_morning agents/helpdesk agents/incident ops/collector ops/backup; do \
+    for d in agents/ops_morning agents/helpdesk agents/incident ops/collector ops/backup ops/responder; do \
       uv sync --frozen --no-dev --no-install-project --directory "$d"; done; \
     rm -rf /tmp/uv-build
 
-# 2) 소스와 프로젝트 자체(편집 설치: 진입점 erp·pms·mes·gw·hub·ops-morning·helpdesk·incident·plantcollect·plantbackup)
+# 2) 소스와 프로젝트 자체(편집 설치: 진입점 erp·pms·mes·gw·hub·ops-morning·helpdesk·incident·plantcollect·plantbackup·plantrespond)
 COPY erp/backend/ erp/backend/
 COPY pms/backend/ pms/backend/
 COPY mes/backend/ mes/backend/
@@ -76,12 +77,13 @@ COPY hub/demo/ hub/demo/
 COPY agents/ agents/
 COPY ops/collector/ ops/collector/
 COPY ops/backup/ ops/backup/
+COPY ops/responder/ ops/responder/
 COPY tools/ tools/
 COPY db/ db/
 RUN set -eu; export UV_CACHE_DIR=/tmp/uv-build; \
     for d in erp/backend pms/backend mes/backend gw/backend hub/backend; do \
       uv sync --frozen --no-dev --extra mssql --directory "$d"; done; \
-    for d in agents/ops_morning agents/helpdesk agents/incident ops/collector ops/backup; do \
+    for d in agents/ops_morning agents/helpdesk agents/incident ops/collector ops/backup ops/responder; do \
       uv sync --frozen --no-dev --directory "$d"; done; \
     rm -rf /tmp/uv-build
 
@@ -101,9 +103,9 @@ RUN set -eu; \
     ln -s /run/agent-secrets/incident/.env agents/incident/.env; \
     # 쓰기 자리: 시스템 data(첨부·DB 파일 아님), 점검 상태(.live), 운영 도구 상태, 에이전트 비밀, 시드 작업 폴더
     for d in erp pms mes gw hub; do mkdir -p "$d/backend/data"; chown plant:plant "$d/backend/data"; done; \
-    mkdir -p .live /var/lib/plant/collector /var/lib/plant/backup /var/lib/plant/rt-share /var/lib/plant/model-intake \
+    mkdir -p .live /var/lib/plant/collector /var/lib/plant/backup /var/lib/plant/respond /var/lib/plant/rt-share /var/lib/plant/model-intake \
              /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /run/agent-secrets/incident /work; \
-    chown plant:plant .live /var/lib/plant/collector /var/lib/plant/backup /var/lib/plant/rt-share /var/lib/plant/model-intake \
+    chown plant:plant .live /var/lib/plant/collector /var/lib/plant/backup /var/lib/plant/respond /var/lib/plant/rt-share /var/lib/plant/model-intake \
              /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /run/agent-secrets/incident /work; \
     chmod 0700 /run/agent-secrets/ops_morning /run/agent-secrets/helpdesk /run/agent-secrets/incident; \
     # 이미지에 비밀값 파일이 들어오지 않았는지 마지막으로 본다(들어왔으면 빌드 실패)

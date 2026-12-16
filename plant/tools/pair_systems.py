@@ -53,6 +53,8 @@ HUB_RT = [("mes-to-hub", "hub", "mes", 8500), ("hubr-to-mes", "mes", "hub", 8300
 OPS = [("ops-to-hub", "hub", "ops", 8500)]
 # 백업 서버 도구(AI 03 5.4절): 발급은 허브, 입력은 plantbackup("backup"은 plant/ops/backup)
 BACKUP = [("backup-to-hub", "hub", "backup", 8500)]
+# 조치 서버(AI 02 9.8절): 발급은 조치 서버("respond"는 plant/ops/responder의 plantrespond), 입력은 허브. 뒤의 것은 실행 계정이라 HUB_EXEC_ENC_KEY가 있어야 한다
+RESPOND = [("hub-to-ops", "respond", "hub", 8700), ("hubx-to-ops", "respond", "hub", 8700)]
 
 
 def run_ifkey(system: str, env_file: str, args: list[str], key: str | None = None) -> subprocess.CompletedProcess:
@@ -60,6 +62,8 @@ def run_ifkey(system: str, env_file: str, args: list[str], key: str | None = Non
         cmd = ["uv", "run", "--directory", str(PLANT / "ops" / "collector"), "--env-file", env_file, "plantcollect", "ifkey", *args]
     elif system == "backup":  # 백업 서버 도구
         cmd = ["uv", "run", "--directory", str(PLANT / "ops" / "backup"), "--env-file", env_file, "plantbackup", "ifkey", *args]
+    elif system == "respond":  # 조치 서버
+        cmd = ["uv", "run", "--directory", str(PLANT / "ops" / "responder"), "--env-file", env_file, "plantrespond", "ifkey", *args]
     else:
         cmd = ["uv", "run", "--directory", str(PLANT / system / "backend"), "--env-file", env_file, system, "ifkey", *args]
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
@@ -94,6 +98,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--backup", action="store_true", help="백업 서버 도구 계정 backup-to-hub도 짝짓는다(허브가 reset돼 있어야 한다)")
     ap.add_argument("--backup-env-file", default="backup.local.env", help="백업 폴더 기준의 환경 파일(PLANTBACKUP_ENC_KEY가 든 것)")
     ap.add_argument("--hub-port", type=int, default=8500, help="ops-to-hub·backup-to-hub의 허브 상대주소 포트(기본 8500)")
+    ap.add_argument("--respond", action="store_true", help="조치 서버 계정 hub-to-ops·hubx-to-ops도 짝짓는다(HUB_EXEC_ENC_KEY 필요)")
+    ap.add_argument("--respond-env-file", default="respond.local.env", help="조치 서버 폴더 기준의 환경 파일(PLANTRESPOND_ENC_KEY가 든 것)")
+    ap.add_argument("--respond-host", default="", help="허브가 조치 서버를 부를 호스트(기본 --host와 같음)")
     a = ap.parse_args(argv)
 
     plan = list(ACCOUNTS)
@@ -105,7 +112,7 @@ def main(argv: list[str] | None = None) -> int:
             print("hubx-to-*: HUB_EXEC_ENC_KEY가 이 환경에 없어 실행 계정 넷은 건너뜁니다(AI 01 5.3절).", file=sys.stderr)
     ops = [(a_, i_, s_, a.hub_port) for a_, i_, s_, _ in OPS]
     backup = [(a_, i_, s_, a.hub_port) for a_, i_, s_, _ in BACKUP]
-    known = {x[0] for x in ACCOUNTS + HUB_ALL + HUB_RT + ops + backup}
+    known = {x[0] for x in ACCOUNTS + HUB_ALL + HUB_RT + ops + backup + RESPOND}
     only = [x.strip() for x in a.only.split(",") if x.strip()]
     bad = [x for x in only if x not in known]
     if bad:
@@ -116,14 +123,16 @@ def main(argv: list[str] | None = None) -> int:
         plan += ops
     if a.backup or "backup-to-hub" in only:
         plan += backup
+    if a.respond or {x[0] for x in RESPOND} & set(only):
+        plan += RESPOND
     for account, issuer, sender, port in plan:
         if only and account not in only:
             continue
-        p = run_ifkey(issuer, a.env_file, ["issue", account])
+        p = run_ifkey(issuer, a.respond_env_file if issuer == "respond" else a.env_file, ["issue", account])
         key = p.stdout.strip()
         if p.returncode != 0 or not key or "\n" in key:
             return fail(account, f"발급({issuer})", p)
-        q = run_ifkey(sender, {"ops": a.ops_env_file, "backup": a.backup_env_file}.get(sender, a.env_file), ["input", account, "--base-url", f"http://{a.host}:{port}"], key=key)
+        q = run_ifkey(sender, {"ops": a.ops_env_file, "backup": a.backup_env_file}.get(sender, a.env_file), ["input", account, "--base-url", f"http://{(issuer == 'respond' and a.respond_host) or a.host}:{port}"], key=key)
         if q.returncode != 0:
             return fail(account, f"입력({sender})", q)
         print(f"{account}: 발급({issuer}) → 입력({sender}) 완료 (끝 4자리 ••••)")
