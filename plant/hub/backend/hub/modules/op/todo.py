@@ -469,6 +469,11 @@ def folders(c: Case, asks: list[Ask]) -> Result:
     return bool(out), out
 
 
+def _polite(x: str) -> str:
+    """원문을 제목으로 보일 때 화면의 다른 문장과 말투를 맞춘다. `asks`의 원문은 그대로 둔다."""
+    return re.sub(r"십시오(?=\.|$)", "세요", re.sub(r"하십시오(?=\.|$)", "해 주세요", x))
+
+
 def dbfile(c: Case, asks: list[Ask]) -> Result:
     """DB 로그 파일이 커졌는지 보라는 줄. 조회한 DB마다 가장 최근 사용률."""
     best: dict[str, Rec] = {}
@@ -691,12 +696,12 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
             title = mine[0].text
         notes = [CALL_FIRST] if t.key == "call" and people else [] if title == mine[0].text else _cautions(mine)
         notes = (NOTES[t.key](c) if t.key in NOTES else []) + notes
-        out.append({"key": t.key, "kind": ANSWERED if done else t.kind, "title": title, "people": people, "facts": facts,
+        out.append({"key": t.key, "kind": ANSWERED if done else t.kind, "title": _polite(title), "people": people, "facts": facts,
                     "notes": notes + ([BY_HAND] if t.kind == ACTION and t.key not in ACTS else []),
                     "acts": acts, "asks": [a.__dict__ for a in mine], "model": all(a.model for a in mine)})
     for a in asks:
         if a.text not in used:
             used.add(a.text)
-            out.append({"key": "x:" + hashlib.sha256(a.text.encode()).hexdigest()[:12], "kind": HUMAN, "title": a.text, "people": [], "facts": [], "notes": [], "acts": [],
+            out.append({"key": "x:" + hashlib.sha256(a.text.encode()).hexdigest()[:12], "kind": HUMAN, "title": _polite(a.text), "people": [], "facts": [], "notes": [], "acts": [],
                         "asks": [a.__dict__], "model": a.model})
     return sorted(out, key=lambda x: 0 if x["acts"] else 2 if x["kind"] == ANSWERED else 1)

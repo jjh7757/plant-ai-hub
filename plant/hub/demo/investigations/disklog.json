@@ -1,0 +1,848 @@
+{
+ "meta": {
+  "case": "disklog",
+  "captured_at": "2026-12-16T16:25:32",
+  "source": "시험용 로그 폴더에서 실제로 만든 용량 부족을 gemini-3.8-flash(으)로 조사한 기록",
+  "note": "디스크 전체 크기를 4GB로 꾸몄고, 폴더의 크기와 조사는 실제입니다."
+ },
+ "view": {
+  "inv_seq": 1,
+  "run_id": "a20261216-162447-e501c40c",
+  "agent_cd": "incident",
+  "status": "완료",
+  "title": "app: 디스크 여유 부족",
+  "top_cause": "applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족",
+  "causes": [
+   {
+    "name": "applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족",
+    "likelihood": "있음"
+   },
+   {
+    "name": "대용량 파일 급증(백업·로그·덤프)",
+    "likelihood": "높음"
+   },
+   {
+    "name": "데이터의 점진적 누적",
+    "likelihood": "낮음"
+   },
+   {
+    "name": "DB 로그 파일 증가",
+    "likelihood": "낮음"
+   }
+  ],
+  "opened_at": "2026-12-16T16:24:47",
+  "done_at": "2026-12-16T16:25:30",
+  "model_used": true,
+  "send_result": "기록만",
+  "verdict": null,
+  "verdict_note": null,
+  "verdict_by": null,
+  "verdict_at": null,
+  "sections": [
+   {
+    "title": "app: 디스크 여유 부족",
+    "lines": [
+     "경보 1건 · 16:24 발생 · 진행 중(마지막 점검 16:24)",
+     "가장 유력한 원인: applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족 (단계별 조사, 가능성 있음)"
+    ]
+   },
+   {
+    "title": "[모델 의견] 원인",
+    "lines": [
+     "applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족 (가능성 있음)",
+     "손댈 대상: applog",
+     "디스크 app의 여유 공간이 31.7%에서 11.5%인 0.5GB로 급감하여 경보가 발생했습니다. 조사 결과 applog 폴더 내 app-2026-12-16.log 파일이 886.9MB로 급증하고 보관 기간이 지난 노후 로그 1.96GB가 정리되지 않아 디스크가 찼습니다. 다만 해당 로그가 대량 발생한 애플리케이션 내부 상세 원인은 서버 로그 기록이 수집되지 않아 판단할 근거가 부족합니다.",
+     "· 근거: 디스크 app의 여유 공간이 0.5GB인 11.5%로 줄어들어 경보가 발생함 [R13e796a69987f9da]",
+     "· 근거: 디스크 app의 여유율이 31.7%에서 11.5%로 급감함 [Rd299071209448d64]",
+     "· 근거: applog 폴더 용량이 2.82GB로 0.81GB 급증했고 app-2026-12-16.log가 886.9MB를 차지하며 보관 기간 7일이 지난 파일 14개가 1.96GB를 차지함 [R1a265238b98d0215]",
+     "· 근거: 직전 점검 시점의 applog 폴더 용량은 2.01GB였고 가장 큰 파일은 143.1MB였음 [R27228420fde13b3b]",
+     "· 근거: app 서버에 대해 용량 기록만 수집되고 로그나 프로세스 기록은 수집되지 않음 [Ra1118f38c89126c8]",
+     "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"
+    ],
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 조사 과정",
+    "lines": [
+     "모델 5차례 (gemini/gemini-3.8-flash), 조회 7건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."
+    ],
+    "table": {
+     "columns": [
+      "순서",
+      "확인한 이유",
+      "조회",
+      "결과"
+     ],
+     "rows": [
+      [
+       "1",
+       "app 디스크 내 폴더별 용량 증가 및 DB 로그 상태 확인",
+       "용량 기록 · 서버 app",
+       "2건"
+      ],
+      [
+       "2",
+       "기록 수집 대상 및 정상 여부 확인",
+       "수집 현황",
+       "1건"
+      ],
+      [
+       "3",
+       "app 서버 로그 확인",
+       "로그 · 서버 app",
+       "기록 없음(0건)"
+      ],
+      [
+       "4",
+       "app 서버 프로세스 확인",
+       "프로세스 목록 · 서버 app",
+       "기록 없음(0건)"
+      ],
+      [
+       "5",
+       "app 서버 변경 이력 확인",
+       "변경 기록 · 서버 app",
+       "기록 없음(0건)"
+      ],
+      [
+       "6",
+       "전체 경보 현황 확인",
+       "경보 · 심각도 하",
+       "1건"
+      ],
+      [
+       "7",
+       "최근 점검 이력 상세 확인",
+       "점검 이력 · 시작 12-16 15:00",
+       "1건"
+      ]
+     ]
+    },
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 버린 가설",
+    "lines": [
+     "· 데이터의 점진적 누적: 점검 이력에서 여유율이 단시간에 31.7%에서 11.5%로 급감했고 applog 폴더 용량이 단시간에 0.81GB 늘어나 점진적 누적이 아님",
+     "· DB 로그 파일 증가: app 디스크 기록에서 DB 로그 관련 항목은 없으며 applog 폴더 용량 증가가 직접 확인됨"
+    ],
+    "model": true
+   },
+   {
+    "title": "규칙 판정",
+    "lines": [
+     "1. 대용량 파일 급증(백업·로그·덤프) (가능성 높음)",
+     "· 근거: 여유 공간이 5%p 이상 변했습니다.",
+     "근거가 없는 후보: 데이터의 점진적 누적, DB 로그 파일 증가"
+    ]
+   },
+   {
+    "title": "시간 순서",
+    "lines": [
+     "수집 시각 기준입니다. 방화벽·메일·원격 접속은 최대 15분 늦을 수 있습니다."
+    ],
+    "table": {
+     "columns": [
+      "시각",
+      "출처",
+      "심각도",
+      "내용"
+     ],
+     "rows": [
+      [
+       "16:24",
+       "서버점검",
+       "중 (조사 대상)",
+       "디스크 app 여유 11.5% (20% 미만)"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "확인 순서",
+    "lines": [
+     "1. (모델 의견) applog 폴더에서 보관 기간 7일이 지난 이전 로그 파일 14개를 백업하거나 삭제하여 여유 공간을 확보한다",
+     "2. (모델 의견) app-2026-12-16.log 파일의 내용을 확인하여 특정 오류나 디버그 로그가 대량 발생한 원인을 파악한다",
+     "3. (모델 의견) app 서버의 애플리케이션 및 시스템 로그가 수집되도록 기록 연동 설정을 검토한다",
+     "4. 백업·로그·덤프 폴더에서 큰 파일을 찾으십시오.",
+     "5. 삭제하기 전에 백업 보관 기간을 확인하십시오.",
+     "6. 보관 기간이 지난 파일을 정리하십시오.",
+     "7. DB 로그 파일이 크면 로그 백업이 정상으로 오고 있는지 확인하십시오."
+    ]
+   },
+   {
+    "title": "추가 확인 필요",
+    "lines": [
+     "- DB 로그 사용률: 점검 기록이 없습니다.",
+     "- 용량이 늘어난 폴더: 폴더 기록이 없으면 서버 확인이 필요합니다.",
+     "- (모델 의견) app-2026-12-16.log 파일이 급증한 애플리케이션 내부 원인 및 로그 상세 내용",
+     "- (모델 의견) app 서버의 시스템 로그 및 프로세스 실행 기록"
+    ]
+   }
+  ],
+  "shown": [
+   {
+    "title": "app: 디스크 여유 부족",
+    "lines": [
+     "경보 1건 · 16:24 발생 · 진행 중(마지막 점검 16:24)",
+     "가장 유력한 원인: applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족 (단계별 조사, 가능성 있음)"
+    ]
+   },
+   {
+    "title": "[모델 의견] 원인",
+    "lines": [
+     "applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족 (가능성 있음)",
+     "손댈 대상: applog",
+     "디스크 app의 여유 공간이 31.7%에서 11.5%인 0.5GB로 급감하여 경보가 발생했습니다. 조사 결과 applog 폴더 내 app-2026-12-16.log 파일이 886.9MB로 급증하고 보관 기간이 지난 노후 로그 1.96GB가 정리되지 않아 디스크가 찼습니다. 다만 해당 로그가 대량 발생한 애플리케이션 내부 상세 원인은 서버 로그 기록이 수집되지 않아 판단할 근거가 부족합니다.",
+     "· 근거: 디스크 app의 여유 공간이 0.5GB인 11.5%로 줄어들어 경보가 발생함 [R13e796a69987f9da]",
+     "· 근거: 디스크 app의 여유율이 31.7%에서 11.5%로 급감함 [Rd299071209448d64]",
+     "· 근거: applog 폴더 용량이 2.82GB로 0.81GB 급증했고 app-2026-12-16.log가 886.9MB를 차지하며 보관 기간 7일이 지난 파일 14개가 1.96GB를 차지함 [R1a265238b98d0215]",
+     "· 근거: 직전 점검 시점의 applog 폴더 용량은 2.01GB였고 가장 큰 파일은 143.1MB였음 [R27228420fde13b3b]",
+     "· 근거: app 서버에 대해 용량 기록만 수집되고 로그나 프로세스 기록은 수집되지 않음 [Ra1118f38c89126c8]",
+     "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"
+    ],
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 조사 과정",
+    "lines": [
+     "모델 5차례 (gemini/gemini-3.8-flash), 조회 7건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."
+    ],
+    "table": {
+     "columns": [
+      "순서",
+      "확인한 이유",
+      "조회",
+      "결과"
+     ],
+     "rows": [
+      [
+       "1",
+       "app 디스크 내 폴더별 용량 증가 및 DB 로그 상태 확인",
+       "용량 기록 · 서버 app",
+       "2건"
+      ],
+      [
+       "2",
+       "기록 수집 대상 및 정상 여부 확인",
+       "수집 현황",
+       "1건"
+      ],
+      [
+       "3",
+       "app 서버 로그 확인",
+       "로그 · 서버 app",
+       "기록 없음(0건)"
+      ],
+      [
+       "4",
+       "app 서버 프로세스 확인",
+       "프로세스 목록 · 서버 app",
+       "기록 없음(0건)"
+      ],
+      [
+       "5",
+       "app 서버 변경 이력 확인",
+       "변경 기록 · 서버 app",
+       "기록 없음(0건)"
+      ],
+      [
+       "6",
+       "전체 경보 현황 확인",
+       "경보 · 심각도 하",
+       "1건"
+      ],
+      [
+       "7",
+       "최근 점검 이력 상세 확인",
+       "점검 이력 · 시작 12-16 15:00",
+       "1건"
+      ]
+     ]
+    },
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 버린 가설",
+    "lines": [
+     "· 데이터의 점진적 누적: 점검 이력에서 여유율이 단시간에 31.7%에서 11.5%로 급감했고 applog 폴더 용량이 단시간에 0.81GB 늘어나 점진적 누적이 아님",
+     "· DB 로그 파일 증가: app 디스크 기록에서 DB 로그 관련 항목은 없으며 applog 폴더 용량 증가가 직접 확인됨"
+    ],
+    "model": true
+   },
+   {
+    "title": "규칙 판정",
+    "lines": [
+     "1. 대용량 파일 급증(백업·로그·덤프) (가능성 높음)",
+     "· 근거: 여유 공간이 5%p 이상 변했습니다.",
+     "근거가 없는 후보: 데이터의 점진적 누적, DB 로그 파일 증가"
+    ]
+   },
+   {
+    "title": "시간 순서",
+    "lines": [
+     "수집 시각 기준입니다. 방화벽·메일·원격 접속은 최대 15분 늦을 수 있습니다."
+    ],
+    "table": {
+     "columns": [
+      "시각",
+      "출처",
+      "심각도",
+      "내용"
+     ],
+     "rows": [
+      [
+       "16:24",
+       "서버점검",
+       "중 (조사 대상)",
+       "디스크 app 여유 11.5% (20% 미만)"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "확인 순서",
+    "lines": [
+     "1. (모델 의견) applog 폴더에서 보관 기간 7일이 지난 이전 로그 파일 14개를 백업하거나 삭제하여 여유 공간을 확보한다",
+     "2. (모델 의견) app-2026-12-16.log 파일의 내용을 확인하여 특정 오류나 디버그 로그가 대량 발생한 원인을 파악한다",
+     "3. (모델 의견) app 서버의 애플리케이션 및 시스템 로그가 수집되도록 기록 연동 설정을 검토한다",
+     "4. 백업·로그·덤프 폴더에서 큰 파일을 찾으십시오.",
+     "5. 삭제하기 전에 백업 보관 기간을 확인하십시오.",
+     "6. 보관 기간이 지난 파일을 정리하십시오.",
+     "7. DB 로그 파일이 크면 로그 백업이 정상으로 오고 있는지 확인하십시오."
+    ]
+   },
+   {
+    "title": "추가 확인 필요",
+    "lines": [
+     "- DB 로그 사용률: 점검 기록이 없습니다.",
+     "- 용량이 늘어난 폴더: 폴더 기록이 없으면 서버 확인이 필요합니다.",
+     "- (모델 의견) app-2026-12-16.log 파일이 급증한 애플리케이션 내부 원인 및 로그 상세 내용",
+     "- (모델 의견) app 서버의 시스템 로그 및 프로세스 실행 기록"
+    ]
+   }
+  ],
+  "model_note": "gemini/gemini-3.8-flash 단계별 조사 5차례",
+  "recipients": [
+   "120015"
+  ],
+  "alerts": [
+   {
+    "alert_seq": 2,
+    "source": "서버점검",
+    "source_event_id": "disk:app|중|1797405841",
+    "severity": "중",
+    "category": "디스크",
+    "title": "디스크 app 여유 11.5% (20% 미만)",
+    "detail": "여유 0.5GB / 전체 4.0GB",
+    "asset": "app",
+    "user": null,
+    "occurred_at": "2026-12-16T16:24:01",
+    "metrics": {
+     "free_pct": 11.5,
+     "free_gb": 0.5,
+     "total_gb": 4.0,
+     "level": "중",
+     "previous_level": "정상"
+    },
+    "grade": 2,
+    "sample": false,
+    "received_at": "2026-12-16T16:24:01",
+    "suspect": false
+   }
+  ],
+  "evidence": [
+   {
+    "ref": "R13e796a69987f9da",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:47",
+    "expires_at": "2026-12-17T16:24:47",
+    "value": {
+     "alert_seq": 2,
+     "source": "서버점검",
+     "source_event_id": "disk:app|중|1797405841",
+     "severity": "중",
+     "category": "디스크",
+     "title": "디스크 app 여유 11.5% (20% 미만)",
+     "detail": "여유 0.5GB / 전체 4.0GB",
+     "asset": "app",
+     "user": null,
+     "occurred_at": "2026-12-16T16:24:01",
+     "metrics": {
+      "free_pct": 11.5,
+      "free_gb": 0.5,
+      "total_gb": 4.0
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rd299071209448d64",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:47",
+    "expires_at": "2026-12-17T16:24:47",
+    "value": {
+     "check_id": "disk:app",
+     "asset": "app",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:24:02",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:24:02",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "free_pct": {
+       "first": 31.7,
+       "min": 11.5,
+       "max": 31.7,
+       "last": 11.5
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R1a265238b98d0215",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:54",
+    "expires_at": "2026-12-17T16:24:54",
+    "value": {
+     "at": "2026-12-16T16:24:01",
+     "host": "app",
+     "service": "folder",
+     "level": "경고",
+     "text": "폴더 applog · 2.8GB · 파일 15개 · 지난 기록보다 +0.8GB · 가장 큰 파일 app-2026-12-16.log 886.9MB · 보관 7일 지난 것 14개 2.0GB",
+     "values": "{\"folder\": \"applog\", \"gb\": 2.82, \"files\": 15, \"grew_gb\": 0.81, \"keep_days\": 7, \"old_files\": 14, \"old_gb\": 1.96}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R27228420fde13b3b",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:54",
+    "expires_at": "2026-12-17T16:24:54",
+    "value": {
+     "at": "2026-12-16T16:22:47",
+     "host": "app",
+     "service": "folder",
+     "level": "경고",
+     "text": "폴더 applog · 2.0GB · 파일 15개 · 가장 큰 파일 app-2026-11-25.log 143.1MB · 보관 7일 지난 것 14개 2.0GB",
+     "values": "{\"folder\": \"applog\", \"gb\": 2.01, \"files\": 15, \"keep_days\": 7, \"old_files\": 14, \"old_gb\": 1.96}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Ra1118f38c89126c8",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:54",
+    "expires_at": "2026-12-17T16:24:54",
+    "value": {
+     "host": "app",
+     "kind": "용량",
+     "count": 2,
+     "last_at": "2026-12-16T16:24:01",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   }
+  ],
+  "turns": [
+   {
+    "turn": 1,
+    "status": "완료",
+    "at": "2026-12-16T16:24:47",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 3812,
+     "output_tokens": 302
+    },
+    "calls": [
+     {
+      "tool": "rec.space",
+      "args": {
+       "host": "app"
+      },
+      "why": "app 디스크 내 폴더별 용량 증가 및 DB 로그 상태 확인",
+      "status": "완료",
+      "refs": [
+       "R1a265238b98d0215",
+       "R27228420fde13b3b"
+      ],
+      "error": null,
+      "count": 2
+     },
+     {
+      "tool": "rec.sources",
+      "args": {},
+      "why": "기록 수집 대상 및 정상 여부 확인",
+      "status": "완료",
+      "refs": [
+       "Ra1118f38c89126c8"
+      ],
+      "error": null,
+      "count": 1
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 2,
+    "status": "완료",
+    "at": "2026-12-16T16:24:54",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 4795,
+     "output_tokens": 481
+    },
+    "calls": [
+     {
+      "tool": "rec.logs",
+      "args": {
+       "host": "app"
+      },
+      "why": "app 서버 로그 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.processes",
+      "args": {
+       "host": "app"
+      },
+      "why": "app 서버 프로세스 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.changes",
+      "args": {
+       "host": "app"
+      },
+      "why": "app 서버 변경 이력 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 3,
+    "status": "완료",
+    "at": "2026-12-16T16:24:59",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 5414,
+     "output_tokens": 86
+    },
+    "calls": [
+     {
+      "tool": "ops.alerts",
+      "args": {
+       "min_severity": "하"
+      },
+      "why": "전체 경보 현황 확인",
+      "status": "완료",
+      "refs": [
+       "R77009a2d013fc5fc"
+      ],
+      "error": null,
+      "count": 1
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 4,
+    "status": "완료",
+    "at": "2026-12-16T16:25:01",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 5720,
+     "output_tokens": 58
+    },
+    "calls": [
+     {
+      "tool": "ops.history",
+      "args": {
+       "since": "2026-12-16T15:00"
+      },
+      "why": "최근 점검 이력 상세 확인",
+      "status": "완료",
+      "refs": [
+       "R0633db5a5b88eb30"
+      ],
+      "error": null,
+      "count": 1
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 5,
+    "status": "완료",
+    "at": "2026-12-16T16:25:03",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 5991,
+     "output_tokens": 4075
+    },
+    "calls": [],
+    "conclusion": {
+     "cause": "applog 폴더의 app-2026-12-16.log 급증 및 노후 로그 미정리이나 로그 급증 원인은 판단할 근거 부족",
+     "target": "applog",
+     "likelihood": "있음",
+     "summary": "디스크 app의 여유 공간이 31.7%에서 11.5%인 0.5GB로 급감하여 경보가 발생했습니다. 조사 결과 applog 폴더 내 app-2026-12-16.log 파일이 886.9MB로 급증하고 보관 기간이 지난 노후 로그 1.96GB가 정리되지 않아 디스크가 찼습니다. 다만 해당 로그가 대량 발생한 애플리케이션 내부 상세 원인은 서버 로그 기록이 수집되지 않아 판단할 근거가 부족합니다.",
+     "evidence_dropped": 0,
+     "likelihood_lowered": false
+    }
+   }
+  ],
+  "turn_items": [
+   {
+    "ref": "R1a265238b98d0215",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:54",
+    "expires_at": "2026-12-17T16:24:54",
+    "value": {
+     "at": "2026-12-16T16:24:01",
+     "host": "app",
+     "service": "folder",
+     "level": "경고",
+     "text": "폴더 applog · 2.8GB · 파일 15개 · 지난 기록보다 +0.8GB · 가장 큰 파일 app-2026-12-16.log 886.9MB · 보관 7일 지난 것 14개 2.0GB",
+     "values": "{\"folder\": \"applog\", \"gb\": 2.82, \"files\": 15, \"grew_gb\": 0.81, \"keep_days\": 7, \"old_files\": 14, \"old_gb\": 1.96}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R27228420fde13b3b",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:54",
+    "expires_at": "2026-12-17T16:24:54",
+    "value": {
+     "at": "2026-12-16T16:22:47",
+     "host": "app",
+     "service": "folder",
+     "level": "경고",
+     "text": "폴더 applog · 2.0GB · 파일 15개 · 가장 큰 파일 app-2026-11-25.log 143.1MB · 보관 7일 지난 것 14개 2.0GB",
+     "values": "{\"folder\": \"applog\", \"gb\": 2.01, \"files\": 15, \"keep_days\": 7, \"old_files\": 14, \"old_gb\": 1.96}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Ra1118f38c89126c8",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:24:54",
+    "expires_at": "2026-12-17T16:24:54",
+    "value": {
+     "host": "app",
+     "kind": "용량",
+     "count": 2,
+     "last_at": "2026-12-16T16:24:01",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R77009a2d013fc5fc",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:25:01",
+    "expires_at": "2026-12-17T16:25:01",
+    "value": {
+     "alert_seq": 2,
+     "source": "서버점검",
+     "source_event_id": "disk:app|중|1797405841",
+     "severity": "중",
+     "category": "디스크",
+     "title": "디스크 app 여유 11.5% (20% 미만)",
+     "detail": "여유 0.5GB / 전체 4.0GB",
+     "asset": "app",
+     "user": null,
+     "occurred_at": "2026-12-16T16:24:01",
+     "metrics": {
+      "free_pct": 11.5,
+      "free_gb": 0.5,
+      "total_gb": 4.0
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R0633db5a5b88eb30",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:25:03",
+    "expires_at": "2026-12-17T16:25:03",
+    "value": {
+     "check_id": "disk:app",
+     "asset": "app",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:24:02",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:24:02",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "free_pct": {
+       "first": 31.7,
+       "min": 11.5,
+       "max": 31.7,
+       "last": 11.5
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   }
+  ]
+ }
+}

@@ -68,7 +68,9 @@ def test_조회한_기록이_없으면_답했다고_하지_않는다():
     lines = ["로그에서 마지막 오류를 확인하십시오.", "보류된 메일은 풀거나 지우십시오.", "승인된 반출이면 승인 번호를 확인하십시오."]
     items = todo.build(steps(*lines), [alert("erp")], [{"ref": "R1", "available": False}])
     assert {x["kind"] for x in items} == {"사람"} and all(x["facts"] == [] for x in items)
-    assert sorted(x["title"] for x in items) == sorted(lines)  # 줄이지 않고 원문을 보인다
+    assert sorted(x["title"] for x in items) == sorted(  # 줄이지 않고 원문을 보인다. 말투만 맞춘다
+        ["로그에서 마지막 오류를 확인해 주세요.", "보류된 메일은 풀거나 지우세요.", "승인된 반출이면 승인 번호를 확인해 주세요."])
+    assert sorted(a["text"] for x in items for a in x["asks"]) == sorted(lines)
 
 
 def test_다른_서버의_기록으로_답하지_않고_수집이_없으면_적는다():

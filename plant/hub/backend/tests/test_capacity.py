@@ -396,3 +396,19 @@ def test_조치_칸_길이를_넘지_않는다():
     from hub.modules.op.models import OpAction
 
     assert OpAction.kind.type.length >= max(len(actions.LOGBACKUP), len(actions.CLEAN)) and OpAction.target.type.length == todo.MAX_TARGET
+
+
+def test_도구와_에이전트_설명은_SQL_Server의_칸_길이를_넘지_않는다():
+    """SQLite는 길이를 보지 않는다. 시연 서버(SQL Server)에서는 넘으면 `hub reset`이 멈춘다(2026-12-16에 겪음)."""
+    from pathlib import Path
+
+    from hub.modules.ag.models import AgAgent
+    from hub.modules.tl.models import TlTool
+    from hub.modules.tl.registry import TOOLS
+
+    for t in TOOLS.values():
+        assert len(t.tool_cd) <= TlTool.tool_cd.type.length and len(t.source) <= TlTool.source.type.length
+        assert len(t.description) <= TlTool.description.type.length, (t.tool_cd, len(t.description))
+    for f in (Path(__file__).resolve().parents[3] / "agents").glob("*/manifest.json"):
+        m = json.loads(f.read_text(encoding="utf-8"))
+        assert len(m["description"]) <= AgAgent.description.type.length, (f.parent.name, len(m["description"]))

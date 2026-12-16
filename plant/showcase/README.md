@@ -82,15 +82,15 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | hub-executor · ops-morning · helpdesk · incident | 각 192MB | 61 · 58 · 58 · 58MB(incident는 2026-12-15 로컬 실측) | |
 | collector · mailpit · caddy | 각 128MB | 52 · 17 · 14MB | |
 | pod | 32MB | 2MB | |
-| respond · lab-* ×4 | 128MB · 각 16MB | 58MB · 각 1MB | 조사 화면의 조치를 받는 방화벽과 작은 실습망(2026-12-16 로컬 실측) |
-| **평상시 합계** | **상한 약 13.5GB**(incident와 조치 서버를 더함) | 실측 약 4.4GB(incident 더하기 전. 다시 재지 않음) | OS·Docker 몫 약 1GB, 스왑 4GB |
+| respond · lab-relay · lab-* ×4 | 256MB · 48MB · 각 16MB | 85MB · 16MB · 각 1MB | 조사 화면의 조치를 받는 서버(방화벽, 실습용 DB·폴더)와 작은 실습망(2026-12-16 로컬 실측) |
+| **평상시 합계** | **상한 약 13.7GB**(incident와 조치 서버를 더함) | 실측 약 4.4GB(incident 더하기 전. 다시 재지 않음) | OS·Docker 몫 약 1GB, 스왑 4GB |
 | 재시드 때 더해지는 것 | mssql-rt 2GB, seeder 4GB | mssql-rt 0.76GB, seeder 0.6GB(안에서 다섯 서버·에이전트를 띄운 때) | 그동안 상시 앱 15개(상한 약 4.5GB)는 멈춘다 → 상한 합 약 15.0GB |
 
 ## 비밀값
 
 | 무엇 | 어디서 만드나 | 어디에 있나 |
 |---|---|---|
-| SQL 로그인 비밀번호 15개(sa, 시스템 *_app, hub_owner·hub_app·hub_exec, monitor_op, backup_op, 마스터 키, 백업 인증서 키, 복구 시험 sa·restore_rt 등) | 서버, 처음 `deploy` 때 `server/init_secrets.py`(표준 라이브러리 `secrets`) | `/opt/plant-showcase/secrets/showcase.env`(root 0600, 폴더 0700) |
+| SQL 로그인 비밀번호 16개(실습용 DB만 쓰는 lab_op 포함: sa, 시스템 *_app, hub_owner·hub_app·hub_exec, monitor_op, backup_op, 마스터 키, 백업 인증서 키, 복구 시험 sa·restore_rt 등) | 서버, 처음 `deploy` 때 `server/init_secrets.py`(표준 라이브러리 `secrets`) | `/opt/plant-showcase/secrets/showcase.env`(root 0600, 폴더 0700) |
 | 시스템 세션 키·Fernet 키(`*_SECRET_KEY`, `*_ENC_KEY`, `HUB_EXEC_ENC_KEY`, `PLANTCOLLECT_ENC_KEY`, `PLANTBACKUP_ENC_KEY`) | 위와 같음 | 위와 같음 |
 | 관리자 비밀번호(`admin`·`hubadmin`) | 위와 같음(공개하지 않는다) | 위와 같음 |
 | 사내 모델 API 키(`LLM_API_KEY`) | 위와 같음 | 위 파일 → llama 컨테이너는 tmpfs `/run/llm/api-key`로 옮기고 환경 변수를 지운다 |
@@ -119,12 +119,24 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 
 ## 조사 화면의 조치가 바꾸는 것
 
-경보 조사 화면에서 주소 차단이나 서버 분리를 누르면 `respond` 컨테이너 안의 방화벽(nft)이 실제로 막는다(AI 02 9.8절). 공개 서버의 방화벽과 호스트는 바뀌지 않는다.
+**공격 쪽.** 경보 조사 화면에서 주소 차단이나 서버 분리를 누르면 `respond` 컨테이너 안의 방화벽(nft)이 실제로 막는다(AI 02 9.8절). 공개 서버의 방화벽과 호스트는 바뀌지 않는다.
 
 - 방화벽 양쪽에 조사 기록과 같은 주소의 작은 컨테이너 넷(`lab-*`)이 있다. 둘이 5초마다 접속해 보므로, 막으면 화면의 "막은 패킷"이 늘어난다.
 - 실습망에서 인터넷, 호스트, 조치 서버로 나가는 길은 `respond/lab.nft`가 막는다.
 - 원격 접속 서버와 docker 소켓이 없어 계정 잠금과 서비스 다시 시작은 할 수 없다. 화면에 할 수 없다고 나온다. 이 둘은 개발 PC의 실습망에서 확인했다.
 - 방문자가 건 차단은 길어도 24시간 뒤에 풀리고, 재시드하면 바로 풀린다.
+
+**용량 부족 쪽**(AI 11). 로그 백업 실행과 오래된 파일 정리는 **실습용 DB와 폴더에만** 한다. 업무 DB 다섯의 로그와 서버의 실제 파일은 대상이 아니다.
+
+| 자리 | 내용 | 비운 뒤 |
+|---|---|---|
+| DB `erp_hist`(`sql/lab_db.sql`) | 같은 SQL Server 안의 실습용 DB. 로그 128MB 고정, 86%까지 채워 둔다 | 10분 뒤 다시 채운다(`lab/lab.py`) |
+| 폴더 `applog`(볼륨 `lab-log`) | 보관 기간이 지난 로그 14개(2.0GB)와 오늘 로그. 크기만 있고 디스크를 쓰지 않는 파일이다 | 10분 뒤 다시 만든다 |
+
+- 조치 서버는 자기 방화벽을 바꾸므로 파드와 이름공간을 나누지 못한다. SQL Server를 망에 여는 대신 두 컨테이너만 마운트하는 유닉스 소켓으로 잇는다(`lab/relay.py`).
+- 로그인 `lab_op`는 실습용 DB의 백업과 채우기, 서버 상태 읽기만 한다. 업무 DB를 읽거나 백업하려 하면 SQL Server가 거절한다(2026-12-16 로컬 확인).
+- 백업은 실습용 자리(`lab-backup`·`lab-staging`)에만 쌓이고, 다시 채울 때 비운다. 밤 백업과 섞이지 않는다.
+- 수집기는 이 DB를 점검하지 않는다(`PLANTCOLLECT_MSSQL_SKIP`). 늘 차 있어 경보와 조사가 되풀이되기 때문이다. 그래서 이 화면의 조사 기록은 개발 PC에서 만든 것을 옮겨 실은 것이고, **버튼을 눌렀을 때의 결과만 이 서버에서 실제로 일어난다.**
 
 ## 비용(서울, 온디맨드, AWS Price List API로 확인 2026-12-12)
 
@@ -246,7 +258,7 @@ DB reset → 짝짓기 → 새 거래 → 백업·복구 시험 → 수집기 1�
 - 경보 조사: 시드가 띄운 임시 ERP 프로세스만 멈추고 수집기를 돈다. 서비스 점검은 응답 없음 2회 연속이어야 경보(심각도 상, 출처 서버점검, 견본 아님)라 두 번 돈다.
   허브 작업 `OP.ALERT.INVESTIGATE`가 조사 건을 열고(경보를 20초 기다려 묶음) 에이전트가 규칙 판정(`해당 서비스만 중단`)과 사내 모델 요약으로 기록을 올린다.
   시드는 상태 완료·첫째 원인·IT-OPS 메일 둘·모델 호출이 모두 `incident.compose`·사내 경로인지 확인하고, ERP를 다시 띄워 복구를 확인한다.
-- 옮겨 실은 기록: 이 서버는 인터넷으로 나가지 않아 Gemini를 부르지 못한다. 실습망에서 단계별 조사한 기록(`plant/hub/demo/investigations/*.json`)을 `hub demo load-investigations`로 싣고 화면에는 표시가 붙는다. 파일이 없으면 해당 없음.
+- 옮겨 실은 기록: 이 서버는 인터넷으로 나가지 않아 Gemini를 부르지 못한다. 개발 PC의 실습망과 시험용 DB·폴더에서 단계별 조사한 기록(`plant/hub/demo/investigations/*.json`)을 `hub demo load-investigations`로 싣고 화면에는 표시가 붙는다. 파일이 없으면 해당 없음.
 - 모델 호출 한도 키 `LG_CALLS.incident`(기본 20, `SHOWCASE_QUOTA_INCIDENT_CALLS`)는 허브 seed가 만든 키를 시드가 고친다.
 - 걸리는 시간·메모리·사내 모델 요약 시간은 아직 재지 않았다.
 

@@ -5,3 +5,5 @@ Caddyfile text eol=lf
 *.yml text eol=lf
 *.html text eol=lf
 Dockerfile text eol=lf
+*.nft text eol=lf
+*.sql text eol=lf

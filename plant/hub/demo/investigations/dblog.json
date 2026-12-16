@@ -1,0 +1,1665 @@
+{
+ "meta": {
+  "case": "dblog",
+  "captured_at": "2026-12-16T16:21:08",
+  "source": "시험용 SQL Server의 실습용 DB에서 실제로 만든 용량 부족을 gemini-3.8-flash(으)로 조사한 기록",
+  "note": "마지막 로그 백업 시각만 5시간 전으로 꾸몄고, 로그 사용률과 조사는 실제입니다."
+ },
+ "view": {
+  "inv_seq": 1,
+  "run_id": "a20261216-162031-7a8784bd",
+  "agent_cd": "incident",
+  "status": "완료",
+  "title": "erp_hist: DB 로그 용량 부족",
+  "top_cause": "DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가",
+  "causes": [
+   {
+    "name": "DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가",
+    "likelihood": "있음"
+   },
+   {
+    "name": "로그 백업 중단",
+    "likelihood": "높음"
+   },
+   {
+    "name": "데이터 변경 급증",
+    "likelihood": "있음"
+   },
+   {
+    "name": "끝나지 않은 작업이 로그를 붙잡음",
+    "likelihood": "낮음"
+   }
+  ],
+  "opened_at": "2026-12-16T16:20:31",
+  "done_at": "2026-12-16T16:21:04",
+  "model_used": true,
+  "send_result": "기록만",
+  "verdict": null,
+  "verdict_note": null,
+  "verdict_by": null,
+  "verdict_at": null,
+  "sections": [
+   {
+    "title": "erp_hist: DB 로그 용량 부족",
+    "lines": [
+     "경보 1건 · 16:19 발생 · 진행 중(마지막 점검 16:19)",
+     "가장 유력한 원인: DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가 (단계별 조사, 가능성 있음)"
+    ]
+   },
+   {
+    "title": "[모델 의견] 원인",
+    "lines": [
+     "DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가 (가능성 있음)",
+     "손댈 대상: erp_hist",
+     "DB erp_hist는 복구 모델이 FULL로 설정되어 있으나 마지막 로그 백업 이후 310분이 경과하여 로그가 반환되지 못하고 사용률이 86%에 도달했습니다. 수집기 판정 결과 대기 원인은 LOG_BACKUP이며 활성 트랜잭션은 없었으나 백업이 중단된 상세 원인은 로그 기록 부재로 확인되지 않았습니다.",
+     "· 근거: DB erp_hist 복구 모델 FULL에서 마지막 로그 백업이 310분 전으로 1시간을 초과했다는 경보 [Rb67a801e5ccccdd8]",
+     "· 근거: DB erp_hist 로그 128MB 중 사용률 86.0%로 임계치 80%를 초과했다는 경보 [R33c2ea094c2d8a1f]",
+     "· 근거: DB erp_hist의 로그 사용률 86%이며 로그를 비우지 못하는 대기 원인이 LOG_BACKUP이고 마지막 로그 백업이 310분 전임을 기록 [R4eec2ec5fc9e9f3d]",
+     "· 근거: DB erp_hist 로그 사용률 점검 수치가 20%에서 86%로 증가하여 정상에서 중 단계로 전환된 이력 [R4293fcffe58e8711]",
+     "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"
+    ],
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 조사 과정",
+    "lines": [
+     "모델 5차례 (gemini/gemini-3.8-flash), 조회 9건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."
+    ],
+    "table": {
+     "columns": [
+      "순서",
+      "확인한 이유",
+      "조회",
+      "결과"
+     ],
+     "rows": [
+      [
+       "1",
+       "erp_hist 로그 사용률 및 비우지 못하는 이유 확인",
+       "용량 기록 · 서버 erp_hist · 서비스 db-log",
+       "2건"
+      ],
+      [
+       "2",
+       "erp_hist 활성 트랜잭션 존재 여부 확인",
+       "용량 기록 · 서버 erp_hist · 서비스 db-tran",
+       "기록 없음(0건)"
+      ],
+      [
+       "3",
+       "백업 관련 로그 확인",
+       "로그 · 서버 erp_hist · 내용 'backup'",
+       "기록 없음(0건)"
+      ],
+      [
+       "4",
+       "기록 수집 현황 확인",
+       "수집 현황",
+       "7건"
+      ],
+      [
+       "5",
+       "최근 변경 사항 확인",
+       "변경 기록",
+       "기록 없음(0건)"
+      ],
+      [
+       "6",
+       "최근 전체 오류/경고 로그 확인",
+       "로그 · 시작 12-16 15:00",
+       "기록 없음(0건)"
+      ],
+      [
+       "7",
+       "전체 경보 목록 확인",
+       "경보 · 심각도 하",
+       "2건"
+      ],
+      [
+       "8",
+       "점검 이력 확인",
+       "점검 이력 · 시작 12-16 12:00",
+       "13건"
+      ],
+      [
+       "9",
+       "erp_hist 프로세스 확인",
+       "프로세스 목록 · 서버 erp_hist",
+       "기록 없음(0건)"
+      ]
+     ]
+    },
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 버린 가설",
+    "lines": [
+     "· 끝나지 않은 활성 트랜잭션이 로그를 붙잡음: db-tran 조회 결과 활성 트랜잭션이 0건이고 대기 원인 판정도 ACTIVE_TRANSACTION이 아닌 LOG_BACKUP으로 확인됨",
+     "· 단순 데이터 변경 급증: 비우지 못하는 직접 원인이 LOG_BACKUP으로 판정되었으며 장시간 로그 백업 미수행으로 비워지지 않은 것이 주 요인임"
+    ],
+    "model": true
+   },
+   {
+    "title": "규칙 판정",
+    "lines": [
+     "1. 로그 백업 중단 (가능성 높음)",
+     "· 근거: 같은 DB의 로그 백업이 1시간 넘게 오지 않았습니다.",
+     "2. 데이터 변경 급증 (가능성 있음)",
+     "· 근거: 로그 사용률이 조사 기간에 10%p 이상 변했습니다.",
+     "근거가 없는 후보: 끝나지 않은 작업이 로그를 붙잡음"
+    ]
+   },
+   {
+    "title": "시간 순서",
+    "lines": [
+     "수집 시각 기준입니다. 방화벽·메일·원격 접속은 최대 15분 늦을 수 있습니다."
+    ],
+    "table": {
+     "columns": [
+      "시각",
+      "출처",
+      "심각도",
+      "내용"
+     ],
+     "rows": [
+      [
+       "16:19",
+       "서버점검",
+       "중 (조사 대상)",
+       "DB erp_hist 로그 사용률 86.0% (80% 이상)"
+      ],
+      [
+       "16:19",
+       "서버점검",
+       "중",
+       "DB erp_hist 로그 백업 1시간 초과(310분 전)"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "확인 순서",
+    "lines": [
+     "1. (모델 의견) DB erp_hist의 트랜잭션 로그 백업을 즉시 수동 실행하여 로그 공간이 비워지는지 확인",
+     "2. (모델 의견) SQL Server 에이전트 작업 이력에서 erp_hist 로그 백업 스케줄의 실패 여부와 오류 내용 점검",
+     "3. (모델 의견) 백업 스케줄러를 정상화하고 향후 정기 로그 백업이 정상 동작하는지 모니터링",
+     "4. 로그 사용률과 로그가 비워지지 않는 이유, 마지막 로그 백업 시각을 확인하십시오.",
+     "5. 이유가 로그 백업이면 로그 백업을 실행하십시오. 로그 파일을 잘라내거나 복구 모델을 SIMPLE로 바꾸지 마십시오. 시점 복구를 할 수 없게 됩니다.",
+     "6. 이유가 끝나지 않은 작업이면 그 작업의 로그인과 프로그램, 열린 시간을 확인하고 담당자와 상의해 끝내십시오. 월 마감 같은 긴 작업은 끊으면 되돌리는 데 더 오래 걸리므로 담당자에게 먼저 물으십시오."
+    ]
+   },
+   {
+    "title": "추가 확인 필요",
+    "lines": [
+     "- 끝나지 않은 작업의 담당자: 확인이 필요합니다.",
+     "- (모델 의견) erp_hist DB의 로그 백업 작업이 310분간 실행되지 않거나 실패한 상세 원인",
+     "- (모델 의견) 용량 기록 외에 SQL Server 에이전트 및 DB 엔진의 세부 오류 로그"
+    ]
+   }
+  ],
+  "shown": [
+   {
+    "title": "erp_hist: DB 로그 용량 부족",
+    "lines": [
+     "경보 1건 · 16:19 발생 · 진행 중(마지막 점검 16:19)",
+     "가장 유력한 원인: DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가 (단계별 조사, 가능성 있음)"
+    ]
+   },
+   {
+    "title": "[모델 의견] 원인",
+    "lines": [
+     "DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가 (가능성 있음)",
+     "손댈 대상: erp_hist",
+     "DB erp_hist는 복구 모델이 FULL로 설정되어 있으나 마지막 로그 백업 이후 310분이 경과하여 로그가 반환되지 못하고 사용률이 86%에 도달했습니다. 수집기 판정 결과 대기 원인은 LOG_BACKUP이며 활성 트랜잭션은 없었으나 백업이 중단된 상세 원인은 로그 기록 부재로 확인되지 않았습니다.",
+     "· 근거: DB erp_hist 복구 모델 FULL에서 마지막 로그 백업이 310분 전으로 1시간을 초과했다는 경보 [Rb67a801e5ccccdd8]",
+     "· 근거: DB erp_hist 로그 128MB 중 사용률 86.0%로 임계치 80%를 초과했다는 경보 [R33c2ea094c2d8a1f]",
+     "· 근거: DB erp_hist의 로그 사용률 86%이며 로그를 비우지 못하는 대기 원인이 LOG_BACKUP이고 마지막 로그 백업이 310분 전임을 기록 [R4eec2ec5fc9e9f3d]",
+     "· 근거: DB erp_hist 로그 사용률 점검 수치가 20%에서 86%로 증가하여 정상에서 중 단계로 전환된 이력 [R4293fcffe58e8711]",
+     "(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)"
+    ],
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 조사 과정",
+    "lines": [
+     "모델 5차례 (gemini/gemini-3.8-flash), 조회 9건. 조회는 허브가 실행했고 결과는 허브가 모델에 전달했습니다."
+    ],
+    "table": {
+     "columns": [
+      "순서",
+      "확인한 이유",
+      "조회",
+      "결과"
+     ],
+     "rows": [
+      [
+       "1",
+       "erp_hist 로그 사용률 및 비우지 못하는 이유 확인",
+       "용량 기록 · 서버 erp_hist · 서비스 db-log",
+       "2건"
+      ],
+      [
+       "2",
+       "erp_hist 활성 트랜잭션 존재 여부 확인",
+       "용량 기록 · 서버 erp_hist · 서비스 db-tran",
+       "기록 없음(0건)"
+      ],
+      [
+       "3",
+       "백업 관련 로그 확인",
+       "로그 · 서버 erp_hist · 내용 'backup'",
+       "기록 없음(0건)"
+      ],
+      [
+       "4",
+       "기록 수집 현황 확인",
+       "수집 현황",
+       "7건"
+      ],
+      [
+       "5",
+       "최근 변경 사항 확인",
+       "변경 기록",
+       "기록 없음(0건)"
+      ],
+      [
+       "6",
+       "최근 전체 오류/경고 로그 확인",
+       "로그 · 시작 12-16 15:00",
+       "기록 없음(0건)"
+      ],
+      [
+       "7",
+       "전체 경보 목록 확인",
+       "경보 · 심각도 하",
+       "2건"
+      ],
+      [
+       "8",
+       "점검 이력 확인",
+       "점검 이력 · 시작 12-16 12:00",
+       "13건"
+      ],
+      [
+       "9",
+       "erp_hist 프로세스 확인",
+       "프로세스 목록 · 서버 erp_hist",
+       "기록 없음(0건)"
+      ]
+     ]
+    },
+    "model": true
+   },
+   {
+    "title": "[모델 의견] 버린 가설",
+    "lines": [
+     "· 끝나지 않은 활성 트랜잭션이 로그를 붙잡음: db-tran 조회 결과 활성 트랜잭션이 0건이고 대기 원인 판정도 ACTIVE_TRANSACTION이 아닌 LOG_BACKUP으로 확인됨",
+     "· 단순 데이터 변경 급증: 비우지 못하는 직접 원인이 LOG_BACKUP으로 판정되었으며 장시간 로그 백업 미수행으로 비워지지 않은 것이 주 요인임"
+    ],
+    "model": true
+   },
+   {
+    "title": "규칙 판정",
+    "lines": [
+     "1. 로그 백업 중단 (가능성 높음)",
+     "· 근거: 같은 DB의 로그 백업이 1시간 넘게 오지 않았습니다.",
+     "2. 데이터 변경 급증 (가능성 있음)",
+     "· 근거: 로그 사용률이 조사 기간에 10%p 이상 변했습니다.",
+     "근거가 없는 후보: 끝나지 않은 작업이 로그를 붙잡음"
+    ]
+   },
+   {
+    "title": "시간 순서",
+    "lines": [
+     "수집 시각 기준입니다. 방화벽·메일·원격 접속은 최대 15분 늦을 수 있습니다."
+    ],
+    "table": {
+     "columns": [
+      "시각",
+      "출처",
+      "심각도",
+      "내용"
+     ],
+     "rows": [
+      [
+       "16:19",
+       "서버점검",
+       "중 (조사 대상)",
+       "DB erp_hist 로그 사용률 86.0% (80% 이상)"
+      ],
+      [
+       "16:19",
+       "서버점검",
+       "중",
+       "DB erp_hist 로그 백업 1시간 초과(310분 전)"
+      ]
+     ]
+    }
+   },
+   {
+    "title": "확인 순서",
+    "lines": [
+     "1. (모델 의견) DB erp_hist의 트랜잭션 로그 백업을 즉시 수동 실행하여 로그 공간이 비워지는지 확인",
+     "2. (모델 의견) SQL Server 에이전트 작업 이력에서 erp_hist 로그 백업 스케줄의 실패 여부와 오류 내용 점검",
+     "3. (모델 의견) 백업 스케줄러를 정상화하고 향후 정기 로그 백업이 정상 동작하는지 모니터링",
+     "4. 로그 사용률과 로그가 비워지지 않는 이유, 마지막 로그 백업 시각을 확인하십시오.",
+     "5. 이유가 로그 백업이면 로그 백업을 실행하십시오. 로그 파일을 잘라내거나 복구 모델을 SIMPLE로 바꾸지 마십시오. 시점 복구를 할 수 없게 됩니다.",
+     "6. 이유가 끝나지 않은 작업이면 그 작업의 로그인과 프로그램, 열린 시간을 확인하고 담당자와 상의해 끝내십시오. 월 마감 같은 긴 작업은 끊으면 되돌리는 데 더 오래 걸리므로 담당자에게 먼저 물으십시오."
+    ]
+   },
+   {
+    "title": "추가 확인 필요",
+    "lines": [
+     "- 끝나지 않은 작업의 담당자: 확인이 필요합니다.",
+     "- (모델 의견) erp_hist DB의 로그 백업 작업이 310분간 실행되지 않거나 실패한 상세 원인",
+     "- (모델 의견) 용량 기록 외에 SQL Server 에이전트 및 DB 엔진의 세부 오류 로그"
+    ]
+   }
+  ],
+  "model_note": "gemini/gemini-3.8-flash 단계별 조사 5차례",
+  "recipients": [
+   "120015"
+  ],
+  "alerts": [
+   {
+    "alert_seq": 2,
+    "source": "서버점검",
+    "source_event_id": "sql:erp_hist:logused|중|1797405589",
+    "severity": "중",
+    "category": "SQL Server",
+    "title": "DB erp_hist 로그 사용률 86.0% (80% 이상)",
+    "detail": "로그 128.0 MB 중 86.0% 사용",
+    "asset": "erp_hist",
+    "user": null,
+    "occurred_at": "2026-12-16T16:19:49",
+    "metrics": {
+     "recovery": "FULL",
+     "state": "ONLINE",
+     "last_full_min_ago": 310,
+     "last_log_min_ago": 310,
+     "log_used_pct": 86.0,
+     "log_mb": 128.0,
+     "data_mb": 136.0,
+     "level": "중",
+     "previous_level": "정상"
+    },
+    "grade": 2,
+    "sample": false,
+    "received_at": "2026-12-16T16:19:50",
+    "suspect": false
+   }
+  ],
+  "evidence": [
+   {
+    "ref": "Rb67a801e5ccccdd8",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:32",
+    "expires_at": "2026-12-17T16:20:32",
+    "value": {
+     "alert_seq": 3,
+     "source": "서버점검",
+     "source_event_id": "sql:erp_hist:logbackup|중|1797405589",
+     "severity": "중",
+     "category": "SQL Server",
+     "title": "DB erp_hist 로그 백업 1시간 초과(310분 전)",
+     "detail": "복구 모델 FULL, 마지막 로그 백업 310분 전",
+     "asset": "erp_hist",
+     "user": null,
+     "occurred_at": "2026-12-16T16:19:49",
+     "metrics": {
+      "last_full_min_ago": 310,
+      "last_log_min_ago": 310,
+      "log_used_pct": 86.0,
+      "log_mb": 128.0,
+      "data_mb": 136.0
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R33c2ea094c2d8a1f",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:32",
+    "expires_at": "2026-12-17T16:20:32",
+    "value": {
+     "alert_seq": 2,
+     "source": "서버점검",
+     "source_event_id": "sql:erp_hist:logused|중|1797405589",
+     "severity": "중",
+     "category": "SQL Server",
+     "title": "DB erp_hist 로그 사용률 86.0% (80% 이상)",
+     "detail": "로그 128.0 MB 중 86.0% 사용",
+     "asset": "erp_hist",
+     "user": null,
+     "occurred_at": "2026-12-16T16:19:49",
+     "metrics": {
+      "last_full_min_ago": 310,
+      "last_log_min_ago": 310,
+      "log_used_pct": 86.0,
+      "log_mb": 128.0,
+      "data_mb": 136.0
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4eec2ec5fc9e9f3d",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:36",
+    "expires_at": "2026-12-17T16:20:36",
+    "value": {
+     "at": "2026-12-16T16:19:49",
+     "host": "erp_hist",
+     "service": "db-log",
+     "level": "경고",
+     "text": "로그 128MB 중 86% 사용 · 비우지 못하는 이유 LOG_BACKUP · 마지막 로그 백업 310분 전",
+     "values": "{\"used_pct\": 86.0, \"log_mb\": 128.0, \"wait\": \"LOG_BACKUP\", \"wait_raw\": \"NOTHING\", \"last_log_min_ago\": 310}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4293fcffe58e8711",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:erp_hist:logused",
+     "asset": "erp_hist",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:19:51",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 20.0,
+       "min": 20.0,
+       "max": 86.0,
+       "last": 86.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Ra13d88c32977af8b",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:32",
+    "expires_at": "2026-12-17T16:20:32",
+    "value": {
+     "check_id": "sql:erp_hist:logbackup",
+     "asset": "erp_hist",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:19:51",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 20.0,
+       "min": 20.0,
+       "max": 86.0,
+       "last": 86.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R658791e8881f75fa",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:32",
+    "expires_at": "2026-12-17T16:20:32",
+    "value": {
+     "check_id": "sql:erp_hist:logused",
+     "asset": "erp_hist",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:19:51",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 20.0,
+       "min": 20.0,
+       "max": 86.0,
+       "last": 86.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   }
+  ],
+  "turns": [
+   {
+    "turn": 1,
+    "status": "완료",
+    "at": "2026-12-16T16:20:32",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 4290,
+     "output_tokens": 218
+    },
+    "calls": [
+     {
+      "tool": "rec.space",
+      "args": {
+       "host": "erp_hist",
+       "service": "db-log"
+      },
+      "why": "erp_hist 로그 사용률 및 비우지 못하는 이유 확인",
+      "status": "완료",
+      "refs": [
+       "R4eec2ec5fc9e9f3d",
+       "R4fca2d9086c84cab"
+      ],
+      "error": null,
+      "count": 2
+     },
+     {
+      "tool": "rec.space",
+      "args": {
+       "host": "erp_hist",
+       "service": "db-tran"
+      },
+      "why": "erp_hist 활성 트랜잭션 존재 여부 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.logs",
+      "args": {
+       "contains": "backup",
+       "host": "erp_hist"
+      },
+      "why": "백업 관련 로그 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 2,
+    "status": "완료",
+    "at": "2026-12-16T16:20:36",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 5084,
+     "output_tokens": 296
+    },
+    "calls": [
+     {
+      "tool": "rec.sources",
+      "args": {},
+      "why": "기록 수집 현황 확인",
+      "status": "완료",
+      "refs": [
+       "R5930f5c6a49828d9",
+       "R84fd705a2b45b476",
+       "R52683100b609039d",
+       "R45278bd321b0ede7",
+       "R7b31de8b93f69ef9",
+       "Raa7629917b5dbb9e",
+       "R8c1d982d9c7bf615"
+      ],
+      "error": null,
+      "count": 7
+     },
+     {
+      "tool": "rec.changes",
+      "args": {},
+      "why": "최근 변경 사항 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     },
+     {
+      "tool": "rec.logs",
+      "args": {
+       "since": "2026-12-16T15:00"
+      },
+      "why": "최근 전체 오류/경고 로그 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 3,
+    "status": "완료",
+    "at": "2026-12-16T16:20:40",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 6140,
+     "output_tokens": 166
+    },
+    "calls": [
+     {
+      "tool": "ops.alerts",
+      "args": {
+       "min_severity": "하"
+      },
+      "why": "전체 경보 목록 확인",
+      "status": "완료",
+      "refs": [
+       "R9a0c4a01bdd44843",
+       "R36b2c5ded905355f"
+      ],
+      "error": null,
+      "count": 2
+     },
+     {
+      "tool": "ops.history",
+      "args": {
+       "since": "2026-12-16T12:00"
+      },
+      "why": "점검 이력 확인",
+      "status": "완료",
+      "refs": [
+       "R37bc65c619a86cb0",
+       "Rdf18028e9675a212",
+       "R3f0253ff9a181d8e",
+       "Re61719c0670da325",
+       "R4293fcffe58e8711",
+       "R9f727d7542bcb817",
+       "Rab580318a642c50f",
+       "Rb4ffda286cca85a9",
+       "R620705a646fa2417",
+       "R4ba0d443e214b2b2",
+       "R340c1a7daa60deb2",
+       "Rc88505ab711ac874",
+       "R8582c86ac06e211c"
+      ],
+      "error": null,
+      "count": 13
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 4,
+    "status": "완료",
+    "at": "2026-12-16T16:20:43",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 8917,
+     "output_tokens": 49
+    },
+    "calls": [
+     {
+      "tool": "rec.processes",
+      "args": {
+       "host": "erp_hist"
+      },
+      "why": "erp_hist 프로세스 확인",
+      "status": "완료",
+      "refs": [],
+      "error": null,
+      "count": 0
+     }
+    ],
+    "conclusion": null
+   },
+   {
+    "turn": 5,
+    "status": "완료",
+    "at": "2026-12-16T16:20:46",
+    "provider": "gemini",
+    "model": "gemini-3.8-flash",
+    "error": null,
+    "usage": {
+     "input_tokens": 9012,
+     "output_tokens": 2371
+    },
+    "calls": [],
+    "conclusion": {
+     "cause": "DB erp_hist에서 복구 모델 FULL 상태로 310분간 로그 백업이 수행되지 않아 로그 공간이 비워지지 못했으나 백업 중단 이유는 기록 부재로 확인 불가",
+     "target": "erp_hist",
+     "likelihood": "있음",
+     "summary": "DB erp_hist는 복구 모델이 FULL로 설정되어 있으나 마지막 로그 백업 이후 310분이 경과하여 로그가 반환되지 못하고 사용률이 86%에 도달했습니다. 수집기 판정 결과 대기 원인은 LOG_BACKUP이며 활성 트랜잭션은 없었으나 백업이 중단된 상세 원인은 로그 기록 부재로 확인되지 않았습니다.",
+     "evidence_dropped": 0,
+     "likelihood_lowered": false
+    }
+   }
+  ],
+  "turn_items": [
+   {
+    "ref": "R4eec2ec5fc9e9f3d",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:36",
+    "expires_at": "2026-12-17T16:20:36",
+    "value": {
+     "at": "2026-12-16T16:19:49",
+     "host": "erp_hist",
+     "service": "db-log",
+     "level": "경고",
+     "text": "로그 128MB 중 86% 사용 · 비우지 못하는 이유 LOG_BACKUP · 마지막 로그 백업 310분 전",
+     "values": "{\"used_pct\": 86.0, \"log_mb\": 128.0, \"wait\": \"LOG_BACKUP\", \"wait_raw\": \"NOTHING\", \"last_log_min_ago\": 310}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4fca2d9086c84cab",
+    "available": true,
+    "tool_cd": "rec.space",
+    "source_system": "hub",
+    "section": "record",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:36",
+    "expires_at": "2026-12-17T16:20:36",
+    "value": {
+     "at": "2026-12-16T16:19:31",
+     "host": "erp_hist",
+     "service": "db-log",
+     "level": "정보",
+     "text": "로그 128MB 중 20% 사용 · 비우지 못하는 이유 LOG_BACKUP · 마지막 로그 백업 1분 전",
+     "values": "{\"used_pct\": 20.0, \"log_mb\": 128.0, \"wait\": \"LOG_BACKUP\", \"wait_raw\": \"NOTHING\", \"last_log_min_ago\": 1}",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R5930f5c6a49828d9",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "app",
+     "kind": "용량",
+     "count": 1,
+     "last_at": "2026-12-16T16:19:31",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R84fd705a2b45b476",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "erp",
+     "kind": "용량",
+     "count": 1,
+     "last_at": "2026-12-16T16:19:31",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R52683100b609039d",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "erp_hist",
+     "kind": "용량",
+     "count": 2,
+     "last_at": "2026-12-16T16:19:49",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R45278bd321b0ede7",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "gw",
+     "kind": "용량",
+     "count": 1,
+     "last_at": "2026-12-16T16:19:31",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R7b31de8b93f69ef9",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "hub",
+     "kind": "용량",
+     "count": 1,
+     "last_at": "2026-12-16T16:19:31",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Raa7629917b5dbb9e",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "mes",
+     "kind": "용량",
+     "count": 1,
+     "last_at": "2026-12-16T16:19:31",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8c1d982d9c7bf615",
+    "available": true,
+    "tool_cd": "rec.sources",
+    "source_system": "hub",
+    "section": "record_source",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:40",
+    "expires_at": "2026-12-17T16:20:40",
+    "value": {
+     "host": "pms",
+     "kind": "용량",
+     "count": 1,
+     "last_at": "2026-12-16T16:19:31",
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9a0c4a01bdd44843",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "alert_seq": 3,
+     "source": "서버점검",
+     "source_event_id": "sql:erp_hist:logbackup|중|1797405589",
+     "severity": "중",
+     "category": "SQL Server",
+     "title": "DB erp_hist 로그 백업 1시간 초과(310분 전)",
+     "detail": "복구 모델 FULL, 마지막 로그 백업 310분 전",
+     "asset": "erp_hist",
+     "user": null,
+     "occurred_at": "2026-12-16T16:19:49",
+     "metrics": {
+      "last_full_min_ago": 310,
+      "last_log_min_ago": 310,
+      "log_used_pct": 86.0,
+      "log_mb": 128.0,
+      "data_mb": 136.0
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R36b2c5ded905355f",
+    "available": true,
+    "tool_cd": "ops.alerts",
+    "source_system": "hub",
+    "section": "alert",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "alert_seq": 2,
+     "source": "서버점검",
+     "source_event_id": "sql:erp_hist:logused|중|1797405589",
+     "severity": "중",
+     "category": "SQL Server",
+     "title": "DB erp_hist 로그 사용률 86.0% (80% 이상)",
+     "detail": "로그 128.0 MB 중 86.0% 사용",
+     "asset": "erp_hist",
+     "user": null,
+     "occurred_at": "2026-12-16T16:19:49",
+     "metrics": {
+      "last_full_min_ago": 310,
+      "last_log_min_ago": 310,
+      "log_used_pct": 86.0,
+      "log_mb": 128.0,
+      "data_mb": 136.0
+     },
+     "sample": false,
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R37bc65c619a86cb0",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:conn",
+     "asset": "mssql",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {},
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rdf18028e9675a212",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:erp:logbackup",
+     "asset": "erp",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R3f0253ff9a181d8e",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:erp:logused",
+     "asset": "erp",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Re61719c0670da325",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:erp_hist:logbackup",
+     "asset": "erp_hist",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:19:51",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 20.0,
+       "min": 20.0,
+       "max": 86.0,
+       "last": 86.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4293fcffe58e8711",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:erp_hist:logused",
+     "asset": "erp_hist",
+     "level_first": "정상",
+     "level_last": "중",
+     "worst": "중",
+     "changes": [
+      {
+       "at": "2026-12-16T16:19:51",
+       "from": "정상",
+       "to": "중"
+      }
+     ],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 20.0,
+       "min": 20.0,
+       "max": 86.0,
+       "last": 86.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R9f727d7542bcb817",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:gw:logbackup",
+     "asset": "gw",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 13.0,
+       "min": 13.0,
+       "max": 13.0,
+       "last": 13.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rab580318a642c50f",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:gw:logused",
+     "asset": "gw",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 13.0,
+       "min": 13.0,
+       "max": 13.0,
+       "last": 13.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rb4ffda286cca85a9",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:hub:logbackup",
+     "asset": "hub",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R620705a646fa2417",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:hub:logused",
+     "asset": "hub",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R4ba0d443e214b2b2",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:mes:logbackup",
+     "asset": "mes",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R340c1a7daa60deb2",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:mes:logused",
+     "asset": "mes",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "Rc88505ab711ac874",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:pms:logbackup",
+     "asset": "pms",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   },
+   {
+    "ref": "R8582c86ac06e211c",
+    "available": true,
+    "tool_cd": "ops.history",
+    "source_system": "hub",
+    "section": "history",
+    "route": "보냄",
+    "exclude_reason": null,
+    "grade": 2,
+    "grade_name": "사내",
+    "origin": 1,
+    "origin_name": "자사",
+    "suspect": false,
+    "created_at": "2026-12-16T16:20:43",
+    "expires_at": "2026-12-17T16:20:43",
+    "value": {
+     "check_id": "sql:pms:logused",
+     "asset": "pms",
+     "level_first": "정상",
+     "level_last": "정상",
+     "worst": "정상",
+     "changes": [],
+     "last_at": "2026-12-16T16:19:51",
+     "every_sec": 3600,
+     "samples": 2,
+     "stale": false,
+     "values": {
+      "log_used_pct": {
+       "first": 14.0,
+       "min": 14.0,
+       "max": 14.0,
+       "last": 14.0
+      }
+     },
+     "grade": 2,
+     "origin": 1,
+     "withheld": false
+    }
+   }
+  ]
+ }
+}

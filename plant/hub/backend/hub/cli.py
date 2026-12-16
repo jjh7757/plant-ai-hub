@@ -36,6 +36,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -255,14 +256,22 @@ DEMO_ALERTS = Path(__file__).resolve().parents[2] / "demo" / "alerts.json"
 DEMO_INVESTIGATIONS = Path(__file__).resolve().parents[2] / "demo" / "investigations"
 
 
+def _captured_at(f: Path) -> tuple[str, str]:
+    """조사한 때. 목록은 나중에 실은 것이 위라 최근 기록이 위에 온다. 못 읽는 파일은 앞에 두고 까닭은 싣는 쪽이 찍는다."""
+    try:
+        return str(json.loads(f.read_text(encoding="utf-8"))["meta"]["captured_at"]), f.name
+    except (OSError, ValueError, KeyError, TypeError):
+        return "", f.name
+
+
 def _demo_load_investigations(dir_: str | None) -> int:
-    """`plant/hub/demo/investigations/*.json`을 이름순으로 읽어 조사 기록으로 옮겨 싣는다(AI 02 9.7절).
+    """`plant/hub/demo/investigations/*.json`을 조사한 때 순으로 읽어 조사 기록으로 옮겨 싣는다(AI 02 9.7절).
     HTTP가 아니라 DB에 직접 넣는다. 틀린 파일은 이유를 찍고 건너뛰며 끝에 종료 코드 1."""
     from .modules.op import archive
 
     cfg = _boot()
     folder = Path(dir_) if dir_ else DEMO_INVESTIGATIONS
-    files = sorted(folder.glob("*.json")) if folder.is_dir() else []
+    files = sorted(folder.glob("*.json"), key=_captured_at) if folder.is_dir() else []
     if not files:
         print(f"실을 기록이 없습니다. ({folder})")
         return 0
