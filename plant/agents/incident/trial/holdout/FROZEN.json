@@ -4,8 +4,8 @@
   "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py",
   "files": {
     "plant/agents/incident/trial/holdout/cases.toml": "c2e5b8d98d3c10e930d2412bfa70c0798a054f7374b442b95540784fad119149",
-    "plant/agents/incident/trial/holdout/rubric.toml": "32c48e8019b3c4d6dd2c274b9a501a838976d3610b45ce189463c6ca6e2ed7ff",
-    "plant/agents/incident/trial/holdout/judge_prompt.txt": "4723c5bb9ef57fc6494fee1cae5ec7bdae430fb09f70a96804a7d1062db8b957",
+    "plant/agents/incident/trial/holdout/rubric.toml": "66017cc64ed210f06689904edb223ff5852bd5bd9aa96ddab32e6796330581f8",
+    "plant/agents/incident/trial/holdout/judge_prompt.txt": "0691c5f3c48b009660e35d845e8f8790b731c561c573f13ee3c9d94943ce38ec",
     "plant/hub/backend/hub/modules/lg/guidance.py": "196bcc10edcbe3d3cca20a784a01253cafb4b7eb7f2feabdeceab9f45b5970d1"
   },
   "constants": {
