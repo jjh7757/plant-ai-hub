@@ -4,6 +4,7 @@
 # 1. 모델(GGUF)을 비공개 S3 버킷에서 받아 sha256을 대조한다(이미 있고 맞으면 건너뜀). 다르면 쓰지 않고 멈춘다.
 # 2. 비밀값을 처음이면 만든다(init_secrets.py, root만 읽는 파일). 값은 출력하지 않는다.
 # 3. runtime.env(이미지·경로, 비밀 아님)를 쓰고 docker compose up -d. 시연 날짜 기준일 파일(day.env)이 없으면 만든다.
+#    조사 체험의 장비(gear/compose.yaml)는 host-guard를 깔고 걸린 것을 확인한 뒤에만 켠다(gear/guard-env.sh). 안 걸리면 장비 없이 뜬다.
 # 4. 처음 배포(시드한 적 없음)면 reseed.sh로 이어서 시드한다.
 set -euo pipefail
 # 전체 출력은 서버 로그 파일에 남기고, 끝날 때 잡음(이미지 받기 진행) 줄을 뺀 끝부분만 내보낸다.
@@ -98,10 +99,14 @@ if [ ! -f "$DAY_ENV" ]; then
   write_day_env "$BASE/runtime.env" "${seeded_day:-$(kst_today)}"
   echo "== day.env 새로 씀: $(cat "$DAY_ENV" | tail -1)"
 fi
+echo "== 조사 체험의 장비: host-guard"
+bash "$APPDIR/gear/guard-env.sh" "$BASE/runtime.env" --install
 bash "$APPDIR/server/llm.sh" write-env  # 경보 조사 모델 방식(사내 모델·Bedrock)은 배포해도 그대로 둔다
 
 cd "$APPDIR"
 set_compose "$BASE/runtime.env" "$SECRETS/showcase.env"
+echo "== 옛 실습망(장비 망과 대역이 겹친다. 없으면 건너뜀)"
+bash "$APPDIR/gear/drop-old-lab.sh" plant-showcase
 echo "== docker compose up -d"
 # 옛 수집기를 먼저 멈춘다: mssql을 다시 만드는 동안의 DB 연결 실패가 경보로 올라 조사의 근거가 되지 않게(없으면 건너뜀, 마지막 up -d가 다시 띄운다)
 "${C[@]}" stop collector || true

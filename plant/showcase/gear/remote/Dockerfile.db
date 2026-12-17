@@ -1,0 +1,5 @@
+# 게이트웨이 DB. peer 인증이 수집기 uid 10500 의 이름을 찾도록 /etc/passwd 에 한 줄만 더한다(로그인 셸 없음, 홈 없음).
+# 빌드 문맥은 plant/showcase/gear.
+FROM postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+RUN echo 'plant:x:10500:10500::/nonexistent:/sbin/nologin' >> /etc/passwd && echo 'plant:x:10500:' >> /etc/group
+COPY remote/pg_hba.conf remote/pg_ident.conf /etc/guac/

@@ -78,7 +78,7 @@ def compute() -> dict:
     return {
         "frozen_at": "2026-12-16",
         "design": DESIGN,
-        "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다.",
+        "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다. 2026-12-17에 서비스 묶음의 기준을 10분으로 줄인 것도 같은 규칙표 변경이고, 시험용 넷은 이미 개발용이라 상태는 그대로이며, 이 넷으로 낸 실측 수치는 없다.",
         "files": {rel: sha_file(rel) for rel in FILES},
         "constants": {k: digest(v) for k, v in sorted(guide.items()) if k.isupper()},
         "context": ctx,

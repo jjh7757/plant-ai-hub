@@ -189,7 +189,7 @@ def test_날짜를_옮긴_서버도_실제_날짜로_한도를_센다(app, db):
 @pytest.fixture()
 def live(on, monkeypatch, tmp_path):
     """따라가는 실을 바로 돌리지 않고 모아 둔다."""
-    monkeypatch.setenv("HUB_DRILL_LIVE", "erpconf, dblog, disklog, planted")  # 일으킬 수 없는 문제는 적어도 무시한다
+    monkeypatch.setenv("HUB_DRILL_LIVE", "erpconf, dblog, disklog, dns, dlp-stolen, planted, dlp-mistake, 없는-문제")  # 일으킬 수 없는 문제는 적어도 무시한다
     monkeypatch.setenv("HUB_DRILL_SIGNAL", str(tmp_path / "want"))
     jobs = []
 
@@ -212,7 +212,7 @@ def down(db, at=None, sid="svc:erp|상|1800000000", account="ops-to-hub", level=
 
 def test_ERP_문제는_기록을_넣지_않고_운영_경보를_기다려_조사한다(live, app, db, client, itops, agent):
     board = {c["case"]: c["live"] for c in itops.get("/api/v1/op/drills").json()["cases"]}
-    assert [k for k, v in board.items() if v] == ["erpconf", "dblog", "disklog"]
+    assert [k for k, v in board.items() if v] == ["erpconf", "dblog", "disklog", "dns", "dlp-stolen", "planted", "dlp-mistake"]
     down(db, clock.now() - 2 * MIN, "svc:erp|상|1700000000")  # 시작하기 전의 경보는 이 조사의 것이 아니다
     with db() as s:
         s.add(OpRecord(account_id="ops-to-hub", source_id="r1", kind="로그", at=clock.now(), host="erp", service="erp-api", level="오류", body="끝났습니다(종료 코드 1)", received_at=clock.now()))
@@ -267,3 +267,351 @@ def test_실패_사유는_일으킨_일에_맞는다(live, app, db, itops, agent
     start(itops, "disklog")
     live[0](sleep=lambda _: None, tries=2)
     assert len(whys) == 1 and "로그 볼륨" in whys[0] and "ERP" not in whys[0]
+
+
+# ---------------------------------------------------------------- 경보가 여러 개인 문제와 예약 작업
+
+
+def alerts_of(db, seq):
+    with db() as s:
+        return sorted(a.source_event_id.split("|")[0] for a in s.scalars(select(OpAlert).join(OpInvestigationAlert, OpInvestigationAlert.alert_seq == OpAlert.alert_seq)
+                                                                         .where(OpInvestigationAlert.inv_seq == seq)))
+
+
+def test_훔친_계정은_앞의_경보들을_주_경보와_함께_한_조사로_묶고_그_밖의_경보는_묶지_않는다(live, app, db, itops, agent):
+    seq = start(itops, "dlp-stolen").json()["inv_seq"]
+    naps = []
+    step = iter([
+        lambda: (down(db, sid="remote:guessed|상|1", level="상", asset="remote"), down(db, sid="remote:fail|중|1", level="중", asset="remote"),
+                 down(db, sid="dlp:volume:choi.mj|상|1", asset="desktop")),  # 앞의 경보 + 이 문제의 것이 아닌 경보
+        lambda: down(db, sid="dlp:send:choi.mj|상|1", asset="desktop"),  # 주 경보
+    ] + [lambda: None] * 40)
+
+    def sleep(sec):
+        naps.append(sec)
+        next(step, lambda: None)()
+        if len(naps) == 17:  # 주 경보 뒤 15초째에 탐색 경보가 늦게 왔다
+            down(db, sid="fw:scan-in|상|1", asset="desktop")
+
+    live[0](sleep=sleep)
+    assert alerts_of(db, seq) == ["dlp:send:choi.mj", "fw:scan-in", "remote:fail", "remote:guessed"] and len(naps) >= 16
+    assert agent.calls and len(agent.calls[-1][1]["alert_seqs"]) == 4
+
+
+def test_체험이_기다리는_동안은_예약_작업이_그_경보로_다른_조사_건을_열지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq = start(itops, "dlp-stolen").json()["inv_seq"]
+    down(db, sid="remote:guessed|상|1", asset="remote")
+    down(db, sid="dlp:volume:choi.mj|상|1", asset="desktop")  # 이 문제의 것이 아닌 경보는 평소처럼 조사된다
+    out = go(app)
+    assert out["opened"] == 1 and not alerts_of(db, seq)  # 체험 조사 건에는 아직 경보가 없고, 다른 경보는 따로 조사 건이 열렸다
+    with db() as s:
+        assert s.scalar(select(func.count()).select_from(OpInvestigation)) == 2
+    assert alerts_of(db, seq + 1) == ["dlp:volume:choi.mj"]
+
+
+def test_체험이_실패로_끝나면_기다리던_경보도_평소처럼_조사된다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq = start(itops, "dlp-stolen").json()["inv_seq"]
+    down(db, sid="remote:guessed|상|1", asset="remote")
+    assert go(app)["opened"] == 0
+    live[0](sleep=lambda _: None, tries=1)  # 주 경보가 오지 않았다
+    with db() as s:
+        assert s.get(OpInvestigation, seq).status == "실패"
+    assert go(app)["opened"] == 1  # 지금은 그 경보가 새 조사 건으로 열린다
+    assert alerts_of(db, seq + 1) == ["remote:guessed"]
+
+
+def test_조사가_끝난_체험에_같은_문제의_늦은_경보가_오면_조용히_묶고_새_조사_건을_열지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq = start(itops, "planted").json()["inv_seq"]
+    live[0](sleep=lambda _: down(db, sid="fw:scan-in|상|1", asset="app"))
+    assert alerts_of(db, seq) == ["fw:scan-in"]
+    down(db, sid="fw:scan-in|상|2", asset="app")  # 분리해도 탐색이 이어져 새 경보가 왔다
+    out = go(app)
+    assert out["opened"] == 0 and alerts_of(db, seq) == ["fw:scan-in", "fw:scan-in"]
+    with db() as s:
+        assert s.scalar(select(func.count()).select_from(OpInvestigation)) == 1
+
+
+# ---------------------------------------------------------------- 한 번만 부르기, 저장된 기록·다른 문제와 섞이지 않기
+
+
+def once(*fns):
+    """기다리는 걸음마다 하나씩 부른다."""
+    it = iter(fns)
+    return lambda _=None: next(it, lambda: None)()
+
+
+def test_주_경보를_본_뒤_더_기다리는_동안은_예약_작업이_에이전트를_먼저_부르지_않고_모두_묶은_뒤_한_번만_부른다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq = start(itops, "dlp-stolen").json()["inv_seq"]
+    seen = []
+
+    def midway():
+        out = go(app)  # 예약 작업이 도는 때: 주 경보는 와 있다
+        seen.append((out["called"], out["opened"], list(agent.calls), alerts_of(db, seq)))
+
+    naps = []
+
+    def sleep(sec):
+        naps.append(sec)
+        n = len(naps)
+        if n == 1:
+            down(db, sid="remote:guessed|상|1", asset="remote")
+        elif n == 2:
+            down(db, sid="dlp:send:choi.mj|상|1", asset="desktop")
+        elif n == 6:
+            midway()
+        elif n == 12:
+            down(db, sid="fw:scan-in|상|1", asset="desktop(10.90.20.11)")
+
+    live[0](sleep=sleep)
+    assert seen == [(0, 0, [], [])]  # 그때는 경보를 묶지도 에이전트를 부르지도 않았다
+    assert alerts_of(db, seq) == ["dlp:send:choi.mj", "fw:scan-in", "remote:guessed"] and len(agent.calls) == 1 and len(agent.calls[0][1]["alert_seqs"]) == 3
+    assert go(app)["called"] == 0 and len(agent.calls) == 1  # 묶은 뒤 예약 작업이 다시 부르지 않는다
+
+
+def test_저장된_기록으로_한_체험은_같은_앞부분의_실제_경보를_삼키지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    monkeypatch.setenv("HUB_DRILL_LIVE", "")  # 장비가 없는 서버: 저장된 기록으로 한다
+    seq = start(itops, "planted").json()["inv_seq"]
+    with db() as s:
+        s.get(OpInvestigation, seq).status = "완료"
+    down(db, sid="fw:scan-in|상|9", asset="app(10.90.40.11)")  # 실제 경보
+    assert go(app)["opened"] == 1
+
+
+def test_조용히_묶는_것은_탐색_경보뿐이다_ERP를_되돌린_뒤_다시_멈추면_새_조사가_열린다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq = start(itops, "erpconf").json()["inv_seq"]
+    live[0](sleep=once(lambda: down(db)))
+    with db() as s:
+        s.get(OpInvestigation, seq).status = "완료"
+    down(db, sid="svc:erp|상|2")  # ERP가 정말로 다시 멈췄다
+    assert go(app)["opened"] == 1
+
+
+def test_탐색_경보는_자산까지_맞아야_받는다_앞_문제의_늦은_경보가_다음_문제로_넘어가지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    s1 = start(itops, "planted").json()["inv_seq"]
+    live[0](sleep=once(lambda: down(db, sid="fw:scan-in|상|1", asset="app(10.90.40.11)")))
+    assert alerts_of(db, s1) == ["fw:scan-in"]
+    with db() as s:
+        s.get(OpInvestigation, s1).status = "완료"
+    s2 = start(itops, "dlp-stolen").json()["inv_seq"]
+    down(db, sid="fw:scan-in|상|2", asset="app(10.90.40.11)")  # planted의 탐색이 이어서 왔다
+    down(db, sid="fw:scan-in|상|3", asset="desktop(10.90.20.11)")  # dlp-stolen의 탐색
+    out = go(app)
+    assert out["opened"] == 0 and alerts_of(db, s1) == ["fw:scan-in", "fw:scan-in"] and alerts_of(db, s2) == []  # 앞은 앞 조사 건에, 뒤는 기다리는 체험에 남는다
+    live[1](sleep=once(lambda: down(db, sid="dlp:send:choi.mj|상|1", asset="desktop")))
+    assert alerts_of(db, s2) == ["dlp:send:choi.mj", "fw:scan-in"]
+
+
+# ---------------------------------------------------------------- 앞 체험의 흔적이 다음 체험에 섞이지 않게
+
+
+def logs(db, check, *rows, account="ops-to-hub"):
+    """(분 전, 단계) 줄들을 점검 이력으로 넣는다."""
+    with db() as s:
+        for ago, level in rows:
+            s.add(OpCheckLog(at=clock.now() - ago * MIN, account_id=account, check_id=check, asset="erp", level=level, every_sec=10))
+
+
+def seen(db, v_scope):
+    from hub.modules.op.investigate import scope_of  # noqa: PLC0415
+
+    with db() as s:
+        v = s.get(OpInvestigation, v_scope)
+        sc = scope_of(v)
+        alerts = sorted(s.scalars(select(OpAlert.source_event_id).where(drill.only_alerts(s, sc))))
+        rows = sorted((r.check_id, r.level) for r in s.scalars(select(OpCheckLog).where(drill.only(s, sc, OpCheckLog))))
+        recs = s.scalar(select(func.count()).select_from(OpRecord).where(drill.only(s, sc, OpRecord)))
+        return alerts, rows, recs
+
+
+def done(db, seq):
+    with db() as s:
+        s.get(OpInvestigation, seq).status = "완료"
+
+
+def test_앞에_한_다른_체험의_경보와_정상이_아닌_점검_이력은_다음_체험에_넣지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    monkeypatch.setenv("HUB_DRILL_PER_DAY", "unlimited")
+    a = start(itops, "dblog").json()["inv_seq"]
+    logs(db, "sql:erp:logused", (30, "정상"), (5, "중"), (3, "중"), (1, "정상"))
+    live[0](sleep=once(lambda: down(db, sid="sql:erp:logused|중|1", level="중", asset="erp")))
+    with db() as s:
+        s.add(OpRecord(account_id="ops-to-hub", source_id="r1", kind="용량", at=clock.now(), host="erp", service="db-log", level="경고", body="로그 86%", received_at=clock.now()))
+    done(db, a)
+    b = start(itops, "disklog").json()["inv_seq"]
+    down(db, sid="fw:scan-in|상|7", asset="x")  # 어느 체험에도 묶이지 않은 실제 경보
+    logs(db, "disk:app", (0, "중"))  # 이번 문제 자신의 점검
+    live[1](sleep=once(lambda: down(db, sid="disk:app|중|1", level="중", asset="app")))
+    alerts, rows, recs = seen(db, b)
+    assert alerts == ["disk:app|중|1", "fw:scan-in|상|7"]  # 앞 체험(dblog)의 경보는 빠진다
+    assert rows == [("disk:app", "중"), ("sql:erp:logused", "정상"), ("sql:erp:logused", "정상")]  # 앞 체험의 중은 빠지고 정상은 남는다
+    assert recs == 1  # 수집 기록은 거르지 않는다
+    # 같은 문제를 두 번 할 때는 이번 문제 자신의 점검을 거르지 않는다
+    done(db, b)
+    c = start(itops, "dblog").json()["inv_seq"]
+    live[2](sleep=once(lambda: down(db, sid="sql:erp:logused|중|2", level="중", asset="erp")))
+    _, rows_c, _ = seen(db, c)
+    assert ("sql:erp:logused", "중") in rows_c
+
+
+def test_체험이_아닌_조사는_앞_체험의_경보와_이력도_그대로_본다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    a = start(itops, "dblog").json()["inv_seq"]
+    logs(db, "sql:erp:logused", (5, "중"))
+    live[0](sleep=once(lambda: down(db, sid="sql:erp:logused|중|1", level="중", asset="erp")))
+    done(db, a)
+    with db() as s:
+        assert s.scalar(select(func.count()).select_from(OpAlert).where(drill.only_alerts(s, "run:incident:없는-조사"))) == 1
+        assert s.scalar(select(func.count()).select_from(OpCheckLog).where(drill.only(s, "run:incident:없는-조사", OpCheckLog))) == 1
+        assert s.scalar(select(func.count()).select_from(OpCheckLog).where(drill.only(s, None, OpCheckLog))) == 1
+
+
+def test_여섯_시간_전의_체험은_빼지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    a = start(itops, "dblog").json()["inv_seq"]
+    live[0](sleep=once(lambda: down(db, sid="sql:erp:logused|중|1", level="중", asset="erp")))
+    with db() as s:
+        v = s.get(OpInvestigation, a)
+        v.status, v.opened_at = "완료", v.opened_at - timedelta(hours=7)
+        d = s.scalar(select(OpDrill).where(OpDrill.inv_seq == a))
+        d.started_epoch -= 7 * 3600
+    b = start(itops, "disklog").json()["inv_seq"]
+    live[1](sleep=once(lambda: down(db, sid="disk:app|중|1", level="중", asset="app")))
+    assert "sql:erp:logused|중|1" in seen(db, b)[0]
+
+
+def test_앞_체험의_이상이_조사_건을_연_뒤에도_이어지는_동안만_뺀다_정상으로_돌아온_뒤의_새_이상은_남긴다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    monkeypatch.setenv("HUB_DRILL_PER_DAY", "unlimited")
+    a = start(itops, "dblog").json()["inv_seq"]
+    live[0](sleep=once(lambda: down(db, sid="sql:erp:logused|중|1", level="중", asset="erp")))
+    done(db, a)
+    b = start(itops, "disklog").json()["inv_seq"]
+    live[1](sleep=once(lambda: down(db, sid="disk:app|중|1", level="중", asset="app")))
+    with db() as s:
+        t0 = s.get(OpInvestigation, b).opened_at
+        for sec, level, acct in ((-30, "중", "ops-to-hub"), (2, "중", "ops-to-hub"), (5, "정상", "drill"), (8, "중", "ops-to-hub"), (12, "정상", "ops-to-hub"), (30, "중", "ops-to-hub")):
+            # 앞 체험의 이상이 이어지다 정상으로 돌아왔고, 그 뒤 새 이상이 났다. 저장된 기록으로 한 체험(계정 drill)의 정상 줄은 복구로 보지 않는다
+            s.add(OpCheckLog(at=t0 + timedelta(seconds=sec), account_id=acct, check_id="sql:erp:logused", asset="erp", level=level, every_sec=10))
+    _, rows, _ = seen(db, b)
+    assert [r for r in rows if r[0] == "sql:erp:logused"] == [("sql:erp:logused", "정상"), ("sql:erp:logused", "중")]
+
+
+# ---------------------------------------------------------------- 한 시간 한도는 예약 작업이 연 조사 건만 센다
+
+
+def fill(db, n, *, drill):
+    """최근 한 시간에 끝난 조사 건 n개(체험이면 `OpDrill`도)."""
+    from hub.modules.op import investigate as invmod  # noqa: PLC0415
+
+    with db() as s:
+        a = invmod.find_agent(s)
+        for i in range(n):
+            v = OpInvestigation(run_id=f"x{drill}{i}", agent_cd=a.agent_cd, status="완료", tries=0, opened_at=clock.now() - 10 * MIN, expires_at=clock.now() + 20 * MIN, model_used=False)
+            s.add(v)
+            s.flush()
+            if drill:
+                s.add(OpDrill(case_cd="dblog", inv_seq=v.inv_seq, started_by="120015", started_at=clock.now(), started_epoch=clock.epoch_seconds()))
+
+
+def test_체험_여섯_건_뒤에_온_실제_경보는_바로_조사된다(on, app, db, itops, agent):
+    fill(db, 6, drill=True)
+    add(db, ago=2 * MIN)
+    out = go(app)
+    assert out["opened"] == 1 and out["called"] == 1 and not out["waiting"]
+
+
+def test_실제_조사_여섯_건_뒤에는_지금처럼_기다린다(on, app, db, itops, agent):
+    fill(db, 6, drill=False)
+    add(db, ago=2 * MIN)
+    out = go(app)
+    assert out["opened"] == 0 and out["called"] == 0 and out["waiting"] == 1
+
+
+# ---------------------------------------------------------------- 앞 체험의 수집 기록도 그 시간대만 뺀다
+
+
+def rec(db, source_id, kind, minutes_ago, *, account="ops-to-hub", host="desktop"):
+    with db() as s:
+        s.add(OpRecord(account_id=account, source_id=source_id, kind=kind, at=clock.now() - minutes_ago * MIN, host=host, service="x", level="정보",
+                       body=source_id, received_at=clock.now()))
+
+
+def kept(db, seq):
+    from hub.modules.op.investigate import scope_of  # noqa: PLC0415
+
+    with db() as s:
+        sc = scope_of(s.get(OpInvestigation, seq))
+        return sorted(s.scalars(select(OpRecord.source_id).where(drill.only(s, sc, OpRecord))))
+
+
+def test_앞_체험의_시간대에_남은_수집_기록은_다음_체험에_넣지_않고_체험_사이와_이번_기록은_남긴다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    monkeypatch.setenv("HUB_DRILL_PER_DAY", "unlimited")
+    a = start(itops, "dlp-stolen").json()["inv_seq"]
+    live[0](sleep=once(lambda: down(db, sid="dlp:send:choi.mj|상|1", asset="desktop")))
+    with db() as s:
+        v = s.get(OpInvestigation, a)
+        v.status, v.opened_at = "완료", clock.now() - 40 * MIN  # 앞 체험: 40분 전에 열렸다(8분 안에 되돌려졌다)
+    c = start(itops, "dlp-stolen").json()["inv_seq"]  # 같은 문제를 이어서
+    rec(db, "before", "로그인", 50)  # 앞 체험 전의 평소 기록
+    rec(db, "in_a_login", "로그인", 38)  # 앞 체험의 시간대(40분 전 + 10분 안)
+    rec(db, "in_a_mail", "반출", 31)
+    rec(db, "between", "로그인", 25)  # 체험 사이의 평소 기록
+    rec(db, "mine", "로그인", 0)  # 이번 조사 건을 연 때부터
+    rec(db, "mine_replay", "로그인", 0, account="drill")  # 저장된 기록의 계정은 그대로 따로 가른다
+    assert kept(db, c) == ["before", "between", "mine"]
+    # 체험이 아닌 조사와 앞 체험 자신은 모두 본다
+    with db() as s:
+        assert sorted(s.scalars(select(OpRecord.source_id).where(drill.only(s, "run:incident:없는-조사", OpRecord)))) == ["before", "between", "in_a_login", "in_a_mail", "mine"]
+    assert "in_a_login" in kept(db, a) and "mine" in kept(db, a)
+
+
+def test_실패로_끝난_체험의_시간대도_뺀다_다음_체험을_연_때까지만(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    monkeypatch.setenv("HUB_DRILL_PER_DAY", "unlimited")
+    a = start(itops, "planted").json()["inv_seq"]
+    live[0](sleep=lambda _: None, tries=1)  # 경보가 오지 않아 실패
+    with db() as s:
+        v = s.get(OpInvestigation, a)
+        assert v.status == "실패"
+        v.opened_at = clock.now() - 30 * MIN
+    b = start(itops, "dns").json()["inv_seq"]
+    with db() as s:
+        s.get(OpInvestigation, b).opened_at = clock.now() - 25 * MIN  # 앞 체험을 연 지 5분 뒤에 다음 체험을 열었다
+        s.get(OpInvestigation, b).status = "완료"
+    c = start(itops, "dns").json()["inv_seq"]
+    rec(db, "a_only", "로그", 28)  # 앞(planted)의 시간대
+    rec(db, "b_window", "로그", 20)  # 다음(dns) 체험의 시간대(25분 전 + 10분 안)
+    rec(db, "after_b", "로그", 10)  # 두 체험 모두 지난 뒤
+    assert kept(db, c) == ["after_b"]
+
+
+def test_모델이_보지_않은_변경_묶음에도_앞_체험의_변경은_나오지_않는다(live, app, db, itops, agent, monkeypatch):
+    from types import SimpleNamespace  # noqa: PLC0415
+
+    from hub.modules.lg import investigate as lginv  # noqa: PLC0415
+    from hub.modules.op.investigate import scope_of  # noqa: PLC0415
+
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    monkeypatch.setenv("HUB_DRILL_PER_DAY", "unlimited")
+    a = start(itops, "dns").json()["inv_seq"]
+    live[0](sleep=once(lambda: down(db, sid="mailauth:own|상|1", asset="mail-relay")))
+    with db() as s:
+        v = s.get(OpInvestigation, a)
+        v.status, v.opened_at = "완료", clock.now() - 40 * MIN
+    b = start(itops, "dns").json()["inv_seq"]
+    rec(db, "ha", "변경", 38, host="ha")  # 앞 체험의 시간대
+    rec(db, "hb", "변경", 25, host="hb")  # 체험 사이
+    rec(db, "hc", "변경", 0, host="hc")  # 이번 조사 건을 연 뒤
+    plan = SimpleNamespace(window=(clock.now() - 2 * 60 * MIN, clock.now() + 60 * MIN), groups=[])
+    with db() as s:
+        mine = sorted(x["host"] for x in lginv._unseen(s, plan, scope_of(s.get(OpInvestigation, b))))
+        real = sorted(x["host"] for x in lginv._unseen(s, plan, "run:incident:없는-조사"))
+    assert mine == ["hb", "hc"] and real == ["ha", "hb", "hc"]

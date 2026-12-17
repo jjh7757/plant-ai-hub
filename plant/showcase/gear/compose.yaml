@@ -1,0 +1,447 @@
+# 조사 체험의 장비 묶음(설계 AI 13 2절). 시연 서버에서는 docker-compose.yml 과 함께 읽는다(runtime.env 의 COMPOSE_FILE).
+#   서버·로컬 전체: COMPOSE_FILE=docker-compose.yml:gear/compose.yaml, COMPOSE_PROFILES=gear(서버는 host-guard 가 걸렸을 때만)
+#   장비만 따로: GEAR_NET=10.92 COMPOSE_PROFILES=gear,test docker compose -p geartest -f compose.yaml -f test/ctl.yaml up -d --wait
+#   이미지는 images.sh 가 만든다(로컬 `bash images.sh build`, Actions 는 ECR 로). 이 파일에는 build 가 없다: 서버에서 빌드하지 않는다.
+#
+# - 장비 망의 다리(gear-*)에는 주소가 없고 주소 변환도 없다(x-zone). 구역 사이는 방화벽만 잇고, 서버의 host-guard.sh 가 다리에서 호스트·바깥으로 가는 것을 버린다.
+# - 방화벽(gear-fw)과 조치 서버(respond)는 gear-ns 의 이름공간을 함께 쓴다. gear-ns 는 잠만 자고 권한이 없어 늘 떠 있다(장비를 끄거나 방화벽을 다시 띄워도 조치 서버의 망은 그대로다).
+# - 장비(프로필 gear)는 호스트 포트를 열지 않는다. 도커 소켓은 어디에도 없다. 기록은 상자 틀(box/box.sh)이 볼륨에 남기고 수집기는 shim/docker 로 읽는다.
+
+x-box: &box
+  profiles: [gear]
+  init: true
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  pids_limit: 128
+  labels: [gear.guard=required]  # 서버의 host-guard 가 걸리지 않으면 이 표가 붙은 것을 멈춘다
+  logging: { driver: json-file, options: { max-size: "1m", max-file: "1" } }
+  depends_on: &init-done
+    gear-init: { condition: service_completed_successfully }
+
+x-net: &netns
+  profiles: [gear]
+  image: &alpine alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+  init: true
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  cap_add: [NET_ADMIN]
+  read_only: true
+  mem_limit: 8m
+  dns: ["${GEAR_NET:-10.90}.40.53"]  # 꼭 둔다: 없으면 Docker 내장 DNS 가 바깥 이름을 대신 물어 준다(DNS 로 새는 길, 실측)
+  pids_limit: 8
+  labels: [gear.guard=required]
+  logging: { driver: json-file, options: { max-size: "100k", max-file: "1" } }
+  healthcheck: { test: ["CMD-SHELL", "ip route | grep -q '^default via .*\\.254 '"], interval: 2s, retries: 15 }
+
+# internal 로 두면 Docker 가 다른 대역으로 가는 패킷을 다리에서 버려 방화벽을 지나지 못한다(실측: pc→relay 의 SYN 이 방화벽에 닿지 않음).
+# 그래서 internal 대신 다리에 주소를 주지 않고(inhibit_ipv4: 호스트가 이 대역에 없다) 주소 변환도 끈다. 장비의 기본 경로는 방화벽뿐이고
+# 방화벽은 10.x 밖으로 보내지 않는다(fw/run.sh 의 output·forward). NET_ADMIN 이 있는 것은 방화벽·조치 서버(gear-ns 이름공간)와 `-net` 뿐이다.
+# NET_ADMIN 으로 풀 수 없는 층은 서버의 host-guard.sh 다(다리 `gear-*` 에서 호스트·바깥·메타데이터로 가는 것을 호스트 iptables 가 버린다).
+x-zone: &zone
+  driver_opts: &zone-opts
+    com.docker.network.bridge.inhibit_ipv4: "true"
+    com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected
+    com.docker.network.bridge.enable_ip_masquerade: "false"
+
+services:
+  # 열쇠·인증서·DNS 정상본·원격 접속 비밀값과 계정 seed 를 그 서버에서 만들고 상자 폴더의 주인을 맞춘다. 켤 때마다 한 번 돈다(있는 열쇠는 그대로)
+  gear-init:
+    profiles: [gear]
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_INIT:-init-local}
+    network_mode: none
+    restart: "no"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    read_only: true
+    environment: { GEAR_NET: "${GEAR_NET:-10.90}" }
+    volumes:
+      - gear-dkim:/v/dkim
+      - gear-mx-tls:/v/mx
+      - gear-partner-tls:/v/partner
+      - gear-dns:/v/dns
+      - gear-in:/v/in
+      - remote-master:/v/remote/master        # 원본 모음·TOTP 씨앗. 어느 장비에도 붙이지 않는다
+      - remote-db-secret:/v/remote/db          # 게이트웨이 DB 비밀번호: guac-db·remote 만
+      - remote-desktop-secret:/v/remote/desktop  # 데스크톱 비밀번호: desktop 만(root 0600)
+      - remote-tls-secret:/v/remote/tls        # 게이트웨이 TLS 와 그 Caddyfile: remote-tls 만
+      - breach-creds:/v/remote/creds           # "훔친" 자격: attacker 만
+      - guac-init:/v/remote/guac-init          # 표·계정 seed·읽기 역할: guac-db 만
+      - remote-pg:/v/pg/rw
+      - remote-pg-ro:/v/pg/ro
+      - box-fw:/v/out/fw
+      - box-app:/v/out/app
+      - box-dns:/v/out/dns
+      - box-relay:/v/out/relay
+      - box-dlp:/v/out/dlp
+      - box-mx:/v/out/mx
+      - box-rspamd:/v/out/rspamd
+      - box-mailbox:/v/out/mailbox
+      - box-partner:/v/out/partner
+      - box-pc:/v/out/pc
+      - box-remote:/v/out/remote
+      - box-desktop:/v/out/desktop
+      - box-attacker:/v/out/attacker
+    mem_limit: 32m
+    logging: { driver: json-file, options: { max-size: "100k", max-file: "1" } }
+
+  # 방화벽과 조치 서버가 함께 쓰는 이름공간(잠만 잔다, 권한 없음). 파드 망에서는 이름 respond 로 닿는다(허브의 조치 서버 주소 http://respond:8700)
+  gear-ns:
+    image: *alpine
+    command: ["sleep", "infinity"]
+    init: true
+    restart: unless-stopped
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    sysctls: { net.ipv4.ip_forward: "1" }
+    dns: ["${GEAR_NET:-10.90}.40.53"]
+    networks:
+      pod: { aliases: [respond] }
+      outside: { ipv4_address: "${GEAR_NET:-10.90}.90.254" }
+      dmz: { ipv4_address: "${GEAR_NET:-10.90}.15.254" }
+      vdi: { ipv4_address: "${GEAR_NET:-10.90}.20.254" }
+      user: { ipv4_address: "${GEAR_NET:-10.90}.10.254" }
+      factory: { ipv4_address: "${GEAR_NET:-10.90}.30.254" }
+      server: { ipv4_address: "${GEAR_NET:-10.90}.40.254" }
+      hub: { ipv4_address: "${GEAR_NET:-10.90}.50.254" }
+      backup: { ipv4_address: "${GEAR_NET:-10.90}.60.254" }
+      mgmt: { ipv4_address: "${GEAR_NET:-10.90}.70.254" }
+      infer: { ipv4_address: "${GEAR_NET:-10.90}.80.254" }
+    mem_limit: 8m
+    logging: { driver: json-file, options: { max-size: "100k", max-file: "1" } }
+
+  # 구역 사이 방화벽(netlab/fw/nftables.conf). 조치 서버가 같은 이름공간에서 차단·분리 표(inet hubctl)를 더한다
+  gear-fw:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_FW:-fw-local}
+    network_mode: "service:gear-ns"
+    depends_on: { <<: *init-done, gear-ns: { condition: service_started } }
+    cap_add: [NET_ADMIN, NET_RAW]
+    read_only: true
+    tmpfs: ["/tmp:size=8m"]
+    environment: { BOX_NAME: fw, GEAR_NET: "${GEAR_NET:-10.90}", FW_INPUT_PORTS: "8700" }  # 8700: 같은 이름공간의 조치 서버(허브가 파드 망에서 부른다)
+    volumes: [box-fw:/box-out, gear-in:/box-in:ro]
+    mem_limit: 48m
+
+  # ---------------------------------------------------------------- 업무 서버 구역(server)
+  gear-app-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.40.254 && exec sleep infinity"]
+    networks: { server: { ipv4_address: "${GEAR_NET:-10.90}.40.11" } }
+  gear-app:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_APP:-app-local}
+    network_mode: "service:gear-app-net"
+    depends_on: { <<: *init-done, gear-app-net: { condition: service_healthy } }
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: ["/tmp:size=8m,exec"]  # 체험 planted 의 심은 프로그램이 여기서 돈다(정상 서비스는 임시 폴더를 쓰지 않는다)
+    environment: { BOX_NAME: app, GEAR_NET: "${GEAR_NET:-10.90}" }
+    volumes: [box-app:/box-out, gear-in:/box-in:ro]
+    mem_limit: 24m
+
+  gear-dns-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.40.254 && exec sleep infinity"]
+    networks: { server: { ipv4_address: "${GEAR_NET:-10.90}.40.53" } }
+  gear-dns:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_DNS:-dns-local}
+    network_mode: "service:gear-dns-net"
+    depends_on: { <<: *init-done, gear-dns-net: { condition: service_healthy } }
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: ["/tmp:size=4m"]
+    environment: { BOX_NAME: dns, BOX_CONF: /run/gear-dns/dnsmasq.conf }
+    volumes: [box-dns:/box-out, gear-in:/box-in:ro, gear-dns:/run/gear-dns:ro]
+    mem_limit: 24m
+
+  gear-relay-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.40.254 && exec sleep infinity"]
+    networks: { server: { ipv4_address: "${GEAR_NET:-10.90}.40.25" } }
+  # 사내 중계: DLP 검사 → DKIM 서명 → 안은 mx, 밖은 partner(netlab 과 같은 설정)
+  gear-relay:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_POSTFIX:-postfix-local}
+    network_mode: "service:gear-relay-net"
+    depends_on: { <<: *init-done, gear-relay-net: { condition: service_healthy }, gear-dlp: { condition: service_healthy } }
+    cap_add: &postfix-caps [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID, NET_BIND_SERVICE, KILL, SYS_CHROOT]
+    tmpfs: ["/tmp:size=16m"]
+    environment:
+      BOX_NAME: relay
+      ALLOWED_SENDER_DOMAINS: garampower.example
+      RELAYHOST: "[${GEAR_NET:-10.90}.15.25]:25"
+      DKIM_SELECTOR: mail
+      POSTFIX_myhostname: relay.garampower.example
+      POSTFIX_mynetworks: "127.0.0.0/8,${GEAR_NET:-10.90}.40.0/24,${GEAR_NET:-10.90}.50.0/24,${GEAR_NET:-10.90}.60.0/24,${GEAR_NET:-10.90}.10.0/24,${GEAR_NET:-10.90}.20.0/24"
+      POSTFIX_smtpd_relay_restrictions: "permit_mynetworks, reject"
+      POSTFIX_smtpd_recipient_restrictions: "permit_mynetworks, reject"
+      POSTFIX_smtp_tls_security_level: encrypt
+      POSTFIX_smtpd_milters: "{ inet:127.0.0.1:11331, default_action=tempfail, connect_timeout=10s, command_timeout=60s, content_timeout=180s }, inet:localhost:11332"
+      POSTFIX_transport_maps: "inline:{ garampower.example=smtp:[${GEAR_NET:-10.90}.15.25]:25, *=smtp:[${GEAR_NET:-10.90}.90.25]:25 }"
+      TZ: Asia/Seoul
+    volumes: [box-relay:/box-out, gear-in:/box-in:ro, gear-dkim:/etc/opendkim/keys]
+    mem_limit: 320m  # 실측 221MiB(postfix + DKIM 서명 rspamd)
+  # 메일 DLP 검사(netlab/dlp). relay 의 이름공간에서 127.0.0.1:11331 에서만 듣는다. 판정 기록은 상자의 out.log
+  gear-dlp:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_DLP:-dlp-local}
+    network_mode: "service:gear-relay-net"
+    depends_on: { <<: *init-done, gear-relay-net: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    environment: { BOX_NAME: dlp }
+    volumes: [box-dlp:/box-out, gear-in:/box-in:ro]
+    healthcheck: { test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 11331), 2)"], interval: 3s, retries: 20 }
+    mem_limit: 256m
+
+  # ---------------------------------------------------------------- DMZ: 수신 서버(mx + 검사기 + 메일함), 원격 접속 게이트웨이
+  gear-mx-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.15.254 && exec sleep infinity"]
+    networks: { dmz: { ipv4_address: "${GEAR_NET:-10.90}.15.25" } }
+  gear-mx:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_POSTFIX:-postfix-local}
+    network_mode: "service:gear-mx-net"
+    depends_on: { <<: *init-done, gear-mx-net: { condition: service_healthy }, gear-relay: { condition: service_started } }
+    cap_add: *postfix-caps
+    tmpfs: ["/tmp:size=16m"]
+    environment:
+      BOX_NAME: mx
+      ALLOW_EMPTY_SENDER_DOMAINS: "true"
+      RELAYHOST: "[127.0.0.1]:1025"
+      POSTFIX_myhostname: mx.garampower.example
+      POSTFIX_mynetworks: "127.0.0.0/8"
+      POSTFIX_relay_domains: garampower.example
+      POSTFIX_smtpd_client_restrictions: permit
+      POSTFIX_smtpd_sender_restrictions: permit
+      POSTFIX_smtpd_relay_restrictions: "permit_mynetworks, reject_unauth_destination"
+      POSTFIX_smtpd_recipient_restrictions: "permit_mynetworks, reject_unauth_destination"
+      POSTFIX_smtpd_milters: "inet:127.0.0.1:11332"
+      POSTFIX_milter_default_action: tempfail
+      POSTFIX_milter_protocol: "6"
+      POSTFIX_smtpd_tls_security_level: may
+      POSTFIX_smtpd_tls_cert_file: /certs/mx.crt
+      POSTFIX_smtpd_tls_key_file: /certs/mx.key
+      TZ: Asia/Seoul
+    volumes: [box-mx:/box-out, gear-in:/box-in:ro, gear-mx-tls:/certs:ro]
+    mem_limit: 192m
+  gear-rspamd:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_RSPAMD:-rspamd-local}
+    network_mode: "service:gear-mx-net"
+    depends_on: { <<: *init-done, gear-mx-net: { condition: service_healthy } }
+    read_only: true
+    tmpfs:
+      - "/tmp:size=16m,uid=11333,gid=11333"
+      - "/etc/rspamd/local.d:size=1m,uid=11333,gid=11333"
+      - "/etc/rspamd/override.d:size=1m,uid=11333,gid=11333"
+      - "/var/lib/rspamd:size=64m,uid=11333,gid=11333"
+      - "/run/rspamd:size=1m,uid=11333,gid=11333"
+    environment: { BOX_NAME: rspamd, GEAR_NET: "${GEAR_NET:-10.90}" }
+    volumes: [box-rspamd:/box-out, gear-in:/box-in:ro]
+    mem_limit: 256m  # 실측 175MiB
+  gear-mailbox:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_MAILPIT:-mailpit-local}
+    network_mode: "service:gear-mx-net"
+    depends_on: { <<: *init-done, gear-mx-net: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    environment: { BOX_NAME: mailbox, MP_SMTP_BIND_ADDR: "127.0.0.1:1025", MP_UI_BIND_ADDR: "127.0.0.1:8025", MP_MAX_MESSAGES: "500", TZ: Asia/Seoul }
+    volumes: [box-mailbox:/box-out, gear-in:/box-in:ro]
+    mem_limit: 64m
+
+  # 원격 접속 게이트웨이(Guacamole + guacd + PostgreSQL + TLS 종단). 망에는 443 만 보인다. 막는 시간만 15초로 줄였다(막는 장치는 켜 둔다)
+  gear-remote-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.15.254 && exec sleep infinity"]
+    networks: { dmz: { ipv4_address: "${GEAR_NET:-10.90}.15.80" } }
+  gear-guac-db:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_GUACDB:-guacdb-local}
+    user: "70:70"
+    network_mode: "service:gear-remote-net"
+    depends_on: { <<: *init-done, gear-remote-net: { condition: service_healthy } }
+    environment: { POSTGRES_DB: guacamole, POSTGRES_USER: guacamole, PGDATA: /var/lib/postgresql/data }
+    # 소켓은 peer 인증: 조치 서버(root) → guacamole, 수집기(uid 10500) → collector_ro(접속 이력만). TCP 는 127.0.0.1 에만(게이트웨이가 비밀번호로)
+    entrypoint:
+      - sh
+      - -c
+      - 'export POSTGRES_PASSWORD="$(cat /run/db-secret/pgpw)"; exec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 -c unix_socket_directories=/var/run/postgresql,/run/remote-pg,/run/remote-pg-ro -c hba_file=/etc/guac/pg_hba.conf -c ident_file=/etc/guac/pg_ident.conf -c shared_buffers=24MB -c max_connections=20'
+    read_only: true
+    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700,size=128m", "/var/run/postgresql:uid=70,gid=70,size=1m", "/tmp:size=8m"]  # 자료는 메모리에만: 다시 뜨면 처음 상태(잠금도 풀린다)
+    volumes: [remote-db-secret:/run/db-secret:ro, remote-pg:/run/remote-pg, remote-pg-ro:/run/remote-pg-ro, guac-init:/docker-entrypoint-initdb.d:ro]
+    healthcheck: { test: ["CMD", "psql", "-h", "/run/remote-pg", "-U", "guacamole", "-d", "guacamole", "-c", "SELECT 1 FROM guacamole_user LIMIT 1"], interval: 3s, timeout: 5s, retries: 40 }
+    mem_limit: 160m
+  gear-guacd:
+    <<: *box
+    image: guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f
+    user: "0:0"
+    network_mode: "service:gear-remote-net"
+    depends_on: { <<: *init-done, gear-remote-net: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/recordings:size=16m", "/tmp:size=8m", "/root:size=4m"]  # FreeRDP 가 홈(~/.config/freerdp)에 쓴다. 못 쓰면 RDP 보안 협상이 실패한다(2026-12-17 실측)
+    mem_limit: 128m
+  gear-remote:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_GUACAMOLE:-guacamole-local}
+    network_mode: "service:gear-remote-net"
+    depends_on: { <<: *init-done, gear-guac-db: { condition: service_healthy }, gear-guacd: { condition: service_started } }
+    environment:
+      BOX_NAME: remote
+      GUACD_HOSTNAME: 127.0.0.1
+      POSTGRESQL_HOSTNAME: 127.0.0.1
+      POSTGRESQL_DATABASE: guacamole
+      POSTGRESQL_USERNAME: guacamole
+      POSTGRESQL_AUTO_CREATE_ACCOUNTS: "false"
+      TOTP_ENABLED: "true"
+      WEBAPP_CONTEXT: ROOT
+      REMOTE_IP_VALVE_ENABLED: "true"  # 접속 이력에 프록시가 아니라 실제 접속자 주소를 남긴다
+      BAN_MAX_INVALID_ATTEMPTS: "5"
+      BAN_ADDRESS_DURATION: "15"       # 초. 막는 장치는 끄지 않는다(기본 300초)
+      CATALINA_OPTS: "-Xmx192m -Xss512k -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC"
+      TZ: Asia/Seoul
+    # 읽기 전용 루트가 아니다: Guacamole 가 켤 때 WAR·확장을 /tmp 에 풀고(작은 tmpfs 로는 뜨지 못한다) 설정을 쓴다
+    # DB 비밀번호는 이미지의 시작 스크립트(gear/remote/start-guacamole.sh)가 파일에서 읽는다. 프로그램 목록에 sh -c 글이 보이지 않게
+    volumes: [remote-db-secret:/run/db-secret:ro, box-remote:/box-out, gear-in:/box-in:ro]
+    healthcheck: { test: ["CMD", "sh", "-c", "wget -qO- http://127.0.0.1:8080/ >/dev/null 2>&1 || exit 1"], interval: 5s, timeout: 5s, retries: 60, start_period: 90s }
+    mem_limit: 384m
+  gear-remote-tls:
+    <<: *box
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    network_mode: "service:gear-remote-net"
+    depends_on: { <<: *init-done, gear-remote-net: { condition: service_healthy } }
+    command: ["caddy", "run", "--config", "/certs/Caddyfile", "--adapter", "caddyfile"]  # Caddyfile 은 gear-init 이 인증서 곁에 둔다(remote/Caddyfile)
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: ["/data:size=8m", "/config:size=1m"]
+    volumes: [remote-tls-secret:/certs:ro]
+    mem_limit: 64m
+
+  # ---------------------------------------------------------------- 바깥(outside): 협력사 메일 서버, 공격 재현. 사용자 구역(user): 직원 PC. VDI: 협력사 작업자 데스크톱
+  gear-partner-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.90.254 && exec sleep infinity"]
+    networks: { outside: { ipv4_address: "${GEAR_NET:-10.90}.90.25" } }
+  gear-partner:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_MAILPIT:-mailpit-local}
+    network_mode: "service:gear-partner-net"
+    depends_on: { <<: *init-done, gear-partner-net: { condition: service_healthy } }
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    environment:
+      BOX_NAME: partner
+      MP_SMTP_BIND_ADDR: 0.0.0.0:25
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_SMTP_TLS_CERT: /certs/partner.crt
+      MP_SMTP_TLS_KEY: /certs/partner.key
+      MP_MAX_MESSAGES: "500"
+      TZ: Asia/Seoul
+    volumes: [box-partner:/box-out, gear-in:/box-in:ro, gear-partner-tls:/certs:ro]
+    mem_limit: 64m
+
+  gear-attacker-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.90.254 && exec sleep infinity"]
+    networks: { outside: { ipv4_address: "${GEAR_NET:-10.90}.90.66" } }
+  # 훔친 계정 침입의 재현(remote/breach.py). 값은 부탁이 아니라 환경 변수와 볼륨(훔친 자격)으로만 온다
+  gear-attacker:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_ATTACKER:-attacker-local}
+    network_mode: "service:gear-attacker-net"
+    depends_on: { <<: *init-done, gear-attacker-net: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    environment: { BOX_NAME: attacker, REMOTE: "${GEAR_NET:-10.90}.15.80", CREDS: /run/breach-creds/creds.env, HOLD_SEC: "480", BAN_WAIT: "18", TZ: Asia/Seoul }  # 480초: 아무도 조치하지 않으면 되돌리는 때(lab.py)
+    volumes: [breach-creds:/run/breach-creds:ro, box-attacker:/box-out, gear-in:/box-in:ro]
+    mem_limit: 64m
+
+  gear-pc-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.10.254 && exec sleep infinity"]
+    networks: { user: { ipv4_address: "${GEAR_NET:-10.90}.10.11" } }
+  gear-pc:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_CLIENT:-client-local}
+    network_mode: "service:gear-pc-net"
+    depends_on: { <<: *init-done, gear-pc-net: { condition: service_healthy } }
+    read_only: true
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    environment: { BOX_NAME: pc, GEAR_NET: "${GEAR_NET:-10.90}" }
+    volumes: [box-pc:/box-out, gear-in:/box-in:ro]
+    mem_limit: 96m
+
+  gear-desktop-net:
+    <<: *netns
+    command: ["sh", "-c", "ip route replace default via ${GEAR_NET:-10.90}.20.254 && exec sleep infinity"]
+    networks: { vdi: { ipv4_address: "${GEAR_NET:-10.90}.20.11" } }
+  # 협력사 작업자 데스크톱(xrdp). 게이트웨이가 3389 로 붙는다. 일: scan·scan-end(탐색), send-drawings(도면 보내기)
+  gear-desktop:
+    <<: *box
+    image: ${GEAR_REPO:-plant-gear}:${GEAR_TAG_DESKTOP:-desktop-local}
+    network_mode: "service:gear-desktop-net"
+    depends_on: { <<: *init-done, gear-desktop-net: { condition: service_healthy } }
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, AUDIT_WRITE]  # xrdp-sesman 이 세션을 띄우는 데만(관리 권한 아님)
+    # 읽기 전용 루트가 아니다: 켤 때 접속 계정을 만들고(useradd·chpasswd) xrdp 설정을 쓴다
+    environment:
+      BOX_NAME: desktop
+      DESKTOP_USER: extworker
+      DESKTOP_SECRET: /run/desktop-secret
+      GEAR_NET: "${GEAR_NET:-10.90}"
+      RECON_TARGETS: >-
+        ${GEAR_NET:-10.90}.40.11:22 ${GEAR_NET:-10.90}.40.11:1433 ${GEAR_NET:-10.90}.40.11:3389 ${GEAR_NET:-10.90}.40.12:22 ${GEAR_NET:-10.90}.40.12:1433
+        ${GEAR_NET:-10.90}.50.11:22 ${GEAR_NET:-10.90}.50.11:443 ${GEAR_NET:-10.90}.60.11:22 ${GEAR_NET:-10.90}.70.11:22 ${GEAR_NET:-10.90}.80.11:22
+        ${GEAR_NET:-10.90}.10.11:3389 ${GEAR_NET:-10.90}.15.25:25 ${GEAR_NET:-10.90}.40.21:445
+      TZ: Asia/Seoul
+    volumes: [remote-desktop-secret:/run/desktop-secret:ro, box-desktop:/box-out, gear-in:/box-in:ro]
+    mem_limit: 320m
+
+# 다리 이름을 `gear-<구역>`으로 고정한다: 서버의 host-guard.sh 가 `gear+` 한 규칙으로 잡는다(15자 이하)
+networks:
+  pod: { internal: true }  # docker-compose.yml 의 파드 망과 같다(함께 읽으면 하나). gear-ns 만 붙는다
+  outside: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-outside }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.90.0/24" }] } }
+  dmz: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-dmz }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.15.0/24" }] } }
+  vdi: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-vdi }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.20.0/24" }] } }
+  user: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-user }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.10.0/24" }] } }
+  factory: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-factory }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.30.0/24" }] } }
+  server: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-server }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.40.0/24" }] } }
+  hub: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-hub }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.50.0/24" }] } }
+  backup: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-backup }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.60.0/24" }] } }
+  mgmt: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-mgmt }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.70.0/24" }] } }
+  infer: { <<: *zone, driver_opts: { <<: *zone-opts, com.docker.network.bridge.name: gear-infer }, ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.80.0/24" }] } }
+
+volumes:
+  gear-in:
+  gear-dns:
+  gear-dkim:
+  gear-mx-tls:
+  gear-partner-tls:
+  remote-master:
+  remote-db-secret:
+  remote-desktop-secret:
+  remote-tls-secret:
+  breach-creds:
+  guac-init:
+  remote-pg:
+  remote-pg-ro:
+  box-fw:
+  box-app:
+  box-dns:
+  box-relay:
+  box-dlp:
+  box-mx:
+  box-rspamd:
+  box-mailbox:
+  box-partner:
+  box-pc:
+  box-remote:
+  box-desktop:
+  box-attacker:

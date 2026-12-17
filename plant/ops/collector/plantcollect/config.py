@@ -131,6 +131,7 @@ class Config:
     enc_key: str = ""
     data_dir: Path = Path("data")
     services: list[tuple[str, str]] = field(default_factory=lambda: _pairs(DEFAULT_SERVICES))
+    every_sec: int | None = None  # 모든 점검의 주기. 없으면 점검마다 정해진 주기
     mail_smtp: str = "127.0.0.1:2525"
     disks: list[tuple[str, str]] = field(default_factory=lambda: [("작업볼륨", ".")])
     hosts: list[tuple[str, str]] = field(default_factory=list)
@@ -142,7 +143,6 @@ class Config:
     mail_container: str = "plant-mail-relay"
     fw_container: str = ""
     fw_external: list[str] = field(default_factory=list)
-    every_sec: int | None = None  # 모든 점검의 주기. 없으면 점검마다 정해진 주기
     fw_hosts: list[tuple[str, str]] = field(default_factory=list)
     mailauth_container: str = ""
     mailauth_own: list[str] = field(default_factory=list)

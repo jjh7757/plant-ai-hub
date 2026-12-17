@@ -12,6 +12,8 @@
 # 변수: --env-file 둘. 설정(showcase.conf, 비밀 아님)과 비밀(secrets/showcase.env, root만 읽음, server/init_secrets.py가 처음 켤 때 만든다).
 #   docker compose --env-file <conf> --env-file <secrets> up -d
 # 일회성: profile `reseed`(복구 시험 인스턴스·시드), `fetch`(모델 원본 받기).
+# 조사 체험의 장비는 gear/compose.yaml 에 있고 함께 읽는다(runtime.env 의 COMPOSE_FILE=docker-compose.yml:gear/compose.yaml). 장비는 프로필 `gear`:
+#   서버는 host-guard(gear/host-guard.sh)가 걸렸을 때만 deploy.sh 가 켠다. 조치 서버의 이름공간(gear-ns)은 늘 뜬다.
 
 x-app: &app
   image: ${APP_IMAGE:?APP_IMAGE}
@@ -73,10 +75,9 @@ services:
         # 로그 백업 부탁(lab/ask_backup.py): backup-ask는 조치 서버(root)만 쓰고, backup-out은 백업 서비스(10500)만 쓴다. 서로 읽을 수만 있다
         chown 0:0 /v/backup-ask && chmod 0755 /v/backup-ask
         chown 10500:10500 /v/backup-out && chmod 0755 /v/backup-out
-        chown 10500:10500 /v/lab-sock /v/lab-signal /v/lab-svc && chmod 0755 /v/lab-signal /v/lab-svc
-        chown 0:0 /v/lab-conf /v/erp-conf && chmod 0755 /v/lab-conf /v/erp-conf
+        chown 10500:10500 /v/lab-sock /v/lab-signal && chmod 0755 /v/lab-signal
+        chown 0:0 /v/erp-conf && chmod 0755 /v/erp-conf
         chown 10500:10500 /v/erp-run && chmod 0755 /v/erp-run
-        chown 70:70 /v/lab-pg && chmod 0755 /v/lab-pg
     volumes:
       - erp-data:/v/erp-data
       - pms-data:/v/pms-data
@@ -97,11 +98,8 @@ services:
       - backup-out:/v/backup-out
       - lab-sock:/v/lab-sock
       - lab-signal:/v/lab-signal
-      - lab-conf:/v/lab-conf
       - erp-conf:/v/erp-conf
       - erp-run:/v/erp-run
-      - lab-svc:/v/lab-svc
-      - lab-pg:/v/lab-pg
     mem_limit: 64m
 
   # ---------------------------------------------------------------- DB
@@ -300,7 +298,7 @@ services:
       retries: 3
       start_period: 600s
     cpus: ${LLAMA_CPUS:-4}
-    mem_limit: 6g
+    mem_limit: 5632m  # 5.5GB: 실측 최고 5.18GB(모델 파일 페이지 3.6GiB + anon 1.4GiB). 장비를 더해 16GB 안에 맞춘다(README 메모리 배분)
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
   # ---------------------------------------------------------------- 다섯 시스템(화면은 백엔드가 / 에서 준다)
@@ -418,7 +416,7 @@ services:
       HUB_DEMO_LOGIN: "120015,150012,110008"
       HUB_DRILL_PER_DAY: ${SHOWCASE_DRILL_PER_DAY:-unlimited}  # 방문자가 경보 조사 화면에서 AI에게 조사를 맡길 수 있는 횟수(24시간, 모두 합쳐서). unlimited는 제한 없음, 0이면 끈다
       HUB_DRILL_SIGNAL: /run/lab-signal/want  # 조사를 시작하면 여기에 적는다. lab/lab.py가 보고 실습 자리를 바로 채운다
-      HUB_DRILL_LIVE: erpconf,dblog,disklog  # 저장된 기록을 쓰지 않고 이 서버에서 실제로 일으키는 문제(업무 ERP 멈춤, 업무 DB 로그, 로그 볼륨). 운영 수집기의 경보를 기다려 조사한다
+      HUB_DRILL_LIVE: erpconf,dblog,disklog${GEAR_ON:+,planted,dns,dlp-mistake,dlp-stolen}  # 저장된 기록을 쓰지 않고 이 서버에서 실제로 일으키는 문제(업무 ERP·DB 로그·로그 볼륨, 장비가 켜졌으면 장비의 네 문제). 운영 수집기의 경보를 기다려 조사한다. GEAR_ON은 gear/guard-env.sh가 막기를 확인한 뒤에만 쓴다
       HUB_PUBLIC_URL: ${SHOWCASE_SCHEME:-https}://hub.${SHOWCASE_DOMAIN:?SHOWCASE_DOMAIN}${SHOWCASE_URL_SUFFIX:-}
       HUB_ENV: ${SHOWCASE_APP_ENV:-prod}
       # 경보 조사의 모델 방식(server/llm.sh가 runtime.env에 적는다). 기본은 사내 모델: 중계 주소가 비어 있고 자격 증명 폴더도 비어 있다
@@ -458,48 +456,51 @@ services:
       HUB_TOML: /app/plant/showcase/${HUB_TOML_NAME:-hub.showcase.toml}
     mem_limit: 192m
 
-  # ---------------------------------------------------------------- 조치 서버와 작은 실습망(AI 02 9.8절)
-  # 조사 화면에서 누른 차단·분리를 실제로 받는 방화벽(nft)이다. 공개 서버의 방화벽이나 호스트에는 손대지 않는다: 자기 이름공간만 바꾸고,
-  # 그 양쪽에 조사 기록과 같은 주소의 작은 컨테이너가 있어 막기 전과 뒤의 접속이 실제로 달라진다.
-  # 설정 되돌리기와 다시 시작은 **업무 ERP**(컨테이너 erp, lab/erp_run.py)와 실습용 DNS(lab-svc)에 한다. ERP에는 설정 파일 하나와 다시 시작 부탁만 쓸 수 있다.
-  # 계정 잠금은 실습용 계정 DB(lab-accounts)에만 한다.
+  # ---------------------------------------------------------------- 조치 서버(AI 02 9.8절)와 조사 체험의 장비(gear/compose.yaml)
+  # 조사 화면에서 누른 차단·분리·계정 잠금·설정 되돌리기·다시 시작을 실제로 받는다. 공개 서버의 방화벽이나 호스트에는 손대지 않는다:
+  # 장비 방화벽(gear-fw)과 같은 이름공간(gear-ns)에서 차단·분리 표만 바꾼다. 장비는 조사 기록(plant/netlab)과 같은 주소의 실제 서버·메일·원격 접속이다.
+  # 설정 되돌리기와 다시 시작은 업무 ERP(erp, lab/erp_run.py)와 장비의 사내 DNS(gear/acts.py)에, 계정 잠금은 장비의 원격 접속 게이트웨이 DB에 한다.
   # 용량 조치: 로그 백업은 백업 서비스에 부탁하고(lab/ask_backup.py, 볼륨 backup-ask·backup-out. 업무 백업의 비밀번호·키·저장소는 이 컨테이너에 없다),
-  # 파일 정리는 업무 서버의 로그 볼륨(applog)의 오래된 로그에만 한다. 조사 체험을 실제로 일으키는 것은 lab/lab.py다.
+  # 파일 정리는 업무 서버의 로그 볼륨(applog)의 오래된 로그에만 한다. 조사 체험을 실제로 일으키고 되돌리는 것은 lab/lab.py(장비는 gear/acts.py)다.
   respond:
     image: ${APP_IMAGE:?APP_IMAGE}
-    command: ["sh", "-c", "nft -f /app/plant/showcase/respond/lab.nft && { /app/plant/ops/responder/.venv/bin/python /app/plant/showcase/lab/lab.py & } && exec /app/plant/ops/responder/.venv/bin/plantrespond serve"]
+    command: ["sh", "-c", "{ /app/plant/ops/responder/.venv/bin/python /app/plant/showcase/lab/lab.py & } && exec /app/plant/ops/responder/.venv/bin/plantrespond serve"]
     user: "0:0"  # nft는 NET_ADMIN이 있는 root만 쓴다. 나머지 권한은 모두 뺀다
+    network_mode: "service:gear-ns"  # 장비 방화벽과 같은 이름공간. 허브는 파드 망에서 respond:8700(gear-ns의 별명)으로 닿는다
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
     cap_add: [NET_ADMIN]
     security_opt: ["no-new-privileges:true"]
-    sysctls: { net.ipv4.ip_forward: "1" }
     group_add: ["10500"]  # 로그 볼륨(10500, 0775)에 쓴다
     init: true
     depends_on:
       volumes-init: { condition: service_completed_successfully }
       mssql-init: { condition: service_completed_successfully }
       lab-relay: { condition: service_started }
-      lab-accounts: { condition: service_healthy }
+      gear-ns: { condition: service_started }
     environment: &respond-env
       <<: *env-common
       PLANTRESPOND_FW: local
       PLANTRESPOND_LABEL: 시연 서버의 실습용 장비
-      PLANTRESPOND_PROTECT: 10.90.90.254/32,10.90.15.254/32,10.90.20.254/32,10.90.40.254/32
+      PLANTRESPOND_PROTECT: ${GEAR_NET:-10.90}.90.254/32,${GEAR_NET:-10.90}.15.254/32,${GEAR_NET:-10.90}.20.254/32,${GEAR_NET:-10.90}.10.254/32,${GEAR_NET:-10.90}.30.254/32,${GEAR_NET:-10.90}.40.254/32,${GEAR_NET:-10.90}.50.254/32,${GEAR_NET:-10.90}.60.254/32,${GEAR_NET:-10.90}.70.254/32,${GEAR_NET:-10.90}.80.254/32
       PLANTRESPOND_ENC_KEY: ${PLANTRESPOND_ENC_KEY:?secrets}
       PLANTRESPOND_DATA_DIR: /var/lib/plant/respond
       PLANTRESPOND_HOST: 0.0.0.0
-      PLANTRESPOND_REMOTE_DB: socket:/run/lab-pg
-      PLANTRESPOND_SERVICES: erp=erp@http://127.0.0.1:8100/api/v1/health,dns=lab-dns@http://127.0.0.1:8053/dns
-      PLANTRESPOND_RESTART_CMD: '["python3","/app/plant/showcase/lab/svc.py","restart"]'
-      PLANTRESPOND_CONFIGS: erp=/run/erp-conf/erp.env|/run/erp-conf/erp.env.good;dns=/run/lab-conf/dnsmasq.conf|/run/lab-conf/dnsmasq.conf.good
+      PLANTRESPOND_REMOTE_DB: socket:/run/gear-pg  # 장비의 원격 접속 게이트웨이 DB(소켓 peer 인증: root → guacamole)
+      PLANTRESPOND_SERVICES: erp=erp@http://127.0.0.1:8100/api/v1/health${GEAR_ON:+,dns=dns@http://127.0.0.1:8053/dns}
+      PLANTRESPOND_RESTART_CMD: '["python3","/app/plant/showcase/lab/svc.py","restart"]'  # erp는 업무 ERP의 관리 프로그램, dns는 장비의 사내 DNS(gear/acts.py)
+      PLANTRESPOND_CONFIGS: erp=/run/erp-conf/erp.env|/run/erp-conf/erp.env.good${GEAR_ON:+;dns=/run/gear-dns/dnsmasq.conf|/run/gear-dns/dnsmasq.conf.good}
       PLANTRESPOND_LOG_BACKUP_CMD: '["python3","/app/plant/showcase/lab/ask_backup.py"]'  # 업무 DB의 로그 백업은 백업 서비스에 부탁한다(비밀번호·키·저장소를 주지 않는다)
       PLANTRESPOND_LOG_BACKUP_DBS: erp
       PLANTRESPOND_MSSQL_HOST: 127.0.0.1  # lab.py가 여는 자리. lab-relay를 지나 파드의 SQL Server로 간다
       PLANTRESPOND_MSSQL_USER: lab_op
       PLANTRESPOND_MSSQL_PASSWORD: ${LAB_OP_DB_PASSWORD}
       PLANTRESPOND_CLEAN: applog=/var/log/plant-app|app-*.log|7
+      LAB_GEAR_ON: ${GEAR_ON:-}  # 장비가 켜졌을 때만 장비의 네 문제를 일으킨다(lab/lab.py)
+      # 로그 볼륨의 로그 이름을 시연 날짜로 짓는다(lab/lab.py). 다른 시스템과 같은 값
+      LAB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      GEAR_NET: "${GEAR_NET:-10.90}"
     volumes:
       - respond-data:/var/lib/plant/respond:ro
       - applog:/var/log/plant-app
@@ -507,17 +508,25 @@ services:
       - backup-out:/run/backup-out:ro  # 백업 서비스의 답
       - lab-sock:/run/lab
       - lab-signal:/run/lab-signal:ro  # 조사 체험이 시작된 때(허브가 쓴다). lab.py가 보고 바로 채운다
-      - lab-conf:/run/lab-conf
-      - lab-svc:/run/lab-svc:ro
       - erp-conf:/run/erp-conf
       - erp-run:/run/erp-run:ro
-      - lab-pg:/run/lab-pg
-    networks:
-      pod: {}
-      lab-outside: { ipv4_address: 10.90.90.254 }
-      lab-dmz: { ipv4_address: 10.90.15.254 }
-      lab-vdi: { ipv4_address: 10.90.20.254 }
-      lab-server: { ipv4_address: 10.90.40.254 }
+      # 장비(gear/acts.py): 정해진 일 부탁(gear-in), 사내 DNS 설정, 게이트웨이 DB 소켓, 상자들이 남긴 것(읽기만)
+      - gear-in:/run/gear-in
+      - gear-dns:/run/gear-dns
+      - remote-pg:/run/gear-pg
+      - box-fw:/run/gear-out/fw:ro
+      - box-app:/run/gear-out/app:ro
+      - box-dns:/run/gear-out/dns:ro
+      - box-relay:/run/gear-out/relay:ro
+      - box-dlp:/run/gear-out/dlp:ro
+      - box-mx:/run/gear-out/mx:ro
+      - box-rspamd:/run/gear-out/rspamd:ro
+      - box-mailbox:/run/gear-out/mailbox:ro
+      - box-partner:/run/gear-out/partner:ro
+      - box-pc:/run/gear-out/pc:ro
+      - box-remote:/run/gear-out/remote:ro
+      - box-desktop:/run/gear-out/desktop:ro
+      - box-attacker:/run/gear-out/attacker:ro
     mem_limit: 256m
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
   # 조치 서버가 파드의 SQL Server와 업무 ERP의 상태 주소에 닿는 길(유닉스 소켓, lab/relay.py). 망에 포트를 열지 않는다
@@ -527,67 +536,6 @@ services:
     environment: *env-common
     volumes: [lab-sock:/run/lab]
     mem_limit: 48m
-  # 실습용 DNS(lab/svc.py). 조치 서버와 같은 이름공간에서 127.0.0.1에만 연다: 밖에서도 실습망에서도 닿지 않는다
-  lab-svc:
-    image: ${APP_IMAGE:?APP_IMAGE}
-    command: ["python3", "/app/plant/showcase/lab/svc.py", "run"]
-    network_mode: "service:respond"
-    init: true
-    restart: unless-stopped
-    read_only: true
-    tmpfs: ["/tmp:size=64m"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    volumes:
-      - lab-conf:/run/lab-conf:ro
-      - lab-svc:/run/lab-svc
-    mem_limit: 256m
-    logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
-  # 실습용 원격 접속 계정(lab/accounts.sql). 망이 없고 유닉스 소켓은 조치 서버만 받는다. 자료는 메모리에만 있어 다시 뜨면 처음 상태다
-  lab-accounts:
-    image: postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-    command: ["postgres", "-c", "listen_addresses=", "-c", "unix_socket_directories=/var/run/postgresql,/run/lab-pg", "-c", "shared_buffers=16MB", "-c", "max_connections=10"]
-    user: "70:70"
-    network_mode: none
-    restart: unless-stopped
-    read_only: true
-    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700,size=128m", "/var/run/postgresql:uid=70,gid=70,size=1m", "/tmp:size=8m"]
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    depends_on:
-      volumes-init: { condition: service_completed_successfully }
-    environment: { POSTGRES_DB: guacamole, POSTGRES_USER: guacamole, POSTGRES_HOST_AUTH_METHOD: trust, PGDATA: /var/lib/postgresql/data }
-    volumes:
-      - lab-pg:/run/lab-pg
-      - ./lab/accounts.sql:/docker-entrypoint-initdb.d/accounts.sql:ro
-    healthcheck: { test: ["CMD", "psql", "-h", "/run/lab-pg", "-U", "guacamole", "-d", "guacamole", "-c", "SELECT 1 FROM guacamole_user LIMIT 1"], interval: 3s, timeout: 5s, retries: 40 }
-    mem_limit: 128m
-    logging: { driver: json-file, options: { max-size: "1m", max-file: "1" } }
-  # 실습망의 컴퓨터 넷. 앞의 둘은 5초마다 상대에게 접속해 보고, 뒤의 둘은 443을 열어 둔다
-  lab-attacker: &lab
-    image: *small
-    command: ["sh", "-c", "ip route replace default via 10.90.90.254 && while :; do nc -z -w 2 10.90.15.80 443; sleep 5; done"]
-    init: true
-    restart: unless-stopped
-    read_only: true
-    cap_drop: [ALL]
-    cap_add: [NET_ADMIN]
-    security_opt: ["no-new-privileges:true"]
-    networks: { lab-outside: { ipv4_address: 10.90.90.66 } }
-    mem_limit: 16m
-    logging: { driver: json-file, options: { max-size: "1m", max-file: "1" } }
-  lab-desktop:
-    <<: *lab
-    command: ["sh", "-c", "ip route replace default via 10.90.20.254 && while :; do nc -z -w 2 10.90.40.11 443; sleep 5; done"]
-    networks: { lab-vdi: { ipv4_address: 10.90.20.11 } }
-  lab-remote:
-    <<: *lab
-    command: ["sh", "-c", "ip route replace default via 10.90.15.254 && while :; do nc -l -p 443 </dev/null >/dev/null; done"]
-    networks: { lab-dmz: { ipv4_address: 10.90.15.80 } }
-  lab-app:
-    <<: *lab
-    command: ["sh", "-c", "ip route replace default via 10.90.40.254 && while :; do nc -l -p 443 </dev/null >/dev/null; done"]
-    networks: { lab-server: { ipv4_address: 10.90.40.11 } }
 
   # 외부 모델로 가는 길 하나(CONNECT, LLM_PROXY_HOST:443만. 기본은 서울 리전 bedrock-runtime, api 방식이면 api.anthropic.com). 켰을 때만 뜬다(bedrock/proxy.py)
   bedrock-proxy:
@@ -657,14 +605,40 @@ services:
       PLANTCOLLECT_FOLDERS: applog=app:/var/log/plant-app|app-*.log|7
       PLANTCOLLECT_EVERY_SEC: "10"  # 조사 체험에서 일으킨 문제를 빨리 알아채게 모든 점검을 자주 본다(기본은 점검마다 5분~1시간)
       PLANTCOLLECT_REC_FILES: erp/erp-api=/var/log/plant-app/erp.log
-      PLANTCOLLECT_REC_CONFIGS: erp/erp.env=/run/erp-conf/erp.env
+      PLANTCOLLECT_REC_CONFIGS: erp/erp.env=/run/erp-conf/erp.env${GEAR_ON:+,fw/nftables.conf=/run/gear-out/fw/conf/nftables.conf,dns/dnsmasq.conf=/run/gear-out/dns/conf/dnsmasq.conf}
       PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health
+      # 조사 체험의 장비(gear/): 도커 소켓 없이 상자 볼륨을 읽는다. `docker`는 gear/shim/docker(수집기가 부르는 네 가지 꼴만 받는다)
+      # 장비가 꺼진 서버(GEAR_ON 없음)에서는 아래 장비 설정이 빈 값이 되어 그 점검을 하지 않는다(없는 장비의 "기록 조회 실패"가 나지 않게)
+      PATH: /app/plant/showcase/gear/shim:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+      GEAR_OUT: /run/gear-out
+      GEAR_PG_DIR: /run/gear-pg  # 게이트웨이 DB의 읽기 전용 소켓(remote-pg-ro, 역할 collector_ro: 접속 이력만)
+      GEAR_PG_USER: collector_ro
+      PLANTCOLLECT_FW_CONTAINER: ${GEAR_ON:+fw}
+      PLANTCOLLECT_FW_EXTERNAL: ${GEAR_ON:+${GEAR_NET:-10.90}.90.0/24}
+      PLANTCOLLECT_FW_HOSTS: ${GEAR_ON:+${GEAR_NET:-10.90}.90.66=attacker,${GEAR_NET:-10.90}.10.11=pc,${GEAR_NET:-10.90}.30.11=pop,${GEAR_NET:-10.90}.40.11=app,${GEAR_NET:-10.90}.40.12=db,${GEAR_NET:-10.90}.50.11=aihub,${GEAR_NET:-10.90}.60.11=backupsrv,${GEAR_NET:-10.90}.70.11=jump,${GEAR_NET:-10.90}.80.11=llm,${GEAR_NET:-10.90}.40.53=dns,${GEAR_NET:-10.90}.40.25=relay,${GEAR_NET:-10.90}.15.25=mx,${GEAR_NET:-10.90}.15.80=remote,${GEAR_NET:-10.90}.20.11=desktop,${GEAR_NET:-10.90}.40.21=dc01,${GEAR_NET:-10.90}.20.31=vdi01,${GEAR_NET:-10.90}.20.32=vdi02,${GEAR_NET:-10.90}.20.33=vdi03,${GEAR_NET:-10.90}.20.20=vdi-host,${GEAR_NET:-10.90}.90.25=partner}
+      PLANTCOLLECT_MAILAUTH_CONTAINER: ${GEAR_ON:+rspamd}
+      PLANTCOLLECT_MAILAUTH_OWN: ${GEAR_ON:+${GEAR_NET:-10.90}.40.25}
+      PLANTCOLLECT_DLP_CONTAINER: ${GEAR_ON:+dlp}
+      PLANTCOLLECT_REMOTE_CONTAINER: ${GEAR_ON:+remote}
+      PLANTCOLLECT_REMOTE_DB_CONTAINER: ${GEAR_ON:+remote}
+      PLANTCOLLECT_REC_CONTAINERS: ${GEAR_ON:+fw=fw,app=app,dns=dns,relay=relay,mx=mx,mx/rspamd=rspamd,mx/mailbox=mailbox,remote/guacamole=remote,desktop=desktop}
     volumes:
       - collector-data:/var/lib/plant/collector
       - erp-conf:/run/erp-conf:ro
       - erp-run:/run/erp-run:ro
       - applog:/var/log/plant-app:ro
+      - remote-pg-ro:/run/gear-pg:ro
+      - box-fw:/run/gear-out/fw:ro
+      - box-app:/run/gear-out/app:ro
+      - box-dns:/run/gear-out/dns:ro
+      - box-relay:/run/gear-out/relay:ro
+      - box-dlp:/run/gear-out/dlp:ro
+      - box-mx:/run/gear-out/mx:ro
+      - box-rspamd:/run/gear-out/rspamd:ro
+      - box-mailbox:/run/gear-out/mailbox:ro
+      - box-remote:/run/gear-out/remote:ro
+      - box-desktop:/run/gear-out/desktop:ro
     mem_limit: 128m
 
   # ---------------------------------------------------------------- 백업 서비스(backupd/backupd.py, plantbackup을 일정대로 돌린다. README "백업 서비스")
@@ -843,20 +817,7 @@ networks:
   egress: {}
   # Bedrock 중계만(프로필 `bedrock`)
   bedrock: {}
-  # 실습망(주소는 조사 기록의 plant/netlab과 같다). `internal`로 두면 Docker가 다른 대역으로 가는 패킷을 버려 방화벽을 지나지 못한다.
-  # 그래서 격리 규칙을 끄고 주소 변환도 끈다(netlab과 같은 설정). 인터넷과 호스트로 나가는 길은 respond/lab.nft가 막는다
-  lab-outside: &labnet
-    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: nat-unprotected, com.docker.network.bridge.enable_ip_masquerade: "false" }
-    ipam: { config: [{ subnet: 10.90.90.0/24 }] }
-  lab-dmz:
-    <<: *labnet
-    ipam: { config: [{ subnet: 10.90.15.0/24 }] }
-  lab-vdi:
-    <<: *labnet
-    ipam: { config: [{ subnet: 10.90.20.0/24 }] }
-  lab-server:
-    <<: *labnet
-    ipam: { config: [{ subnet: 10.90.40.0/24 }] }
+  # 조사 체험의 장비 망(gear-*)은 gear/compose.yaml
 
 volumes:
   mssql-data:
@@ -883,11 +844,8 @@ volumes:
   backup-ask:
   backup-out:
   lab-signal:
-  lab-conf:
-  lab-svc:
   erp-conf:
   erp-run:
-  lab-pg:
   lab-sock:
   agent-ops-secret:
   agent-hd-secret:

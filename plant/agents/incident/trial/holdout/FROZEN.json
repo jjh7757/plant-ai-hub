@@ -1,7 +1,7 @@
 {
   "frozen_at": "2026-12-16",
   "design": "docs/설계/50-AI/12-조사-오답-보완.md",
-  "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다.",
+  "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다. 2026-12-17에 서비스 묶음의 기준을 10분으로 줄인 것도 같은 규칙표 변경이고, 시험용 넷은 이미 개발용이라 상태는 그대로이며, 이 넷으로 낸 실측 수치는 없다.",
   "files": {
     "plant/agents/incident/trial/holdout/cases.toml": "c2e5b8d98d3c10e930d2412bfa70c0798a054f7374b442b95540784fad119149",
     "plant/agents/incident/trial/holdout/rubric.toml": "66017cc64ed210f06689904edb223ff5852bd5bd9aa96ddab32e6796330581f8",
@@ -26,7 +26,7 @@
     "WHERE_TOPIC_DESC_OLD": "1b3f8576abce80d08c1c88627ffcea5788e4a47f915a319d2353edab3d92859d"
   },
   "context": {
-    "playbooks_sha256": "29ef00edeb8e07fb27d3410b4e2e4602624afeb6215859423eb10670e89f0711",
+    "playbooks_sha256": "dd3f5d256b48727e6e698220d5b13ca5a5073a83d328e33b26ed14a87f14c100",
     "sysgraph_toml_sha256_without_checked": "c3d0122f8793f81224e671e7131a86793816ed8d503d330bfe5050241f7b17ce",
     "investigate.SYSTEM": "b8d483307f66f31cc26ac3d922c38f000c105cd2e81d5e9e90f16db8465a624d",
     "investigate.SYS_RULES": "7ad64c8bcc42cd659c98a2c331d776d284ba66d2835eba71dab6f67b62a18c23",

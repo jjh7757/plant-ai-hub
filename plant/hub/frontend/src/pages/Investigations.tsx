@@ -105,7 +105,7 @@ function Detail({ seq }: { seq: number }) {
           {tab === "evidence" && (
             <>
               {d.archive && <Origin a={d.archive} />}
-              {d.drill?.live && <Block title="기록의 출처"><p className="m-0">{liveText(d.drill.case)?.origin ?? "이 서버에서 실제로 일으킨 장애입니다."} 경보와 기록은 모두 운영 수집기가 보낸 것이고, 저장해 둔 자료는 쓰지 않았습니다.</p></Block>}
+              {d.drill?.live && <Block title="기록의 출처"><p className="m-0">{liveText(d.drill.case)?.origin ?? "이 서버에서 실제로 일으킨 장애입니다."} 경보와 기록은 모두 운영 수집기가 보낸 것이고, 저장해 둔 자료는 쓰지 않았습니다. 앞서 한 다른 체험의 경보와 기록은 이 조사에 넣지 않았습니다.</p></Block>}
               {d.drill && !d.drill.live && <Block title="기록의 출처"><p className="m-0">실습용 서버에서 {dt(d.drill.captured_at)}에 실제로 벌인 일의 기록입니다. 시각만 지금으로 옮겼고, 조사는 이 서버에서 새로 했습니다.</p></Block>}
               {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} items={d.evidence} />)}
               <Rejected lines={sections.filter(isRejected).flatMap((s) => s.lines)} />
@@ -127,7 +127,7 @@ function Waiting({ since, what }: { since: string; what?: LiveText }) {
   const erp = `${window.location.protocol}//${window.location.host.replace(/^hub\./, "erp.")}/`;
   return (
     <div className="mb-4" role="status">
-      <p className="m-0 mb-2"><span className="live" aria-hidden="true" />{dt(since)}에 {what?.did ?? "문제를 일으켰습니다"}. 운영 수집기가 알아채고 경보를 보내면 AI가 조사를 시작합니다. 보통 1분 안에 시작합니다.</p>
+      <p className="m-0 mb-2"><span className="live" aria-hidden="true" />{dt(since)}에 {what?.did ?? "문제를 일으켰습니다"}. 운영 수집기가 알아채고 경보를 보내면 AI가 조사를 시작합니다. 보통 {what?.wait ?? "1분"} 안에 시작합니다.</p>
       {what?.open === "erp" && erp.includes("//erp.") && <a className="link" href={erp} target="_blank" rel="noreferrer">ERP가 정말 멈췄는지 열어 보기</a>}
     </div>
   );

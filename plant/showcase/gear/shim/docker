@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""운영 수집기 컨테이너의 `docker` 자리(설계 AI 13 2.2절). 도커 소켓 없이 장비 상자가 남긴 것을 읽어 docker 와 같은 모양으로 답한다.
+
+수집기(plant/ops/collector)가 부르는 꼴만 받는다. 그 밖은 모두 거절(종료 코드 2)한다.
+  logs [--timestamps] --since <ISO> --until <ISO> <상자>               mail·mailauth·remote·dlp 점검, 기록(IF-AI-25)
+  inspect --format {{json .State}} <상자>                              기록(컨테이너 시작·중지)
+  top <상자> -eo pid,user,etimes,pcpu,args                              기록(프로그램 목록)
+  exec <상자> awk -v s=<시각> -v u=<시각> -v max=<수> <정해진 식> /var/log/fw/(drops|spoof).log   방화벽 점검
+  exec <상자> psql -U guacamole -d guacamole -At -F <탭> -c <정해진 SQL>                          원격 접속 점검(접속 이력)
+상자 이름은 `GEAR_OUT`(기본 /run/gear-out) 아래 폴더 이름이다. psql 은 읽기 전용 계정으로 게이트웨이 DB 의 유닉스 소켓(`GEAR_PG_DIR`)에 붙는다.
+
+exec(방화벽 기록, 접속 이력)가 실패하면(상자가 멈췄거나 DB 가 답하지 않으면) 처음 실패한 때부터 `GEAR_GRACE_SEC`(기본 180초) 동안은 빈 답으로
+넘기고, 그 뒤에도 실패하면 docker 처럼 실패로 답한다. 장비를 모두 다시 만들거나 늦게 뜨는 동안 수집기가 "기록 조회 실패" 가짜 경보를 내지 않게 하되,
+정말 죽은 장비는 3분 뒤부터 계속 알린다. 처음 실패한 때는 `GEAR_SHIM_STATE`(기본 /tmp/gear-shim)에 적고, 성공하면 지운다.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+OUT = Path(os.environ.get("GEAR_OUT", "/run/gear-out"))
+PG_DIR = os.environ.get("GEAR_PG_DIR", "/run/gear-pg")
+PG_USER = os.environ.get("GEAR_PG_USER", "collector_ro")  # 접속 이력만 읽는 역할(gear/remote/pg_hba.conf). 잠그거나 풀 수 없다
+STALE_SEC = 30  # top.txt 가 이만큼 바뀌지 않으면 상자가 죽은 것으로 본다
+NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+STAMP = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)Z (.*)$", re.S)
+AWK = '{t=$1" "$2} t>=s && t<u && n++<max'
+AWK_TIME = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$")
+SQL = re.compile(r"^SELECT username, coalesce\(remote_host, ''\), floor\(extract\(epoch FROM start_date\)\)::bigint FROM guacamole_user_history "
+                 r"WHERE start_date >= to_timestamp\((\d{1,12})\) AND start_date < to_timestamp\((\d{1,12})\) ORDER BY start_date$")
+TOP_ARGS = ["-eo", "pid,user,etimes,pcpu,args"]
+GRACE_SEC = float(os.environ.get("GEAR_GRACE_SEC") or 180)
+STATE = Path(os.environ.get("GEAR_SHIM_STATE", "/tmp/gear-shim"))
+
+
+def failing(key: str, why: str, code: int = 1) -> None:
+    """실패를 알리되, 처음 실패한 지 GRACE_SEC 안이면 빈 답(성공)으로 넘긴다."""
+    f, now = STATE / key, time.time()
+    try:
+        first = float(f.read_text(encoding="ascii"))
+    except (OSError, ValueError):
+        first = now
+        try:
+            STATE.mkdir(parents=True, exist_ok=True)
+            f.write_text(str(now), encoding="ascii")
+        except OSError:
+            pass
+    if now - first < GRACE_SEC:
+        sys.exit(0)
+    print(why, file=sys.stderr)
+    sys.exit(code)
+
+
+def fine(key: str) -> None:
+    (STATE / key).unlink(missing_ok=True)
+
+
+def no(why: str) -> None:
+    print(f"gear docker: {why}", file=sys.stderr)
+    sys.exit(2)
+
+
+def box(name: str) -> Path:
+    if not NAME.match(name) or not (d := OUT / name).is_dir():
+        no(f"모르는 상자 {name[:40]!r}")
+    return d
+
+
+def alive(d: Path) -> float | None:
+    """상자가 살아 있으면 None, 아니면 마지막으로 산 시각(초)."""
+    try:
+        m = (d / "top.txt").stat().st_mtime
+    except OSError:
+        return 0.0
+    return None if time.time() - m < STALE_SEC else m
+
+
+def files(d: Path, base: str) -> list[Path]:
+    return [p for p in (d / f"{base}.1", d / base) if p.is_file()]
+
+
+def when(s: str) -> datetime:
+    t = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return (t if t.tzinfo else t.astimezone()).astimezone(timezone.utc)
+
+
+def logs(args: list[str]) -> None:
+    ts = args[:1] == ["--timestamps"]
+    a = args[1:] if ts else args
+    if len(a) != 5 or a[0] != "--since" or a[2] != "--until":
+        no("logs 인자")
+    try:
+        since, until = when(a[1]), when(a[3])
+    except ValueError:
+        no("logs 시각")
+    d = box(a[4])
+    # 상자는 초까지만 적는다. 경계의 1초는 앞뒤 창에 함께 들어간다(빠뜨리는 것보다 낫다)
+    lo, hi = since.replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%S"), until.strftime("%Y-%m-%dT%H:%M:%S")
+    out = sys.stdout
+    for p in files(d, "out.log"):
+        with p.open(encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if (m := STAMP.match(line)) and lo <= m[1] <= hi and (m[1] < hi or until.microsecond):
+                    out.write(f"{m[1]}.000000000Z {m[2]}" if ts else m[2])
+
+
+def inspect(args: list[str]) -> None:
+    if len(args) != 3 or args[:2] != ["--format", "{{json .State}}"]:
+        no("inspect 인자")
+    d = box(args[2])
+    try:
+        st = json.loads((d / "state.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        no("상태 없음")
+    if (dead := alive(d)) is not None and st.get("Running"):  # 상자째 멈췄다
+        at = datetime.fromtimestamp(dead, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if dead else st.get("FinishedAt")
+        st.update(Status="exited", Running=False, Pid=0, ExitCode=137, FinishedAt=at)
+    print(json.dumps(st, ensure_ascii=False))
+
+
+def top(args: list[str]) -> None:
+    if len(args) != 3 or args[1:] != TOP_ARGS:
+        no("top 인자")
+    d = box(args[0])
+    if alive(d) is not None:
+        print(f"Error response from daemon: container {args[0]} is not running", file=sys.stderr)
+        sys.exit(1)
+    sys.stdout.write((d / "top.txt").read_text(encoding="utf-8", errors="replace"))
+
+
+def exec_(args: list[str]) -> None:
+    if len(args) < 2:
+        no("exec 인자")
+    name, cmd = args[0], args[1:]
+    d = box(name)
+    if (cmd[:1] == ["awk"] and len(cmd) == 9 and cmd[1::2][:3] == ["-v"] * 3 and cmd[2].startswith("s=") and cmd[4].startswith("u=")
+            and cmd[6].startswith("max=") and cmd[7] == AWK and cmd[8] in ("/var/log/fw/drops.log", "/var/log/fw/spoof.log")):
+        s, u, mx = cmd[2][2:], cmd[4][2:], cmd[6][4:]
+        if not (AWK_TIME.match(s) and AWK_TIME.match(u) and mx.isdigit()):
+            no("awk 값")
+        if alive(d) is not None:  # docker 처럼 멈춘 컨테이너에는 exec 하지 못한다
+            failing(f"{name}.exec", f"Error response from daemon: container {name} is not running")
+        fine(f"{name}.exec")
+        n, out = 0, sys.stdout
+        for p in files(d, cmd[8].rsplit("/", 1)[1]):
+            with p.open(encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    t = " ".join(line.split(" ", 2)[:2])
+                    if s <= t < u:
+                        n += 1
+                        if n > int(mx):
+                            return
+                        out.write(line)
+        return
+    if cmd[:9] == ["psql", "-U", "guacamole", "-d", "guacamole", "-At", "-F", "\t", "-c"] and len(cmd) == 10 and (m := SQL.match(cmd[9])):
+        sql = cmd[9]  # 정해진 꼴에 숫자 둘만 다른 글. 수집기가 만든 그대로 넘긴다
+        p = subprocess.run(["psql", "-h", PG_DIR, "-U", PG_USER, "-d", "guacamole", "-XAt", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql],
+                           capture_output=True, timeout=20)
+        if p.returncode:
+            failing(f"{name}.psql", p.stderr.decode("utf-8", "replace")[:300], p.returncode)
+        fine(f"{name}.psql")
+        sys.stdout.write(p.stdout.decode("utf-8", "replace"))
+        return
+    no("허용하지 않은 exec")
+
+
+def main(argv: list[str]) -> None:
+    if not argv:
+        no("명령 없음")
+    {"logs": logs, "inspect": inspect, "top": top, "exec": exec_}.get(argv[0], lambda _: no(f"허용하지 않은 명령 {argv[0][:20]!r}"))(argv[1:])
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

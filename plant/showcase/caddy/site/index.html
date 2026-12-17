@@ -93,7 +93,7 @@
       <h1>문제를 고르면<br>AI가 원인을 찾습니다</h1>
       <p class="lead">실제로 남은 기록을 AI가 골라 보며 조사합니다. 1분쯤 걸리고, 찾아보는 과정이 화면에 그대로 나옵니다.</p>
       <ul class="picks">
-        <li><div><b>훔친 계정으로 도면을 빼내려고 합니다.</b><span>외부에서 비밀번호를 계속 넣어 본 끝에 들어와 대외비 도면을 밖으로 보내려고 합니다.</span></div><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations%3Fstart%3Ddlp-stolen"><button class="main" aria-label="조사 시작: 훔친 계정으로 도면을 빼내려고 합니다.">조사 시작</button></form></li>
+        <li><div><b>훔친 계정으로 도면을 빼내려고 합니다.</b><span>이 서버에 따로 둔 원격 접속과 가상 데스크톱에서 실제로 일으킵니다. 외부에서 비밀번호를 계속 넣어 본 끝에 들어와 대외비 도면을 밖으로 보내려고 하고, 운영 수집기가 보낸 경보로 조사합니다. 업무 화면에는 영향이 없습니다.</span></div><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations%3Fstart%3Ddlp-stolen"><button class="main" aria-label="도면 빼내기 시작">도면 빼내기 시작</button></form></li>
         <li><div><b>ERP를 멈춥니다.</b><span>이 서버의 ERP를 실제로 멈추고 운영 수집기가 보낸 경보로 조사합니다. 조치하면 ERP가 다시 열립니다.</span></div><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations%3Fstart%3Derpconf"><button class="main" aria-label="ERP 멈추기">ERP 멈추기</button></form></li>
         <li><div><b>서버 디스크가 거의 찹니다.</b><span>이 서버의 로그 볼륨에 실제로 글을 써서 여유를 20% 밑으로 줄이고 운영 수집기가 보낸 경보로 조사합니다. 오래된 로그를 정리하면 여유가 돌아옵니다.</span></div><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/investigations%3Fstart%3Ddisklog"><button class="main" aria-label="디스크 채우기">디스크 채우기</button></form></li>
       </ul>

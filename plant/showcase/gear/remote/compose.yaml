@@ -1,0 +1,213 @@
+# 원격 접속 게이트웨이·데스크톱·공격 재현을 따로 띄워 로컬에서 확인한다. 전체 compose 가 아니다(합치기.md 참고).
+#   docker compose -p gearremote --env-file gear.env up -d --build
+# 망은 internal(인터넷·호스트로 나가는 길 없음), 호스트 포트를 열지 않는다. 한 대역에 모아 라우터를 두지 않는다
+# (전체 서버에서는 lab-dmz·lab-vdi 두 구역에 나뉘고 respond 방화벽이 사이를 막아 탐색이 fw:scan-in 으로 걸린다).
+# GEAR_NET: 망 앞 두 옥텟(기본 10.90, 시험은 10.93 으로 돌려 돌아가는 showcase 와 겹치지 않게 한다).
+# 비밀값은 쓰는 곳마다 다른 볼륨으로 나눈다(훔친 세션이 도는 desktop 에는 그 데스크톱 비밀번호 하나만, root 만 읽게).
+name: gearremote
+
+x-box: &box
+  init: true  # 일이 남긴 프로그램이 PID 1 에 붙어 top.txt 에 보인다
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: "5m", max-file: "2" } }
+
+services:
+  # 게이트웨이 식구(db·guacd·guacamole·caddy)가 한 이름공간을 나눠 쓴다: 127.0.0.1 로만 서로 닿고 망에는 443 만 보인다
+  remote-net:
+    image: alpine:3.22
+    command: ["sh", "-c", "exec sleep infinity"]
+    cap_drop: [ALL]
+    <<: *box
+    networks: { gear: { ipv4_address: "${GEAR_NET:-10.90}.0.80" } }
+    mem_limit: 16m
+
+  # 비밀값·계정 seed 를 그 서버에서 만든다(한 번 돌고 끝난다). 쓰는 곳마다 다른 볼륨에 나눠 쓰고 권한을 맞춘다
+  gear-secrets:
+    build: { context: .., dockerfile: remote/Dockerfile.init }
+    image: gearremote-init:test
+    user: "0:0"
+    restart: "no"
+    network_mode: none
+    environment: { DESKTOP_HOST: "${GEAR_NET:-10.90}.0.11" }
+    command:
+      - sh
+      - -c
+      - |
+        set -e
+        python3 /opt/gen_secrets.py /out
+        chown 70:70 /run/remote-pg /run/remote-pg-ro && chmod 0755 /run/remote-pg /run/remote-pg-ro
+        chmod 0777 /out/guac-init  # guacamole 이미지(비root)가 01-schema.sql 을 쓸 수 있게. 파일은 world-readable
+        chmod 0777 /box/remote /box/desktop /box/attacker  # 상자가 자기 계정으로 top.txt·out.log 를 쓴다(remote 는 uid 1001). 전체 서버에선 volumes-init
+    volumes:
+      - remote-master:/out/master       # 원본 모음·TOTP 씨앗. 어느 장비에도 안 붙는다
+      - remote-db-secret:/out/db         # DB 비밀번호 → guac-db·remote 만
+      - remote-desktop-secret:/out/desktop  # 데스크톱 비밀번호 → desktop 만(root)
+      - remote-tls-secret:/out/tls       # TLS → remote-tls 만
+      - breach-creds:/out/creds          # 훔친 자격 → attacker 만
+      - guac-init:/out/guac-init         # seed·역할 → guac-db 만
+      - remote-pg:/run/remote-pg
+      - remote-pg-ro:/run/remote-pg-ro
+      - box-remote:/box/remote
+      - box-desktop:/box/desktop
+      - box-attacker:/box/attacker
+
+  # Guacamole 표 전체(01-schema.sql)는 guacamole 이미지의 initdb.sh 가 만든다(한 번 돌고 끝난다). gear-secrets 가 폴더를 쓸 수 있게 한 뒤에
+  gear-schema:
+    image: guacamole/guacamole:1.6.0
+    restart: "no"
+    network_mode: none
+    entrypoint: ["sh", "-c"]
+    command: ["/opt/guacamole/bin/initdb.sh --postgresql > /run/guac-init/01-schema.sql"]
+    volumes: [guac-init:/run/guac-init]
+    depends_on: { gear-secrets: { condition: service_completed_successfully } }
+
+  guac-db:
+    build: { context: .., dockerfile: remote/Dockerfile.db }
+    image: gearremote-db:test
+    user: "70:70"
+    network_mode: "service:remote-net"
+    cap_drop: [ALL]
+    <<: *box
+    environment: { POSTGRES_DB: guacamole, POSTGRES_USER: guacamole, PGDATA: /var/lib/postgresql/data }
+    # 비밀번호는 DB 전용 볼륨의 파일(pgpw)에서만 읽어 환경 변수로. 망에 포트를 열지 않는다:
+    # 127.0.0.1(식구만, 비밀번호) + 소켓 둘(조치 서버용 /run/remote-pg, 수집기용 /run/remote-pg-ro).
+    # 소켓은 peer: 붙은 프로세스의 uid 로 역할을 가른다(이미지의 pg_hba.conf·pg_ident.conf)
+    entrypoint:
+      - sh
+      - -c
+      - 'export POSTGRES_PASSWORD="$(cat /run/db-secret/pgpw)"; exec docker-entrypoint.sh postgres -c listen_addresses=127.0.0.1 -c unix_socket_directories=/var/run/postgresql,/run/remote-pg,/run/remote-pg-ro -c hba_file=/etc/guac/pg_hba.conf -c ident_file=/etc/guac/pg_ident.conf -c shared_buffers=24MB -c max_connections=20'
+    tmpfs: ["/var/lib/postgresql/data:uid=70,gid=70,mode=0700,size=128m"]
+    volumes:
+      - remote-db-secret:/run/db-secret:ro
+      - remote-pg:/run/remote-pg
+      - remote-pg-ro:/run/remote-pg-ro
+      - guac-init:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      remote-net: { condition: service_started }
+      gear-secrets: { condition: service_completed_successfully }
+      gear-schema: { condition: service_completed_successfully }
+    healthcheck: { test: ["CMD", "psql", "-h", "/run/remote-pg", "-U", "guacamole", "-d", "guacamole", "-c", "SELECT 1 FROM guacamole_user LIMIT 1"], interval: 3s, timeout: 5s, retries: 40 }
+    mem_limit: 160m
+
+  guacd:
+    image: guacamole/guacd:1.6.0
+    user: "0:0"
+    network_mode: "service:remote-net"
+    cap_drop: [ALL]
+    <<: *box
+    volumes: [recordings:/recordings]
+    depends_on: { remote-net: { condition: service_started } }
+    mem_limit: 128m
+
+  remote:
+    build: { context: .., dockerfile: remote/Dockerfile.guacamole }
+    image: gearremote-remote:test
+    network_mode: "service:remote-net"
+    cap_drop: [ALL]
+    <<: *box
+    # /tmp 는 컨테이너 디스크에 둔다: Guacamole 가 WAR·확장(jdbc-postgresql, auth-ban)을 /tmp 에 풀므로 tmpfs 로 작게 막으면 뜨지 못한다
+    environment:
+      GUACD_HOSTNAME: 127.0.0.1
+      POSTGRESQL_HOSTNAME: 127.0.0.1
+      POSTGRESQL_DATABASE: guacamole
+      POSTGRESQL_USERNAME: guacamole
+      POSTGRESQL_AUTO_CREATE_ACCOUNTS: "false"
+      TOTP_ENABLED: "true"
+      WEBAPP_CONTEXT: ROOT
+      REMOTE_IP_VALVE_ENABLED: "true"  # 접속 이력에 프록시가 아니라 실제 접속자 주소를 남긴다
+      # 막는 장치는 끄지 않는다. 막는 시간만 15초로 줄인다(기본 300초). 다섯 번 틀리면 막는다
+      BAN_MAX_INVALID_ATTEMPTS: "5"
+      BAN_ADDRESS_DURATION: "15"
+      CATALINA_OPTS: "-Xmx192m -Xss512k -XX:MaxMetaspaceSize=96m -XX:+UseSerialGC"  # Java 힙·메타스페이스를 묶어 메모리를 줄인다
+      BOX_OUT: /box-out
+      TZ: Asia/Seoul
+    # DB 비밀번호만 이 장비에 온다(DB 전용 볼륨). box 로 감싸 게이트웨이를 띄운다(로그인 시도 글이 out.log 에 남는다)
+    entrypoint:
+      - sh
+      - -c
+      - 'export POSTGRESQL_PASSWORD="$(cat /run/db-secret/pgpw)"; exec sh /box/box.sh run /opt/guacamole/bin/entrypoint.sh'
+    volumes:
+      - remote-db-secret:/run/db-secret:ro
+      - box-remote:/box-out
+    depends_on:
+      remote-net: { condition: service_started }
+      guac-db: { condition: service_healthy }
+      guacd: { condition: service_started }
+    healthcheck: { test: ["CMD", "sh", "-c", "wget -qO- http://127.0.0.1:8080/ >/dev/null 2>&1 || exit 1"], interval: 5s, timeout: 5s, retries: 60, start_period: 90s }
+    mem_limit: 384m
+
+  remote-tls:
+    image: caddy:2.11.9-alpine
+    network_mode: "service:remote-net"
+    cap_drop: [ALL]
+    <<: *box
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - remote-tls-secret:/certs:ro   # TLS 인증서·열쇠만
+    depends_on: { remote-net: { condition: service_started } }
+    mem_limit: 64m
+
+  desktop:
+    build: { context: .., dockerfile: desktop/Dockerfile }
+    image: gearremote-desktop:test
+    cap_drop: [ALL]
+    # xrdp-sesman 이 접속 계정으로 세션을 띄우는 데 꼭 필요한 것만 되돌린다(PAM 인증·setuid). 관리 권한을 주는 것은 아니다
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID, KILL, AUDIT_WRITE]
+    <<: *box
+    environment:
+      DESKTOP_USER: extworker
+      DESKTOP_SECRET: /run/desktop-secret
+      RECON_TARGETS: "${GEAR_NET:-10.90}.0.80:22 ${GEAR_NET:-10.90}.0.80:443 ${GEAR_NET:-10.90}.0.66:22 ${GEAR_NET:-10.90}.0.66:3389"
+      BOX_OUT: /box-out
+      BOX_IN: /box-in
+      TZ: Asia/Seoul
+    volumes:
+      - remote-desktop-secret:/run/desktop-secret:ro  # 데스크톱 비밀번호만(root 0600). 그 안의 extworker 는 못 읽는다
+      - box-desktop:/box-out
+      - box-in:/box-in:ro          # acts.py 가 `scan`·`scan-end` 를 부탁하는 길
+    depends_on: { gear-secrets: { condition: service_completed_successfully } }
+    networks: { gear: { ipv4_address: "${GEAR_NET:-10.90}.0.11" } }
+    mem_limit: 320m
+
+  attacker:
+    build: { context: .., dockerfile: remote/Dockerfile.attacker }
+    image: gearremote-attacker:test
+    cap_drop: [ALL]
+    <<: *box
+    environment:
+      REMOTE: "${GEAR_NET:-10.90}.0.80"
+      CREDS: /run/breach-creds/creds.env
+      HOLD_SEC: "120"
+      BAN_WAIT: "18"
+      BOX_OUT: /box-out
+      BOX_IN: /box-in
+      TZ: Asia/Seoul
+    tmpfs: ["/tmp:size=16m", "/tmp/box:size=8m"]
+    volumes:
+      - breach-creds:/run/breach-creds:ro   # 훔친 자격만
+      - box-attacker:/box-out
+      - box-in:/box-in:ro
+    depends_on: { gear-secrets: { condition: service_completed_successfully } }
+    networks: { gear: { ipv4_address: "${GEAR_NET:-10.90}.0.66" } }
+    mem_limit: 48m
+
+networks:
+  gear:
+    internal: true
+    ipam: { config: [{ subnet: "${GEAR_NET:-10.90}.0.0/24" }] }
+
+volumes:
+  remote-master:          # 원본·TOTP 씨앗. 어느 장비에도 안 붙는다
+  remote-db-secret:       # DB 비밀번호 → guac-db·remote
+  remote-desktop-secret:  # 데스크톱 비밀번호 → desktop(root)
+  remote-tls-secret:      # TLS → remote-tls
+  breach-creds:           # 훔친 자격 → attacker
+  remote-pg:              # 조치 서버용 PG 소켓(guacamole 관리 역할)
+  remote-pg-ro:           # 수집기용 PG 소켓(collector_ro 읽기 역할)
+  guac-init:
+  recordings:
+  box-remote:
+  box-desktop:
+  box-attacker:
+  box-in:

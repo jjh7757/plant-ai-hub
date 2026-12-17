@@ -96,6 +96,8 @@ COPY --from=web /src/hub/frontend/dist/ hub/frontend/dist/
 # 3) 시연 서버 파일(시드, 허브 설정, compose·서버 스크립트: deploy.sh가 이미지에서 꺼내 쓴다)
 COPY showcase/ showcase/
 RUN set -eu; \
+    # 수집기의 `docker` 자리(장비 상자를 읽는다). 저장소의 실행 비트는 Windows에서 사라질 수 있어 여기서 준다
+    chmod 0755 showcase/gear/shim/docker; \
     python3 showcase/tools/make_hub_toml.py hub/backend/hub.toml showcase/hub.showcase.toml --bedrock-out showcase/hub.bedrock.toml --api-out showcase/hub.api.toml; \
     # 에이전트 비밀(.env)은 이미지 밖(볼륨 /run/agent-secrets/*)에 둔다. 에이전트는 자기 폴더의 .env를 읽으므로 그리로 잇는다
     ln -s /run/agent-secrets/ops_morning/.env agents/ops_morning/.env; \

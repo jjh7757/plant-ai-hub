@@ -1,0 +1,2 @@
+# dlp-mistake: 승인된 반출(EX-2026-021)을 받는 도메인 한 글자 틀리게 세 통(차단), 15초 뒤 바른 주소로 다시
+exec python3 /gear/mail/send.py mistake

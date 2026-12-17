@@ -739,15 +739,16 @@ def _shown_text(entries: list[dict]) -> str:
     return "\n\n".join(h.get("text") or "" for h in entries if h["role"] != "model")
 
 
-def _unseen(s: Session, plan: Plan) -> list[dict]:
+def _unseen(s: Session, plan: Plan, scope: str | None = None) -> list[dict]:
     """D2: 시각 창 안에 변경 기록이 있는데 이 조사에서 모델이 보지 않은 묶음. 서버·서비스 이름과 건수뿐이다(허브가 `op_record`를 센다)."""
+    from ..op import drill
     from ..op.models import OpRecord as R
 
     if plan.window is None:
         return []
     seen = {(g["host"].lower(), g["service"].lower()) for g in plan.groups}
     out = []
-    for host, service, n in s.execute(select(R.host, R.service, func.count()).where(R.kind == "변경", R.at >= plan.window[0], R.at <= plan.window[1])
+    for host, service, n in s.execute(select(R.host, R.service, func.count()).where(R.kind == "변경", R.at >= plan.window[0], R.at <= plan.window[1], drill.only(s, scope, R))
                                       .group_by(R.host, R.service)):
         svc = service or "-"
         if (host.lower(), svc.lower()) not in seen:
@@ -827,7 +828,7 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
     ic = plan.cfg
     if conclusion is not None and ic.change_check != "off":  # D2: 허브 표기와 되묻기
         with database.session() as s:
-            conclusion["changes_unseen"] = _unseen(s, plan)
+            conclusion["changes_unseen"] = _unseen(s, plan, caller.scope)
         conclusion["reasked"] = plan.reasked
         un = conclusion.get("changes_unaddressed") or []
         if reask_ok and ic.change_check == "reask" and not plan.reasked and not plan.last:

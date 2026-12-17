@@ -1,0 +1,2 @@
+# 연결을 닫고 로그아웃하고 탐색을 끊는다(acts.py 의 부탁 `breach-end`). 몇 번 해도 안전하다.
+python3 /opt/breach.py end

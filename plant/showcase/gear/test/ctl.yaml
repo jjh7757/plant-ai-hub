@@ -1,0 +1,35 @@
+# 로컬 확인용 덧붙임(합치지 않는다): 조치 서버 자리(ctl)에서 acts.py 와 조치 서버의 방화벽 코드(plantrespond.devices)를 돌린다.
+#   GEAR_NET=10.92 COMPOSE_PROFILES=gear,test docker compose -p geartest -f compose.yaml -f test/ctl.yaml up -d --wait
+services:
+  ctl:
+    profiles: [test]
+    image: gear-ctl:test   # docker build -t gear-ctl:test -f test/ctl.Dockerfile test
+    network_mode: "service:gear-ns"
+    init: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    environment: { GEAR_NET: "${GEAR_NET:-10.90}", PYTHONPATH: /plant/ops/responder:/gear, PYTHONDONTWRITEBYTECODE: "1" }
+    command: ["sleep", "infinity"]
+    volumes:
+      - ./acts.py:/gear/acts.py:ro   # 경로는 첫 파일(compose.yaml)의 폴더 기준
+      - ../../ops/responder/plantrespond:/plant/ops/responder/plantrespond:ro
+      - gear-in:/run/gear-in
+      - gear-dns:/run/gear-dns
+      - remote-pg:/run/gear-pg
+      - box-fw:/run/gear-out/fw:ro
+      - box-app:/run/gear-out/app:ro
+      - box-dns:/run/gear-out/dns:ro
+      - box-relay:/run/gear-out/relay:ro
+      - box-dlp:/run/gear-out/dlp:ro
+      - box-mx:/run/gear-out/mx:ro
+      - box-rspamd:/run/gear-out/rspamd:ro
+      - box-mailbox:/run/gear-out/mailbox:ro
+      - box-partner:/run/gear-out/partner:ro
+      - box-pc:/run/gear-out/pc:ro
+      - box-remote:/run/gear-out/remote:ro
+      - box-desktop:/run/gear-out/desktop:ro
+      - box-attacker:/run/gear-out/attacker:ro
+    mem_limit: 64m

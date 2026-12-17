@@ -1,0 +1,35 @@
+# 열려 있는 extworker 세션 안에서 그 계정으로 다른 구역을 훑는다(acts.py 의 부탁 `scan`). netlab 의 desktop_scan 과 같은 모양.
+# 세션이 없으면(아무도 로그인하지 않았으면) 실패로 끝낸다. 세션(Xorg)이 닫히면 탐색도 스스로 멈춘다.
+U=${DESKTOP_USER:-extworker}
+XPID=$(pgrep -u "$U" -x Xorg | head -n1)
+[ -n "$XPID" ] || { echo "열린 $U 세션이 없다(로그인부터 해야 한다)"; exit 1; }
+H=$(getent passwd "$U" | cut -d: -f6)
+printf '%s\n' "${RECON_TARGETS:-}" > /etc/recon.targets
+mkdir -p "$H/.cache"
+cat > "$H/.cache/netscan.py" <<'PY'
+import os, socket, sys, time
+XPID = sys.argv[1]  # 열린 세션의 Xorg. 세션이 닫혀 이 프로세스가 사라지면 탐색도 끝낸다
+def targets():
+    out = []
+    try:
+        text = open("/etc/recon.targets", encoding="ascii", errors="ignore").read()
+    except OSError:
+        text = ""
+    for tok in text.split():
+        host, _, port = tok.rpartition(":")
+        if host and port.isdigit():
+            out.append((host, int(port)))
+    return out
+tgs = targets()
+while os.path.exists("/proc/" + XPID):
+    for t in tgs:
+        s = socket.socket(); s.settimeout(1)
+        try: s.connect_ex(t)
+        except OSError: pass
+        finally: s.close()
+    time.sleep(20)
+PY
+chown "$U:$U" "$H/.cache/netscan.py"
+# 세션 계정으로 뒤에서 띄우고 끝낸다. 그 프로그램은 PID 1(box)에 붙어 top.txt 에 extworker 로 보인다
+setsid runuser -u "$U" -- python3 "$H/.cache/netscan.py" "$XPID" >/dev/null 2>&1 &
+echo "열린 세션(Xorg $XPID) 안에서 $U 로 탐색 시작"

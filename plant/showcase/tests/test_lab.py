@@ -9,7 +9,7 @@ import importlib
 import re
 import sys
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -66,9 +66,43 @@ def test_로그_볼륨_문제를_시작하면_오늘_로그를_키워_여유를_
     lab.set_disk("disklog", sleep=naps.append)
     assert 10 < lab.free_pct() <= lab.FREE_FILL and lab.disk_bad() and naps == [lab.SEEN_SEC]  # 방금 만든 폴더라 수집기가 정상을 볼 때까지 기다린다
     grown = [p.name for p in disk.glob("app-*.log") if p.stat().st_size > before[p.name]]
-    assert grown == [f"app-{date.today()}.log"] and lab.old_files() == 14  # 오래된 파일은 그대로, 오늘 로그만 자랐다
+    assert grown == [f"app-{lab.log_day(time.time())}.log"] and lab.old_files() == 14  # 오래된 파일은 그대로, 오늘 로그만 자랐다
     lab.set_disk("erpconf", sleep=naps.append)  # 다른 문제를 시작하면 평소로
     assert not lab.disk_bad() and lab.free_pct() >= lab.FREE_PCT
+
+
+def test_로그_이름은_시연_날짜로_짓고_보관_기간은_수정_시각으로_본다(lab, disk, monkeypatch):
+    """화면·기록의 날짜(시연 날짜)와 로그 이름이 같아야 한다. 옮기는 폭은 plant_common.clock 과 같은 규칙(시연날짜@실제기준일)."""
+    from plant_common import clock
+
+    real = datetime(2026, 12, 17, 23, 0, tzinfo=clock.KST)
+    monkeypatch.setenv("LAB_DEMO_TODAY", "2027-01-19@2026-12-16")
+    lab = importlib.reload(lab)
+    monkeypatch.setattr(lab, "MB", 1000)
+    monkeypatch.setattr(lab.shutil, "disk_usage", Fs(disk))
+    now = real.timestamp()
+    assert lab.log_day(now) == date(2027, 1, 20) == (real.replace(tzinfo=None) + clock.demo_offset("2027-01-19@2026-12-16", date(2000, 1, 1))).date()
+    lab.make_files(now)
+    names = sorted(p.name for p in disk.glob("app-*.log"))
+    assert names[-1] == "app-2027-01-20.log" and names[0] == "app-2026-12-30.log" and len(names) == 15  # 오늘과 8~21일 전
+    assert lab.old_files(now) == 14  # 이름이 아니라 수정 시각으로 본다
+    monkeypatch.setattr(lab.time, "time", lambda: now)
+    assert not lab.disk_bad()
+    lab.set_disk("disklog", sleep=lambda _: None, now=lambda: now)
+    assert max(disk.glob("app-*.log"), key=lambda p: p.stat().st_size).name == "app-2027-01-20.log"
+
+
+def test_날짜가_바뀌면_앞_이름의_로그를_남기지_않고_다시_만든다(lab, disk, monkeypatch):
+    """자정을 넘기거나 재시드로 시연 날짜가 바뀌면 이름이 어긋난 것을 평소가 아닌 것으로 보고 새 이름으로 다시 만든다(쌓이지 않는다)."""
+    t = [time.time()]
+    monkeypatch.setattr(lab.time, "time", lambda: t[0])
+    lab.set_disk("", now=lambda: t[0])
+    first = {p.name for p in disk.glob("app-*.log")}
+    t[0] += 86400  # 하루 뒤
+    assert lab.disk_bad()
+    lab.set_disk("", now=lambda: t[0])
+    after = {p.name for p in disk.glob("app-*.log")}
+    assert len(after) == 15 and after != first and not lab.disk_bad()
 
 
 def test_로그_볼륨이_가득_차_있어도_정리하면_여유가_돌아온다(lab, disk):
@@ -123,45 +157,37 @@ def test_채우지_못하면_다음에_다시_해_본다(lab):
     assert s.tick() and len(n) == 2
 
 
-# ---------------------------------------------------------------- 실습용 ERP와 DNS(svc.py)
+# ---------------------------------------------------------------- 업무 ERP와 장비의 DNS(svc.py)
 
 
 @pytest.fixture()
-def svc(tmp_path, monkeypatch, lab):
+def svc(lab):
     import svc as m
 
-    conf, ack = tmp_path / "conf", tmp_path / "ack"
-    conf.mkdir(), ack.mkdir()
-    monkeypatch.setattr(m, "CONF", conf)
-    monkeypatch.setattr(m, "ACK", ack)
     return m
 
 
-class Child:
-    def __init__(self):
-        self.alive = True
-
-    def poll(self):
-        return None if self.alive else 1
-
-    def terminate(self):
-        self.alive = False
-
-    def wait(self, *_):
-        return 0
+def test_다시_시작은_ERP와_장비의_DNS만_받는다(svc, monkeypatch):
+    called = []
+    monkeypatch.setattr(svc, "ask", lambda name, run: called.append(("erp", name, run)) or True)
+    monkeypatch.setattr(lab_acts(), "restart_dns", lambda: called.append(("dns",)))
+    assert svc.restart("erp") and svc.restart("dns") and called == [("erp", "erp", True), ("dns",)]
+    assert svc.TARGETS == ("erp", "dns")
 
 
-def test_부탁이_바뀔_때만_띄우고_멈춘다(svc):
-    made = []
-    k = svc.Keeper("dns", lambda: (made.append(Child()), made[-1])[1])
-    assert not k.tick()  # 부탁이 없다
-    assert not svc.ask("dns", True, wait_sec=0) and k.tick() and not k.tick() and len(made) == 1
-    made[0].alive = False  # 설정이 틀려 스스로 죽은 것은 살리지 않는다
-    assert not k.tick() and len(made) == 1
-    svc.ask("dns", True, wait_sec=0)
-    assert k.tick() and len(made) == 2 and int((svc.ACK / "dns.ack").read_text()) == k.seen
-    svc.ask("dns", False, wait_sec=0)
-    assert k.tick() and not made[1].alive and k.child is None
+def test_장비의_DNS가_답하지_않으면_실패다(svc, monkeypatch):
+    acts = lab_acts()
+
+    def no():
+        raise acts.ActError("dns이(가) 일 restart에 답하지 않습니다.")
+    monkeypatch.setattr(acts, "restart_dns", no)
+    assert svc.restart("dns") is False
+
+
+def lab_acts():
+    import acts  # lab.py가 gear 폴더를 sys.path에 넣었다
+
+    return acts
 
 
 @pytest.fixture()
@@ -251,12 +277,38 @@ def test_업무_ERP의_관리_프로그램(erp, svc, tmp_path):
         e.stop()
 
 
-def test_메일_DNS를_틀리게_한다(svc, lab, monkeypatch):
-    monkeypatch.setattr(svc, "ask", lambda name, run: True)
-    lab.break_dns()
-    good, bad = ((svc.CONF / f"dnsmasq.conf{x}").read_text(encoding="utf-8") for x in (".good", ""))
-    look = lambda text: lambda name: next((ln.encode() for ln in text.splitlines() if ln.startswith(f"txt-record={name},")), b"")  # noqa: E731
-    assert svc.mail_records_ok(look(good)) and not svc.mail_records_ok(look(bad))
+def test_장비의_문제는_acts로_일으키고_다른_문제면_되돌린다(lab, monkeypatch):
+    did = []
+    monkeypatch.setattr(lab.acts, "start", lambda case: did.append(("start", case)))
+    monkeypatch.setattr(lab.acts, "undo_all", lambda: did.append(("undo",)))
+    monkeypatch.setattr(lab, "GEAR_ON", True)
+    lab.set_gear("planted")
+    lab.set_gear("erpconf")
+    lab.set_gear("")
+    assert did == [("start", "planted"), ("undo",), ("undo",)]
+
+
+def test_되돌리지_못한_자리가_있으면_새_문제를_시작하지_않는다(lab):
+    ran = []
+
+    def boom(case=""):
+        ran.append(("boom", case))
+        raise RuntimeError("되돌리지 못함")
+    gear = lab.Spot("장비", lambda: False, lambda case="": ran.append(("gear", case)), clock=lambda: 0.0, always=True, cases=["planted"])
+    erp = lab.Spot("업무 ERP", lambda: False, boom, clock=lambda: 0.0, always=True, cases=["erpconf"])
+    wall = lab.Spot("방화벽", lambda: False, lambda case="": ran.append(("wall", case)), clock=lambda: 0.0, always=True)
+    lab.round_([gear, erp, wall], True, "planted")
+    assert ("gear", "planted") not in ran and ("wall", "planted") in ran  # 고른 문제의 자리는 맨 뒤에 돌고, 앞이 실패하면 건너뛴다
+    ran.clear()
+    lab.round_([erp, gear, wall], True, "erpconf")  # 고른 문제의 자리 자체가 실패하는 것은 다른 자리를 막지 않는다
+    assert ("gear", "erpconf") in ran and ran[-1] == ("boom", "erpconf")
+
+
+def test_게이트웨이_DB가_꺼져_있으면_풀_잠금이_없다(lab, tmp_path, monkeypatch):
+    monkeypatch.setattr(lab, "PG", str(tmp_path))
+    monkeypatch.setattr(lab, "psql", lambda sql: (_ for _ in ()).throw(AssertionError("부르지 않는다")))
+    assert lab.locked() is False
+    lab.unlock()
 
 
 def test_조사가_시작되면_고른_문제에_맞게_다시_만든다(lab, tmp_path, monkeypatch):
@@ -445,3 +497,49 @@ def test_로그_볼륨이_정한_크기보다_크면_아무것도_쓰거나_지�
 
 def test_채우는_글은_쓰는_때의_시각이다(lab):
     assert time.strftime("%Y-%m-%d %H:") in lab._block().decode()[:20] or time.strftime("%Y-%m-%d") in lab._block().decode()[:20]
+
+
+def test_장비가_한_번도_켜지지_않았어도_앞의_세_문제는_시작한다(lab, tmp_path, monkeypatch):
+    """빈 장비 볼륨(정상본도 상자도 없음): 장비 자리는 바꾼 것이 없다고 보고, 고른 ERP 문제가 막히지 않는다."""
+    for d in ("out", "dns"):
+        (tmp_path / "gear" / d).mkdir(parents=True)
+    monkeypatch.setattr(lab.acts, "OUT", tmp_path / "gear" / "out")
+    monkeypatch.setattr(lab.acts, "DNS_DIR", tmp_path / "gear" / "dns")
+    monkeypatch.setattr(lab.acts, "ask", lambda *a, **k: (_ for _ in ()).throw(AssertionError("꺼진 장비에 부탁하지 않는다")))
+    assert not lab.gear_dirty()
+    started = []
+    gear = lab.Spot("장비", lab.gear_dirty, lab.set_gear, clock=lambda: 0.0, always=True, cases=lab.acts.CASES)
+    erp = lab.Spot("업무 ERP", lambda: False, lambda case="": started.append(case), clock=lambda: 0.0, always=True, cases=["erpconf"])
+    lab.round_([erp, gear], True, "erpconf")
+    assert started == ["erpconf"]
+
+
+def test_장비의_한_문제가_어떤_오류를_내도_나머지는_되돌린다(lab, monkeypatch):
+    done = []
+
+    def bad():
+        raise FileNotFoundError("dnsmasq.conf.good")
+    monkeypatch.setattr(lab.acts, "UNDO", {"planted": lambda: done.append("planted"), "dns": bad,
+                                           "dlp-mistake": lambda: done.append("dlp-mistake"), "dlp-stolen": lambda: done.append("dlp-stolen")})
+    with pytest.raises(lab.acts.ActError, match="dnsmasq"):
+        lab.acts.undo_all()
+    assert done == ["planted", "dlp-mistake", "dlp-stolen"]
+
+
+def test_조치_서버에_시연_날짜가_들어온다():
+    c = (Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    r = re.split(r"^  respond:\s*$", c, flags=re.M)[1].split("\n  lab-relay:", 1)[0]
+    assert "LAB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}" in r
+
+
+def test_장비가_꺼진_서버에서는_장비의_문제를_일으키지_않고_되돌리기만_한다(lab, monkeypatch):
+    """GEAR_ON 이 없으면 허브는 장비의 네 문제를 저장된 기록으로 한다. 조치 서버는 장비에 부탁하지 않는다(답하지 않아 오류만 남는다)."""
+    did = []
+    monkeypatch.setattr(lab.acts, "start", lambda case: did.append(("start", case)))
+    monkeypatch.setattr(lab.acts, "undo_all", lambda: did.append(("undo",)))
+    monkeypatch.setattr(lab, "GEAR_ON", False)
+    lab.set_gear("planted")
+    assert did == [("undo",)]
+    c = (Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
+    r = re.split(r"^  respond:\s*$", c, flags=re.M)[1].split("\n  lab-relay:", 1)[0]
+    assert "LAB_GEAR_ON: ${GEAR_ON:-}" in r

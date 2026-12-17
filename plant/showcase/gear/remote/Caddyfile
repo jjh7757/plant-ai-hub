@@ -1,0 +1,13 @@
+# 원격 접속 게이트웨이의 TLS 종단(netlab 과 같다). 비밀번호·인증번호가 평문으로 지나가지 않게 한다.
+# 인증서는 gen_secrets.py 가 그 서버에서 만든 자체 서명이다. 운영에서는 회사 인증서로 바꾸고 HSTS 를 켠다
+# (실습에서 켜면 같은 PC 의 http://localhost 화면들까지 막힌다).
+{
+	auto_https off
+	admin off
+	default_sni remote.garampower.example
+}
+
+:443 {
+	tls /certs/remote.crt /certs/remote.key
+	reverse_proxy 127.0.0.1:8080
+}

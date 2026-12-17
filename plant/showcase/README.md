@@ -74,7 +74,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | 컨테이너 | 상한 | 로컬 실측(시드 뒤 평상시, `docker stats`) | 비고 |
 |---|---|---|---|
 | mssql | 2560MB | 1.58GB | `MSSQL_MEMORY_LIMIT_MB=2048` |
-| llama | 6GB | 1.7GB(쉴 때) · 시드 중 1.9GB | GGUF 3.7GB는 mmap이라 쓰는 만큼만 잡힌다. KV 8k. CPU 4(`LLAMA_CPUS`, 서버 3). **프롬프트 캐시 `--cache-ram 256`(`LLM_CACHE_RAM`)·컨텍스트 체크포인트 `--ctx-checkpoints 4`(`LLM_CTX_CHECKPOINTS`)**: 이 판의 기본(8192MiB·32)은 지난 질문의 상태를 메모리에 쌓아 오래 돌수록 스왑과 모델 다시 읽기로 느려졌다. 줄인 뒤 질문 30번 동안 anon 1.4GiB로 늘지 않았고 스왑 0, 상한 도달 0(2026-12-17 로컬, 아래 "추론 서버 메모리 실측") |
+| llama | 5.5GB(2026-12-17, 6GB에서 낮춤) | 1.7GB(쉴 때) · 시드 중 1.9GB | GGUF 3.7GB는 mmap이라 쓰는 만큼만 잡힌다. KV 8k. CPU 4(`LLAMA_CPUS`, 서버 3). **프롬프트 캐시 `--cache-ram 256`(`LLM_CACHE_RAM`)·컨텍스트 체크포인트 `--ctx-checkpoints 4`(`LLM_CTX_CHECKPOINTS`)**: 이 판의 기본(8192MiB·32)은 지난 질문의 상태를 메모리에 쌓아 오래 돌수록 스왑과 모델 다시 읽기로 느려졌다. 줄인 뒤 질문 30번 동안 anon 1.4GiB로 늘지 않았고 스왑 0, 상한 도달 0(2026-12-17 로컬, 아래 "추론 서버 메모리 실측") |
 | erp · mes | 각 512MB | 123MB · 147MB | |
 | pms · gw | 각 384MB | 93MB · 83MB | |
 | hub | 640MB | 69MB | |
@@ -82,10 +82,10 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 | hub-executor · ops-morning · helpdesk · incident | 각 192MB | 61 · 58 · 58 · 58MB(incident는 2026-12-15 로컬 실측) | |
 | collector · mailpit · caddy | 각 128MB | 52 · 17 · 14MB | |
 | pod | 32MB | 2MB | |
-| lab-svc · lab-accounts | 256MB · 128MB | 126MB · 64MB | 실습용 DNS, 원격 접속 계정 DB(2026-12-16 로컬 실측. 이때는 실습용 ERP도 있었다) |
-| respond · lab-relay · lab-* ×4 | 256MB · 48MB · 각 16MB | 85MB · 16MB · 각 1MB | 조사 화면의 조치를 받는 서버(방화벽, 업무 DB 로그·로그 볼륨)와 작은 실습망(2026-12-16 로컬 실측) |
-| **평상시 합계** | **상한 약 13.7GB**(incident와 조치 서버를 더함) | 실측 약 4.4GB(incident 더하기 전. 다시 재지 않음) | OS·Docker 몫 약 1GB, 스왑 4GB |
-| 재시드 때 더해지는 것 | mssql-rt 2GB, seeder 4GB | mssql-rt 0.76GB, seeder 0.6GB(안에서 다섯 서버·에이전트를 띄운 때) | 그동안 상시 앱 15개(상한 약 4.5GB)는 멈춘다 → 상한 합 약 15.0GB |
+| respond · lab-relay | 256MB · 48MB | 85MB · 16MB | 조사 화면의 조치를 받는 서버와 파드로 가는 소켓 길(2026-12-16 로컬 실측) |
+| 장비 `gear-*` 26개(프로필 `gear`) | 합 약 2.5GB: remote 384 · desktop 320 · relay 320 · dlp 256 · rspamd 256 · mx 192 · guac-db 160 · guacd 128 · pc 96 · 그 밖 64 이하, 이름공간(-net·ns) 각 8MB | 0.9GB(쉴 때) · 최고 1.07GB(일곱 문제를 도는 동안, 2026-12-17 로컬) | 조사 체험의 장비(`gear/compose.yaml`). tmpfs도 상한에 든다 |
+| **평상시 합계** | **상한 약 15.8GB**(장비 2.5GB 포함. llama 6GB였다면 16.3GB) | 장비 없이 약 4.4GB(incident 더하기 전) | 빠듯하다. 상한은 모두 동시에 차지 않는 값이고 스왑 4GB가 있다 |
+| 재시드 때 더해지는 것 | mssql-rt 2GB, seeder 4GB | mssql-rt 0.76GB, seeder 0.6GB(안에서 다섯 서버·에이전트를 띄운 때) | 그동안 상시 앱 15개(상한 약 4.5GB)와 장비(약 2.5GB)는 멈춘다 → 상한 합 약 14.8GB |
 
 ## 추론 서버 메모리 실측(2026-12-17 로컬)
 
@@ -141,11 +141,22 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 
 ## 조사 화면의 조치가 바꾸는 것
 
-**공격 쪽.** 경보 조사 화면에서 주소 차단이나 서버 분리를 누르면 `respond` 컨테이너 안의 방화벽(nft)이 실제로 막는다(AI 02 9.8절). 공개 서버의 방화벽과 호스트는 바뀌지 않는다.
+**공격 쪽(장비).** 경보 조사 화면에서 주소 차단이나 서버 분리를 누르면 장비 방화벽(`gear-fw`)과 같은 이름공간(`gear-ns`)의 조치 서버가 nft 표로 실제로 막는다(AI 02 9.8절). 공개 서버의 방화벽과 호스트는 바뀌지 않는다.
 
-- 방화벽 양쪽에 조사 기록과 같은 주소의 작은 컨테이너 넷(`lab-*`)이 있다. 둘이 5초마다 접속해 보므로, 막으면 화면의 "막은 패킷"이 늘어난다.
-- 실습망에서 인터넷, 호스트, 조치 서버로 나가는 길은 `respond/lab.nft`가 막는다.
-- 계정 잠금은 실습용 자리(아래 표)에만 한다. docker 소켓은 주지 않는다: 다시 시작은 `lab/svc.py`가 파일로 부탁한다.
+- 장비(`gear/compose.yaml`, 프로필 `gear`)는 조사 기록(plant/netlab)과 같은 주소의 실제 서버·메일 중계·DLP·원격 접속 게이트웨이·데스크톱이다. `planted`·`dns`·`dlp-mistake`·`dlp-stolen`을 여기서 실제로 일으킨다(`gear/acts.py`, `lab/lab.py`의 "장비" 자리). 상자 하나하나는 `gear/상자.md`.
+- 장비 망에서 호스트·인터넷·메타데이터로 나가는 길은 호스트의 `gear-host-guard`(`gear/host-guard.sh`, docker.service 덧붙임)가 막는다. `deploy.sh`가 깔고 걸린 것을 확인한 뒤에만 장비를 켠다(`gear/guard-env.sh`가 `runtime.env`에 `COMPOSE_PROFILES=gear`). 안 걸리면 장비 없이 뜨고, 장비의 네 문제만 실패하며 나머지 세 문제와 조치 서버는 돈다. `health.sh`가 막기·상자·메타데이터 차단을 본다.
+- 장비 이미지는 Actions가 내용 해시 태그로 ECR에 올리고(`gear/images.sh push`, 바뀐 것만), 서버는 받기만 한다. 비밀값(DKIM 키, 인증서, 게이트웨이 DB·계정)은 서버에서 `gear-init`이 처음 한 번 볼륨에 만든다. 재시드해도 남는다.
+- 계정 잠금은 장비의 원격 접속 게이트웨이 DB(소켓 peer 인증)에만 한다. docker 소켓은 주지 않는다: 다시 시작은 `lab/svc.py`가 파일로 부탁한다(`erp`는 업무 ERP, `dns`는 장비의 사내 DNS).
+- 장비를 합치기 전 판(`lab-*` 실습망)에서 올릴 때는 `deploy.sh`가 `gear/drop-old-lab.sh`로 옛 망 넷과 거기 붙은 `respond`·`lab-*`를 먼저 지운다(망은 `--remove-orphans`로 지워지지 않고 대역이 겹친다).
+  **옛 판으로 되돌릴 때**는 반대로 장비 망이 걸리므로, 옛 판을 배포하기 전에 서버에서 손으로 지운다:
+  ```sh
+  cd /opt/plant-showcase/app/showcase
+  docker ps -aq --filter label=com.docker.compose.project=plant-showcase --filter label=com.docker.compose.service=respond | xargs -r docker rm -f
+  docker ps -a --filter label=com.docker.compose.project=plant-showcase --format '{{.ID}} {{.Label "com.docker.compose.service"}}' | awk '$2 ~ /^gear-/ {print $1}' | xargs -r docker rm -f
+  for n in outside dmz vdi user factory server hub backup mgmt infer; do docker network ls -q --filter label=com.docker.compose.project=plant-showcase --filter label=com.docker.compose.network=$n | xargs -r docker network rm; done
+  ```
+  장비 볼륨(키·인증서)은 남겨 두면 다시 올릴 때 그대로 쓴다. host-guard는 그대로 두어도 옛 판에 해가 없다(다리 `gear+`가 없으면 아무것도 맞지 않는다).
+- 운영 수집기는 도커 소켓 없이 상자 볼륨을 읽는다(`gear/shim/docker`가 `docker` 자리). 상자가 멈춘 뒤 3분(`GEAR_GRACE_SEC`)까지는 빈 답으로 넘겨, 장비를 다시 만들거나 늦게 뜰 때 "기록 조회 실패" 가짜 경보가 나지 않게 한다. 그 뒤에도 멈춰 있으면 경보가 난다.
 
 **업무 ERP**(AI 02 9.9절). ERP 문제를 시작하면 이 서버의 **업무 ERP가 실제로 멈춘다**. 설정 되돌리기와 다시 시작도 업무 ERP에 한다.
 
@@ -162,8 +173,8 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 |---|---|---|---|
 | 업무 DB `erp`의 로그(`sql/lab_db.sql`) | 로그 파일 256MB 고정(상한도 같다), 거의 비어 있다 | `lab/lab.py`가 대량 입력용 표 `lab.bulk_in`에 자료를 실제로 넣어 사용률을 86%쯤까지 올리고 표를 비운다(자료는 남기지 않는다). 90%에 닿으면 입력을 멈추고 로그 백업을 부탁한다 | **백업 서비스에 로그 백업을 부탁한다**(아래). 아무도 조치하지 않으면 8분 뒤 같은 길로 |
 | 로그 볼륨(볼륨 `applog`, 1GB 안팎의 실제 파일 시스템) | `app-*.log`: 보관 기간(7일)이 지난 것 14개 + 작은 오늘 로그, ERP의 `erp.log`도 여기. 여유 약 25% 이상 | 오늘 로그에 실제로 글을 써서 여유를 13%쯤으로(수집기의 `disk:app`이 중) | 조치 "오래된 파일 정리". 아무도 조치하지 않으면 8분 뒤 평소 상태를 다시 만든다 |
-| 실습용 DNS(`lab-svc`) | dnsmasq. 발신 메일의 SPF와 DKIM이 틀린 설정으로 떠 있다 | (실습용이라 늘 틀려 있다) | 20분 뒤 다시 틀리게 한다 |
-| 원격 접속 계정(`lab-accounts`) | PostgreSQL에 Guacamole과 같은 이름의 표. `ext01`을 잠글 수 있다. 로그인하는 프로그램은 없다 | | 조사를 시작하면 잠금을 푼다 |
+| 장비(`gear-*`) | 정상 | `planted` 프로그램 심기, `dns` 사내 DNS의 SPF·DKIM을 틀리게, `dlp-mistake` 틀린 주소로 도면 메일, `dlp-stolen` 훔친 계정으로 원격 접속 → 탐색 → 도면 메일 | 다른 문제를 시작하거나 8분 뒤 `acts.undo` |
+| 원격 접속 계정(장비의 게이트웨이 DB) | 잠기지 않음 | (조치로 잠글 수 있다) | 조사를 시작하면 잠금을 푼다 |
 
 - **로그 볼륨**: 서버는 `deploy.sh`가 만든 1GB 이미지 파일(`/opt/plant-showcase/applog.img`, ext4, 예약 블록 없음)을 루프로 붙이고 바인드로 쓴다(`runtime.env`의 `APPLOG_*`, `/etc/fstab`에도 적는다). 서버의 루트 디스크는 채우지 않는다. 로컬은 크기를 정한 tmpfs(1GB)다. 파일은 구멍 파일이 아니라 실제로 쓴 글이다. 여유율은 수집기가 `disk_usage`로 잰 값 그대로다. **로그 볼륨이 가득 차도 ERP는 멈추지 않는다**(`erp_run.py`는 못 적은 줄을 버린다).
   로컬 tmpfs는 쓴 컨테이너의 메모리로 세어져 조치 서버(256MB 상한)가 죽는다. 로컬에서는 `respond`의 `mem_limit`을 1.5GB 이상으로 올린다(서버의 루프 파일은 페이지 캐시라 상관없다).
@@ -172,7 +183,7 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 - 조치 서버는 자기 방화벽을 바꾸므로 파드와 이름공간을 나누지 못한다. SQL Server를 망에 여는 대신 두 컨테이너만 마운트하는 유닉스 소켓으로 잇는다(`lab/relay.py`).
 - 수집기는 `PLANTCOLLECT_EVERY_SEC=10`으로 모든 점검을 10초마다 한다. `disk:app`(로그 볼륨)과 `sql:erp:logused`가 경보의 열쇠이고, SQL 점검 숫자에 `open_tran`(로그를 쓴 채 열려 있는 작업 수)이 붙어 규칙이 "끝나지 않은 작업이 로그를 붙잡음"을 낮춘다. 정기 로그 백업이 매시 10분·40분에 돌므로 그 직후에는 경보가 오지 않을 수 있다(그때는 조사가 실패로 끝난다). 체험이 로그를 채운 뒤 15초 안에 경보가 나서 겹치는 일은 드물고, 겹치면 정상 백업이 로그를 비운 것이라 사실과 맞다.
 - 90% 안전장치: 체험 중이 아닐 때도 조치 서버가 로그 사용률을 보다가 90%에 닿으면 바로 백업을 부탁한다(실패하면 20초 뒤 다시).
-- 이 서버에 없는 장비의 문제(`dns`, `dlp-*`, `planted`)는 저장된 기록으로 한다.
+- 장비가 꺼져 있으면(host-guard 미적용 등) 장비의 네 문제는 경보가 오지 않아 실패로 끝난다. 저장된 기록으로 하려면 `HUB_DRILL_LIVE`에서 뺀다.
 
 ## 비용(서울, 온디맨드, AWS Price List API로 확인 2026-12-12)
 

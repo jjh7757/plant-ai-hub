@@ -165,6 +165,16 @@ jobs:
             echo "app_exists=$(has "$APP_TAG")"; echo "llama_exists=$(has "$LLAMA_TAG")"
           } >> "$GITHUB_OUTPUT"
 
+      - name: 장비 이미지(조사 체험, gear/images.sh) — 내용 해시 태그가 없을 때만 짓고 올린다. 태그 목록은 앱 이미지에 담는다
+        if: inputs.action == 'deploy'
+        env:
+          REPO: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO }}
+        run: |
+          set -euo pipefail
+          bash plant/showcase/gear/images.sh push "$REPO"
+          bash plant/showcase/gear/images.sh tags > plant/showcase/gear/images.env
+          cat plant/showcase/gear/images.env
+
       - name: 빌드·푸시 추론 서버(llama.cpp b13171 소스 빌드, CPU)
         if: inputs.action == 'deploy' && steps.tags.outputs.llama_exists == '0'
         uses: docker/build-push-action@v6

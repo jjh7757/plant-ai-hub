@@ -1,0 +1,7 @@
+# 빌드 문맥(plant/)에서 이 이미지가 쓰는 것만 보낸다
+*
+!netlab/rspamd
+!showcase/gear/box/box.sh
+!showcase/gear/rspamd
+**/__pycache__
+**/*.pyc

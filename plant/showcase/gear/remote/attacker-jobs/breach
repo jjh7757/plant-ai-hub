@@ -1,0 +1,2 @@
+# 훔친 계정 침입을 재현한다(acts.py 의 부탁 `breach`). 오래 도는 연결은 뒤로 띄우고 끝낸다: box PID 1 에 붙어 프로그램 목록에 보인다.
+setsid python3 /opt/breach.py run >/tmp/breach.out 2>&1 &

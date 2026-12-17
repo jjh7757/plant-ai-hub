@@ -1,0 +1,9 @@
+# 공격 재현(attacker). box 로 감싸 acts.py 의 부탁 `breach`·`breach-end` 를 정해진 스크립트로만 실행한다.
+# 명령줄·주소·파일 이름을 부탁으로 받지 않는다: 값은 환경 변수와 볼륨(훔친 자격)으로만 온다. 빌드 문맥은 plant/showcase/gear.
+FROM python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56
+COPY box/box.sh /box/box.sh
+COPY remote/breach.py /opt/breach.py
+COPY remote/attacker-jobs/ /box/jobs/
+ENV BOX_NAME=attacker
+ENTRYPOINT ["sh", "/box/box.sh", "run"]
+CMD ["sleep", "infinity"]

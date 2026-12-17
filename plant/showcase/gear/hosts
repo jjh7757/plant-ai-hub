@@ -1,0 +1,22 @@
+# 장비 망의 주소(plant/netlab/lab.toml 과 같다. tests/test_gear.py 가 대조한다). 이름 셋째옥텟 넷째옥텟. 앞 두 옥텟은 GEAR_NET.
+# 실물이 있는 것과, 탐색의 대상으로만 쓰여 방화벽이 막고 기록하는 것(aihub 등)이 함께 있다.
+attacker 90 66
+pc 10 11
+pop 30 11
+app 40 11
+db 40 12
+aihub 50 11
+backupsrv 60 11
+jump 70 11
+llm 80 11
+dns 40 53
+relay 40 25
+mx 15 25
+remote 15 80
+desktop 20 11
+dc01 40 21
+vdi01 20 31
+vdi02 20 32
+vdi03 20 33
+vdi-host 20 20
+partner 90 25

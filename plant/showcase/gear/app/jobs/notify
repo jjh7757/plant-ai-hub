@@ -1,0 +1,9 @@
+# dns: 업무 서버가 보내는 정상 알림 여섯 통(사내 중계 587). 보낸 사람·받는 사람은 사내 주소로 정해져 있다
+set -eu
+D=garampower.example
+for i in 1 2 3 4 5 6; do
+	printf 'From: alert@%s\r\nTo: staff@%s\r\nSubject: =?UTF-8?B?%s?=\r\nDate: %s\r\nMessage-ID: <%s.%s@app.%s>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n' \
+		$D $D "$(printf '정상 알림 %s' $i | base64 | tr -d '\n')" "$(date -R)" "$(date +%s)" $i $D "업무 서버의 정상 알림입니다." \
+		| sendmail -S "$GEAR_NET.40.25:587" -f "alert@$D" "staff@$D"
+done
+echo "보냄: 6통"

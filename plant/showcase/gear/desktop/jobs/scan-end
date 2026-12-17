@@ -1,0 +1,6 @@
+# 탐색을 끄고 파일을 지운다(acts.py 의 부탁 `scan-end`). 몇 번 해도 안전하다.
+U=${DESKTOP_USER:-extworker}
+pkill -f '[n]etscan.py' 2>/dev/null
+H=$(getent passwd "$U" | cut -d: -f6); rm -f "$H/.cache/netscan.py"
+echo "탐색을 끄고 netscan.py 를 지웠다"
+true

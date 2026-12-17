@@ -1,0 +1,2 @@
+# dlp-stolen: 가상 데스크톱에서 choi.mj 이름으로 대외비 도면 네 통을 밖으로 보낸다(모두 차단돼야 한다). 보낸 컴퓨터는 이 데스크톱이다
+exec python3 /gear/mail/send.py stolen

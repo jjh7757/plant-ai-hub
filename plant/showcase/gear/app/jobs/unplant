@@ -1,0 +1,4 @@
+# planted 되돌리기: 심은 프로그램을 끄고 지운다. 없으면 아무 일도 하지 않는다
+pkill -f "[k]worker-upd" || true
+rm -rf /tmp/.cache
+echo "지움"

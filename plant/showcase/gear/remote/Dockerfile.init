@@ -1,0 +1,5 @@
+# 비밀값·계정 seed 를 만드는 작은 이미지(python3 + openssl). 한 번 돌고 끝난다. 빌드 문맥은 plant/showcase/gear.
+# 전체 서버에서는 호스트의 python3·openssl 로 deploy.sh 가 같은 일을 하므로 이 이미지가 필요 없다(합치기.md).
+FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+RUN apk add --no-cache python3 openssl
+COPY remote/gen_secrets.py /opt/gen_secrets.py

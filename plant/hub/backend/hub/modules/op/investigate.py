@@ -3,7 +3,7 @@
 - 조사할 경보는 **허브가 고른다**: 심각도 상(그리고 미리 조치해야 뜻이 있는 `중` 둘: DB 로그 사용률 `sql:*:logused`, 디스크 `disk:*`, AI 11 4절), 견본 아님,
   받은 지 여섯 시간 안, 아직 조사하지 않은 것. 같은 때 온 것은 한 건으로 묶는다. 즉시 알림 메일의 기준(심각도 상)은 그대로다.
 - 조사 에이전트(실행 방식 `경보`)는 **열린 조사 건의 `run_id`로만** 도구와 모델을 쓴다(`require_open`). 30분이 지나거나 결과를 올리면 닫힌다.
-- 한 시간에 `OP_INVESTIGATE_PER_HOUR`(6)건까지. 넘으면 기다렸다가 다음 한 건에 모은다(경보를 쏟아 모델 비용을 쓰게 하는 것을 막는다).
+- 한 시간에 `OP_INVESTIGATE_PER_HOUR`(6)건까지(예약 작업이 연 조사 건만 센다. 조사 체험은 빼며 그 요금은 하루 모델 한도가 막는다). 넘으면 기다렸다가 다음 한 건에 모은다(경보를 쏟아 모델 비용을 쓰게 하는 것을 막는다).
 - 에이전트를 부르지 못하면 1분마다 세 번까지. 끝내 결과가 없으면 `실패`로 닫고 작업 실패로 남긴다(다음 아침 점검에 나온다).
 - 조사 건은 **커밋한 뒤** 에이전트를 부른다. 에이전트는 200을 답하자마자 그 `run_id`로 도구를 부르기 때문이다.
 - 조사 기록의 글은 허브가 정리한다(링크·주소·태그를 지운다). 경보에는 바깥에서 온 글이 있을 수 있고, 긴급 메일을 흉내 낸 피싱과 구분하기 위해서다.
@@ -31,7 +31,7 @@ from ..bf.services import SEND_FAIL, SEND_LOG, SEND_NONE, SEND_OK, SEND_PARTIAL,
 from ..lg.sanitize import clean_output, fit
 from ..sy.models import SyNotice
 from ..sy.services import IT_OPS
-from .models import OpAlert, OpInvestigation, OpInvestigationAlert
+from .models import OpAlert, OpDrill, OpInvestigation, OpInvestigationAlert
 
 WAIT, RUNNING, DONE, FAILED = "대기", "조사중", "완료", "실패"
 LIKELIHOODS = ("높음", "있음", "낮음")
@@ -61,12 +61,12 @@ def find_agent(s: Session) -> AgAgent | None:
                      .order_by(AgAgent.agent_seq).limit(1)).first()
 
 
-def _pending(s: Session, now) -> list[OpAlert]:
+def _pending(s: Session, now, hold: set[int] = frozenset()) -> list[OpAlert]:
     return list(s.scalars(
         select(OpAlert).outerjoin(OpInvestigationAlert, OpInvestigationAlert.alert_seq == OpAlert.alert_seq)
         .where(or_(OpAlert.severity == code("1040", "상", session=s),
                    and_(OpAlert.severity == code("1040", "중", session=s), or_(*(OpAlert.source_event_id.like(p) for p in EARLY_MID_IDS)))),
-               OpAlert.sample.is_(False), OpAlert.received_at >= now - WITHIN, OpInvestigationAlert.alert_seq.is_(None))
+               OpAlert.sample.is_(False), OpAlert.received_at >= now - WITHIN, OpInvestigationAlert.alert_seq.is_(None), OpAlert.alert_seq.not_in(hold))
         .order_by(OpAlert.received_at, OpAlert.alert_seq).limit(MAX_ALERTS)))
 
 
@@ -92,9 +92,13 @@ def open_and_call(database) -> dict:
         if a is None:
             return out
         out["agent"] = a.agent_cd
-        alerts = _pending(s, now)
+        from . import drill  # 늦게 불러온다(drill이 이 모듈을 쓴다)
+
+        alerts = _pending(s, now, drill.adopt(s, now))  # 조사 체험이 기다리는 경보는 이번에 따로 조사하지 않는다
         settling = bool(alerts) and now - alerts[-1].received_at < SETTLE and now - alerts[0].received_at < SETTLE_MAX
-        opened = s.scalar(select(func.count()).select_from(OpInvestigation).where(OpInvestigation.opened_at > now - timedelta(hours=1))) or 0
+        # 한도는 예약 작업이 연 조사 건만 센다. 방문자가 연 조사 체험은 뺀다(체험이 많다고 실제 경보의 조사가 밀리면 안 된다. 체험의 요금은 하루 모델 한도가 따로 막는다)
+        opened = s.scalar(select(func.count()).select_from(OpInvestigation).where(OpInvestigation.opened_at > now - timedelta(hours=1),
+                                                                              OpInvestigation.inv_seq.not_in(select(OpDrill.inv_seq)))) or 0
         if alerts and (settling or opened >= max(1, env_int("OP_INVESTIGATE_PER_HOUR", PER_HOUR, session=s))):
             out["waiting"] = len(alerts)
         elif alerts:

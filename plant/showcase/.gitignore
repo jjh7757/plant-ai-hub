@@ -1,3 +1,6 @@
 # 서버별 설정·비밀값(커밋하지 않는다)
 .local/
 .secrets/
+# 장비 이미지 태그 목록: Actions가 배포 때 `gear/images.sh tags`로 만들어 앱 이미지에 담는다(서버의 guard-env.sh가 읽는다).
+# 그래서 Dockerfile.dockerignore에는 넣지 않는다(넣으면 Actions의 것도 빠진다). 로컬에서는 만들지 않는다: 만든 채 앱 이미지를 지으면 그 태그가 섞인다
+gear/images.env
