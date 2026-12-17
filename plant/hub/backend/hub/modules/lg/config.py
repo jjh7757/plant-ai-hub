@@ -140,6 +140,7 @@ INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "prior_cases": False,
     "extra_rules": False,
     "approved_work": True,
+    "program_check": True,
 }
 CHANGE_CHECKS = ("off", "mark", "reask")
 # bedrock 조사의 생각 수준. off는 끔(THINKING_OFF), 나머지는 adaptive + effort. 출력 토큰(max_tokens)에 생각도 들어간다
@@ -175,6 +176,8 @@ class InvestigateConfig:
     extra_rules: bool = False  # D4·D5 지침 문구. findings가 켜져 있어야 한다
     # AI 17: 승인된 작업 목록(첫 글의 [승인된 작업] 구역, 지침 한 줄, conclude의 nature, 허브의 주장 판정). 기본 켬. 끄면 모델에 보이는 글이 이 장치 전과 같다
     approved_work: bool = True
+    # AI 18: 프로그램 대조(첫 글의 [프로그램 대조] 구역, 지침 한 줄, 허브의 강제). 기본 켬. 끄면 모델에 보이는 글이 approved_work만 켠 것과 같다
+    program_check: bool = True
 
 
 @dataclass(frozen=True)
@@ -382,7 +385,7 @@ def check_investigate(raw: Any) -> InvestigateConfig:
     if extra:
         raise ConfigError(f"[lg.investigate]에 모르는 키: {', '.join(sorted(extra))}")
     r = {**INVESTIGATE_DEFAULTS, **raw}
-    for k in ("enabled", "demo_data_only", "findings", "prior_cases", "extra_rules", "approved_work"):
+    for k in ("enabled", "demo_data_only", "findings", "prior_cases", "extra_rules", "approved_work", "program_check"):
         if not isinstance(r[k], bool):
             raise ConfigError(f"[lg.investigate] {k}는 true 또는 false입니다.")
     if r["change_check"] not in CHANGE_CHECKS:
@@ -429,7 +432,8 @@ def check_investigate(raw: Any) -> InvestigateConfig:
     return InvestigateConfig(enabled=r["enabled"], provider=r["provider"], model_id=r["model_id"], api_key_env=env,
                              demo_data_only=r["demo_data_only"], thinking=r["thinking"], findings=r["findings"],
                              change_check=r["change_check"], change_window_min=win, prior_cases=r["prior_cases"],
-                             extra_rules=r["extra_rules"], approved_work=r["approved_work"], **caps)
+                             extra_rules=r["extra_rules"], approved_work=r["approved_work"],
+                             program_check=r["program_check"], **caps)
 
 
 def parse(raw: dict[str, Any] | None) -> LgConfig:

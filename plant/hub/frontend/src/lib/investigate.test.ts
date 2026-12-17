@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argText, causeNote, lastNature, modelCause, recordLine, stepRows, whole } from "./investigate";
+import { argText, causeNote, lastNature, modelCause, programNote, recordLine, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
@@ -65,5 +65,21 @@ describe("결론의 성격", () => {
     expect(lastNature([t("침해")])).toBe("침해");
     expect(lastNature([t()])).toBe(null);
     expect(lastNature([])).toBe(null);
+  });
+});
+
+describe("프로그램 대조", () => {
+  const host = (state: "밖 있음" | "모두 구성에 있음" | "견줄 자료 없음") => ({ host: "app", state, outside: [], count: 0 });
+  it("허브가 낮췄으면 까닭을 경고로, 경고에 이미 적은 서버의 문장은 되풀이하지 않는다", () => {
+    const c = { hosts: [host("밖 있음"), host("견줄 자료 없음")], lowered: true, lines: ["app에서 시스템 구성에 없는 프로그램 1개를 보았습니다: sleep.", "dns는 견줄 자료가 없습니다."], message: "app에서 … 확인하십시오." };
+    expect(programNote(c)).toEqual({ alert: "app에서 … 확인하십시오.", lines: ["dns는 견줄 자료가 없습니다."] });
+  });
+  it("낮추지 않았으면 경고 없이 결과만", () => {
+    expect(programNote({ hosts: [host("모두 구성에 있음")], lowered: false, lines: ["x"], message: null })).toEqual({ alert: null, lines: ["x"] });
+  });
+  it("칸이 없거나 견준 서버가 없으면 그리지 않는다", () => {
+    expect(programNote(null)).toBeNull();
+    expect(programNote(undefined)).toBeNull();
+    expect(programNote({ hosts: [], lowered: false, lines: [], message: null })).toBeNull();
   });
 });

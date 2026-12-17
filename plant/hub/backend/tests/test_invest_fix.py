@@ -79,7 +79,7 @@ def test_상태_화면에_스위치가_보인다(client, itops):
 
 
 def test_스위치가_모두_꺼지면_머리말과_선언과_결론이_그대로다(db, client, agent, run):
-    cfg(approved_work=False)  # AI 17 스위치(기본 켬)까지 모두 끈다
+    cfg(approved_work=False, program_check=False)  # AI 17·18 스위치(기본 켬)까지 모두 끈다
     changes(db)
     refs = alerts(client, agent, run)["refs"]
     r = conclude(client, agent, run, refs, use(ask("rec_changes", host="fw")), lambda req: use(end(refs_in(req))))
@@ -91,7 +91,8 @@ def test_스위치가_모두_꺼지면_머리말과_선언과_결론이_그대�
     assert set(c) == CONCLUSION_KEYS
     assert guidance.REASK_HEAD.split("{")[0] not in json.dumps(p.calls[1].history, ensure_ascii=False)
     d = json.loads(llm(db)[-1].detail)
-    assert d["switches"] == {"findings": False, "change_check": "off", "change_window_min": 30, "prior_cases": False, "extra_rules": False, "approved_work": False}
+    assert d["switches"] == {"findings": False, "change_check": "off", "change_window_min": 30, "prior_cases": False, "extra_rules": False, "approved_work": False,
+                           "program_check": False}
     assert d["guidance_sha"] == {} and "reask" not in d and "findings" not in d and len(d["rules_sha"]) == 12
 
 
@@ -104,7 +105,7 @@ def test_ops_alerts는_스위치가_꺼지면_inv_칸이_없다(db, client, agen
 
 
 def test_findings는_보여_준_ref만_남기고_가능성에_넣지_않는다(db, client, agent, run):
-    cfg(findings=True, approved_work=False)  # 문구 해시를 findings만으로 본다
+    cfg(findings=True, approved_work=False, program_check=False)  # 문구 해시를 findings만으로 본다
     changes(db)
 
     def fin(req):
@@ -298,7 +299,7 @@ def test_변경도_원인_길이도_함께_되묻는다(db, client, agent, run):
 
 
 def test_extra_rules가_켜지면_지침_9_10과_원인_글_문구가_들어간다(db, client, agent, run):
-    cfg(findings=True, extra_rules=True, approved_work=False)  # 문구 해시를 D1·D4만으로 본다
+    cfg(findings=True, extra_rules=True, approved_work=False, program_check=False)  # 문구 해시를 D1·D4만으로 본다
     p = script(use(ask()))
     step(client, agent, run, data_refs=alerts(client, agent, run)["refs"])
     q = p.calls[0]

@@ -131,7 +131,14 @@ export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "
   turns: InvestTurn[]; turn_items: EvidenceItem[]; todo: TodoItem[]; path: IncidentPath;
   /** 승인된 작업이라는 결론을 허브가 목록과 맞춘 결과(AI 17). 주장이 없으면 null. 예전 허브는 보내지 않는다. */
   work_claim?: WorkClaim | null;
+  /** 사고 서버의 프로세스를 시스템 구성과 견준 결과(AI 18). 허브가 저장한 결론의 값이다. 없거나 예전 허브면 null·없음. */
+  program_check?: ProgramCheck | null;
 }
+
+// ---- 프로그램 대조 (op/programs, AI 18) ----
+export interface ProgramHost { host: string; state: "밖 있음" | "모두 구성에 있음" | "견줄 자료 없음"; outside: string[]; count: number }
+/** `lines`는 서버마다 허브가 쓴 문장, `message`는 가능성을 낮춘 까닭(낮추지 않았으면 null). */
+export interface ProgramCheck { hosts: ProgramHost[]; lowered: boolean; lines: string[]; message: string | null }
 
 // ---- 승인된 작업 (op/works, AI 17) ----
 export type WorkState = "승인대기" | "승인" | "취소" | "기간지남";

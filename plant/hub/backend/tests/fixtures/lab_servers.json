@@ -1,0 +1,415 @@
+[
+ {
+  "name": "aihub",
+  "kind": "node",
+  "ports": [
+   22,
+   443,
+   8500
+  ],
+  "baseline": [
+   {
+    "program": "nc",
+    "args": [
+     "-lk",
+     "-p",
+     "포트",
+     "-e",
+     "/respond"
+    ],
+    "count": 3,
+    "role": "포트응답기",
+    "basis": "보충"
+   },
+   {
+    "program": "sh",
+    "args": [
+     "/node/serve.sh",
+     "aihub",
+     "22",
+     "443",
+     "8500"
+    ],
+    "count": 1,
+    "role": "응답기실행",
+    "basis": "보충"
+   },
+   {
+    "program": "/sbin/docker-init",
+    "args": [
+     "--",
+     "sh",
+     "/node/serve.sh",
+     "aihub",
+     "22",
+     "443",
+     "8500"
+    ],
+    "count": 1,
+    "role": "컨테이너init",
+    "basis": "보충"
+   }
+  ]
+ },
+ {
+  "name": "app",
+  "kind": "node",
+  "ports": [
+   22,
+   443,
+   8100,
+   8200,
+   8300,
+   8400
+  ],
+  "baseline": [
+   {
+    "program": "nc",
+    "args": [
+     "-lk",
+     "-p",
+     "포트",
+     "-e",
+     "/respond"
+    ],
+    "count": 6,
+    "role": "포트응답기",
+    "basis": "보충"
+   },
+   {
+    "program": "sh",
+    "args": [
+     "/node/serve.sh",
+     "app",
+     "22",
+     "443",
+     "8100",
+     "8200",
+     "8300",
+     "8400"
+    ],
+    "count": 1,
+    "role": "응답기실행",
+    "basis": "보충"
+   },
+   {
+    "program": "/sbin/docker-init",
+    "args": [
+     "--",
+     "sh",
+     "/node/serve.sh",
+     "app",
+     "22",
+     "443",
+     "8100",
+     "8200",
+     "8300",
+     "8400"
+    ],
+    "count": 1,
+    "role": "컨테이너init",
+    "basis": "보충"
+   }
+  ]
+ },
+ {
+  "name": "attacker",
+  "kind": "node",
+  "ports": [
+   25
+  ],
+  "baseline": [
+   {
+    "program": "nc",
+    "args": [
+     "-lk",
+     "-p",
+     "포트",
+     "-e",
+     "/respond"
+    ],
+    "count": 1,
+    "role": "포트응답기",
+    "basis": "보충"
+   },
+   {
+    "program": "sh",
+    "args": [
+     "/node/serve.sh",
+     "attacker",
+     "25"
+    ],
+    "count": 1,
+    "role": "응답기실행",
+    "basis": "보충"
+   },
+   {
+    "program": "/sbin/docker-init",
+    "args": [
+     "--",
+     "sh",
+     "/node/serve.sh",
+     "attacker",
+     "25"
+    ],
+    "count": 1,
+    "role": "컨테이너init",
+    "basis": "보충"
+   }
+  ]
+ },
+ {
+  "name": "backupsrv",
+  "kind": "node",
+  "ports": [
+   22
+  ],
+  "baseline": [
+   {
+    "program": "nc",
+    "args": [
+     "-lk",
+     "-p",
+     "포트",
+     "-e",
+     "/respond"
+    ],
+    "count": 1,
+    "role": "포트응답기",
+    "basis": "보충"
+   },
+   {
+    "program": "sh",
+    "args": [
+     "/node/serve.sh",
+     "backupsrv",
+     "22"
+    ],
+    "count": 1,
+    "role": "응답기실행",
+    "basis": "보충"
+   },
+   {
+    "program": "/sbin/docker-init",
+    "args": [
+     "--",
+     "sh",
+     "/node/serve.sh",
+     "backupsrv",
+     "22"
+    ],
+    "count": 1,
+    "role": "컨테이너init",
+    "basis": "보충"
+   }
+  ]
+ },
+ {
+  "name": "db",
+  "kind": "node",
+  "ports": [
+   22,
+   445,
+   1433
+  ],
+  "baseline": [
+   {
+    "program": "nc",
+    "args": [
+     "-lk",
+     "-p",
+     "포트",
+     "-e",
+     "/respond"
+    ],
+    "count": 3,
+    "role": "포트응답기",
+    "basis": "보충"
+   },
+   {
+    "program": "sh",
+    "args": [
+     "/node/serve.sh",
+     "db",
+     "22",
+     "445",
+     "1433"
+    ],
+    "count": 1,
+    "role": "응답기실행",
+    "basis": "보충"
+   },
+   {
+    "program": "/sbin/docker-init",
+    "args": [
+     "--",
+     "sh",
+     "/node/serve.sh",
+     "db",
+     "22",
+     "445",
+     "1433"
+    ],
+    "count": 1,
+    "role": "컨테이너init",
+    "basis": "보충"
+   }
+  ]
+ },
+ {
+  "name": "dc01",
+  "kind": "vm",
+  "ports": [
+   53,
+   88,
+   135,
+   389,
+   445,
+   464,
+   636,
+   3268,
+   3389,
+   5985,
+   9182
+  ]
+ },
+ {
+  "name": "desktop",
+  "kind": "desktop",
+  "ports": [
+   3389
+  ]
+ },
+ {
+  "name": "dns",
+  "kind": "dns",
+  "ports": [
+   53
+  ]
+ },
+ {
+  "name": "fw",
+  "kind": "fw",
+  "ports": []
+ },
+ {
+  "name": "jump",
+  "kind": "node",
+  "ports": []
+ },
+ {
+  "name": "llm",
+  "kind": "node",
+  "ports": [
+   22,
+   8600
+  ],
+  "baseline": [
+   {
+    "program": "nc",
+    "args": [
+     "-lk",
+     "-p",
+     "포트",
+     "-e",
+     "/respond"
+    ],
+    "count": 2,
+    "role": "포트응답기",
+    "basis": "보충"
+   },
+   {
+    "program": "sh",
+    "args": [
+     "/node/serve.sh",
+     "llm",
+     "22",
+     "8600"
+    ],
+    "count": 1,
+    "role": "응답기실행",
+    "basis": "보충"
+   },
+   {
+    "program": "/sbin/docker-init",
+    "args": [
+     "--",
+     "sh",
+     "/node/serve.sh",
+     "llm",
+     "22",
+     "8600"
+    ],
+    "count": 1,
+    "role": "컨테이너init",
+    "basis": "보충"
+   }
+  ]
+ },
+ {
+  "name": "mx",
+  "kind": "mx",
+  "ports": [
+   25
+  ]
+ },
+ {
+  "name": "partner",
+  "kind": "partner",
+  "ports": [
+   25
+  ]
+ },
+ {
+  "name": "pc",
+  "kind": "node",
+  "ports": []
+ },
+ {
+  "name": "pop",
+  "kind": "node",
+  "ports": []
+ },
+ {
+  "name": "relay",
+  "kind": "relay",
+  "ports": [
+   587
+  ]
+ },
+ {
+  "name": "remote",
+  "kind": "remote",
+  "ports": [
+   443
+  ]
+ },
+ {
+  "name": "vdi-host",
+  "kind": "vm",
+  "ports": [
+   8480
+  ]
+ },
+ {
+  "name": "vdi01",
+  "kind": "vm",
+  "ports": [
+   3389
+  ]
+ },
+ {
+  "name": "vdi02",
+  "kind": "vm",
+  "ports": [
+   3389
+  ]
+ },
+ {
+  "name": "vdi03",
+  "kind": "vm",
+  "ports": [
+   3389
+  ]
+ }
+]

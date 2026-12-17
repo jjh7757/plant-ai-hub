@@ -619,3 +619,15 @@ def test_업무_시스템의_서비스는_host가_노드_ID다(tmp_path, gen_env
     assert n["host"] == "sys:erp" and "sys:erp" in nodes_of(doc)
     assert {"type": "돈다", "from": "svc:erp/erp-api", "to": "sys:erp", "basis": "수집설정"} in doc["edges"]
     assert nodes_of(doc)["svc:mx/rspamd"]["host"] == "mx"  # 서버가 호스트면 이름 그대로
+
+
+# ---------------------------------------------------------------- 허브의 프로그램 대조(AI 18)가 쓰는 고정 자료
+
+HUB_SERVERS = REPO / "plant" / "hub" / "backend" / "tests" / "fixtures" / "lab_servers.json"
+
+
+def test_허브_시험의_서버_고정_자료가_지금_만든_판과_같다(gen_env):
+    """허브의 프로그램 대조 회귀 시험(`plant/hub/backend/tests/test_programs.py`)은 이 판의 서버 노드를 고정 자료로 쓴다. 판이 바뀌면 그 자료도 다시 만든다."""
+    doc, _ = graph.build(real_cfg(gen_env))
+    mine = [{k: n[k] for k in ("name", "kind", "ports", "baseline") if k in n} for n in doc["nodes"] if n["type"] == "서버"]
+    assert json.loads(HUB_SERVERS.read_text(encoding="utf-8")) == mine

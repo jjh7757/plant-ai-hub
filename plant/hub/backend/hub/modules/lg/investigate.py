@@ -49,7 +49,7 @@ from ..tl.registry import INVESTIGATE_TOOLS, TOOLS, validate_args
 from ..sg import tools as sgtools
 from ..tl.route import EXCLUDED, GRADE_NAMES, KIND_FREE, META_ONLY, is_suspect
 from . import config as lgconfig
-from . import gateway, guidance, providers, sanitize, work_guide
+from . import gateway, guidance, program_guide, providers, sanitize, work_guide
 from .config import InvestigateConfig
 from .gateway import SUSPECT_WITHHELD_TEXT, Caller, ModelView, Unavailable
 from .models import LgInvestTurn
@@ -147,17 +147,17 @@ CONCLUDE_SPEC = ToolSpec(CONCLUDE, "조사 결론을 낸다. 한 번만 부르�
     "required": ["cause", "target", "likelihood", "summary", "evidence", "rejected", "unknowns", "steps"]})
 
 
-def conclude_spec(findings: bool = False, extra_rules: bool = False, approved_work: bool = False) -> ToolSpec:
+def conclude_spec(findings: bool = False, extra_rules: bool = False, approved_work: bool = False, program_check: bool = False) -> ToolSpec:
     """`conclude` 선언. 스위치가 모두 꺼져 있으면 `CONCLUDE_SPEC` 그대로다. `findings`는 선택 칸(D1), `extra_rules`는 cause 설명(D5),
-    `approved_work`는 필수 칸 `nature`(AI 17 4절)."""
-    if not findings and not extra_rules and not approved_work:
+    `approved_work`는 필수 칸 `nature`(AI 17 4절). `program_check`(AI 18)도 강제에 `nature`를 쓰므로 같은 칸을 더한다(둘 다 켜져 있으면 한 번)."""
+    if not findings and not extra_rules and not approved_work and not program_check:
         return CONCLUDE_SPEC
     params = copy.deepcopy(CONCLUDE_SPEC.parameters)
     if extra_rules:
         params["properties"]["cause"]["description"] = guidance.CAUSE_DESC_NEW
     if findings:
         params["properties"]["findings"] = _list_of(guidance.FINDINGS_DESC, ref=guidance.FINDINGS_REF_DESC, what=guidance.FINDINGS_WHAT_DESC)
-    if approved_work:
+    if approved_work or program_check:
         params["properties"]["nature"] = {**_S, "enum": list(work_guide.NATURES), "description": work_guide.NATURE_DESC}
         params["required"].append("nature")
     return ToolSpec(CONCLUDE, CONCLUDE_SPEC.description, params)
@@ -184,28 +184,31 @@ def tool_spec(tool_cd: str) -> ToolSpec:
 _RULE_NO = re.compile(r"(?m)^(\d+)\. ")
 
 
-def system_head(sys_rules: bool = False, extra_rules: bool = False, approved_work: bool = False) -> str:
+def system_head(sys_rules: bool = False, extra_rules: bool = False, approved_work: bool = False, program_check: bool = False) -> str:
     """시각을 붙이기 전의 머리말. `extra_rules`(D4·D5)와 `approved_work`(AI 17)가 꺼져 있으면 지금까지의 글과 바이트까지 같다.
     `extra_rules`를 켜면 기본 지침 5의 끝을 바꾸고 지침 9·10을 더하며 그래프 지침은 11~13으로 번호가 밀린다(5.4절).
-    `approved_work`는 그 조합의 마지막 번호 다음에 한 줄을 붙인다(앞 지침의 번호는 그대로다)."""
+    `approved_work`는 그 조합의 마지막 번호 다음에 한 줄을 붙인다(앞 지침의 번호는 그대로다).
+    `program_check`(AI 18)는 그 다음 번호에 한 줄을 더 붙인다. 끄면 `approved_work`만 켠 글과 바이트까지 같다."""
     if not extra_rules:
         rules = SYSTEM_BASE + SYS_RULES if sys_rules else SYSTEM_BASE
-        if not approved_work:
+        if not approved_work and not program_check:
             return rules + SYSTEM_TAIL if sys_rules else SYSTEM
     else:
         base = SYSTEM_BASE.replace(guidance.RULE5_OLD_TAIL, guidance.RULE5_NEW_TAIL) + guidance.EXTRA_RULES
         rules = base + (_RULE_NO.sub(lambda m: f"{int(m[1]) + 2}. ", SYS_RULES) if sys_rules else "")
     if approved_work:
         rules += f"{max(int(n) for n in _RULE_NO.findall(rules)) + 1}. {work_guide.WORK_RULE}"
+    if program_check:
+        rules += f"{max(int(n) for n in _RULE_NO.findall(rules)) + 1}. {program_guide.PROGRAM_RULE}"
     return rules + SYSTEM_TAIL
 
 
 def build_system(turns_left: int, calls_left: int, last: bool, sys_rules: bool = False, extra_rules: bool = False,
-                 approved_work: bool = False) -> str:
+                 approved_work: bool = False, program_check: bool = False) -> str:
     """머리말. `sys_rules`면 시스템 그래프 지침 9~11을 더한다(`sys_*` 도구가 보일 때만)."""
     tail = ("이번에는 conclude만 부를 수 있다. 지금까지 확인한 것으로 결론을 낸다." if last else
             f"이번을 포함해 모델 호출 {turns_left}번, 조회 {calls_left}번이 남았다. 한 번에 여러 조회를 골라도 된다.")
-    return f"{system_head(sys_rules, extra_rules, approved_work)}\n\n지금은 {clock.now():%Y-%m-%d %H:%M}(한국 시각)이다. {tail}"
+    return f"{system_head(sys_rules, extra_rules, approved_work, program_check)}\n\n지금은 {clock.now():%Y-%m-%d %H:%M}(한국 시각)이다. {tail}"
 
 
 # ---------------------------------------------------------------- 자료를 글로: 첫 자료와 조회 결과
@@ -322,8 +325,9 @@ def _result_text(m: Material, call: dict, cap: int) -> tuple[str, list[str]]:
     return "[실행되지 않음] 이 조회는 실행되지 않았다. 필요하면 다시 고른다.", []
 
 
-def _seed_text(m: Material, seed: dict, works: str | None = None) -> tuple[str, list[str]]:
-    """첫 글. `works`는 허브가 쓴 [승인된 작업] 구역(AI 17 4절)이고 데이터 구획 **밖**에 둔다. None이면(스위치 꺼짐) 지금과 같다."""
+def _seed_text(m: Material, seed: dict, works: str | None = None, programs: str | None = None) -> tuple[str, list[str]]:
+    """첫 글. `works`는 허브가 쓴 [승인된 작업] 구역(AI 17 4절), `programs`는 [프로그램 대조] 구역(AI 18 3절)이고 둘 다 데이터 구획 **밖**,
+    이 차례로 둔다. None이면(스위치 꺼짐) 그 구역이 없다."""
     blocks, shown, cut = m.blocks(seed.get("refs") or [], SEED_CHARS, newest=False)
     parts = ["다음 경보를 조사한다.", "[데이터 구획 시작]", *(blocks or ["(자료 없음)"])]
     if cut:
@@ -331,14 +335,17 @@ def _seed_text(m: Material, seed: dict, works: str | None = None) -> tuple[str, 
     parts.append("[데이터 구획 끝]")
     if works is not None:
         parts.append(works)
+    if programs is not None:
+        parts.append(programs)
     if seed.get("note"):
         parts.append("[규칙 판정] 규칙이 먼저 판정한 내용이다. 맞는지도 기록으로 확인한다.\n" + sanitize.escape_data(seed["note"]))
     return "\n".join(parts), shown
 
 
-def _history(m: Material, seed: dict, answered: list[LgInvestTurn], skip: set[str], works: str | None = None) -> tuple[list[dict], list[str], int]:
+def _history(m: Material, seed: dict, answered: list[LgInvestTurn], skip: set[str], works: str | None = None,
+             programs: str | None = None) -> tuple[list[dict], list[str], int]:
     """대화 기록을 다시 만든다. (기록, 이번에 보인 ref, 이번에 새로 보내는 첫 자리). 글자 상한은 최근 조회부터 쓴다."""
-    text, shown = _seed_text(m, seed, works)
+    text, shown = _seed_text(m, seed, works, programs)
     left = TOTAL_CHARS - len(text)
     turns = [(t, json.loads(t.calls)) for t in answered]
     results: dict[str, str] = {}
@@ -393,6 +400,7 @@ class Plan:
     window: tuple | None = None  # D2: (창 시작, 지금)
     rules_sha: str = ""
     work: Any = None  # AI 17: 이 조사 경보와 승인된 작업을 맞춘 것(`op.works.ModelWorks`). 스위치가 꺼져 있으면 None
+    programs: Any = None  # AI 18: 사고 서버의 프로세스와 구성을 견준 것(`op.programs.ModelPrograms`). 스위치가 꺼져 있으면 None
 
 
 def _parse(args: dict) -> tuple[list[str], str]:
@@ -475,17 +483,24 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
         from ..op.works import for_model
 
         work = for_model(s, inv.inv_seq, scope, agent_cd)
+    programs = None
+    if ic.program_check:  # AI 18: 사고 서버의 프로세스를 적용된 구성과 허브가 견준다. 첫 글의 구역은 첫 호출 때의 글을 그대로 쓴다
+        from ..op import programs as opprograms
+
+        programs = opprograms.for_model(s, inv, scope, agent_cd)
     if refs or note:
         gateway.assemble(s, scope, refs, agent_cd=agent_cd)  # 없는·만료된 ref와 너무 많은 자료를 거절한다
         if note:
             note, detail["filtered"], detail["note_withheld"] = _check_note(s, caller, note)
-        seed_enc = _seal({"refs": refs, "note": note, **({"works": work.text} if work is not None else {})})
+        seed_enc = _seal({"refs": refs, "note": note, **({"works": work.text} if work is not None else {}),
+                          **({"programs": programs.text} if programs is not None else {})})
     old_seed = next((t.seed_enc for t in reversed(turns) if t.seed_enc), None)
     seed = json.loads(_open(seed_enc or old_seed)) if seed_enc or old_seed else {}
     works_text = (seed.get("works") or work.text) if work is not None else None
+    programs_text = (seed.get("programs") or programs.text) if programs is not None else None
     m = Material.load(s, scope)
     skipped = {c["call_id"] for t in answered for c in json.loads(t.calls) if c["status"] in (C_WAIT, C_RUNNING)}
-    entries, shown, new_from = _history(m, seed, answered, skipped, works_text)
+    entries, shown, new_from = _history(m, seed, answered, skipped, works_text, programs_text)
     before = {r for t in answered for r in json.loads(t.shown)}
     fresh = [r for r in shown if r not in before]
     views = [m.block(r)[1] for r in fresh]
@@ -499,12 +514,13 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))}
     with_sys = any(t.startswith("sys.") for t in tools.values())
     last = turn_no >= ic.max_turns or used >= ic.max_tool_calls or not tools
-    specs = [*(tool_spec(t) for t in tools.values()), conclude_spec(ic.findings, ic.extra_rules, ic.approved_work)]
+    specs = [*(tool_spec(t) for t in tools.values()), conclude_spec(ic.findings, ic.extra_rules, ic.approved_work, ic.program_check)]
     force = [CONCLUDE] if last else [x.name for x in specs] if again else None
     p = provider()
     req = StepRequest(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
                                    **({"extra_rules": True} if ic.extra_rules else {}),
-                                   **({"approved_work": True} if ic.approved_work else {})) + (SHORTER if cut else ""),
+                                   **({"approved_work": True} if ic.approved_work else {}),
+                                   **({"program_check": True} if ic.program_check else {})) + (SHORTER if cut else ""),
                       entries, specs, ic.max_tokens, force, timeout)
     known = {r: m.items[r].tool_cd for r in [*before, *fresh] if r in m.items}
     groups, window = (), None
@@ -530,7 +546,8 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     return Plan(row.turn_seq, turn_no, p, req, entries[new_from:], tools, ic.max_turns - turn_no, 0 if last else ic.max_tool_calls - used,
                 known, known_hosts(s, scope), detail, files=known_files(s, scope), cfg=ic, last=last,
                 reasked=any("held" in c for t in turns for c in json.loads(t.calls)), groups=groups, window=window,
-                rules_sha=hashlib.sha256(system_head(with_sys, ic.extra_rules, ic.approved_work).encode("utf-8")).hexdigest()[:12], work=work)
+                rules_sha=hashlib.sha256(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check).encode("utf-8")).hexdigest()[:12],
+                work=work, programs=programs)
 
 
 def _close(s: Session, turn_seq: int, **values: Any) -> bool:
@@ -663,7 +680,8 @@ CAUSE_MAX = 200  # 원인 글의 상한. 목록에 쓰는 이름(`top_cause`)은
 
 
 def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset(), *,
-                     findings: bool = False, marks: bool = False, cut: bool = False, groups: tuple = (), work: Any = None) -> tuple[dict | None, int]:
+                     findings: bool = False, marks: bool = False, cut: bool = False, groups: tuple = (), work: Any = None,
+                     programs: Any = None) -> tuple[dict | None, int]:
     """결론을 정해진 모양으로만 받는다. (결론, 글에서 지운 곳 수). 원인이 없으면 None.
 
     스위치(AI 12): `findings`면 `findings`·`findings_dropped`, `marks`면 `changes_unaddressed`(모델이 본 변경 묶음 가운데 결론이 다루지 않은 것),
@@ -673,7 +691,10 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
     시스템 그래프 도구(`sys.*`)의 근거는 도구 수에 세지 않고, 근거가 모두 `sys.*`면 근거가 없는 것과 같이 `낮음`이다.
 
     `work`(AI 17, `op.works.ModelWorks`)가 있으면 `nature`·`work_claim`을 더한다. 승인된 작업이라는 주장(`nature` 또는 원인 글의 낱말)이
-    허브의 목록으로 `확인`되지 않으면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다. `nature`가 `오탐`이면 `높음`을 `있음`으로."""
+    허브의 목록으로 `확인`되지 않으면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다. `nature`가 `오탐`이면 `높음`을 `있음`으로.
+
+    `programs`(AI 18, `op.programs.ModelPrograms`)가 있으면 `nature`·`program_check`를 더한다. `nature`가 `장애·실수`·`오탐`이고 구성에 없는
+    프로그램이 있는 서버가 있고 승인된 작업이 `확인`이 아니면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다."""
     if not isinstance(raw, dict):
         return None, 0
     removed = 0
@@ -733,17 +754,23 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
         said = _mentions(raw)
         out["changes_unaddressed"] = [{"host": g["host"], "service": g["service"], "count": g["count"], "last_at": g["last_at"].isoformat(timespec="seconds"),
                                        "ref": g["ref"]} for g in groups if not any(r in said for r in g["refs"])][:20]
+    if work is not None or programs is not None:
+        nature = raw.get("nature") if raw.get("nature") in work_guide.NATURES else "모름"
+        out["nature"] = nature
     if work is not None:  # AI 17 5절: 허브가 강제한다(모델이 지키기를 기대하지 않는다)
         from ..op import works as opworks
 
-        nature = raw.get("nature") if raw.get("nature") in work_guide.NATURES else "모름"
-        out["nature"] = nature
         out["work_claim"] = claim = opworks.claim_of(out, work)
         if nature == "오탐" and out["likelihood"] == "높음":
             out["likelihood"] = "있음"
         if claim is not None and claim["state"] != opworks.OK:
             out["likelihood"] = "낮음"
             out["steps"] = [opworks.message(claim["state"], claim["works"], claim["uncovered"]), *out["steps"]][:10]
+    if programs is not None:  # AI 18 4절: 구성에 없는 프로그램이 있는데 장애·오탐이라는 결론
+        from ..op import programs as opprograms
+
+        opprograms.apply(out, nature, programs, work)
+    if work is not None or programs is not None:
         out["likelihood_lowered"] = out["likelihood"] != given
     return out, removed
 
@@ -755,7 +782,7 @@ def _read(plan: Plan, result: StepResult) -> tuple[list[dict], dict | None, int]
         if u.name == CONCLUDE:
             conclusion, n = check_conclusion(u.args, plan.known, plan.hosts, plan.files, findings=plan.cfg.findings,
                                              marks=plan.cfg.change_check != "off", cut=plan.cfg.change_check != "off" or plan.cfg.extra_rules,
-                                             groups=plan.groups, work=plan.work)
+                                             groups=plan.groups, work=plan.work, programs=plan.programs)
             removed += n
             if conclusion:
                 return [], conclusion, removed
@@ -832,6 +859,10 @@ def _stamp(ic: InvestigateConfig) -> dict:
     if ic.approved_work:
         out["approved_work"] = h(work_guide.WORK_RULE, work_guide.WORK_HEAD, work_guide.WORK_NONE, work_guide.WORK_ITEM, work_guide.WORK_COUNT,
                                  work_guide.NATURE_DESC)
+    if ic.program_check:
+        g = program_guide
+        out["program_check"] = h(g.PROGRAM_RULE, g.PROGRAM_HEAD, g.LINE_OUTSIDE, g.ITEM, g.MORE, g.LINE_INSIDE, g.LINE_NO_DATA, g.LINE_NO_HOST,
+                                 g.LINE_CUT_HOSTS, g.UNNAMED, g.UNNAMED_HOST, work_guide.NATURE_DESC)
     return out
 
 
@@ -891,7 +922,8 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
               "demo_data_only": ic.demo_data_only, "body_sha256": body_hash}
     shown = conclusion or held or {}
     detail |= {"switches": {"findings": ic.findings, "change_check": ic.change_check, "change_window_min": ic.change_window_min,
-                            "prior_cases": ic.prior_cases, "extra_rules": ic.extra_rules, "approved_work": ic.approved_work},
+                            "prior_cases": ic.prior_cases, "extra_rules": ic.extra_rules, "approved_work": ic.approved_work,
+                            "program_check": ic.program_check},
                "guidance_sha": _stamp(ic), "rules_sha": plan.rules_sha}
     if plan.work is not None:  # AI 17: 허브가 맞춘 상태와, 결론이 승인된 작업을 주장했으면 그 판정
         detail["approved_work"] = {"state": plan.work.state, "works": plan.work.works,
@@ -901,6 +933,12 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
 
             if is_claim(shown.get("cause")):
                 detail["approved_work"]["claim_words"] = True
+    if plan.programs is not None:  # AI 18: 허브가 견준 상태(이름은 남기지 않는다)와, 결론을 낮췄는지
+        from ..op.programs import audit as program_audit
+
+        detail["program_check"] = program_audit(shown.get("program_check") if shown else plan.programs.field(False))
+        if not shown:
+            detail["program_check"].pop("lowered")
     if ic.findings and shown:
         detail |= {"findings": len(shown.get("findings") or []), "findings_dropped": shown.get("findings_dropped", 0)}
     if ic.change_check != "off" and shown:
@@ -1081,5 +1119,5 @@ def turns_view(s: Session, scope: str) -> list[dict]:
             "calls": [{"tool": x["tool"], "args": x["args"], "why": x["why"], "status": x["status"], "refs": x["refs"], "error": x["error"],
                        "count": (x["counts"] or {}).get("matched", (x["counts"] or {}).get("shown"))} for x in json.loads(t.calls)],
             "conclusion": {**{k: c[k] for k in ("cause", "target", "likelihood", "summary", "evidence_dropped", "likelihood_lowered")},
-                           **{k: c[k] for k in ("nature", "work_claim") if k in c}} if c else None})
+                           **{k: c[k] for k in ("nature", "work_claim", "program_check") if k in c}} if c else None})
     return out

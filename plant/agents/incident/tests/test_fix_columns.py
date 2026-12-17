@@ -137,3 +137,34 @@ def test_확인되지_않은_주장은_원인_구역에_까닭을_적는다():
     assert any("등록된 작업 목록으로 확인하지 못해 가능성을 낮췄습니다" in x for x in cause)
     assert not any("근거가 부족해" in x for x in cause)
     within_hub_limits(hub.posted)
+
+
+# ---------------------------------------------------------------- AI 18 프로그램 대조: 허브가 준 칸을 잃지 않고 넘기고 메일에 쓴다
+
+PC = {"hosts": [{"host": "app", "state": "밖 있음", "outside": ["/tmp/.cache/healthcheck.sh", "sleep"], "count": 3},
+                {"host": "relay", "state": "견줄 자료 없음", "outside": [], "count": 0}], "lowered": True}
+
+
+def test_프로그램_대조_칸은_허브가_준_것만_옮긴다():
+    got = _conclusion(concludes(nature="장애·실수", program_check=PC, likelihood="낮음", likelihood_lowered=True)["conclusion"])
+    assert got["program_check"] == PC
+    assert "program_check" not in _conclusion(concludes()["conclusion"])
+    assert _conclusion(concludes(program_check="낮춤")["conclusion"])["program_check"] is None  # 모양이 틀리면 버린다
+    odd = _conclusion(concludes(program_check={"hosts": [{"host": "app", "state": "밖 있음", "count": True}], "lowered": "yes"})["conclusion"])
+    assert odd["program_check"] == {"hosts": [{"host": "app", "state": "밖 있음", "outside": [], "count": 0}], "lowered": False}
+
+
+def test_허브가_낮춘_까닭과_대조_결과를_원인_구역에_적는다():
+    hub = InvHub(PMS, [asks(call(1)), concludes(nature="장애·실수", program_check=PC, likelihood="낮음", likelihood_lowered=True)])
+    cause = " ".join(go(hub).sections[1]["lines"])
+    assert "시스템 구성에 없는 프로그램이 있는데 장애나 오탐으로 결론 내 허브가 가능성을 낮췄습니다." in cause
+    assert "허브의 프로그램 대조: app에서 시스템 구성에 없는 프로그램 3개(/tmp/.cache/healthcheck.sh, sleep 외 1개)를 보았습니다." in cause
+    assert "근거가 부족해" not in cause and "relay" not in cause
+    within_hub_limits(hub.posted)
+
+
+def test_낮추지_않았으면_결과만_적는다():
+    pc = {**PC, "lowered": False}
+    hub = InvHub(PMS, [asks(call(1)), concludes(nature="침해", program_check=pc)])
+    cause = " ".join(go(hub).sections[1]["lines"])
+    assert "허브의 프로그램 대조: app에서" in cause and "허브가 가능성을 낮췄습니다" not in cause

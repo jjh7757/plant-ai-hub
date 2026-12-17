@@ -387,6 +387,7 @@ def detail(itops, seq):  # noqa: F811
 
 
 def test_미등록이면_허브가_낮추고_메일과_화면에_경고한다(app, db, client, itops, agent):  # noqa: F811
+    cfg(program_check=False)  # 첫 글을 AI 17만으로 본다(AI 18을 함께 켠 것은 test_programs.py)
     work(db, hosts=("app2",))  # 서버가 다른 진짜 작업(8절 ok-02)
     run = open_run(app, db, agent, ["app(10.90.40.11)"])
     rec(db, text="asset-inventory: 분기 자산 조사 시작", host="app")
@@ -421,6 +422,7 @@ def test_미등록이면_허브가_낮추고_메일과_화면에_경고한다(ap
 
 
 def test_확인이면_그대로_두고_어느_작업인지_보인다(app, db, client, itops, agent):  # noqa: F811
+    cfg(program_check=False)
     no = work(db, hosts=("app", "db"), title="분기 자산 조사 (정보보안팀)")
     run = open_run(app, db, agent, ["app(10.90.40.11)"])
     rec(db, text="asset-inventory: 분기 자산 조사 시작", host="app")
@@ -504,7 +506,7 @@ def test_모델을_부르지_않은_규칙_판정도_막는다(app, db, client, 
 def test_스위치를_끄면_첫_글과_결론과_메일이_지금과_같다(app, db, client, itops, agent):  # noqa: F811
     run = open_run(app, db, agent, ["app(10.90.40.11)"])
     rec(db, text="asset-inventory", host="app")
-    cfg(approved_work=False)
+    cfg(approved_work=False, program_check=False)
     p, c = investigate_to_end(client, agent, run)
     first = p.calls[0].history[0]["text"]
     assert "[승인된 작업]" not in first and first.endswith("[데이터 구획 끝]\n[규칙 판정] 규칙이 먼저 판정한 내용이다. 맞는지도 기록으로 확인한다.\n규칙: 점검 도구 실행")

@@ -1,5 +1,5 @@
 // 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
-import type { InvestTurn } from "../api";
+import type { InvestTurn, ProgramCheck } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
@@ -86,6 +86,15 @@ export function modelCause(lines: string[]): ModelCause | null {
     else (out.proofs.length || /^(허브가|근거가 부족해|남은 근거가)/.test(ln) ? out.notes : out.text).push(ln);
   }
   return out;
+}
+
+/** 프로그램 대조(AI 18)를 화면에 보일 글. 허브가 낮췄으면 `alert`에 까닭, `lines`는 서버마다 허브가 쓴 문장(`hosts`와 같은 차례). 칸이 없거나 서버가 없으면 null.
+ *  경고에는 구성에 없는 프로그램의 이름이 이미 있으므로 그 서버의 문장은 다시 적지 않는다. */
+export function programNote(c: ProgramCheck | null | undefined): { alert: string | null; lines: string[] } | null {
+  if (!c || (c.hosts.length === 0 && !c.message)) return null;
+  const alert = c.lowered && c.message ? c.message : null;
+  const lines = c.lines ?? [];
+  return { alert, lines: alert ? lines.filter((_, i) => c.hosts[i]?.state !== "밖 있음") : lines };
 }
 
 // 결론의 성격(AI 17 `nature`) → 원인 옆 글의 앞부분. 옛 기록(칸 없음)과 모르는 값은 빈 글이라 지금과 같다

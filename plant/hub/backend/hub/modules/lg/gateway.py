@@ -162,6 +162,31 @@ def kept_facts(text: Any, limit: int = KEPT_MAX) -> list[str]:
         if len(out) >= limit:
             break
     return out
+
+
+_BARE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+\-]*")  # 경로 없는 프로그램 이름(`sleep`). `_FACT_RE`의 파일 이름과 같은 글자 범위
+
+
+def kept_name(name: Any) -> str | None:
+    """프로그램 이름 하나(명령줄의 첫 낱말)를 `kept_facts`와 같은 규칙으로 남길 수 있으면 그 값, 아니면 None(AI 18 3절).
+
+    - 이름 **전체**가 사실 값 꼴(유닉스·C:\\ 절대 경로, 정해진 확장자의 파일 이름)이어야 한다. 일부만 맞으면(`/tmp/x;y`) 남기지 않는다.
+    - 경로 없는 이름(`sleep`, `nc`)은 확장자가 없어 `kept_facts`에 잡히지 않는다. 같은 글자 범위(ASCII 글자·숫자·`._+-`)의 낱말 하나면
+      파일 이름과 같이 `_shrink`를 거친다(낱말이 많거나 의심 낱말이면 줄인다).
+    - 주소·메일·IP 꼴, 줄인 결과가 `…`뿐인 것은 남기지 않는다."""
+    if not isinstance(name, str) or not name or len(name) > 300 or _URL.search(name) or _EMAIL.search(name):
+        return None
+    m = _FACT_RE.fullmatch(name)
+    if m is not None and m.lastgroup != "ip":
+        kind = m.lastgroup
+    elif m is None and _BARE_NAME.fullmatch(name):
+        kind = "file"
+    else:
+        return None
+    out = _shrink(name, kind)
+    return None if out == CUT else out
+
+
 _TOKEN_RE = TOKEN_RE  # 정규식은 tl/route.py 한 곳에 둔다
 _MASK_RE = re.compile(r"\[(?:전화|주민번호|메일)\]")
 
@@ -1005,7 +1030,8 @@ def status(s: Session) -> dict:
                             "timeout_sec": inv.timeout_sec, "breaker": breaker_view(s, inv.provider),
                             # AI 12 5.8절 오답 보완 스위치(추가 칸)
                             "findings": inv.findings, "change_check": inv.change_check, "change_window_min": inv.change_window_min,
-                            "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules, "approved_work": inv.approved_work},
+                            "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules, "approved_work": inv.approved_work,
+                            "program_check": inv.program_check},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens),

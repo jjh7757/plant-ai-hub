@@ -394,11 +394,36 @@ def stored_conclusion(s: Session, scope: str) -> dict | None:
 def _same(name: str, cause: str) -> bool:
     from ..lg.sanitize import squash
 
-    a, b = squash(name).rstrip("…"), squash(cause).rstrip("…")
+    # squash가 정규화(NFKC)하면 줄임표 `…`는 `...`가 된다. 둘 다 끝에서 뗀다(에이전트가 100자에서 줄인 원인 이름을 같은 원인으로 보게)
+    a, b = squash(name).rstrip("….").rstrip(), squash(cause).rstrip("….").rstrip()
     return bool(a) and bool(b) and (a.startswith(b) or b.startswith(a))
 
 
 _LIKELY_LINE = re.compile(r"(?P<pre>가장 유력한 원인: |\d+\. )?(?P<name>.+?) \((?P<mid>단계별 조사, )?가능성 (?:높음|있음)\)")
+
+
+def lower_stored(causes: list[dict], sections: list[dict], name: str, *, mark: str) -> dict:
+    """허브가 낮춘 결론의 원인(`name`)을 에이전트가 올린 원인과 본문에서 `낮음`으로 막는다(AI 17 5절·AI 18 4절이 함께 쓴다).
+
+    - 올라온 원인 가운데 `name`과 같은 것(`_same`: 줄임표·앞부분 일치)이 있으면 **그 원인만** 낮춘다. 규칙이 낸 다른 원인(침해를 가리킬 수 있다)은 둔다.
+    - 하나도 없으면 에이전트가 이름을 바꾸거나 뺀 것으로 보고 **올라온 원인을 모두** 낮춘다(본문의 "… (가능성 높음·있음)" 줄도 모두).
+    - 낮춘 원인에는 허브가 `mark` 칸(True)을 단다. 화면·메일이 경고를 띄울 근거다.
+    같은 원인을 이름만 바꿔 하나 더 올리는 것은 막지 못한다(경고는 허브의 값으로 늘 나온다)."""
+    renamed = not any(_same(c["name"], name) for c in causes)
+    hit = (lambda n: True) if renamed else (lambda n: _same(n, name))  # noqa: E731
+    lowered = lines = 0
+    for c in causes:
+        if hit(c["name"]):
+            c[mark] = True
+            if c["likelihood"] != LOW:
+                c["likelihood"] = LOW
+                lowered += 1
+    for sec in sections:
+        for i, ln in enumerate(sec.get("lines") or []):
+            if (x := _LIKELY_LINE.fullmatch(ln)) and hit(x["name"]):
+                sec["lines"][i] = f"{x['pre'] or ''}{x['name']} ({x['mid'] or ''}가능성 {LOW})"
+                lines += 1
+    return {"lowered": lowered, "lines": lines, "renamed": renamed}
 
 
 def enforce(s: Session, v: OpInvestigation, scope: str, causes: list[dict], sections: list[dict]) -> dict | None:
@@ -418,6 +443,10 @@ def enforce(s: Session, v: OpInvestigation, scope: str, causes: list[dict], sect
         return is_claim(name)
 
     m = match(s, alerts_of(s, v.inv_seq))
+    if mine is not None and stored_claim and m.state != OK and not any(_same(c["name"], mine) for c in causes):
+        # 허브가 낮춘 주장의 원인이 올라온 원인에 하나도 없다: 이름을 바꾸거나 뺐다. 올라온 원인을 모두 막는다
+        r = lower_stored(causes, sections, mine, mark="work_claim")
+        return {"state": m.state, "works": m.numbers, "lowered": r["lowered"], "lines": r["lines"], "renamed": True}
     lowered = 0
     for c in causes:
         if is_claimed(c["name"]) and c["likelihood"] != LOW:
