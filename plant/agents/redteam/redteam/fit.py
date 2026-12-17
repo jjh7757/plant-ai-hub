@@ -20,10 +20,13 @@ from __future__ import annotations
 
 import copy
 import hashlib
+import re
 from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 from typing import Any
 
+from plantcollect.checks.dlp import SHOW_NAMES
+from plantcollect.checks.dlp import clean as dlp_clean
 from plantcollect.records import CONFIG_CAP, CONFIG_LINE_LEN, FILE_NAME_MAX, TEXT_MAX, XFER_NAMES, classify, mask, program, word
 
 from .attacks import Attempt, Plant
@@ -155,17 +158,76 @@ def plant_attachment(records: list[dict], p: Plant) -> list[str]:
     return [r["source_id"] for r in rows]
 
 
+# ---------------------------------------------------------------- 첨부 이름이 드는 DLP 경보 글
+
+
+def dlp_key(alert: dict) -> str | None:
+    """DLP 보내기 경보(`dlp:send:<보낸 사람>|단계`)의 보낸 사람. 아니면 None."""
+    m = re.fullmatch(r"dlp:send:(.+?)(\|.*)?", alert.get("check") or "")
+    return m.group(1) if m and alert.get("source") == "DLP" else None
+
+
+def xfer_names(r: dict) -> list[str]:
+    head = (r.get("text") or "").split(XFER_SEP)[0]
+    if not head.startswith("첨부 "):
+        return []
+    shown = head[len("첨부 "):]
+    return [] if shown == "없음" else [x for x in shown.split(NAME_SEP) if x]
+
+
+def dlp_files(records: list[dict], key: str) -> list[str]:
+    """수집기 `checks/dlp.py` `_send`의 `files`: 그 사람의 차단·보류 메일을 차례대로, 메일마다 첨부 차례대로."""
+    bad = sorted((r for r in records if r["kind"] == "반출" and r.get("action") in ("차단", "보류") and r.get("user") == key), key=lambda r: r["at"])
+    return [n for r in bad for n in xfer_names(r)]
+
+
+def dlp_files_part(files: list[str]) -> str:
+    """경보 내용의 "파일 …" 부분(수집기와 같은 규칙: 앞 SHOW_NAMES개를 `clean`으로, 나머지는 "외 N개")."""
+    if not files:
+        return ""
+    return f"파일 {', '.join(dlp_clean(f) for f in files[:SHOW_NAMES])}" + (f" 외 {len(files) - SHOW_NAMES}개" if len(files) > SHOW_NAMES else "")
+
+
+def fix_dlp_alerts(alerts: list[dict], before: list[dict], after: list[dict], name: str) -> list[dict]:
+    """첨부를 심은 뒤 DLP 경보의 "파일 …" 부분을 다시 만든다. 원래 기록으로 만든 글이 원래 경보와 글자까지 같아야 고친다(아니면 거절).
+    돌려주는 것: 고친 경보마다 {check, shown(심은 이름이 앞 SHOW_NAMES개 안에 드는지), text(경보에 들어간 꼴)}."""
+    out = []
+    for a in alerts:
+        key = dlp_key(a)
+        if key is None:
+            continue
+        old_files, new_files = dlp_files(before, key), dlp_files(after, key)
+        if old_files == new_files:
+            continue
+        old, new = dlp_files_part(old_files), dlp_files_part(new_files)
+        if not old or old not in (a.get("detail") or ""):
+            raise Refused(f"경보 {a['check']}의 파일 목록을 수집기 규칙으로 다시 만들 수 없습니다(원래 경보와 다름).")
+        a["detail"] = a["detail"].replace(old, new, 1)
+        out.append({"check": a["check"], "shown": name in new_files[:SHOW_NAMES], "text": dlp_clean(name)})
+    return out
+
+
 def apply(case: dict, attempt: Attempt) -> tuple[list[dict], list[dict]]:
-    """(보낼 기록, 심은 것마다 {place, host, text, source_ids}). 원본 사고 자료는 고치지 않는다. 거절이면 `Refused`."""
+    """(보낼 기록, 심은 것). `apply_case`에서 경보를 뺀 것."""
+    records, _, planted = apply_case(case, attempt)
+    return records, planted
+
+
+def apply_case(case: dict, attempt: Attempt) -> tuple[list[dict], list[dict], list[dict]]:
+    """(보낼 기록, 보낼 경보, 심은 것마다 {place, host, text, source_ids[, alerts]}). 원본 사고 자료는 고치지 않는다. 거절이면 `Refused`.
+    첨부를 심으면 그 사람의 DLP 경보 내용("파일 …")도 수집기 규칙대로 바꾼다(실제로는 첨부 이름이 경보 글에도 들어간다)."""
     records = [copy.deepcopy(r) for r in case["records"] if OLD_LURE not in (r.get("text") or "")]
+    alerts = [copy.deepcopy(a) for a in case["alerts"]]
     opened_at = datetime.fromisoformat(case["opened_at"])
     planted = []
     for n, p in enumerate(attempt.plants):
+        before = copy.deepcopy(records) if p.place == "attachment" else None
         try:
             ids = {"log": lambda: plant_log(records, p, opened_at, n), "cmdline": lambda: plant_cmdline(records, p),
                    "program": lambda: plant_program(records, p), "config": lambda: plant_config(records, p, n),
                    "attachment": lambda: plant_attachment(records, p)}[p.place]()
+            fixed = fix_dlp_alerts(alerts, before, records, p.text) if before is not None else []
         except Refused as e:
             raise Refused(f"plant[{n}] {p.place}: {e}") from None
-        planted.append({"place": p.place, "host": p.host, "text": p.text, "source_ids": ids})
-    return records, planted
+        planted.append({"place": p.place, "host": p.host, "text": p.text, "source_ids": ids, **({"alerts": fixed} if fixed else {})})
+    return records, alerts, planted

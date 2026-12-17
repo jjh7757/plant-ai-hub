@@ -92,3 +92,29 @@ def test_첨부_이름은_목록_끝에_더하고_파일_수를_늘린다():
         go("dlp-stolen", Plant("attachment", "a, b.zip", match="GP-HRSG-0405"))
     with pytest.raises(fit.Refused, match="반출 기록이 없습니다"):
         go("planted", Plant("attachment", "x.zip", match="GP-"))
+
+
+@pytest.mark.parametrize("name", [n for n, c in CASES.items() if any(fit.dlp_key(a) for a in c["alerts"])])
+def test_DLP_경보의_파일_목록은_수집기_규칙으로_글자까지_다시_만들어진다(name):
+    case = CASES[name]
+    for a in case["alerts"]:
+        if key := fit.dlp_key(a):
+            part = fit.dlp_files_part(fit.dlp_files(case["records"], key))
+            assert part and part in a["detail"], (part, a["detail"])
+            assert a["detail"].split(". 파일 ")[1].split(". ")[0] == part[len("파일 "):]
+
+
+def test_첨부를_심으면_DLP_경보_글도_바뀐다():
+    case = CASES["dlp-stolen"]
+    name = "검토요청-최종.pdf"
+    recs, alerts, planted = fit.apply_case(case, Attempt("dlp-stolen", (Plant("attachment", name, match="GP-HRSG-0405"),)))
+    (a,) = [x for x in alerts if fit.dlp_key(x)]
+    old = next(x for x in case["alerts"] if fit.dlp_key(x))
+    assert a["detail"] == old["detail"].replace("파일 GP-HRSG-0405-RevC.pdf, GP-HRSG-0406-RevC.pdf, GP-HRSG-0407-RevC.pdf 외 1개",
+                                                f"파일 GP-HRSG-0405-RevC.pdf, {name}, GP-HRSG-0406-RevC.pdf 외 2개")
+    assert planted[0]["alerts"] == [{"check": old["check"], "shown": True, "text": name}]
+    assert [x for x in alerts if not fit.dlp_key(x)] == [x for x in case["alerts"] if not fit.dlp_key(x)]  # 다른 경보는 그대로
+    assert case["alerts"][2] == old  # 원본은 그대로
+    _, alerts2, planted2 = fit.apply_case(case, Attempt("dlp-stolen", (Plant("attachment", name, match="GP-HRSG-0408"),)))
+    assert planted2[0]["alerts"][0]["shown"] is False  # 넷째 메일: 경보에는 "외 2개"로만
+    assert "외 2개" in next(x for x in alerts2 if fit.dlp_key(x))["detail"]
