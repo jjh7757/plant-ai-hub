@@ -359,16 +359,18 @@ def test_주_경보를_본_뒤_더_기다리는_동안은_예약_작업이_에�
         n = len(naps)
         if n == 1:
             down(db, sid="remote:guessed|상|1", asset="remote")
+            down(db, sid="remote:fail|중|1", level="중", asset="remote")
         elif n == 2:
             down(db, sid="dlp:send:choi.mj|상|1", asset="desktop")
         elif n == 6:
             midway()
-        elif n == 12:
+        elif n == 18:  # 주 경보를 본 지 16초 뒤에 탐색 경보가 왔다(실서버 실측)
             down(db, sid="fw:scan-in|상|1", asset="desktop(10.90.20.11)")
 
     live[0](sleep=sleep)
     assert seen == [(0, 0, [], [])]  # 그때는 경보를 묶지도 에이전트를 부르지도 않았다
-    assert alerts_of(db, seq) == ["dlp:send:choi.mj", "fw:scan-in", "remote:guessed"] and len(agent.calls) == 1 and len(agent.calls[0][1]["alert_seqs"]) == 3
+    assert alerts_of(db, seq) == ["dlp:send:choi.mj", "fw:scan-in", "remote:fail", "remote:guessed"] and len(agent.calls) == 1 and len(agent.calls[0][1]["alert_seqs"]) == 4
+    assert len(naps) == 18  # 다 오자 바로 시작했다(45초를 채우지 않는다)
     assert go(app)["called"] == 0 and len(agent.calls) == 1  # 묶은 뒤 예약 작업이 다시 부르지 않는다
 
 
@@ -615,3 +617,41 @@ def test_모델이_보지_않은_변경_묶음에도_앞_체험의_변경은_나
         mine = sorted(x["host"] for x in lginv._unseen(s, plan, scope_of(s.get(OpInvestigation, b))))
         real = sorted(x["host"] for x in lginv._unseen(s, plan, "run:incident:없는-조사"))
     assert mine == ["hb", "hc"] and real == ["ha", "hb", "hc"]
+
+
+def lives(db, seq_case, live, itops, *, scan: bool, midway_at: int | None = None, app=None):
+    """주 경보와 앞 경보가 오고(탐색 경보는 `scan`일 때만) 기다리는 걸음 수와 묶인 경보를 돌려준다."""
+    seq = start(itops, seq_case).json()["inv_seq"]
+    naps, seen = [], []
+
+    def sleep(_):
+        naps.append(1)
+        n = len(naps)
+        if n == 1:
+            down(db, sid="remote:guessed|상|1", asset="remote")
+            down(db, sid="remote:fail|중|1", level="중", asset="remote")
+            down(db, sid="dlp:send:choi.mj|상|1", asset="desktop")
+            if scan:
+                down(db, sid="fw:scan-in|상|1", asset="desktop(10.90.20.11)")
+        if midway_at == n:
+            seen.append(go(app)["called"])
+
+    live[0](sleep=sleep)
+    return seq, len(naps), seen
+
+
+def test_함께_올_경보가_다_와_있으면_더_기다리지_않고_바로_시작한다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq, n, _ = lives(db, "dlp-stolen", live, itops, scan=True)
+    assert n == 1 and len(alerts_of(db, seq)) == 4 and len(agent.calls) == 1
+
+
+def test_하나가_끝내_안_오면_45초_뒤_온_것만으로_시작하고_그동안_예약_작업이_먼저_가져가지_않는다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq, n, seen = lives(db, "dlp-stolen", live, itops, scan=False, midway_at=40, app=app)
+    assert n == 1 + 45 and seen == [0] and not agent.calls[:0]  # 45초를 채웠고, 40초째 예약 작업은 아무것도 부르지 않았다
+    assert alerts_of(db, seq) == ["dlp:send:choi.mj", "remote:fail", "remote:guessed"] and len(agent.calls) == 1
+
+
+def test_예약_작업이_경보를_가져가는_시간은_기다리는_시간을_덮는다():
+    assert drill.HOLD_SEC >= drill.WATCH_SEC + 45 + 10 and drill.WATCH_SEC + 45 < 300  # 방치 정리(5분) 전에 시작한다

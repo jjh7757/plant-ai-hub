@@ -64,9 +64,10 @@ LIVE_ALERT = {"erpconf": "svc:erp|상|", "dblog": "sql:erp:logused|중|", "diskl
               "planted": "fw:scan-in|상|", "dns": "mailauth:own|상|", "dlp-mistake": "dlp:send:kim.ys|상|", "dlp-stolen": "dlp:send:choi.mj|상|"}
 # 경보의 자산까지 맞아야 하는 문제: 경보의 자산은 `app(10.90.40.11)`처럼 이름 뒤에 주소가 붙는다. planted와 dlp-stolen이 같은 `fw:scan-in`을 내므로 자산으로 가른다
 LIVE_ASSET = {"planted": "app"}
-# 한 문제가 여러 경보를 내는 경우: 주 경보를 본 뒤 이만큼(초) 더 기다렸다가, 조사 건을 연 뒤에 온 (앞부분, 자산) 경보를 주 경보와 한꺼번에 묶고 에이전트를 부른다(설계 13 3절).
-# 그 밖의 경보는 묶지 않는다. dlp-stolen: 접속 실패·로그인은 주 경보(메일)보다 먼저 오고, 데스크톱의 탐색(fw:scan-in)은 마지막 메일 뒤 10초 안팎에 온다(gear 실측) → 15초
-LIVE_ALSO = {"dlp-stolen": ((("remote:guessed|상|", None), ("remote:fail|중|", None), ("fw:scan-in|상|", "desktop")), 15)}
+# 한 문제가 여러 경보를 내는 경우: 주 경보를 본 뒤, 함께 올 (앞부분, 자산) 경보가 **종류마다 하나씩 다 올 때까지 길어도 이만큼(초)** 기다렸다가 한꺼번에 묶고 에이전트를 부른다(설계 13 3절).
+# 다 오면 바로 시작한다. 그 밖의 경보는 묶지 않는다. dlp-stolen: 접속 실패·로그인은 주 경보(메일)보다 먼저 오고, 데스크톱의 탐색(fw:scan-in)은 주 경보보다 늦게 온다
+# (gear 실측 10초 안팎, 실서버 실측 16초: 15초로는 모자랐다) → 45초
+LIVE_ALSO = {"dlp-stolen": ((("remote:guessed|상|", None), ("remote:fail|중|", None), ("fw:scan-in|상|", "desktop")), 45)}
 # 조사 건이 경보를 받은 뒤에도 늦게 이어서 오는 경보: 탐색뿐이다(분리해도 프로그램이 도는 동안, 세션이 남은 동안 이어진다). 새 조사 건을 열지 않고 그 조사 건에 묶는다.
 # 그 밖의 문제는 되돌린 뒤 같은 경보가 다시 오면 진짜 새 일이므로 묶지 않는다(예: 체험으로 ERP를 되돌린 뒤 ERP가 정말 멈춘 경우)
 LIVE_LATE = {"planted": (("fw:scan-in|상|", "app"),), "dlp-stolen": (("fw:scan-in|상|", "desktop"),)}
@@ -289,7 +290,7 @@ def _unattached(spec, since: datetime):
 
 
 def follow(database, seq: int, case_cd: str, *, sleep=time.sleep, tries: int = WATCH_SEC) -> None:
-    """운영 수집기의 경보를 기다린다. 주 경보를 보면 정한 시간만큼 더 기다렸다가(`LIVE_ALSO`) 이 문제의 경보를 한꺼번에 이 조사 건에 묶고 에이전트를 부른다.
+    """운영 수집기의 경보를 기다린다. 주 경보를 보면 함께 올 경보가 다 오기까지(길어도 `LIVE_ALSO`의 시간) 더 기다렸다가 이 문제의 경보를 한꺼번에 이 조사 건에 묶고 에이전트를 부른다.
     그동안 경보는 묶지 않는다(묶으면 예약 작업이 경보 하나만 들고 먼저 부른다). 예약 작업은 `adopt`가 미룬다."""
     main = (_family(case_cd)[0],)
     for _ in range(tries):
@@ -299,7 +300,12 @@ def follow(database, seq: int, case_cd: str, *, sleep=time.sleep, tries: int = W
         sleep(1)
     else:
         return _give_up(database, seq, f"{LIVE_DID[case_cd]}지만 운영 수집기의 경보가 오지 않았습니다.")
-    for _ in range(LIVE_ALSO.get(case_cd, ((), 0))[1]):
+    specs, limit = LIVE_ALSO.get(case_cd, ((), 0))
+    for _ in range(limit):
+        with database.session() as s:  # 함께 올 경보가 종류마다 하나씩 다 왔으면 더 기다리지 않는다
+            since = s.get(OpInvestigation, seq).opened_at
+            if all(s.scalars(_unattached((sp,), since).limit(1)).first() is not None for sp in specs):
+                break
         sleep(1)
     try:
         with database.session() as s:  # 묶는 것과 조사중으로 바꾸는 것은 한 거래다. 예약 작업이 그 사이에 끼어 부를 수 없다
