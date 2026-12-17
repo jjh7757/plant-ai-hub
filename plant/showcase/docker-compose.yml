@@ -672,7 +672,7 @@ services:
   # 재시드 중에는 멈춰 있다(server/reseed.sh의 APPS). 시드가 DB를 다시 만든 뒤 시드의 full이 새 사슬의 시작이다.
   backup:
     <<: *app
-    command: ["python3", "/app/plant/showcase/backupd/backupd.py"]
+    command: ["python3", "/app/plant/showcase/boot/wait_up.py", "--timeout", "120", "--url", "http://127.0.0.1:8500/api/v1/health", "--", "python3", "/app/plant/showcase/backupd/backupd.py"]  # 허브가 뜬 뒤 시작(켜질 때 도는 앵커 수거가 연결 거부로 실패하지 않게. 최대 120초)
     user: "10500:10500"
     group_add: ["10001"]  # SQL Server(10001)가 쓴 .bak(0640)을 읽고 오래된 것을 지운다(대기 폴더 0770)
     working_dir: /var/lib/plant/backup

@@ -104,3 +104,10 @@ def test_compose의_두_서비스는_wait_up을_앞에_붙인다(name, orig):
         assert f'"--url", "{u}"' in cmd
     assert cmd.rstrip().endswith('"--", ' + orig + "]") or ('"--", ' + orig) in cmd
     assert (SHOW / "boot" / "wait_up.py").is_file()
+
+
+def test_compose의_backup은_허브만_기다린_뒤_원래_명령을_실행한다():
+    cmd = next(l for l in _block("backup").splitlines() if l.strip().startswith("command:"))
+    assert '"python3", "/app/plant/showcase/boot/wait_up.py"' in cmd and '"--timeout", "120"' in cmd
+    assert cmd.count('"--url"') == 1 and '"--url", "http://127.0.0.1:8500/api/v1/health"' in cmd
+    assert '"--", "python3", "/app/plant/showcase/backupd/backupd.py"]' in cmd

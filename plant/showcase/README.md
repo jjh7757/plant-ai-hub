@@ -325,7 +325,7 @@ aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-a
 
 ## 시작 대기(`boot/wait_up.py`)
 
-`up -d`로 한꺼번에 다시 만들면 `hub-worker`와 `collector`가 시스템보다 먼저 떠서 첫 점검이 "응답 실패(2회 연속)" 가짜 경보와 아침 점검 조회 오류를 만든다(수집기 점검 간격이 10초). 그래서 두 서비스는 다섯 시스템(erp·pms·mes·gw·hub)의 상태 주소가 모두 200이 될 때까지 기다린 뒤 원래 명령으로 바꿔 실행한다(`exec`라 종료 신호는 원래 명령이 받는다). 120초가 지나도 안 뜨면 어느 주소인지 한 줄 남기고 그대로 시작한다(조사 체험이 ERP를 멈춰 둔 때도 수집·배포는 계속돼야 한다). 시험: `cd plant/hub/backend; uv run pytest ../../showcase/tests/test_wait_up.py`.
+`up -d`로 한꺼번에 다시 만들면 `hub-worker`와 `collector`가 시스템보다 먼저 떠서 첫 점검이 "응답 실패(2회 연속)" 가짜 경보와 아침 점검 조회 오류를 만든다(수집기 점검 간격이 10초). 그래서 두 서비스는 다섯 시스템(erp·pms·mes·gw·hub)의 상태 주소가 모두 200이 될 때까지 기다린 뒤 원래 명령으로 바꿔 실행한다(`exec`라 종료 신호는 원래 명령이 받는다). 120초가 지나도 안 뜨면 어느 주소인지 한 줄 남기고 그대로 시작한다(조사 체험이 ERP를 멈춰 둔 때도 수집·배포는 계속돼야 한다). `backup`도 허브(8500) 상태 주소만 기다린 뒤 시작한다(켜질 때 도는 앵커 수거가 연결 거부로 실패해 아침 점검에 "hub 앵커 백업 경고"가 남지 않게. SQL Server는 `depends_on`으로 이미 기다린다). 시험: `cd plant/hub/backend; uv run pytest ../../showcase/tests/test_wait_up.py`.
 
 ## 시드 순서와 경보 조사
 
