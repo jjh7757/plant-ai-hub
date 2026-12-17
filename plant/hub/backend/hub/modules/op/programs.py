@@ -184,7 +184,7 @@ def hosts_of(alerts: list) -> list[str]:
 def compute(s: Session, inv: OpInvestigation, scope: str, agent_cd: str, ic: Any) -> ModelPrograms:
     """조사 건 하나의 대조와 첫 글의 구역."""
     from ..lg import program_guide as g
-    from .works import alert_time, alerts_of
+    from .works import OK, alert_time, alerts_of, approved_work_on, asset_name, match
 
     alerts = alerts_of(s, inv.inv_seq)
     names = hosts_of(alerts)
@@ -201,7 +201,10 @@ def compute(s: Session, inv: OpInvestigation, scope: str, agent_cd: str, ic: Any
         if hc.state == OUTSIDE:
             items = [g.ITEM.format(name=n, at=f"{x.first_at:%H:%M}") for n, x in zip(hc.names or [], hc.outside or [])]
             more = g.MORE.format(n=len(hc.outside or []) - len(items)) if len(hc.outside or []) > len(items) else ""
-            lines.append(g.LINE_OUTSIDE.format(host=hc.label, n=len(hc.outside or []), names=", ".join(items) + more))
+            line = g.LINE_OUTSIDE.format(host=hc.label, n=len(hc.outside or []), names=", ".join(items) + more)
+            if approved_work_on() and match(s, [a for a in alerts if asset_name(a.asset) == hc.host]).state == OK:
+                line += "." + g.WORK_HERE
+            lines.append(line)
         elif hc.state == INSIDE:
             lines.append(g.LINE_INSIDE.format(host=hc.label, n=hc.seen))
         else:

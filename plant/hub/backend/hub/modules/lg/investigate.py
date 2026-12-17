@@ -861,7 +861,7 @@ def _stamp(ic: InvestigateConfig) -> dict:
                                  work_guide.NATURE_DESC)
     if ic.program_check:
         g = program_guide
-        out["program_check"] = h(g.PROGRAM_RULE, g.PROGRAM_HEAD, g.LINE_OUTSIDE, g.ITEM, g.MORE, g.LINE_INSIDE, g.LINE_NO_DATA, g.LINE_NO_HOST,
+        out["program_check"] = h(g.PROGRAM_RULE, g.PROGRAM_HEAD, g.LINE_OUTSIDE, g.WORK_HERE, g.ITEM, g.MORE, g.LINE_INSIDE, g.LINE_NO_DATA, g.LINE_NO_HOST,
                                  g.LINE_CUT_HOSTS, g.UNNAMED, g.UNNAMED_HOST, work_guide.NATURE_DESC)
     return out
 

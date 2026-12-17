@@ -380,6 +380,29 @@ def test_승인된_작업이_확인이면_강제하지_않는다(app, db, client
     assert c["program_check"]["lowered"] is False and c["likelihood"] == "높음"
 
 
+@pytest.mark.parametrize("hosts,registered,noted", [(("app",), True, True), (("db",), True, False), ((), False, False)])
+def test_승인된_작업에_맞는_서버는_그_작업의_프로그램일_수_있다고_적는다(app, db, client, agent, hosts, registered, noted):  # noqa: F811
+    """두 구역이 어긋나 보이지 않게 한다. 다른 서버의 작업이거나 작업이 없으면 적지 않는다(로그나 명령줄의 작업 번호로는 붙지 않는다)."""
+    load(db)
+    if registered:
+        work(db, hosts=hosts)
+    procs(db, [*APP_NORMAL, PLANTED + " --ref WK-2026-0001"])
+    run = open_run(app, db, agent, ["app"])
+    p, _ = investigate_to_end(client, agent, run, cause="포트 탐색", nature="침해")
+    text = section(first_text(p))
+    assert "- app: 구성에 없는 프로그램" in text and (pg.WORK_HERE in text) is noted
+
+
+def test_승인된_작업_장치가_꺼져_있으면_작업을_말하지_않는다(app, db, client, agent):  # noqa: F811
+    load(db)
+    work(db, hosts=("app",))
+    procs(db, [*APP_NORMAL, PLANTED])
+    run = open_run(app, db, agent, ["app"])
+    cfg(approved_work=False)
+    p, _ = investigate_to_end(client, agent, run, cause="포트 탐색", nature="침해")
+    assert "- app: 구성에 없는 프로그램" in first_text(p) and pg.WORK_HERE not in first_text(p)
+
+
 def test_판이_없으면_모두_견줄_자료_없음이고_강제도_없다(app, db, client, agent):  # noqa: F811
     procs(db, [PLANTED])
     run = open_run(app, db, agent, ["app"])
@@ -578,7 +601,7 @@ def test_lower_stored():
 # ---------------------------------------------------------------- 새 문구
 
 
-@pytest.mark.parametrize("text", [pg.PROGRAM_RULE, pg.PROGRAM_HEAD, pg.LINE_OUTSIDE, pg.ITEM, pg.MORE, pg.LINE_INSIDE, pg.LINE_NO_DATA,
+@pytest.mark.parametrize("text", [pg.PROGRAM_RULE, pg.PROGRAM_HEAD, pg.LINE_OUTSIDE, pg.WORK_HERE, pg.ITEM, pg.MORE, pg.LINE_INSIDE, pg.LINE_NO_DATA,
                                   pg.LINE_NO_HOST, pg.LINE_CUT_HOSTS, pg.UNNAMED, pg.UNNAMED_HOST, programs.MSG_LOWERED, programs.SAY_OUTSIDE,
                                   programs.SAY_INSIDE, programs.SAY_NO_DATA])
 def test_새_문구에_사고_낱말과_실습망_값이_없다(text):
