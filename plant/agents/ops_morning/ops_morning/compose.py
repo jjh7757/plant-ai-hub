@@ -66,11 +66,24 @@ SUMMARY_SOURCES = ("서버점검", "메일중계", "방화벽", "메일보안", 
 def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict | None = None, rules: dict | None = None) -> dict:
     lines: list[str] = []
     rows: list[list[Any]] = []
+    # 로그 백업이 30분마다 쌓이므로 줄마다 싣지 않고 (대상, 종류)별로 마지막 한 줄 + 기간 횟수·실패 수만 싣는다.
+    # 실패·경고 자체는 judge_backups가 항목(상·중)으로 따로 낸다.
+    last: dict[tuple, dict] = {}
+    stat: dict[tuple, list[int]] = {}
     for r in (backups or {}).get("items") or []:
         if r.get("kind") == "복구시험":
             continue
+        key = (r.get("target"), r.get("kind"))
+        if key not in last or str(r.get("ended_at") or "") >= str(last[key].get("ended_at") or ""):
+            last[key] = r
+        st = stat.setdefault(key, [0, 0])
+        st[0] += 1
+        st[1] += 1 if r.get("result") == "실패" else 0
+    count_tx = ((rules or {}).get("text") or {}).get("backup_count", "{n}회, 실패 {failed}")
+    for key, r in sorted(last.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
+        n, failed = stat[key]
         rows.append([r.get("target"), r.get("kind"), r.get("result"), str(r.get("ended_at") or "-")[:16].replace("T", " "),
-                     r.get("location") or "-"])
+                     r.get("location") or "-", count_tx.format(n=n, failed=failed)])
     tests = sorted([r for r in (backups or {}).get("items") or [] if r.get("kind") == "복구시험"], key=lambda r: str(r.get("ended_at")))
     if tests:
         t = tests[-1]
@@ -88,7 +101,7 @@ def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict |
         lines.append(audit)
     sec: dict[str, Any] = {"title": "서버·백업", "lines": lines}
     if rows:
-        sec["table"] = {"columns": ["대상", "종류", "결과", "끝난 시각", "위치"], "rows": rows}
+        sec["table"] = {"columns": ["대상", "종류", "결과", "끝난 시각", "위치", "기간 횟수"], "rows": rows}
     return sec
 
 

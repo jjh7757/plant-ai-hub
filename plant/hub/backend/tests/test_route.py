@@ -180,6 +180,26 @@ def test_ops_alerts_and_backups(db, client, morning):
     assert b["items"][0]["rto_sec"] == 420 and b["counts"]["last_restore_test"] == "b1"
 
 
+def test_ops_backups_로그가_많아도_전체_백업이_잘리지_않는다(db, client, morning):
+    from datetime import timedelta
+
+    from plant_common import clock
+
+    now = clock.now()
+    ok = code("1028", "성공")
+    with db() as s:
+        full_at = now - timedelta(hours=22)
+        s.add(OpBackupRun(run_id="full-erp", kind=code("1042", "전체"), target="erp", started_at=full_at, ended_at=full_at, result=ok,
+                          received_at=full_at))
+        for i in range(240):  # 30분마다 다섯 DB: 하루 약 240줄. 전체 백업보다 모두 나중에 받았다
+            t = now - timedelta(minutes=i)
+            s.add(OpBackupRun(run_id=f"log-{i}", kind=code("1042", "로그"), target="erp", started_at=t, ended_at=t, result=ok, received_at=t))
+    r = client.post("/agent/v1/tools/ops.backups", headers=bearer(morning), json={"run_id": "m1"})
+    items = r.json()["items"]
+    assert any(i["run_id"] == "full-erp" for i in items)
+    assert sum(1 for i in items if i["kind"] == "로그") == 240
+
+
 def test_hub_status_counts_gateway_decisions(db, client, morning):
     client.post("/agent/v1/tools/ops.summary", headers=bearer(morning), json={"run_id": "m1"})  # 키 없음: 오류뿐
     client.post("/agent/v1/tools/account.status", headers=bearer(morning), json={"run_id": "m1"})  # 범위 밖

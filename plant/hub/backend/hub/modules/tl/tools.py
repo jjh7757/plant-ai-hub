@@ -163,13 +163,22 @@ def backup_row(r) -> dict:
             "rto_sec": r.rto_sec, "anchor_count": anchors, "message": r.message}
 
 
+LOG_ROW_LIMIT = 600
+
+
 def ops_backups(ctx: ToolContext, args: dict) -> dict:
     from ..op.models import OpBackupRun
 
     since = _since(args)
     s = ctx.s
-    rows = list(s.scalars(select(OpBackupRun).where(or_(OpBackupRun.ended_at >= since, OpBackupRun.received_at >= since))
+    in_window = or_(OpBackupRun.ended_at >= since, OpBackupRun.received_at >= since)
+    log_kind = code("1042", "로그", session=s)
+    # 로그 백업은 30분마다(5개 DB, 하루 약 240줄) 쌓여 한 상한으로 같이 자르면 전체·파일 백업 줄이 밀려난다("성공한 전체 백업 없음" 오경보).
+    # 그래서 로그가 아닌 줄과 로그 줄에 각자 상한을 건다. 로그 상한은 하루치(약 240줄)를 넉넉히 덮는다.
+    rows = list(s.scalars(select(OpBackupRun).where(in_window, OpBackupRun.kind != log_kind)
                           .order_by(OpBackupRun.received_at.desc()).limit(200)))
+    rows += list(s.scalars(select(OpBackupRun).where(in_window, OpBackupRun.kind == log_kind)
+                           .order_by(OpBackupRun.received_at.desc()).limit(LOG_ROW_LIMIT)))
     restore = code("1042", "복구시험", session=s)
     last_rt = s.scalars(select(OpBackupRun).where(OpBackupRun.kind == restore)
                         .order_by(OpBackupRun.ended_at.desc(), OpBackupRun.run_seq.desc()).limit(1)).first()

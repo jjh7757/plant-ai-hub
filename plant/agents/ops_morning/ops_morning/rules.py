@@ -258,16 +258,28 @@ def judge_backups(backups: dict | None, rules: dict, now: datetime) -> list[Find
     rows = backups.get("items") or []
     out = []
     full_ok: set[str] = set()
+    # 로그 백업은 30분마다라 같은 대상의 실패·경고가 여러 번 나올 수 있다. (대상, 종류, 결과)가 같으면 한 항목으로 묶는다.
+    # 복구 시험은 한 건 한 건이 의미 있어 묶지 않는다.
+    groups: dict[tuple, list[dict]] = {}
     for r in rows:
         kind, result, target = r.get("kind"), r.get("result"), r.get("target")
-        if result == "실패":
-            key = "restore_failed" if kind == "복구시험" else "backup_failed"
-            out.append(Finding(HIGH, "백업", _fmt(rules, key, target=target, kind=kind, result=result), None, _refs([r])))
-        elif result == "경고":
-            out.append(Finding(MID, "백업", _fmt(rules, "backup_failed", target=target, kind=kind, result=result), None, _refs([r])))
+        if result == "실패" and kind == "복구시험":
+            out.append(Finding(HIGH, "백업", _fmt(rules, "restore_failed", target=target, kind=kind, result=result), None, _refs([r])))
+        elif result in ("실패", "경고"):
+            groups.setdefault((target, kind, result), []).append(r)
         t = parse_time(r.get("ended_at"))
         if kind == "전체" and result == "성공" and t and (now - t).total_seconds() <= b["full_within_hours"] * 3600:
             full_ok.add(str(target))
+    for (target, kind, result), grp in groups.items():
+        grp.sort(key=lambda r: str(r.get("ended_at") or ""), reverse=True)  # 최근 것이 앞
+        refs = _refs(grp)[: b["refs_per_group"]]
+        if len(grp) == 1:
+            text = _fmt(rules, "backup_failed", target=target, kind=kind, result=result)
+        else:
+            t = parse_time(grp[0].get("ended_at"))
+            text = _fmt(rules, "backup_failed_many", target=target, kind=kind, result=result, n=len(grp),
+                        at=t.strftime("%m-%d %H:%M") if t else "-")
+        out.append(Finding(HIGH if result == "실패" else MID, "백업", text, None, refs))
     for target in b["targets"]:
         if target not in full_ok:
             out.append(Finding(HIGH, "백업", _fmt(rules, "backup_no_full", target=target, hours=b["full_within_hours"]), None, []))

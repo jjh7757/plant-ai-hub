@@ -29,6 +29,7 @@ low_days = 30
 targets = ["erp", "pms", "mes", "gw", "hub"]
 full_within_hours = 24       # 이 안에 전체 백업 성공이 없으면 상
 restore_test_max_days = 7    # 복구 시험이 이보다 오래되면 중
+refs_per_group = 3           # 같은 대상·종류의 실패를 한 항목으로 묶을 때 근거 참조를 최근 것부터 이만큼만 단다
 
 [model]
 max_findings = 40            # 모델에 보낼 상·중 항목 상한(자료 참조 수 제한 200 안에서)
@@ -58,6 +59,8 @@ alert = "[{source}] {title}{who}{sample}"
 alert_who = " (대상 {user})"
 alert_suspect = "[{source}] 주입 의심 경보({category}){sample}. 원문은 허브에서 확인"
 backup_failed = "{target} {kind} 백업 {result}"
+backup_failed_many = "{target} {kind} 백업 {result} {n}회 (마지막 {at})"
+backup_count = "{n}회, 실패 {failed}"   # 서버·백업 표의 "기간 횟수" 칸(대상·종류별)
 backup_no_full = "{target} {hours}시간 안에 성공한 전체 백업이 없습니다."
 restore_failed = "복구 시험 실패 ({target})"
 restore_old = "마지막 복구 시험이 {days}일 전 ({at})"

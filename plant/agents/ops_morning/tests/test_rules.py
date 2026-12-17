@@ -151,3 +151,42 @@ def test_suspect_counted_from_this_run_without_double_count():
     # hub.status를 못 받아도 이 실행의 의심은 나온다
     f = [x for x in R.evaluate({"alerts": alerts, "hub": None}, RULES, NOW) if x.area == "허브"]
     assert len(f) == 1 and f[0].severity == "중"
+
+
+def _many_backups():
+    """하루치: 다섯 DB 로그 백업 48회씩(240줄) + 전체 + 파일 + 실패한 로그 3회(erp). 허브는 최근 것이 앞에 오게 돌려준다."""
+    rows = []
+    for i in range(48):
+        for t in RULES["backup"]["targets"]:
+            h, m = divmod(30 * i, 60)
+            res = "실패" if t == "erp" and i in (3, 4, 5) else "성공"
+            rows.append({"target": t, "kind": "로그", "result": res, "ended_at": f"2027-01-18T{(h + 8) % 24:02d}:{m:02d}:00",
+                         "location": "store", "ref": f"RL{t}{i}"})
+    rows.reverse()
+    rows += [{"target": t, "kind": "전체", "result": "성공", "ended_at": "2027-01-19T01:00:00", "location": "store", "ref": f"RF{t}"}
+             for t in RULES["backup"]["targets"]]
+    return rows
+
+
+def test_로그_백업이_240줄이어도_표는_줄고_전체_판정은_맞다():
+    from ops_morning.compose import server_backup_section
+
+    items = _many_backups()
+    assert len(items) == 245
+    sec = server_backup_section({"items": items}, None, None, RULES)
+    table = sec["table"]
+    assert len(table["rows"]) == 10  # 5개 대상 x (로그, 전체)
+    erp_log = [r for r in table["rows"] if r[:2] == ["erp", "로그"]][0]
+    assert erp_log[5] == "48회, 실패 3" and erp_log[3] == "2027-01-18 23:30"
+    assert [r for r in table["rows"] if r[:2] == ["pms", "로그"]][0][5] == "48회, 실패 0"
+    f = R.judge_backups({"items": items}, RULES, NOW)
+    assert not [x for x in f if "전체 백업이 없" in x.text]  # 전체 백업이 있으니 잘못된 경보가 없다
+    bad = [x for x in f if "erp 로그" in x.text]
+    assert len(bad) == 1 and "실패 3회" in bad[0].text and len(bad[0].refs) == RULES["backup"]["refs_per_group"]  # 건마다가 아니라 한 항목
+    assert len(f) == 2  # 이 항목 + 복구 시험 기록 없음
+
+
+def test_전체_백업이_정말_없으면_로그가_많아도_경보():
+    items = [r for r in _many_backups() if r["kind"] == "로그"]
+    f = R.judge_backups({"items": items}, RULES, NOW)
+    assert len([x for x in f if "전체 백업이 없" in x.text]) == len(RULES["backup"]["targets"])
