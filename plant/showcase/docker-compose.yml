@@ -439,7 +439,7 @@ services:
     mem_limit: 640m
   hub-worker:
     <<: *app
-    command: ["/app/plant/hub/backend/.venv/bin/hub", "worker"]
+    command: ["python3", "/app/plant/showcase/boot/wait_up.py", "--timeout", "120", "--url", "http://127.0.0.1:8100/api/v1/health", "--url", "http://127.0.0.1:8200/api/v1/pms/health", "--url", "http://127.0.0.1:8300/api/v1/health", "--url", "http://127.0.0.1:8400/api/v1/health", "--url", "http://127.0.0.1:8500/api/v1/health", "--", "/app/plant/hub/backend/.venv/bin/hub", "worker"]  # 다섯 시스템이 뜬 뒤 시작(최대 120초, 그 뒤엔 그대로)
     environment:
       <<: *hub-env
       ANTHROPIC_API_KEY: ""  # 모델은 허브 웹만 부른다
@@ -644,7 +644,7 @@ services:
   # 메일 중계 점검은 끈다(이 서버는 중계 없이 메일함에 바로 보낸다. 중계 기록을 읽으려면 docker 소켓이 필요해 공개 서버에 두지 않는다)
   collector:
     <<: *app
-    command: ["/app/plant/ops/collector/.venv/bin/plantcollect", "run"]
+    command: ["python3", "/app/plant/showcase/boot/wait_up.py", "--timeout", "120", "--url", "http://127.0.0.1:8100/api/v1/health", "--url", "http://127.0.0.1:8200/api/v1/pms/health", "--url", "http://127.0.0.1:8300/api/v1/health", "--url", "http://127.0.0.1:8400/api/v1/health", "--url", "http://127.0.0.1:8500/api/v1/health", "--", "/app/plant/ops/collector/.venv/bin/plantcollect", "run"]  # 다섯 시스템이 뜬 뒤 시작(첫 점검이 가짜 경보가 되지 않게. 최대 120초)
     working_dir: /var/lib/plant/collector
     environment: &collector-env
       <<: *env-common

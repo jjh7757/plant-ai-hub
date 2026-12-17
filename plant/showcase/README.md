@@ -323,6 +323,10 @@ aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-a
 - 재시드 때: `server/reseed.sh`가 시드 동안 `backup`을 멈추고(`APPS`), 5단계 `up -d`가 다시 띄운다. 시드의 full이 새 사슬의 시작이다.
 - 사용자 10500·그룹 10001(대기 폴더 `mssql-backup` 쓰기: 오래된 .bak 정리), 첨부 볼륨은 `:ro`, `cap_drop: [ALL]`, 읽기 전용 루트, 메모리 256m. 시험: `cd plant/hub/backend; uv run pytest ../../showcase/tests`.
 
+## 시작 대기(`boot/wait_up.py`)
+
+`up -d`로 한꺼번에 다시 만들면 `hub-worker`와 `collector`가 시스템보다 먼저 떠서 첫 점검이 "응답 실패(2회 연속)" 가짜 경보와 아침 점검 조회 오류를 만든다(수집기 점검 간격이 10초). 그래서 두 서비스는 다섯 시스템(erp·pms·mes·gw·hub)의 상태 주소가 모두 200이 될 때까지 기다린 뒤 원래 명령으로 바꿔 실행한다(`exec`라 종료 신호는 원래 명령이 받는다). 120초가 지나도 안 뜨면 어느 주소인지 한 줄 남기고 그대로 시작한다(조사 체험이 ERP를 멈춰 둔 때도 수집·배포는 계속돼야 한다). 시험: `cd plant/hub/backend; uv run pytest ../../showcase/tests/test_wait_up.py`.
+
 ## 시드 순서와 경보 조사
 
 DB reset → 짝짓기 → 새 거래 → 백업·복구 시험 → 수집기 1회 → 사내 모델 반입 → 에이전트 셋 등록·설치 → 아침 점검 → 견본 대조 → 헬프데스크 두 건(PMS 잠금 해제는 승인·실행까지, 그룹웨어는 승인 대기)
