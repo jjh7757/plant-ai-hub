@@ -9,10 +9,11 @@ import pytest
 from sqlalchemy import func, select
 
 from plant_common import clock
+from plant_common.codes import code
 
 from hub.modules.ag import services as agsvc
 from hub.modules.op import drill
-from hub.modules.op.models import OpAlert, OpCheckLog, OpDrill, OpInvestigation, OpRecord
+from hub.modules.op.models import OpAlert, OpCheckLog, OpDrill, OpInvestigation, OpInvestigationAlert, OpRecord
 
 from .test_agents import events, register_install
 from .test_alert_notify import add
@@ -180,3 +181,89 @@ def test_날짜를_옮긴_서버도_실제_날짜로_한도를_센다(app, db):
         assert gateway._period_day(clock.now()) == f"D{real_day}"
     finally:
         clock.set_today(None)
+
+
+# ---------------------------------------------------------------- 업무 ERP를 실제로 멈추는 문제
+
+
+@pytest.fixture()
+def live(on, monkeypatch, tmp_path):
+    """따라가는 실을 바로 돌리지 않고 모아 둔다."""
+    monkeypatch.setenv("HUB_DRILL_LIVE", "erpconf, dblog, disklog, planted")  # 일으킬 수 없는 문제는 적어도 무시한다
+    monkeypatch.setenv("HUB_DRILL_SIGNAL", str(tmp_path / "want"))
+    jobs = []
+
+    class Later:
+        def __init__(self, target, args, **_):
+            self.go = lambda **k: target(*args, **k)
+
+        def start(self):
+            jobs.append(self.go)
+
+    monkeypatch.setattr(drill.threading, "Thread", Later)
+    return jobs
+
+
+def down(db, at=None, sid="svc:erp|상|1800000000", account="ops-to-hub", level="상", asset="erp"):
+    with db() as s:
+        s.add(OpAlert(source=code("1041", "서버점검", session=s), source_event_id=sid, severity=code("1040", level, session=s), category="서비스",
+                      title="ERP 응답 실패(2회 연속)", asset=asset, occurred_at=at or clock.now(), received_at=at or clock.now(), grade=2, sample=False, account_id=account))
+
+
+def test_ERP_문제는_기록을_넣지_않고_운영_경보를_기다려_조사한다(live, app, db, client, itops, agent):
+    board = {c["case"]: c["live"] for c in itops.get("/api/v1/op/drills").json()["cases"]}
+    assert [k for k, v in board.items() if v] == ["erpconf", "dblog", "disklog"]
+    down(db, clock.now() - 2 * MIN, "svc:erp|상|1700000000")  # 시작하기 전의 경보는 이 조사의 것이 아니다
+    with db() as s:
+        s.add(OpRecord(account_id="ops-to-hub", source_id="r1", kind="로그", at=clock.now(), host="erp", service="erp-api", level="오류", body="끝났습니다(종료 코드 1)", received_at=clock.now()))
+    seq = start(itops, "erpconf").json()["inv_seq"]
+    assert not agent.calls and len(live) == 1
+    d = itops.get(f"/api/v1/op/investigations/{seq}").json()
+    assert d["status"] == "대기" and d["alerts"] == [] and d["drill"]["live"] and d["drill"]["captured_at"] is None
+    assert start(itops, "planted").json()["code"] == "drill_running"
+    live[0](sleep=lambda _: down(db))  # 한 바퀴 기다리는 사이에 수집기가 경보를 보냈다
+    assert agent.calls[-1][1]["alert_seqs"] == [2]
+    with db() as s:
+        assert s.scalar(select(func.count()).select_from(OpRecord)) == 1 and not s.scalar(select(func.count()).select_from(OpCheckLog))
+    got = tool(client, agent, "rec.logs", run_of(agent), host="erp").json()["items"]
+    assert [x["host"] for x in got] == ["erp"]  # 실제 조사와 같이 실제 자료를 본다
+    assert post(client, agent, run_of(agent)).status_code == 200
+
+
+def test_경보가_오지_않으면_저장된_기록으로_대신하지_않고_실패로_끝낸다(live, app, db, itops, agent):
+    seq = start(itops, "erpconf").json()["inv_seq"]
+    live[0](sleep=lambda _: None, tries=3)
+    d = itops.get(f"/api/v1/op/investigations/{seq}").json()
+    assert d["status"] == "실패" and not agent.calls and itops.get("/api/v1/op/drills").json()["running"] is None
+
+
+def test_기다리던_허브가_다시_시작하면_예약_작업이_닫는다(live, app, db, itops, agent):
+    seq = start(itops, "erpconf").json()["inv_seq"]
+    assert go(app)["called"] == 0 and not agent.calls  # 경보가 없는 조사 건으로 에이전트를 부르지 않는다
+    with db() as s:
+        s.get(OpInvestigation, seq).opened_at -= 6 * MIN
+    assert go(app)["failed"] == 1 and itops.get(f"/api/v1/op/investigations/{seq}").json()["status"] == "실패"
+
+
+def test_신호를_보내지_못하면_기다리지_않는다(live, app, db, itops, agent, monkeypatch, tmp_path):
+    monkeypatch.setenv("HUB_DRILL_SIGNAL", str(tmp_path / "없는 폴더" / "want"))
+    seq = start(itops, "erpconf").json()["inv_seq"]
+    assert not live and itops.get(f"/api/v1/op/investigations/{seq}").json()["status"] == "실패"
+
+
+@pytest.mark.parametrize("case,sid,level,asset", [("dblog", "sql:erp:logused|중|1800000000", "중", "erp"), ("disklog", "disk:app|중|1800000000", "중", "app")])
+def test_DB_로그와_로그_볼륨도_자기_경보만_묶는다(live, app, db, itops, agent, case, sid, level, asset):
+    seq = start(itops, case).json()["inv_seq"]
+    live[0](sleep=lambda _: (down(db), down(db, sid=sid, level=level, asset=asset)))  # ERP 경보는 이 문제의 것이 아니다
+    with db() as s:
+        got = [a.source_event_id for a in s.scalars(select(OpAlert).join(OpInvestigationAlert, OpInvestigationAlert.alert_seq == OpAlert.alert_seq)
+                                                   .where(OpInvestigationAlert.inv_seq == seq))]
+    assert got == [sid] and agent.calls
+
+
+def test_실패_사유는_일으킨_일에_맞는다(live, app, db, itops, agent, monkeypatch):
+    whys = []
+    monkeypatch.setattr(drill, "_give_up", lambda database, seq, why: whys.append(why))
+    start(itops, "disklog")
+    live[0](sleep=lambda _: None, tries=2)
+    assert len(whys) == 1 and "로그 볼륨" in whys[0] and "ERP" not in whys[0]

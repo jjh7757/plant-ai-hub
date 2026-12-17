@@ -27,6 +27,10 @@ for s in erp pms mes gw hub mail; do
 done
 for sub in "" erp. pms. mes. gw. hub. mail.; do
   host="${sub}${DOMAIN}"
+if [ "$(val APPLOG_FS)" = none ]; then  # 서버: 로그 볼륨(조사 체험 disklog)이 루프로 붙어 있어야 한다. 로컬은 tmpfs라 건너뛴다
+  dev=$(val APPLOG_DEV)
+  if mountpoint -q "$dev"; then echo "  [통과] 로그 볼륨 $dev"; else echo "  [실패] 로그 볼륨 $dev이 붙어 있지 않습니다"; fail=1; fi
+fi
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$host:$PORT:127.0.0.1" "$SCHEME://$host:$PORT/" || true)
   echo "  [바깥] $SCHEME://$host:$PORT/ → ${code:-연결 실패}(DNS·인증서 전이면 000)"
 done

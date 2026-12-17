@@ -1,8 +1,9 @@
-// AI에게 조사 맡겨 보기(AI 02 9.9절): 실습망에서 벌였던 일의 기록을 지금 시각으로 다시 넣고 AI가 그 자리에서 조사하게 한다. 시연 서버에서만 보인다.
+// AI에게 조사 맡겨 보기(AI 02 9.9절): `live`인 문제는 이 서버에서 실제로 일으키고(ERP 멈춤, DB 로그, 로그 볼륨), 나머지는 실습망에서 벌였던 일의 기록을 지금 시각으로 다시 넣는다. 시연 서버에서만 보인다.
 import { post, useDialogs } from "@plant/ui";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { DrillBoard } from "../api";
+import { liveText } from "../lib/live";
 import { Block, errText } from "./Parts";
 
 const GROUPS = [["운영", "평소 운영에서 생기는 문제"], ["보안", "보안 사고"]] as const;
@@ -36,7 +37,9 @@ export function Drill({ b, reload }: { b: DrillBoard & { on: true }; reload: () 
   return (
     <Block title="AI에게 조사 맡겨 보기" className="mb-8">
       <p className="m-0 mb-4 max-w-[900px] text-ink-2">
-        문제를 하나 고르면 실습용 서버에서 실제로 남은 기록과 경보를 지금 시각으로 다시 넣습니다. 이 서버를 멈추거나 공격하지는 않습니다.{" "}
+        {b.cases.some((c) => c.live)
+          ? <>문제를 하나 고르면 AI가 원인을 조사합니다. <b>실제 장애</b>로 표시한 문제는 이 서버에서 정말로 일으킵니다. 나머지는 이 서버에 없는 장비의 문제라, 실습용 서버에서 실제로 남은 기록을 지금 시각으로 다시 넣습니다.{" "}</>
+          : <>문제를 하나 고르면 실습용 서버에서 실제로 남은 기록과 경보를 지금 시각으로 다시 넣습니다. 이 서버를 멈추거나 공격하지는 않습니다.{" "}</>}
         {b.model ? `AI(${b.model})가 기록을 골라 보며 원인을 찾고, 1분쯤 걸립니다.` : "지금은 외부 AI 모델이 꺼져 있어 정해진 규칙으로 원인을 찾습니다."}
       </p>
       <div className="drills">{GROUPS.map(([g, name]) => (
@@ -44,9 +47,10 @@ export function Drill({ b, reload }: { b: DrillBoard & { on: true }; reload: () 
           <h3>{name}</h3>
           <ul className="acts">{b.cases.filter((c) => c.group === g).map((c) => (
             <li key={c.case}>
-              <div><b>{c.title}</b><div className="text-[13px] text-ink-2">{c.story}</div></div>
+              <div><b>{c.title}</b>{c.live && <span className="badge badge-bad ml-2">실제 장애</span>}
+                <div className="text-[13px] text-ink-2">{c.story}{c.live && ` ${liveText(c.case)?.harm ?? ""}`}</div></div>
               {stop && c.last ? <button className="btn self-center" aria-label={`지난 결과 보기: ${c.title}`} onClick={() => navigate(`/investigations/${c.last}`)}>지난 결과 보기</button>
-                : <button className="btn self-center" disabled={stop || busy !== ""} aria-label={`조사 시작: ${c.title}`} onClick={() => void start(c.case)}>{busy === c.case ? "시작하는 중" : "조사 시작"}</button>}
+                : <button className="btn self-center" disabled={stop || busy !== ""} aria-label={`${c.live ? liveText(c.case)?.button ?? "조사 시작" : "조사 시작"}: ${c.title}`} onClick={() => void start(c.case)}>{busy === c.case ? "시작하는 중" : c.live ? liveText(c.case)?.button ?? "조사 시작" : "조사 시작"}</button>}
             </li>
           ))}</ul>
         </section>

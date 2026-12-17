@@ -25,6 +25,7 @@ NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote
 DLP_WINDOW = timedelta(hours=1)  # DLP는 읽은 곳부터가 아니라 늘 최근 1시간을 본다(AI 07 4절). 그래서 읽기 커서와 요약 합계가 없다
 DLP_PREFIX = ("dlp:send:", "dlp:volume:")  # 대상이 늘고 주는 점검. 정상으로 돌아오면 상태에서 지운다
 TICK_SEC = 30
+SEEN_SEC = 300  # 한 창에 담겨야 판정되는 것(로그인 실패 5회, 탐색 10곳, 메일 3통)을 위한 최소 창. 설계 AI 13 2.3절
 STATUS_SEC = 300  # 지금 상태 보고(IF-AI-24) 주기. 바뀐 것이 있으면 기다리지 않는다
 REC_SEC = 60  # 기록(IF-AI-25) 모으기 주기. 새 사건이 생긴 주기에는 기다리지 않는다
 REC_PAUSE_MIN = 10  # 허브가 기록 인터페이스를 거절(403·404, 예전 판)하면 이만큼 쉰다
@@ -60,9 +61,19 @@ class CycleReport:
     notes: list[str] = field(default_factory=list)
 
 
-def _due(state: State, name: str, now: datetime) -> bool:
+def every(cfg: Config, name: str) -> int:
+    """점검 주기(초). `PLANTCOLLECT_EVERY_SEC`이 있으면 모든 점검이 그 주기다."""
+    return cfg.every_sec or INTERVALS[name]
+
+
+def wide(cfg: Config, name: str) -> bool:
+    """주기가 한 창(5분)보다 짧은가. 그러면 창이 읽은 자리부터가 아니라 늘 최근 5분이다."""
+    return every(cfg, name) < SEEN_SEC
+
+
+def _due(cfg: Config, state: State, name: str, now: datetime) -> bool:
     last = state.last_run.get(name)
-    return last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= INTERVALS[name]
+    return last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= every(cfg, name)
 
 
 def enabled(cfg: Config, name: str) -> bool:
@@ -85,13 +96,16 @@ def status_report(cfg: Config, state: State, now: datetime) -> dict[str, Any]:
         age = (now - datetime.fromisoformat(v["checked"]).replace(tzinfo=now.tzinfo)).total_seconds()
         checks.append({"check_id": cid, "source": v["source"], "category": v["category"], "asset": v["asset"], "level": v["level"],
                        "title": v["title"][:300], "since": (state.levels.get(cid) or {}).get("since") if v["level"] != "정상" else None,
-                       "age_sec": max(0, int(age)), "every_sec": INTERVALS[v["group"]], "metrics": v["metrics"]})
+                       "age_sec": max(0, int(age)), "every_sec": every(cfg, v["group"]), "metrics": v["metrics"]})
     return {"checks": checks}
 
 
-def _window(cur: str | None, now: datetime, floor: datetime | None = None) -> tuple[datetime, datetime]:
-    """지난 읽기 끝부터 지금까지. 처음이면 한 주기(15분) 전부터. `floor`(설정 IGNORE_BEFORE)가 있으면 그 전은 읽지 않는다."""
+def _window(cur: str | None, now: datetime, floor: datetime | None = None, short: bool = False) -> tuple[datetime, datetime]:
+    """지난 읽기 끝부터 지금까지. 처음이면 한 주기(15분) 전부터. `floor`(설정 IGNORE_BEFORE)가 있으면 그 전은 읽지 않는다.
+    `short`(주기가 5분보다 짧다)면 적어도 최근 5분을 본다. 앞 창과 겹치지만 경보는 단계가 바뀔 때만 나간다."""
     since = datetime.fromisoformat(cur).replace(tzinfo=now.tzinfo) if cur else now - timedelta(seconds=INTERVALS["mail"])
+    if short:
+        since = min(since, now - timedelta(seconds=SEEN_SEC))
     return (max(since, floor) if floor else since), now
 
 
@@ -105,17 +119,20 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
     for name in INTERVALS:
         if only is not None and name not in only:
             continue
-        if not force and not _due(state, name, now):
+        if not force and not _due(cfg, state, name, now):
             continue
         if not enabled(cfg, name):
             continue
         try:
             if name == "mail":
-                since, until = _window(state.data.get("mail_cursor"), now, cfg.ignore_before)
+                short = wide(cfg, name)
+                since, until = _window(state.data.get("mail_cursor"), now, cfg.ignore_before, short)
                 results, stats = h.mail(cfg, since, until)
                 if stats is not None:  # 읽었을 때만 창을 앞으로 옮긴다(못 읽은 창은 다음에 다시 읽는다)
                     state.data["mail_cursor"] = iso(until)
                     acc = state.data["mail_acc"]
+                    if short:  # 겹쳐 읽은 건수는 요약에 더하지 않는다(두 번 세게 된다)
+                        stats = type(stats)()
                     acc["since"] = acc["since"] or iso(shift_to(since, cfg.demo_today))  # 요약에 보이는 값
                     for k in ("sent", "deferred", "bounced"):
                         acc[k] += getattr(stats, k)
@@ -126,13 +143,15 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                 results, counts = h.dlp(cfg, max(now - DLP_WINDOW, cfg.ignore_before) if cfg.ignore_before else now - DLP_WINDOW, now, prev=prev)
                 dlp_read = counts is not None
             elif name in NET:
-                since, until = _window(state.data["net_cursor"].get(name), now, cfg.ignore_before)
+                short = wide(cfg, name)
+                since, until = _window(state.data["net_cursor"].get(name), now, cfg.ignore_before, short)
                 results, counts = getattr(h, name)(cfg, since, until)
                 if counts is not None:
                     state.data["net_cursor"][name] = iso(until)
-                    acc = state.data["net_acc"].setdefault(name, {"since": iso(shift_to(since, cfg.demo_today))})
-                    for k, v in counts.items():
-                        acc[k] = acc.get(k, 0) + v
+                    if not short:  # 겹쳐 읽은 건수는 요약에 더하지 않는다(두 번 세게 된다)
+                        acc = state.data["net_acc"].setdefault(name, {"since": iso(shift_to(since, cfg.demo_today))})
+                        for k, v in counts.items():
+                            acc[k] = acc.get(k, 0) + v
             else:
                 results = getattr(h, name)(cfg)
         except Exception as e:  # noqa: BLE001 - 점검 하나가 죽어도 나머지는 돈다
@@ -229,8 +248,8 @@ def _send_records(cfg: Config, state: State, rep: CycleReport, h: Hooks, now: da
 
 def run_forever(cfg: Config, *, hooks: Hooks | None = None, sleep: Callable[[float], None] = time.sleep,
                 stop: Callable[[], bool] = lambda: False) -> None:
-    log.info("수집기 시작: 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분, 기록 %s, 요약 %s",
-             "1분" if records.enabled(cfg) else "꺼짐", cfg.summary_at.strftime("%H:%M"))
+    log.info("수집기 시작: %s, 기록 %s, 요약 %s", f"모든 점검 {cfg.every_sec}초" if cfg.every_sec else
+             "서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분", "1분" if records.enabled(cfg) else "꺼짐", cfg.summary_at.strftime("%H:%M"))
     while not stop():
         state = State.load(cfg.state_path)
         rep = run_cycle(cfg, state, hooks=hooks)
@@ -239,4 +258,4 @@ def run_forever(cfg: Config, *, hooks: Hooks | None = None, sleep: Callable[[flo
             log.info("상태 변화: [%s] %s %s", ev["severity"], ev["source"], ev["title"])
         for n in rep.notes + (rep.rec.notes if rep.rec else []):
             log.warning(n)
-        sleep(TICK_SEC)
+        sleep(min(TICK_SEC, cfg.every_sec or TICK_SEC))

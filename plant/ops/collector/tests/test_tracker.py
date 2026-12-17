@@ -70,3 +70,14 @@ def test_상태는_파일로_이어진다(cfg, state):
     again = State.load(cfg.state_path)
     assert apply(again, [res("상")], at(5)) == []  # 재시작 뒤에도 같은 이상을 다시 알리지 않는다
     assert len(again.pending) == 1
+
+
+def test_점검_주기를_설정으로_줄인다():
+    from plantcollect.config import Config
+    from plantcollect.records import classify
+    from plantcollect.runner import every
+
+    cfg = Config.from_env({"PLANTCOLLECT_EVERY_SEC": "10"})
+    assert every(cfg, "services") == 10 and every(cfg, "disk") == 10 and every(cfg, "dlp") == 10
+    assert every(Config.from_env({}), "services") == 300 and every(Config.from_env({}), "disk") == 3600
+    assert classify("ERP 프로그램이 끝났습니다(종료 코드 1). 5초 뒤에 다시 시작합니다.") == "오류" and classify("끝났습니다(종료 코드 0)") == "정보"

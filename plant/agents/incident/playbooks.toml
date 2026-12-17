@@ -411,7 +411,7 @@ name = "끝나지 않은 작업이 로그를 붙잡음"
 dig = true
 base = 0
 for = [{ test = "ok", check = "sql:{asset}:logbackup", weight = 2, text = "같은 DB의 로그 백업은 정상입니다.", unknown = "로그 백업 상태" }]
-against = []
+against = [{ test = "metric", key = "open_tran", op = "<", value = 1, weight = 3, text = "로그를 쓴 채 열려 있는 작업이 없습니다." }]
 
 [[playbook.cause]]
 name = "데이터 변경 급증"

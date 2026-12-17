@@ -7,8 +7,11 @@ const END: [RegExp, string][] = [
 ];
 /** `ext01가` → `ext01이`. 숫자로 끝나는 이름 뒤의 조사를 읽는 소리에 맞춘다. */
 const josa = (t: string) => t.replace(/([013678])(가|를)(?=\s)/g, (_, n: string, j: string) => n + (j === "가" ? "이" : "을"));
+/** 글에 섞인 근거 번호(`R0587a28eab24b081`)를 뺀다. 사람에게는 뜻이 없고, 근거는 근거 자료에서 본다. */
+const REF = "R[0-9a-f]{12,}", REFS = `${REF}(?:[,·/] ?${REF})*`;
+const unref = (t: string) => t.replace(new RegExp(`\\s*[([](?:근거:? ?|기록 )?${REFS}[)\\]]`, "g"), "").replace(new RegExp(`기록 ${REFS}`, "g"), "기록").replace(new RegExp(REFS, "g"), "이 기록");
 /** 앞에 붙은 이름표를 문장으로. */
-const lead = (t: string) => t.replace(/^판단할 근거 부족: /, "판단할 근거가 부족합니다. ");
+const lead = (t: string) => unref(t).replace(/^판단할 근거 부족: /, "판단할 근거가 부족합니다. ");
 const ends = (t: string, f: (s: string) => string) => josa(t).split(/(?<=[가-힣)]\.)\s+/).map((s) => { const b = s.trim().replace(/\.$/, ""); return b ? `${f(b)}${/[다요]$/.test(f(b)) ? "." : ""}` : ""; }).join(" ");
 
 const hangul = (c: string) => /[가-힣]/.test(c);
@@ -50,6 +53,6 @@ export const did = (t: string): string => {
   return `${m[1]}${hangul(last) && !/[을를]$/.test(m[1]!) ? (has ? "을" : "를") : ""} ${m[2]}했습니다.`;
 };
 
-const ASK = /\S (?:다시 |직접 |함께 |재)?(확인|점검|판단|조회|검토|정리|삭제|차단|교체|문의|연락|요청|보완|대조|비교|복구|초기화|해제|분리|회수|격리|조사|파악)$/;
+const ASK = /\S (?:다시 |직접 |함께 |재)?(확인|점검|판단|조회|검토|정리|삭제|차단|교체|문의|연락|요청|보완|대조|비교|복구|초기화|해제|분리|회수|격리|조사|파악|결정)$/;
 /** 시키는 글(확인 순서). `점검한다`, `안내합니다`, `이력을 점검` → `점검해 주세요`. */
-export const please = (t: string): string => ends(t, (s) => (ASK.test(s) ? `${s}해 주세요` : /(?<!못)(한다|합니다|하십시오)$/.test(s) ? s.replace(/(한다|합니다|하십시오)$/, "해 주세요") : s.replace(/십시오$/, "세요")));
+export const please = (t: string): string => ends(unref(t), (s) => (ASK.test(s) ? `${s}해 주세요` : /(?<!못)(한다|합니다|하십시오)$/.test(s) ? s.replace(/(한다|합니다|하십시오)$/, "해 주세요") : s.replace(/십시오$/, "세요")));

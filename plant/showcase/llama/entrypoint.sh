@@ -4,6 +4,9 @@
 # 2) API 키는 환경 변수 LLM_API_KEY로 받아 tmpfs(/run/llm)의 파일로 옮기고 환경에서 지운다. 명령 인자에 키를 쓰지 않는다(--api-key-file).
 # 3) 보안 옵션은 시연 PC의 .claude/launch.json `local-llm`과 같다: 루프백만 묶음, 웹 화면·슬롯 끔, 오프라인, 병렬 1, 생각 기능 끔.
 #    파드(같은 네트워크 이름공간) 밖에서는 닿지 않는다. 컨텍스트는 메모리(16GB 서버)에 맞춰 LLM_CTX(기본 8192)로 줄였다.
+# 4) 지난 질문의 상태를 메모리에 쌓는 값을 줄였다: 프롬프트 캐시(--cache-ram, 이 판의 기본 8192MiB)와 컨텍스트 체크포인트(--ctx-checkpoints, 기본 32).
+#    오래 돌수록 메모리가 차 스왑을 쓰고 모델을 다시 읽어 느려졌다(2026-12-17 로컬). 한 번에 하나만 처리하고 질문마다 앞부분이 달라 캐시의 이득은 작다.
+#    한 조사 안에서 앞부분을 다시 쓰는 것은 슬롯의 KV가 맡는다(--cache-prompt는 그대로).
 set -eu
 
 MODEL="${MODEL_PATH:?MODEL_PATH가 없습니다}"
@@ -38,5 +41,7 @@ exec /opt/llama/llama-server \
   --offline \
   -c "${LLM_CTX:-8192}" \
   -np 1 \
+  --cache-ram "${LLM_CACHE_RAM:-256}" \
+  --ctx-checkpoints "${LLM_CTX_CHECKPOINTS:-4}" \
   -t "${LLM_THREADS:-4}" \
   --chat-template-kwargs '{"thinking_mode":"no_think"}'

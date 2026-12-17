@@ -7,6 +7,7 @@
 | `PLANTCOLLECT_ENC_KEY` | (필수) | 허브가 준 인증키(서명 키)를 디스크에 암호화해 두는 Fernet 키. DB가 아니라 이 환경 변수에만 둔다 |
 | `PLANTCOLLECT_DATA_DIR` | `./data` | 상태 파일·암호화한 키. 저장소에서 무시된다 |
 | `PLANTCOLLECT_SERVICES` | 다섯 시스템 | `이름=주소,…`. 에이전트(9510·9520)가 생기면 여기에 더한다 |
+| `PLANTCOLLECT_EVERY_SEC` | (없음) | 모든 점검의 주기(초, 5 이상). 없으면 점검마다 정해진 주기(서비스·서버 5분, 디스크·SQL Server 1시간, 나머지 15분). 30보다 짧으면 수집기가 도는 간격도 같이 짧아진다. 5분보다 짧으면 메일·방화벽·메일 인증·원격 접속 점검은 읽은 자리와 상관없이 늘 최근 5분을 본다(한 창에 담겨야 판정되는 일이 주기 때문에 놓치지 않게. 이때 요약의 건수는 세지 않는다) |
 | `PLANTCOLLECT_MAIL_SMTP` | `127.0.0.1:2525` | 메일 중계의 SMTP 응답 확인(EHLO) 주소. 빈 값이면 건너뜀 |
 | `PLANTCOLLECT_DISKS` | `작업볼륨=.` | `라벨=경로,…` 여유율을 볼 경로 |
 | `PLANTCOLLECT_HOSTS` | (빈 값) | `이름=http://서버:9100/metrics,…` CPU·메모리를 읽을 exporter(Linux node_exporter, Windows windows_exporter 9182). 빈 값이면 건너뜀 |
@@ -130,6 +131,7 @@ class Config:
     mail_container: str = "plant-mail-relay"
     fw_container: str = ""
     fw_external: list[str] = field(default_factory=list)
+    every_sec: int | None = None  # 모든 점검의 주기. 없으면 점검마다 정해진 주기
     fw_hosts: list[tuple[str, str]] = field(default_factory=list)
     mailauth_container: str = ""
     mailauth_own: list[str] = field(default_factory=list)
@@ -168,7 +170,7 @@ class Config:
         return cls(
             hub_url=g("HUB_URL", "http://127.0.0.1:8500").rstrip("/"), account=g("ACCOUNT", "ops-to-hub"),
             enc_key=g("ENC_KEY"), data_dir=Path(g("DATA_DIR", "data")),
-            services=_pairs(g("SERVICES", DEFAULT_SERVICES)), mail_smtp=g("MAIL_SMTP", "127.0.0.1:2525"),
+            services=_pairs(g("SERVICES", DEFAULT_SERVICES)), every_sec=max(5, int(g("EVERY_SEC"))) if g("EVERY_SEC").strip() else None, mail_smtp=g("MAIL_SMTP", "127.0.0.1:2525"),
             disks=_pairs(g("DISKS", "작업볼륨=.")) or [], hosts=_pairs(g("HOSTS")), mssql_host=g("MSSQL_HOST", "127.0.0.1"),
             mssql_port=int(g("MSSQL_PORT", "1433")), mssql_user=g("MSSQL_USER", "monitor_op"),
             mssql_password=g("MSSQL_PASSWORD"), mssql_skip=tuple(x.strip() for x in g("MSSQL_SKIP").split(",") if x.strip()), mail_container=g("MAIL_CONTAINER", "plant-mail-relay"),

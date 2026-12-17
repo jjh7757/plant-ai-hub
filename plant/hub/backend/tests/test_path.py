@@ -63,3 +63,30 @@ def test_주입_의심_기록과_모르는_서버는_그리지_않는다():
              rec("rec.transfers", "R2", at=AT + "02", src_name="없는서버", dst="x.example", action="차단", text="")]
     p = path.build([alert("없는서버")], items)
     assert p["hops"] == [] and p["marks"] == [] and p["outside"] == []
+
+
+def fresh_backup(name, minutes):
+    """저장된 용량 기록의 마지막 로그 백업 시각만 바꾼다."""
+    v = json.loads((DEMO / f"{name}.json").read_text(encoding="utf-8-sig"))["view"]
+    for e in v["evidence"] + v["turn_items"]:
+        if e["value"].get("service") == "db-log":
+            vals = json.loads(e["value"]["values"])
+            vals["last_log_min_ago"] = minutes
+            e["value"]["values"] = json.dumps(vals)
+    return v
+
+
+def test_방금_로그_백업을_했는데_찼으면_백업_서버를_탓하지_않는다():
+    v = fresh_backup("dblog", 3)
+    p = path.build(v["alerts"], v["evidence"] + v["turn_items"])
+    assert not [m for m in p["marks"] if m["id"] == path.WHERE["backupsrv"]] and not any("백업이 오지 않았습니다" in h["text"] for h in p["hops"])
+    assert any("로그가 빠르게 찼습니다" in h["text"] and "3분 전" in h["text"] for h in p["hops"])
+    late = fresh_backup("dblog", 310)  # 저장된 기록의 판정과 글은 그대로
+    q = path.build(late["alerts"], late["evidence"] + late["turn_items"])
+    assert [m["text"] for m in q["marks"] if m["id"] == path.WHERE["backupsrv"]] == ["로그 백업 중단"] and any("백업이 오지 않았습니다" in h["text"] for h in q["hops"])
+
+
+def test_디스크_부족은_커진_폴더와_늘어난_크기와_오래된_파일을_한두_문장으로_적는다():
+    p, refs = of("disklog")
+    hop = next(h for h in p["hops"] if "폴더 applog" in h["text"])
+    assert hop["text"] == "폴더 applog가 2.8GB입니다. 지난 기록보다 0.8GB 늘었습니다. 보관 7일이 지난 파일이 14개 남아 있습니다." and set(hop["refs"]) <= refs and hop["refs"]

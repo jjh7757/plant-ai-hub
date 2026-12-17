@@ -73,7 +73,7 @@ export function Unknown({ lines }: { lines: string[] }) {
       <table className="tbl"><thead><tr><th className="w-[34%]">항목</th><th>이유</th></tr></thead>
         <tbody>{lines.map((l) => {
           const t = bare(l), model = MODEL.test(t), [a, b] = model ? [t.replace(MODEL, ""), ""] : pair(t);
-          return <tr key={l}>{b ? <><td className="text-white">{a}</td><td>{polite(b)}</td></> : <td colSpan={2}>{a}{model && <Opinion />}</td>}</tr>;
+          return <tr key={l}>{b ? <><td className="text-white">{a}</td><td>{polite(b)}</td></> : <td colSpan={2}>{model ? polite(a) : a}{model && <Opinion />}</td>}</tr>;
         })}</tbody>
       </table>
     </Block>

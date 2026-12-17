@@ -191,3 +191,27 @@ def test_발신_메일_인증이_깨졌으면_DNS_설정을_되돌린다():
     assert d["revert"]["acts"] == [{"kind": "설정복구", "target": "dns", "name": ""}] and "(1줄 추가, 1줄 삭제)" in d["revert"]["notes"][0] and d["revert"]["asks"] == []
     p = path.build(alerts, items)
     assert {m["id"]: m["text"] for m in p["marks"]} == {"dns": "설정 변경", "relay": "메일 인증 실패"} and (p["hops"][0]["from"], p["hops"][0]["to"]) == ("dns", ["relay"])
+
+
+def test_모두_오류인_로그는_몇_건_중_몇_건이라_적지_않는다():
+    bad = [rec("rec.logs", f"R{i}", host="erp", at=AT + f"0{i}", level="오류", text=f"끝났습니다(종료 코드 {i})") for i in (1, 2, 3)]
+    d = by_key(todo.build(steps("로그에서 마지막 오류를 확인하십시오."), [alert("erp")], bad))
+    assert ("오류", "오류가 3건 있습니다.") in pairs(d["log"])
+    mixed = bad + [rec("rec.logs", "R9", host="erp", at=AT + "09", level="정보", text="시작합니다")]
+    assert ("오류", "로그 4건 중 3건입니다.") in pairs(by_key(todo.build(steps("로그에서 마지막 오류를 확인하십시오."), [alert("erp")], mixed))["log"])
+
+
+def test_방금_로그_백업을_했는데_찼으면_백업이_끊겼다고_쓰지_않는다():
+    def facts(min_ago):
+        v = json.loads((DEMO / "dblog.json").read_text(encoding="utf-8-sig"))["view"]
+        items = v["evidence"] + v["turn_items"]
+        for e in items:
+            if e["value"].get("service") == "db-log":
+                vals = json.loads(e["value"]["values"])
+                vals["last_log_min_ago"] = min_ago
+                e["value"]["values"] = json.dumps(vals)
+        got = by_key(todo.build(v["steps"] if "steps" in v else steps("로그 백업을 실행하십시오."), v["alerts"], items))
+        return " ".join(f["text"] for f in got["logbackup"]["facts"])
+    assert "백업이 끊긴 것은 아닙니다" in facts(3) and "백업이 오지 않았습니다" not in facts(3)
+    assert "로그 백업이 오지 않았습니다." in facts(310) and "끊긴 것은" not in facts(310)
+    assert "로그 백업이 오지 않았습니다." in facts(61)

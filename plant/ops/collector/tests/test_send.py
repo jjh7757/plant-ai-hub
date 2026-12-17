@@ -253,3 +253,18 @@ def test_상태_보고가_안_돼도_경보는_그대로_간다(cfg, state):
     codes[STATUS_PATH] = 503
     run_cycle(cfg, state, now=at(6), hooks=h)
     assert state.data["last_status"] == "2027-01-18T06:00:00"  # 연결 문제면 다음 주기에 다시
+
+
+def test_주기가_짧으면_메일_창은_늘_최근_5분(cfg, state):
+    """한 창에 담겨야 판정되는 일(메일 3통)이 10초 창으로 쪼개져 놓치지 않게 한다. 겹쳐 읽은 건수는 요약에 더하지 않는다."""
+    cfg.mail_container, cfg.every_sec = "x", 10
+    windows = []
+    ok = [CheckResult(check_id="mail:bounce", source="메일중계", category="메일 반송", level="정상", title="t", ok_title="o")]
+    h = hooks([], None)
+    h.mail = lambda c, s, u: (windows.append((s, u)) or (ok, mailmod.MailStats(sent=3)))
+    run_cycle(cfg, state, now=at(0), only={"mail"}, force=True, hooks=h, send=False)
+    run_cycle(cfg, state, now=at(0) + timedelta(seconds=10), only={"mail"}, force=True, hooks=h, send=False)
+    assert [(u - s).total_seconds() for s, u in windows] == [900, 300] and state.data["mail_acc"]["sent"] == 0
+    cfg.every_sec = None
+    run_cycle(cfg, state, now=at(15), only={"mail"}, force=True, hooks=h, send=False)
+    assert windows[-1][0] == at(0) + timedelta(seconds=10) and state.data["mail_acc"]["sent"] == 3  # 기본 설정은 그대로

@@ -130,8 +130,9 @@ def clean_values(d: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-ERR = re.compile(r"(?i)\b(?:error|fatal|critical|panic|traceback|segfault)\b|\w*exception\b")
-WARN = re.compile(r"(?i)\b(warn(?:ing)?|fail(?:ed|ure)?|denied|refused|reject(?:ed)?|timeout|timed out|deferred|bounced|blocked|dropped)\b")
+# 우리 시스템은 한국어로 남긴다: "ERP 프로그램이 끝났습니다(종료 코드 1)"
+ERR = re.compile(r"(?i)\b(?:error|fatal|critical|panic|traceback|segfault)\b|\w*exception\b|종료 코드 [1-9]")
+WARN = re.compile(r"(?i)실패|거절|\b(warn(?:ing)?|fail(?:ed|ure)?|denied|refused|reject(?:ed)?|timeout|timed out|deferred|bounced|blocked|dropped)\b")
 
 
 def classify(line: str) -> str:

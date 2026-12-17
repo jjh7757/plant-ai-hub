@@ -46,6 +46,13 @@
 {$CADDY_SITE_PREFIX}erp.{$SHOWCASE_DOMAIN} {
 	import common
 	reverse_proxy pod:8100
+	# 조사 체험이 업무 ERP를 실제로 멈춘 동안(lab/erp_run.py). 응답은 그대로 오류(502)다
+	handle_errors 502 503 504 {
+		root * /srv/site/down
+		rewrite * /erp.html
+		templates
+		file_server
+	}
 }
 
 {$CADDY_SITE_PREFIX}pms.{$SHOWCASE_DOMAIN} {

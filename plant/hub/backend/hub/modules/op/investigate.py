@@ -41,6 +41,7 @@ OPEN_FOR = timedelta(minutes=30)
 SETTLE = timedelta(seconds=20)  # 수집기가 한 주기의 경보를 이어 보내는 동안 기다린다
 SETTLE_MAX = timedelta(seconds=90)
 MAX_TRIES = 3
+NO_ALERT_FOR = timedelta(minutes=5)  # 경보를 기다리는 조사 건(조사 체험)을 이만큼 지나면 닫는다. 기다리던 허브가 다시 시작한 때다
 PER_HOUR = 6
 MAX_ALERTS = 50
 MAX_SECTIONS, MAX_LINES, MAX_LINE = 12, 200, 600
@@ -69,7 +70,7 @@ def _pending(s: Session, now) -> list[OpAlert]:
         .order_by(OpAlert.received_at, OpAlert.alert_seq).limit(MAX_ALERTS)))
 
 
-def _fail(s: Session, v: OpInvestigation, why: str, now) -> None:
+def fail(s: Session, v: OpInvestigation, why: str, now) -> None:
     v.status, v.done_at = FAILED, now
     au.record("조사기록", actor_kind=au.HUB, actor_id="OP.ALERT.INVESTIGATE", agent_cd=v.agent_cd, target=f"investigation:{v.inv_seq}",
               result=FAILED, detail={"run_id": v.run_id, "reason": why}, session=s)
@@ -81,7 +82,11 @@ def open_and_call(database) -> dict:
     with database.session() as s:
         now = clock.now()
         for v in s.scalars(select(OpInvestigation).where(OpInvestigation.status.in_((WAIT, RUNNING)), OpInvestigation.expires_at < now)):
-            _fail(s, v, "30분 안에 결과를 받지 못했습니다.", now)
+            fail(s, v, "30분 안에 결과를 받지 못했습니다.", now)
+            out["failed"] += 1
+        has_alert = select(OpInvestigationAlert.inv_seq).where(OpInvestigationAlert.inv_seq == OpInvestigation.inv_seq).exists()
+        for v in s.scalars(select(OpInvestigation).where(OpInvestigation.status == WAIT, ~has_alert, OpInvestigation.opened_at < now - NO_ALERT_FOR)):
+            fail(s, v, "기다리던 경보가 오지 않았습니다.", now)
             out["failed"] += 1
         a = find_agent(s)
         if a is None:
@@ -101,7 +106,7 @@ def open_and_call(database) -> dict:
             au.record("조사시작", actor_kind=au.HUB, actor_id="OP.ALERT.INVESTIGATE", agent_cd=a.agent_cd, target=f"investigation:{v.inv_seq}",
                       detail={"run_id": v.run_id, "alerts": [x.alert_seq for x in alerts]}, session=s)
             out["opened"] = 1
-        waiting = [v.inv_seq for v in s.scalars(select(OpInvestigation).where(OpInvestigation.status == WAIT, OpInvestigation.agent_cd == a.agent_cd)
+        waiting = [v.inv_seq for v in s.scalars(select(OpInvestigation).where(OpInvestigation.status == WAIT, OpInvestigation.agent_cd == a.agent_cd, has_alert)
                                                 .order_by(OpInvestigation.inv_seq))]
     for seq in waiting:  # 여기부터는 조사 건이 저장된 뒤다
         _call(database, seq, out)
@@ -135,7 +140,7 @@ def _call(database, inv_seq: int, out: dict) -> None:
         v.tries += 1
         v.status = WAIT
         if v.tries >= MAX_TRIES:
-            _fail(s, v, "에이전트에 연결하지 못함" if status is None else f"에이전트 응답 HTTP {status}", clock.now())
+            fail(s, v, "에이전트에 연결하지 못함" if status is None else f"에이전트 응답 HTTP {status}", clock.now())
             out["failed"] += 1
 
 

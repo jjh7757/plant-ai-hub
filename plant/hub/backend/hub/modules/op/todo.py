@@ -277,7 +277,7 @@ def log(c: Case, asks: list[Ask]) -> Result:
         if rs:
             bad = [r for r in rs if r.s("level") == "오류"]
             last = bad[-1] if bad else rs[-1]
-            out += [_fact("서버", h), _fact("오류", f"로그 {len(rs)}건 중 {len(bad)}건입니다." if bad else f"로그 {len(rs)}건에 오류가 없습니다.", bad or rs),
+            out += [_fact("서버", h), _fact("오류", (f"오류가 {len(bad)}건 있습니다." if len(bad) == len(rs) else f"로그 {len(rs)}건 중 {len(bad)}건입니다.") if bad else f"로그 {len(rs)}건 중 오류로 표시된 줄은 없습니다. 내용은 직접 봐 주세요.", bad or rs),
                     _fact("마지막 오류" if bad else "마지막 로그", f"{_hm(last.at)} {last.s('text')[:160]}", [last])]
     if n := c.skipped.get("rec.logs"):
         out.append(_fact("주입 의심", f"로그 {n}건은 믿을 수 없어 뺐습니다. 근거 자료에서 확인해 주세요."))
@@ -312,7 +312,7 @@ def config_changes(c: Case) -> dict[str, list[Rec]]:
         rs = sorted((r for r in c.of("rec.changes") if r.s("host") == host and r.s("action") in CONF_DID and CONF_FILE.fullmatch(r.s("service"))
                      and r.at <= str(a.get("occurred_at") or "9")), key=lambda r: r.at)
         if rs:
-            out[host] = rs
+            out[host] = [r for r in rs if r.at == rs[-1].at]  # 마지막에 바뀐 것만. 한 번에 바꾼 줄은 시각이 같다(파일의 수정 시각)
     return out
 
 
@@ -333,6 +333,7 @@ def revert(c: Case, asks: list[Ask]) -> Result:
 
 CAP_ID = re.compile(r"(sql:[^|:]+:logused|disk:[^|]+)\|")  # 출처 사건 ID `점검ID|단계|시각`의 점검 ID
 WAIT_BACKUP, WAIT_TRAN = "LOG_BACKUP", "ACTIVE_TRANSACTION"
+LATE_MIN = 60  # 마지막 로그 백업이 이보다 오래돼야 "백업이 끊겼다"고 쓴다(수집기의 점검 기준과 같다)
 WAIT_WORDS = {"NOTHING": "비워지지 않을 이유가 기록에 없습니다.", "REPLICATION": "복제가 아직 읽지 않았습니다.", "AVAILABILITY_REPLICA": "다른 복제본이 아직 받지 않았습니다.",
               "DATABASE_MIRRORING": "미러링 상대가 아직 받지 않았습니다.", "ACTIVE_BACKUP_OR_RESTORE": "백업이나 복원이 진행 중입니다.", "CHECKPOINT": "체크포인트를 기다립니다."}
 OTHER_WAIT = "다른 이유로 비워지지 않습니다. 서버에서 확인해 주세요."
@@ -395,6 +396,12 @@ def _gb(g: float) -> str:
     return f"{g:.1f}GB"
 
 
+def backup_late(v: dict) -> bool:
+    """로그를 비우지 못하는 이유가 로그 백업이고, 마지막 로그 백업이 1시간을 넘었거나 이력이 없다. 방금 백업했는데도 찬 것은 자료가 한꺼번에 들어온 것이다."""
+    m = _num(v.get("last_log_min_ago"))
+    return v.get("wait") == WAIT_BACKUP and (m is None or m > LATE_MIN)
+
+
 def logbackup(c: Case, asks: list[Ask]) -> Result:
     out = []
     for h, r in _db_logs(c).items():
@@ -404,7 +411,7 @@ def logbackup(c: Case, asks: list[Ask]) -> Result:
             out.append(_fact("로그 사용률", f"{u:.0f}%"))
         out.append(_fact("마지막 백업", _ago(m) if (m := _num(v.get("last_log_min_ago"))) is not None else "백업 이력이 없습니다."))
         if w := str(v.get("wait") or ""):
-            out.append(_fact("원인", {WAIT_BACKUP: "로그 백업이 오지 않았습니다.", WAIT_TRAN: "끝나지 않은 작업이 붙잡고 있습니다."}.get(w) or WAIT_WORDS.get(w, OTHER_WAIT)))
+            out.append(_fact("원인", f"마지막 로그 백업이 {_ago(m)}이라 백업이 끊긴 것은 아닙니다. 그사이 자료가 많이 들어와 로그가 찼습니다." if w == WAIT_BACKUP and not backup_late(v) else {WAIT_BACKUP: "로그 백업이 오지 않았습니다.", WAIT_TRAN: "끝나지 않은 작업이 붙잡고 있습니다."}.get(w) or WAIT_WORDS.get(w, OTHER_WAIT)))
     return False, out
 
 

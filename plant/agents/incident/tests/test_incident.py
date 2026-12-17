@@ -54,7 +54,7 @@ class FakeHub:
     def __init__(self, alerts, history=None, logins=(), fail=(), converse=None):
         self.alerts, self.history, self.logins, self.fail = alerts, checks() if history is None else history, logins, fail
         self.converse = converse or (200, {"text": "요약입니다.", "provider": "stub", "model": "m", "tier": "사외"})
-        self.calls, self.posted, self.space, self.changes = [], None, [], []
+        self.calls, self.posted, self.space, self.changes, self.logs = [], None, [], [], []
 
     def __call__(self, req):
         path, body = req.url.path, json.loads(req.content)
@@ -71,7 +71,7 @@ class FakeHub:
         if name == "investigations":
             self.posted = body
             return httpx.Response(200, json={"inv_seq": 1, "send_result": "기록만"})
-        items = {"ops.alerts": self.alerts, "ops.history": self.history, "ops.summary": list(self.logins), "rec.space": self.space, "rec.changes": self.changes}[name]
+        items = {"ops.alerts": self.alerts, "ops.history": self.history, "ops.summary": list(self.logins), "rec.space": self.space, "rec.changes": self.changes, "rec.logs": self.logs}[name]
         return httpx.Response(200, json={"items": items, "counts": {"errors": {"mes": {"code": "x"}} if name == "ops.summary" else {}}})
 
 
@@ -152,6 +152,10 @@ CASES = {
                          [row("sql:erp:logused", "중", first="중", changed_ago=0, log_used_pct=(82, 83)), row("sql:erp:logbackup")], "끝나지 않은 작업이 로그를 붙잡음", "있음"),
     "백업 상태를 모르는데 로그가 갑자기 참": ([alert(1, "sql:erp:logused", "중", asset="erp")],
                                 [row("sql:erp:logused", "중", first="정상", changed_ago=0, log_used_pct=(50, 85))], "데이터 변경 급증", "있음"),
+    "열린 작업은 없는데 로그가 갑자기 참": ([alert(1, "sql:erp:logused", "중", asset="erp", metrics={"open_tran": 0})],
+                                [row("sql:erp:logused", "중", first="정상", changed_ago=0, log_used_pct=(20, 86)), row("sql:erp:logbackup")], "데이터 변경 급증", "있음"),
+    "열린 작업이 있고 로그가 참": ([alert(1, "sql:erp:logused", "중", asset="erp", metrics={"open_tran": 2})],
+                          [row("sql:erp:logused", "중", first="중", changed_ago=0, log_used_pct=(82, 83)), row("sql:erp:logbackup")], "끝나지 않은 작업이 로그를 붙잡음", "있음"),
     "디스크가 찼는데 DB 로그도 큼": ([alert(1, "disk:data", "중", asset="data")],
                             [row("disk:data", "중", first="정상", changed_ago=0), row("sql:erp:logused", "중", first="정상", changed_ago=10)], "DB 로그 파일 증가", "있음"),
 }
@@ -396,3 +400,17 @@ def test_점검이_한_번뿐이면_변하지_않았다고_하지_않는다():
     for samples, want in ((1, None), (2, True)):
         c = Case([a], [a], {"disk:data": {**row("disk:data", "상", free_pct=(8.0, 8.0)), "samples": samples}}, [], T0, T0, timedelta())
         assert check_signal(sig, c, a).hit is want
+
+
+def test_멈춘_서비스의_오류_로그를_근거로_붙이고_다른_경보에서는_묻지_않는다():
+    hub = FakeHub([alert(1, "svc:erp", asset="erp")])
+    hub.logs = [{"ref": "L1"}, {"ref": "L2"}]
+    go(hub)
+    (asked,) = [b for n, b in hub.calls if n == "rec.logs"]
+    assert asked["args"]["host"] == "erp" and asked["args"]["level"] == "오류" and {"L1", "L2"} <= set(hub.posted["refs"])
+    hub = FakeHub([alert(1, "svc:erp", asset="erp")], fail=("rec.logs",))
+    go(hub)
+    assert hub.posted["refs"]  # 읽지 못해도 기록은 올린다
+    hub = FakeHub([alert(1, "disk:app", "중", asset="app")])
+    go(hub)
+    assert "rec.logs" not in [n for n, _ in hub.calls]

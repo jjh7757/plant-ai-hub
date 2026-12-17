@@ -1,18 +1,19 @@
-"""조치 서버 컨테이너 안에서 함께 도는 실습 자리 관리(시연 서버에만). 방문자가 용량 조치를 실제로 눌러 볼 수 있게 한다.
+"""조치 서버 컨테이너 안에서 함께 도는 체험용 자리 관리(시연 서버에만). 조사 체험의 문제를 **실제로 일으키고 되돌린다.**
 
-| 자리 | 무엇 | 비운 뒤 |
-|---|---|---|
-| 실습용 DB `erp_hist` | 로그 128MB 고정. 86%까지 채워 둔다 | 20분 뒤 다시 채운다 |
-| 실습용 폴더 `applog` | 보관 기간이 지난 로그 14개(2.0GB)와 오늘 로그(0.9GB). **크기만 있고 디스크를 쓰지 않는 파일**이다 | 20분 뒤 다시 만든다 |
-| 실습용 ERP(`svc.py`) | 멈춰 둔다. `erpconf` 문제를 시작하면 `ERP_ENV=prod`가 든 설정으로 띄워 시작하지 못하게 한다 | 20분 뒤 다시 멈춘다 |
-| 실습용 DNS(`svc.py`) | 발신 메일의 SPF와 DKIM이 틀린 설정으로 띄워 둔다 | 20분 뒤 다시 틀리게 한다 |
-| 원격 접속 계정(`accounts.sql`) | 잠기지 않은 상태 | 20분 뒤 잠금을 푼다 |
+| 문제 | 평소 | 시작하면(실제로 하는 일) | 되돌림 |
+|---|---|---|---|
+| `erpconf` | 업무 ERP 정상 | 운영 설정 파일에 개발용 키 한 줄을 넣고 다시 시작해 ERP가 멈춘다 | 설정을 정상본으로 |
+| `dblog` | 업무 DB `erp`의 로그는 거의 비어 있다(로그 파일은 256MB로 고정) | 대량 입력용 표 `lab.bulk_in`에 자료를 실제로 넣어 로그 사용률을 86%쯤까지 올리고 표를 비운다. 90%에 닿으면 입력을 멈추고 로그 백업을 부탁한다 | 로그 백업을 **백업 서비스에 부탁**한다(`ask_backup.py`) |
+| `disklog` | 업무 서버의 로그 볼륨(1GB 안팎의 실제 파일 시스템, ERP의 `erp.log`도 여기): 보관 기간이 지난 로그 14개 + 작은 오늘 로그, 여유 20% 이상 | 오늘 로그에 실제로 글을 써서 여유를 13%쯤으로 | 오래된 파일과 늘어난 오늘 로그를 처음 상태로 |
+| `dns` | 실습용 DNS 정상 | SPF 주소와 DKIM 이름을 틀리게 한다 | 20분 뒤(조치 서버가 쓰는 설정 되돌리기로도) |
+| 원격 접속 계정 | 잠기지 않은 상태 | (조치로 잠글 수 있다) | 조사가 시작되면 잠금을 푼다 |
 
-- 누가 조사 체험을 시작하면 기다리지 않고 모두 처음 상태로 돌린다. 화면에서 건 차단과 분리도 푼다. 허브가 `LAB_SIGNAL` 파일을 새로 쓰는 것으로 안다(허브는 이 자리에 다른 길이 없다).
-  그래야 앞사람이 비운 직후에 맡긴 조사에서도 조치를 실행할 수 있다.
-- 업무 DB와 서버의 실제 로그는 여기서 다루지 않는다. 로그인 `lab_op`는 실습용 DB만 채우고 백업할 수 있다.
-- 채울 때마다 백업 자리를 비우고 전체 백업을 새로 받는다. 그래서 여러 번 눌러도 백업 파일이 쌓이지 않고 로그 백업의 순서는 이 자리 안에서 이어진다.
-- 실패해도 조치 서버는 계속 돈다. 그때 화면에는 용량 조치를 할 수 없다고 나온다.
+- 문제를 시작하면 먼저 모두 처음 상태로 돌린다(한 번에 하나). 화면에서 건 차단과 분리도 푼다. 허브가 `LAB_SIGNAL` 파일을 새로 쓰는 것으로 안다.
+- 아무도 조치하지 않으면 8분 뒤 되돌린다(`ERP_BACK_SEC`). 방금까지 이상이었던 곳은 운영 수집기가 정상을 본 뒤에야 다시 일으킨다. 그래야 새 경보가 난다.
+- ERP는 연습용이 아니다. 멈춘 동안 방문자 모두가 ERP를 쓰지 못하고, DB 로그가 찬 동안에도 저장이 느려질 수 있다. 그래서 되돌리는 시간을 짧게 둔다.
+- **업무 DB의 로그 백업은 여기서 하지 않는다.** 조치 서버는 업무 백업의 비밀번호·키·저장소를 갖지 않는다. 백업 서비스에 부탁하고(`ask_backup.py`) 답을 기다릴 뿐이다.
+  다른 저장소에 백업하거나 복구 모델을 바꿔 로그를 비우면 백업 체인이 끊기므로 하지 않는다. 로그인 `lab_op`는 `lab.bulk_in`에 넣고 비우기와 서버 상태 읽기만 된다.
+- 실패해도 조치 서버는 계속 돈다. 그때 화면에는 조치를 할 수 없다고 나온다.
 """
 
 from __future__ import annotations
@@ -28,40 +29,95 @@ import urllib.request
 from datetime import date, timedelta
 from pathlib import Path
 
+import ask_backup
 import svc
 from relay import HOST, PORT, respond_side
 
 log = logging.getLogger("lab")
-DB = "erp_hist"
-LOGS = Path(os.environ.get("LAB_LOG_DIR", "/var/lib/plant/lab-log"))
-REPO = Path(os.environ.get("PLANTBACKUP_DATA_DIR", "/var/lib/plant/lab-backup"))
-STAGING = Path(os.environ.get("PLANTBACKUP_STAGING_DIR", "/var/lib/plant/lab-staging"))
-BACKUP = os.environ.get("LAB_BACKUP_BIN", "/app/plant/ops/backup/.venv/bin/plantbackup")
+DB = "erp"
+BULK = "lab.bulk_in"
+LOGS = Path(os.environ.get("LAB_LOG_DIR", "/var/log/plant-app"))
 SIGNAL = Path(os.environ.get("LAB_SIGNAL", "/run/lab-signal/want"))
-FILL_PCT, LOW_PCT = 86, 80  # 여기까지 채운다 / 이보다 낮으면 누군가 비운 것이다
-AGAIN_SEC = 1200  # 조치한 화면이 보는 동안 다시 나빠지지 않게 넉넉히 둔다. 새 조사를 시작하면 기다리지 않는다
+FILL_PCT, LOW_PCT, STOP_PCT = 86, 80, 90  # 여기까지 채운다 / 이보다 낮아야 정상이다 / 이에 닿으면 입력을 멈추고 로그 백업을 부탁한다
 KEEP_DAYS, OLD_FILES = 7, 14
-OLD_SIZE, TODAY_SIZE = 150_000_000, 930_000_000
-MAX_BATCH = 400  # 채우기 한 번의 상한(한 묶음이 약 0.5MB라 로그 크기를 넘지 않는다)
+FREE_PCT, FREE_FILL = 20, 13  # 평소의 여유(%)는 이 이상이어야 한다 / 시작하면 여유를 이만큼으로 줄인다(10 미만이면 심각도가 달라진다)
+AGAIN_SEC = 1200  # 실습용 DNS처럼 아무도 지켜보지 않는 자리를 다시 틀리게 하기까지
+ERP_BACK_SEC = 480  # 아무도 조치하지 않으면 이만큼 뒤 되돌린다
+SEEN_SEC = 25  # 운영 수집기(10초마다)가 정상을 두 번 볼 시간. 그래야 다시 나빠졌을 때 새 경보를 보낸다
+FRESH_SEC = 60  # 이보다 방금 고쳐졌으면 수집기가 정상을 볼 때까지 기다린다
+MB = 1024 * 1024
+MAX_VOLUME = 2 * 1024 ** 3  # 로그 볼륨은 1GB 안팎이다. 이보다 크면 루프 볼륨이 붙지 않아 루트 디스크가 보이는 것이므로 아무것도 쓰거나 지우지 않는다
+BATCH_ROWS = 500  # 입력 한 번(약 2MB의 로그)
 
 
-# ---------------------------------------------------------------- 폴더
+# ---------------------------------------------------------------- 로그 볼륨
+
+def free_pct() -> float:
+    u = shutil.disk_usage(LOGS)
+    return u.free / u.total * 100
+
 
 def old_files(now: float | None = None) -> int:
     limit = (now or time.time()) - KEEP_DAYS * 86400
-    return sum(1 for p in LOGS.glob("*.log") if p.stat().st_mtime < limit)
+    return sum(1 for p in LOGS.glob("app-*.log") if p.stat().st_mtime < limit)
+
+
+def volume_ok() -> bool:
+    return shutil.disk_usage(LOGS).total <= MAX_VOLUME
+
+
+def _block() -> bytes:
+    """한 줄이 로그처럼 보이는 1MB. 구멍이 아니라 쓰는 때의 시각으로 쓴 글이다."""
+    line = f"{time.strftime('%Y-%m-%d %H:%M:%S')} INFO erp.batch 정산 작업 처리 중 건수=120 소요=35ms 사용자=200031 요청=a1b2c3d4e5f6\n".encode()
+    return (line * (MB // len(line) + 1))[:MB]
+
+
+def write_text(path: Path, size: int) -> None:
+    """`size`바이트를 실제로 쓴다(덧붙인다). 디스크가 가득 차면 거기서 멈춘다."""
+    block, left = _block(), size
+    with path.open("ab") as f:
+        while left > 0:
+            f.write(block[:min(left, MB)])
+            left -= MB
+        f.flush()
 
 
 def make_files(now: float | None = None) -> None:
+    """평소 상태: 보관 기간이 지난 로그 14개와 작은 오늘 로그. 여유는 약 25%다(ERP의 `erp.log`가 같은 볼륨을 쓴다)."""
+    if not volume_ok():
+        raise RuntimeError("로그 볼륨이 정한 크기보다 큽니다(루프 볼륨이 붙지 않았을 수 있습니다). 쓰지 않습니다.")
     now = now or time.time()
-    for p in LOGS.glob("*.log"):
+    for p in LOGS.glob("app-*.log"):
         p.unlink()
+    total = shutil.disk_usage(LOGS).total
     today = date.fromtimestamp(now)
     for ago in [0, *range(KEEP_DAYS + 1, KEEP_DAYS + 1 + OLD_FILES)]:
         p = LOGS / f"app-{today - timedelta(days=ago)}.log"
-        with p.open("wb") as f:
-            f.truncate(TODAY_SIZE if ago == 0 else OLD_SIZE)  # 빈 구멍만 있는 파일: 크기는 보이지만 자리를 쓰지 않는다
+        write_text(p, 4 * MB if ago == 0 else int(total * 0.70 / OLD_FILES))
         os.utime(p, (now - ago * 86400,) * 2)
+
+
+def disk_bad() -> bool:
+    if not volume_ok():
+        return False  # 손대지 않는다
+    return free_pct() < FREE_PCT or old_files() < OLD_FILES  # 정리됐거나 만들다 만 상태도 평소가 아니다
+
+
+def set_disk(case: str = "", sleep=time.sleep, now=time.time) -> None:
+    """고른 문제가 `disklog`면 오늘 로그를 실제로 키워 여유를 줄이고, 아니면 이상이 남아 있을 때만 평소 상태로 되돌린다."""
+    if not volume_ok():
+        if case == "disklog":
+            raise RuntimeError("로그 볼륨이 정한 크기보다 큽니다(루프 볼륨이 붙지 않았을 수 있습니다). 채우지 않습니다.")
+        return
+    if bad := disk_bad():
+        make_files(now())
+    if case != "disklog":
+        return
+    if bad or now() - LOGS.stat().st_mtime < FRESH_SEC:  # 방금까지 나빴거나 방금 정리됐다. 수집기가 정상을 본 뒤에 나빠져야 새 경보가 난다
+        sleep(SEEN_SEC)
+    today = LOGS / f"app-{date.fromtimestamp(now())}.log"
+    while free_pct() > FREE_FILL:
+        write_text(today, 8 * MB)
 
 
 # ---------------------------------------------------------------- DB
@@ -79,37 +135,107 @@ def used_pct(cur) -> int:
     return int(cur.fetchone()[0])
 
 
-def clear(folder: Path) -> None:
-    for p in folder.iterdir():
-        shutil.rmtree(p) if p.is_dir() else p.unlink()
+def log_pct() -> int:
+    with connect("master") as conn:
+        return used_pct(conn.cursor())
+
+
+def backup_log(tries: int = 2) -> None:
+    """로그 백업을 백업 서비스에 부탁한다. 실패하면 새 부탁으로 다시 해 본다."""
+    why = ""
+    for _ in range(tries):
+        ok, why = ask_backup.ask()
+        if ok:
+            return
+    raise RuntimeError(f"로그 백업을 받지 못했습니다: {why}")
 
 
 def fill_log() -> int:
-    """백업 자리를 비우고 전체 백업을 받은 뒤(이때부터 로그가 쌓인다) 로그를 채운다."""
-    clear(REPO)
-    clear(STAGING)
-    p = subprocess.run([BACKUP, "full", "--only", DB, "--no-report"], capture_output=True, timeout=300)
-    if p.returncode:
-        raise RuntimeError(f"전체 백업 실패(종료 코드 {p.returncode})")
+    """대량 입력용 표에 자료를 넣어 로그를 채우고 자료는 비운다(로그는 로그 백업 때까지 남는다). 90%에 닿으면 입력만 멈춘다."""
     with connect(DB) as conn:
         cur = conn.cursor()
-        for _ in range(MAX_BATCH):
-            if (pct := used_pct(cur)) >= FILL_PCT:
-                break
-            cur.execute("INSERT dbo.hist_row(pad) SELECT TOP 110 'x' FROM sys.all_objects")
-        cur.execute("TRUNCATE TABLE dbo.hist_row")  # 자료는 남기지 않는다(로그는 백업할 때까지 남는다)
+        try:
+            while (pct := used_pct(cur)) < FILL_PCT:
+                cur.execute(f"INSERT {BULK}(pad) SELECT TOP {BATCH_ROWS} 'x' FROM sys.all_objects")
+        finally:
+            cur.execute(f"TRUNCATE TABLE {BULK}")
         return pct
 
 
-def log_low() -> bool:
+def log_bad() -> bool:
+    return log_pct() >= LOW_PCT
+
+
+def back_age(cur) -> float:
+    """마지막 로그 백업이 몇 초 전인가(없으면 아주 큰 값)."""
+    cur.execute("SELECT DATEDIFF(second, MAX(backup_finish_date), GETDATE()) FROM msdb.dbo.backupset WHERE database_name = %s AND type = 'L'", (DB,))
+    return float(v) if (v := cur.fetchone()[0]) is not None else 1e9
+
+
+def set_db(case: str = "", sleep=time.sleep) -> None:
+    """고른 문제가 `dblog`면 업무 DB의 로그를 실제로 채우고, 아니면 로그가 찬 채로 남아 있을 때만 로그 백업으로 되돌린다."""
+    if log_bad():
+        backup_log()
+    if case != "dblog":
+        return
     with connect("master") as conn:
-        return used_pct(conn.cursor()) < LOW_PCT
+        if back_age(conn.cursor()) < FRESH_SEC:  # 방금 비워졌다. 수집기가 정상을 본 뒤에 채워야 새 경보가 난다
+            sleep(SEEN_SEC)
+    try:
+        fill_log()
+    finally:
+        if log_pct() >= STOP_PCT:  # 가득 차면 ERP의 저장이 모두 실패한다. 입력은 이미 멈췄고 비운다
+            backup_log()
 
 
-# ---------------------------------------------------------------- 실습용 ERP와 DNS
+# ---------------------------------------------------------------- 업무 ERP
 
-ERP_GOOD = "# 실습용 ERP의 설정\nERP_GW_MODE=fake\nERP_DOCS=0\n"
-ERP_BAD = ERP_GOOD + "ERP_ENV=prod\n"  # 비밀 키 없이 운영 방식으로 바꿔 시작하지 못한다(조사 기록 erpconf와 같은 한 줄)
+ERP_CASE = "erpconf"
+ERP_GOOD = "# 업무 ERP의 운영 설정(비밀값은 여기에 두지 않는다)\nERP_ENV=prod\nERP_DOCS=0\n"
+ERP_BAD = ERP_GOOD + "ERP_SECRET_KEY=change-me-long-random-secret\n"  # 저장소에 공개된 개발용 값. 운영에서는 ERP가 시작을 거절한다
+
+
+def erp_up() -> bool:
+    return http_up(f"http://127.0.0.1:{svc.ERP_PORT}/api/v1/health")
+
+
+def erp_changed() -> bool:
+    p = svc.ERP_CONF / "erp.env"
+    return p.exists() and p.read_text(encoding="utf-8") != ERP_GOOD
+
+
+def touched(now: float) -> float:
+    """설정이나 다시 시작 부탁을 마지막으로 적은 지 몇 초."""
+    at = [p.stat().st_mtime for n in ("erp.env", "erp.want") if (p := svc.ERP_CONF / n).exists()]
+    return now - max(at) if at else 1e9
+
+
+def write_erp(text: str) -> None:
+    svc.put(svc.ERP_CONF / "erp.env", text)
+    if not svc.ask("erp", True):
+        raise RuntimeError("업무 ERP의 관리 프로그램이 답하지 않는다")
+
+
+def set_erp(case: str = "", sleep=time.sleep, now=time.time) -> None:
+    """고른 문제가 `erpconf`면 업무 ERP를 실제로 멈추고, 아니면 바뀐 설정이 남아 있을 때만 되돌린다."""
+    svc.put(svc.ERP_CONF / "erp.env.good", ERP_GOOD)
+    if not (svc.ERP_CONF / "erp.env").exists():
+        svc.put(svc.ERP_CONF / "erp.env", ERP_GOOD)  # 처음 한 번. 컨테이너의 환경 변수와 같은 값이라 다시 시작하지 않는다
+    elif erp_changed():
+        write_erp(ERP_GOOD)
+    if case != ERP_CASE:
+        return
+    if touched(now()) < 60:  # 방금까지 멈춰 있었다. 수집기가 정상을 보고 나서 멈춰야 새 경보가 난다
+        for _ in range(60):
+            if erp_up():
+                break
+            sleep(1)
+        sleep(SEEN_SEC)
+    write_erp(ERP_BAD)
+
+
+# ---------------------------------------------------------------- 실습용 DNS
+
 DKIM = "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A"  # 실습용 조각. 실제로 쓰는 공개 키가 아니다
 DNS_GOOD = f'# 실습용 DNS의 설정\ntxt-record={svc.DOMAIN},"v=spf1 {svc.SENDER} -all"\ntxt-record=mail._domainkey.{svc.DOMAIN},"{DKIM}"\n'
 DNS_BAD = DNS_GOOD.replace(svc.SENDER, "ip4:10.90.40.99").replace("mail._domainkey", "mail-old._domainkey")  # 조사 기록 dns와 같은 바뀜
@@ -123,21 +249,8 @@ def http_up(url: str) -> bool:
         return False
 
 
-def erp_up() -> bool:
-    return http_up(f"http://127.0.0.1:{svc.ERP_PORT}/api/v1/health")
-
-
 def dns_up() -> bool:
     return http_up(f"http://127.0.0.1:{svc.STATUS_PORT}/dns")
-
-
-def break_erp(case: str = "") -> None:
-    """`erpconf`면 틀린 설정으로 시작하게 해 실패시키고, 그 밖에는 설정은 그대로 두고 멈춘다(프로세스만 죽은 사고 erpkill과 같다)."""
-    bad = case == "erpconf"
-    svc.put(svc.CONF / "erp.env.good", ERP_GOOD)
-    svc.put(svc.CONF / "erp.env", ERP_BAD if bad else ERP_GOOD)
-    if not svc.ask("erp", bad):
-        raise RuntimeError("실습용 ERP가 답하지 않는다")
 
 
 def break_dns(case: str = "") -> None:
@@ -176,10 +289,10 @@ def open_wall(case: str = "") -> None:
 # ---------------------------------------------------------------- 돌보기
 
 class Spot:
-    """비워진 지 `AGAIN_SEC`초가 지나면 다시 채운다. 처음 볼 때는 바로 채운다. `always`면 조사가 시작될 때 비었든 아니든 다시 만든다."""
+    """비워진 지 `again`초가 지나면 다시 채운다. 처음 볼 때는 바로 채운다. `always`면 조사가 시작될 때 비었든 아니든 다시 만든다."""
 
-    def __init__(self, name: str, empty, fill, clock=time.monotonic, always: bool = False):
-        self.name, self.empty, self.fill, self.clock, self.always = name, empty, fill, clock, always
+    def __init__(self, name: str, empty, fill, clock=time.monotonic, always: bool = False, again: float = AGAIN_SEC):
+        self.name, self.empty, self.fill, self.clock, self.always, self.again = name, empty, fill, clock, always, again
         self.since: float | None = None
         self.first = True
 
@@ -189,7 +302,7 @@ class Spot:
             return False
         now = self.clock()
         self.since = now if self.since is None else self.since
-        if not self.first and not at_once and now - self.since < AGAIN_SEC:
+        if not self.first and not at_once and now - self.since < self.again:
             return False
         self.fill(case) if self.always else self.fill()
         self.since, self.first = None, False
@@ -237,8 +350,10 @@ def keep(spots: list[Spot], every: float = 20) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    spots = [Spot("방화벽", lambda: False, open_wall, always=True), Spot("원격 접속 계정", locked, unlock, always=True), Spot("실습용 ERP", erp_up, break_erp, always=True),
-             Spot("실습용 DNS", dns_up, break_dns, always=True), Spot("applog", lambda: old_files() == 0, make_files), Spot(DB, log_low, fill_log)]
+    spots = [Spot("업무 ERP", erp_changed, set_erp, always=True, again=ERP_BACK_SEC), Spot("방화벽", lambda: False, open_wall, always=True),
+             Spot("원격 접속 계정", locked, unlock, always=True), Spot("실습용 DNS", dns_up, break_dns, always=True),
+             Spot("로그 볼륨", disk_bad, set_disk, always=True, again=ERP_BACK_SEC), Spot("업무 DB 로그", log_bad, set_db, always=True, again=ERP_BACK_SEC),
+             Spot("업무 DB 로그 안전장치", lambda: log_pct() >= STOP_PCT, backup_log, again=0)]  # 체험 중이 아닐 때도 90%에 닿으면 바로 백업을 부탁한다(실패하면 20초 뒤 다시)
     threading.Thread(target=keep, args=(spots,), daemon=True).start()
     asyncio.run(respond_side())
 

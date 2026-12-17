@@ -8,6 +8,7 @@ import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
 import { capacity, personalHosts } from "../lib/actions";
 import { modelCause, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
+import { liveText, type LiveText } from "../lib/live";
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
 import { Evidence, SectionView } from "../parts/Report";
@@ -78,7 +79,7 @@ function Detail({ seq }: { seq: number }) {
   }, [live, reload]);
   if (error) return <ErrorLine text={error} />;
   if (!d) return <Empty>불러오는 중...</Empty>;
-  const done = d.status === "완료";
+  const done = d.status === "완료", waiting = !!d.drill?.live && d.alerts.length === 0;
   const [head, ...sections] = normalizeSections(d.shown);
   const isCause = (s: Section) => /^(원인 후보|규칙 판정)/.test(s.title), isTime = (s: Section) => s.title === "시간 순서";
   const is = (name: string) => (s: Section) => s.title === `[모델 의견] ${name}`;
@@ -88,12 +89,13 @@ function Detail({ seq }: { seq: number }) {
   const left = d.todo.filter((x) => x.kind !== "조회" && x.acts.length === 0).length;
   return (
     <div>
-      <PageTitle title={d.title ?? d.alerts[0]?.title ?? `조사 ${d.inv_seq}`}
-        state={<><Badge name={stateOf(d)} /><span className="text-ink-2">{dt(d.alerts[0]?.occurred_at ?? d.opened_at)} 발생</span>{d.archive && <span className="badge" title={d.archive.source}>옮겨 실은 기록</span>}{d.drill && <span className="badge">조사 체험</span>}</>} />
-      {d.status === "실패" && <div className="gf-down" role="alert">조사에 실패했습니다. 경보를 직접 확인해 주세요.</div>}
+      <PageTitle title={d.title ?? d.alerts[0]?.title ?? d.drill?.title ?? `조사 ${d.inv_seq}`}
+        state={<><Badge name={stateOf(d)} /><span className="text-ink-2">{dt(d.alerts[0]?.occurred_at ?? d.opened_at)} 발생</span>{d.archive && <span className="badge" title={d.archive.source}>옮겨 실은 기록</span>}{d.drill && (d.drill.live ? <span className="badge badge-bad">실제 장애</span> : <span className="badge">조사 체험</span>)}</>} />
+      {d.status === "실패" && <div className="gf-down" role="alert">{d.drill?.live && d.alerts.length === 0 ? `운영 수집기의 경보가 오지 않아 조사를 시작하지 못했습니다. ${liveText(d.drill.case)?.back ?? ""}` : "조사에 실패했습니다. 경보를 직접 확인해 주세요."}</div>}
       {d.drill?.story && <p className="m-0 mb-4 max-w-[900px] ">{d.drill.title} {d.drill.story} <span className="text-ink-2">(이 설명은 AI에게 주지 않았습니다.)</span> {done && <Link className="link" to="/investigations">다른 문제 맡겨 보기</Link>}</p>}
-      {live && <div className="mb-4" role="status"><span className="live" aria-hidden="true" />{steps.length > 0 ? `AI가 기록 ${steps.length}건을 찾아봤고, 이어서 조사하고 있습니다.` : "AI가 경보를 받아 조사를 시작했습니다."}</div>}
-      {!done ? <><Block title="들어온 경보"><Alerts d={d} /></Block>{steps.length > 0 && <Block title="AI가 찾아본 기록"><Steps d={d} rows={steps} /></Block>}</> : (
+      {live && waiting && <Waiting since={d.opened_at} what={liveText(d.drill?.case)} />}
+      {live && !waiting && <div className="mb-4" role="status"><span className="live" aria-hidden="true" />{steps.length > 0 ? `AI가 기록 ${steps.length}건을 찾아봤고, 이어서 조사하고 있습니다.` : "AI가 경보를 받아 조사를 시작했습니다."}</div>}
+      {!done ? <>{d.alerts.length > 0 && <Block title="들어온 경보"><Alerts d={d} /></Block>}{steps.length > 0 && <Block title="AI가 찾아본 기록"><Steps d={d} rows={steps} /></Block>}</> : (
         <>
           <Tabs items={TABS.filter((t) => t.key !== "steps" || steps.length > 0).map((t) => (t.key === "todo" && left > 0 ? { ...t, label: `${t.label} ${left}` } : t))} on={tab} onPick={setTab} />
           {tab === "summary" && <Summary d={d} cause={sections.filter(isModelCause).map((s) => modelCause(s.lines))[0] ?? null} onMore={() => setTab("todo")} left={left} />}
@@ -103,7 +105,8 @@ function Detail({ seq }: { seq: number }) {
           {tab === "evidence" && (
             <>
               {d.archive && <Origin a={d.archive} />}
-              {d.drill && <Block title="기록의 출처"><p className="m-0">실습용 서버에서 {dt(d.drill.captured_at)}에 실제로 벌인 일의 기록입니다. 시각만 지금으로 옮겼고, 조사는 이 서버에서 새로 했습니다.</p></Block>}
+              {d.drill?.live && <Block title="기록의 출처"><p className="m-0">{liveText(d.drill.case)?.origin ?? "이 서버에서 실제로 일으킨 장애입니다."} 경보와 기록은 모두 운영 수집기가 보낸 것이고, 저장해 둔 자료는 쓰지 않았습니다.</p></Block>}
+              {d.drill && !d.drill.live && <Block title="기록의 출처"><p className="m-0">실습용 서버에서 {dt(d.drill.captured_at)}에 실제로 벌인 일의 기록입니다. 시각만 지금으로 옮겼고, 조사는 이 서버에서 새로 했습니다.</p></Block>}
               {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} items={d.evidence} />)}
               <Rejected lines={sections.filter(isRejected).flatMap((s) => s.lines)} />
               {sections.filter(isCause).map((s, i) => <Rules key={i} s={s} rule={found} />)}
@@ -115,6 +118,17 @@ function Detail({ seq }: { seq: number }) {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** 문제를 일으킨 뒤 운영 수집기가 경보를 보낼 때까지. ERP를 멈춘 문제는 ERP가 정말 열리지 않는지 바로 눌러 볼 수 있다. */
+function Waiting({ since, what }: { since: string; what?: LiveText }) {
+  const erp = `${window.location.protocol}//${window.location.host.replace(/^hub\./, "erp.")}/`;
+  return (
+    <div className="mb-4" role="status">
+      <p className="m-0 mb-2"><span className="live" aria-hidden="true" />{dt(since)}에 {what?.did ?? "문제를 일으켰습니다"}. 운영 수집기가 알아채고 경보를 보내면 AI가 조사를 시작합니다. 보통 1분 안에 시작합니다.</p>
+      {what?.open === "erp" && erp.includes("//erp.") && <a className="link" href={erp} target="_blank" rel="noreferrer">ERP가 정말 멈췄는지 열어 보기</a>}
     </div>
   );
 }

@@ -18,6 +18,7 @@ from .judge import Case, Finding, evaluate, find_playbook
 MAX_HISTORY = timedelta(hours=47)  # ops.history·ops.summary는 48시간까지
 SPACE_BOOKS = ("dblog", "disk")  # 용량 부족을 보는 지침(`playbooks.toml`의 key)
 
+MAX_LOG_REFS = 5  # 오류 로그 근거는 서버마다 이만큼만 붙인다
 CONF_DID = ("추가", "삭제", "수정")  # 설정 파일의 줄이 바뀐 기록(시작·중지는 뺀다)
 
 
@@ -103,6 +104,20 @@ def change_refs(client: HubClient, case: Case, findings: list[Finding], run_id: 
     return out
 
 
+def log_refs(client: HubClient, case: Case, findings: list[Finding], run_id: str) -> list[str]:
+    """응답이 멈춘 서비스의 서버에 남은 오류 로그(종료 코드 같은 글). 단계별 조사가 없어도 화면이 마지막 오류를 보여 준다. 원인이라고 적지는 않는다."""
+    hosts = [str(f.trigger.get("asset") or "").split("(")[0].strip() for f in findings
+             if f.trigger.get("source") == "서버점검" and (f.playbook or {}).get("key") not in SPACE_BOOKS]
+    out: list[str] = []
+    for host in dict.fromkeys(h for h in hosts if h):
+        try:
+            items = client.tool("rec.logs", {"host": host, "level": "오류", "since": max(case.start, case.now - MAX_HISTORY).isoformat()}, run_id).get("items") or []
+        except HubError:  # 없어도 기록은 올린다
+            continue
+        out += [x["ref"] for x in items[:MAX_LOG_REFS] if x.get("ref")]
+    return out
+
+
 def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None, card: bool = False,
         table: bool = False, prior: bool = False) -> Outcome:
     """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
@@ -142,6 +157,7 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
         sections = [compose.header(case, findings), *partial, *rule, timeline, steps, unknowns, model]
         evidence = space_refs(client, case, findings, run_id)
     evidence += change_refs(client, case, findings, run_id)
+    evidence += log_refs(client, case, findings, run_id)
     causes = compose.merge_causes(findings, done)
     res = client.investigation(run_id, sections, causes, list(dict.fromkeys(evidence + refs))[:200], note)
     return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"), inv)

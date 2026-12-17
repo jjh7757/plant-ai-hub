@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 
-from .todo import REMOTE, WAIT_BACKUP, WAIT_TRAN, Case, Rec, _ago, _db_logs, _group, _name, _num, _trans, _uniq, _vals, capacity_kind, case_of, config_changes
+from .todo import REMOTE, WAIT_BACKUP, _folders, backup_late, WAIT_TRAN, Case, Rec, _ago, _db_logs, _group, _name, _num, _trans, _uniq, _vals, capacity_kind, case_of, config_changes
 
 PASS, BLOCKED, GUESS = "통과", "차단", "추정"
 BAD, WARN = "이상", "주의"
@@ -130,12 +130,23 @@ def build(alerts: list[dict], items: list[dict]) -> dict:
         if (kind := capacity_kind(a)) == "disk":
             if name in WHERE:
                 mark(name, BAD, "디스크 여유 부족")
+                for (host, folder), r in _folders(c).items():  # 커진 폴더와 늘어난 크기, 보관 기간이 지난 파일(수집기가 잰 폴더 기록)
+                    v = _vals(r)
+                    gb, grew, old = _num(v.get("gb")), _num(v.get("grew_gb")), int(_num(v.get("old_files")) or 0)
+                    if host == name and gb is not None:
+                        days = f"보관 {int(_num(v['keep_days']))}일" if _num(v.get("keep_days")) is not None else "보관 기간"
+                        hops.append({"from": WHERE[name], "to": [], "state": PASS, "at": str(a.get("occurred_at") or ""), "refs": _refs([r]),
+                                     "text": f"폴더 {folder}가 {gb:.1f}GB입니다." + (f" 지난 기록보다 {grew:.1f}GB 늘었습니다." if grew is not None and grew >= 0.05 else "")
+                                     + (f" {days}이 지난 파일이 {old}개 남아 있습니다." if old else "")})
         elif kind == "dblog":
             r = _db_logs(c).get(name)
             v = _vals(r) if r else {}
             used, wait, at = _num(v.get("used_pct")), v.get("wait"), str(a.get("occurred_at") or "")
             mark("db", BAD, f"로그 {used:.0f}% 사용" if used is not None else "로그 사용률 높음")
-            if wait == WAIT_BACKUP:
+            if wait == WAIT_BACKUP and not backup_late(v):  # 방금 백업했는데도 찼다: 백업 서버는 탓하지 않는다
+                hops.append({"from": "db", "to": [], "state": PASS, "at": at, "refs": _refs([r]),
+                             "text": f"{name} 로그가 빠르게 찼습니다. 마지막 로그 백업은 {_ago(_num(v.get('last_log_min_ago')))}입니다."})
+            elif wait == WAIT_BACKUP:
                 ago = _num(v.get("last_log_min_ago"))
                 mark("backupsrv", WARN, "로그 백업 중단")
                 hops.append({"from": "backupsrv", "to": ["db"], "state": BLOCKED, "at": at, "refs": _refs([r]),

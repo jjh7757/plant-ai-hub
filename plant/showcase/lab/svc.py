@@ -1,13 +1,13 @@
-"""실습용 서비스 둘(시연 서버에만). 조사 화면의 "설정 되돌리기"와 "서비스 다시 시작"을 실제로 눌러 볼 자리다. 업무 ERP나 회사 DNS와는 상관없다.
+"""조사 화면의 "설정 되돌리기"와 "서비스 다시 시작"이 가는 길(시연 서버에만).
 
 | 이름 | 무엇 | 정상으로 보는 때 |
 |---|---|---|
-| `erp` | **진짜 ERP 프로그램**(`erp serve`)을 빈 SQLite로 띄운 것. 설정은 `erp.env` | `GET /api/v1/health`가 200 |
-| `dns` | dnsmasq. 설정은 `dnsmasq.conf` | 발신 메일의 SPF와 DKIM 레코드를 물어 바른 답이 온다(`GET :8053/dns`) |
+| `erp` | **업무 ERP**. 컨테이너 `erp`의 관리 프로그램(`erp_run.py`)이 부탁을 받는다. 설정은 `erp.env` | `GET /api/v1/health`가 200 |
+| `lab-dns` | 실습용  dnsmasq. 설정은 `dnsmasq.conf` | 발신 메일의 SPF와 DKIM 레코드를 물어 바른 답이 온다(`GET :8053/dns`) |
 
 - `svc.py run`: 컨테이너 `lab-svc`가 돈다. 조치 서버와 같은 이름공간에서 127.0.0.1에만 연다. `<이름>.want`가 바뀌면 그대로 띄우거나 멈추고 `<이름>.ack`에 적는다.
-- `svc.py restart lab-erp`: 조치 서버가 부른다(`PLANTRESPOND_RESTART_CMD`). 부탁을 적고 받아들여질 때까지 기다린다. 살아났는지는 조치 서버가 상태 주소로 따로 본다.
-- 설정 폴더(`CONF`)는 조치 서버만, 답 폴더(`ACK`)는 이 컨테이너만 쓴다.
+- `svc.py restart erp`: 조치 서버가 부른다(`PLANTRESPOND_RESTART_CMD`). 부탁을 적고 받아들여질 때까지 기다린다. 살아났는지는 조치 서버가 상태 주소로 따로 본다.
+- 설정 폴더(`CONF`, `ERP_CONF`)는 조치 서버만, 답 폴더(`ACK`, `ERP_RUN`)는 그 서비스의 컨테이너만 쓴다. ERP의 화면 글(`erp.log`)은 로그 볼륨(`ERP_LOG`)에 둔다.
 """
 
 from __future__ import annotations
@@ -26,7 +26,11 @@ from pathlib import Path
 
 CONF = Path(os.environ.get("LAB_CONF_DIR", "/run/lab-conf"))
 ACK = Path(os.environ.get("LAB_ACK_DIR", "/run/lab-svc"))
-NAMES = ("erp", "dns")
+ERP_CONF = Path(os.environ.get("ERP_CONF_DIR", "/run/erp-conf"))
+ERP_RUN = Path(os.environ.get("ERP_RUN_DIR", "/run/erp-run"))
+ERP_LOG = Path(os.environ.get("ERP_LOG_DIR", "/var/log/plant-app"))  # 업무 서버의 로그 볼륨(크기가 정해진 파일 시스템). 가득 차도 ERP는 멈추지 않는다
+NAMES = ("dns",)  # 이 컨테이너가 돌보는 것
+TARGETS = {"erp": "erp", "lab-dns": "dns"}  # `restart`가 받는 이름
 ERP_PORT, DNS_PORT, STATUS_PORT = 8100, 5353, 8053
 DOMAIN, SENDER = "garampower.example", "ip4:10.90.40.25"
 
@@ -38,14 +42,19 @@ def put(path: Path, text: str) -> None:
     os.replace(new, path)
 
 
+def places(name: str) -> tuple[Path, Path]:
+    """(부탁을 적는 폴더, 답이 오는 폴더)"""
+    return (ERP_CONF, ERP_RUN) if name == "erp" else (CONF, ACK)
+
+
 def ask(name: str, run: bool, wait_sec: float = 15) -> bool:
     """띄우거나(`run`) 멈추라고 적고, 받아들여질 때까지 기다린다."""
-    n = time.time_ns()
-    put(CONF / f"{name}.want", json.dumps({"n": n, "run": run}))
+    n, (conf, ack) = time.time_ns(), places(name)
+    put(conf / f"{name}.want", json.dumps({"n": n, "run": run}))
     end = time.monotonic() + wait_sec
     while time.monotonic() < end:
         try:
-            if int((ACK / f"{name}.ack").read_text()) >= n:
+            if int((ack / f"{name}.ack").read_text()) >= n:
                 return True
         except (OSError, ValueError):
             pass
@@ -60,10 +69,6 @@ def read_env(text: str) -> dict[str, str]:
 
 def command(name: str) -> tuple[list[str], dict[str, str]]:
     base = {k: os.environ[k] for k in ("PATH", "TZ", "LANG") if k in os.environ}
-    if name == "erp":
-        return (["/app/plant/erp/backend/.venv/bin/erp", "serve", "--host", "127.0.0.1", "--port", str(ERP_PORT)],
-                {**base, "PYTHONIOENCODING": "utf-8", "PYTHONDONTWRITEBYTECODE": "1", "ERP_DATABASE_URL": "sqlite:////tmp/erp.db", "ERP_ATTACH_DIR": "/tmp/attach",
-                 "ERP_MAIL_LOG": "/tmp/mail.log", **read_env((CONF / "erp.env").read_text(encoding="utf-8"))})
     return (["dnsmasq", "--keep-in-foreground", f"--conf-file={CONF / 'dnsmasq.conf'}", f"--port={DNS_PORT}", "--listen-address=127.0.0.1", "--bind-interfaces",
              "--no-resolv", "--no-hosts", "--user=", "--pid-file="], base)
 
@@ -153,7 +158,7 @@ def run() -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["run"]:
         run()
-    elif len(sys.argv) == 3 and sys.argv[1] == "restart" and sys.argv[2].removeprefix("lab-") in NAMES:
-        sys.exit(0 if ask(sys.argv[2].removeprefix("lab-"), True) else "실습용 서비스가 답하지 않습니다.")
+    elif len(sys.argv) == 3 and sys.argv[1] == "restart" and sys.argv[2] in TARGETS:
+        sys.exit(0 if ask(TARGETS[sys.argv[2]], True) else "서비스가 답하지 않습니다.")
     else:
-        sys.exit("사용: svc.py run | restart lab-erp|lab-dns")
+        sys.exit("사용: svc.py run | restart erp|lab-dns")

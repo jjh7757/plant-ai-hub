@@ -47,6 +47,24 @@ fi
 chmod 0644 "$MODELS/$MODEL_FILE"
 echo "  일치 $MODEL_SHA256"
 
+# 업무 서버의 로그 볼륨(조사 체험 disklog). 크기가 정해진 실제 파일 시스템: 1GB 이미지 파일을 ext4로 만들어 루프로 붙인다(예약 블록 없음).
+# 루트 디스크(60GB)는 채우지 않는다. 재부팅 뒤에도 붙도록 fstab에 적는다. 컨테이너는 이 폴더를 바인드로 쓴다(docker-compose.yml의 applog)
+APPLOG_IMG="$BASE/applog.img"
+APPLOG_DIR="$BASE/applog"
+echo "== 로그 볼륨(1GB, $APPLOG_IMG → $APPLOG_DIR)"
+mkdir -p "$APPLOG_DIR"
+if [ ! -f "$APPLOG_IMG" ]; then
+  fallocate -l 1G "$APPLOG_IMG"
+  mkfs.ext4 -q -m 0 -L plant-applog "$APPLOG_IMG"
+fi
+# nofail이라 못 붙어도 부팅은 되지만, 그때 도커가 먼저 뜨면 컨테이너가 루트 디스크를 로그 볼륨으로 본다(lab.py는 크기가 2GB를 넘으면 쓰지 않는다).
+# 그래서 도커보다 먼저 붙게 한다(x-systemd.before=는 systemd.mount의 fstab 옵션이다)
+sed -i "\|^$APPLOG_IMG |d" /etc/fstab
+echo "$APPLOG_IMG $APPLOG_DIR ext4 loop,nosuid,nodev,noexec,nofail,x-systemd.before=docker.service 0 0" >> /etc/fstab
+systemctl daemon-reload 2>/dev/null || true
+mountpoint -q "$APPLOG_DIR" || mount "$APPLOG_DIR"
+chown 10500:10500 "$APPLOG_DIR" && chmod 0775 "$APPLOG_DIR"
+
 echo "== 비밀값(처음이면 만든다)"
 python3 "$APPDIR/server/init_secrets.py" "$SECRETS"
 
@@ -66,6 +84,9 @@ SHOWCASE_SCHEME=https
 SHOWCASE_DEMO_PASSWORD='$SHOWCASE_DEMO_PASSWORD'
 LLAMA_CPUS=${LLAMA_CPUS:-3}
 LLM_THREADS=${LLM_THREADS:-3}
+APPLOG_FS=none
+APPLOG_DEV=$APPLOG_DIR
+APPLOG_OPT=bind
 EOF
 chmod 0644 "$BASE/runtime.env"
 bash "$APPDIR/server/llm.sh" write-env  # 경보 조사 모델 방식(사내 모델·Bedrock)은 배포해도 그대로 둔다

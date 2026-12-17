@@ -68,11 +68,14 @@ services:
         chown 10500:0 /v/rt-share && chmod 0775 /v/rt-share
         # SQL Server(uid·gid 10001)가 쓰는 .bak은 0640·그룹 10001이다. 시드는 그룹 10001을 더해 읽기만 한다(읽기 전용 마운트)
         chown 10001:10001 /v/mssql-backup /v/cert-xfer && chmod 0770 /v/mssql-backup && chmod 0700 /v/cert-xfer
-        # 실습 자리(lab/lab.py): 조치 서버(root, 권한 무시 능력 없음)가 지울 수 있게 주인은 root, SQL Server는 그룹으로 쓴다
-        chown 0:10001 /v/lab-staging && chmod 0770 /v/lab-staging
-        chown 0:0 /v/lab-backup /v/lab-log && chmod 0700 /v/lab-backup /v/lab-log
+        # 조사 체험(lab/lab.py). 로그 볼륨은 ERP(10500)가 쓰고, 조치 서버(root, 권한 무시 능력 없음)는 그룹 10500으로 오래된 파일을 지운다
+        chown 10500:10500 /v/applog && chmod 0775 /v/applog
+        # 로그 백업 부탁(lab/ask_backup.py): backup-ask는 조치 서버(root)만 쓰고, backup-out은 백업 서비스(10500)만 쓴다. 서로 읽을 수만 있다
+        chown 0:0 /v/backup-ask && chmod 0755 /v/backup-ask
+        chown 10500:10500 /v/backup-out && chmod 0755 /v/backup-out
         chown 10500:10500 /v/lab-sock /v/lab-signal /v/lab-svc && chmod 0755 /v/lab-signal /v/lab-svc
-        chown 0:0 /v/lab-conf && chmod 0755 /v/lab-conf
+        chown 0:0 /v/lab-conf /v/erp-conf && chmod 0755 /v/lab-conf /v/erp-conf
+        chown 10500:10500 /v/erp-run && chmod 0755 /v/erp-run
         chown 70:70 /v/lab-pg && chmod 0755 /v/lab-pg
     volumes:
       - erp-data:/v/erp-data
@@ -89,12 +92,14 @@ services:
       - mssql-backup:/v/mssql-backup
       - cert-xfer:/v/cert-xfer
       - respond-data:/v/respond
-      - lab-staging:/v/lab-staging
-      - lab-backup:/v/lab-backup
-      - lab-log:/v/lab-log
+      - applog:/v/applog
+      - backup-ask:/v/backup-ask
+      - backup-out:/v/backup-out
       - lab-sock:/v/lab-sock
       - lab-signal:/v/lab-signal
       - lab-conf:/v/lab-conf
+      - erp-conf:/v/erp-conf
+      - erp-run:/v/erp-run
       - lab-svc:/v/lab-svc
       - lab-pg:/v/lab-pg
     mem_limit: 64m
@@ -115,7 +120,6 @@ services:
       - mssql-data:/var/opt/mssql
       - mssql-backup:/var/opt/mssql/backup
       - cert-xfer:/var/opt/mssql/certxfer
-      - lab-staging:/var/opt/mssql/lab  # 실습용 DB의 백업만(업무 DB의 백업과 섞지 않는다)
     depends_on:
       pod: { condition: service_started }
       volumes-init: { condition: service_completed_successfully }
@@ -302,7 +306,7 @@ services:
   # ---------------------------------------------------------------- 다섯 시스템(화면은 백엔드가 / 에서 준다)
   erp:
     <<: *app
-    command: ["/app/plant/erp/backend/.venv/bin/erp", "serve", "--host", "0.0.0.0", "--port", "8100"]
+    command: ["python3", "/app/plant/showcase/lab/erp_run.py"]  # `erp serve`를 띄우고 돌본다. 설정 파일(erp-conf)을 얹고 로그를 erp-run에도 남긴다
     environment: &erp-env
       <<: *env-common
       ERP_DATABASE_URL: mssql+pymssql://erp_app:${ERP_DB_PASSWORD}@127.0.0.1:1433/erp
@@ -317,7 +321,11 @@ services:
       ERP_SMTP_HOST: 127.0.0.1
       ERP_SMTP_PORT: "1025"
       ERP_SMTP_FROM: no-reply-erp@garampower.example
-    volumes: [erp-data:/app/plant/erp/backend/data]
+    volumes:
+      - erp-data:/app/plant/erp/backend/data
+      - erp-conf:/run/erp-conf:ro
+      - erp-run:/run/erp-run
+      - applog:/var/log/plant-app  # 업무 서버의 로그 볼륨(크기가 정해진 파일 시스템). ERP의 화면 글 erp.log가 여기에 쌓인다
     mem_limit: 512m
   erp-worker:
     <<: *app
@@ -410,6 +418,7 @@ services:
       HUB_DEMO_LOGIN: "120015,150012,110008"
       HUB_DRILL_PER_DAY: ${SHOWCASE_DRILL_PER_DAY:-unlimited}  # 방문자가 경보 조사 화면에서 AI에게 조사를 맡길 수 있는 횟수(24시간, 모두 합쳐서). unlimited는 제한 없음, 0이면 끈다
       HUB_DRILL_SIGNAL: /run/lab-signal/want  # 조사를 시작하면 여기에 적는다. lab/lab.py가 보고 실습 자리를 바로 채운다
+      HUB_DRILL_LIVE: erpconf,dblog,disklog  # 저장된 기록을 쓰지 않고 이 서버에서 실제로 일으키는 문제(업무 ERP 멈춤, 업무 DB 로그, 로그 볼륨). 운영 수집기의 경보를 기다려 조사한다
       HUB_PUBLIC_URL: ${SHOWCASE_SCHEME:-https}://hub.${SHOWCASE_DOMAIN:?SHOWCASE_DOMAIN}${SHOWCASE_URL_SUFFIX:-}
       HUB_ENV: ${SHOWCASE_APP_ENV:-prod}
       # 경보 조사의 모델 방식(server/llm.sh가 runtime.env에 적는다). 기본은 사내 모델: 중계 주소가 비어 있고 자격 증명 폴더도 비어 있다
@@ -452,8 +461,10 @@ services:
   # ---------------------------------------------------------------- 조치 서버와 작은 실습망(AI 02 9.8절)
   # 조사 화면에서 누른 차단·분리를 실제로 받는 방화벽(nft)이다. 공개 서버의 방화벽이나 호스트에는 손대지 않는다: 자기 이름공간만 바꾸고,
   # 그 양쪽에 조사 기록과 같은 주소의 작은 컨테이너가 있어 막기 전과 뒤의 접속이 실제로 달라진다.
-  # 계정 잠금은 실습용 계정 DB(lab-accounts)에, 설정 되돌리기와 다시 시작은 실습용 ERP와 DNS(lab-svc)에만 한다. 업무 ERP는 건드리지 못한다.
-  # 용량 조치(로그 백업, 파일 정리, AI 11)는 실습용 DB erp_hist와 실습용 폴더 applog에만 한다. lab/lab.py가 그 둘을 채워 둔다.
+  # 설정 되돌리기와 다시 시작은 **업무 ERP**(컨테이너 erp, lab/erp_run.py)와 실습용 DNS(lab-svc)에 한다. ERP에는 설정 파일 하나와 다시 시작 부탁만 쓸 수 있다.
+  # 계정 잠금은 실습용 계정 DB(lab-accounts)에만 한다.
+  # 용량 조치: 로그 백업은 백업 서비스에 부탁하고(lab/ask_backup.py, 볼륨 backup-ask·backup-out. 업무 백업의 비밀번호·키·저장소는 이 컨테이너에 없다),
+  # 파일 정리는 업무 서버의 로그 볼륨(applog)의 오래된 로그에만 한다. 조사 체험을 실제로 일으키는 것은 lab/lab.py다.
   respond:
     image: ${APP_IMAGE:?APP_IMAGE}
     command: ["sh", "-c", "nft -f /app/plant/showcase/respond/lab.nft && { /app/plant/ops/responder/.venv/bin/python /app/plant/showcase/lab/lab.py & } && exec /app/plant/ops/responder/.venv/bin/plantrespond serve"]
@@ -464,7 +475,7 @@ services:
     cap_add: [NET_ADMIN]
     security_opt: ["no-new-privileges:true"]
     sysctls: { net.ipv4.ip_forward: "1" }
-    group_add: ["10001"]  # SQL Server가 쓴 실습용 백업 파일(0640)을 읽는다
+    group_add: ["10500"]  # 로그 볼륨(10500, 0775)에 쓴다
     init: true
     depends_on:
       volumes-init: { condition: service_completed_successfully }
@@ -480,30 +491,26 @@ services:
       PLANTRESPOND_DATA_DIR: /var/lib/plant/respond
       PLANTRESPOND_HOST: 0.0.0.0
       PLANTRESPOND_REMOTE_DB: socket:/run/lab-pg
-      PLANTRESPOND_SERVICES: erp=lab-erp@http://127.0.0.1:8100/api/v1/health,dns=lab-dns@http://127.0.0.1:8053/dns
+      PLANTRESPOND_SERVICES: erp=erp@http://127.0.0.1:8100/api/v1/health,dns=lab-dns@http://127.0.0.1:8053/dns
       PLANTRESPOND_RESTART_CMD: '["python3","/app/plant/showcase/lab/svc.py","restart"]'
-      PLANTRESPOND_CONFIGS: erp=/run/lab-conf/erp.env|/run/lab-conf/erp.env.good;dns=/run/lab-conf/dnsmasq.conf|/run/lab-conf/dnsmasq.conf.good
-      PLANTRESPOND_LOG_BACKUP_CMD: '["/app/plant/ops/backup/.venv/bin/plantbackup"]'
-      PLANTRESPOND_LOG_BACKUP_DBS: erp_hist
+      PLANTRESPOND_CONFIGS: erp=/run/erp-conf/erp.env|/run/erp-conf/erp.env.good;dns=/run/lab-conf/dnsmasq.conf|/run/lab-conf/dnsmasq.conf.good
+      PLANTRESPOND_LOG_BACKUP_CMD: '["python3","/app/plant/showcase/lab/ask_backup.py"]'  # 업무 DB의 로그 백업은 백업 서비스에 부탁한다(비밀번호·키·저장소를 주지 않는다)
+      PLANTRESPOND_LOG_BACKUP_DBS: erp
       PLANTRESPOND_MSSQL_HOST: 127.0.0.1  # lab.py가 여는 자리. lab-relay를 지나 파드의 SQL Server로 간다
       PLANTRESPOND_MSSQL_USER: lab_op
       PLANTRESPOND_MSSQL_PASSWORD: ${LAB_OP_DB_PASSWORD}
-      PLANTRESPOND_CLEAN: applog=/var/lib/plant/lab-log|*.log|7
-      PLANTBACKUP_TARGETS: erp_hist
-      PLANTBACKUP_MSSQL_USER: lab_op
-      PLANTBACKUP_MSSQL_PASSWORD: ${LAB_OP_DB_PASSWORD}
-      PLANTBACKUP_DATA_DIR: /var/lib/plant/lab-backup
-      PLANTBACKUP_STAGING_DIR: /var/lib/plant/lab-staging
-      PLANTBACKUP_STAGING_PATH: /var/opt/mssql/lab
+      PLANTRESPOND_CLEAN: applog=/var/log/plant-app|app-*.log|7
     volumes:
       - respond-data:/var/lib/plant/respond:ro
-      - lab-backup:/var/lib/plant/lab-backup
-      - lab-staging:/var/lib/plant/lab-staging
-      - lab-log:/var/lib/plant/lab-log
+      - applog:/var/log/plant-app
+      - backup-ask:/run/backup-ask  # 로그 백업 부탁(조치 서버만 쓴다)
+      - backup-out:/run/backup-out:ro  # 백업 서비스의 답
       - lab-sock:/run/lab
       - lab-signal:/run/lab-signal:ro  # 조사 체험이 시작된 때(허브가 쓴다). lab.py가 보고 바로 채운다
       - lab-conf:/run/lab-conf
       - lab-svc:/run/lab-svc:ro
+      - erp-conf:/run/erp-conf
+      - erp-run:/run/erp-run:ro
       - lab-pg:/run/lab-pg
     networks:
       pod: {}
@@ -513,14 +520,14 @@ services:
       lab-server: { ipv4_address: 10.90.40.254 }
     mem_limit: 256m
     logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
-  # 조치 서버가 파드의 SQL Server에 닿는 길(유닉스 소켓, lab/relay.py). 망에 포트를 열지 않는다
+  # 조치 서버가 파드의 SQL Server와 업무 ERP의 상태 주소에 닿는 길(유닉스 소켓, lab/relay.py). 망에 포트를 열지 않는다
   lab-relay:
     <<: *app
     command: ["python3", "/app/plant/showcase/lab/relay.py", "pod"]
     environment: *env-common
     volumes: [lab-sock:/run/lab]
     mem_limit: 48m
-  # 실습용 ERP와 DNS(lab/svc.py). 조치 서버와 같은 이름공간에서 127.0.0.1에만 연다: 밖에서도 실습망에서도 닿지 않는다
+  # 실습용 DNS(lab/svc.py). 조치 서버와 같은 이름공간에서 127.0.0.1에만 연다: 밖에서도 실습망에서도 닿지 않는다
   lab-svc:
     image: ${APP_IMAGE:?APP_IMAGE}
     command: ["python3", "/app/plant/showcase/lab/svc.py", "run"]
@@ -646,11 +653,18 @@ services:
       PLANTCOLLECT_DATA_DIR: /var/lib/plant/collector
       PLANTCOLLECT_MAIL_CONTAINER: ""
       PLANTCOLLECT_MAIL_SMTP: 127.0.0.1:1025
-      PLANTCOLLECT_MSSQL_SKIP: erp_hist  # 실습용 DB. 늘 차 있으므로 점검하면 경보와 조사가 되풀이된다
-      PLANTCOLLECT_DISKS: 작업볼륨=/var/lib/plant/collector
+      PLANTCOLLECT_DISKS: 작업볼륨=/var/lib/plant/collector,app=/var/log/plant-app  # app: 업무 서버의 로그 볼륨(조사 체험 disklog)
+      PLANTCOLLECT_FOLDERS: applog=app:/var/log/plant-app|app-*.log|7
+      PLANTCOLLECT_EVERY_SEC: "10"  # 조사 체험에서 일으킨 문제를 빨리 알아채게 모든 점검을 자주 본다(기본은 점검마다 5분~1시간)
+      PLANTCOLLECT_REC_FILES: erp/erp-api=/var/log/plant-app/erp.log
+      PLANTCOLLECT_REC_CONFIGS: erp/erp.env=/run/erp-conf/erp.env
       PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
       PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health
-    volumes: [collector-data:/var/lib/plant/collector]
+    volumes:
+      - collector-data:/var/lib/plant/collector
+      - erp-conf:/run/erp-conf:ro
+      - erp-run:/run/erp-run:ro
+      - applog:/var/log/plant-app:ro
     mem_limit: 128m
 
   # ---------------------------------------------------------------- 시드·재시드(일회성, profile reseed). README "시드"
@@ -829,12 +843,20 @@ volumes:
   backup-data:
   model-intake:
   respond-data:
-  lab-staging:
-  lab-backup:
-  lab-log:
+  # 업무 서버의 로그 볼륨. 크기가 정해진 실제 파일 시스템이다. 서버는 deploy.sh가 만든 1GB 이미지 파일을 루프로 붙인 폴더(APPLOG_*를 runtime.env에 쓴다),
+  # 로컬은 크기를 정한 tmpfs(모든 컨테이너가 내리면 비워진다. 조치 서버가 평소 상태로 다시 만든다)
+  applog:
+    driver_opts:
+      type: ${APPLOG_FS:-tmpfs}
+      device: ${APPLOG_DEV:-tmpfs}
+      o: ${APPLOG_OPT:-size=1g,uid=10500,gid=10500,mode=0775}
+  backup-ask:
+  backup-out:
   lab-signal:
   lab-conf:
   lab-svc:
+  erp-conf:
+  erp-run:
   lab-pg:
   lab-sock:
   agent-ops-secret:

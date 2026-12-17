@@ -130,3 +130,10 @@ def test_메일_기록을_못_읽으면_2회_연속_실패로_본다(cfg):
     assert stats is None and res[0].check_id == "mail:read" and res[0].failed and res[0].fail_threshold == 2
     res, stats = mail.check_mail(cfg, now - timedelta(minutes=15), now, log_reader=lambda a, b: LOG, queue_reader=lambda: "Mail queue is empty")
     assert stats.sent == 2 and {r.check_id for r in res} == {"mail:bounce", "mail:queue", "mail:read"}
+
+
+def test_SQL_열린_작업_수는_숫자로_붙는다():
+    now = datetime(2027, 1, 18, 12, 0)
+    snap = sqlserver.SqlSnapshot(now, [sqlserver.DbInfo("erp", "FULL", log_used_pct=85.0, open_tran=0), sqlserver.DbInfo("pms", "FULL", log_used_pct=5.0)])
+    m = {r.check_id: r.metrics for r in sqlserver.evaluate(snap)}
+    assert m["sql:erp:logused"]["open_tran"] == 0 and "open_tran" not in m["sql:pms:logused"]  # 읽지 못한 값은 없는 채로

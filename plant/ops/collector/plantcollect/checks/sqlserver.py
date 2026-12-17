@@ -32,6 +32,7 @@ class DbInfo:
     log_used_pct: float | None = None
     log_mb: float | None = None
     data_mb: float | None = None
+    open_tran: int | None = None  # 로그를 쓴 채 열려 있는 작업(세션) 수. 읽지 못했으면 None
 
 
 @dataclass
@@ -80,6 +81,16 @@ def fetch(cfg: Config) -> SqlSnapshot:
                 d.log_mb = round(val / 1024, 1)
             else:
                 d.data_mb = round(val / 1024, 1)
+        try:  # 열린 작업 수는 덧붙이는 숫자다. 못 읽어도 다른 점검은 그대로 간다(값이 없으면 판정에 쓰이지 않는다)
+            cur.execute("SELECT DB_NAME(dt.database_id), COUNT(DISTINCT st.session_id) FROM sys.dm_tran_database_transactions dt "
+                        "JOIN sys.dm_tran_session_transactions st ON st.transaction_id = dt.transaction_id "
+                        "JOIN sys.dm_exec_sessions s ON s.session_id = st.session_id "
+                        "WHERE dt.database_id > 4 AND s.is_user_process = 1 AND dt.database_transaction_log_bytes_used > 0 GROUP BY dt.database_id")
+            open_ = dict(cur.fetchall())
+            for name, d in dbs.items():
+                d.open_tran = int(open_.get(name, 0))
+        except Exception:  # noqa: BLE001
+            pass
         snap.dbs = list(dbs.values())
         return snap
     except Exception as e:  # noqa: BLE001
@@ -98,7 +109,7 @@ def evaluate(snap: SqlSnapshot) -> list[CheckResult]:
     for d in snap.dbs:
         full_age, log_age = _age_min(snap.server_now, d.last_full), _age_min(snap.server_now, d.last_log)
         metrics = {"recovery": d.recovery, "state": d.state, "last_full_min_ago": full_age, "last_log_min_ago": log_age,
-                   "log_used_pct": d.log_used_pct, "log_mb": d.log_mb, "data_mb": d.data_mb}
+                   "log_used_pct": d.log_used_pct, "log_mb": d.log_mb, "data_mb": d.data_mb, "open_tran": d.open_tran}
         metrics = {k: v for k, v in metrics.items() if v is not None}
         used = d.log_used_pct
         out.append(CheckResult(
