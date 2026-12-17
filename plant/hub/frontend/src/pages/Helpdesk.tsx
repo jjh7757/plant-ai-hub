@@ -30,6 +30,11 @@ export default function Helpdesk() {
   }
   const list = agents.data?.agents ?? [];
   const current = cid ? Number(cid) : null;
+  // 주소에 대화 번호가 없으면 가장 최근 대화를 연다(목록은 대화 번호 내림차순이다)
+  const latest = convs.data?.conversations[0]?.conversation_id;
+  useEffect(() => {
+    if (!cid && latest != null) navigate(`/helpdesk/${latest}`, { replace: true });
+  }, [cid, latest, navigate]);
   return (
     <div>
       <PageTitle title="헬프데스크">
@@ -54,10 +59,37 @@ export default function Helpdesk() {
           )}
         </Block>
         {current ? <Chat key={current} cid={current} onChanged={() => { void convs.reload(); void reqs.reload(); }} />
-          : <Empty>대화를 고르거나 새로 시작하십시오.</Empty>}
+          : convs.data && latest == null ? <Intro agents={list} onStart={(cd) => void start(cd)} />
+          : <Empty>대화를 불러오는 중입니다.</Empty>}
         <MyRequests rows={reqs.data?.requests ?? []} error={reqs.error} reload={reqs.reload} />
       </div>
     </div>
+  );
+}
+
+/** 대화가 하나도 없을 때 가운데 칸: 무엇을 물을 수 있고 어떻게 처리되는지. 에이전트(helpdesk)의 실제 처리 범위만 적는다. */
+function Intro({ agents, onStart }: { agents: { agent_cd: string; name: string; description: string | null }[]; onStart: (agentCd: string) => void }) {
+  const a = agents[0];
+  return (
+    <Block title={a?.name ?? "헬프데스크"}>
+      {a?.description && <p className="mt-0 text-ink-2">{a.description}</p>}
+      <div className="mb-1 font-semibold">물어볼 수 있는 일</div>
+      <ul className="mb-3 mt-0 pl-5">
+        <li>ERP, PMS, MES, 그룹웨어 계정이 잠겼을 때 잠금 해제를 요청합니다.</li>
+        <li>비밀번호를 잊었을 때 재설정을 요청합니다.</li>
+        <li>계정의 권한(그룹)이 궁금할 때 현재 상태를 안내받습니다.</li>
+        <li>화면 오류나 연동 오류는 IT 운영 담당에게 전달합니다.</li>
+      </ul>
+      <div className="mb-1 font-semibold">처리 방식</div>
+      <ol className="mb-3 mt-0 pl-5">
+        <li>증상을 말씀하시면 에이전트가 본인 계정 상태를 확인하고 요청 버튼을 보여 줍니다.</li>
+        <li>버튼을 누르면 등록된 메일로 인증번호가 갑니다. 인증번호를 입력하면 승인 요청이 만들어집니다.</li>
+        <li>IT 운영 담당이 근거를 확인하고 승인하면 허브가 처리합니다.</li>
+        <li>처리 결과는 이 대화에 남고, 오른쪽 내 요청에서도 볼 수 있습니다.</li>
+      </ol>
+      <div className="mb-3 text-[12px] text-ink-2">본인 계정만 다룰 수 있고, 비밀번호와 인증번호는 대화창에 쓰지 않습니다.</div>
+      {a && <button className="btn btn-primary" onClick={() => onStart(a.agent_cd)}>새 대화</button>}
+    </Block>
   );
 }
 

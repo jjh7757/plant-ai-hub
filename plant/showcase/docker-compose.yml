@@ -693,6 +693,7 @@ services:
       GW_DB_PASSWORD: ${GW_DB_PASSWORD}
       HUB_OWNER_DB_PASSWORD: ${HUB_OWNER_DB_PASSWORD}
       HUB_APP_DB_PASSWORD: ${HUB_APP_DB_PASSWORD}
+      HUB_EXEC_DB_PASSWORD: ${HUB_EXEC_DB_PASSWORD}  # 시드 동안 임시로 띄우는 승인 실행기(헬프데스크 PMS 잠금 해제 건). 시더는 이미 sa와 HUB_EXEC_ENC_KEY를 받는다
       # 시스템 키(서버 컨테이너와 같은 값이어야 연동 키·감사 본문을 풀 수 있다)
       ERP_SECRET_KEY: ${ERP_SECRET_KEY}
       ERP_ENC_KEY: ${ERP_ENC_KEY}

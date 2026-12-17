@@ -6,7 +6,7 @@
 순서(02 7.1절): DB reset(다섯, 나란히) → 짝짓기(17계정) → [01-18] 다섯 서버 → 새 거래 흐름(live_e2e.py) → 허브 사원 동기화·시연 계정 비밀번호
 → 견본 경보(IF-AI-22)·수집기 키 → [01-19] 다섯 서버 다시 → 야간 작업 자리(백업 전체·로그·첨부 → 복구 시험 → 앵커 수거 → AU.VERIFY)
 → 수집기 1회 → 사내 모델 반입(intake → eval → 다른 IT-OPS 승인) → 에이전트 셋 등록·설치 → 아침 점검 1회(브리핑·메일) → 견본 대조
-→ 헬프데스크 한 턴 → 경보 조사 한 번(ERP만 내려 상 경보 → 규칙 판정 + 사내 모델 요약 → 메일 → ERP 복구)
+→ 헬프데스크 두 건(PMS 잠금 해제는 승인·실행까지, 그룹웨어 잠금 해제는 승인 대기로) → 경보 조사 한 번(ERP만 내려 상 경보 → 규칙 판정 + 사내 모델 요약 → 메일 → ERP 복구)
 → 옮겨 싣는 조사 기록(실습망에서 Gemini로 조사한 것, hub demo load-investigations) → 시연 비밀번호(서버마다)·공개 서버 한도 → 메일함 정리.
 
 - 이 컨테이너가 쓰는 서버는 시드 동안만 이 안에서 띄우는 임시 프로세스다(파드의 127.0.0.1:8100~8500, 9510·9520·9530). 상시 서버 컨테이너는
@@ -81,6 +81,7 @@ ENV_OWNER = D.WORK / "showcase-owner.env"
 ENV_BACKUP = D.WORK / "backup.env"
 ENV_COLLECT = D.WORK / "collector.env"
 ENV_RESPOND = D.WORK / "respond.env"
+ENV_EXEC = D.WORK / "showcase-exec.env"  # 승인 실행기(hub_exec 로그인). 시드 동안 임시 프로세스에만 쓴다
 
 
 def write_env_files() -> None:
@@ -99,6 +100,9 @@ def write_env_files() -> None:
     ]
     hub_app = next(x for x in app if x.startswith("HUB_DATABASE_URL="))
     owner = [f"HUB_OWNER_DATABASE_URL={db_url('hub_owner', 'hub', 'HUB_OWNER_DB_PASSWORD')}", hub_app]
+    # 승인 실행기는 hub_exec 로그인으로만 돈다(HUB_DATABASE_URL이 앱 값을 덮는다). 실행 계정 키는 프로세스 환경 변수로 따로 준다
+    execu = [*(x for x in app if x.startswith("HUB_") and not x.startswith("HUB_DATABASE_URL=")),
+             f"HUB_DATABASE_URL={db_url('hub_exec', 'hub', 'HUB_EXEC_DB_PASSWORD')}"]
     backup = [
         "PLANTBACKUP_ENGINE=mssql", f"PLANTBACKUP_DATA_DIR={BACKUP_DATA}", f"PLANTBACKUP_CERT_DIR={BACKUP_DATA}/certs",
         f"PLANTBACKUP_MSSQL_PASSWORD={E['BACKUP_OP_DB_PASSWORD']}", f"PLANTBACKUP_RT_PASSWORD={E['RESTORE_RT_DB_PASSWORD']}",
@@ -110,7 +114,7 @@ def write_env_files() -> None:
         f"PLANTCOLLECT_DATA_DIR={COLLECT_DATA}", f"PLANTCOLLECT_MSSQL_PASSWORD={E['MONITOR_OP_DB_PASSWORD']}",
         "PLANTCOLLECT_MAIL_CONTAINER=", "PLANTCOLLECT_MAIL_SMTP=127.0.0.1:1025", "PLANTCOLLECT_MSSQL_SKIP=erp_hist", f"PLANTCOLLECT_DISKS=작업볼륨={COLLECT_DATA}",
     ]
-    for path, lines in ((ENV_APP, app), (ENV_OWNER, owner), (ENV_BACKUP, backup), (ENV_COLLECT, collect),
+    for path, lines in ((ENV_APP, app), (ENV_OWNER, owner), (ENV_EXEC, execu), (ENV_BACKUP, backup), (ENV_COLLECT, collect),
                         (ENV_RESPOND, ["PLANTRESPOND_DATA_DIR=/var/lib/plant/respond"])):
         path.write_text("# 시연 서버 시드(컨테이너 /tmp에만, 끝나면 없어진다)\n" + "\n".join(lines) + "\n", encoding="utf-8")
         path.chmod(0o600)
@@ -122,7 +126,7 @@ def write_env_files() -> None:
 
 
 def env_files(system: str, day: str, *, login: str = "app") -> list[str]:
-    first = {"app": ENV_APP, "owner": ENV_OWNER}[login]
+    first = {"app": ENV_APP, "owner": ENV_OWNER, "exec": ENV_EXEC}[login]
     return [first.as_posix(), D.day_env(day).as_posix()]
 
 
@@ -442,21 +446,98 @@ def morning() -> dict:
     return {"det": det, "shown": shown, "text": text, "mail": mail_text, "seo": seo, "briefing_seq": b["briefing_seq"]}
 
 
-def helpdesk_turn() -> None:
-    D.stage("④ 헬프데스크 한 턴(김도윤 150012, 사내 모델): 화면에서 바로 쓸 수 있는지만 본다")
-    kim = D.hub_login(D.KIM, D.PASSWORDS[D.KIM], D.EMAILS[D.KIM])
+def _lock_by_wrong_logins(base: str, path: str, label: str) -> bool:
+    """김도윤(150012)이 그 시스템 로그인 API로 비밀번호를 5번 틀려 잠긴다(실패 한도 5회)."""
+    web = D.Web(base)
+    codes = [web.call("POST", path, {"user_id": D.KIM, "password": f"wrong-{i}"})[0] for i in range(5)]
+    return D.check(all(c == 401 for c in codes[:4]) and codes[-1] != 200, f"{label} 로그인 실패 5회 {codes}")
+
+
+def _request_unlock(kim, system: str, text: str) -> tuple[int | None, str | None]:
+    """새 대화에서 증상을 말하고 T-LOCKED 버튼 → 메일 인증번호 → 승인 건 요청됨까지. (대화 번호, 승인 번호)"""
     st, d = kim.call("POST", "/api/v1/hd/conversations", {"agent_cd": "helpdesk"})
-    if not D.check(st == 200, "대화 시작"):
-        return
+    if not D.check(st == 200, f"대화 시작({system})"):
+        return None, None
+    cid = d["conversation_id"]
+    t = D.ask(kim, cid, text)
+    if not D.check(t is not None, f"헬프데스크 답이 올라옴({system})"):
+        return cid, None
+    btn = t.get("button") or {}
+    D.say(f"  답({t.get('template_id')}): {t['text'][:200]}")
+    if not D.check(t.get("template_id") == "T-LOCKED" and btn.get("kind") == "계정잠금해제" and btn.get("system") == system,
+                   f"T-LOCKED, 버튼 '{btn.get('label')}'({system})"):
+        return cid, None
+    seen = D.mp_ids()
+    st, d = kim.call("POST", f"/api/v1/hd/turns/{btn['turn_id']}/request")
+    if not D.check(st == 200 and d.get("existing") is False, f"확인 버튼 → 메일 인증번호 발송({system})"):
+        return cid, None
+    code, _ = D.wait_mail(seen, D.EMAILS[D.KIM], r"인증번호: (\d{6})")
+    st, d = kim.call("POST", f"/api/v1/hd/turns/{btn['turn_id']}/confirm", {"code": code.group(1)})
+    no = d.get("approval_no")
+    D.check(st == 200 and d.get("state") == "요청됨", f"승인 건 {no} 요청됨({system})")
+    return cid, no if st == 200 else None
+
+
+def helpdesk_turn() -> None:
+    """승인함·헬프데스크 화면이 처음부터 비어 있지 않게 두 건을 만든다. 건 1은 처리 완료(PMS), 건 2는 승인 대기(그룹웨어).
+    단계가 어긋나도 예외로 시드 전체를 멈추지 않는다(끝 단계의 시연 비밀번호·한도가 건너뛰어지면 공개 서버가 위험하다)."""
+    D.stage("④ 헬프데스크(김도윤 150012, 사내 모델): PMS 잠김 건은 승인·실행까지, 그룹웨어 잠김 건은 승인 대기로 둔다")
+    try:
+        _helpdesk_flow()
+    except Exception as e:  # noqa: BLE001
+        D.check(False, f"헬프데스크 단계가 멈춤: {type(e).__name__}: {str(e)[:600]}")
+    finally:
+        stop("executor")
+
+
+def _helpdesk_flow() -> None:
+    # 승인 실행기: 상시 컨테이너는 시드 동안 멈춰 있어 이 안에서 임시로 띄운다(hub_exec 로그인 + 이 실행의 키)
+    start("executor", D.uv_cmd(D.HUB, env_files("hub", D.DAY, login="exec"), ("hub", "executor", "--interval", "3"), mssql=True),
+          base_env(HUB_EXEC_ENC_KEY=D.EXEC_KEY))
+    time.sleep(5)
+    D.check(D.PROCS["executor"].poll() is None, "승인 실행기(hub executor) 프로세스가 떠 있음")
+    kim = D.hub_login(D.KIM, D.PASSWORDS[D.KIM], D.EMAILS[D.KIM])
+
+    # ---- 건 1: PMS 잠김 → 요청 → 승인 → 실행됨 → 결과 알림
+    D.say("  -- 건 1: PMS 로그인 5회 실패로 잠김")
     t0 = time.time()
-    t = D.ask(kim, d["conversation_id"], "PMS 로그인이 안 돼요")
-    D.NUMS["helpdesk_sec"] = round(time.time() - t0)
-    if D.check(t is not None, f"헬프데스크 답이 올라옴({D.NUMS['helpdesk_sec']}초)"):
-        D.say(f"  답({t.get('template_id')}): {t['text'][:300]}")
-        D.NUMS["helpdesk_answer"] = t["text"][:300]
+    if _lock_by_wrong_logins("http://127.0.0.1:8200", "/api/v1/pms/auth/login", "PMS"):
+        cid, no = _request_unlock(kim, "pms", "PMS 로그인이 안 돼요")
+        D.NUMS["helpdesk_sec"] = round(time.time() - t0)
+        D.NUMS["approval_done"] = no
+        if no:
+            seo = D.hub_login(D.ITOPS, D.PASSWORDS[D.ITOPS], D.EMAILS[D.ITOPS])
+            seen = D.mp_ids()
+            seo.call("POST", f"/api/v1/ap/requests/{no}/mfa")
+            code, _ = D.wait_mail(seen, D.EMAILS[D.ITOPS], r"인증번호: (\d{6})")
+            st, d = seo.call("POST", f"/api/v1/ap/requests/{no}/approve", {"code": code.group(1), "note": "근거(잠김·재직) 확인"})
+            D.check(st == 200 and d.get("state") == "승인", f"서동민 승인 {no} ({st} {d.get('state') or d.get('message')})")
+            t1, state = time.time(), None
+            while time.time() - t1 < 90:
+                _, d = seo.call("GET", f"/api/v1/ap/requests/{no}")
+                state = (d.get("request") or d).get("state")
+                if state in ("실행됨", "실행실패"):
+                    break
+                time.sleep(2)
+            D.check(state == "실행됨", f"승인 실행기 결과 {state}({no})")
+            D.run_sys("hub", D.DAY, "hub", "job", "run", "AP.NOTIFY")
+            time.sleep(2)
+            _, conv = kim.call("GET", f"/api/v1/hd/conversations/{cid}")
+            D.check(any(x["speaker"] == "허브" and "잠금이 풀렸습니다" in x["text"] for x in conv.get("turns", [])),
+                    "대화에 '잠금이 풀렸습니다'")
+    # 김도윤의 PMS 계정이 풀려 있어야 한다(허브 바로 로그인 단추·PMS 시연 로그인이 150012다)
+    st, _ = D.Web("http://127.0.0.1:8200").call("POST", "/api/v1/pms/auth/login", {"user_id": D.KIM, "password": seed_pw()})
+    D.check(st == 200, f"김도윤 PMS 로그인 성공({st}) = 잠금 풀림")
+
+    # ---- 건 2: 그룹웨어 잠김 → 요청까지만(승인 대기로 둔다)
+    D.say("  -- 건 2: 그룹웨어 로그인 5회 실패로 잠김, 요청까지만")
+    if _lock_by_wrong_logins("http://127.0.0.1:8400", "/api/v1/gw/auth/login", "그룹웨어"):
+        _, no2 = _request_unlock(kim, "gw", "그룹웨어 로그인이 안 돼요")
+        D.NUMS["approval_pending"] = no2
+
+    # ---- 헬프데스크 모델 호출은 모두 사내 경로
     r = D.db("hub", D.DAY, {"llm": "select detail from au_event where event = N'LLM호출' and agent_cd = 'helpdesk' order by seq"})
     dl = [json.loads(x["detail"] or "{}") for x in r["llm"]]
-    # 계정에 문제가 없으면 헬프데스크는 정해진 답(T-OK)을 내고 모델을 부르지 않는다. 부른 것이 있으면 모두 사내여야 한다
     D.check(all(x.get("tier") == "사내" for x in dl), f"헬프데스크 모델 호출 {len(dl)}건, 모두 사내 경로")
 
 
