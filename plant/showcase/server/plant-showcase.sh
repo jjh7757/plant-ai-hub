@@ -49,7 +49,9 @@ case "${1:-}" in
     ;;
   status)
     cd "$BASE/app/showcase"
-    docker compose --env-file "$BASE/runtime.env" --env-file "$BASE/secrets/showcase.env" ps --format 'table {{.Service}}\t{{.Status}}'
+    # 다시 만들지 않는 명령이지만 다른 곳과 같게 day.env(시연 날짜 기준일)도 넘긴다(이 파일은 서버에 따로 설치되므로 dayenv.sh를 읽지 않는다)
+    DAYARGS=(); [ -f "$BASE/day.env" ] && DAYARGS=(--env-file "$BASE/day.env")
+    docker compose --env-file "$BASE/runtime.env" --env-file "$BASE/secrets/showcase.env" ${DAYARGS[@]+"${DAYARGS[@]}"} ps --format 'table {{.Service}}\t{{.Status}}'
     docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}'
     ;;
   *)

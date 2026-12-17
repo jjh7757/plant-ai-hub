@@ -24,7 +24,9 @@ REGION=ap-northeast-2
 KEY_PARAM=/plant-showcase/anthropic-api-key  # 사람이 넣는다(README). 값은 화면·기록·명령 인자에 내지 않는다
 
 mode() { local m; m=$(cat "$MODE_FILE" 2>/dev/null || true); case "$m" in bedrock|api) echo "$m" ;; *) echo local ;; esac; }
-dc() { (cd "$APPDIR" && docker compose --env-file "$RUNTIME" --env-file "$SECRETS_ENV" "$@"); }
+# shellcheck disable=SC1091
+. "$APPDIR/server/dayenv.sh"  # 허브를 다시 띄울 때 시연 날짜가 기본값으로 돌아가지 않게 day.env도 넘긴다
+dc() { (cd "$APPDIR" && set_compose "$RUNTIME" "$SECRETS_ENV" && "${C[@]}" "$@"); }
 
 write_env() {  # 방식에 따라 달라지는 줄만 바꿔 쓴다(나머지는 deploy.sh가 쓴 그대로)
   local tmp; tmp=$(mktemp "$RUNTIME.XXXX")

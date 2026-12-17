@@ -27,11 +27,9 @@ def peer_of_if(if_no: str) -> str:
 def build_system(settings: Settings, database: Database | None = None) -> SystemConfig:
     load_models()
     if getattr(settings, "demo_today", ""):
-        from datetime import date as _date
-
         from plant_common import clock
 
-        clock.set_today(_date.fromisoformat(settings.demo_today))
+        clock.set_demo_today(settings.demo_today)
     from .modules.ifm.models import IfAccount, IfLog, IfOutbox
     from .modules.sy.models import (
         SyCodeInitial, SyDataChangeLog, SyEnv, SyExtKeyRule, SyExtKeySeq, SyJob, SyJobRun, SyMinorCode,

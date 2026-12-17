@@ -3,7 +3,7 @@
 #   deploy.sh <앱 이미지> <추론 서버 이미지>
 # 1. 모델(GGUF)을 비공개 S3 버킷에서 받아 sha256을 대조한다(이미 있고 맞으면 건너뜀). 다르면 쓰지 않고 멈춘다.
 # 2. 비밀값을 처음이면 만든다(init_secrets.py, root만 읽는 파일). 값은 출력하지 않는다.
-# 3. runtime.env(이미지·경로, 비밀 아님)를 쓰고 docker compose up -d.
+# 3. runtime.env(이미지·경로, 비밀 아님)를 쓰고 docker compose up -d. 시연 날짜 기준일 파일(day.env)이 없으면 만든다.
 # 4. 처음 배포(시드한 적 없음)면 reseed.sh로 이어서 시드한다.
 set -euo pipefail
 # 전체 출력은 서버 로그 파일에 남기고, 끝날 때 잡음(이미지 받기 진행) 줄을 뺀 끝부분만 내보낸다.
@@ -89,10 +89,19 @@ APPLOG_DEV=$APPLOG_DIR
 APPLOG_OPT=bind
 EOF
 chmod 0644 "$BASE/runtime.env"
+# 시연 날짜 기준일(day.env): 있으면 그대로 둔다(배포해도 날짜가 되돌아가지 않게). 없으면 마지막 시드 날(.seeded의 KST 날짜), 시드한 적이 없으면 오늘(KST).
+# shellcheck disable=SC1091
+. "$APPDIR/server/dayenv.sh"
+if [ ! -f "$DAY_ENV" ]; then
+  seeded_day=""
+  if [ -f "$BASE/.seeded" ]; then seeded_day=$(TZ=Asia/Seoul date -d "$(cat "$BASE/.seeded")" +%F 2>/dev/null || true); fi
+  write_day_env "$BASE/runtime.env" "${seeded_day:-$(kst_today)}"
+  echo "== day.env 새로 씀: $(cat "$DAY_ENV" | tail -1)"
+fi
 bash "$APPDIR/server/llm.sh" write-env  # 경보 조사 모델 방식(사내 모델·Bedrock)은 배포해도 그대로 둔다
 
 cd "$APPDIR"
-C=(docker compose --env-file "$BASE/runtime.env" --env-file "$SECRETS/showcase.env")
+set_compose "$BASE/runtime.env" "$SECRETS/showcase.env"
 echo "== docker compose up -d"
 "${C[@]}" up -d --remove-orphans --wait --wait-timeout 600 mssql mailpit llama caddy
 # 운영 DB의 로그인·DB·마스터 키·백업 인증서(plant/db/init.sql, 다시 돌려도 안전). 앱의 depends_on으로도 돌지만,

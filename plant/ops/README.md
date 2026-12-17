@@ -143,6 +143,8 @@ docker logs plant-mail-relay | Select-String "status=sent"       # status=sent (
 
 `plant/ops/backup/`. 백업 서버가 운영 SQL Server에 암호화 백업을 내리고, 대기 볼륨에서 **읽기 전용으로 가져와** 백업 저장소에 두고, 별도 SQL Server(복구 시험 인스턴스)에서 복원해 본 뒤 결과를 허브 IF-AI-21로 보낸다. 감사 앵커는 IF-AI-23으로 가져와 추가 전용 파일에 쌓는다.
 
+**잠금과 종료 코드.** 저장소를 바꾸는 명령(`full`·`diff`·`log`·`files`·`restore-test`·`anchors`·`prune`·`report`·`offsite`)은 `<DATA_DIR>/.run.lock`(fcntl.flock)을 잡고 한 번에 하나씩 돈다. 기다리는 상한은 `PLANTBACKUP_LOCK_WAIT_SEC`(기본 1800초). 종료 코드: `0` 성공(백업은 됐고 허브 보고만 실패해 대기열에 남아도 0, 출력에 "대기열에 남김"), `1` 백업·시험 자체 실패, `75` 잠금 시간 초과. `prune`은 백업 저장소와 함께 `PLANTBACKUP_STAGING_DIR`(대기 폴더)의 `<대상>_*.bak` 중 `--days`보다 오래된 것도 지운다. Windows에서는 잠금이 없다(개발용).
+
 ### 3.1 구성
 
 | 구성요소 | 내용 |

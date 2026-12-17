@@ -255,6 +255,23 @@ def test_상태_보고가_안_돼도_경보는_그대로_간다(cfg, state):
     assert state.data["last_status"] == "2027-01-18T06:00:00"  # 연결 문제면 다음 주기에 다시
 
 
+def test_시연_날짜_기준일_꼴은_고정_폭으로_옮긴다():
+    """`2027-01-19@2026-12-16`: 실제 날짜가 바뀌어도 폭(34일)이 같다. 기존 날짜 꼴은 그대로."""
+    from datetime import date, datetime, timedelta
+
+    import pytest
+    from plantcollect.config import Config
+    from plantcollect.model import shift_to
+
+    d = Config.from_env({"PLANTCOLLECT_DEMO_TODAY": "2027-01-19@2026-12-16"}).demo_today
+    assert d == timedelta(days=34)
+    assert shift_to(datetime(2026, 12, 18, 7, 30), d) == datetime(2027, 1, 21, 7, 30)
+    assert shift_to(datetime(2026, 12, 18, 7, 30), date(2027, 1, 19)) == datetime(2027, 1, 19, 7, 30)
+    assert shift_to(datetime(2026, 12, 18, 7, 30), None) == datetime(2026, 12, 18, 7, 30)
+    with pytest.raises(ValueError):
+        Config.from_env({"PLANTCOLLECT_DEMO_TODAY": "2027-01-19@x"})
+
+
 def test_주기가_짧으면_메일_창은_늘_최근_5분(cfg, state):
     """한 창에 담겨야 판정되는 일(메일 3통)이 10초 창으로 쪼개져 놓치지 않게 한다. 겹쳐 읽은 건수는 요약에 더하지 않는다."""
     cfg.mail_container, cfg.every_sec = "x", 10

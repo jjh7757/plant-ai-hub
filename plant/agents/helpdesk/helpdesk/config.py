@@ -8,7 +8,7 @@
 | `HELPDESK_PORT` | 서버 포트(기본 9520) |
 | `HELPDESK_HUB_TIMEOUT_SEC` | 허브 호출 응답 대기(기본 60초). CPU로 사내 모델을 돌리는 서버(plant/showcase)는 모델 호출이 몇 분 걸려 늘린다 |
 | `HELPDESK_RULES` | 규칙 파일 경로(기본 `rules.toml`) |
-| `HELPDESK_DEMO_TODAY` | 시연 날짜(`2027-01-19`). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
+| `HELPDESK_DEMO_TODAY` | 시연 날짜(`2027-01-19` 또는 `2027-01-19@2026-12-16`=시연 날짜@실제 기준일). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
 """
 
 from __future__ import annotations
@@ -50,11 +50,9 @@ def load_settings() -> Settings:
     load_dotenv(AGENT_DIR / ".env")
     g = os.environ.get
     if (g("HELPDESK_DEMO_TODAY") or "").strip():
-        from datetime import date
-
         from plant_common import clock
 
-        clock.set_today(date.fromisoformat(g("HELPDESK_DEMO_TODAY").strip()))
+        clock.set_demo_today(g("HELPDESK_DEMO_TODAY"))
     return Settings(hub_url=(g("HELPDESK_HUB_URL") or "http://127.0.0.1:8500").rstrip("/"),
                     agent_cd=g("HELPDESK_AGENT_CD") or "helpdesk", secret=g("HELPDESK_AGENT_SECRET") or "",
                     port=int(g("HELPDESK_PORT") or 9520), rules_path=Path(g("HELPDESK_RULES") or AGENT_DIR / "rules.toml"),

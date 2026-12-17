@@ -21,9 +21,15 @@ def now_kst() -> datetime:
     return datetime.now(KST).replace(microsecond=0)
 
 
-def shift_to(t: datetime, today: date | None) -> datetime:
-    """시연 날짜(`PLANTCOLLECT_DEMO_TODAY`)로 날짜만 옮긴다. 시각은 그대로(백업 도구 `PLANTBACKUP_DEMO_TODAY`와 같은 규칙)."""
-    return t + timedelta(days=(today - t.date()).days) if today else t
+def shift_to(t: datetime, today: date | timedelta | None) -> datetime:
+    """시연 날짜(`PLANTCOLLECT_DEMO_TODAY`)로 날짜만 옮긴다. 시각은 그대로(백업 도구 `PLANTBACKUP_DEMO_TODAY`와 같은 규칙).
+
+    `today`가 날짜면 그날로 맞추고, `timedelta`면(`시연날짜@실제기준일` 꼴) 그만큼 고정해서 옮긴다."""
+    if today is None:
+        return t
+    if isinstance(today, timedelta):
+        return t + today
+    return t + timedelta(days=(today - t.date()).days)
 
 
 def iso(t: datetime) -> str:

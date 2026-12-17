@@ -1,0 +1,80 @@
+"""시연 날짜 기준일: 상시 서비스는 SHOWCASE_TODAY(day.env), 시드만 SHOWCASE_DAY. compose를 부르는 모든 곳이 day.env를 넘긴다.
+
+    cd plant/hub/backend; uv run pytest ../../showcase/tests
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SHOW = Path(__file__).resolve().parents[1]
+COMPOSE = (SHOW / "docker-compose.yml").read_text(encoding="utf-8")
+SERVER = SHOW / "server"
+
+
+def _services() -> dict[str, str]:
+    """서비스 이름 → 그 서비스 블록 글(들여쓰기 2칸 이름 기준)."""
+    body = COMPOSE.split("\nservices:\n", 1)[1]
+    parts = re.split(r"^  ([a-z][\w-]*):\s*$", body, flags=re.M)
+    return {parts[i]: parts[i + 1] for i in range(1, len(parts) - 1, 2)}
+
+
+def test_상시_서비스는_모두_SHOWCASE_TODAY를_쓴다():
+    svc = _services()
+    having = {n for n, b in svc.items() if "_DEMO_TODAY:" in b}
+    assert {"erp", "erp-worker", "pms", "pms-worker", "mes", "mes-worker", "gw", "gw-worker", "hub", "hub-worker", "hub-executor",
+            "ops-morning", "helpdesk", "incident", "collector"} <= having or len(having) >= 10
+    for n in having:
+        for line in re.findall(r"_DEMO_TODAY: .*", svc[n]):
+            assert line.endswith("${SHOWCASE_TODAY:-2027-01-19}"), (n, line)
+    assert "_DEMO_TODAY: ${SHOWCASE_DAY" not in COMPOSE
+
+
+def test_시드는_SHOWCASE_DAY_그대로():
+    svc = _services()
+    assert "SHOWCASE_DAY: ${SHOWCASE_DAY:-2027-01-19}" in svc["seeder"]
+    assert "SHOWCASE_TODAY" not in svc["seeder"]
+
+
+def test_compose를_부르는_스크립트는_모두_day_env를_넘긴다():
+    for f in SERVER.glob("*.sh"):
+        for i, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if line.lstrip().startswith(("#", "echo")) or "docker compose" not in line:
+                continue
+            assert f.name in ("dayenv.sh", "plant-showcase.sh"), f"{f.name}:{i} docker compose를 직접 부른다(set_compose를 쓴다)"
+            if f.name == "plant-showcase.sh":
+                assert "DAYARGS" in line or "--env-file" not in line, f"{f.name}:{i}"
+    for f in ("deploy.sh", "reseed.sh", "health.sh", "llm.sh"):
+        assert "set_compose" in (SERVER / f).read_text(encoding="utf-8"), f
+    wf = (SHOW.parents[1] / ".github" / "workflows" / "showcase.yml").read_text(encoding="utf-8")
+    assert "docker compose" not in wf  # 워크플로는 서버 명령(plant-showcase·llm.sh)만 부른다
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash 없음")
+def test_day_env_쓰기와_compose_명령(tmp_path):
+    runtime = tmp_path / "runtime.env"
+    runtime.write_text("SHOWCASE_DOMAIN=x\n", encoding="utf-8")
+    script = f"""
+set -euo pipefail
+BASE={tmp_path.as_posix()}
+. {(SERVER / 'dayenv.sh').as_posix()}
+set_compose r s; echo "A: ${{C[*]}}"
+write_day_env {runtime.as_posix()} 2026-12-16
+cat "$DAY_ENV"
+set_compose r s; echo "B: ${{C[*]}}"
+echo "SHOWCASE_DAY=2027-02-01" >> {runtime.as_posix()}
+write_day_env {runtime.as_posix()} 2026-12-20
+tail -1 "$DAY_ENV"
+"""
+    f = tmp_path / "t.sh"
+    f.write_text(script, encoding="utf-8", newline="\n")
+    out = subprocess.run(["bash", f.as_posix()], capture_output=True, text=True, encoding="utf-8", check=True).stdout
+    assert "A: docker compose --env-file r --env-file s\n" in out
+    assert "SHOWCASE_TODAY=2027-01-19@2026-12-16" in out
+    assert f"B: docker compose --env-file r --env-file s --env-file {tmp_path.as_posix()}/day.env" in out
+    assert out.rstrip().endswith("SHOWCASE_TODAY=2027-02-01@2026-12-20")

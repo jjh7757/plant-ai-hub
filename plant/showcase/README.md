@@ -118,6 +118,12 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 - 시드 출력은 키·비밀번호·인증번호를 내지 않는다(SSM 출력이 Actions 기록에 남는다). 로컬 확인 때 비밀값 35개가 시드 기록에 없는지 대조했다.
 - 남는 점: 비밀값은 compose 환경 변수로 넘기므로 서버의 root는 `docker inspect`로 볼 수 있다(서버에는 SSH가 없고 SSM은 Actions 역할로만 쓴다).
 
+## 시연 날짜
+
+- 상시 앱은 시연 날짜를 `SHOWCASE_TODAY=2027-01-19@2026-12-16`(시연 날짜@실제 기준일) 꼴로 받는다. 실제 기준일에 묶여 있어 컨테이너를 다시 띄워도(배포) 같은 실제 날짜에는 같은 시연 날짜이고, 실제 하루마다 시연 날짜도 하루씩 넘어간다. 그래서 허브의 아침 점검이 매일 07:30(시연 시각)에 돈다.
+- 값은 서버의 `/opt/plant-showcase/day.env`(비밀 아님)에 있다. 재시드하면 시드를 시작한 날(KST)이 기준일이 되어 그날이 다시 2027-01-19가 된다(시드가 실패하면 기존 기준일을 그대로 둔다). 배포는 파일이 없을 때만 마지막 시드 날짜로 만든다. compose를 부르는 `server/*.sh`는 `server/dayenv.sh`의 `set_compose`로 이 파일을 함께 넘긴다.
+- 시드(`seeder`)만 기준일 없는 `SHOWCASE_DAY`(기본 2027-01-19)를 쓴다. 시드 안에서 01-18과 01-19를 나눠 쓰기 때문이다.
+
 ## 공개 서버의 위험과 대응
 
 | 위험 | 대응 |
@@ -306,6 +312,16 @@ aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-a
 - 백업 도구 `PLANTBACKUP_RT_SHARE_DIR`·`_RT_SHARE_PATH`: 복구 시험 사본을 `docker cp` 대신 공유 폴더로(시험 `ops/backup/tests/test_rt_share.py`).
 - 에이전트 `OPS_MORNING_HUB_TIMEOUT_SEC`·`HELPDESK_HUB_TIMEOUT_SEC`·`INCIDENT_HUB_TIMEOUT_SEC`: 허브 호출 대기(기본 60초). CPU 추론 서버용.
 - 경보 조사 에이전트(`agents/incident`)는 코드를 바꾸지 않고 이미지에 넣었다. 허브 `[lg.investigate]`는 끈 채라 규칙 판정 + 요약 한 번(`incident.compose` → 사내 모델)으로 기록을 만든다.
+
+## 백업 서비스(`backup`, `backupd/backupd.py`)
+
+시연 날짜가 매일 넘어가 아침 점검이 매일 도는데 백업은 재시드 때 시드가 한 번 할 뿐이라, 다음 날부터 "24시간 안에 성공한 전체 백업 없음"과 "허브 감사 앵커 백업 1시간 초과"가 늘 뜬다. 이를 메우는 상시 서비스다. 표준 라이브러리만 쓰는 스크립트가 이미지 안의 `plantbackup`을 부른다. 백업 체인은 이 서비스 한 곳만 만든다.
+
+- 일정(시연 서버의 시·분, KST): 매일 01:00 `full` → `log` → `files` → `prune --days 14`, 매시 05분 `anchors`(`--report` 없이: 하루 첫 실행이 목록을 보고한다), 매시 10분·40분 정기 `log`(복구 시점 목표 30분, 잠금은 5초만 기다리고 종료 코드 75면 그 번은 건너뛰고 로그 한 줄만 남긴다. 01:00 체인의 `log`는 그 칸의 몫으로 친다). 백업 기록(`op_backup_run`)이 하루 약 240줄 쌓이므로 아침 점검 브리핑은 대상·종류별 마지막 한 줄과 기간 횟수·실패 수로 줄여 싣는다. 복구 시험은 복구용 인스턴스가 재시드 때만 떠서 하지 않는다(7일 뒤 "복구 시험 오래됨"은 사실이라 둔다). 켜질 때 마지막 전체 목록이 24시간보다 오래되었으면 체인을 한 번 돈다.
+- 요청 파일 규약(조사 체험의 "로그 백업", `lab/ask_backup.py`): 조치 서버가 `backup-ask`(이 서비스는 `:ro`)의 `want`에 `<id> log erp` 한 줄(id는 소문자 16진 8~32자)을 쓰면, `plantbackup log --only erp`(잠금 대기 50초)를 돌리고 `backup-out`의 `ack`에 `<id> ok` 또는 `<id> fail 잠금 시간 초과|백업 실패`를 임시 파일 교체로 쓴다. 꼴이 다르면 무시하고 ack도 쓰지 않는다. 같은 id는 한 번만, 켜질 때 있던 요청은 하지 않는다. 백업은 됐고 허브 보고만 실패하면 `ok`다.
+- 일정 작업과 요청은 스레드가 다르고, 저장소는 `plantbackup`의 파일 잠금(`<data_dir>/.run.lock`)이 순서를 지킨다(`PLANTBACKUP_LOCK_WAIT_SEC`, 넘으면 종료 코드 75).
+- 재시드 때: `server/reseed.sh`가 시드 동안 `backup`을 멈추고(`APPS`), 5단계 `up -d`가 다시 띄운다. 시드의 full이 새 사슬의 시작이다.
+- 사용자 10500·그룹 10001(대기 폴더 `mssql-backup` 쓰기: 오래된 .bak 정리), 첨부 볼륨은 `:ro`, `cap_drop: [ALL]`, 읽기 전용 루트, 메모리 256m. 시험: `cd plant/hub/backend; uv run pytest ../../showcase/tests`.
 
 ## 시드 순서와 경보 조사
 

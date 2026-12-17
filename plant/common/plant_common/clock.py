@@ -6,6 +6,10 @@ DB에는 시간대 없는 `datetime2`로 한국 표준시를 저장한다(연동
 시연은 `set_today(날짜)`로 "오늘"을 시연 기준일로 옮긴다(시연 시나리오: 화면 견본의 오늘은 2027-01-18). 날짜만 옮기고
 시·분·초는 실제대로 흐른다. 옮기는 폭은 하루 단위라, 같은 날 띄운 시스템끼리는 시각이 같다. 연동 서명의 시각
 (`epoch_seconds`)은 옮기지 않는다 — 전송 계층의 값이라 한쪽만 옮겨도 서명이 깨지지 않게 한다.
+
+시연 서버는 `set_demo_today("2027-01-19@2026-12-16")`처럼 "시연 날짜@실제 기준일"을 받는다. 옮기는 폭을 (시연 날짜 − 실제 기준일)로
+고정하므로, 프로세스를 몇 번 다시 띄워도 같은 실제 날짜에는 같은 시연 날짜가 나오고 실제 하루마다 시연도 하루씩 넘어간다.
+`@` 없는 `2027-01-19`는 `set_today`와 같다(뜰 때의 실제 오늘을 그 날짜로 맞춘다. 로컬 개발·테스트·시드용).
 """
 
 from __future__ import annotations
@@ -75,3 +79,26 @@ def set_today(d: date | None) -> None:
 def offset() -> timedelta:
     """`set_today`가 옮긴 폭. 옮기지 않았으면 0."""
     return _offset
+
+
+def demo_offset(text: str, real_today: date) -> timedelta:
+    """시연 날짜 문자열이 뜻하는 옮기는 폭. `시연날짜@실제기준일`이면 둘의 차이(고정), `시연날짜`만이면 `real_today`와의 차이.
+
+    잘못된 꼴이면 `ValueError`.
+    """
+    text = (text or "").strip()
+    demo, sep, base = text.partition("@")
+    try:
+        d = date.fromisoformat(demo.strip())
+        b = date.fromisoformat(base.strip()) if sep else real_today
+    except ValueError as e:
+        raise ValueError(f"시연 날짜는 YYYY-MM-DD 또는 YYYY-MM-DD@YYYY-MM-DD(시연 날짜@실제 기준일) 꼴이어야 한다: {text!r}") from e
+    return timedelta(days=(d - b).days)
+
+
+def set_demo_today(text: str | None) -> None:
+    """`*_DEMO_TODAY` 값으로 날짜를 옮긴다. 빈 값·`None`이면 아무것도 하지 않는다. 꼴은 `demo_offset` 참고."""
+    global _offset
+    if not (text or "").strip():
+        return
+    _offset = demo_offset(text, _real_ms().date())

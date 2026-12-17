@@ -12,7 +12,7 @@
 | `INCIDENT_GRAPH_TABLE` | `1`이면 단계별 조사 첫 자료에 시스템 구성표(`sys.map` 결과 전부)를 넣는다(AI 10 8.1절 `table` 조건). 허브 `[sg] model_tools = false`와 함께 쓰면 모델은 `sys_*` 도구와 지침 9~11을 보지 못하고 표만 본다. 기본 꺼짐 |
 | `INCIDENT_PRIOR` | `1`이면 단계별 조사 첫 자료에 최근 두 시간 안에 조사가 끝난 다른 경보의 ref(`ops.alerts`의 `inv_*` 칸이 붙은 것, 많아야 다섯)를 함께 넣는다(AI 12 5.3절). 허브 `[lg.investigate] prior_cases = true`일 때만 칸이 온다. 기본 꺼짐 |
 | `INCIDENT_RULES` | 규칙 파일 경로(기본 `playbooks.toml`) |
-| `INCIDENT_DEMO_TODAY` | 시연 날짜(`2027-01-19`). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
+| `INCIDENT_DEMO_TODAY` | 시연 날짜(`2027-01-19` 또는 `2027-01-19@2026-12-16`=시연 날짜@실제 기준일). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
 """
 
 from __future__ import annotations
@@ -60,11 +60,9 @@ def load_settings() -> Settings:
     load_dotenv(AGENT_DIR / ".env")
     g = os.environ.get
     if (g("INCIDENT_DEMO_TODAY") or "").strip():
-        from datetime import date
-
         from plant_common import clock
 
-        clock.set_today(date.fromisoformat(g("INCIDENT_DEMO_TODAY").strip()))
+        clock.set_demo_today(g("INCIDENT_DEMO_TODAY"))
     return Settings(hub_url=(g("INCIDENT_HUB_URL") or "http://127.0.0.1:8500").rstrip("/"),
                     agent_cd=g("INCIDENT_AGENT_CD") or "incident", secret=g("INCIDENT_AGENT_SECRET") or "",
                     port=int(g("INCIDENT_PORT") or 9530), rules_path=Path(g("INCIDENT_RULES") or AGENT_DIR / "playbooks.toml"),

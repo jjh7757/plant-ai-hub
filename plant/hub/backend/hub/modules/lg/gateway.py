@@ -305,7 +305,7 @@ def limits(s: Session, agent_cd: str) -> dict:
 
 
 def _period_day(now: datetime) -> str:
-    """한도를 세는 날짜·시간은 실제 날짜다. 시연 서버는 `set_today`로 날짜를 옮기고 다시 켜면 같은 날로 돌아가서, 옮긴 날짜로 세면 한도가 풀리지 않는다."""
+    """한도를 세는 날짜·시간은 실제 날짜다. 시연 서버는 날짜를 옮겨 둔(`set_demo_today`) 시계로 돌고, 재시드 때 기준일이 바뀌면 옮긴 날짜가 어긋나므로, 옮긴 날짜로 세지 않고 실제 날짜로 센다."""
     now -= clock.offset()
     return "D" + now.date().isoformat()
 

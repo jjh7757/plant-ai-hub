@@ -1,4 +1,6 @@
-"""`uv run plantbackup full|diff|log|files|restore-test|anchors|report|offsite|prune|status|cert-export|cert-import|ifkey`.
+"""종료 코드: 0 성공(허브 보고가 실패해 대기열에 남아도 0, 출력에 '대기열에 남김'), 1 백업·시험 자체 실패, 75 다른 백업 작업의 잠금을 기다리다 시간 초과.
+
+`uv run plantbackup full|diff|log|files|restore-test|anchors|report|offsite|prune|status|cert-export|cert-import|ifkey`.
 
     full / diff / log [--only erp,pms]   암호화 백업(전체·차등·로그). 끝나면 IF-AI-21로 보고(`--no-report`면 대기열에만)
     files [--only erp,gw]                첨부 폴더 사본과 목록(같은 해시는 건너뜀)
@@ -6,7 +8,7 @@
     anchors [--report] [--from-start]    IF-AI-23로 앵커 수거(추가 전용 파일). 하루 한 번 IF-AI-21 `kind=앵커` 보고
     report                               대기열에 남은 보고를 다시 보낸다
     offsite [--upload]                   오프사이트(S3) 업로드. 기본은 계획만(--dry-run), 실제 전송은 --upload
-    prune [--days 14]                    백업 저장소 정리(대상별 가장 최근 전체 사슬은 남김)
+    prune [--days 14]                    백업 저장소 정리(대상별 가장 최근 전체 사슬은 남김). 대기 폴더(STAGING_DIR)의 오래된 .bak도 지움
     status                               저장소·앵커·대기열 현황
     cert-export / cert-import            백업 인증서 내보내기(운영 → 로컬 사본) / 들여오기(로컬 사본 → 복구 시험 인스턴스)
     ifkey input <계정ID>                 허브가 발급한 인증키를 환경 변수 PLANT_IF_KEY로 받아 암호화해 둔다
@@ -19,12 +21,14 @@ import os
 import sys
 import time
 from datetime import timedelta
+from pathlib import Path
 
 from . import anchors as anc
 from . import files as filesmod
 from . import mssql_engine, offsite
 from .config import Config
 from .hubclient import KeyMissing, SendReport, send_outbox, store_key
+from .lock import EXIT_LOCK_TIMEOUT, LOCKED_CMDS, LockTimeout, run_lock
 from .runner import anchors_run, backup_payload, engine, restore_payload, send
 from .store import list_manifests, load_state
 from .util import now
@@ -138,6 +142,27 @@ def _offsite(cfg: Config, a) -> int:
     return 0
 
 
+def _prune_staging(cfg: Config, days: int) -> int:
+    """SQL Server가 BACKUP TO DISK로 쓰는 대기 폴더(STAGING_DIR)의 오래된 .bak을 지운다. 저장소로 가져온 뒤에도 거기 남기 때문에 치우지 않으면 쌓인다.
+    저장소 쪽 사본은 위에서 목록 기준으로 정리하므로, 여기서는 파일 수정 시각만 본다(`<대상>_*.bak`만, 폴더를 읽거나 지울 수 없으면 건너뛴다)."""
+    if not cfg.staging_dir:
+        return 0
+    d = Path(cfg.staging_dir)
+    if not d.is_dir():
+        return 0
+    limit = time.time() - days * 86400
+    n = 0
+    for t in cfg.targets:
+        for f in d.glob(f"{t}_*.bak"):
+            try:
+                if f.is_file() and f.stat().st_mtime < limit:
+                    f.unlink()
+                    n += 1
+            except OSError:
+                continue
+    return n
+
+
 def _prune(cfg: Config, a) -> int:
     cutoff = (now() - timedelta(days=a.days)).isoformat()
     removed = 0
@@ -154,7 +179,8 @@ def _prune(cfg: Config, a) -> int:
                     p.unlink(missing_ok=True)
                 (cfg.manifest_dir / f"{m['run_id']}.json").unlink(missing_ok=True)
                 removed += 1
-    _out(f"{a.days}일 지난 백업 {removed}건을 정리했습니다.")
+    staged = _prune_staging(cfg, a.days)
+    _out(f"{a.days}일 지난 백업 {removed}건을 정리했습니다." + (f" 대기 폴더의 .bak {staged}개도 지웠습니다." if staged else ""))
     return 0
 
 
@@ -212,6 +238,33 @@ def _ifkey(cfg: Config, a) -> int:
     return 0
 
 
+def _dispatch(cfg: Config, a) -> int:
+    match a.cmd:
+        case "full" | "diff" | "log":
+            return _backup(cfg, {"full": "전체", "diff": "차등", "log": "로그"}[a.cmd], a)
+        case "files":
+            return _files(cfg, a)
+        case "restore-test":
+            return _restore_test(cfg, a)
+        case "anchors":
+            return _anchors(cfg, a)
+        case "report":
+            return _report(cfg)
+        case "offsite":
+            return _offsite(cfg, a)
+        case "prune":
+            return _prune(cfg, a)
+        case "status":
+            return _status(cfg)
+        case "cert-export":
+            return _cert_export(cfg)
+        case "cert-import":
+            return _cert_import(cfg)
+        case "ifkey":
+            return _ifkey(cfg, a)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     for s in (sys.stdout, sys.stderr):
         if hasattr(s, "reconfigure"):
@@ -248,29 +301,13 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = Config.from_env()
     try:
-        match a.cmd:
-            case "full" | "diff" | "log":
-                return _backup(cfg, {"full": "전체", "diff": "차등", "log": "로그"}[a.cmd], a)
-            case "files":
-                return _files(cfg, a)
-            case "restore-test":
-                return _restore_test(cfg, a)
-            case "anchors":
-                return _anchors(cfg, a)
-            case "report":
-                return _report(cfg)
-            case "offsite":
-                return _offsite(cfg, a)
-            case "prune":
-                return _prune(cfg, a)
-            case "status":
-                return _status(cfg)
-            case "cert-export":
-                return _cert_export(cfg)
-            case "cert-import":
-                return _cert_import(cfg)
-            case "ifkey":
-                return _ifkey(cfg, a)
+        if a.cmd in LOCKED_CMDS:
+            with run_lock(cfg.data_dir):  # 저장소를 바꾸는 명령끼리는 한 번에 하나(plantbackup/lock.py)
+                return _dispatch(cfg, a)
+        return _dispatch(cfg, a)
+    except LockTimeout as e:
+        _out(f"잠금 시간 초과: {e}")
+        return EXIT_LOCK_TIMEOUT
     except mssql_engine.EngineError as e:
         _out(f"오류: {e}")
         return 1

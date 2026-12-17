@@ -4,7 +4,10 @@
 # 2. 복구 시험 인스턴스(mssql-rt)와 그 준비(마스터 키·restore_rt·백업 인증서 넘기기)를 켠다.
 # 3. 모델 원본 받기(model-fetch: 고정 revision 목록을 다시 받고, 없는 원본 파일만 받는다).
 # 4. 시드(seeder): DB reset → 짝짓기 → 새 거래 → 경보 → 백업·복구 시험 → 수집기 → 모델 반입 → 에이전트 → 아침 점검 → 대조.
-# 5. 복구 시험 인스턴스를 내리고 상시 앱 컨테이너를 다시 띄운다(시연 날짜 2027-01-19).
+# 5. 복구 시험 인스턴스를 내리고 상시 앱 컨테이너를 다시 띄운다. 띄우기 전에 시연 날짜 기준일(day.env)을 쓴다:
+#    시드를 시작한 날(KST)이 시연 날짜 2027-01-19가 되고 그 뒤 실제 하루마다 하루씩 넘어간다(아침 점검이 매일 돈다).
+#    시드가 실패했으면 기존 day.env를 그대로 둔다(없을 때만 오늘로 만든다). 실패한 시드의 DB는 믿을 수 없어 어느 날짜에 맞춰도 뜻이 없고,
+#    다시 시드하면 그때 새 기준일이 쓰이므로, 돌고 있는 시계를 괜히 옮기지 않는다.
 # 로컬 확인은 SHOWCASE_APPDIR·SHOWCASE_RUNTIME_ENV·SHOWCASE_SECRETS_ENV·SHOWCASE_BASE로 경로를 바꾼다.
 set -euo pipefail
 # 전체 출력은 서버 로그 파일에 남기고, 끝날 때 잡음(이미지 받기 진행) 줄을 뺀 끝부분만 내보낸다.
@@ -22,8 +25,10 @@ APPDIR=${SHOWCASE_APPDIR:-$BASE/app/showcase}
 RUNTIME=${SHOWCASE_RUNTIME_ENV:-$BASE/runtime.env}
 SECRETS_ENV=${SHOWCASE_SECRETS_ENV:-$BASE/secrets/showcase.env}
 cd "$APPDIR"
-C=(docker compose --env-file "$RUNTIME" --env-file "$SECRETS_ENV")
-APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor lab-svc respond ops-morning helpdesk incident collector)
+# shellcheck disable=SC1091
+. "$APPDIR/server/dayenv.sh"
+set_compose "$RUNTIME" "$SECRETS_ENV"
+APPS=(erp erp-worker pms pms-worker mes mes-worker gw gw-worker hub hub-worker hub-executor lab-svc respond ops-morning helpdesk incident collector backup)
 
 t0=$(date +%s)
 echo "== 1. 상시 앱 멈춤"
@@ -36,10 +41,18 @@ echo "== 3. 모델 원본 받기"
 "${C[@]}" --profile fetch run --rm model-fetch
 echo "== 4. 시드"
 t1=$(date +%s)
+seed_day=$(kst_today)  # 시드를 시작한 날(KST)
 rc=0
 "${C[@]}" --profile reseed run --rm seeder || rc=$?
 echo "시드 $(( ($(date +%s) - t1) / 60 ))분, 종료 코드 $rc"
 echo "== 5. 복구 시험 인스턴스 내림, 상시 앱 기동"
+if [ $rc = 0 ]; then
+  write_day_env "$RUNTIME" "$seed_day"
+elif [ ! -f "$DAY_ENV" ]; then
+  write_day_env "$RUNTIME" "$seed_day"
+fi
+echo "  $(tail -1 "$DAY_ENV")"
+set_compose "$RUNTIME" "$SECRETS_ENV"  # day.env가 새로 생겼으면 이 명령부터 읽는다
 "${C[@]}" --profile reseed rm -sf mssql-rt mssql-rt-init >/dev/null 2>&1 || true
 "${C[@]}" up -d --remove-orphans
 bash "$APPDIR/server/health.sh" || rc=1

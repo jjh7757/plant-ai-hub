@@ -313,7 +313,7 @@ services:
       ERP_SECRET_KEY: ${ERP_SECRET_KEY:?secrets}
       ERP_ENC_KEY: ${ERP_ENC_KEY:?secrets}
       ERP_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:?secrets}
-      ERP_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      ERP_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       ERP_GW_MODE: http
       ERP_DEMO_LOGIN: "200031"  # 안내 페이지의 바로 로그인(비밀번호 없이). 적힌 사번만. plant_common/web/demo_login.py
       ERP_ENV: ${SHOWCASE_APP_ENV:-prod}
@@ -343,7 +343,7 @@ services:
       PMS_SECRET_KEY: ${PMS_SECRET_KEY:?secrets}
       PMS_ENC_KEY: ${PMS_ENC_KEY:?secrets}
       PMS_ADMIN_PASSWORD: ${PMS_ADMIN_PASSWORD:?secrets}
-      PMS_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      PMS_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       PMS_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       PMS_DEMO_LOGIN: "150012"
       PMS_SMTP_HOST: 127.0.0.1
@@ -368,7 +368,7 @@ services:
       MES_ENC_KEY: ${MES_ENC_KEY:?secrets}
       MES_ADMIN_PASSWORD: ${MES_ADMIN_PASSWORD:?secrets}
       MES_DEMO_LOGIN: "170031"
-      MES_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      MES_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       MES_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
     volumes: [mes-data:/app/plant/mes/backend/data]
     mem_limit: 512m
@@ -388,7 +388,7 @@ services:
       GW_SECRET_KEY: ${GW_SECRET_KEY:?secrets}
       GW_ENC_KEY: ${GW_ENC_KEY:?secrets}
       GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:?secrets}
-      GW_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      GW_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       GW_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       GW_DEMO_LOGIN: "080003"
       GW_SMTP_HOST: 127.0.0.1
@@ -413,7 +413,7 @@ services:
       HUB_SECRET_KEY: ${HUB_SECRET_KEY:?secrets}
       HUB_ENC_KEY: ${HUB_ENC_KEY:?secrets}
       HUB_ADMIN_PASSWORD: ${HUB_ADMIN_PASSWORD:?secrets}
-      HUB_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      HUB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       HUB_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       HUB_DEMO_LOGIN: "120015,150012,110008"
       HUB_DRILL_PER_DAY: ${SHOWCASE_DRILL_PER_DAY:-unlimited}  # 방문자가 경보 조사 화면에서 AI에게 조사를 맡길 수 있는 횟수(24시간, 모두 합쳐서). unlimited는 제한 없음, 0이면 끈다
@@ -454,7 +454,7 @@ services:
       HUB_DATABASE_URL: mssql+pymssql://hub_exec:${HUB_EXEC_DB_PASSWORD}@127.0.0.1:1433/hub
       HUB_ENC_KEY: ${HUB_ENC_KEY}
       HUB_EXEC_ENC_KEY: ${HUB_EXEC_ENC_KEY:?secrets}
-      HUB_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      HUB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       HUB_TOML: /app/plant/showcase/${HUB_TOML_NAME:-hub.showcase.toml}
     mem_limit: 192m
 
@@ -616,7 +616,7 @@ services:
     command: ["/app/plant/agents/ops_morning/.venv/bin/ops-morning", "serve"]
     environment:
       <<: *env-common
-      OPS_MORNING_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      OPS_MORNING_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       OPS_MORNING_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-ops-secret:/run/agent-secrets/ops_morning:ro]
     mem_limit: 192m
@@ -625,7 +625,7 @@ services:
     command: ["/app/plant/agents/helpdesk/.venv/bin/helpdesk", "serve"]
     environment:
       <<: *env-common
-      HELPDESK_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      HELPDESK_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       HELPDESK_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-hd-secret:/run/agent-secrets/helpdesk:ro]
     mem_limit: 192m
@@ -635,7 +635,7 @@ services:
     command: ["/app/plant/agents/incident/.venv/bin/incident", "serve"]
     environment:
       <<: *env-common
-      INCIDENT_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      INCIDENT_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       INCIDENT_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-inc-secret:/run/agent-secrets/incident:ro]
     mem_limit: 192m
@@ -658,7 +658,7 @@ services:
       PLANTCOLLECT_EVERY_SEC: "10"  # 조사 체험에서 일으킨 문제를 빨리 알아채게 모든 점검을 자주 본다(기본은 점검마다 5분~1시간)
       PLANTCOLLECT_REC_FILES: erp/erp-api=/var/log/plant-app/erp.log
       PLANTCOLLECT_REC_CONFIGS: erp/erp.env=/run/erp-conf/erp.env
-      PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_DAY:-2027-01-19}
+      PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
       PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health
     volumes:
       - collector-data:/var/lib/plant/collector
@@ -666,6 +666,36 @@ services:
       - erp-run:/run/erp-run:ro
       - applog:/var/log/plant-app:ro
     mem_limit: 128m
+
+  # ---------------------------------------------------------------- 백업 서비스(backupd/backupd.py, plantbackup을 일정대로 돌린다. README "백업 서비스")
+  # 매일 01:00 full·log·files·prune, 매시 05분 anchors. 조치 서버의 로그 백업 부탁도 여기서만 받는다(backup-ask 읽기 전용, backup-out에 답).
+  # 재시드 중에는 멈춰 있다(server/reseed.sh의 APPS). 시드가 DB를 다시 만든 뒤 시드의 full이 새 사슬의 시작이다.
+  backup:
+    <<: *app
+    command: ["python3", "/app/plant/showcase/backupd/backupd.py"]
+    user: "10500:10500"
+    group_add: ["10001"]  # SQL Server(10001)가 쓴 .bak(0640)을 읽고 오래된 것을 지운다(대기 폴더 0770)
+    working_dir: /var/lib/plant/backup
+    environment:
+      <<: *env-common
+      PLANTBACKUP_ENGINE: mssql
+      PLANTBACKUP_DATA_DIR: /var/lib/plant/backup
+      PLANTBACKUP_CERT_DIR: /var/lib/plant/backup/certs
+      PLANTBACKUP_ENC_KEY: ${PLANTBACKUP_ENC_KEY:?secrets}
+      PLANTBACKUP_MSSQL_PASSWORD: ${BACKUP_OP_DB_PASSWORD}
+      PLANTBACKUP_STAGING_DIR: /var/lib/plant/mssql-backup
+      PLANTBACKUP_ATTACH: erp=/app/plant/erp/backend/data/attach,pms=/app/plant/pms/backend/data/files,mes=/app/plant/mes/backend/data/attach,gw=/app/plant/gw/backend/data/attach
+      PLANTBACKUP_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+    volumes:
+      - backup-data:/var/lib/plant/backup
+      - mssql-backup:/var/lib/plant/mssql-backup  # 쓰기 가능: prune이 대기 폴더의 오래된 .bak을 지운다
+      - erp-data:/app/plant/erp/backend/data:ro
+      - pms-data:/app/plant/pms/backend/data:ro
+      - mes-data:/app/plant/mes/backend/data:ro
+      - gw-data:/app/plant/gw/backend/data:ro
+      - backup-ask:/run/backup-ask:ro
+      - backup-out:/run/backup-out
+    mem_limit: 256m
 
   # ---------------------------------------------------------------- 시드·재시드(일회성, profile reseed). README "시드"
   # 스키마 소유자·실행 계정 키·백업 로그인 등 시드에만 필요한 비밀을 받는다. 끝나면 없어진다(--rm)

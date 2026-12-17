@@ -17,7 +17,11 @@ def now() -> datetime:
     시각은 실제대로 흐른다(공용 `clock.set_today`와 같은 규칙). 보고의 시각을 허브의 "지금"과 맞추려는 것이다."""
     t = datetime.now(KST)
     d = os.environ.get("PLANTBACKUP_DEMO_TODAY", "").strip()
-    if d:
+    if "@" in d:  # `시연날짜@실제기준일`: 옮기는 폭이 고정이라 다시 띄워도 같은 날짜가 나오고 실제 하루마다 하루씩 넘어간다
+        from plant_common import clock
+
+        t += clock.demo_offset(d, t.date())
+    elif d:
         t += timedelta(days=(date.fromisoformat(d) - t.date()).days)
     return t.replace(microsecond=0)
 

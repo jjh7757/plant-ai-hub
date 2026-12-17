@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -144,3 +144,17 @@ def test_doc_a_and_c_bodies_match_erp(demo_db):  # 12·13번: 문서 A는 ERP가
         c = s.scalars(select(ExDraft).where(ExDraft.doc_kind_cd == "Slip", ExDraft.erp_doc_no == "20270115-0012")).one()
         assert [r["acct"] for r in next(p for p in json.loads(c.body_json)["parts"] if p.get("cols"))["rows"]] == [
             "(제)소모품비", "부가세대급금", "미지급금"]
+
+
+def test_setting_with_base_date_keeps_fixed_offset(_demo_template):  # `시연날짜@실제기준일` 꼴: 폭이 고정이라 실제 기준일 하루 뒤에는 시연도 하루 뒤
+    real = clock._real_ms().date()
+    clock.set_today(None)
+    application, database = _app_with(_demo_template, f"{DEMO_DAY}@{real.isoformat()}")
+    try:
+        assert clock.today() == date(2027, 1, 18)
+        assert clock.offset() == timedelta(days=(date(2027, 1, 18) - real).days)
+    finally:
+        ifclient.set_transport(None)
+        clock.set_today(None)
+        clock.set_frozen(None)
+        database.dispose()

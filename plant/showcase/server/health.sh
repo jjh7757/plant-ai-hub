@@ -12,7 +12,9 @@ DOMAIN=$(val SHOWCASE_DOMAIN)
 SCHEME=$(val SHOWCASE_SCHEME); SCHEME=${SCHEME:-https}
 if [ "$SCHEME" = https ]; then PORT=$(val SHOWCASE_HTTPS_PORT); PORT=${PORT:-443}; else PORT=$(val SHOWCASE_HTTP_PORT); PORT=${PORT:-80}; fi
 cd "$APPDIR"
-C=(docker compose --env-file "$RUNTIME" --env-file "$SECRETS_ENV")
+# shellcheck disable=SC1091
+. "$APPDIR/server/dayenv.sh"
+set_compose "$RUNTIME" "$SECRETS_ENV"
 
 fail=0
 declare -A H=([erp]="8100/api/v1/health" [pms]="8200/api/v1/pms/health" [mes]="8300/api/v1/health"
