@@ -10,10 +10,14 @@ DB에는 시간대 없는 `datetime2`로 한국 표준시를 저장한다(연동
 시연 서버는 `set_demo_today("2027-01-19@2026-12-16")`처럼 "시연 날짜@실제 기준일"을 받는다. 옮기는 폭을 (시연 날짜 − 실제 기준일)로
 고정하므로, 프로세스를 몇 번 다시 띄워도 같은 실제 날짜에는 같은 시연 날짜가 나오고 실제 하루마다 시연도 하루씩 넘어간다.
 `@` 없는 `2027-01-19`는 `set_today`와 같다(뜰 때의 실제 오늘을 그 날짜로 맞춘다. 로컬 개발·테스트·시드용).
+
+보여 주기용 되돌림: 저장·판정은 옮긴 시각 그대로 하고, 사람에게 실제 날짜로 보여 줄 곳(아침 점검)만 `to_real`·`real_text`로
+옮긴 폭을 뺀다. 들어오는 실제 날짜(화면의 기간 필터)는 `from_real`로 옮긴 날짜로 바꿔 조회한다. 옮기지 않았으면 그대로다.
 """
 
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
@@ -79,6 +83,54 @@ def set_today(d: date | None) -> None:
 def offset() -> timedelta:
     """`set_today`가 옮긴 폭. 옮기지 않았으면 0."""
     return _offset
+
+
+def shifted_days() -> int:
+    """`set_today`·`set_demo_today`가 옮긴 날 수. 옮기지 않았으면 0."""
+    return _offset.days
+
+
+def _days() -> timedelta:
+    return timedelta(days=_offset.days)  # 옮기는 폭은 늘 하루 단위다
+
+
+def to_real(t):
+    """옮긴(시연) 날짜·시각 → 실제 날짜·시각. `datetime`·`date`를 같은 형으로 돌려준다. `None`은 `None`."""
+    return None if t is None else t - _days()
+
+
+def from_real(t):
+    """실제 날짜·시각 → 옮긴(시연) 날짜·시각. `to_real`의 반대."""
+    return None if t is None else t + _days()
+
+
+_DATE_IN_TEXT = re.compile(r"(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)")
+
+
+def real_text(text: str) -> str:
+    """글 안의 `YYYY-MM-DD`(ISO 시각의 날짜 부분 포함)를 모두 실제 날짜로 바꾼다. 날짜가 아닌 숫자 묶음은 그대로 둔다."""
+    if not _offset.days or not isinstance(text, str):
+        return text
+
+    def one(m: re.Match) -> str:
+        try:
+            d = date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        except ValueError:
+            return m.group(0)
+        return (d - _days()).isoformat()
+
+    return _DATE_IN_TEXT.sub(one, text)
+
+
+def real_values(v):
+    """JSON 같은 값(dict·list·str) 안의 글자 날짜를 모두 `real_text`로 바꾼 사본. 다른 값은 그대로."""
+    if isinstance(v, str):
+        return real_text(v)
+    if isinstance(v, list):
+        return [real_values(x) for x in v]
+    if isinstance(v, dict):
+        return {k: real_values(x) for k, x in v.items()}
+    return v
 
 
 def demo_offset(text: str, real_today: date) -> timedelta:

@@ -604,7 +604,10 @@ def model_view(s: Session, item: TlItem, rules: Any, scope: str, *, full_text: b
     return ModelView(route, view, suspect=suspect, full=filled, kinds=kinds)
 
 
-def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False, agent_cd: str = "") -> Assembled:
+def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False, agent_cd: str = "",
+             real_dates: bool = False) -> Assembled:
+    """`real_dates`(아침 점검 `briefing.compose`만): 자료 안의 날짜를 실제 날짜로 바꿔 넘긴다. 에이전트가 브리핑 본문을 실제 날짜로
+    쓰므로(시연에서 날짜를 옮겨도) 모델 의견의 날짜가 본문과 어긋나지 않게 한다. 옮기지 않았으면 그대로다."""
     now = clock.now()
     rows = {r.ref: r for r in s.scalars(select(TlItem).where(TlItem.ref.in_(refs), TlItem.scope == scope))} if refs else {}
     bad = [r for r in refs if r not in rows or rows[r].expires_at < now]
@@ -630,12 +633,13 @@ def assemble(s: Session, scope: str, refs: list[str], *, full_text: bool = False
         if mv.suspect:
             out.suspects.append(ref)
             out.suspect_withheld += 1
-        body = json.dumps(mv.view, ensure_ascii=False, default=str)
+        view = clock.real_values(mv.view) if real_dates else mv.view
+        body = json.dumps(view, ensure_ascii=False, default=str)
         total += len(body)
         if total > MAX_DATA_CHARS:
             raise Invalid(f"자료가 너무 많습니다(합계 {MAX_DATA_CHARS}자 이하). data_refs를 줄이십시오.", code="data_too_large")
         out.blocks.append(sanitize.wrap(ref, kind, GRADE_NAMES.get(item.grade, "대외비"), body))
-        out.titles.append((ref, providers.one_line(mv.view)))
+        out.titles.append((ref, providers.one_line(view)))
     return out
 
 
@@ -772,7 +776,8 @@ def converse(database, caller: Caller, args: dict) -> dict:
             check_quota(s, auth.agent_cd, emp_no)
             # ④ 공급자를 먼저 고른다(04 3.1절). 사내이고 목적이 허용하면 대외비 자사 본문까지
             choice = choose(s, c, req, caller.scope)
-            data = assemble(s, caller.scope, req.data_refs, full_text=choice.full_text, agent_cd=auth.agent_cd)
+            data = assemble(s, caller.scope, req.data_refs, full_text=choice.full_text, agent_cd=auth.agent_cd,
+                            real_dates=req.purpose == "briefing.compose")
             # ⑤
             hits = find_leaks(s, caller.scope, req.messages, full_text=choice.full_text)
             if hits:

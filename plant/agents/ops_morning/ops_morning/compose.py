@@ -3,6 +3,9 @@
 구역 모양은 허브 `bf/services.py`가 읽는다: `{title, lines[], table?{columns[], rows[][]}}`. 첫 구역의 `title`은 메일 제목이 된다.
 모델은 숫자를 만들지 않는다. 모델 구역은 상·중 항목의 근거 참조(`data_refs`)만 보고 "먼저 볼 것 세 가지"를 쓴다.
 게이트웨이가 실패(`fallback`)하거나 거절하면 모델 구역 대신 "모델 의견을 생략했습니다(사유)"을 쓴다.
+
+사람이 읽는 날짜·시각은 모두 **실제 날짜**로 쓴다(`clock.to_real`·`real_text`). 시연에서는 허브·자료가 날짜를 옮긴 시각(예: 2027-01-20)이라
+판정(rules.py의 시간 비교)은 그 시각 그대로 하고, 글에 쓸 때만 옮긴 폭을 뺀다. 옮기지 않았으면 그대로다.
 """
 
 from __future__ import annotations
@@ -10,13 +13,21 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from plant_common import clock
+
 from .hubclient import HubClient, HubError
 from .rules import HIGH, LOW, MID, SYSTEM_LABEL, Finding, parse_time, section_counts
 
 WEEKDAY = "월화수목금토일"
 
 
+def shown_time(v: Any) -> str:
+    """자료의 시각(ISO 글) → 사람이 읽는 실제 시각 `YYYY-MM-DD HH:MM`. 없으면 `-`."""
+    return clock.real_text(str(v or "-")[:16].replace("T", " "))
+
+
 def header(now: datetime, since: datetime | None, counts: dict[str, int], model_line: str) -> dict:
+    now, since = clock.to_real(now), clock.to_real(since)
     day = f"{now:%Y-%m-%d} ({WEEKDAY[now.weekday()]})"
     span = f"기간 {since:%m-%d %H:%M} ~ {now:%m-%d %H:%M}" if since else f"기준 {now:%m-%d %H:%M}"
     return {"title": f"[IT 운영 아침 점검] {day}",
@@ -52,7 +63,7 @@ def hub_audit_line(hub: dict | None, rules: dict | None) -> str | None:
         verify = tx["hub_verify_none"]
     else:
         at = parse_time(v.get("at"))
-        at_s = at.strftime("%m-%d %H:%M") if at else str(v.get("at") or "-")
+        at_s = clock.to_real(at).strftime("%m-%d %H:%M") if at else clock.real_text(str(v.get("at") or "-"))
         verify = tx["hub_verify_ok" if v.get("result") in ("통과", "성공") else "hub_verify_bad"].format(at=at_s, result=v.get("result"))
     n = h.get("anchor_collected_count")
     if not isinstance(n, int):
@@ -82,20 +93,20 @@ def server_backup_section(backups: dict | None, alerts: dict | None, hub: dict |
     count_tx = ((rules or {}).get("text") or {}).get("backup_count", "{n}회, 실패 {failed}")
     for key, r in sorted(last.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
         n, failed = stat[key]
-        rows.append([r.get("target"), r.get("kind"), r.get("result"), str(r.get("ended_at") or "-")[:16].replace("T", " "),
+        rows.append([r.get("target"), r.get("kind"), r.get("result"), shown_time(r.get("ended_at")),
                      r.get("location") or "-", count_tx.format(n=n, failed=failed)])
     tests = sorted([r for r in (backups or {}).get("items") or [] if r.get("kind") == "복구시험"], key=lambda r: str(r.get("ended_at")))
     if tests:
         t = tests[-1]
         rto = f", 걸린 시간 {t['rto_sec']}초" if t.get("rto_sec") is not None else ""
-        lines.append(f"마지막 복구 시험: {str(t.get('ended_at') or '-')[:16].replace('T', ' ')} {t.get('target')} {t.get('result')}{rto}")
+        lines.append(f"마지막 복구 시험: {shown_time(t.get('ended_at'))} {t.get('target')} {t.get('result')}{rto}")
     elif backups is not None:
         lines.append("마지막 복구 시험: 이력이 없습니다.")
     else:
         lines.append("백업 자료를 받지 못했습니다.")
     for r in (alerts or {}).get("items") or []:
         if r.get("severity") == "정보" and r.get("category") == "요약" and r.get("source") in SUMMARY_SOURCES:
-            lines.append(f"[{r['source']}] {r.get('detail') or r.get('title')}")
+            lines.append(clock.real_text(f"[{r['source']}] {r.get('detail') or r.get('title')}"))  # 수집기 요약의 "…T00:00 이후"
     audit = hub_audit_line(hub, rules)
     if audit:
         lines.append(audit)

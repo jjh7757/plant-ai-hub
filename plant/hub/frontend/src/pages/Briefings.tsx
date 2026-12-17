@@ -57,6 +57,11 @@ function Detail({ seq }: { seq: number }) {
   return (
     <div>
       <PageTitle title={`아침 점검 ${d.brief_date}`} />
+      {(d.shifted_days ?? 0) > 0 && (
+        <p className="mb-2 text-[12px] text-ink-2">
+          이 화면의 날짜는 실제 날짜입니다. 경보 조사 화면은 가상 회사 날짜(실제 날짜보다 {d.shifted_days}일 뒤)로 보입니다.
+        </p>
+      )}
       <Tabs items={VIEWS} on={tab} onPick={setTab} />
       {tab === "summary" && (
         <>

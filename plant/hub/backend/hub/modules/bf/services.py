@@ -18,7 +18,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from plant_common import mail
+from plant_common import clock, mail
 
 from ..au import services as au
 from ..sy.models import SyEmp, SyGroup, SyGroupMember, SyUser
@@ -124,7 +124,7 @@ def deliver(database, briefing_seq: int) -> dict:
         b = s.get(BfBriefing, briefing_seq)
         sections = json.loads(b.body)
         shown, n_revealed = reveal_sections(s, scope_of(b), sections)
-        subject = subject_of(shown, b.brief_date)
+        subject = subject_of(shown, clock.to_real(b.brief_date))  # 제목이 없을 때의 날짜도 실제 날짜로(본문은 에이전트가 실제 날짜로 쓴다)
         body = render_text(shown)
         to = recipients(s)
         agent_cd, run_id = b.agent_cd, b.run_id

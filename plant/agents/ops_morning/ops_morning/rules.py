@@ -2,6 +2,7 @@
 
 **숫자는 여기서만 만든다.** 건수·시각·대상은 모두 도구 결과에서 규칙이 세고, 모델은 이 결과를 문장으로 묶을 뿐이다.
 기준 숫자와 문구는 `rules.toml`에 있다. 식별자(사용자 ID 등)는 허브가 준 가명 토큰(P001)이다. 사람에게 보이는 되돌림은 허브가 한다.
+시간 비교는 자료의 시각(시연에서는 날짜를 옮긴 시각) 그대로 하고, 문장에 넣는 시각만 실제 날짜로 바꾼다(`_at`, `clock.to_real`).
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
+
+from plant_common import clock
 
 HIGH, MID, LOW = "상", "중", "하"
 ORDER = {HIGH: 0, MID: 1, LOW: 2}
@@ -33,6 +36,11 @@ def parse_time(v: Any) -> datetime | None:
     except ValueError:
         return None
     return t.replace(tzinfo=None) if t.tzinfo else t
+
+
+def _at(t: datetime | None, raw: Any = "-") -> str:
+    """문장에 넣는 시각 `MM-DD HH:MM`(실제 날짜). 읽지 못한 값은 글 안의 날짜만 실제로 바꿔 그대로 쓴다."""
+    return clock.to_real(t).strftime("%m-%d %H:%M") if t else clock.real_text(str(raw or "-"))
 
 
 def _fmt(rules: dict, key: str, **kw: Any) -> str:
@@ -155,7 +163,7 @@ def _logins(sys_, label, items, summary, rules) -> list[Finding]:
             out.append(Finding(MID, "로그인", _fmt(rules, "login_fail", system=label, user=r.get("user_id"), n=r["count"]), sys_, _refs([r])))
     for r in items.get((sys_, "logins", "items"), []):
         t = parse_time(r.get("at"))
-        at = (t.strftime("%m-%d %H:%M") if t else str(r.get("at") or "-"))
+        at = _at(t, r.get("at"))
         if r.get("kind") == "2단계인증실패":
             out.append(Finding(MID, "로그인", _fmt(rules, "login_mfa_fail", system=label, user=r.get("user_id"), at=at), sys_, _refs([r])))
         elif r.get("kind") == "관리자로그인":
@@ -243,7 +251,8 @@ def judge_alerts(alerts: dict | None, rules: dict) -> list[Finding]:
             text = _fmt(rules, "alert_suspect", source=source, category=r.get("category") or "-", sample=sample)
         else:
             who = _fmt(rules, "alert_who", user=r["user"]) if r.get("user") else ""
-            text = _fmt(rules, "alert", source=source, title=r.get("title") or r.get("category") or "-", who=who, sample=sample)
+            text = _fmt(rules, "alert", source=source, title=clock.real_text(str(r.get("title") or r.get("category") or "-")), who=who,
+                        sample=sample)
         out.append(Finding(sev, area, text, None, _refs([r])))
     return out
 
@@ -278,7 +287,7 @@ def judge_backups(backups: dict | None, rules: dict, now: datetime) -> list[Find
         else:
             t = parse_time(grp[0].get("ended_at"))
             text = _fmt(rules, "backup_failed_many", target=target, kind=kind, result=result, n=len(grp),
-                        at=t.strftime("%m-%d %H:%M") if t else "-")
+                        at=_at(t))
         out.append(Finding(HIGH if result == "실패" else MID, "백업", text, None, refs))
     for target in b["targets"]:
         if target not in full_ok:
@@ -291,7 +300,7 @@ def judge_backups(backups: dict | None, rules: dict, now: datetime) -> list[Find
         last = tests[-1]
         t = parse_time(last.get("ended_at"))
         if last.get("result") != "실패" and t and (now - t).days > b["restore_test_max_days"]:
-            out.append(Finding(MID, "백업", _fmt(rules, "restore_old", days=(now - t).days, at=t.strftime("%m-%d %H:%M")), None, _refs([last])))
+            out.append(Finding(MID, "백업", _fmt(rules, "restore_old", days=(now - t).days, at=_at(t)), None, _refs([last])))
     return out
 
 
@@ -324,7 +333,7 @@ def judge_hub(hub: dict | None, rules: dict, suspects: list[dict] | None = None)
     out = []
     v = h.get("last_verify")
     if isinstance(v, dict) and v.get("result") not in (None, "성공", "통과"):
-        out.append(Finding(HIGH, "허브", _fmt(rules, "hub_verify_failed", at=v.get("at") or "-"), None, ref))
+        out.append(Finding(HIGH, "허브", _fmt(rules, "hub_verify_failed", at=clock.real_text(str(v.get("at") or "-"))), None, ref))
     if h.get("anchor_uncollected_over_1h"):
         out.append(Finding(HIGH, "허브", _fmt(rules, "hub_anchor"), None, ref))
     fails = h.get("job_failures") or []

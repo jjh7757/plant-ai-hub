@@ -86,3 +86,40 @@ def test_demo_today_bad_form_raises(bad):
 def test_demo_offset_helper():
     assert clock.demo_offset("2027-01-19@2026-12-16", date(2030, 1, 1)) == timedelta(days=34)
     assert clock.demo_offset("2027-01-19", date(2027, 1, 18)) == timedelta(days=1)
+
+
+def test_to_real_and_from_real_use_fixed_offset(monkeypatch):
+    """보여 주기용: 옮긴 날짜·시각에서 폭을 빼면 실제 날짜·시각. 형(date·datetime)은 그대로다."""
+    _fake_real(monkeypatch, datetime(2026, 12, 17, 15, 38, 0))
+    clock.set_demo_today("2027-01-19@2026-12-16")
+    assert clock.to_real(datetime(2027, 1, 20, 15, 38, 12)) == datetime(2026, 12, 17, 15, 38, 12)
+    assert clock.to_real(date(2027, 1, 19)) == date(2026, 12, 16)
+    assert type(clock.to_real(date(2027, 1, 19))) is date
+    assert clock.from_real(date(2026, 12, 16)) == date(2027, 1, 19)
+    assert clock.from_real(clock.to_real(datetime(2027, 1, 20, 7, 30))) == datetime(2027, 1, 20, 7, 30)
+    assert clock.to_real(clock.now()).date() == date(2026, 12, 17)
+    assert clock.to_real(None) is None and clock.from_real(None) is None
+
+
+def test_to_real_with_set_today_form(monkeypatch):
+    _fake_real(monkeypatch, datetime(2026, 12, 18, 9, 0, 0))
+    clock.set_today(date(2027, 1, 19))
+    assert clock.to_real(clock.today()) == date(2026, 12, 18)
+    assert clock.to_real(datetime(2027, 1, 19, 7, 30)) == datetime(2026, 12, 18, 7, 30)
+
+
+def test_real_text_shifts_dates_in_text(monkeypatch):
+    _fake_real(monkeypatch, datetime(2026, 12, 17, 9, 0, 0))
+    clock.set_demo_today("2027-01-19@2026-12-16")
+    assert clock.real_text("2027-01-20T03:10:00 이후 발송 3") == "2026-12-17T03:10:00 이후 발송 3"
+    assert clock.real_text("2027-01-01과 2027-02-01") == "2026-11-28과 2026-12-29"
+    assert clock.real_text("IF-MES-01, 12027-01-200, 2027-13-45") == "IF-MES-01, 12027-01-200, 2027-13-45"
+    v = {"at": "2027-01-19T07:00:00", "n": 3, "rows": ["2027-01-18", None], "ok": True}
+    assert clock.real_values(v) == {"at": "2026-12-16T07:00:00", "n": 3, "rows": ["2026-12-15", None], "ok": True}
+
+
+def test_no_offset_keeps_values():
+    clock.set_today(None)
+    t = datetime(2027, 1, 20, 15, 38)
+    assert clock.to_real(t) == t and clock.from_real(date(2027, 1, 19)) == date(2027, 1, 19)
+    assert clock.real_text("2027-01-20 07:30") == "2027-01-20 07:30"

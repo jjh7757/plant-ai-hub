@@ -132,7 +132,9 @@ def main() -> int:
             hit = any(s["title"].startswith(sev) and any(f"[{src}] {text}" in x for x in s.get("lines") or []) for s in sections)
             ic.check(hit, f"브리핑 {sev} 구역: [{src}] {text}…")
         body = "\n".join(x for s in sections for x in s.get("lines") or [])
-        ic.check(all(f"[{src}] {ic.DAY}" in body for src in ("방화벽", "메일보안", "VPN")), "숫자 요약 세 줄(방화벽·메일보안·VPN)")
+        # 수집기는 시연 날짜(ic.DAY)로 "…이후"를 쓰지만 아침 점검 글은 실제 날짜로 바꿔 싣는다(에이전트 compose.py)
+        real_day = datetime.now().strftime("%Y-%m-%d")
+        ic.check(all(f"[{src}] {real_day}" in body for src in ("방화벽", "메일보안", "VPN")), "숫자 요약 세 줄(방화벽·메일보안·VPN)")
         ic.check("(견본)" not in body, "견본 표시 없음(실제 기록)")
     finally:
         ic.stop_all()

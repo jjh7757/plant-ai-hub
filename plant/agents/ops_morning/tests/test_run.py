@@ -148,3 +148,53 @@ def test_server_run_verifies_signature_and_runs():
     assert [b for p, b in hub.calls if p.endswith("ops.summary")][0]["args"]["since"] == "2027-01-18T00:00:00"
     st2 = Settings("http://hub", "ops_morning", "", 9510, Path("rules.toml"))
     assert TestClient(create_app(st2, client(hub), RULES)).post("/run", content=b"{}").status_code == 503
+
+
+class ShiftedHub(FakeHub):
+    """시연처럼 자료가 날짜를 옮긴 시각(2027-01-19)인 허브: 백업 표·복구 시험·수집기 요약 줄에도 시각이 있다."""
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        path = req.url.path
+        if path == "/agent/v1/tools/ops.backups":
+            self.calls.append((path, json.loads(req.content) if req.content else {}))
+            rows = [{"target": t, "kind": "전체", "result": "성공", "ended_at": "2027-01-19T01:00:00", "location": "store",
+                     "ref": f"RF{t}"} for t in RULES["backup"]["targets"]]
+            rows.append({"target": "erp", "kind": "복구시험", "result": "성공", "ended_at": "2027-01-18T02:00:00", "rto_sec": 40,
+                         "ref": "RT1"})
+            return httpx.Response(200, json={"items": rows, "counts": {}})
+        if path == "/agent/v1/tools/ops.alerts":
+            self.calls.append((path, json.loads(req.content) if req.content else {}))
+            return httpx.Response(200, json={"items": [
+                {"source": "메일중계", "severity": "정보", "category": "요약", "title": "메일 중계 요약 2027-01-19",
+                 "detail": "2027-01-18T07:30:00 이후 발송 3, 지연 0, 반송 0", "ref": "RA1"},
+                {"source": "서버점검", "severity": "중", "category": "디스크", "title": "디스크 여유 부족(2027-01-19 06:00 측정)",
+                 "ref": "RA2"}], "counts": {}})
+        return super().__call__(req)
+
+
+def test_shown_dates_are_real_when_clock_is_shifted(monkeypatch):
+    """시연(시연 날짜 = 실제 + 34일): 판정은 시연 시각으로 하고, 브리핑 글의 날짜·시각은 모두 실제 날짜로 쓴다."""
+    from plant_common import clock
+
+    monkeypatch.setattr(clock, "_real_ms", lambda: datetime(2026, 12, 16, 7, 30, 0))
+    clock.set_demo_today("2027-01-19@2026-12-16")
+    try:
+        hub = ShiftedHub()
+        out = run(client(hub), RULES, "r1", datetime(2027, 1, 18))
+    finally:
+        clock.set_today(None)
+    secs = {s["title"]: s for s in hub.briefing["sections"]}
+    head = hub.briefing["sections"][0]
+    assert head["title"] == "[IT 운영 아침 점검] 2026-12-16 (수)"
+    assert head["lines"][0] == "기간 12-15 00:00 ~ 12-16 07:30"
+    srv = secs["서버·백업"]
+    assert srv["table"]["rows"][0][3] == "2026-12-16 01:00"  # 끝난 시각
+    assert "마지막 복구 시험: 2026-12-15 02:00 erp 성공, 걸린 시간 40초" in srv["lines"]
+    assert "[메일중계] 2026-12-15T07:30:00 이후 발송 3, 지연 0, 반송 0" in srv["lines"]
+    assert "허브 감사: 무결성 검사 통과(12-16 07:00) · 앵커 수거 3개" in srv["lines"]
+    assert any("디스크 여유 부족(2026-12-16 06:00 측정)" in ln for ln in secs["중"]["lines"])
+    assert "2027-" not in json.dumps(hub.briefing["sections"], ensure_ascii=False)
+    # 판정은 시연 시각 그대로: 전체 백업(시연 01-19 01:00)이 기준 안이라 "전체 백업 없음"이 나오지 않는다
+    assert not any("전체 백업" in f.text and f.severity == "상" for f in out.findings)
+    # 허브에 넘기는 조회 기간도 시연 시각 그대로
+    assert [b for p, b in hub.calls if p.endswith("ops.summary")][0]["args"]["since"] == "2027-01-18T00:00:00"

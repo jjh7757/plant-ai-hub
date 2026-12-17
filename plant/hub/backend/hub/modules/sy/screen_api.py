@@ -104,10 +104,13 @@ def dashboard_data(s) -> dict:
             sections = []
         head = sections[0] if sections and isinstance(sections[0], dict) else {}
         shown, _ = reveal_sections(s, scope_of(b), head)
-        briefing = {"briefing_seq": b.briefing_seq, "brief_date": b.brief_date.isoformat(), "is_today": b.brief_date == today,
+        # 아침 점검의 날짜·시각은 실제 날짜로 보인다(bf/screen_api.py와 같은 규칙). "오늘" 판단은 저장된 옮긴 날짜끼리 비교한다
+        briefing = {"briefing_seq": b.briefing_seq, "brief_date": clock.to_real(b.brief_date).isoformat(),
+                    "is_today": b.brief_date == today,
                     "title": shown.get("title") if isinstance(shown, dict) else None,
                     "lines": (shown.get("lines") or [])[:3] if isinstance(shown, dict) else [],
-                    "model_used": bool(b.model_used), "send_result": b.send_result, "created_at": _iso(b.created_at)}
+                    "model_used": bool(b.model_used), "send_result": b.send_result,
+                    "created_at": _iso(clock.to_real(b.created_at))}
     pending = [ap.request_json(s, r, full=True) for r in s.scalars(
         select(ApRequest).where(ApRequest.state == ap.st(ap.ST_REQUESTED, s)).order_by(ApRequest.ap_seq).limit(5))]
     restore = code("1042", "복구시험", session=s)

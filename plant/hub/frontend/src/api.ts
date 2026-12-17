@@ -91,7 +91,7 @@ export interface BriefingDetail {
   briefing_seq: number; brief_date: string; run_id: string; agent_cd: string; created_at: string;
   sections: BriefSection[]; shown: BriefSection[] | null; revealed_tokens: number; model_used: boolean;
   model_note: string | null; model_note_shown: string | null; recipients: string[]; send_result: string | null;
-  evidence: EvidenceItem[];
+  evidence: EvidenceItem[]; shifted_days?: number;
 }
 
 // ---- 운영 자료 (op) ----

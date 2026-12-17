@@ -42,6 +42,8 @@ uv run python integration_check.py             # 통합 점검(허브·ERP·PMS 
 
 허브 쪽 수동 실행: `cd plant/hub/backend; uv run --env-file demo.env hub job run OPS.MORNING --since 2027-01-18T00:00:00`.
 허브가 시연 날짜(`HUB_DEMO_TODAY`)로 옮겨져 있으면 에이전트도 같은 날짜여야 한다: 허브 서명의 시각을 검증하고 "지금"을 맞추기 위해서다.
+조회와 판정은 옮긴 시각으로 하지만 브리핑 글(제목·기간·표의 시각·항목 문장)은 옮긴 폭을 뺀 **실제 날짜**로 쓴다. 허브 아침 점검 화면도
+`brief_date`·`created_at`을 실제 날짜로 보이고, 모델에게 넘기는 자료의 날짜도 실제 날짜로 바꾼다.
 메일은 허브 환경의 `HUB_SMTP_HOST`·`HUB_SMTP_PORT`(`127.0.0.1:2525` 사내 중계)·`HUB_SMTP_FROM`(허용 도메인, 예 `no-reply@garampower.example`)으로 정한다.
 받은 메일은 `http://127.0.0.1:8025` 메일함에서 본다.
 
