@@ -221,3 +221,23 @@ class OpInvestigationArchive(Base, CompanyMixin):
     case_cd: Mapped[str] = mapped_column(NStr(50))
     captured_at: Mapped[datetime] = mapped_column(DT)  # 실습망에서 뽑은 시각
     loaded_at: Mapped[datetime] = mapped_column(DT)  # 이 허브에 실은 시각
+
+
+class OpWork(Base, CompanyMixin):
+    """승인된 작업(AI 17 2절, `works.py`). 사람이 화면에서 등록하고 **다른 사람이** 승인한 점검·훈련·배포. 조사 결론이 "승인된 작업이었다"고 할 때
+    허브가 경보의 시각·서버와 맞춰 보는 유일한 근거다. 승인한 뒤에는 고치지 않고, 취소해도 지우지 않는다(SQL Server는 `hub_app`의 DELETE를 막는다).
+    작업 번호는 칸으로 두지 않고 `WK-{등록 연도}-{work_seq:04d}`로 만든다(번호를 따로 매기다 겹치는 일이 없게)."""
+
+    __tablename__ = "op_work"
+    work_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(NStr(4))  # 점검·훈련·배포·기타
+    title: Mapped[str] = mapped_column(NStr(200))
+    starts_at: Mapped[datetime] = mapped_column(DT, index=True)
+    ends_at: Mapped[datetime] = mapped_column(DT, index=True)
+    hosts: Mapped[str] = mapped_column(NStr(1400))  # JSON ["app", …] 1~20개, 소문자
+    registered_by: Mapped[str] = mapped_column(Str(50))
+    registered_at: Mapped[datetime] = mapped_column(DT)
+    approved_by: Mapped[str | None] = mapped_column(Str(50))
+    approved_at: Mapped[datetime | None] = mapped_column(DT)  # 허브가 찍는다(요청 본문에서 받지 않는다)
+    canceled_by: Mapped[str | None] = mapped_column(Str(50))
+    canceled_at: Mapped[datetime | None] = mapped_column(DT)

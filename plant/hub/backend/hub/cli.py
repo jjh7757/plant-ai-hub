@@ -55,6 +55,8 @@ MSSQL_PERMISSIONS = [
     # 런타임 로그인: 감사 표를 고치거나 지울 수 없다. TRUNCATE는 ALTER가 있어야 해서 원래 못 한다(01 6.2절)
     "IF USER_ID(N'hub_app') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_event TO hub_app",
     "IF USER_ID(N'hub_app') IS NOT NULL DENY UPDATE, DELETE ON dbo.au_anchor TO hub_app",
+    # 승인된 작업(AI 17 2절)은 취소해도 지우지 않는다. 승인·취소 칸을 채우는 UPDATE는 런타임이 하므로 DELETE만 막는다
+    "IF USER_ID(N'hub_app') IS NOT NULL DENY DELETE ON dbo.op_work TO hub_app",
     # 실행 로그인 hub_exec(승인 실행기, 01 5.3절). 아래에 적은 것만 할 수 있다(db_datareader·db_datawriter 없음):
     # - 실행 계정 행만 보이는 보기 읽기(if_account 자체는 못 읽는다)
     "IF OBJECT_ID(N'dbo.v_exec_account', N'V') IS NOT NULL DROP VIEW dbo.v_exec_account",

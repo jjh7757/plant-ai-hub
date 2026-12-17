@@ -16,6 +16,7 @@ import Models from "../pages/Models";
 import Monitor from "../pages/Monitor";
 import Notices from "../pages/Notices";
 import Ops from "../pages/Ops";
+import Works from "../pages/Works";
 import { RequireAuth } from "./Frame";
 import { LoginPage } from "./LoginPage";
 import { SetupPage } from "./SetupPage";
@@ -45,6 +46,7 @@ export function HubApp() {
               <Route path="/models/:cd" element={<Models />} />
               <Route path="/audit" element={<Audit />} />
               <Route path="/ops" element={<Ops />} />
+              <Route path="/works" element={<Works />} />
               <Route path="/helpdesk" element={<Helpdesk />} />
               <Route path="/helpdesk/:cid" element={<Helpdesk />} />
               <Route path="/notices" element={<Notices />} />

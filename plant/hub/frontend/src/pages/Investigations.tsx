@@ -3,11 +3,11 @@
 import { get, post, useDialogs } from "@plant/ui";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
+import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, VerdictCount, WorkClaim } from "../api";
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
 import { capacity, personalHosts } from "../lib/actions";
-import { modelCause, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
+import { causeNote, lastNature, modelCause, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
 import { Evidence, SectionView } from "../parts/Report";
@@ -104,6 +104,7 @@ function Detail({ seq }: { seq: number }) {
             <>
               {d.archive && <Origin a={d.archive} />}
               {d.drill && <Block title="기록의 출처"><p className="m-0">실습용 서버에서 {dt(d.drill.captured_at)}에 실제로 벌인 일의 기록입니다. 시각만 지금으로 옮겼고, 조사는 이 서버에서 새로 했습니다.</p></Block>}
+              <WorkCheck c={d.work_claim} />
               {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} items={d.evidence} />)}
               <Rejected lines={sections.filter(isRejected).flatMap((s) => s.lines)} />
               {sections.filter(isCause).map((s, i) => <Rules key={i} s={s} rule={found} />)}
@@ -133,7 +134,8 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
   }, [on, reload]);
   return (
     <>
-      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">AI 의견이며 {LIKELY[cause.likelihood] ?? cause.likelihood}</span></> : (d.top_cause ? polite(whole(d.top_cause)) : "유력한 원인을 찾지 못했습니다.")}</p>
+      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">{causeNote(LIKELY[cause.likelihood] ?? cause.likelihood, lastNature(d.turns ?? []))}</span></> : (d.top_cause ? polite(whole(d.top_cause)) : "유력한 원인을 찾지 못했습니다.")}</p>
+      <WorkCheck c={d.work_claim} />
       <div className="incident">
         {(d.path.hops.length > 0 || d.path.marks.length > 0) && <SystemMap p={d.path} acts={acts} board={board} />}
         <div className="min-w-0">
@@ -148,6 +150,13 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
       </div>
     </>
   );
+}
+
+/** 승인된 작업이라는 결론을 허브가 목록과 맞춘 결과(AI 17). 글은 허브가 쓴 것이고 에이전트가 올린 글이 아니다. 확인되지 않았으면 경고로 보인다. */
+function WorkCheck({ c }: { c: WorkClaim | null | undefined }) {
+  if (!c) return null;
+  if (c.state === "확인") return <p className="m-0 mb-4 max-w-[900px]" role="note">{c.message}</p>;
+  return <div className="gf-down mb-4 max-w-[900px]" role="alert">{c.message}</div>;
 }
 
 /** 옮겨 실은 기록의 출처. 이 서버에서 조사한 것이 아니라는 것을 늘 적는다. */

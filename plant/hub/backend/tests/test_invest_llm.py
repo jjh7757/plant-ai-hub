@@ -571,11 +571,11 @@ def test_검사를_나란히_통과해도_차례는_하나만_들어간다(db, c
     """다른 요청이 같은 순간에 같은 차례 번호를 넣은 경우를 흉내 낸다: 유일 제약이 하나만 남긴다."""
     p, original = script(use(ask())), investigate.build_system
 
-    def squeeze(*a):  # 검사가 끝나고 차례를 넣기 직전에 다른 요청이 먼저 넣었다
+    def squeeze(*a, **kw):  # 검사가 끝나고 차례를 넣기 직전에 다른 요청이 먼저 넣었다
         with db() as s:
             s.add(LgInvestTurn(scope=f"run:incident:{run}", turn_no=1, status="진행", provider="stub", model_id="x", calls="[]", shown="[]",
                                in_tokens=0, out_tokens=0, rev=0, created_at=clock.now()))
-        return original(*a)
+        return original(*a, **kw)
 
     monkeypatch.setattr(investigate, "build_system", squeeze)
     r = step(client, agent, run)

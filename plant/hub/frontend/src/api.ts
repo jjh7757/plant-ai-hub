@@ -129,6 +129,26 @@ export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "
   archive: InvestigationArchive | null; drill: DrillInfo | null;
   sections: BriefSection[]; shown: BriefSection[]; model_note: string | null; recipients: string[]; alerts: OpAlert[]; evidence: EvidenceItem[];
   turns: InvestTurn[]; turn_items: EvidenceItem[]; todo: TodoItem[]; path: IncidentPath;
+  /** 승인된 작업이라는 결론을 허브가 목록과 맞춘 결과(AI 17). 주장이 없으면 null. 예전 허브는 보내지 않는다. */
+  work_claim?: WorkClaim | null;
+}
+
+// ---- 승인된 작업 (op/works, AI 17) ----
+export type WorkState = "승인대기" | "승인" | "취소" | "기간지남";
+export interface WorkRow {
+  work_seq: number; work_no: string; kind: string; title: string; starts_at: string; ends_at: string; hosts: string[]; state: WorkState;
+  registered_by: string; registered_name: string | null; registered_at: string;
+  approved_by: string | null; approved_name: string | null; approved_at: string | null;
+  canceled_by: string | null; canceled_name: string | null; canceled_at: string | null;
+  mine: boolean; can_approve: boolean; can_cancel: boolean;
+}
+export interface WorkList { works: WorkRow[]; can_edit: boolean; kinds: string[]; max_days: number; max_hosts: number }
+/** 허브의 값으로 만든 확인·경고. `message`는 허브가 쓴 문장이다. */
+export interface WorkClaim {
+  state: "확인" | "일부만" | "미등록";
+  works: { work_no: string; kind: string; title: string; starts_at: string; ends_at: string; hosts: string[] }[];
+  uncovered: { alert_seq: number; title: string }[];
+  message: string;
 }
 
 /** 구성 그림에 그릴 것(op/path.py). `추정`은 기록이 없는 구간이다. */
@@ -172,7 +192,9 @@ export interface InvestTurn {
   turn: number; status: string; at: string; provider: string; model: string; error: string | null;
   usage: { input_tokens: number; output_tokens: number };
   calls: { tool: string | null; args: Record<string, unknown>; why: string; status: string; refs: string[]; error: string | null; count: number | null }[];
-  conclusion: { cause: string; target: string; likelihood: string; summary: string; evidence_dropped: number; likelihood_lowered: boolean } | null;
+  conclusion: { cause: string; target: string; likelihood: string; summary: string; evidence_dropped: number; likelihood_lowered: boolean;
+    /** 결론의 성격(AI 17). 예전 기록에는 없다. */
+    nature?: string } | null;
 }
 
 export interface VerdictCount { cause: string; total: number; 맞음: number; 다름: number; 모름: number }

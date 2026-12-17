@@ -57,7 +57,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`, 심각도 상과 DB 로그·디스크 용량 `중` 경보), 기록 `용량`(IF-AI-25, AI 11), 조치 `로그백업`·`파일정리`(IF-AI-32), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`), 조사 체험(`drill.py`, `HUB_DRILL_PER_DAY`로 켠 서버만) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` `op_drill` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`, 심각도 상과 DB 로그·디스크 용량 `중` 경보), 기록 `용량`(IF-AI-25, AI 11), 조치 `로그백업`·`파일정리`(IF-AI-32), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`), 조사 체험(`drill.py`, `HUB_DRILL_PER_DAY`로 켠 서버만), 승인된 작업 목록과 조사 결론의 확인(`works.py`, AI 17) | `op_work` `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` `op_drill` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -104,6 +104,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `/gateway` | H06 게이트웨이 | IT-OPS | `lg/status`, `lg/switch`, `lg/rules` |
 | `/audit` | H08 감사 기록 | IT-OPS·AUDIT | `au/events…`, `au/status`, `au/verify` |
 | `/ops` | H09 운영 자료 | IT-OPS | `op/backup-runs`, `op/alerts` |
+| `/works` | 승인된 작업(AI 17): 목록·등록·승인·취소. 등록한 사람은 승인할 수 없다 | 사번 있는 IT-OPS(관리자는 보기만) | `op/works[/{work_seq}/{approve,cancel}]` |
 | `/helpdesk[/{id}]` | H10 헬프데스크 | EMP·EXT·IT-OPS 본인(사번 있는 사람) | `hd/agents`, `hd/conversations…`, `hd/turns/{id}/{request,confirm}`, `hd/requests…` |
 | `/notices` | 알림함 | 전원 | `sy/notices…` |
 

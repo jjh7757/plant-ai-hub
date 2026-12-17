@@ -1005,7 +1005,7 @@ def status(s: Session) -> dict:
                             "timeout_sec": inv.timeout_sec, "breaker": breaker_view(s, inv.provider),
                             # AI 12 5.8절 오답 보완 스위치(추가 칸)
                             "findings": inv.findings, "change_check": inv.change_check, "change_window_min": inv.change_window_min,
-                            "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules},
+                            "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules, "approved_work": inv.approved_work},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens),

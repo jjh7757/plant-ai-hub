@@ -116,3 +116,24 @@ def test_설정은_INCIDENT_PRIOR로_켠다(monkeypatch):
     assert config.load_settings().prior is False
     monkeypatch.setenv("INCIDENT_PRIOR", "1")
     assert config.load_settings().prior is True
+
+
+# ---------------------------------------------------------------- AI 17 승인된 작업: 허브가 준 칸을 잃지 않고 넘긴다
+
+
+def test_승인된_작업_칸은_허브가_준_것만_옮긴다():
+    claim = {"state": "미등록", "works": [], "uncovered": ["사내에서 포트 탐색 의심: app"]}
+    got = _conclusion(concludes(nature="승인된 작업", work_claim=claim, likelihood="낮음", likelihood_lowered=True)["conclusion"])
+    assert got["nature"] == "승인된 작업" and got["work_claim"] == claim
+    assert _conclusion(concludes(nature="침해", work_claim=None)["conclusion"])["work_claim"] is None
+    assert "work_claim" not in _conclusion(concludes()["conclusion"]) and "nature" not in _conclusion(concludes()["conclusion"])
+    assert _conclusion(concludes(work_claim="확인")["conclusion"])["work_claim"] is None  # 모양이 틀리면 확인으로 읽지 않는다
+
+
+def test_확인되지_않은_주장은_원인_구역에_까닭을_적는다():
+    claim = {"state": "미등록", "works": [], "uncovered": []}
+    hub = InvHub(PMS, [asks(call(1)), concludes(nature="승인된 작업", work_claim=claim, likelihood="낮음", likelihood_lowered=True)])
+    cause = go(hub).sections[1]["lines"]
+    assert any("등록된 작업 목록으로 확인하지 못해 가능성을 낮췄습니다" in x for x in cause)
+    assert not any("근거가 부족해" in x for x in cause)
+    within_hub_limits(hub.posted)

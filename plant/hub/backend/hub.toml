@@ -108,6 +108,9 @@ change_check = "off"
 change_window_min = 30
 prior_cases = false
 extra_rules = false
+# 승인된 작업 목록(AI 17). 켜면 조사 첫 글에 허브가 맞춘 [승인된 작업] 구역, 지침 한 줄, conclude의 nature 칸이 더해지고,
+# "승인된 작업이었다"는 결론이 목록으로 확인되지 않으면 허브가 가능성을 낮음으로 내리고 화면·메일에 경고를 붙인다. 끄면 모델에 보이는 글이 이 장치 전과 같다
+approved_work = true
 
 # RT 필름 선판독(AI 09 4.2절). 사내 판독 서버(plant/rtread) 하나로만 영상을 보낸다. 외부 모델로 보내는 설정은 없다.
 # 기본은 끔: 꺼져 있으면 IF-AI-26은 받되 결과를 `꺼짐`으로 돌려준다. 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 판독한다

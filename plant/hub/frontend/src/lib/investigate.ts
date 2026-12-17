@@ -87,3 +87,19 @@ export function modelCause(lines: string[]): ModelCause | null {
   }
   return out;
 }
+
+// 결론의 성격(AI 17 `nature`) → 원인 옆 글의 앞부분. 옛 기록(칸 없음)과 모르는 값은 빈 글이라 지금과 같다
+const NATURE: Record<string, string> = {
+  침해: "침해로 보았고", "장애·실수": "장애나 실수로 보았고", "승인된 작업": "승인된 작업으로 보았고", 오탐: "오탐으로 보았고", 모름: "성격은 정하지 못했고",
+};
+/** 원인 옆 글: "AI 의견이며 침해로 보았고 가능성이 낮습니다". `nature`가 없으면 "AI 의견이며 가능성이 낮습니다". */
+export function causeNote(likely: string, nature?: string | null): string {
+  const n = nature ? NATURE[nature] : undefined;
+  return n ? `AI 의견이며 ${n} ${likely}` : `AI 의견이며 ${likely}`;
+}
+
+/** 마지막 결론의 성격(허브가 저장한 값). 없으면 null. */
+export const lastNature = (turns: InvestTurn[]): string | null => {
+  for (let i = turns.length - 1; i >= 0; i--) { const c = turns[i]!.conclusion; if (c) return c.nature ?? null; }
+  return null;
+};
