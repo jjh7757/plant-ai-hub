@@ -9,7 +9,8 @@
 #   llm.sh refresh   임시 자격 증명 새로 받기(systemd 타이머가 15분마다)
 #   llm.sh write-env runtime.env에 지금 방식 적기(deploy.sh가 부른다)
 #
-# 헬프데스크·아침 점검·조사 요약은 어느 쪽이든 사내 모델이다(방문자가 부르는 것은 외부 모델로 가지 않는다).
+# bedrock·api는 아침 점검 의견(briefing.compose)도 같은 외부 모델로 쓴다(예약 작업이 하루 한 번, 한도 LG_*.ops_morning).
+# 헬프데스크·조사 요약은 어느 쪽이든 사내 모델이다(방문자가 부르는 것 중 외부 모델로 가는 것은 조사 체험뿐이다).
 set -euo pipefail
 BASE=${SHOWCASE_BASE:-/opt/plant-showcase}
 APPDIR=${SHOWCASE_APPDIR:-$BASE/app/showcase}

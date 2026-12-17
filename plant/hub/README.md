@@ -58,7 +58,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
 | `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`, 심각도 상과 DB 로그·디스크 용량 `중` 경보), 기록 `용량`(IF-AI-25, AI 11), 조치 `로그백업`·`파일정리`(IF-AI-32), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`), 조사 체험(`drill.py`, `HUB_DRILL_PER_DAY`로 켠 서버만) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` `op_drill` |
-| `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
+| `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·anthropic·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
 | `sg` | 시스템 그래프(AI 10): IF-AI-29 받기·검사·`graph_hash` 재계산, 판 보관(본문 암호화)·`대기`→`적용`→`지난`, 조회 도구 `sys.*`(`tools.py`), 설정 `[sg]`(`config.py`), 예약 작업 `SG.GRAPH.PURGE`(`jobs/`). 설명은 아래 "시스템 그래프(10)" | `sg_graph` |
@@ -218,7 +218,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 |---|---|
 | `gateway.py` | 처리 순서 ①~⑪, 차단 스위치, 회로 차단기, 한도 |
 | `config.py` | `hub.toml [lg]` 읽기와 검사. 맞지 않으면 **허브가 뜨지 않는다** |
-| `providers.py` | `stub`(결정적 응답, 시험·오프라인 시연의 기본), `bedrock`(boto3 Converse), 단계별 조사는 `gemini`·`anthropic`도 |
+| `providers.py` | `stub`(결정적 응답, 시험·오프라인 시연의 기본), `bedrock`(boto3 Converse), `anthropic`(Anthropic API Claude Opus 5.5, 시연 전용), 단계별 조사는 `gemini`도 |
 | `templates.py` | 목적별 머리말과 문장틀 |
 | `sanitize.py` | 데이터 구획 감싸기, 누출 대조, 출력 정리 |
 | `api.py` | IT-OPS용 `GET /api/v1/lg/status`, `POST /api/v1/lg/switch` |
@@ -387,6 +387,13 @@ thinking = "medium"          # low · medium · high · xhigh · max. 생각을 
 - 도구 정의에 `strict`는 붙이지 않는다(허브 스키마에 `additionalProperties: false`가 없다). 프롬프트 캐시는 쓰지 않는다.
 - 시험: `tests/test_invest_llm.py`의 "anthropic 어댑터" 구역(SDK 응답 타입을 쓴 가짜 클라이언트, 외부를 부르지 않는다).
 - 시험: `tests/test_invest_llm.py`의 "bedrock 어댑터" 구역(가짜 클라이언트, AWS를 부르지 않는다). 실습망 실측은 `plant/agents/incident/README.md`의 "Bedrock 단계별 조사".
+
+**단발 대화(`llm.converse`)도 Anthropic API로(2026-12-17 추가).** `[lg] provider = "anthropic"`이면 외부로 가는 목적(`[lg.routing]`이 `external`·`auto`)을
+`providers.AnthropicProvider`로 부른다. 시연 서버의 `api` 방식은 아침 점검 의견(`briefing.compose = "external"`)만 이렇게 가고 헬프데스크·조사 요약은 `local`이다.
+`demo_data_only = true`, `model_id`는 `claude-`로 시작, `endpoint_url`은 비운다. 생각은 끌 수 없어 `[lg] effort`(low·medium·high·xhigh·max, 기본 low)로 깊이만 정하고
+생각 토큰도 목적별 `max_tokens`에 든다. 키·주소·재시도·오류 처리는 조사 어댑터와 같은 함수(`anthropic_client`·`anthropic_create`)다. 응답의 글 블록만 쓰고,
+출력 한도·거절은 `공급자오류`(잘린 답의 토큰도 한도에 센다), 키가 없으면 `api_key_missing`(503, fallback)이다. 감사 세부에 `cross_region = "anthropic_api"`,
+`demo_data_only`, `served_model`, `fallback`, `effort`가 붙는다. 가명 토큰·유출 검사·주입 의심 생략·출력 정리는 stub·bedrock과 같다. 시험: `tests/test_anthropic_briefing.py`.
 
 **조사 오답 보완 장치(2026-12-16 추가, AI 12 5절).** `[lg.investigate]`의 다섯 스위치. 모두 기본이 꺼짐이고, 모두 끄면 머리말·`conclude` 선언·응답·`ops.alerts`가 이 장치를 넣기 전과 바이트까지 같다
 (시험: `tests/test_invest_fix.py`의 "스위치가 모두 꺼지면…", `tests/test_leak_guard.py`의 "스위치가 꺼지면 쓰이지 않는다"). 문구는 모두 `lg/guidance.py`의 확정 상수이고 다른 곳에 다시 적지 않는다.

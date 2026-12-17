@@ -3,15 +3,22 @@
 바꾸는 것은 시연 절차 스크립트(`plant/tools/live_ai_demo.py`의 `write_day_envs`)와 같다.
 - `[lg.local] enabled = true`, `provider = "openai_compat"`, `base_url = "http://127.0.0.1:8600/v1"`(파드 안 루프백), `model_cd`
 - `timeout_sec`: CPU 추론(t3.xlarge)은 GPU 시연 PC보다 느려서 120초 → 600초(허브가 받는 최댓값)
-- `[lg.routing] "helpdesk.reply" = "local"`(02 7.1절: 시연은 헬프데스크도 사내 모델), `"incident.compose" = "local"`(경보 조사 요약도 사내 모델)
+- `[lg.routing]` 세 목적 모두 `"local"`: `helpdesk.reply`(02 7.1절: 시연은 헬프데스크도 사내 모델), `incident.compose`(경보 조사 요약),
+  `briefing.compose`(아침 점검 의견, 2026-12-17: 저장소 기본 `auto`는 대외비 본문이 없으면 외부 `stub`으로 가서 "[시험 응답 …]"이 나갔다)
+- `[lg] provider = "stub"`은 그대로 둔다(위처럼 외부로 가는 목적이 없다)
 - `[lg.investigate] enabled = false`는 바꾸지 않고 확인만 한다(이 서버는 인터넷으로 나가지 않아 외부 모델을 부르지 않는다. 켜져 있으면 빌드 중단)
 저장소 `hub.toml`의 모양이 바뀌어 위 줄을 찾지 못하면 빌드를 멈춘다(조용히 다른 설정으로 뜨지 않게).
 
-    python make_hub_toml.py <hub.toml> <출력 파일> [--model-cd kanana-2-3b-instruct-q8] [--bedrock-out <파일>]
+    python make_hub_toml.py <hub.toml> <출력 파일> [--model-cd kanana-2-3b-instruct-q8] [--bedrock-out <파일>] [--api-out <파일>]
 
-`--bedrock-out`은 위 설정에서 **단계별 조사(`[lg.investigate]`)만** Bedrock으로 켠 둘째 파일을 만든다. 서버는 기본으로 첫 파일을 쓰고,
-`server/llm.sh bedrock`으로 켰을 때만 둘째 파일로 허브를 띄운다. `--api-out`은 같은 방법으로 Anthropic API(Claude Opus 5.5)를 쓰는
-파일을 만든다(`server/llm.sh api`). 헬프데스크·아침 점검·조사 요약은 둘째 파일에서도 사내 모델이다.
+`--bedrock-out`(`server/llm.sh bedrock`)과 `--api-out`(`server/llm.sh api`)은 위 설정에서 외부 모델을 켠 둘째·셋째 파일이다.
+서버는 기본으로 첫 파일을 쓰고, `llm.sh`로 켰을 때만 그 파일로 허브를 띄운다. 둘 다 바꾸는 것은 같은 두 군데뿐이다.
+- 단계별 조사 `[lg.investigate]`: Bedrock(`BEDROCK_MODEL`) 또는 Anthropic API(`API_MODEL`, effort `API_EFFORT`)
+- 아침 점검 의견: `[lg] provider`를 같은 공급자·모델로(`demo_data_only = true`), `[lg.routing] briefing.compose = "external"`.
+  API 파일은 생각을 끌 수 없어 `[lg] effort = "low"`, 생각 토큰이 들어갈 자리로 `[lg.max_tokens] briefing.compose`를 상한 4000으로,
+  읽기 시간 제한 `[lg] timeout_sec`을 120초로 둔다.
+헬프데스크·조사 요약(`helpdesk.reply`·`incident.compose`)은 어느 파일에서도 `local`이다. `local`은 사내 모델을 못 쓰면 외부로 넘기지 않고
+모델 없이 끝나므로, `[lg] provider`를 바꿔도 아침 점검 말고는 외부 모델로 가는 목적이 생기지 않는다(`tests/test_bedrock_switch.py`가 고정).
 """
 
 from __future__ import annotations
@@ -35,16 +42,12 @@ def build(text: str, model_cd: str, timeout_sec: int) -> str:
         if n != 1:
             raise SystemExit(f"hub.toml [lg.local]에 {key} 줄이 하나가 아닙니다({n}개).")
     out = head + "\n[lg.local]\n" + sect + "\n[lg.routing]" + rest
-    if not re.search(r'(?m)^"?briefing\.compose"?\s*=\s*"auto"', out):
-        raise SystemExit('hub.toml [lg.routing]에 briefing.compose = "auto"가 없습니다.')
-    out, n = re.subn(r'(?m)^"helpdesk\.reply"\s*=\s*"\w+"', '"helpdesk.reply" = "local"', out)
-    if n != 1:
-        raise SystemExit("hub.toml [lg.routing]에 helpdesk.reply 줄이 없습니다.")
-    out, n = re.subn(r'(?m)^"incident\.compose"\s*=\s*"\w+"', '"incident.compose" = "local"', out)
-    if n != 1:
-        raise SystemExit("hub.toml [lg.routing]에 incident.compose 줄이 없습니다.")
+    for purpose in PURPOSES:  # 허브가 아는 목적 전부(hub/modules/lg/config.py PURPOSES). 빠진 목적은 허브 기본값 external이 된다
+        out = _route(out, purpose, "local")
     if not re.search(r'(?m)^full_text_purposes\s*=\s*\[[^\]]*"incident\.compose"', out):
         raise SystemExit("hub.toml [lg.local] full_text_purposes에 incident.compose가 없습니다(사내 모델에 본문을 못 보냅니다).")
+    if not re.search(r'(?m)^provider\s*=\s*"stub"\s*$', _section(out, "lg")):
+        raise SystemExit('hub.toml [lg] provider가 "stub"이 아닙니다(사내 모델 파일은 외부 공급자를 부르지 않는다).')
     inv = re.search(r"(?ms)^\[lg\.investigate\]\s*$(.*?)(?=^\[|\Z)", out)
     if not inv or not re.search(r"(?m)^enabled\s*=\s*false\s*$", inv.group(1)):
         raise SystemExit("hub.toml [lg.investigate]는 enabled = false여야 합니다(시연 서버는 외부 모델을 부르지 않는다).")
@@ -54,30 +57,71 @@ def build(text: str, model_cd: str, timeout_sec: int) -> str:
 BEDROCK_MODEL = "global.anthropic.claude-opus-4-6-v1"  # 이 계정에서 부를 수 있는 모델(허브 README "시연 전용: 글로벌 추론 프로필"). 꾸민 자료만 보낸다
 
 
-API_MODEL, API_EFFORT = "claude-opus-5-5", "medium"  # 2026-12-16 실측과 같은 조건(plant/agents/incident/README.md 실측 4)
+API_MODEL, API_EFFORT = "claude-opus-5-5", "medium"  # 단계별 조사. 2026-12-16 실측과 같은 조건(plant/agents/incident/README.md 실측 4)
+# 아침 점검 의견(API 파일): 우선순위 세 가지를 10줄 안으로 쓰는 짧은 일이라 effort는 low. 생각 토큰도 max_tokens에 들어가므로 상한(4000)으로
+API_BRIEF_EFFORT, API_BRIEF_MAX_TOKENS, API_TIMEOUT_SEC = "low", 4000, 120
+PURPOSES = ("briefing.compose", "helpdesk.reply", "incident.compose")  # 허브 hub/modules/lg/config.py PURPOSES와 같다(시험이 확인)
 
 
 def build_bedrock(out: str, model_id: str = BEDROCK_MODEL) -> str:
-    """단계별 조사만 Bedrock으로 켠 설정."""
-    return _investigate(out, (("enabled", "true"), ("provider", '"bedrock"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true")))
+    """단계별 조사와 아침 점검 의견만 Bedrock으로 켠 설정."""
+    out = _set(out, "lg.investigate", (("enabled", "true"), ("provider", '"bedrock"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true")))
+    out = _set(out, "lg", (("provider", '"bedrock"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true")))
+    return _route(out, "briefing.compose", "external")
 
 
 def build_api(out: str, model_id: str = API_MODEL) -> str:
-    """단계별 조사만 Anthropic API로 켠 설정. 키는 여기 넣지 않는다(허브의 환경 변수 ANTHROPIC_API_KEY)."""
-    return _investigate(out, (("enabled", "true"), ("provider", '"anthropic"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true"),
-                              ("thinking", f'"{API_EFFORT}"')))
+    """단계별 조사와 아침 점검 의견만 Anthropic API로 켠 설정. 키는 여기 넣지 않는다(허브의 환경 변수 ANTHROPIC_API_KEY)."""
+    out = _set(out, "lg.investigate", (("enabled", "true"), ("provider", '"anthropic"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true"),
+                                       ("thinking", f'"{API_EFFORT}"')))
+    out = _set(out, "lg", (("provider", '"anthropic"'), ("model_id", f'"{model_id}"'), ("demo_data_only", "true"),
+                           ("timeout_sec", str(API_TIMEOUT_SEC))))
+    out = _insert_after(out, "lg", "thinking", f'effort = "{API_BRIEF_EFFORT}"')
+    out = _set(out, "lg.max_tokens", (('"briefing.compose"', str(API_BRIEF_MAX_TOKENS)),))
+    return _route(out, "briefing.compose", "external")
 
 
-def _investigate(out: str, values: tuple[tuple[str, str], ...]) -> str:
-    """`build`가 만든 설정에서 [lg.investigate]의 값만 바꾼다. 다른 표는 한 글자도 바꾸지 않는다."""
-    m = re.search(r"(?ms)^\[lg\.investigate\]\s*$(.*?)(?=^\[|\Z)", out)
+def _find(out: str, name: str) -> re.Match:
+    m = re.search(rf"(?ms)^\[{re.escape(name)}\]\s*$(.*?)(?=^\[|\Z)", out)
     if not m:
-        raise SystemExit("[lg.investigate]가 없습니다.")
+        raise SystemExit(f"hub.toml에 [{name}]가 없습니다.")
+    return m
+
+
+def _section(out: str, name: str) -> str:
+    return _find(out, name).group(1)
+
+
+def _set(out: str, name: str, values: tuple[tuple[str, str], ...]) -> str:
+    """`build`가 만든 설정에서 [name] 표의 값만 바꾼다. 다른 표는 한 글자도 바꾸지 않는다. 줄이 하나가 아니면 멈춘다."""
+    m = _find(out, name)
     sect = m.group(1)
     for key, value in values:
-        sect, n = re.subn(rf"(?m)^{key}\s*=.*$", f"{key} = {value}", sect)
+        sect, n = re.subn(rf"(?m)^{re.escape(key)}\s*=.*$", f"{key} = {value}", sect)
         if n != 1:
-            raise SystemExit(f"hub.toml [lg.investigate]에 {key} 줄이 하나가 아닙니다({n}개).")
+            raise SystemExit(f"hub.toml [{name}]에 {key} 줄이 하나가 아닙니다({n}개).")
+    return out[: m.start(1)] + sect + out[m.end(1):]
+
+
+def _insert_after(out: str, name: str, key: str, line: str) -> str:
+    """[name] 표의 `key = …` 줄 다음에 새 줄을 넣는다(저장소 hub.toml에 없는 키). 같은 키가 이미 있으면 멈춘다."""
+    m = _find(out, name)
+    sect = m.group(1)
+    new_key = line.split("=", 1)[0].strip()
+    if re.search(rf"(?m)^{re.escape(new_key)}\s*=", sect):
+        raise SystemExit(f"hub.toml [{name}]에 {new_key} 줄이 이미 있습니다.")
+    sect, n = re.subn(rf"(?m)^({re.escape(key)}\s*=.*)$", lambda x: x.group(1) + "\n" + line, sect)
+    if n != 1:
+        raise SystemExit(f"hub.toml [{name}]에 {key} 줄이 하나가 아닙니다({n}개).")
+    return out[: m.start(1)] + sect + out[m.end(1):]
+
+
+def _route(out: str, purpose: str, mode: str) -> str:
+    """[lg.routing]의 그 목적 줄만 바꾼다. 줄이 없으면 멈춘다(허브는 빠진 목적을 external로 본다)."""
+    m = _find(out, "lg.routing")
+    sect, n = re.subn(rf'(?m)^"?{re.escape(purpose)}"?\s*=\s*"\w+"', f'"{purpose}" = "{mode}"', m.group(1))
+    if n != 1:
+        raise SystemExit(f"hub.toml [lg.routing]에 {purpose} 줄이 하나가 아닙니다({n}개).")
     return out[: m.start(1)] + sect + out[m.end(1):]
 
 
@@ -94,11 +138,14 @@ def main() -> int:
     Path(a.out).write_text(text, encoding="utf-8")
     if a.bedrock_out:
         Path(a.bedrock_out).write_text(build_bedrock(text), encoding="utf-8")
-        print(f"{a.bedrock_out}: 위와 같고 [lg.investigate]만 bedrock({BEDROCK_MODEL})", file=sys.stderr)
+        print(f"{a.bedrock_out}: 위와 같고 [lg.investigate]와 아침 점검 의견([lg] provider, briefing.compose = external)만 "
+              f"bedrock({BEDROCK_MODEL})", file=sys.stderr)
     if a.api_out:
         Path(a.api_out).write_text(build_api(text), encoding="utf-8")
-        print(f"{a.api_out}: 위와 같고 [lg.investigate]만 anthropic({API_MODEL}, {API_EFFORT})", file=sys.stderr)
-    print(f"{a.out}: [lg.local] 켬, helpdesk.reply·incident.compose = local, [lg.investigate] 끔, timeout_sec = {a.timeout_sec}", file=sys.stderr)
+        print(f"{a.api_out}: 위와 같고 [lg.investigate]만 anthropic({API_MODEL}, {API_EFFORT}), 아침 점검 의견도 anthropic"
+              f"({API_MODEL}, effort {API_BRIEF_EFFORT}, max_tokens {API_BRIEF_MAX_TOKENS}, briefing.compose = external)", file=sys.stderr)
+    print(f"{a.out}: [lg.local] 켬, briefing.compose·helpdesk.reply·incident.compose = local, [lg] provider = stub, [lg.investigate] 끔, "
+          f"timeout_sec = {a.timeout_sec}", file=sys.stderr)
     return 0
 
 

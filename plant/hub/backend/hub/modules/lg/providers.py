@@ -4,6 +4,7 @@
 |---|---|
 | `stub` | 네트워크 없이 결정적인 답을 만든다(시험·오프라인 시연의 기본). 같은 입력이면 같은 답 |
 | `bedrock` | boto3 `bedrock-runtime` Converse. 서울 리전, 설정의 `endpoint_url`, 리전 내 기본 모델 ID, `maxTokens` 명시, 생각 기능 끔, 시간 제한, ThrottlingException만 다시 시도 |
+| `anthropic` | Anthropic API(Claude Opus 5.5) 단발 대화, 공식 SDK `anthropic`. 시연 전용(`demo_data_only`). 키·주소·오류 처리는 조사 어댑터와 같은 함수 |
 | `openai_compat` | 사내 추론 서버(AI 04). 이름(차단기 키)은 `local`. 사내 `stub`도 이름 `local`로 만든다(`build_local`) |
 
 단계별 조사(AI 06 4절)는 단계 호출용 인터페이스 `Investigator`를 쓴다(맨 아래): `stub`, `gemini`(Interactions API, 시연용),
@@ -41,6 +42,7 @@ class ProviderResult:
     output_tokens: int
     stop_reason: str | None = None
     attempts: int = 1
+    meta: dict[str, Any] = field(default_factory=dict)  # 감사에 더 남길 값(anthropic: 실제 답한 모델·거절 대체 여부·effort)
 
 
 class ProviderError(Exception):
@@ -193,7 +195,121 @@ class BedrockProvider:
 def build(c: LgConfig) -> Provider:
     if c.provider == "bedrock":
         return BedrockProvider(c)
+    if c.provider == "anthropic":
+        return AnthropicProvider(c)
     return StubProvider()
+
+
+# ---------------------------------------------------------------- anthropic (단발 대화와 단계별 조사가 같이 쓰는 부분)
+
+ANTHROPIC_URL = "https://api.anthropic.com"
+ANTHROPIC_KEY_ENV = "ANTHROPIC_API_KEY"
+ANTHROPIC_MAX_RETRIES = 2
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
+
+def anthropic_client(timeout_sec: int) -> Any:
+    """공식 SDK 클라이언트. 키는 환경 변수 `ANTHROPIC_API_KEY`에서만 읽고, 없거나 머리글에 실을 수 없는 값이면 `ProviderError`.
+    주소는 코드에 고정한다(SDK가 읽는 `ANTHROPIC_BASE_URL`로 키가 다른 곳에 가지 않게). 프록시는 SDK(httpx)가 `HTTPS_PROXY`를 따른다."""
+    import os
+
+    key = (os.environ.get(ANTHROPIC_KEY_ENV) or "").strip()
+    if not key or not key.isascii() or not key.isprintable():  # 머리글에 실을 수 없는 값은 HTTP 라이브러리 오류 글에 그대로 실린다
+        raise ProviderError("api_key_missing", f"환경 변수 {ANTHROPIC_KEY_ENV}에 쓸 수 있는 API 키가 없습니다.", transient=False)
+    import anthropic
+
+    return anthropic.Anthropic(api_key=key, base_url=ANTHROPIC_URL, timeout=float(timeout_sec), max_retries=ANTHROPIC_MAX_RETRIES)
+
+
+def anthropic_create(client: Any, body: dict, timeout: float) -> Any:
+    """`client.beta.messages.create`. SDK 오류를 `ProviderError`로 바꾼다(상태 숫자와 종류만, 키·응답 글은 옮기지 않는다)."""
+    import anthropic
+
+    try:
+        return client.beta.messages.create(**body, timeout=max(1.0, timeout))
+    except anthropic.APITimeoutError as e:
+        raise ProviderError("timeout", type(e).__name__, transient=True, attempts=1 + ANTHROPIC_MAX_RETRIES) from None
+    except anthropic.APIConnectionError as e:
+        raise ProviderError("connect", type(e).__name__, transient=True, attempts=1 + ANTHROPIC_MAX_RETRIES) from None
+    except anthropic.APIStatusError as e:
+        st = int(getattr(e, "status_code", 0) or 0)
+        transient = st in (408, 409, 429) or st >= 500
+        raise ProviderError("throttling" if st == 429 else f"http_{st}", f"Anthropic {st}", transient=transient) from None
+
+
+def anthropic_used(resp: Any) -> tuple[int, int]:
+    """(입력, 출력) 토큰. 입력에는 캐시 쓰기·읽기도 넣는다."""
+    u = getattr(resp, "usage", None)
+    if u is None:
+        return 0, 0
+    n = lambda v: int(v or 0)  # noqa: E731
+    return (n(u.input_tokens) + n(getattr(u, "cache_creation_input_tokens", 0)) + n(getattr(u, "cache_read_input_tokens", 0)),
+            n(u.output_tokens))
+
+
+def anthropic_meta(resp: Any) -> dict:
+    """실제 답한 모델과 거절 대체 여부(다른 모델이 답했는데 요청한 모델로 오해하지 않게), 버려진 생각 블록 수."""
+    its = getattr(getattr(resp, "usage", None), "iterations", None) or []
+    return {"served_model": str(getattr(resp, "model", "") or ""), "fallback": any(getattr(i, "type", None) == "fallback_message" for i in its),
+            "thinking_dropped": sum(getattr(t, "type", None) == "thinking_dropped" for t in (getattr(resp, "input_transformations", None) or []))}
+
+
+def anthropic_stop(resp: Any, used: tuple[int, int], ok: tuple[str, ...]) -> None:
+    """쓸 수 없는 종료(출력 한도·거절·모르는 사유)는 `ProviderError`(쓴 토큰 포함, 한도에 센다)."""
+    stop = getattr(resp, "stop_reason", None)
+    if stop == "max_tokens":
+        raise ProviderError("max_tokens", "응답이 출력 한도에 걸려 잘렸습니다.", transient=False, usage=used)
+    if stop == "refusal":
+        cat = getattr(getattr(resp, "stop_details", None), "category", None)
+        raise ProviderError("refusal", "모델이 답을 거절했습니다" + (f"(분류 {cat})." if cat else "."), transient=False, usage=used)
+    if stop not in ok:
+        raise ProviderError(f"stop_{stop}"[:40], f"예상하지 못한 종료 사유({stop}).", transient=False, usage=used)
+
+
+class AnthropicProvider:
+    """Anthropic API(Claude Opus 5.5)의 단발 대화(`briefing.compose` 등 `llm.converse`). 공식 SDK `anthropic`의 `client.beta.messages.create`.
+
+    - 키·주소·재시도(SDK `max_retries=2`)·오류 처리는 단계별 조사의 `AnthropicInvestigator`와 같은 함수(`anthropic_*`)를 쓴다.
+      클라이언트는 처음 부를 때 만든다. 키가 없으면 그때 `ProviderError("api_key_missing")`이고 게이트웨이는 503 `llm_unavailable`
+      (fallback)을 돌려준다(에이전트는 "모델 의견을 생략했습니다"로 쓴다).
+    - 생각은 끌 수 없다. `thinking = adaptive` + `output_config.effort`(`[lg] effort`)를 보낸다. 생각 토큰도 `max_tokens`(목적별 상한)에 든다.
+      응답에서는 글 블록만 쓴다(생각 블록은 버린다. 단발이라 되돌릴 일이 없다).
+    - 거절 대비 자동 대체(beta `server-side-fallback-2026-07-01`, `fallbacks = "default"`)를 켠다. 실제 답한 모델·대체 여부는 `meta`로 감사에 남긴다.
+    - 출력 한도·거절은 `ProviderError`(transient 아님, 쓴 토큰은 `usage`로 한도에 센다). 시간 초과·연결 실패·429·5xx는 transient(차단기에 센다).
+    - 프롬프트 캐시는 쓰지 않는다(하루 한 번 부르는 목적이라 이득이 없다).
+    """
+
+    name = "anthropic"
+    tier = "사외"
+
+    def __init__(self, c: LgConfig, *, client: Any = None):
+        self.model_id = c.model_id
+        self.effort = c.effort
+        self.timeout_sec = c.timeout_sec
+        self._client = client
+
+    def client(self) -> Any:
+        if self._client is None:
+            self._client = anthropic_client(self.timeout_sec)
+        return self._client
+
+    def request(self, prompt: Prompt) -> dict:
+        """`client.beta.messages.create`에 줄 인자(키는 들어가지 않는다). 시험이 모양을 이 함수로 확인한다."""
+        return {"model": self.model_id, "max_tokens": int(prompt.max_tokens), "system": prompt.system,
+                "messages": [{"role": "user", "content": prompt.user}],
+                "thinking": {"type": "adaptive"}, "output_config": {"effort": self.effort},
+                "fallbacks": "default", "betas": [FALLBACK_BETA]}
+
+    def converse(self, prompt: Prompt) -> ProviderResult:
+        resp = anthropic_create(self.client(), self.request(prompt), float(self.timeout_sec))
+        used = anthropic_used(resp)
+        anthropic_stop(resp, used, ("end_turn", "stop_sequence"))
+        text = "".join(str(getattr(b, "text", "") or "") for b in (getattr(resp, "content", None) or []) if getattr(b, "type", None) == "text")
+        meta = anthropic_meta(resp)
+        meta.pop("thinking_dropped", None)  # 단발 대화에는 되돌리는 생각 블록이 없다
+        meta["effort"] = self.effort
+        return ProviderResult(text=text.strip(), input_tokens=used[0], output_tokens=used[1], stop_reason=getattr(resp, "stop_reason", None),
+                              meta=meta)
 
 
 # ---------------------------------------------------------------- 사내 모델: OpenAI 호환 chat/completions (04 5.2절·6.2절 ⑨)
@@ -677,12 +793,12 @@ class AnthropicInvestigator:
     """
 
     name = "anthropic"
-    URL = "https://api.anthropic.com"
-    KEY_ENV = "ANTHROPIC_API_KEY"
-    BETAS = ["thinking-binding-controls-2026-08-01", "server-side-fallback-2026-07-01"]
+    URL = ANTHROPIC_URL
+    KEY_ENV = ANTHROPIC_KEY_ENV
+    BETAS = ["thinking-binding-controls-2026-08-01", FALLBACK_BETA]
     BLOCK_TYPES = ("text", "tool_use", "thinking", "redacted_thinking", "fallback")  # 다음 호출에 되돌릴 블록
     CONCLUDE_NUDGE = "conclude 도구를 불러 지금까지 확인한 것으로 결론을 낸다."
-    MAX_RETRIES = 2
+    MAX_RETRIES = ANTHROPIC_MAX_RETRIES
 
     def __init__(self, model_id: str, *, timeout_sec: int = 120, thinking: str = "medium", client: Any = None):
         self.model_id = model_id
@@ -692,14 +808,7 @@ class AnthropicInvestigator:
 
     def client(self) -> Any:
         if self._client is None:
-            import os
-
-            key = (os.environ.get(self.KEY_ENV) or "").strip()
-            if not key or not key.isascii() or not key.isprintable():  # 머리글에 실을 수 없는 값은 HTTP 라이브러리 오류 글에 그대로 실린다
-                raise ProviderError("api_key_missing", f"환경 변수 {self.KEY_ENV}에 쓸 수 있는 API 키가 없습니다.", transient=False)
-            import anthropic
-
-            self._client = anthropic.Anthropic(api_key=key, base_url=self.URL, timeout=float(self.timeout_sec), max_retries=self.MAX_RETRIES)
+            self._client = anthropic_client(self.timeout_sec)
         return self._client
 
     @staticmethod
@@ -734,47 +843,17 @@ class AnthropicInvestigator:
                 "output_config": {"effort": self.thinking}, "fallbacks": "default", "betas": list(self.BETAS)}
 
     def _create(self, body: dict, deadline: float) -> Any:
-        import anthropic
+        return anthropic_create(self.client(), body, deadline - time.monotonic())
 
-        try:
-            return self.client().beta.messages.create(**body, timeout=max(1.0, deadline - time.monotonic()))
-        except anthropic.APITimeoutError as e:
-            raise ProviderError("timeout", type(e).__name__, transient=True, attempts=1 + self.MAX_RETRIES) from None
-        except anthropic.APIConnectionError as e:
-            raise ProviderError("connect", type(e).__name__, transient=True, attempts=1 + self.MAX_RETRIES) from None
-        except anthropic.APIStatusError as e:
-            st = int(getattr(e, "status_code", 0) or 0)
-            transient = st in (408, 409, 429) or st >= 500
-            raise ProviderError("throttling" if st == 429 else f"http_{st}", f"Anthropic {st}", transient=transient) from None
-
-    @staticmethod
-    def _used(resp: Any) -> tuple[int, int]:
-        u = getattr(resp, "usage", None)
-        if u is None:
-            return 0, 0
-        n = lambda v: int(v or 0)  # noqa: E731
-        return (n(u.input_tokens) + n(getattr(u, "cache_creation_input_tokens", 0)) + n(getattr(u, "cache_read_input_tokens", 0)),
-                n(u.output_tokens))
-
-    @staticmethod
-    def _meta(resp: Any) -> dict:
-        its = getattr(getattr(resp, "usage", None), "iterations", None) or []
-        return {"served_model": str(getattr(resp, "model", "") or ""), "fallback": any(getattr(i, "type", None) == "fallback_message" for i in its),
-                "thinking_dropped": sum(getattr(t, "type", None) == "thinking_dropped" for t in (getattr(resp, "input_transformations", None) or []))}
+    _used = staticmethod(anthropic_used)
+    _meta = staticmethod(anthropic_meta)
 
     def _once(self, req: StepRequest, extra: list | None, deadline: float, used: tuple[int, int]) -> tuple[Any, tuple[int, int], dict]:
         """한 번 부르고 (응답, 지금까지 쓴 토큰, meta). 쓸 수 없는 응답은 `ProviderError`(쓴 토큰 포함)."""
         resp = self._create(self.request(req, extra), deadline)
         i, o = self._used(resp)
         used = (used[0] + i, used[1] + o)
-        stop = getattr(resp, "stop_reason", None)
-        if stop == "max_tokens":
-            raise ProviderError("max_tokens", "응답이 출력 한도에 걸려 잘렸습니다.", transient=False, usage=used)
-        if stop == "refusal":
-            cat = getattr(getattr(resp, "stop_details", None), "category", None)
-            raise ProviderError("refusal", "모델이 답을 거절했습니다" + (f"(분류 {cat})." if cat else "."), transient=False, usage=used)
-        if stop not in ("end_turn", "tool_use", "stop_sequence"):
-            raise ProviderError(f"stop_{stop}"[:40], f"예상하지 못한 종료 사유({stop}).", transient=False, usage=used)
+        anthropic_stop(resp, used, ("end_turn", "tool_use", "stop_sequence"))
         return resp, used, self._meta(resp)
 
     def _blocks(self, resp: Any) -> list[dict]:

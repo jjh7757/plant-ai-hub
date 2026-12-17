@@ -684,6 +684,9 @@ def set_quotas() -> bool:
     quotas = {"LG_CALLS.helpdesk": E.get("SHOWCASE_QUOTA_HELPDESK_CALLS", "150"),
               "HD_TURNS_PER_HOUR": E.get("SHOWCASE_QUOTA_HD_TURNS_PER_HOUR", "10"),
               "LG_CALLS.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_CALLS", "10"),
+              # 아침 점검 의견(api 방식은 Opus 5.5): 허브 seed 값과 같지만 요금 상한이라 여기서도 못 박는다. 한 번 호출의 출력 상한은 4000
+              "LG_IN.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_IN", "60000"),
+              "LG_OUT.ops_morning": E.get("SHOWCASE_QUOTA_MORNING_OUT", "6000"),
               "LG_CALLS.incident": E.get("SHOWCASE_QUOTA_INCIDENT_CALLS", "400"),
               "LG_IN.incident": E.get("SHOWCASE_QUOTA_INCIDENT_IN", "6000000"),
               "LG_OUT.incident": E.get("SHOWCASE_QUOTA_INCIDENT_OUT", "600000")}

@@ -39,15 +39,18 @@ def test_local_calls_nothing_outside(tomls):
     local, _ = tomls
     assert local["lg"]["investigate"]["enabled"] is False
     assert local["lg"]["provider"] == "stub"
+    # 아침 점검 의견도 사내 모델(kanana). 저장소 기본 auto는 대외비 본문이 없으면 외부 stub으로 가 "[시험 응답 …]"이 나갔다
+    assert local["lg"]["routing"] == {p: "local" for p in make.PURPOSES}
 
 
-def test_bedrock_changes_only_investigate(tomls):
+def test_bedrock_changes_only_investigate_and_briefing(tomls):
     local, bed = tomls
-    inv = bed["lg"].pop("investigate")
-    old = local["lg"].pop("investigate")
-    assert bed == local  # 헬프데스크·아침 점검·조사 요약은 그대로 사내 모델
+    inv, old = bed["lg"].pop("investigate"), local["lg"].pop("investigate")
     assert {k for k in inv if inv[k] != old[k]} == {"enabled", "provider", "model_id", "demo_data_only"}
-    assert bed["lg"]["routing"]["helpdesk.reply"] == bed["lg"]["routing"]["incident.compose"] == "local"
+    assert {k for k in bed["lg"] if bed["lg"][k] != local["lg"][k]} == {"provider", "model_id", "demo_data_only", "routing"}
+    assert (bed["lg"]["provider"], bed["lg"]["model_id"], bed["lg"]["demo_data_only"]) == ("bedrock", make.BEDROCK_MODEL, True)
+    assert {p for p in make.PURPOSES if bed["lg"]["routing"][p] != local["lg"]["routing"][p]} == {"briefing.compose"}
+    assert {k: v for k, v in bed.items() if k != "lg"} == {k: v for k, v in local.items() if k != "lg"}  # [rt]·[sg] 등은 그대로
 
 
 def test_hub_accepts_both(tomls):
@@ -57,18 +60,61 @@ def test_hub_accepts_both(tomls):
     assert not local.investigate.enabled
     assert bed.investigate.enabled and bed.investigate.provider == "bedrock"
     assert bed.investigate.model_id == make.BEDROCK_MODEL
+    assert (bed.provider, bed.model_id, bed.cross_region) == ("bedrock", make.BEDROCK_MODEL, True)
 
 
-def test_api_changes_only_investigate():
+def test_api_changes_only_investigate_and_briefing():
     from hub.modules.lg import config as lgconfig
 
     text = make.build(HUB_TOML.read_text(encoding="utf-8"), "kanana-2-3b-instruct-q8", 600)
     local, api = tomllib.loads(text), tomllib.loads(make.build_api(text))
-    ic = lgconfig.parse(api["lg"]).investigate
+    c = lgconfig.parse(api["lg"])
+    ic = c.investigate
     assert (ic.enabled, ic.provider, ic.model_id, ic.thinking, ic.demo_data_only) == (True, "anthropic", "claude-opus-5-5", "medium", True)
+    # 아침 점검 의견: Opus 5.5, effort low, 생각 토큰 자리로 max_tokens 4000(허브 상한), 시간 제한 120초
+    assert (c.provider, c.model_id, c.effort, c.demo_data_only, c.cross_region, c.timeout_sec) == (
+        "anthropic", "claude-opus-5-5", "low", True, True, 120)
+    assert c.max_tokens == {"briefing.compose": 4000, "helpdesk.reply": 400, "incident.compose": 700}
     api["lg"].pop("investigate"), local["lg"].pop("investigate")
-    assert api == local
-    assert "sk-ant" not in make.build_api(text)
+    assert {k for k in api["lg"] if api["lg"].get(k) != local["lg"].get(k)} == {
+        "provider", "model_id", "demo_data_only", "effort", "timeout_sec", "max_tokens", "routing"}
+    assert {p for p in make.PURPOSES if api["lg"]["routing"][p] != local["lg"]["routing"][p]} == {"briefing.compose"}
+    assert {k: v for k, v in api.items() if k != "lg"} == {k: v for k, v in local.items() if k != "lg"}
+    assert "sk-ant" not in make.build_api(text) and "api_key" not in api["lg"]
+
+
+def _destinations(c) -> dict[str, set[str]]:
+    """허브가 아는 목적마다 갈 수 있는 공급자(gateway.choose의 규칙): external → [lg] provider, local → 사내만(외부로 넘기지 않음),
+    auto → 사내 또는 [lg] provider. 사내 전용 범위(scope pin)는 방식과 상관없이 사내다."""
+    out = {}
+    for p in lgconfig_purposes():
+        mode = c.routing_for(p)
+        out[p] = {"local"} if mode == "local" else {c.provider} if mode == "external" else {"local", c.provider}
+    return out
+
+
+def lgconfig_purposes():
+    from hub.modules.lg import config as lgconfig
+
+    return lgconfig.PURPOSES
+
+
+@pytest.mark.parametrize(("which", "expected"), [
+    ("local", {"briefing.compose": {"local"}, "helpdesk.reply": {"local"}, "incident.compose": {"local"}}),
+    ("bedrock", {"briefing.compose": {"bedrock"}, "helpdesk.reply": {"local"}, "incident.compose": {"local"}}),
+    ("api", {"briefing.compose": {"anthropic"}, "helpdesk.reply": {"local"}, "incident.compose": {"local"}}),
+])
+def test_purpose_destinations_are_fixed(which, expected):
+    """세 파일에서 목적별로 어느 공급자로 가는가. 아침 점검 말고는 외부 모델(bedrock·anthropic)로 가는 목적이 없다.
+    목적이 허브에 새로 생기면 PURPOSES가 달라져 이 시험이 멈춘다(새 목적의 경로를 정하라는 뜻)."""
+    from hub.modules.lg import config as lgconfig
+
+    assert tuple(make.PURPOSES) == tuple(lgconfig.PURPOSES)
+    text = make.build(HUB_TOML.read_text(encoding="utf-8"), "kanana-2-3b-instruct-q8", 600)
+    toml = {"local": text, "bedrock": make.build_bedrock(text), "api": make.build_api(text)}[which]
+    c = lgconfig.parse(tomllib.loads(toml)["lg"])
+    assert _destinations(c) == expected
+    assert c.local.enabled  # local 목적이 사내 모델을 쓴다(못 쓰면 외부로 넘기지 않고 모델 없이 끝난다)
 
 
 def test_proxy_host_follows_mode(monkeypatch):

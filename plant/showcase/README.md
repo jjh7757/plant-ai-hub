@@ -229,16 +229,18 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 
 Caddy는 모든 사이트의 방문 기록(주소·시각·브라우저·본 화면)을 볼륨 `caddy-logs`의 `/var/log/caddy/access.log`에 JSON으로 남긴다. 10MiB씩 최대 10개, 30일까지 두며 배포·재시드 때 지워지지 않는다. 쿠키와 Authorization 머리말은 Caddy가 기본으로 가린다. SSM 세션에서 `sudo docker exec plant-showcase-caddy-1 tail -n 50 /var/log/caddy/access.log`로 본다. 방문자 주소가 남으므로 서버 밖으로 꺼내지 않는다.
 
-## 외부 모델 켜고 끄기(경보 조사만)
+## 외부 모델 켜고 끄기(경보 조사와 아침 점검 의견)
 
-기본은 **사내 모델**이고 외부로 나가는 길이 없다. 원할 때만 경보의 단계별 조사를 외부 모델로 켰다가 되돌린다. 시연은 `api`로 하고(2026-12-16 사용자 결정), `bedrock`은 동작만 확인해 둔다.
+기본은 **사내 모델**이고 외부로 나가는 길이 없다. 원할 때만 경보의 단계별 조사와 아침 점검의 "[모델 의견] 먼저 볼 것"을 외부 모델로 켰다가 되돌린다. 시연은 `api`로 하고(2026-12-16 사용자 결정), `bedrock`은 동작만 확인해 둔다.
 
-| 방식 | 모델 | 자격 증명 |
-|---|---|---|
-| `api` | Anthropic API `claude-opus-5-5`(생각 medium) | Parameter Store에 넣어 둔 API 키 |
-| `bedrock` | 글로벌 프로필 `global.anthropic.claude-opus-4-6-v1` | 역할 `plant-showcase-bedrock`의 한 시간짜리 임시 자격 증명 |
+| 방식 | 단계별 조사 | 아침 점검 의견 | 자격 증명 |
+|---|---|---|---|
+| `local`(기본) | 꺼짐(규칙만) | 사내 모델 kanana(`briefing.compose = "local"`) | 없음 |
+| `api` | Anthropic API `claude-opus-5-5`(생각 medium) | 같은 모델, effort low, 호출당 출력 4000토큰까지 | Parameter Store에 넣어 둔 API 키 |
+| `bedrock` | 글로벌 프로필 `global.anthropic.claude-opus-4-6-v1` | 같은 모델(생각 끔) | 역할 `plant-showcase-bedrock`의 한 시간짜리 임시 자격 증명 |
 
-헬프데스크·아침 점검·조사 요약은 켜도 사내 모델이다. 방문자가 외부 모델 요금을 만드는 것은 **조사 체험**(AI 02 9.9절) 하나이고, 횟수 제한은 없고 한 번에 하나씩 한다(2026-12-17 사용자 결정). 요금은 아래 하루 한도가 막는다.
+헬프데스크·조사 요약은 켜도 사내 모델이다(`[lg.routing]`이 `local`이라 사내 모델을 못 쓰면 외부로 넘기지 않고 모델 없이 끝난다). 아침 점검 의견은 외부 모델일 때 대외비 자료를 메타데이터만 보낸다. 외부 모델이 실패하거나(키 없음·오류·출력 한도) 한도를 넘으면 브리핑과 메일에 "모델 의견을 생략했습니다(사유)"가 나간다. 2026-12-17 전에는 저장소 기본(`auto`)대로 아침 점검 의견이 외부 `stub`으로 가 "[시험 응답 …]"이 나갔다.
+방문자가 외부 모델 요금을 만드는 것은 **조사 체험**(AI 02 9.9절) 하나이고, 횟수 제한은 없고 한 번에 하나씩 한다(2026-12-17 사용자 결정). 아침 점검은 예약 작업이 하루 한 번 부른다. 요금은 아래 하루 한도가 막는다.
 조사 체험은 새 표(`op_drill`)를 쓰므로 이 기능이 처음 들어간 배포 뒤에는 재시드해야 한다.
 
 | Actions `showcase` | 하는 일 | 요금 |
@@ -272,8 +274,8 @@ aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-a
 | 권한은 모델 하나 | 역할 `plant-showcase-bedrock`은 그 모델의 `bedrock:InvokeModel`뿐. 서버 역할의 자격 증명은 컨테이너에 주지 않는다(IMDS 홉 1 그대로) |
 | API 키(`api`) | Parameter Store의 SecureString → 서버의 root만 읽는 비밀값 파일 → 허브 웹 컨테이너의 환경 변수. 저장소·이미지·Actions 기록에 없고 `llm-local`이면 서버에서 지운다 |
 | 키를 두지 않는다(`bedrock`) | 한 시간짜리 임시 자격 증명을 systemd 타이머가 15분마다 새로 받아 허브 웹 컨테이너만 읽는 폴더에 쓴다 |
-| 요금 | 허브 한도: 경보 조사 모델 호출 하루 400회(`SHOWCASE_QUOTA_INCIDENT_CALLS`)와 입력 600만·출력 60만 토큰(`…_IN`·`…_OUT`), 조사로는 80건쯤이다. 넘으면 그날은 규칙과 사내 모델로만 조사한다. 배포 때마다 `seed.py quotas`로 넣는다. 조사 체험의 횟수 제한은 없다(`SHOWCASE_DRILL_PER_DAY`, 숫자를 넣으면 24시간에 그만큼), 경보로 시작하는 조사 한 시간 여섯 건. 2026-12-16 Sonnet 4.6 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러였다. Opus 5.5(`api`)는 약 0.4달러였고, Opus 4.6의 조사 한 건 요금은 아직 재지 않았다(한도는 호출 횟수이고 금액이 아니다) |
-| 자료 | 글로벌 프로필은 추론을 AWS가 고르는 리전에서 한다. 꾸민 자료만 있는 이 서버에서만 쓴다(`demo_data_only = true`, 감사 기록에 `cross_region`) |
+| 요금 | 허브 한도: 경보 조사 모델 호출 하루 400회(`SHOWCASE_QUOTA_INCIDENT_CALLS`)와 입력 600만·출력 60만 토큰(`…_IN`·`…_OUT`), 조사로는 80건쯤이다. 넘으면 그날은 규칙과 사내 모델로만 조사한다. 배포 때마다 `seed.py quotas`로 넣는다. 조사 체험의 횟수 제한은 없다(`SHOWCASE_DRILL_PER_DAY`, 숫자를 넣으면 24시간에 그만큼), 경보로 시작하는 조사 한 시간 여섯 건. 2026-12-16 Sonnet 4.6 실측은 조사 한 건에 호출 평균 4.6번·약 0.24달러였다. Opus 5.5(`api`)는 약 0.4달러였고, Opus 4.6의 조사 한 건 요금은 아직 재지 않았다(한도는 호출 횟수이고 금액이 아니다). 아침 점검 의견은 하루 호출 10회(`SHOWCASE_QUOTA_MORNING_CALLS`), 입력 6만·출력 6천 토큰(`seed.py quotas`의 기본값, 허브 seed 값과 같음)이고 한 번 호출은 출력(생각 포함) 4000토큰까지다. 한도는 부르기 전에 보므로 하루 출력은 6천 + 한 번(4000)을 넘지 않는다. 실제 호출 요금은 아직 재지 않았다 |
+| 자료 | 글로벌 프로필은 추론을 AWS가 고르는 리전에서 한다. Anthropic API도 서울 밖에서 처리된다. 꾸민 자료만 있는 이 서버에서만 쓴다(`demo_data_only = true`, 감사 기록에 `cross_region`). 아침 점검 의견도 가명 토큰·유출 검사·주입 의심 생략을 거친다 |
 
 로컬 확인(2026-12-16, AWS에 적용·배포하지 않음): `showcase/tests` 22개 통과. 실제 앱 컨테이너에서 Bedrock 방식은 Bedrock 주소까지 닿고 다른 주소·메타데이터는 막히며,
 사내 모델 방식은 모두 막힌다. `llm.sh`는 가짜 `docker`·`aws`·`systemctl`로 켜기·끄기·실패 때 되돌리기를 확인했다. **실제 역할로 한 호출과 서버의 systemd는 아직 확인하지 않았다.** 이 확인은 모델이 Sonnet 4.6일 때 한 것이다.
@@ -302,7 +304,7 @@ aws ssm put-parameter --region ap-northeast-2 --name /plant-showcase/anthropic-a
 | `bedrock/proxy.py`, `bedrock/aws.config`, `bedrock/check.py` | Bedrock 주소 하나만 잇는 중계, 허브의 자격 증명 설정(키 없음), 길 확인 |
 | `tests/` | 위 두 방식의 설정과 중계 시험(`cd plant/hub/backend; uv run pytest ../../showcase/tests`) |
 | `server/deploy.sh`, `server/reseed.sh`, `server/health.sh`, `server/init_secrets.py` | 배포·재시드·확인·비밀값 |
-| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 헬프데스크·경보 조사 요약도 사내, 단계별 조사 `[lg.investigate]`는 꺼진 채인지 확인). 단계별 조사만 Bedrock으로 켠 둘째 파일 `hub.bedrock.toml`도 만든다 |
+| `tools/make_hub_toml.py` | 이미지 빌드 때 허브 설정(사내 모델 켬, 아침 점검 의견·헬프데스크·경보 조사 요약 모두 사내, 단계별 조사 `[lg.investigate]`는 꺼진 채인지 확인). 단계별 조사와 아침 점검 의견만 외부 모델로 켠 `hub.bedrock.toml`·`hub.api.toml`도 만든다 |
 | `../infra/terraform/envs/showcase/` | VPC·EC2·EIP·보안그룹·ECR·모델 버킷·인스턴스 역할, `user_data.sh.tftpl` |
 | `../infra/ci/showcase-deploy-policy.json` | 배포 역할 권한 |
 | `../../.github/workflows/showcase.yml` | up·deploy·reseed·start·stop·down·llm-* |

@@ -107,7 +107,7 @@ def set_provider(p: providers.Provider | None) -> None:
 
 
 def provider() -> providers.Provider:
-    """외부 공급자(`[lg] provider`: stub·bedrock)."""
+    """외부 공급자(`[lg] provider`: stub·bedrock·anthropic). 목적별 경로 방식이 external·auto인 목적만 여기로 온다."""
     global _provider, _provider_for
     if _forced is not None:
         return _forced
@@ -832,11 +832,13 @@ def converse(database, caller: Caller, args: dict) -> dict:
     body = {"prompt": prompt.as_dict(), "response_raw": result.text if result else None, "response_clean": text if result else None}
     body_json = json.dumps(body, ensure_ascii=False, sort_keys=True)
     body_hash = hashlib.sha256(body_json.encode("utf-8")).hexdigest()
+    # 쓸 수 없는 답(출력 한도·거절)에도 든 토큰은 한도에 센다(단계별 조사와 같다)
+    used_in, used_out = (result.input_tokens, result.output_tokens) if result else perr.usage
     detail = {"scope": caller.scope, "purpose": req.purpose, "template_id": req.template_id, "provider": p.name,
               "model_id": p.model_id, "max_tokens": req.max_tokens, "refs": len(req.data_refs), **route,
               "aliases": aliases, "filtered": filtered, "output_removed": removed, "suspects": len(suspects),
               "suspect_withheld": data.suspect_withheld,
-              "input_tokens": result.input_tokens if result else 0, "output_tokens": result.output_tokens if result else 0,
+              "input_tokens": used_in, "output_tokens": used_out,
               "elapsed_ms": elapsed_ms, "attempts": result.attempts if result else perr.attempts, "probe": bool(probe),
               "body_sha256": body_hash, **tier_detail, "full_text": data.full_text,
               "scope_pinned": "적용" if choice.pinned else False}
@@ -846,6 +848,12 @@ def converse(database, caller: Caller, args: dict) -> dict:
         # 시연 전용 글로벌 프로필: 추론이 서울 밖에서 됐을 수 있음을 호출마다 남긴다
         detail["cross_region"] = "global"
         detail["demo_data_only"] = True
+    elif p.name == "anthropic":
+        # Anthropic API(시연 전용): 서울 밖에서 처리된다. 실제 답한 모델·거절 대체 여부·effort도 남긴다
+        detail["cross_region"] = "anthropic_api"
+        detail["demo_data_only"] = True
+        if result is not None:
+            detail |= {k: result.meta[k] for k in ("served_model", "fallback", "effort") if k in result.meta}
     if perr is not None:
         detail["error"] = perr.kind[:60]
     pin = result is not None and choice.tier == TIER_LOCAL and data.full_text > 0
@@ -863,7 +871,7 @@ def converse(database, caller: Caller, args: dict) -> dict:
                         response_enc=cph.encrypt(json.dumps({"raw": body["response_raw"], "clean": body["response_clean"]},
                                                             ensure_ascii=False).encode("utf-8")).decode("ascii"),
                         body_hash=body_hash, created_at=clock.now()))
-        add_usage(s, auth.agent_cd, emp_no, result.input_tokens if result else 0, result.output_tokens if result else 0)
+        add_usage(s, auth.agent_cd, emp_no, used_in, used_out)
     breaker_report(database, p.name, failed=outcome == RES_PROVIDER_FAIL, probe=bool(probe))
     if result is None:
         raise Unavailable("모델 공급자 호출에 실패했습니다. 모델 없이 결과를 만드십시오.", code="llm_unavailable", fallback=True,
@@ -919,7 +927,8 @@ def status(s: Session) -> dict:
                             "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
-                      "endpoint": c.endpoint_url or "공개 엔드포인트", "thinking": "끔", "max_tokens": dict(c.max_tokens),
+                      "endpoint": providers.ANTHROPIC_URL if c.provider == "anthropic" else (c.endpoint_url or "공개 엔드포인트"),
+                      "thinking": f"adaptive · effort {c.effort}" if c.provider == "anthropic" else "끔", "max_tokens": dict(c.max_tokens),
                       # 시연 전용 글로벌 프로필이면 화면이 "추론이 서울 밖에서 될 수 있음"을 보여 준다(추가 칸)
                       "demo_data_only": c.demo_data_only, "cross_region": c.cross_region},
             "calls_24h": {"total": sum(by.values()), "ok": by.get(RES_OK, 0), "provider_fail": by.get(RES_PROVIDER_FAIL, 0),

@@ -15,6 +15,10 @@
   AWS가 고르는 리전에서 되므로 00 3.3절의 조건(서울 리전 안 처리)을 만족하지 않는다. 꾸민 자료만 보낸다는 뜻으로 적는 표시이고,
   허브는 자료가 꾸민 것인지 알지 못한다. 그래서 기본은 꺼짐이고, 켜면 시작할 때 경고를 남기고 호출마다 감사 기록에 표시한다.
   다른 지역 접두어(`us.`·`apac.` 등), ARN, 서울이 아닌 리전·엔드포인트는 이 표시가 있어도 받지 않는다.
+- `provider = "anthropic"`(2026-12-17 추가, Anthropic API의 Claude Opus 5.5): 개인 계정의 외부 API라 서울 리전 밖에서 처리된다. 그래서
+  `demo_data_only = true`일 때만 받고(`cross_region`도 참), `model_id`는 `claude-`로 시작하는 Anthropic API 모델 ID, `endpoint_url`은 비워 둔다.
+  키는 허브 프로세스의 환경 변수 `ANTHROPIC_API_KEY`에만 있다. 생각은 끌 수 없어 `thinking = false`는 그대로 두고 깊이를 `effort`
+  (low·medium·high·xhigh·max, 기본 low)로 정한다. 생각 토큰도 목적별 `max_tokens`에 들어간다.
 
 사내 모델(AI 04 6.1절, 2026-12-12 추가):
 
@@ -44,7 +48,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 PURPOSES = ("briefing.compose", "helpdesk.reply", "incident.compose")
-PROVIDERS = ("stub", "bedrock")
+PROVIDERS = ("stub", "bedrock", "anthropic")
 LOCAL_PROVIDERS = ("openai_compat", "stub")
 ROUTING_MODES = ("external", "local", "auto")
 NO_FULL_TEXT_PURPOSES = ("helpdesk.reply",)  # 04 3.2절: 파일로도 열 수 없다
@@ -69,6 +73,7 @@ DEFAULTS: dict[str, Any] = {
     "endpoint_url": "",
     "demo_data_only": False,
     "thinking": False,
+    "effort": "low",
     "timeout_sec": 60,
     "connect_timeout_sec": 5,
     "throttle_retries": 2,
@@ -183,6 +188,7 @@ class LgConfig:
     endpoint_url: str = ""
     demo_data_only: bool = False  # 시연 전용 표시. 켜야만 글로벌 추론 프로필을 받는다
     thinking: bool = False
+    effort: str = "low"  # provider = "anthropic"만 쓴다(생각을 끌 수 없어 깊이만 정한다)
     timeout_sec: int = 60
     connect_timeout_sec: int = 5
     throttle_retries: int = 2
@@ -197,8 +203,8 @@ class LgConfig:
 
     @property
     def cross_region(self) -> bool:
-        """외부 모델의 추론이 서울 밖에서 될 수 있는 설정인가(시연 전용 글로벌 프로필)."""
-        return self.model_id.split(".", 1)[0].lower() == DEMO_PROFILE_PREFIX
+        """외부 모델의 추론이 서울 밖에서 될 수 있는 설정인가(시연 전용 글로벌 프로필, Anthropic API)."""
+        return self.provider == "anthropic" or self.model_id.split(".", 1)[0].lower() == DEMO_PROFILE_PREFIX
 
     def routing_for(self, purpose: str) -> str:
         return self.routing.get(purpose, "external")
@@ -442,8 +448,25 @@ def parse(raw: dict[str, Any] | None) -> LgConfig:
     demo = r.get("demo_data_only")
     if not isinstance(demo, bool):
         raise ConfigError("demo_data_only는 true 또는 false입니다.")
-    model_id = check_model_id(r.get("model_id"), demo_data_only=demo)
-    endpoint = check_endpoint(r.get("endpoint_url"), region)
+    effort = r.get("effort")
+    if effort not in ANTHROPIC_EFFORTS:
+        raise ConfigError(f"effort는 {'·'.join(ANTHROPIC_EFFORTS)} 중 하나입니다(provider = \"anthropic\"만 쓴다).")
+    if provider == "anthropic":
+        # Anthropic API: 개인 계정의 외부 API라 서울 리전 밖에서 처리된다(조사 공급자 anthropic과 같은 규칙)
+        if not demo:
+            raise ConfigError("provider = \"anthropic\"는 시연용입니다(개인 계정의 외부 API라 서울 리전 밖에서 처리된다). "
+                              "꾸민 자료만 보낸다는 뜻으로 demo_data_only = true를 적어야 허브가 뜹니다.")
+        model_id = r.get("model_id")
+        if not isinstance(model_id, str) or not _INVESTIGATE_MODEL_RE.match(model_id) or not model_id.startswith("claude-"):
+            raise ConfigError("provider = \"anthropic\"의 model_id는 claude-로 시작하는 Anthropic API 모델 ID입니다(예 claude-opus-5-5).")
+        if r.get("endpoint_url") not in (None, ""):
+            raise ConfigError("provider = \"anthropic\"는 endpoint_url을 쓰지 않습니다(주소는 코드에 고정한다). 비워 두십시오.")
+        endpoint = ""
+        log.warning("시연 전용 설정입니다: 외부 모델 %s(Anthropic API)은(는) 서울 밖에서 처리됩니다. 꾸민 자료만 보내십시오(demo_data_only = true).",
+                    model_id)
+    else:
+        model_id = check_model_id(r.get("model_id"), demo_data_only=demo)
+        endpoint = check_endpoint(r.get("endpoint_url"), region)
     if model_id.split(".", 1)[0].lower() == DEMO_PROFILE_PREFIX and provider == "bedrock":
         log.warning("시연 전용 설정입니다: 외부 모델 %s은(는) 글로벌 추론 프로필이라 추론이 서울 밖에서 처리될 수 있습니다. "
                     "꾸민 자료만 보내십시오(demo_data_only = true).", model_id)
@@ -465,7 +488,7 @@ def parse(raw: dict[str, Any] | None) -> LgConfig:
                             min_calls=_int(b.get("min_calls"), "breaker.min_calls", 1, 1000),
                             fail_ratio=float(fail_ratio), open_min=_int(b.get("open_min"), "breaker.open_min", 1, 1440))
     return LgConfig(enabled=r["enabled"], provider=provider, region=region, model_id=model_id, endpoint_url=endpoint,
-                    demo_data_only=demo, thinking=False, timeout_sec=_int(r.get("timeout_sec"), "timeout_sec", 1, 300),
+                    demo_data_only=demo, thinking=False, effort=effort, timeout_sec=_int(r.get("timeout_sec"), "timeout_sec", 1, 300),
                     connect_timeout_sec=_int(r.get("connect_timeout_sec"), "connect_timeout_sec", 1, 60),
                     throttle_retries=_int(r.get("throttle_retries"), "throttle_retries", 0, 5),
                     body_keep_days=_int(r.get("body_keep_days"), "body_keep_days", 1, 3650),

@@ -7,7 +7,8 @@
 [lg]
 # 전체 차단 스위치. false면 화면(IT-OPS)에서도 켤 수 없다. true면 화면의 스위치(lg_switch)가 정한다.
 enabled = true
-# 시험·오프라인 시연은 stub(결정적 응답, 네트워크 없음), 실제 Bedrock은 bedrock
+# 시험·오프라인 시연은 stub(결정적 응답, 네트워크 없음), 실제 Bedrock은 bedrock,
+# 시연 전용 Anthropic API는 anthropic(demo_data_only = true, model_id = "claude-…", 생각 깊이 effort = "low" 등. 허브 README)
 provider = "stub"
 # 서울만 받는다
 region = "ap-northeast-2"
