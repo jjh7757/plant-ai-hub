@@ -195,6 +195,8 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
 
 서버 안에서 직접 보려면 SSM 세션(`aws ssm start-session --target <인스턴스>`) → `sudo plant-showcase status`.
 
+Caddy는 모든 사이트의 방문 기록(주소·시각·브라우저·본 화면)을 볼륨 `caddy-logs`의 `/var/log/caddy/access.log`에 JSON으로 남긴다. 10MiB씩 최대 10개, 30일까지 두며 배포·재시드 때 지워지지 않는다. 쿠키와 Authorization 머리말은 Caddy가 기본으로 가린다. SSM 세션에서 `sudo docker exec plant-showcase-caddy-1 tail -n 50 /var/log/caddy/access.log`로 본다. 방문자 주소가 남으므로 서버 밖으로 꺼내지 않는다.
+
 ## 외부 모델 켜고 끄기(경보 조사만)
 
 기본은 **사내 모델**이고 외부로 나가는 길이 없다. 원할 때만 경보의 단계별 조사를 외부 모델로 켰다가 되돌린다. 시연은 `api`로 하고(2026-12-16 사용자 결정), `bedrock`은 동작만 확인해 둔다.

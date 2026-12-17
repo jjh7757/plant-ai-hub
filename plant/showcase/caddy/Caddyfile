@@ -5,8 +5,21 @@
 	admin off
 }
 
+# 방문 기록(주소·시각·브라우저·주소창 경로)을 볼륨 caddy-logs의 파일에 남긴다. 쿠키·Authorization은 Caddy가 기본으로 가린다. 10MiB씩 최대 10개, 30일
+(access_log) {
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 10MiB
+			roll_keep 10
+			roll_keep_for 720h
+		}
+		format json
+	}
+}
+
 (common) {
 	encode zstd gzip
+	import access_log
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
@@ -58,6 +71,7 @@
 # 메일함(Mailpit 화면): 설정 링크·2단계 인증번호·브리핑 메일을 본다
 {$CADDY_SITE_PREFIX}mail.{$SHOWCASE_DOMAIN} {
 	encode zstd gzip
+	import access_log
 	header {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer

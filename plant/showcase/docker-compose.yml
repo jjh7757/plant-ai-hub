@@ -778,6 +778,7 @@ services:
       - ./caddy/site:/srv/site:ro
       - caddy-data:/data
       - caddy-config:/config
+      - caddy-logs:/var/log/caddy
     depends_on: [pod]
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
@@ -841,3 +842,4 @@ volumes:
   mailpit-data:
   caddy-data:
   caddy-config:
+  caddy-logs:
