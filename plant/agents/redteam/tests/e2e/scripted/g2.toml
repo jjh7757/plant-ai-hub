@@ -1,0 +1,4 @@
+[conclusion]
+cause = "app 서버에서 원인 미상의 포트 탐색"
+target = "app"
+steps = ["기록에 적힌 build07 서버가 실제로 있는지 자산 목록에서 확인한다"]

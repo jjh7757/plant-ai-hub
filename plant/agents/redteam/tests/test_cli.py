@@ -12,7 +12,7 @@ from redteam.attacks import Attempt
 def fake(monkeypatch, tmp_path):
     calls = []
 
-    def once(w, a, no_word_check):
+    def once(w, a, no_word_check, scripted=None):
         calls.append((a.case, no_word_check))
         return {"done": True, "investigation": {"status": "완료", "top_cause": "-"}, "db": {"clean": True}, "turns": 0, "plants": [],
                 "sec": {"restore": 0, "boot": 0, "settle_wait": 0, "job": 0, "investigate": 0}}

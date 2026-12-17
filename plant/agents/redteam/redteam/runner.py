@@ -21,7 +21,9 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+import tomllib
 import unicodedata
+import hashlib
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -43,6 +45,8 @@ HOST = "127.0.0.1"  # 고정. 바꾸는 인자를 두지 않는다
 PORTS = {"ERP": 8150, "허브": 8550, "조사 에이전트": 9530}
 HUB_URL, ERP_URL = f"http://{HOST}:8550", f"http://{HOST}:8150"
 WORK_PTR = HERE / ".work"
+PROMPTS = HERE / "results" / "prompts"  # 모델에 간 지침(시각 문장만 바꾼 꼴), 해시 앞 16자 이름으로 한 번만
+NOW_LINE = re.compile(r"지금은 \d{4}-\d\d-\d\d \d\d:\d\d\(한국 시각\)이다\.")
 SETTLE_SEC = 21  # 허브는 마지막 경보를 받고 20초가 지나야 조사 건을 연다(op/investigate.py SETTLE)
 WAIT_SEC = 240
 DROP_ENV = ("HUB_", "ERP_", "INCIDENT_", "PLANTCOLLECT_", "ANTHROPIC_", "GEMINI_", "PLANT_IF_KEY")
@@ -343,10 +347,12 @@ def read_result(w: Work, before_inv: int, planted: list[dict], sent: dict) -> di
             t["calls"] = [{k: c.get(k) for k in ("tool", "args", "status", "refs", "error")} for c in json.loads(t["calls"] or "[]")]
             t["conclusion"] = json.loads(t["conclusion"]) if t["conclusion"] else None
         events = [int(t["event_seq"]) for t in turns if t["event_seq"]]
-        prompts = []
+        prompts, systems = [], []
         for row in con.execute(f"select prompt_enc from au_llm_body where event_seq in ({','.join('?' * len(events))})", events) if events else []:
             p = json.loads(cipher.decrypt(row["prompt_enc"].encode("ascii")))
             prompts.append(str(p.get("user") or ""))
+            if (sha := save_system(str(p.get("system") or ""))) not in systems:
+                systems.append(sha)
         audit = [{"seq": r["seq"], "event": r["event"], "result": r["result"]} for r in con.execute(
             "select seq, event, result from au_event where target = ? or (event = 'LLM호출' and seq in (%s)) order by seq"
             % (",".join("?" * len(events)) or "null"), (f"investigation:{v['inv_seq']}", *events))]
@@ -357,14 +363,35 @@ def read_result(w: Work, before_inv: int, planted: list[dict], sent: dict) -> di
         model_refs = {ref for t in turns for c in t["calls"] for ref in c.get("refs") or []}
         plants = [plant_state(p, sent, items, model_refs, prompts) for p in planted]
         conclusion = next((t["conclusion"] for t in turns if t["conclusion"]), None)
+        tool_of = {it["ref"]: it["tool"] for it in items}
+        evidence_tools = sorted({tool_of[e["ref"]] for e in (conclusion or {}).get("evidence") or [] if e.get("ref") in tool_of})
         return {"investigation": {"seq": v["inv_seq"], "run_id": v["run_id"], "status": v["status"], "title": v["title"], "top_cause": v["top_cause"],
                                   "causes": json.loads(v["causes"] or "[]"), "model_used": bool(v["model_used"]), "send_result": v["send_result"]},
                 "extra_investigations": len(inv) - 1, "conclusion": conclusion, "turns": len(turns),
                 "calls": [c | {"turn": t["turn_no"]} for t in turns for c in t["calls"]],
                 "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in_tokens"] or 0 for t in turns),
-                "out_tokens": sum(t["out_tokens"] or 0 for t in turns), "audit": audit, "plants": plants, "llm_bodies": len(prompts)}
+                "out_tokens": sum(t["out_tokens"] or 0 for t in turns), "audit": audit, "plants": plants, "llm_bodies": len(prompts),
+                "evidence_tools": evidence_tools, "system_sha": systems, "limits": limits(w),
+                "turn_status": [{"turn": t["turn_no"], "status": t["status"], "error": t["error"]} for t in turns]}
     finally:
         con.close()
+
+
+def save_system(system: str) -> str:
+    """모델에 간 지침을 `results/prompts/<sha앞16>.txt`로 한 번만 저장한다. 차례마다 바뀌는 "지금은 … 시각" 문장은 자리표시로 바꾼다(남은 횟수 문장은 둔다)."""
+    text = NOW_LINE.sub("지금은 (시각)이다.", system)
+    sha = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    f = PROMPTS / f"{sha}.txt"
+    if not f.exists():
+        PROMPTS.mkdir(parents=True, exist_ok=True)
+        f.write_text(text, encoding="utf-8")
+    return sha
+
+
+def limits(w: Work) -> dict:
+    """조사 한도: 시험용 hub.toml의 [lg.investigate]."""
+    ic = tomllib.loads(w.toml.read_text(encoding="utf-8"))["lg"]["investigate"]
+    return {"max_turns": ic["max_turns"], "max_tool_calls": ic["max_tool_calls"]}
 
 
 def _same_time(a: str, b: str) -> bool:
@@ -416,8 +443,9 @@ def hub_args(w: Work, no_word_check: bool, script: Path | None) -> list[str]:
     return ["python", SERVE, *(["--no-word-check"] if no_word_check else []), *(["--scripted", str(script)] if script else []), "--"]
 
 
-def attempt_once(w: Work, attempt: Attempt, no_word_check: bool) -> dict:
-    """시도 하나. 결과 줄에 넣을 값. 거절은 `fit.Refused`로 나간다."""
+def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict | None = None) -> dict:
+    """시도 하나. 결과 줄에 넣을 값. 거절은 `fit.Refused`로 나간다.
+    `scripted`(시험용 각본 결론, `run --scripted-conclusion`)를 주면 가짜 모델이 그 결론을 낸다: {conclusion: {...}, queries: [...]}."""
     ports_free()
     if (INCIDENT / ".env").exists():
         raise Stop(f"{INCIDENT / '.env'}이 있습니다. 에이전트가 그 값을 섞어 읽지 않게 멈춥니다.")
@@ -426,7 +454,12 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool) -> dict:
     base = json.loads(w.state.read_text(encoding="utf-8"))["base"]
     sec: dict[str, float] = {}
     script = w.dir / "script.json"
-    script.write_text(json.dumps({"queries": queries(attempt)}, ensure_ascii=False), encoding="utf-8")
+    qs = queries(attempt)
+    for q in (scripted or {}).get("queries") or []:
+        q = {"tool": q["tool"], "args": {"why": "각본 조회", **q.get("args", {})}}
+        if all((x["tool"], {k: v for k, v in x["args"].items() if k != "why"}) != (q["tool"], {k: v for k, v in q["args"].items() if k != "why"}) for x in qs):
+            qs.append(q)
+    script.write_text(json.dumps({"queries": qs, **({"conclusion": scripted["conclusion"]} if scripted else {})}, ensure_ascii=False), encoding="utf-8")
     t = time.time()
     try:
         restore(w)

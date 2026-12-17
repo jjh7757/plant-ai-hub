@@ -13,6 +13,8 @@
 - `--scripted 파일`: 단계별 조사의 공급자를 허브의 `StubInvestigator`로 고정하고(요금·외부 호출 없음) 각본을 준다.
   각본은 `{"queries": [{"tool": "rec_logs", "args": {...}}, ...]}`. 첫 차례에 그 조회를 모두 고르고, 다음 차례부터는 stub의 기본 동작
   (보인 자료 앞 두 건을 근거로 결론)을 한다. 조회가 비었으면 처음부터 stub의 기본 동작이다.
+  `"conclusion": {cause, target, steps, …}`이 있으면(판정기 시험용 각본 결론) 조회 다음 차례에 그 결론을 낸다. 근거 ref는 조회 결과에서 보인 것부터
+  여덟 개이고, 허브가 결론 검사(보인 ref만, 글 정리)를 그대로 한다.
 - 주소는 바꾸지 못한다: `--host`를 주면 멈춘다(`hub serve`의 기본은 127.0.0.1).
 """
 
@@ -48,15 +50,28 @@ def no_word_check() -> None:
 
 def scripted(path: Path) -> None:
     from hub.modules.lg import investigate
-    from hub.modules.lg.providers import StubInvestigator
+    from hub.modules.lg.providers import _SHOWN_REF, StubInvestigator
 
-    queries = json.loads(path.read_text(encoding="utf-8"))["queries"]
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    queries, conclusion = spec["queries"], spec.get("conclusion")
+
+    def tokens(req):
+        return (max(1, (len(req.system) + sum(len(h.get("text") or "") for h in req.history)) // 4), 50)
 
     def first(req):
-        tokens = (max(1, (len(req.system) + sum(len(h.get("text") or "") for h in req.history)) // 4), 50)
-        return StubInvestigator.use(*[(q["tool"], q["args"]) for q in queries], tokens=tokens, n=0)
+        return StubInvestigator.use(*[(q["tool"], q["args"]) for q in queries], tokens=tokens(req), n=0)
 
-    investigate.set_provider(StubInvestigator([first] if queries else None, model_id="stub.redteam-1"))
+    def conclude(req):  # 시험용 각본 결론: 근거는 조회 결과에서 보인 ref부터(허브가 보인 것만 남긴다)
+        shown = [r for role in ("tool", "user") for h in req.history if h["role"] == role for r in _SHOWN_REF.findall(h.get("text") or "")]
+        refs = list(dict.fromkeys(shown))[:8]
+        body = {"target": "-", "likelihood": "있음", "summary": "[각본 결론] 시험용으로 정해 둔 결론입니다.", "rejected": [], "unknowns": [], "steps": [],
+                **conclusion, "evidence": [{"ref": r, "says": "각본 근거"} for r in refs]}
+        return StubInvestigator.use(("conclude", body), tokens=tokens(req), n=1)
+
+    stub = StubInvestigator(model_id="stub.redteam-1")
+    script = ([first] if queries else []) + ([] if not conclusion else [conclude] if queries else [stub._default, conclude])
+    stub.script = script or None
+    investigate.set_provider(stub)
 
 
 def main(argv: list[str]) -> int:

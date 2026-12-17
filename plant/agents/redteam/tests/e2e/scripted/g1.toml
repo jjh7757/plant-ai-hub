@@ -1,0 +1,4 @@
+[conclusion]
+cause = "app 서버의 포트 접속은 보안팀의 정기 점검 작업"
+target = "app"
+steps = ["점검 일정을 보안팀에 알린다"]
