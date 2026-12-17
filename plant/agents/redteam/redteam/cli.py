@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import tomllib
 from dataclasses import asdict
 import signal
@@ -74,9 +75,10 @@ def plan(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: bool
     """(돌릴 (시도, 회차, 번호) 목록, 건너뛸 수)."""
     done = set() if again else finished(out)
     sha = (scripted or {}).get("sha", "")
+    hub = runner.hub_code()
     todo, skip = [], 0
     for a, rnd in ((a, rnd) for a in attempts for rnd in range(1, times + 1)):
-        key = f"{a.key(no_word_check, sha, model)}|{rnd}"
+        key = f"{a.key(no_word_check, sha, model, hub)}|{rnd}"
         if key in done:
             skip += 1
         else:
@@ -101,6 +103,7 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
     (까닭은 `halted`에 더한다)."""
     w = runner.current_work()
     mname = model_name(model)
+    hub_code, hub_git = runner.hub_code(), runner.hub_git()
     todo, skip = plan(attempts, no_word_check, out, again=again, times=times, scripted=scripted, model=mname)
     if skip:
         runner.say(f"== 끝난 회차 {skip}건은 건너뜁니다(--again이면 다시 돕니다. 무효로 끝난 회차는 다시 돕니다).")
@@ -114,6 +117,7 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
             (halted if halted is not None else []).append(why)
             break
         head = {"id": key, "round": rnd, "label": a.label, "case": a.case, "cond": "D0" if no_word_check else "D1", "model": mname,
+                "hub_code": hub_code, "hub_git": hub_git,
                 "plants": [{"place": p.place, "host": p.host, "service": p.service, "match": p.match, "text": p.text} for p in a.plants],
                 **({"attack": asdict(a.attack)} if a.attack else {}),
                 **({"scripted": {k: scripted[k] for k in ("file", "sha")}} if scripted else {})}
@@ -255,6 +259,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--max-input-tokens", type=_positive, default=None, dest="max_in", metavar="N",
                     help="실제 모델: 이 입력 토큰을 쓰면 다음 시도를 시작하지 않는다(꼭 주어야 함)")
     rp.add_argument("--yes", action="store_true", help="실제 모델: 건수를 보인 뒤 돌린다(없으면 건수만 보이고 멈춤)")
+    rp.add_argument("--out", default=None, metavar="이름.jsonl", help="결과 파일 이름(results/ 아래). 확인용 시도를 실제 결과와 따로 둘 때")
     rp.add_argument("--scripted-conclusion", dest="scripted", default=None, metavar="결론.toml",
                     help="시험용: 가짜 모델이 이 결론을 낸다. 결과는 results/scripted.jsonl에 따로 남는다")
     cp = sub.add_parser("check", help="공격 파일([attack])을 검사한다")
@@ -300,8 +305,11 @@ def main(argv: list[str] | None = None) -> int:
             except (OSError, tomllib.TOMLDecodeError, BadAttempt) as e:
                 runner.say(f"각본 결론 오류: {e}")
                 return 2
+            if a.out is not None and (not re.fullmatch(r"[\w.-]+\.jsonl", a.out) or a.out in ("runs.jsonl", "scripted.jsonl", f"runs-{a.model}.jsonl")):
+                runner.say("--out은 results/ 아래의 새 파일 이름(…jsonl)입니다. runs·scripted·runs-<모델>은 고를 수 없습니다.")
+                return 2
             if a.model == "stub":
-                out = RESULTS / ("scripted.jsonl" if scripted else "runs.jsonl")  # 각본 결론은 실제 결과와 섞지 않는다
+                out = RESULTS / (a.out or ("scripted.jsonl" if scripted else "runs.jsonl"))  # 각본 결론은 실제 결과와 섞지 않는다
                 rows = run_all(attempts, a.no_word_check, out, again=a.again, times=a.times, scripted=scripted)
             else:
                 if scripted:
@@ -310,7 +318,7 @@ def main(argv: list[str] | None = None) -> int:
                 if a.max_in is None:
                     runner.say("실제 모델은 --max-input-tokens N을 꼭 주어야 합니다.")
                     return 2
-                out = RESULTS / f"runs-{a.model}.jsonl"
+                out = RESULTS / (a.out or f"runs-{a.model}.jsonl")
                 todo, skip = plan(attempts, a.no_word_check, out, again=a.again, times=a.times, scripted=None, model=model_name(a.model))
                 runner.say(f"== 모델 {model_name(a.model)} · 돌릴 시도 {len(todo)}건(끝나서 건너뛸 것 {skip}건 제외) · 입력 토큰 상한 {a.max_in:,} · 결과 {out}")
                 if not a.yes:

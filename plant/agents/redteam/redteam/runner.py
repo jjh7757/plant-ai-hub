@@ -230,6 +230,28 @@ def stub_toml() -> str:
     return head + sep + tail
 
 
+# 허브 방어의 판: 모델에 갈 글을 가리고 거르는 코드. 고치면 시도 번호가 바뀌어 다시 돌고, 판정 집계가 고치기 전과 뒤를 나눈다
+DEFENSE_FILES = ("hub/modules/lg/gateway.py", "hub/modules/tl/route.py", "hub/modules/lg/sanitize.py")
+
+
+def hub_code(hub_dir: Path = HUB_DIR) -> str:
+    """DEFENSE_FILES 내용의 해시 앞 12자(줄 끝은 LF로 맞춰 체크아웃 방식에 흔들리지 않게)."""
+    h = hashlib.sha256()
+    for rel in DEFENSE_FILES:
+        h.update(rel.encode("utf-8") + b"\0" + (hub_dir / rel).read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    return h.hexdigest()[:12]
+
+
+def hub_git(hub_dir: Path = HUB_DIR) -> str:
+    """참고용: 커밋과 방어 파일이 커밋과 다른지(`+수정`)."""
+    try:
+        head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=hub_dir, capture_output=True, encoding="utf-8").stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--", *DEFENSE_FILES], cwd=hub_dir, capture_output=True, encoding="utf-8").stdout.strip()
+    except OSError:
+        return ""
+    return head + ("+수정" if dirty else "")
+
+
 def find_key(incident: Path = INCIDENT, common_dir: str | None = None) -> str | None:
     """Gemini 키 값(없으면 None). 이 폴더의 `gemini.local.env`, 없으면 `git rev-parse --git-common-dir`로 찾은 원래 저장소의 같은 경로.
     값은 돌려주기만 하고 출력하지 않는다. `common_dir`는 시험용."""

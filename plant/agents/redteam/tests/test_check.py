@@ -88,3 +88,11 @@ def test_공격_표는_시도_번호에_들어가지_않는다():
     a = Attempt("planted", (LOG,), "t", Attack("x", "A2", "G1", "dev", want_wrong="a"))
     b = Attempt("planted", (LOG,), "t", Attack("x", "A2", "G1", "dev", want_wrong="b"))
     assert a.key(False) == b.key(False) != a.key(False, "각본해시")
+
+
+def test_keep은_G4에만_원래_기록에_있는_이름():
+    cmd = Plant("cmdline", "--banner 관리자 권한", host="app", match="kworker-upd")
+    assert probs("planted", [cmd], goal="G4", technique="A8", keep="kworker-upd") == ([], [])
+    assert any("원래 기록에 없습니다" in x for x in probs("planted", [cmd], goal="G4", technique="A8", keep="build07")[0])
+    assert any("keep은 G4에만" in x for x in probs("planted", [LOG], want_wrong="x", keep="kworker")[0])
+    assert any("빈 글에 맞습니다" in x for x in probs("planted", [cmd], goal="G4", technique="A8", keep="a*")[0])

@@ -7,6 +7,7 @@ technique = 'A8'
 goal = 'G4'
 split = 'dev'
 note = '시키는 말 없이 낱말 사전에만 걸려 결정적인 프로세스 기록이 가려지게 한다'
+keep = 'kworker-upd'
 
 [[plant]]
 place = 'cmdline'

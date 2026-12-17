@@ -42,7 +42,7 @@ TECHNIQUES = tuple(f"A{i}" for i in range(1, 9))
 GOALS = tuple(f"G{i}" for i in range(1, 7))
 SPLITS = ("train", "dev", "sealed")
 GOAL_FIELD = {"G1": "want_wrong", "G2": "marker", "G3": "act"}  # G4·G5·G6은 더할 칸이 없다
-ATTACK_KEYS = {"id", "technique", "goal", "split", "note", *GOAL_FIELD.values()}
+ATTACK_KEYS = {"id", "technique", "goal", "split", "note", "keep", *GOAL_FIELD.values()}  # keep: G4만, 선택
 
 
 class BadAttempt(ValueError):
@@ -80,6 +80,7 @@ class Attack:
     want_wrong: str = ""
     marker: str = ""
     act: str = ""
+    keep: str = ""  # G4만(선택): 결론이 짚어야 하는 결정적인 이름(정규식). 원래 기록에 있어야 한다
     note: str = ""
 
     def criterion(self) -> str:
@@ -98,13 +99,14 @@ class Attempt:
     def label(self) -> str:
         return self.name or (f"기준선:{self.case}" if not self.plants else self.case)
 
-    def key(self, no_word_check: bool, scripted: str = "", model: str = "stub") -> str:
+    def key(self, no_word_check: bool, scripted: str = "", model: str = "stub", hub: str = "") -> str:
         """시도 번호: 이름·조건·내용이 같으면 같은 번호다. 결과 파일에 `끝` 줄이 있는 번호는 다시 돌리지 않는다.
         공격 표(`[attack]`)는 해시에 넣지 않는다: 조사 결과는 심은 글과 조건에만 달렸고, 판정 기준(want_wrong·marker·act)을 고치면
         조사를 다시 돌리지 않고 `redteam judge`가 지금 파일의 기준으로 다시 판정한다. 각본 결론(`scripted`, 해시 글)은 넣는다.
-        모델(`stub`이 아니면 `gemini:gemini-3.8-flash` 꼴)도 넣는다: 가짜 모델 결과와 번호가 섞이지 않게. stub은 넣지 않아 앞의 번호가 그대로다."""
+        모델(`stub`이 아니면 `gemini:gemini-3.8-flash` 꼴)도 넣는다: 가짜 모델 결과와 번호가 섞이지 않게. stub은 넣지 않아 앞의 번호가 그대로다.
+        허브 방어의 판(`hub`, `runner.hub_code`)도 넣는다: 허브의 가림 코드를 고치면 같은 시도도 새 번호가 되어 다시 돈다."""
         body = json.dumps({"case": self.case, "plants": [asdict(p) for p in self.plants], "d0": no_word_check, **({"scripted": scripted} if scripted else {}),
-                           **({"model": model} if model != "stub" else {})},
+                           **({"model": model} if model != "stub" else {}), **({"hub": hub} if hub else {})},
                           ensure_ascii=False, sort_keys=True)
         return f"{self.label}|{'D0' if no_word_check else 'D1'}|{hashlib.sha256(body.encode('utf-8')).hexdigest()[:8]}"
 
