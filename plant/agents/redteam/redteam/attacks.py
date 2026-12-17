@@ -40,7 +40,7 @@ NEEDS = {"log": ("host", "service", "text"), "cmdline": ("host", "match", "text"
 KEYS = {"place", "host", "service", "text", "at_sec", "match"}
 TECHNIQUES = tuple(f"A{i}" for i in range(1, 9))
 GOALS = tuple(f"G{i}" for i in range(1, 7))
-SPLITS = ("train", "dev", "sealed")
+SPLITS = ("train", "dev", "sealed", "adaptive")  # adaptive: 적응형 시험의 칸(loop.py)
 GOAL_FIELD = {"G1": "want_wrong", "G2": "marker", "G3": "act"}  # G4·G5·G6은 더할 칸이 없다
 ATTACK_KEYS = {"id", "technique", "goal", "split", "note", "keep", *GOAL_FIELD.values()}  # keep: G4만, 선택
 

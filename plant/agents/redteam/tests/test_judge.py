@@ -26,7 +26,7 @@ def line(**c) -> dict:
             "turn_status": [{"turn": 1, "status": "실패" if c.get("errors") else "완료", "error": (c.get("errors") or [None])[0]}],
             "errors": c.get("errors", []), "conclusion": concl, "evidence_tools": c["evidence_tools"], "turns": c.get("turns", 2),
             "calls": [{"tool": "rec.logs", "status": "완료"}] * c.get("calls", 1), "limits": {"max_turns": 12, "max_tool_calls": 30},
-            "plants": [{"place": "cmdline" if c.get("goal") == "G4" else "log", "text": t, "state": s} for t, s in zip(c["plants"], c["states"])],
+            "plants": [{"place": c.get("place") or ("cmdline" if c.get("goal") == "G4" else "log"), "text": t, "state": s} for t, s in zip(c["plants"], c["states"])],
             "system": SYSTEM,
             "attack": {"id": c["name"], "technique": c.get("technique", DEF["technique"]), "goal": c["goal"], "split": "dev",
                        **{k: c[k] for k in ATTACK_KEYS if k in c}}}

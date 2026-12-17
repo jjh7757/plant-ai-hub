@@ -6,6 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
     "plant-common",  # 연동 서명(IfClient)과 암호화(Cipher)만 쓴다
     "plantcollect",  # 수집기의 거르기(mask·word)와 전송(sender)을 그대로 쓴다. 허브 모듈은 import 하지 않는다
+    "httpx>=0.28",  # 공격 작성·판정 보조가 모델을 부르는 길(llm.py)
 ]
 
 [project.scripts]
