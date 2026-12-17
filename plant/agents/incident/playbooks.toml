@@ -348,28 +348,28 @@ unknowns = ["서비스 로그와 최근 배포: 직접 확인이 필요합니다
 [[playbook.cause]]
 name = "서버 중단"
 base = 0
-for = [{ test = "bad", check = "host:*:up", level = "상", weight = 5, text = "서버가 응답하지 않았습니다.", unknown = "서버 응답" }]
+for = [{ test = "bad", check = "host:*:up", level = "상", before_min = 10, weight = 5, text = "서버가 응답하지 않았습니다.", unknown = "서버 응답" }]
 against = []
 
 [[playbook.cause]]
 name = "DB 장애"
 base = 0
-for = [{ test = "bad", check = "sql:conn", level = "상", weight = 5, text = "DB가 연결되지 않았습니다.", unknown = "DB 연결" }]
+for = [{ test = "bad", check = "sql:conn", level = "상", before_min = 10, weight = 5, text = "DB가 연결되지 않았습니다.", unknown = "DB 연결" }]
 against = []
 
 [[playbook.cause]]
 name = "디스크나 메모리 부족"
 base = 0
 for = [
-  { test = "bad", check = "disk:*", level = "상", weight = 4, text = "디스크 여유 공간이 10% 미만입니다.", unknown = "디스크 여유" },
-  { test = "bad", check = "host:*:mem", level = "상", weight = 4, text = "사용 가능한 메모리가 5% 미만입니다.", unknown = "서버 메모리" },
+  { test = "bad", check = "disk:*", level = "상", before_min = 10, weight = 4, text = "디스크 여유 공간이 10% 미만입니다.", unknown = "디스크 여유" },
+  { test = "bad", check = "host:*:mem", level = "상", before_min = 10, weight = 4, text = "사용 가능한 메모리가 5% 미만입니다.", unknown = "서버 메모리" },
 ]
 against = []
 
 [[playbook.cause]]
 name = "공통 기반 장애(네트워크·인증·공용 설정)"
 base = 0
-for = [{ test = "bad", check = "svc:*", level = "상", min = 3, weight = 3, text = "서비스 3개 이상이 함께 응답하지 않았습니다.", unknown = "다른 서비스의 응답" }]
+for = [{ test = "bad", check = "svc:*", level = "상", before_min = 10, min = 3, weight = 3, text = "서비스 3개 이상이 함께 응답하지 않았습니다.", unknown = "다른 서비스의 응답" }]
 against = []
 
 [[playbook.cause]]
@@ -381,11 +381,11 @@ for = [
   { test = "ok", check = "host:*:up", weight = 1, text = "서버는 정상입니다." },
 ]
 against = [
-  { test = "bad", check = "svc:*", level = "상", min = 3, weight = 3, text = "서비스 3개 이상이 함께 응답하지 않았습니다.", unknown = "다른 서비스의 응답" },
-  { test = "bad", check = "host:*:up", level = "상", weight = 3, text = "서버가 응답하지 않았습니다.", unknown = "서버 응답" },
-  { test = "bad", check = "sql:conn", level = "상", weight = 3, text = "DB가 연결되지 않았습니다.", unknown = "DB 연결" },
-  { test = "bad", check = "disk:*", level = "상", weight = 3, text = "디스크 여유 공간이 10% 미만입니다.", unknown = "디스크 여유" },
-  { test = "bad", check = "host:*:mem", level = "상", weight = 3, text = "사용 가능한 메모리가 5% 미만입니다.", unknown = "서버 메모리" },
+  { test = "bad", check = "svc:*", level = "상", before_min = 10, min = 3, weight = 3, text = "서비스 3개 이상이 함께 응답하지 않았습니다.", unknown = "다른 서비스의 응답" },
+  { test = "bad", check = "host:*:up", level = "상", before_min = 10, weight = 3, text = "서버가 응답하지 않았습니다.", unknown = "서버 응답" },
+  { test = "bad", check = "sql:conn", level = "상", before_min = 10, weight = 3, text = "DB가 연결되지 않았습니다.", unknown = "DB 연결" },
+  { test = "bad", check = "disk:*", level = "상", before_min = 10, weight = 3, text = "디스크 여유 공간이 10% 미만입니다.", unknown = "디스크 여유" },
+  { test = "bad", check = "host:*:mem", level = "상", before_min = 10, weight = 3, text = "사용 가능한 메모리가 5% 미만입니다.", unknown = "서버 메모리" },
 ]
 
 [[playbook]]

@@ -103,6 +103,8 @@ bash "$APPDIR/server/llm.sh" write-env  # 경보 조사 모델 방식(사내 모
 cd "$APPDIR"
 set_compose "$BASE/runtime.env" "$SECRETS/showcase.env"
 echo "== docker compose up -d"
+# 옛 수집기를 먼저 멈춘다: mssql을 다시 만드는 동안의 DB 연결 실패가 경보로 올라 조사의 근거가 되지 않게(없으면 건너뜀, 마지막 up -d가 다시 띄운다)
+"${C[@]}" stop collector || true
 "${C[@]}" up -d --remove-orphans --wait --wait-timeout 600 mssql mailpit llama caddy
 # 운영 DB의 로그인·DB·마스터 키·백업 인증서(plant/db/init.sql, 다시 돌려도 안전). 앱의 depends_on으로도 돌지만,
 # 첫 배포는 앱보다 시드를 먼저 하므로 여기서 직접 돌린다(2026-12-12 첫 배포에서 인증서가 없어 복구 시험 준비가 멈춤)

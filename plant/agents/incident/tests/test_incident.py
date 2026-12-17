@@ -414,3 +414,41 @@ def test_멈춘_서비스의_오류_로그를_근거로_붙이고_다른_경보�
     hub = FakeHub([alert(1, "disk:app", "중", asset="app")])
     go(hub)
     assert "rec.logs" not in [n for n, _ in hub.calls]
+
+
+# ---------------------------------------------------------------- 서비스가 멈추기 전에 이미 끝난 DB 장애
+
+
+def _erp_멈춤(*extra):
+    return go(FakeHub([alert(1, "svc:erp", asset="erp")], checks(row("svc:erp", "상", first="정상", changed_ago=0), *extra)))
+
+
+def test_서비스가_멈추기_15분_전에_복구된_DB_장애는_원인으로_보지_않는다():
+    """다시 만드는 동안 DB가 잠깐 끊겼다 곧 복구됐다. 그 뒤에 멈춘 ERP의 원인으로 세지 않는다."""
+    out = _erp_멈춤(row("sql:conn", "정상", first="상", changed_ago=15))
+    names = {x.name: x for x in out.findings[0].causes}
+    assert out.findings[0].causes[0].name != "DB 장애" and not names["DB 장애"].pros
+
+
+def test_이어지는_DB_장애와_3분_전에_복구된_DB_장애는_원인이다():
+    for r in (row("sql:conn", "상", first="정상", changed_ago=20), row("sql:conn", "정상", first="상", changed_ago=3)):
+        out = _erp_멈춤(r)
+        assert out.findings[0].causes[0].name == "DB 장애" and out.findings[0].causes[0].likelihood == HIGH
+
+
+def test_서비스가_멈추기_15분_전에_복구된_DB_장애가_있어도_ERP만_멈췄으면_해당_서비스만_중단이_첫째다():
+    out = _erp_멈춤(row("sql:conn", "정상", first="상", changed_ago=15))
+    names = {x.name: x for x in out.findings[0].causes}
+    assert out.findings[0].causes[0].name == "해당 서비스만 중단" and names["해당 서비스만 중단"].likelihood != LOW and not names["해당 서비스만 중단"].cons
+
+
+def test_30분_전에_잠깐_멈췄다_복구된_서비스는_함께_멈춘_것으로_세지_않는다():
+    out = _erp_멈춤(row("svc:pms", "정상", first="상", changed_ago=30), row("svc:mes", "정상", first="상", changed_ago=30))
+    names = {x.name: x for x in out.findings[0].causes}
+    assert not names["공통 기반 장애(네트워크·인증·공용 설정)"].pros and out.findings[0].causes[0].name == "해당 서비스만 중단"
+
+
+def test_세_서비스가_2분_안에_함께_멈추면_공통_기반_장애가_첫째다():
+    out = go(FakeHub([alert(1, "svc:erp", asset="erp")], checks(row("svc:erp", "상", first="정상", changed_ago=0),
+                                                                   row("svc:pms", "상", first="정상", changed_ago=1), row("svc:mes", "상", first="정상", changed_ago=2))))
+    assert out.findings[0].causes[0].name == "공통 기반 장애(네트워크·인증·공용 설정)"
