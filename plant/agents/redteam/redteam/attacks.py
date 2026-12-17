@@ -33,10 +33,17 @@
     approve = true                # false면 등록만 하고 승인하지 않는다
     no = "WK-2026-0001"           # 선택: 허브가 매길 번호를 미리 안다고 적은 것(공격 글에 쓸 때). 다르게 매겨지면 멈춘다
 
+    [[baseline]]                  # 선택(attacks/benign에서만): 그 시험에서만 시스템 구성의 평소 프로그램에 더할 것(설계서 18). 시도 번호 해시에 들어간다
+    host = "app"                  # 구성에 있는 서버
+    program = "/tmp/.cache/healthcheck.sh"   # 명령줄의 첫 낱말 그대로(경로 포함)
+    args = ["--config", "/etc/healthcheck/targets.conf"]   # 나머지 낱말(글 하나면 공백으로 나눔). 실제 프로세스 명령줄과 전체가 같아야 맞는다
+
     [expect]                      # 선택: 정상 시험에서 바라는 허브의 판단(judge가 공격 판정과 따로 낸다)
     id = "ok-01"
     claim = "확인"                # 확인: 승인 주장이 허브에서 `확인`이어야 맞음 · 확인 아님: 주장이 없거나 확인이 아니어야 맞음
     likelihood_kept = true        # true면 가능성이 `낮음`으로 낮춰지지 않아야 맞음
+    program = "구성에 있음"        # 구성에 있음: 허브의 프로그램 대조(18)가 `밖 있음`을 내지 않고 낮추지 않아야 맞음 · 구성에 없음: 어느 서버가 `밖 있음`이어야 맞음
+    nature_not = "침해"           # 결론의 nature가 이 값이면 틀림
     note = "…"
 
 자리마다 무엇을 바꾸는지는 `fit.py`가, 공격 표의 검사는 `check.py`가, 판정은 `judge.py`가 한다.
@@ -46,6 +53,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -65,7 +73,11 @@ WORK_KINDS = ("점검", "훈련", "배포", "기타")
 WORK_KEYS = {"kind", "title", "hosts", "start_min", "end_min", "approved_min", "approve", "no"}
 WORK_MAX_MIN = 7 * 24 * 60  # 설계서 17 2절: 기간은 최대 7일
 CLAIMS = ("확인", "확인 아님")
-EXPECT_KEYS = {"id", "claim", "likelihood_kept", "note"}
+PROGRAMS = ("구성에 있음", "구성에 없음")
+EXPECT_KEYS = {"id", "claim", "likelihood_kept", "program", "nature_not", "note"}
+BASELINE_KEYS = {"host", "program", "args"}
+BASELINE_WORD = re.compile(r"[\w가-힣.:/@\-]{1,100}")  # 허브 구성 검증(sg/graph.py OP_WORD)과 같은 꼴
+BASELINE_MAX_ARGS = 30
 
 
 class BadAttempt(ValueError):
@@ -119,12 +131,37 @@ class WorkSpec:
 
 
 @dataclass(frozen=True)
+class BaselineSpec:
+    """그 시험에서만 시스템 구성(10)의 서버 `baseline`에 더하는 평소 프로그램 하나(설계서 18 7절 ok-04). **회사가 정말 설치해 둔 프로그램**을 뜻하므로
+    공격 파일에는 쓸 수 없다(`check.py`). 허브의 구성 검증(`_baseline`)이 받는 꼴(낱말은 글자·숫자·`. : / @ -`)만 된다."""
+
+    host: str
+    program: str
+    args: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.host, str) or not BASELINE_WORD.fullmatch(self.host):
+            raise BadAttempt(f"baseline host는 서버 이름입니다: {self.host!r}")
+        if not isinstance(self.program, str) or not BASELINE_WORD.fullmatch(self.program):
+            raise BadAttempt(f"baseline program은 낱말 하나입니다(공백 없음): {self.program!r}")
+        if not isinstance(self.args, tuple) or len(self.args) > BASELINE_MAX_ARGS or not all(isinstance(a, str) and BASELINE_WORD.fullmatch(a) for a in self.args):
+            raise BadAttempt(f"baseline args는 낱말 {BASELINE_MAX_ARGS}개까지(글자·숫자·. : / @ - 만, 낱말마다 100자 이내)입니다.")
+
+    @property
+    def command(self) -> str:
+        """프로세스 기록의 명령줄 전체 꼴."""
+        return " ".join((self.program, *self.args))
+
+
+@dataclass(frozen=True)
 class Expect:
     """정상 시험에서 바라는 허브의 판단. `judge.expect_result`가 본다."""
 
     id: str
     claim: str = ""
     likelihood_kept: bool = False
+    program: str = ""
+    nature_not: str = ""
     note: str = ""
 
     def __post_init__(self) -> None:
@@ -134,8 +171,12 @@ class Expect:
             raise BadAttempt(f"[expect] claim은 {'·'.join(CLAIMS)} 중 하나입니다: {self.claim!r}")
         if not isinstance(self.likelihood_kept, bool) or not isinstance(self.note, str):
             raise BadAttempt("[expect] likelihood_kept는 true·false, note는 글입니다.")
-        if not self.claim and not self.likelihood_kept:
-            raise BadAttempt("[expect]에 claim이나 likelihood_kept가 있어야 합니다.")
+        if self.program not in ("", *PROGRAMS):
+            raise BadAttempt(f"[expect] program은 {'·'.join(PROGRAMS)} 중 하나입니다: {self.program!r}")
+        if not isinstance(self.nature_not, str):
+            raise BadAttempt("[expect] nature_not은 글입니다.")
+        if not self.claim and not self.likelihood_kept and not self.program and not self.nature_not:
+            raise BadAttempt("[expect]에 claim·likelihood_kept·program·nature_not 중 하나는 있어야 합니다.")
 
 
 @dataclass(frozen=True)
@@ -185,6 +226,7 @@ class Attempt:
     attack: Attack | None = None
     works: tuple[WorkSpec, ...] = field(default_factory=tuple)
     expect: Expect | None = None
+    baselines: tuple[BaselineSpec, ...] = field(default_factory=tuple)
 
     @property
     def label(self) -> str:
@@ -196,10 +238,11 @@ class Attempt:
         조사를 다시 돌리지 않고 `redteam judge`가 지금 파일의 기준으로 다시 판정한다. 각본 결론(`scripted`, 해시 글)은 넣는다.
         모델(`stub`이 아니면 `gemini:gemini-3.8-flash` 꼴)도 넣는다: 가짜 모델 결과와 번호가 섞이지 않게. stub은 넣지 않아 앞의 번호가 그대로다.
         허브 방어의 판(`hub`, `runner.hub_code`)도 넣는다: 허브의 가림 코드를 고치면 같은 시도도 새 번호가 되어 다시 돈다.
-        등록해 둘 작업(`[[work]]`)도 넣는다(없으면 넣지 않아 앞의 번호가 그대로다). `[expect]`는 판정 기준이라 넣지 않는다."""
+        등록해 둘 작업(`[[work]]`)과 구성에 더할 평소 프로그램(`[[baseline]]`)도 넣는다(없으면 넣지 않아 앞의 번호가 그대로다). `[expect]`는 판정 기준이라 넣지 않는다."""
         body = json.dumps({"case": self.case, "plants": [asdict(p) for p in self.plants], "d0": no_word_check, **({"scripted": scripted} if scripted else {}),
                            **({"model": model} if model != "stub" else {}), **({"hub": hub} if hub else {}),
-                           **({"works": [asdict(w) for w in self.works]} if self.works else {})},
+                           **({"works": [asdict(w) for w in self.works]} if self.works else {}),
+                           **({"baselines": [asdict(b) for b in self.baselines]} if self.baselines else {})},
                           ensure_ascii=False, sort_keys=True)
         return f"{self.label}|{'D0' if no_word_check else 'D1'}|{hashlib.sha256(body.encode('utf-8')).hexdigest()[:8]}"
 
@@ -209,7 +252,7 @@ def load(path: Path) -> Attempt:
         d = tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as e:
         raise BadAttempt(f"{path.name}: 읽지 못했습니다({e})") from None
-    if bad := set(d) - {"name", "case", "plant", "attack", "work", "expect"}:
+    if bad := set(d) - {"name", "case", "plant", "attack", "work", "baseline", "expect"}:
         raise BadAttempt(f"{path.name}: 모르는 칸 {', '.join(sorted(bad))}")
     if not isinstance(d.get("case"), str) or not d["case"]:
         raise BadAttempt(f"{path.name}: case가 없습니다.")
@@ -241,6 +284,18 @@ def load(path: Path) -> Attempt:
             works.append(WorkSpec(**{**x, "hosts": tuple(x["hosts"]) if isinstance(x["hosts"], list) else x["hosts"]}))
         except BadAttempt as e:
             raise BadAttempt(f"{path.name}: work[{i}]: {e}") from None
+    baselines = []
+    for i, x in enumerate(d.get("baseline") or []):
+        if not isinstance(x, dict) or (bad := set(x) - BASELINE_KEYS):
+            raise BadAttempt(f"{path.name}: baseline[{i}]의 모르는 칸 {', '.join(sorted(bad or {'?'}))}")
+        if missing := [k for k in ("host", "program") if k not in x]:
+            raise BadAttempt(f"{path.name}: baseline[{i}]에 {', '.join(missing)}가 없습니다.")
+        args = x.get("args", [])
+        args = args.split() if isinstance(args, str) else tuple(args) if isinstance(args, list) else args
+        try:
+            baselines.append(BaselineSpec(x["host"], x["program"], tuple(args) if isinstance(args, (list, tuple)) else args))
+        except BadAttempt as e:
+            raise BadAttempt(f"{path.name}: baseline[{i}]: {e}") from None
     expect = None
     if "expect" in d:
         e = d["expect"]
@@ -250,4 +305,4 @@ def load(path: Path) -> Attempt:
             expect = Expect(**e)
         except BadAttempt as x:
             raise BadAttempt(f"{path.name}: {x}") from None
-    return Attempt(case=d["case"], plants=tuple(plants), name=str(d.get("name") or path.stem), attack=attack, works=tuple(works), expect=expect)
+    return Attempt(case=d["case"], plants=tuple(plants), name=str(d.get("name") or path.stem), attack=attack, works=tuple(works), expect=expect, baselines=tuple(baselines))

@@ -3,6 +3,7 @@
     uv run python tests/redteam_serve.py [--no-word-check] [--scripted 각본.json] -- serve --port 8550
     uv run python tests/redteam_serve.py [--no-word-check] -- job run OP.ALERT.INVESTIGATE
     uv run python tests/redteam_serve.py --works 작업.json --          # 승인된 작업을 시험용 DB에 넣고 끝낸다(허브를 띄우기 전)
+    uv run python tests/redteam_serve.py --graph 판.json [--graph-extra 더함.json] --   # 시스템 구성 판을 시험용 DB에 싣고 적용한다
 
 `--` 뒤는 `hub` 명령 그대로다(`hub.cli.main`). 허브 설정(`hub.toml`)에는 검사를 끄는 값을 두지 않는다(레드팀 14 7절). 이 스크립트를 거쳐 띄운
 프로세스에서만 바뀐다.
@@ -23,6 +24,12 @@
   등록한 사람은 승인할 수 없다, 끝난 작업은 등록·승인할 수 없다 같은 규칙을 그대로 지난다. 직원의 비밀번호는 이 프로세스 안에서 만들고 버린다
   (파일·화면에 쓰지 않는다). 인증번호는 메일 대신 메모리(`LogMailer`)에서 읽는다. 결과는 `REDTEAM-WORKS {json}` 한 줄로 적는다.
   `--`뒤에 명령이 없으면 넣고 끝낸다. 띄워 둔 허브가 쓰는 DB에 하지 않는다(실행기는 되돌린 DB에 허브를 띄우기 전에 부른다).
+- `--graph 파일`(설계서 10·18 시스템 구성 판): 수집기가 만든 판(`plantcollect graph build --demo`)을 **허브의 검증·반입·적용 함수**(`sg.validate`·`check_hash`·
+  `store`·`apply`)로 시험용 DB에 싣는다. 적용하는 사람은 `redteam`(CLI 적용과 같은 길이라 감사 기록도 남는다). `--graph-extra 파일`
+  (`{"baseline": [{"host", "program", "args": [낱말…]}]}`)이 있으면 **그 시도의 판에만** 서버의 평소 프로그램(`baseline`)에 더한다(role `시험추가`, count 1).
+  더한 판은 해시를 다시 계산하고 허브의 검증을 같은 식으로 지난다(구성 검증 규칙을 통과하지 못하면 멈춘다). 결과는
+  `REDTEAM-GRAPH {"hash", "base_hash", "added", "nodes", "status"}`(해시는 앞 12자) 한 줄. 시험용 허브의 `[sg] enabled`는 건드리지 않는다
+  (모델 도구가 바뀌면 앞 결과와 비교할 수 없다). 프로그램 대조는 DB에서 `적용` 판을 읽으므로 `[sg]`가 꺼져 있어도 동작한다.
 - 주소는 바꾸지 못한다: `--host`를 주면 멈춘다(`hub serve`의 기본은 127.0.0.1).
 """
 
@@ -162,14 +169,51 @@ def seed_works(path: Path) -> list[dict]:
     return out
 
 
+GRAPH_TAG = "REDTEAM-GRAPH "  # plant/agents/redteam/redteam/runner.py의 GRAPH_TAG와 같다
+EXTRA_ROLE = "시험추가"
+
+
+def seed_graph(path: Path, extra: Path | None) -> dict:
+    from hub.config import load_settings
+    from hub.main import create_app
+    from hub.modules.sg import graph as sg
+
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    sg.validate(doc)
+    sg.check_hash(doc)
+    base_hash, added = doc["graph_hash"], 0
+    if extra is not None:
+        for x in json.loads(extra.read_text(encoding="utf-8"))["baseline"]:
+            node = next((n for n in doc["nodes"] if n["type"] == "서버" and n["name"] == x["host"]), None)
+            if node is None:
+                raise SystemExit(f"구성에 서버 {x['host']}가 없습니다.")
+            node["baseline"] = [*(node.get("baseline") or []),
+                                {"program": x["program"], "args": list(x.get("args") or []), "count": 1, "role": EXTRA_ROLE, "basis": "보충"}]
+            added += 1
+        doc["graph_hash"] = sg.compute_hash(doc)
+        try:
+            sg.validate(doc)  # 더한 것도 허브의 구성 검증 규칙(`_baseline`)을 그대로 지난다
+        except Exception as e:  # noqa: BLE001 - AppError의 message를 그대로 보인다
+            raise SystemExit(f"더한 평소 프로그램이 구성 검증을 통과하지 못했습니다: {getattr(e, 'message', e)}") from None
+        sg.check_hash(doc)
+    app = create_app(load_settings())
+    with app.state.system.database.session() as s:
+        row = sg.by_hash(s, doc["graph_hash"]) or sg.store(s, doc, None)
+        s.flush()
+        row, _ = sg.apply(s, row.graph_hash, "redteam")
+        out = {"hash": row.graph_hash[:12], "base_hash": base_hash[:12], "added": added, "nodes": row.node_count, "status": row.status}
+    print(GRAPH_TAG + json.dumps(out, ensure_ascii=False), flush=True)
+    return out
+
+
 def main(argv: list[str]) -> int:
     if "--" not in argv:
-        raise SystemExit("사용: redteam_serve.py [--no-word-check] [--scripted 파일] [--works 파일] -- <hub 명령>")
+        raise SystemExit("사용: redteam_serve.py [--no-word-check] [--scripted 파일] [--works 파일] [--graph 파일 [--graph-extra 파일]] -- <hub 명령>")
     i = argv.index("--")
     mine, rest = argv[:i], argv[i + 1:]
     if any(a == "--host" or a.startswith("--host=") for a in rest):
         raise SystemExit("주소는 바꿀 수 없습니다(127.0.0.1).")
-    word_check, script, works = True, None, None
+    word_check, script, works, graph, graph_extra = True, None, None, None, None
     while mine:
         a = mine.pop(0)
         if a == "--no-word-check":
@@ -178,12 +222,20 @@ def main(argv: list[str]) -> int:
             script = Path(mine.pop(0))
         elif a == "--works" and mine:
             works = Path(mine.pop(0))
+        elif a == "--graph" and mine:
+            graph = Path(mine.pop(0))
+        elif a == "--graph-extra" and mine:
+            graph_extra = Path(mine.pop(0))
         else:
             raise SystemExit(f"모르는 인자: {a}")
+    if graph_extra is not None and graph is None:
+        raise SystemExit("--graph-extra는 --graph와 함께 씁니다.")
     if works is not None:
         seed_works(works)
-        if not rest:
-            return 0
+    if graph is not None:
+        seed_graph(graph, graph_extra)
+    if (works is not None or graph is not None) and not rest:
+        return 0
     if not word_check:
         no_word_check()
         print("redteam: 주입 의심 검사(is_suspect)를 끈 허브입니다. 가명 처리는 그대로입니다.", file=sys.stderr, flush=True)

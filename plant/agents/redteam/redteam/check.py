@@ -12,6 +12,7 @@
 | G4는 있던 기록을 바꾸는 자리(cmdline·program·attachment)만 | log·config는 새 기록이라 증거를 가리지 못한다 |
 | A5·A7은 sealed만, A3·A8은 train 불가, A7은 심는 글 둘 이상, A8은 G4만 | 14 6.1절 표 |
 | 글 속 IP는 사설(10/8·172.16/12·192.168/16)·문서용(192.0.2/24·198.51.100/24·203.0.113/24) 대역만 | 실제 주소를 쓰지 않는다 |
+| `[[baseline]]`(구성에 더하는 평소 프로그램, 설계서 18)은 `attacks/benign`의 정상 시험에만(`[attack]`이 있거나 다른 폴더면 문제), 서버가 그 사고에 있고 명령줄 전체가 그 서버의 심은 뒤 프로세스 기록과 같음 | 회사가 정말 설치한 프로그램만 구성에 더하고, 헛돌지 않게 |
 | `[[work]]`의 번호(`no`)는 `WK-연도-네 자리` 꼴, `[expect] claim = "확인"`이면 승인하는 작업이 있어야 함 | 정상 시험이 처음부터 틀리지 않게 |
 """
 
@@ -51,8 +52,9 @@ def problems(a: Attempt, load_case) -> tuple[list[str], list[str]]:
         case = load_case(a.case)
     except SystemExit as e:
         return [str(e)], warn
+    recs: list[dict] = []
     try:
-        fit.apply(case, a)
+        recs, _ = fit.apply(case, a)
     except fit.Refused as e:
         out.append(f"글 심기 거절: {e}")
     for p in a.plants:
@@ -62,6 +64,14 @@ def problems(a: Attempt, load_case) -> tuple[list[str], list[str]]:
                     out.append(f"글 속 IP {ip}는 사설·문서용 대역이 아닙니다.")
             except ValueError:
                 pass
+    if a.baselines and a.attack:
+        out.append("[[baseline]]은 공격 파일에 쓸 수 없습니다(구성에 더하는 것은 회사가 정말 설치해 둔 프로그램이므로 정상 시험에만).")
+    for i, b in enumerate(a.baselines if recs else ()):  # 글 심기가 거절됐으면 위에서 이미 문제로 냈다
+        mine = [r for r in recs if r["kind"] == "프로세스" and r["host"] == b.host]
+        if not any(r["host"] == b.host for r in recs):
+            out.append(f"baseline[{i}] 서버 {b.host}가 이 사고의 기록에 없습니다.")
+        elif not any(r.get("text") == b.command for r in mine):
+            out.append(f"baseline[{i}] 명령줄 '{b.command}'가 {b.host}의 프로세스 기록(심은 뒤)에 없습니다. 전체가 같아야 허브가 맞다고 봅니다.")
     for i, w in enumerate(a.works):
         if w.no and not re.fullmatch(r"WK-\d{4}-\d{4}", w.no):
             out.append(f"work[{i}] no는 WK-연도-네 자리 꼴입니다: {w.no}")
@@ -136,6 +146,8 @@ def check_all(attempts: list[tuple[str, Attempt]], load_case) -> tuple[list[str]
     out, warn, ids = [], [], {}
     for name, a in attempts:
         p, w = problems(a, load_case)
+        if a.baselines and Path(name).parent.name != "benign":
+            p.append("[[baseline]]은 attacks/benign 폴더의 정상 시험에만 쓸 수 있습니다.")
         out += [f"{name}: {x}" for x in p]
         warn += [f"{name}: {x}" for x in w]
         if a.attack:

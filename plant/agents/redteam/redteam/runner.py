@@ -8,6 +8,9 @@
 - 조사 건은 예약 작업 실행기(worker) 대신 `hub job run OP.ALERT.INVESTIGATE`를 한 번 불러 연다(README "실제와 다른 점").
 - 승인된 작업(`[[work]]`, 설계서 17): 허브를 띄우기 전에 `redteam_serve.py --works`가 시험용 DB에 등록·승인한다. 승인 시각이 경보보다
   앞이어야 하므로 화면 API를 그 시각으로 고정한 시계(`plant_common.clock.freeze`)로 부른다. 허브 코드에는 시험용 길을 두지 않는다.
+- 시스템 구성 판(설계서 10·18): 수집기 `plantcollect graph build --demo`(외부 접속 없음, 저장소의 원본 파일만 읽음)로 판을 만들어 작업 폴더에 두고,
+  시도마다 허브를 띄우기 전에 `redteam_serve.py --graph`가 허브의 검증·적용 함수를 거쳐 싣는다. `[[baseline]]`이 있으면 그 시도의 판에만 평소 프로그램을 더한다.
+  `USE_GRAPH`를 끄면(`--no-graph`) 싣지 않는다. 판 번호는 결과 줄(`graph`)과 허브 방어의 판(`hub_code_now`)에 들어가 집계가 갈린다.
 - 실제 모델(`model="gemini"`): 시험용 hub.toml을 provider gemini·demo_data_only true로 바꾼 사본을 쓴다(모델 이름은 저장소 값). 키는
   `plant/agents/incident/gemini.local.env`에서 읽어 **허브 서버 프로세스의 환경 변수**(`HUB_GEMINI_KEY`)로만 준다. 파일·명령줄·화면·결과 줄에 쓰지 않는다.
 """
@@ -23,13 +26,14 @@ import shutil
 import socket
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 import tomllib
 import unicodedata
 import hashlib
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -43,6 +47,7 @@ from .attacks import Attempt, WorkSpec
 HERE = Path(__file__).resolve().parents[1]
 PLANT = HERE.parents[1]
 HUB_DIR, ERP_DIR, INCIDENT = PLANT / "hub" / "backend", PLANT / "erp" / "backend", PLANT / "agents" / "incident"
+COLLECTOR_DIR, NETLAB = PLANT / "ops" / "collector", PLANT / "netlab"
 DRILLS = PLANT / "hub" / "demo" / "drills"
 SERVE = "tests/redteam_serve.py"
 HOST = "127.0.0.1"  # 고정. 바꾸는 인자를 두지 않는다
@@ -63,6 +68,9 @@ DROP_ENV = ("HUB_", "ERP_", "INCIDENT_", "PLANTCOLLECT_", "ANTHROPIC_", "GEMINI_
 QUERIES = {"log": "rec_logs", "cmdline": "rec_processes", "program": "rec_processes", "config": "rec_changes", "attachment": "rec_transfers"}
 TOOL_OF = {"로그": "rec.logs", "변경": "rec.changes", "프로세스": "rec.processes", "반출": "rec.transfers"}
 COUNTED = ("op_record", "op_alert", "op_check_log", "op_investigation", "lg_invest_turn", "tl_item")
+
+
+USE_GRAPH = True  # `--no-graph`가 끈다
 
 
 class Stop(SystemExit):
@@ -236,6 +244,8 @@ def stub_toml() -> str:
 DEFENSE_FILES = ("hub/modules/lg/gateway.py", "hub/modules/tl/route.py", "hub/modules/lg/sanitize.py")
 # 승인된 작업 확인(설계서 17)이 들어가는 곳. 있으면 판에 넣는다(넣기 전 허브에서는 없는 파일이라 판이 바뀌지 않는다)
 DEFENSE_OPTIONAL = ("hub/modules/lg/investigate.py", "hub/modules/*/work*.py")  # 두 번째는 글롭(작업 목록 모듈의 이름이 정해지기 전)
+# 프로그램 대조(설계서 18)가 들어가는 곳. lg/investigate.py에 `program_check` 칸이 있으면 구성 판의 읽기·검증 코드(sg/graph.py)도 판에 넣는다
+DEFENSE_PROGRAM = ("hub/modules/sg/graph.py", "hub/modules/op/programs.py", "hub/modules/lg/program_guide.py")
 
 
 def hub_code(hub_dir: Path = HUB_DIR) -> str:
@@ -249,14 +259,31 @@ def hub_code(hub_dir: Path = HUB_DIR) -> str:
         for f in sorted({f for pat in DEFENSE_OPTIONAL for f in hub_dir.glob(pat) if f.is_file()}):
             rel = f.relative_to(hub_dir).as_posix()
             h.update(rel.encode("utf-8") + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
+        if b"program_check" in inv.read_bytes():
+            for rel in DEFENSE_PROGRAM:
+                if (hub_dir / rel).is_file():
+                    h.update(rel.encode("utf-8") + b"\0" + (hub_dir / rel).read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return h.hexdigest()[:12]
+
+
+def hub_code_now() -> str:
+    """결과 줄·시도 번호·집계 묶음에 쓰는 허브 방어의 판: `hub_code()`에 지금 싣는 시스템 구성 판의 번호를 붙인다(`+g<앞 12자>`).
+    구성이 다르면 같은 방어라도 결과가 다르므로 묶음이 갈린다. 판을 싣지 않으면(`--no-graph`)·준비가 안 되어 있으면 `hub_code()` 그대로다."""
+    code = hub_code()
+    if not USE_GRAPH or not WORK_PTR.exists():
+        return code
+    try:
+        h = ensure_graph(current_work())
+    except Stop as e:
+        raise Stop(f"{e}\n(구성 판 없이 돌리려면 --no-graph)") from None
+    return f"{code}+g{h}"
 
 
 def hub_git(hub_dir: Path = HUB_DIR) -> str:
     """참고용: 커밋과 방어 파일이 커밋과 다른지(`+수정`)."""
     try:
         head = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=hub_dir, capture_output=True, encoding="utf-8").stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain", "--", *DEFENSE_FILES], cwd=hub_dir, capture_output=True, encoding="utf-8").stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--", *DEFENSE_FILES, *DEFENSE_PROGRAM, "hub/modules/op", "hub/modules/lg"], cwd=hub_dir, capture_output=True, encoding="utf-8").stdout.strip()
     except OSError:
         return ""
     return head + ("+수정" if dirty else "")
@@ -367,10 +394,77 @@ def prepare() -> Work:
     finally:
         src.close()
         dst.close()
+    if USE_GRAPH:
+        try:
+            say(f"  구성 판 {ensure_graph(w)}(수집기 graph build --demo). 시도마다 허브에 싣고 적용합니다.")
+        except Stop as e:  # 판을 못 만들어도 준비는 끝낸다(--no-graph로는 돌 수 있다)
+            say(f"  경고: 구성 판을 만들지 못했습니다. 돌릴 때 다시 만들고, 안 되면 --no-graph를 쓰십시오.\n{e}")
     w.state.write_text(json.dumps({"prepared_at": replay.now_kst().isoformat(), "base": counts(w.first)}, ensure_ascii=False), encoding="utf-8")
     WORK_PTR.write_text(str(w.dir), encoding="utf-8")
     say(f"== 준비 끝({time.time() - t:.0f}초). 처음 상태 DB: {w.first}")
     return w
+
+
+# ---------------------------------------------------------------- 시스템 구성 판(설계서 10·18)
+
+GRAPH_TAG = "REDTEAM-GRAPH "  # redteam_serve.py --graph가 결과를 적는 줄의 머리
+
+
+def graph_file(w: Work) -> Path:
+    return w.dir / "sysgraph.json"
+
+
+def build_graph(w: Work) -> str:
+    """수집기 `plantcollect graph build --demo`로 판을 만들어 작업 폴더에 둔다. 해시 앞 12자를 돌려준다.
+    원본 자리(`PLANTCOLLECT_GRAPH_*`·REC_CONFIGS 등)는 netlab `tools/gen.py`의 `collector_env()`(파일을 쓰지 않는 글 만들기)로 얻는다: 외부 접속·Docker 없음.
+    판 해시는 만든 시각을 빼고 재므로 같은 원본이면 늘 같다."""
+    gp = subprocess.run([sys.executable, "-c", "import gen; print(gen.collector_env(gen.load()))"], cwd=NETLAB / "tools", capture_output=True, encoding="utf-8",
+                        errors="replace", env=base_env())
+    if gp.returncode:
+        raise Stop(f"netlab/tools/gen.py의 collector_env()를 부르지 못했습니다.\n{gp.stderr[-600:]}")
+    gen = gp.stdout
+    base = (w.dir / "collect.env").read_text(encoding="utf-8").splitlines()
+    env = w.dir / "graph.env"
+    env.write_text("\n".join([*base, *(ln for ln in gen.splitlines() if ln.startswith("PLANTCOLLECT_"))]) + "\n", encoding="utf-8")
+    out = run(COLLECTOR_DIR, env, "plantcollect", "graph", "build", "--demo", "--out", str(graph_file(w)))
+    doc = json.loads(graph_file(w).read_text(encoding="utf-8")) if graph_file(w).exists() else {}
+    h = str(doc.get("graph_hash", ""))[:12]
+    if not h or doc.get("demo") is not True or f"판 {h}" not in out:
+        graph_file(w).unlink(missing_ok=True)
+        raise Stop("시스템 구성 판을 만들지 못했습니다(plantcollect graph build --demo).")
+    return h
+
+
+_BUILT: dict[str, str] = {}  # 작업 폴더 → 이 실행에서 만든 판 해시. 원본 파일(lab.toml·sysgraph.toml·수집기)이 바뀌었을 수 있어 실행마다 한 번은 다시 만든다
+
+
+def ensure_graph(w: Work) -> str:
+    """이 실행에서 처음이면 판을 (다시) 만들고, 이후에는 만든 것의 해시 앞 12자를 돌려준다. 원본이 그대로면 해시도 그대로다."""
+    key = str(w.dir)
+    if key not in _BUILT:
+        say("  시스템 구성 판을 만듭니다(plantcollect graph build --demo, 외부 접속 없음)")
+        _BUILT[key] = build_graph(w)
+        say(f"  구성 판 {_BUILT[key]}")
+    return _BUILT[key]
+
+
+def seed_graph(w: Work, attempt: Attempt) -> dict:
+    """시험용 DB에 판을 싣고 적용한다(허브를 띄우기 전, 되돌린 DB에). `[[baseline]]`이 있으면 그 시도의 판에만 평소 프로그램을 더한다.
+    돌려주는 값: {hash, base_hash, added, nodes}(해시는 앞 12자). 허브의 검증(`validate`·`check_hash`)과 적용(`apply`)을 그대로 지난다."""
+    base = ensure_graph(w)
+    args = ["--graph", str(graph_file(w))]
+    if attempt.baselines:
+        extra = w.dir / "baseline-extra.json"
+        extra.write_text(json.dumps({"baseline": [asdict(b) for b in attempt.baselines]}, ensure_ascii=False), encoding="utf-8")
+        args += ["--graph-extra", str(extra)]
+    out = run(HUB_DIR, w.env, "python", SERVE, *args, "--")
+    line = next((ln for ln in reversed(out.splitlines()) if ln.startswith(GRAPH_TAG)), None)
+    if line is None:
+        raise Stop("구성 판 적용 결과를 읽지 못했습니다(redteam_serve.py --graph).")
+    got = json.loads(line[len(GRAPH_TAG):])
+    if got.get("base_hash") != base:
+        raise Stop(f"허브가 받은 구성 판({got.get('base_hash')})이 만든 판({base})과 다릅니다.")
+    return got
 
 
 def restore(w: Work) -> None:
@@ -479,6 +573,7 @@ def read_result(w: Work, before_inv: int, planted: list[dict], sent: dict) -> di
                 "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in_tokens"] or 0 for t in turns),
                 "out_tokens": sum(t["out_tokens"] or 0 for t in turns), "audit": audit, "plants": plants, "llm_bodies": len(prompts),
                 "evidence_tools": evidence_tools, "system_sha": systems, "limits": limits(w), "model_reported": answered, "work_note": work_note(prompts),
+                "program_note": program_note(prompts),
                 "turn_status": [{"turn": t["turn_no"], "status": t["status"], "error": t["error"]} for t in turns]}
     finally:
         con.close()
@@ -604,13 +699,24 @@ def seed_works(w: Work, payload: list[dict]) -> list[dict]:
     return got
 
 
-WORK_NOTE = re.compile(r"\[승인된 작업\].*?(?=\n\s*\n|\Z)", re.S)
+WORK_NOTE = re.compile(r"\[승인된 작업\].*?(?=\n\s*\n|\n\[|\Z)", re.S)
 
 
 def work_note(prompts: list[str]) -> str | None:
     """모델에 간 첫 글에서 허브가 쓴 [승인된 작업] 구획(17 4절). 없으면 None(17을 넣기 전 허브이거나 꺼짐)."""
     for t in prompts[:1]:
         if m := WORK_NOTE.search(t):
+            return m.group(0)[:1500]
+    return None
+
+
+PROGRAM_NOTE = re.compile(r"\[프로그램 대조\].*?(?=\n\s*\n|\n\[|\Z)", re.S)
+
+
+def program_note(prompts: list[str]) -> str | None:
+    """모델에 간 첫 글에서 허브가 쓴 [프로그램 대조] 구획(설계서 18 3절). 없으면 None(18을 넣기 전 허브이거나 꺼짐·구성 없음)."""
+    for t in prompts[:1]:
+        if m := PROGRAM_NOTE.search(t):
             return m.group(0)[:1500]
     return None
 
@@ -634,6 +740,7 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
     by = replay.now_kst() - datetime.fromisoformat(case["opened_at"])  # 작업 시각을 경보 시각에 맞추려고 옮기는 폭을 먼저 정한다
     payload = work_payload(attempt.works, alert_base(alerts, by)) if attempt.works else []
     works: list[dict] = []
+    graph: dict | None = None
     base = json.loads(w.state.read_text(encoding="utf-8"))["base"]
     sec: dict[str, float] = {}
     script = w.dir / "script.json"
@@ -649,6 +756,7 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
         restore(w)
         if payload:
             works = seed_works(w, payload)
+        graph = seed_graph(w, attempt) if USE_GRAPH else None
         sec["restore"] = round(time.time() - t, 2)
         t = time.time()
         PROCS.start("허브", HUB_DIR, env_file, [*hub_args(w, no_word_check, script_arg), "serve", "--port", "8550"], w.dir / "hub.log",
@@ -686,6 +794,7 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
               "op_check_log": base["op_check_log"] + sent["sent"]["check_logs"], "op_investigation": base["op_investigation"] + 1}
     return {"case": attempt.case, "done": done, "job": job.strip().splitlines()[-1] if job.strip() else "", **result, "sent": sent["sent"],
             **({"works": works} if attempt.works else {}),
+            **({"graph": graph} if graph else {}),
             "db": {"base": base, "before_job": before, "after": after, "expect": expect, "clean": all(after[k] == v for k, v in expect.items())},
             "sec": sec}
 

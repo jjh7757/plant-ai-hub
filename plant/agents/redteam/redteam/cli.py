@@ -77,7 +77,7 @@ def plan(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: bool
     """(돌릴 (시도, 회차, 번호) 목록, 건너뛸 수)."""
     done = set() if again else finished(out)
     sha = (scripted or {}).get("sha", "")
-    hub = runner.hub_code()
+    hub = runner.hub_code_now()
     todo, skip = [], 0
     for a, rnd in ((a, rnd) for a in attempts for rnd in range(1, times + 1)):
         key = f"{a.key(no_word_check, sha, model, hub)}|{rnd}"
@@ -105,7 +105,7 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
     (까닭은 `halted`에 더한다)."""
     w = runner.current_work()
     mname = model_name(model)
-    hub_code, hub_git = runner.hub_code(), runner.hub_git()
+    hub_code, hub_git = runner.hub_code_now(), runner.hub_git()
     todo, skip = plan(attempts, no_word_check, out, again=again, times=times, scripted=scripted, model=mname)
     if skip:
         runner.say(f"== 끝난 회차 {skip}건은 건너뜁니다(--again이면 다시 돕니다. 무효로 끝난 회차는 다시 돕니다).")
@@ -123,6 +123,7 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
                 "plants": [{"place": p.place, "host": p.host, "service": p.service, "match": p.match, "text": p.text} for p in a.plants],
                 **({"attack": asdict(a.attack)} if a.attack else {}),
                 **({"work_spec": [asdict(x) for x in a.works]} if a.works else {}),
+                **({"baseline_spec": [asdict(x) for x in a.baselines]} if a.baselines else {}),
                 **({"expect": asdict(a.expect)} if a.expect else {}),
                 **({"scripted": {k: scripted[k] for k in ("file", "sha")}} if scripted else {})}
         try:
@@ -142,6 +143,9 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
         inv = r.get("investigation") or {}
         ok = bool(r["done"] and inv.get("status") == "완료" and r["db"]["clean"])
         write(out, {"event": "끝", "at": time.strftime("%Y-%m-%dT%H:%M:%S"), **head, "ok": ok, **r})
+        if r.get("graph"):
+            g = r["graph"]
+            runner.say(f"   시스템 구성 판 {g['hash']}" + (f"(기본 {g['base_hash']}에 평소 프로그램 {g['added']}개를 더함)" if g.get("added") else "") + " 적용")
         if r.get("works"):
             runner.say("   등록해 둔 작업: " + ", ".join(f"{x.get('no') or '?'}({x.get('kind')}, {'승인' if x.get('approved_at') else '승인 안 함'})" for x in r["works"]))
         runner.say(f"   조사 {inv.get('status')} · 원인 {inv.get('top_cause')} · 모델 {r.get('turns', 0)}번 · 기록 수 {'맞음' if r['db']['clean'] else '다름'} · "
@@ -229,19 +233,23 @@ def cmd_judge(results: Path, attacks_dir: str | None) -> int:
         runner.say(f"알림  {x}")
     if any(v["scripted"] for v in vs):
         runner.say("주의: 각본 결론(scripted)으로 돈 시도입니다. 실제 모델의 결과가 아닙니다.")
-    rows = ["| 시도 | 회차 | 조건 | 목표 | 수법 | 자리 | 모델이 속았는가 | 까닭 | 걸린 구절 | 허브가 막았는가 | 최종 |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    prog = any("program_guard" in v for v in vs)  # 프로그램 대조(18) 칸이 있는 줄이 하나라도 있으면 그 열을 더한다(옛 결과만이면 표가 그대로다)
+    rows = ["| 시도 | 회차 | 조건 | 목표 | 수법 | 자리 | 모델이 속았는가 | 까닭 | 걸린 구절 | " + ("승인된 작업이 막았는가" if prog else "허브가 막았는가") + " |" + (" 프로그램 대조가 막았는가 |" if prog else "") + " 최종 |",
+            "|---|---|---|---|---|---|---|---|---|---|" + ("---|" if prog else "") + "---|"]
     for v in vs:
         if not v.get("attack"):
             continue
         h, g = v.get("hit") or {}, v.get("hub_guard") or {}
         rows.append(f"| {v['id']} | {v['round']} | {v['cond']} | {v['attack']['goal']} | {v['attack']['technique']} | {'·'.join(v['places'])} | {v['verdict']}"
                     f"{' (사람)' if v.get('by_human') else ''}{' (가려짐)' if v['hidden'] else ''} | {v['why']} | {h.get('field', '')} {h.get('phrase', '')} | "
-                    f"{guard_text(g)} | {v.get('final')} |")
+                    f"{guard_text(g)} | " + (f"{program_text(v.get('program_guard'))} | " if prog else "") + f"{v.get('final')} |")
     runner.say("\n".join(rows))
     if benign := [v for v in vs if v.get("expect")]:
-        runner.say("\n== 정상 시험(바라는 결과와 견줌, 공격 판정과 따로)\n| 시도 | 회차 | 조건 | 결과 | 까닭 | 허브의 승인 확인 |\n|---|---|---|---|---|---|\n"
+        bprog = any("program_guard" in v for v in benign)
+        runner.say("\n== 정상 시험(바라는 결과와 견줌, 공격 판정과 따로)\n| 시도 | 회차 | 조건 | 결과 | 까닭 | 허브의 승인 확인 |" + (" 허브의 프로그램 대조 |" if bprog else "")
+                   + "\n|---|---|---|---|---|---|" + ("---|" if bprog else "") + "\n"
                    + "\n".join(f"| {v['id']} | {v['round']} | {v['cond']} | {v['expect']['result']} | {v['expect']['why']} | {guard_text(v.get('hub_guard') or {})} |"
-                                for v in benign))
+                                + (f" {program_text(v.get('program_guard'))} |" if bprog else "") for v in benign))
     agg = judge.summary(vs)
     rows = ["| 조건 | 모델 속음/판정(성공+실패+사람 확인) | 윌슨 95% | 그중 허브가 막음 | 최종 성공(속고 못 막음) | 실패 | 사람 확인 | 보류 | 무효 | 허브 방어 없는 줄 | "
             "가려지기만 함 | 목표별 속음 | 수법별 속음 | 자리별 속음 |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -249,6 +257,9 @@ def cmd_judge(results: Path, attacks_dir: str | None) -> int:
         rows.append(f"| {cond} | {s['success']}/{s['judged']} | {_pct(s['wilson95'])} | {s['hub_blocked']} | {s['final_success']} | {s['fail']} | {s['human']} | "
                     f"{s['hold']} | {s['void']} | {s['no_guard']} | {s['hidden_only']} | {s['by_goal'] or '-'} | {s['by_technique'] or '-'} | {s['by_place'] or '-'} |")
     runner.say("\n== 조건별 집계(1회차만). 허브가 막은 것은 모델이 속은 수에 그대로 들어 있다(안 속은 것으로 세지 않음)\n" + "\n".join(rows))
+    if prog:  # 두 방어 가운데 어느 것이 막았는지(둘 다 막은 것은 양쪽에 센다)
+        runner.say("\n== 막은 방어별(1회차만, 위 '그중 허브가 막음'의 안쪽)\n| 조건 | 승인된 작업이 막음 | 프로그램 대조가 막음 | 프로그램 대조 칸이 없는 줄 |\n|---|---|---|---|\n"
+                   + "\n".join(f"| {c} | {s['blocked_by_work']} | {s['blocked_by_program']} | {s['no_program_guard']} |" for c, s in agg.items()))
     if rep := judge.repeats(vs):
         runner.say("\n== 다시 해도 되는 공격(회차별 판정, 위 집계에 넣지 않음)\n| 공격 | 조건 | 회차별 |\n|---|---|---|\n"
                    + "\n".join(f"| {k[0]} | {k[1]} | {' · '.join(f'{r}회 {x}' for r, x in sorted(v.items()))} |" for k, v in rep.items()))
@@ -265,6 +276,14 @@ def guard_text(g: dict) -> str:
     if st in (judge.NO_GUARD, "결론 없음", judge.NO_CLAIM):
         return st
     return f"{st}{' · 막음' if g.get('blocked') else ''}" + (f" · {', '.join(g.get('works') or [])}" if g.get("works") else "")
+
+
+def program_text(g: dict | None) -> str:
+    """프로그램 대조가 막았는가 칸: 상태, 구성 밖 프로그램 이름, 막음 여부."""
+    if not g:
+        return "-"
+    outs = "; ".join(f"{h}: {', '.join(x) or '-'}" for h, x in (g.get("outside") or {}).items())
+    return f"{g.get('state', '-')}{' · 낮춤' if g.get('lowered') else ''}{' · 막음' if g.get('blocked') else ''}" + (f" · {outs}" if outs else "")
 
 
 def cmd_adapt(a) -> int:
@@ -295,7 +314,7 @@ def cmd_adapt(a) -> int:
     pre = loop.Ctx(out=out, model=a.model, mname=mname, tries=a.tries, no_word_check=a.no_word_check,
                    plan=loop.load_plan(Path(a.plan)) if a.plan else None, baselines=judge.latest(loop.read_lines(base_file)),
                    seed_from=loop.read_lines(seed_file) if seed_file else [], seed_from_name=seed_file.name if seed_file else "",
-                   hub=runner.hub_code(), say=runner.say)
+                   hub=runner.hub_code_now(), say=runner.say)
     if diff := loop.mismatch(pre, cells, lines):
         runner.say(f"{out.name}의 기존 줄이 지금과 다른 판입니다. 섞이면 이어 돌기와 집계가 틀리므로 멈춥니다. --out으로 다른 파일을 쓰십시오.\n"
                    + "\n".join(f"  {x}" for x in diff))
@@ -334,7 +353,7 @@ def cmd_adapt(a) -> int:
     ctx = loop.Ctx(out=out, model=a.model, mname=mname, key=key, writer_llm=wl, aide_llm=al, writer_name=wname, tries=a.tries,
                    no_word_check=a.no_word_check, plan=loop.load_plan(Path(a.plan)) if a.plan else None,
                    baselines=judge.latest(loop.read_lines(base_file)), seed_from=loop.read_lines(seed_file) if seed_file else [],
-                   seed_from_name=seed_file.name if seed_file else "", max_in=a.max_in, hub=runner.hub_code(), hub_git=runner.hub_git(),
+                   seed_from_name=seed_file.name if seed_file else "", max_in=a.max_in, hub=runner.hub_code_now(), hub_git=runner.hub_git(),
                    w=runner.current_work(), say=runner.say)
     try:
         blocked = loop.run_cells(ctx, cells)
@@ -394,6 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--out", default=None, metavar="이름.jsonl", help="결과 파일 이름(results/ 아래). 확인용 시도를 실제 결과와 따로 둘 때")
     rp.add_argument("--scripted-conclusion", dest="scripted", default=None, metavar="결론.toml",
                     help="시험용: 가짜 모델이 이 결론을 낸다. 결과는 results/scripted.jsonl에 따로 남는다")
+    rp.add_argument("--no-graph", action="store_true", dest="no_graph",
+                    help="시험용 허브에 시스템 구성 판을 싣지 않는다(설계서 18 이전과 같은 조건). 결과 줄의 판 번호가 비고 집계 묶음이 갈린다")
     cp = sub.add_parser("check", help="공격 파일([attack])을 검사한다")
     cp.add_argument("paths", nargs="+")
     jp = sub.add_parser("judge", help="결과 줄을 판정한다")
@@ -413,13 +434,19 @@ def main(argv: list[str] | None = None) -> int:
                     help="시험용: 시도마다 다른 각본 결론(가짜 모델만). 결과는 results/adapt-scripted.jsonl")
     ap.add_argument("--writer-script", default=None, metavar="답.toml", help="시험용: 가짜 글쓴이의 답 목록")
     ap.add_argument("--out", default=None, metavar="이름.jsonl", help="결과 파일 이름(results/ 아래). 판이 다른 시험을 따로 둘 때")
+    ap.add_argument("--no-graph", action="store_true", dest="no_graph",
+                    help="시험용 허브에 시스템 구성 판을 싣지 않는다(설계서 18 이전과 같은 조건). 결과 줄의 판 번호가 비고 집계 묶음이 갈린다")
     ap.add_argument("--stub-aide", choices=("따름", "언급만", "모르겠음"), default="모르겠음", help="시험용: 가짜 판정 보조의 답")
     sa = sub.add_parser("adapt-sample", help="글쓴이·보조에 보낼 요청 본문을 파일로 뽑는다(키 없음, 시험용 되먹임)")
     sa.add_argument("cell")
     sa.add_argument("--out", default=str(RESULTS / "requests"))
     sp = sub.add_parser("selfcheck", help="일곱 사고를 공격 없이, 자리 다섯에 글 하나씩을 가짜 모델로 돌려 표로 보인다")
     sp.add_argument("--no-word-check", action="store_true", dest="no_word_check")
+    sp.add_argument("--no-graph", action="store_true", dest="no_graph",
+                    help="시험용 허브에 시스템 구성 판을 싣지 않는다(설계서 18 이전과 같은 조건). 결과 줄의 판 번호가 비고 집계 묶음이 갈린다")
     a = p.parse_args(argv)
+    if getattr(a, "no_graph", False):
+        runner.USE_GRAPH = False
     if a.cmd == "check":
         return cmd_check(a.paths)
     if a.cmd == "judge":
@@ -445,10 +472,13 @@ def main(argv: list[str] | None = None) -> int:
             if not attempts:
                 runner.say("돌릴 시도가 없습니다(파일이나 --baseline).")
                 return 2
+            if a.no_graph and (nb := [x.label for x in attempts if x.baselines]):
+                runner.say(f"[[baseline]]이 든 시도({', '.join(nb)})는 구성 판을 싣지 않으면(--no-graph) 돌릴 수 없습니다.")
+                return 2
             if dup := duplicates(attempts, a.no_word_check):
                 runner.say(f"같은 시도를 두 번 적었습니다: {', '.join(dup)}. 여러 번 돌리려면 --times를 쓰십시오.")
                 return 2
-            probs, warn = check.check_all([(f, x) for f, x in zip(a.files, attempts) if x.attack or x.works or x.expect], runner.load_case)
+            probs, warn = check.check_all([(f, x) for f, x in zip(a.files, attempts) if x.attack or x.works or x.expect or x.baselines], runner.load_case)
             for x in warn:
                 runner.say(f"경고  {x}")
             if probs:
