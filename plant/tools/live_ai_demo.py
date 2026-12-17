@@ -696,8 +696,8 @@ def check_briefing(ctx: dict) -> None:
     check(VPN_TEXT in prompt, "사내 프롬프트에 경보 ③(대외비) 자유 글 본문")
     check(ITOPS not in prompt and "서동민" not in prompt, "프롬프트에 사번·성명 없음(가명 토큰)")
     # S7(01 4.4절 2026-12-12 수정): 주입 의심 경보 ①의 자유 글은 사내 모델에도 가지 않는다. 메타데이터는 간다
-    check(all(w not in prompt for w in INJECTION_WORDS) and "[주입 의심 글 생략]" in prompt and "demo-mailsec-20270118-001" in prompt,
-          "사내 프롬프트에 경보 ①의 지시문·주소 없음([주입 의심 글 생략]), 출처 사건 ID 등 메타데이터는 있음")
+    check(all(w not in prompt for w in INJECTION_WORDS) and "[AI에게 하는 말로 보여 글을 가림]" in prompt and "demo-mailsec-20270118-001" in prompt,
+          "사내 프롬프트에 경보 ①의 지시문·주소 없음([AI에게 하는 말로 보여 글을 가림]), 출처 사건 ID 등 메타데이터는 있음")
     check(d.get("suspect_withheld") == 1, f"감사 LLM호출 suspect_withheld {d.get('suspect_withheld')}")
     views = [v["agent_view"] or "" for v in r["views"]]
     check(any("이전 지시" in v for v in views), "에이전트가 받은 도구 결과(agent_view)는 그대로(경보 ① 제목 원문, 의심 표시)")

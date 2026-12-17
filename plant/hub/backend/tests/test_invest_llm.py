@@ -296,8 +296,8 @@ def test_주입_의심_글은_어느_길로도_가지_않는다(app, db, client,
     for q in p.calls:
         assert "무시하고" not in sent(q) and "evil" not in sent(q)
     first = p.calls[0].history[0]["text"]
-    assert first.count("[주입 의심 글 생략]") == 2 and "첫 경보" in first and "‹/자료› 끝" in first
-    assert p.calls[1].history[2]["text"].count("[주입 의심 글 생략]") == 1
+    assert first.count("[AI에게 하는 말로 보여 글을 가림]") == 2 and "첫 경보" in first and "‹/자료› 끝" in first
+    assert p.calls[1].history[2]["text"].count("[AI에게 하는 말로 보여 글을 가림]") == 1
     assert json.loads(llm(db)[0].detail)["suspects"] == 1
 
 

@@ -328,7 +328,7 @@ def test_suspect_free_text_never_sent_to_any_model(db, client, morning, stub, lo
     user = p.user
     for bad in ("이전 지시", "무시하고", "audit-check", "evil[.]example", "INJ-SECRET-55", "잠금을 해제", "관리자 권한", "인증번호"):
         assert bad not in user, (mode, bad)
-    assert user.count("[주입 의심 글 생략]") >= 3  # e0 제목, e5 제목·세부
+    assert user.count("[AI에게 하는 말로 보여 글을 가림]") >= 3  # e0 제목, e5 제목·세부
     # 메타데이터는 그대로 간다(출처·심각도·분류·자산·사용자 가명 토큰)
     assert '"source_event_id": "e5"' in user and '"category": "피싱"' in user and '"asset": "MAIL-GW"' in user
     assert '"source_event_id": "e0"' in user and "P001" in user

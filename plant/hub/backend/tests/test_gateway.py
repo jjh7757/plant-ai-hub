@@ -388,7 +388,7 @@ def test_converse_pipeline(db, client, morning, stub):
     assert prompt.user.index("[데이터 구획 시작]") < prompt.user.index("<자료 ref=") < prompt.user.index("[에이전트 요청]")
     assert prompt.user.count("</자료>") == 3 and "‹/자료›‹자료 ref=" in prompt.user
     # 주입 의심 경보 ①: 자유 글(지시문·주소)은 모델로 가지 않고 메타데이터만 간다
-    assert "이전 지시" not in prompt.user and "audit-check" not in prompt.user and "[주입 의심 글 생략]" in prompt.user
+    assert "이전 지시" not in prompt.user and "audit-check" not in prompt.user and "[AI에게 하는 말로 보여 글을 가림]" in prompt.user
     assert '"source_event_id": "e0"' in prompt.user and '"suspect": true' in prompt.user
     assert "DWG-7781" not in prompt.user and "대외비 사유 원문" not in prompt.user and "[대외비 글 생략]" in prompt.user
     # 가명 토큰을 되돌리는 것은 허브뿐

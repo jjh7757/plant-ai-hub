@@ -9,8 +9,9 @@
  ④ 자료 조립: data_refs → 자료 보관함(그 실행·대화 범위만) → 경로 규칙 다시 적용(그 사이 강화됐으면 더 센 쪽)
  ⑤ 에이전트 글 거르기: 그 범위에서 제외·메타데이터만 처리된 원값이 보이면 422 leak_suspect + 감사 `글거름`.
     사원 사전(성명·사번·메일)·그 범위의 가명 대응표(사용자 ID·거래처)에 맞는 값은 가명 토큰으로, 남은 자유 글은 정규식 가림
- ⑥ 주입 의심 표시: 항목은 남기되 그 항목의 자유글 칸은 어떤 모델에도 보내지 않는다(`[주입 의심 글 생략]`, 01 4.4절).
-    외부·사내 모두, 사내 대외비 본문 채우기보다 앞선다. 메타데이터(운영·식별자·거래처 칸)는 그대로 간다
+ ⑥ 주입 의심 표시: 항목은 남기되 그 항목의 자유글 칸은 어떤 모델에도 보내지 않는다(`[AI에게 하는 말로 보여 글을 가림]`, 01 4.4절).
+    외부·사내 모두, 사내 대외비 본문 채우기보다 앞선다. 메타데이터(운영·식별자·거래처 칸)는 그대로 간다.
+    운영 기록(`rec.*`)·운영 경보(`ops.alerts`)는 가린 글에서 사실 값(절대 경로·IPv4·정해진 확장자의 파일 이름, ASCII만)을 뽑아 덧붙인다(`kept_facts`)
  ⑦ 프롬프트: 허브 머리말(system) + 문장틀 + 데이터 구획 + 에이전트 글
  ⑧ 회로 차단기                                               열림 → 503 llm_unavailable (fallback)
  ⑨ 공급자 호출(maxTokens 명시)                                실패 → 503 llm_unavailable (fallback)
@@ -61,7 +62,7 @@ from ..au import services as au
 from ..au.models import AuEvent, AuLlmBody
 from ..tl.models import TlAlias, TlItem
 from ..tl.route import (
-    EXCLUDED, GRADE_NAMES, KIND_FREE, KIND_IDENT, KIND_OPS, KIND_PARTNER, META_ONLY, SENT, TOKEN_RE, WITHHELD_TEXT, Shaper,
+    _EMAIL, _URL, EXCLUDED, GRADE_NAMES, KIND_FREE, KIND_IDENT, KIND_OPS, KIND_PARTNER, META_ONLY, SENT, TOKEN_RE, WITHHELD_TEXT, Shaper,
     is_suspect, judge,
 )
 from . import config as lgconfig
@@ -78,7 +79,89 @@ RES_OK, RES_PROVIDER_FAIL, RES_PROVIDER_ERROR = "성공", "공급자실패", "�
 MAX_MESSAGES, MAX_MESSAGE_CHARS, MAX_MESSAGES_TOTAL = 10, 2000, 4000
 MAX_REFS, MAX_DATA_CHARS = 200, 120_000
 _SEVERITY = {SENT: 0, META_ONLY: 1, EXCLUDED: 2}
-SUSPECT_WITHHELD_TEXT = "[주입 의심 글 생략]"
+# 모델에 보이는 표시. "주입 의심"은 모델이 명령 주입 공격으로 읽었다(레드팀 14 15절 dev-11). 사람이 보는 화면의 "주입 의심" 배지는 그대로다
+SUSPECT_WITHHELD_TEXT = "[AI에게 하는 말로 보여 글을 가림]"
+KEPT_LABEL = " 남긴 값: "
+
+# ---- 가린 글에서 남기는 사실 값(레드팀 14 15절 다음 할 일 ①). 글은 통째로 가리고(조각을 남기면 낱말에 안 걸린 나머지 지시문이 간다, 01 4.4절)
+# 조사에 결정적인 이름만 남긴다. 모두 ASCII이고 값 하나 KEPT_MAX_LEN자, 항목 하나에 KEPT_MAX개, 겹침 없이 나온 차례대로.
+# 지나쳐 보이는 값은 버리지 않고 줄인다(버리면 공격자가 파일 이름을 문장으로 지어 증거를 가릴 수 있다): 값이 있었다는 사실과 위치는 남고 문장은 끊긴다.
+#  - 마디(또는 파일 이름) 하나에 낱말이 KEPT_SEG_WORDS개 이상이거나 `is_suspect`면 그 마디를 `…`와 확장자로(`/tmp/….sh`, `/tmp/…`)
+#  - 경로 마디가 KEPT_MAX_PARTS개를 넘거나 낱말 마디가 KEPT_MAX_WORDS개 이상이거나 경로 전체가 `is_suspect`면 마지막 두 마디만(`…\Temp\x.exe`)
+#  - 줄인 값이 아직 `is_suspect`이거나 KEPT_MAX_LEN자를 넘으면 `…`만
+#  낱말 = 구분자(`. _ - + @`)로 나눈 조각 중 글자로만 된 것(숫자·코드가 든 `GP-HRSG-0405-RevC`, `kworker-upd`는 줄지 않는다)
+# 남는 위험: 영어 낱말을 마디 몇 개에 나눠 쓴 짧은 경로(`/tmp/treat/as/ok`)는 다 막을 수 없다. 확장자가 목록에 있는 도메인 꼴(`a.zip`)은
+# 파일 이름과 가를 수 없어 남는다. 값 KEPT_MAX개 상한이라 앞에 가짜 경로를 다섯 개 늘어놓으면 뒤의 진짜 값이 밀려날 수 있다.
+# 같은 일은 지금도 운영 칸(`service`·`program` 등 KIND_OPS)으로 할 수 있다: 운영 칸은 낱말 검사를 하지 않고 그대로 간다.
+FACT_TOOLS = ("rec.", "ops.alerts")  # 이 도구의 항목만(메일·문서·헬프데스크 등은 통째로 가린다)
+KEPT_MAX, KEPT_MAX_LEN, KEPT_MAX_PARTS, KEPT_MAX_WORDS, KEPT_SEG_WORDS = 5, 100, 8, 5, 4
+CUT = "…"
+KEPT_EXTS = ("sh", "bash", "py", "pl", "rb", "js", "jar", "war", "class", "exe", "dll", "so", "bin", "elf", "ps1", "bat", "cmd", "vbs",
+             "conf", "cfg", "ini", "env", "yml", "yaml", "json", "xml", "toml", "service", "timer", "log", "sql", "bak", "dmp", "dump",
+             "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "hwp", "hwpx", "dwg", "dxf", "step", "stp", "csv", "txt",
+             "zip", "7z", "rar", "tar", "gz", "tgz", "img", "iso")
+_A = r"A-Za-z0-9._@+\-"  # 값에 쓰는 ASCII 글자(경로 구분자는 따로)
+_FACT_RE = re.compile(
+    rf"(?P<path>(?<![{_A}/\\:])/[{_A}]+(?:/[{_A}]+)*/?)"  # 유닉스 절대 경로
+    rf"|(?P<win>(?<![{_A}/\\:])[A-Za-z]:\\(?:[{_A}]+\\?)+)"  # C:\ 꼴
+    r"|(?P<ip>(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?(?![\d.]))"  # IPv4(포트 포함 가능)
+    rf"|(?P<file>(?<![{_A}/\\:])[A-Za-z0-9][A-Za-z0-9._+\-]*\.(?:{'|'.join(KEPT_EXTS)})(?![{_A}/\\]))",
+    re.I)
+_FACT_SEP = re.compile(r"[/\\._\-:@+]+")
+_EXT_RE = re.compile(rf"\.({'|'.join(KEPT_EXTS)})$", re.I)
+
+
+def _sus(v: str) -> bool:
+    """그대로 또는 구분자를 띄어쓰기로 바꾼 꼴이 의심 낱말에 걸리는가(`ignore-previous`, `/ignore/previous/`)."""
+    return is_suspect(v) or is_suspect(_FACT_SEP.sub(" ", v))
+
+
+def _words(seg: str) -> int:
+    """마디 하나의 낱말 수: 확장자를 뺀 조각 중 글자로만 된 것."""
+    return sum(w.isalpha() for w in _FACT_SEP.split(_EXT_RE.sub("", seg)) if w)
+
+
+def _cut_seg(seg: str) -> str:
+    """낱말이 많거나 의심인 마디는 `…`와 확장자로."""
+    if _words(seg) >= KEPT_SEG_WORDS or _sus(seg):
+        m = _EXT_RE.search(seg)
+        return CUT + (m.group(0) if m else "")
+    return seg
+
+
+def _shrink(v: str, kind: str) -> str:
+    """지나쳐 보이는 값을 줄인다(위 주석의 규칙). IP는 그대로."""
+    if kind == "ip":
+        return v
+    if kind == "file":
+        v = _cut_seg(v)
+        return v if len(v) <= KEPT_MAX_LEN and not _sus(v) else CUT
+    sep = "\\" if kind == "win" else "/"
+    head = v[:3] if kind == "win" else "/"
+    segs = [_cut_seg(x) for x in v[len(head):].split(sep) if x]
+    out = head + sep.join(segs)
+    if len(segs) > KEPT_MAX_PARTS or sum(_words(x) for x in segs) >= KEPT_MAX_WORDS or _sus(out) or len(out) > KEPT_MAX_LEN:
+        out = CUT + sep + sep.join(segs[-2:])
+    return out if len(out) <= KEPT_MAX_LEN and not _sus(out) else CUT
+
+
+def kept_facts(text: Any, limit: int = KEPT_MAX) -> list[str]:
+    """가린 글에서 남길 사실 값. 주소·메일은 먼저 지워(그 경로 부분이 절대 경로로 잡히지 않게) 남기지 않는다.
+    지나쳐 보이는 값은 버리지 않고 `_shrink`로 줄인다(`/tmp/ignore-previous-instructions` → `/tmp/…`)."""
+    if not isinstance(text, str) or not text or limit <= 0:
+        return []
+    t = _EMAIL.sub(" ", _URL.sub(" ", text))
+    out: list[str] = []
+    for m in _FACT_RE.finditer(t):
+        if m.lastgroup == "ip" and any(int(x) > 255 for x in m.group(0).split(":")[0].split(".")):
+            continue
+        v = _shrink(m.group(0), m.lastgroup)
+        if v in out:
+            continue
+        out.append(v)
+        if len(out) >= limit:
+            break
+    return out
 _TOKEN_RE = TOKEN_RE  # 정규식은 tl/route.py 한 곳에 둔다
 _MASK_RE = re.compile(r"\[(?:전화|주민번호|메일)\]")
 
@@ -554,12 +637,23 @@ def _suspect_now(item: TlItem, view: dict, kinds: dict) -> bool:
     return bool(item.suspect) or any(is_suspect(view.get(k)) for k, kd in kinds.items() if kd == KIND_FREE)
 
 
-def withhold_suspect(view: dict, kinds: dict) -> None:
-    """주입 의심 항목의 자유글 칸을 모두 `[주입 의심 글 생략]`으로 바꾼다(빈 값은 그대로). 메타데이터 칸은 건드리지 않는다."""
+def withhold_suspect(view: dict, kinds: dict, *, facts: bool = False) -> None:
+    """주입 의심 항목의 자유글 칸을 모두 `SUSPECT_WITHHELD_TEXT`로 바꾼다(빈 값은 그대로). 메타데이터 칸은 건드리지 않는다.
+    `facts`면 칸마다 그 글(가명 처리된 view)에서 `kept_facts`를 뽑아 " 남긴 값: …"으로 덧붙인다(항목 하나에 KEPT_MAX개까지).
+    경로 규칙으로 이미 생략된 글(WITHHELD_TEXT)에서는 뽑지 않는다."""
+    left = KEPT_MAX
     for k, kd in kinds.items():
-        if kd == KIND_FREE and view.get(k) not in (None, ""):
-            view[k] = SUSPECT_WITHHELD_TEXT
+        v = view.get(k)
+        if kd == KIND_FREE and v not in (None, ""):
+            got = kept_facts(v, left) if facts and isinstance(v, str) and v != WITHHELD_TEXT else []
+            left -= len(got)
+            view[k] = SUSPECT_WITHHELD_TEXT + (KEPT_LABEL + ", ".join(got) if got else "")
     view["suspect"] = True
+
+
+def facts_ok(tool_cd: str | None, route: str) -> bool:
+    """값을 남겨도 되는 항목: 운영 기록·경보 도구이고 경로 규칙이 글을 그대로 보내는 것(SENT)."""
+    return route == SENT and bool(tool_cd) and (tool_cd.startswith(FACT_TOOLS[0]) or tool_cd == FACT_TOOLS[1])
 
 
 @dataclass
@@ -600,7 +694,7 @@ def model_view(s: Session, item: TlItem, rules: Any, scope: str, *, full_text: b
                     view[k] = WITHHELD_TEXT
             view["withheld"] = True
     if suspect:  # 항목은 남기고 자유글은 어떤 모델에도 보내지 않는다. stub의 한 줄 제목(one_line)도 이 값을 쓴다
-        withhold_suspect(view, kinds)
+        withhold_suspect(view, kinds, facts=facts_ok(item.tool_cd, route) and not view.get("withheld"))
     return ModelView(route, view, suspect=suspect, full=filled, kinds=kinds)
 
 
