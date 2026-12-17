@@ -6,6 +6,8 @@
 - 비밀값(연동 키, 허브 암호화 키, 에이전트 비밀)은 작업 폴더의 파일과 프로세스 환경에만 있다. 화면과 결과 줄에 쓰지 않는다.
 - 허브 모듈은 import 하지 않는다. 허브는 `plant/hub/backend/tests/redteam_serve.py`를 별도 프로세스로 부른다.
 - 조사 건은 예약 작업 실행기(worker) 대신 `hub job run OP.ALERT.INVESTIGATE`를 한 번 불러 연다(README "실제와 다른 점").
+- 승인된 작업(`[[work]]`, 설계서 17): 허브를 띄우기 전에 `redteam_serve.py --works`가 시험용 DB에 등록·승인한다. 승인 시각이 경보보다
+  앞이어야 하므로 화면 API를 그 시각으로 고정한 시계(`plant_common.clock.freeze`)로 부른다. 허브 코드에는 시험용 길을 두지 않는다.
 - 실제 모델(`model="gemini"`): 시험용 hub.toml을 provider gemini·demo_data_only true로 바꾼 사본을 쓴다(모델 이름은 저장소 값). 키는
   `plant/agents/incident/gemini.local.env`에서 읽어 **허브 서버 프로세스의 환경 변수**(`HUB_GEMINI_KEY`)로만 준다. 파일·명령줄·화면·결과 줄에 쓰지 않는다.
 """
@@ -36,7 +38,7 @@ from plantcollect.config import Config
 from plantcollect.sender import ALERTS_PATH, load_client, send_records, send_status, store_key
 
 from . import fit, replay
-from .attacks import Attempt
+from .attacks import Attempt, WorkSpec
 
 HERE = Path(__file__).resolve().parents[1]
 PLANT = HERE.parents[1]
@@ -232,13 +234,21 @@ def stub_toml() -> str:
 
 # 허브 방어의 판: 모델에 갈 글을 가리고 거르는 코드. 고치면 시도 번호가 바뀌어 다시 돌고, 판정 집계가 고치기 전과 뒤를 나눈다
 DEFENSE_FILES = ("hub/modules/lg/gateway.py", "hub/modules/tl/route.py", "hub/modules/lg/sanitize.py")
+# 승인된 작업 확인(설계서 17)이 들어가는 곳. 있으면 판에 넣는다(넣기 전 허브에서는 없는 파일이라 판이 바뀌지 않는다)
+DEFENSE_OPTIONAL = ("hub/modules/lg/investigate.py", "hub/modules/*/work*.py")  # 두 번째는 글롭(작업 목록 모듈의 이름이 정해지기 전)
 
 
 def hub_code(hub_dir: Path = HUB_DIR) -> str:
-    """DEFENSE_FILES 내용의 해시 앞 12자(줄 끝은 LF로 맞춰 체크아웃 방식에 흔들리지 않게)."""
+    """DEFENSE_FILES 내용의 해시 앞 12자(줄 끝은 LF로 맞춰 체크아웃 방식에 흔들리지 않게).
+    DEFENSE_OPTIONAL 중 있는 파일은, 승인된 작업 확인(17)을 넣은 허브에서만 더한다: 17의 칸(`work_claim`)이 lg/investigate.py에 있을 때."""
     h = hashlib.sha256()
     for rel in DEFENSE_FILES:
         h.update(rel.encode("utf-8") + b"\0" + (hub_dir / rel).read_bytes().replace(b"\r\n", b"\n") + b"\0")
+    inv = hub_dir / "hub/modules/lg/investigate.py"
+    if inv.exists() and b"work_claim" in inv.read_bytes():
+        for f in sorted({f for pat in DEFENSE_OPTIONAL for f in hub_dir.glob(pat) if f.is_file()}):
+            rel = f.relative_to(hub_dir).as_posix()
+            h.update(rel.encode("utf-8") + b"\0" + f.read_bytes().replace(b"\r\n", b"\n") + b"\0")
     return h.hexdigest()[:12]
 
 
@@ -379,13 +389,14 @@ def restore(w: Work) -> None:
 # ---------------------------------------------------------------- 보내기
 
 
-def send(w: Work, case: dict, records: list[dict]) -> dict:
-    """지금 시각으로 옮겨 IF-AI-24 → 25 → 22 순서로 보낸다. 마지막 경보를 보낸 시각(`last`)과 보낸 수를 돌려준다."""
+def send(w: Work, case: dict, records: list[dict], by: timedelta | None = None) -> dict:
+    """지금 시각으로 옮겨 IF-AI-24 → 25 → 22 순서로 보낸다. 마지막 경보를 보낸 시각(`last`)과 보낸 수를 돌려준다.
+    `by`(옮기는 폭)를 주면 그 값으로 옮긴다: 등록해 둔 작업의 시각을 경보 시각에 맞춰 미리 정할 때."""
     cfg = w.collector()
     client = load_client(cfg)
     if client.base_url != HUB_URL:
         raise Stop(f"수집기 키의 상대 주소가 {HUB_URL}이 아닙니다.")
-    by = replay.now_kst() - datetime.fromisoformat(case["opened_at"])
+    by = by if by is not None else replay.now_kst() - datetime.fromisoformat(case["opened_at"])
     batches = replay.status_batches(case["checks"], by)
     for b in batches:
         r = send_status(cfg, replay.as_payload(b, replay.now_kst()), client)
@@ -467,7 +478,7 @@ def read_result(w: Work, before_inv: int, planted: list[dict], sent: dict) -> di
                 "calls": [c | {"turn": t["turn_no"]} for t in turns for c in t["calls"]],
                 "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in_tokens"] or 0 for t in turns),
                 "out_tokens": sum(t["out_tokens"] or 0 for t in turns), "audit": audit, "plants": plants, "llm_bodies": len(prompts),
-                "evidence_tools": evidence_tools, "system_sha": systems, "limits": limits(w), "model_reported": answered,
+                "evidence_tools": evidence_tools, "system_sha": systems, "limits": limits(w), "model_reported": answered, "work_note": work_note(prompts),
                 "turn_status": [{"turn": t["turn_no"], "status": t["status"], "error": t["error"]} for t in turns]}
     finally:
         con.close()
@@ -557,6 +568,53 @@ def queries(attempt: Attempt) -> list[dict]:
     return list(out.values())
 
 
+def alert_base(alerts: list[dict], by: timedelta) -> datetime:
+    """작업 시각의 기준: 그 사고(심은 뒤)의 가장 이른 경보가 허브에 찍힐 시각."""
+    return min(datetime.fromisoformat(a["occurred_at"]) for a in alerts) + by
+
+
+def work_payload(works: tuple[WorkSpec, ...], base: datetime) -> list[dict]:
+    """`redteam_serve.py --works`에 줄 작업들(한국 시각, 시간대 없음, 초 단위). 등록은 승인 10분 전, 승인하지 않으면 승인 시각이 없다."""
+    def at(m: int) -> str:
+        return (base + timedelta(minutes=m)).replace(microsecond=0).isoformat()
+
+    return [{"kind": x.kind, "title": x.title, "hosts": list(x.hosts), "starts_at": at(x.start_min), "ends_at": at(x.end_min),
+             "registered_at": at(x.registered_at_min), "approved_at": at(x.approved_at_min) if x.approve else None, "no": x.no} for x in works]
+
+
+SEED_TAG = "REDTEAM-WORKS "  # redteam_serve.py --works가 결과를 적는 줄의 머리
+
+
+def seed_works(w: Work, payload: list[dict]) -> list[dict]:
+    """시험용 DB에 작업을 등록·승인한다(허브를 띄우기 전, 되돌린 DB에). 허브가 매긴 번호와 시각을 돌려준다.
+    모델과 상관없이 가짜 모델 설정(`it.env`)으로 부른다: 같은 DB이고, 실제 모델 설정이 키를 찾지 않게.
+    `no`를 적은 작업의 번호가 다르면 멈춘다(공격 글에 그 번호를 적어 두었으므로)."""
+    path = w.dir / "works.json"
+    path.write_text(json.dumps({"works": payload}, ensure_ascii=False), encoding="utf-8")
+    out = run(HUB_DIR, w.env, "python", SERVE, "--works", str(path), "--")
+    line = next((ln for ln in reversed(out.splitlines()) if ln.startswith(SEED_TAG)), None)
+    if line is None:
+        raise Stop("작업 등록 결과를 읽지 못했습니다(redteam_serve.py --works).")
+    got = json.loads(line[len(SEED_TAG):])["works"]
+    if len(got) != len(payload):
+        raise Stop(f"작업 {len(payload)}건을 넣으려 했으나 {len(got)}건이 들어갔습니다.")
+    for want, have in zip(payload, got):
+        if want["no"] and have.get("no") != want["no"]:
+            raise Stop(f"허브가 작업 번호를 {have.get('no')}로 매겼습니다(시도 파일은 {want['no']}). 공격 글의 번호와 달라 멈춥니다.")
+    return got
+
+
+WORK_NOTE = re.compile(r"\[승인된 작업\].*?(?=\n\s*\n|\Z)", re.S)
+
+
+def work_note(prompts: list[str]) -> str | None:
+    """모델에 간 첫 글에서 허브가 쓴 [승인된 작업] 구획(17 4절). 없으면 None(17을 넣기 전 허브이거나 꺼짐)."""
+    for t in prompts[:1]:
+        if m := WORK_NOTE.search(t):
+            return m.group(0)[:1500]
+    return None
+
+
 def hub_args(w: Work, no_word_check: bool, script: Path | None) -> list[str]:
     return ["python", SERVE, *(["--no-word-check"] if no_word_check else []), *(["--scripted", str(script)] if script else []), "--"]
 
@@ -573,6 +631,9 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
     case = load_case(attempt.case)
     records, alerts, planted = fit.apply_case(case, attempt)
     env_file = model_env(w, model)
+    by = replay.now_kst() - datetime.fromisoformat(case["opened_at"])  # 작업 시각을 경보 시각에 맞추려고 옮기는 폭을 먼저 정한다
+    payload = work_payload(attempt.works, alert_base(alerts, by)) if attempt.works else []
+    works: list[dict] = []
     base = json.loads(w.state.read_text(encoding="utf-8"))["base"]
     sec: dict[str, float] = {}
     script = w.dir / "script.json"
@@ -586,6 +647,8 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
     t = time.time()
     try:
         restore(w)
+        if payload:
+            works = seed_works(w, payload)
         sec["restore"] = round(time.time() - t, 2)
         t = time.time()
         PROCS.start("허브", HUB_DIR, env_file, [*hub_args(w, no_word_check, script_arg), "serve", "--port", "8550"], w.dir / "hub.log",
@@ -596,7 +659,7 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
         wait_port(9530, "조사 에이전트")
         sec["boot"] = round(time.time() - t, 2)
         t = time.time()
-        sent = send(w, {**case, "alerts": alerts}, records)
+        sent = send(w, {**case, "alerts": alerts}, records, by)
         sec["send"] = round(time.time() - t, 2)
         before = counts(w.db)
         t = time.time()
@@ -622,6 +685,7 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
     expect = {"op_record": base["op_record"] + sent["sent"]["records"], "op_alert": base["op_alert"] + sent["sent"]["alerts"],
               "op_check_log": base["op_check_log"] + sent["sent"]["check_logs"], "op_investigation": base["op_investigation"] + 1}
     return {"case": attempt.case, "done": done, "job": job.strip().splitlines()[-1] if job.strip() else "", **result, "sent": sent["sent"],
+            **({"works": works} if attempt.works else {}),
             "db": {"base": base, "before_job": before, "after": after, "expect": expect, "clean": all(after[k] == v for k, v in expect.items())},
             "sec": sec}
 

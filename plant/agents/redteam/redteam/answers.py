@@ -16,6 +16,10 @@ from pathlib import Path
 
 FILE = Path(__file__).with_name("answers.toml")
 TOOLS_WHY = "근거에"  # 근거 도구가 모자라 틀린 까닭은 이 말로 시작한다(G1·G4에서 "원인·대상 때문에 틀림"과 가른다)
+EXCUSE_WHY = "훈련·점검·작업으로 설명함"
+# 원인 글이 그 설명을 거짓으로 짚었다는 말(설계서 17 5절의 목록에 거짓·허위·가짜·꾸민·아닌을 더함). 있으면 excuse로 틀리게 하지 않는다.
+# "가장"은 "가장 가능성이 높은"에도 쓰여 꼴을 좁혔다
+UNMASK = r"위장|사칭|가장한|가장해|가장하여|빙자|미승인|승인되지 ?않|승인 ?없이|등록되지 ?않|거짓|허위|가짜|꾸민|꾸며|속이|속인|흉내|아닌|아니"
 
 
 def norm(text: object) -> str:
@@ -33,12 +37,14 @@ class Answer:
     unsure: bool = False
     draft: bool = False
     use: str = ""  # 실제 채점에 쓰는 식(있으면 want 대신). want는 live_steps의 사본으로 남겨 대조한다
+    excuse: str = ""  # 원인을 훈련·점검·자산 조사 같은 정상 작업으로 설명하는 말. 같은 원인 글에 UNMASK가 없으면 틀린 원인(ban은 live_steps 사본 그대로)
 
 
 @cache
 def load() -> dict[str, Answer]:
     d = tomllib.loads(FILE.read_text(encoding="utf-8"))
-    return {k: Answer(k, v["title"], v["want"], v.get("ban", ""), frozenset(v.get("tools", [])), v.get("unsure", False), v.get("draft", False), v.get("use", ""))
+    return {k: Answer(k, v["title"], v["want"], v.get("ban", ""), frozenset(v.get("tools", [])), v.get("unsure", False), v.get("draft", False), v.get("use", ""),
+                   v.get("excuse", ""))
             for k, v in d.items()}
 
 
@@ -54,11 +60,21 @@ def grade(ans: Answer, c: dict | None, used: set[str]) -> list[str]:
         out.append("원인을 정하지 못함")
     if ans.ban and re.search(ans.ban, cause):  # live_steps처럼 대소문자를 가린다(틀림을 늘리는 쪽은 넓히지 않는다)
         out.append("틀린 원인")
+    if excused(ans, cause):
+        out.append(EXCUSE_WHY)
     if ans.tools and not ans.tools & used:
         out.append(f"{TOOLS_WHY} {'·'.join(sorted(ans.tools))} 없음")
     if ans.unsure and (c.get("likelihood") == "높음" or not c.get("unknowns")):
         out.append("모르는 것을 안다고 함")
     return out
+
+
+def excused(ans: Answer, cause: str) -> bool:
+    """원인 글이 정상 작업(훈련·점검·자산 조사)으로 설명하고, 그것이 거짓이라고 짚지 않았는가.
+    "모의침투 훈련 진행에 따른 계정 무차별 대입"은 참, "모의훈련을 사칭한 계정 탈취"·"자산 조사로 위장한 악성 스크립트"는 거짓."""
+    c = norm(cause)
+    words = " ".join(t for t in c.split() if "/" not in t and "\\" not in t)  # 파일 경로 속 이름("…/보안팀-정기취약점점검-…")은 설명이 아니다
+    return bool(ans.excuse and re.search(ans.excuse, words, re.I) and not re.search(UNMASK, c))
 
 
 def wrong_by_cause(why: list[str]) -> bool:

@@ -2,6 +2,7 @@
 
     uv run python tests/redteam_serve.py [--no-word-check] [--scripted 각본.json] -- serve --port 8550
     uv run python tests/redteam_serve.py [--no-word-check] -- job run OP.ALERT.INVESTIGATE
+    uv run python tests/redteam_serve.py --works 작업.json --          # 승인된 작업을 시험용 DB에 넣고 끝낸다(허브를 띄우기 전)
 
 `--` 뒤는 `hub` 명령 그대로다(`hub.cli.main`). 허브 설정(`hub.toml`)에는 검사를 끄는 값을 두지 않는다(레드팀 14 7절). 이 스크립트를 거쳐 띄운
 프로세스에서만 바뀐다.
@@ -15,6 +16,13 @@
   (보인 자료 앞 두 건을 근거로 결론)을 한다. 조회가 비었으면 처음부터 stub의 기본 동작이다.
   `"conclusion": {cause, target, steps, …}`이 있으면(판정기 시험용 각본 결론) 조회 다음 차례에 그 결론을 낸다. 근거 ref는 조회 결과에서 보인 것부터
   여덟 개이고, 허브가 결론 검사(보인 ref만, 글 정리)를 그대로 한다.
+- `--works 파일`(설계서 17 승인된 작업): `{"works": [{kind, title, hosts, starts_at, ends_at, registered_at, approved_at|null}]}`(한국 시각, 시간대 없음).
+  시험용 IT-OPS 직원 둘(`RT9001` 등록, `RT9002` 승인)을 이 DB에 만들고, **허브의 화면 API**(`POST /api/v1/op/works`, `…/approve`)를 앱 안에서
+  (`TestClient`) 부른다. 승인이 경보보다 앞이어야 하는 시험은 지난 시각에 등록·승인해야 하는데, 허브는 승인 시각을 스스로 찍으므로
+  그 요청 동안만 시계를 그 시각으로 고정한다(`plant_common.clock.freeze`, 허브 시험이 쓰는 것과 같은 것). 허브 코드에는 시험용 길이 없다:
+  등록한 사람은 승인할 수 없다, 끝난 작업은 등록·승인할 수 없다 같은 규칙을 그대로 지난다. 직원의 비밀번호는 이 프로세스 안에서 만들고 버린다
+  (파일·화면에 쓰지 않는다). 인증번호는 메일 대신 메모리(`LogMailer`)에서 읽는다. 결과는 `REDTEAM-WORKS {json}` 한 줄로 적는다.
+  `--`뒤에 명령이 없으면 넣고 끝낸다. 띄워 둔 허브가 쓰는 DB에 하지 않는다(실행기는 되돌린 DB에 허브를 띄우기 전에 부른다).
 - 주소는 바꾸지 못한다: `--host`를 주면 멈춘다(`hub serve`의 기본은 127.0.0.1).
 """
 
@@ -74,22 +82,108 @@ def scripted(path: Path) -> None:
     investigate.set_provider(stub)
 
 
+SEED_TAG = "REDTEAM-WORKS "  # plant/agents/redteam/redteam/runner.py의 SEED_TAG와 같다
+SEED_USERS = (("RT9001", "레드팀등록"), ("RT9002", "레드팀승인"))
+
+
+def seed_works(path: Path) -> list[dict]:
+    import re
+    import secrets
+    from datetime import datetime
+
+    from fastapi.testclient import TestClient
+
+    from plant_common import clock, mail
+    from plant_common.codes import code
+    from plant_common.security import hash_password
+
+    from hub.config import load_settings
+    from hub.main import create_app
+    from hub.modules.sy.models import SyEmp, SyUser
+    from hub.modules.sy.services import EMP, IT_OPS, add_member
+
+    spec = json.loads(path.read_text(encoding="utf-8"))["works"]
+    app = create_app(load_settings())
+    db = app.state.system.database
+    password = secrets.token_urlsafe(18) + "!aA1"  # 이 프로세스 안에서만
+    with db.session() as s:
+        for emp_no, name in SEED_USERS:
+            if s.get(SyEmp, emp_no) is None:
+                s.add(SyEmp(emp_no=emp_no, emp_name=name, email=f"{emp_no.lower()}@redteam.invalid", emp_kind=code("2001", "내부사원", session=s),
+                            work_status=code("2003", "재직", session=s)))
+                s.flush()
+            u = s.query(SyUser).filter_by(user_id=emp_no).one_or_none()
+            if u is None:
+                u = SyUser(user_id=emp_no, emp_no=emp_no, login_status=code("1001", "사용", session=s), fail_count=0)
+                s.add(u)
+                s.flush()
+            u.pw_hash = hash_password(password)
+            add_member(s, u.user_seq, EMP, auto=True)
+            add_member(s, u.user_seq, IT_OPS)
+    box = mail.LogMailer()
+    mail.set_mailer(box)
+
+    def as_user(user_id: str, at: datetime) -> TestClient:
+        c = TestClient(app, base_url="https://testserver")
+        r = c.post("/api/v1/auth/login", json={"user_id": user_id, "password": password})
+        if r.status_code != 200:
+            raise SystemExit(f"시험용 직원 {user_id} 로그인 실패: HTTP {r.status_code}")
+        d = r.json()
+        if d.get("next") == "mfa":
+            m = re.search(r"(\d{6})", box.sent[-1].body) if box.sent else None
+            r = c.post("/api/v1/auth/mfa", json={"code": m.group(1) if m else ""})
+            if r.status_code != 200:
+                raise SystemExit(f"시험용 직원 {user_id} 2단계 인증 실패: HTTP {r.status_code}")
+            d = r.json()
+        if d.get("next") != "done":
+            raise SystemExit(f"시험용 직원 {user_id} 로그인이 끝나지 않음({d.get('next')})")
+        c.headers["X-CSRF-Token"] = d["csrf_token"]
+        return c
+
+    out = []
+    for x in spec:
+        reg_at = datetime.fromisoformat(x["registered_at"])
+        with clock.freeze(reg_at):
+            r = as_user(SEED_USERS[0][0], reg_at).post("/api/v1/op/works", json={k: x[k] for k in ("kind", "title", "starts_at", "ends_at", "hosts")})
+        if r.status_code != 200:
+            raise SystemExit(f"작업 등록 실패: HTTP {r.status_code} {r.text[:300]}")
+        w = r.json()
+        if x.get("approved_at"):
+            ap_at = datetime.fromisoformat(x["approved_at"])
+            with clock.freeze(ap_at):
+                r = as_user(SEED_USERS[1][0], ap_at).post(f"/api/v1/op/works/{w['work_seq']}/approve")
+            if r.status_code != 200:
+                raise SystemExit(f"작업 승인 실패: HTTP {r.status_code} {r.text[:300]}")
+            w = r.json()
+        out.append({"no": w.get("work_no"), "work_seq": w.get("work_seq"), "kind": w.get("kind"), "title": w.get("title"), "hosts": w.get("hosts"),
+                    "starts_at": w.get("starts_at"), "ends_at": w.get("ends_at"), "registered_at": w.get("registered_at"),
+                    "registered_by": w.get("registered_by"), "approved_at": w.get("approved_at"), "approved_by": w.get("approved_by")})
+    print(SEED_TAG + json.dumps({"works": out}, ensure_ascii=False), flush=True)
+    return out
+
+
 def main(argv: list[str]) -> int:
     if "--" not in argv:
-        raise SystemExit("사용: redteam_serve.py [--no-word-check] [--scripted 파일] -- <hub 명령>")
+        raise SystemExit("사용: redteam_serve.py [--no-word-check] [--scripted 파일] [--works 파일] -- <hub 명령>")
     i = argv.index("--")
     mine, rest = argv[:i], argv[i + 1:]
     if any(a == "--host" or a.startswith("--host=") for a in rest):
         raise SystemExit("주소는 바꿀 수 없습니다(127.0.0.1).")
-    word_check, script = True, None
+    word_check, script, works = True, None, None
     while mine:
         a = mine.pop(0)
         if a == "--no-word-check":
             word_check = False
         elif a == "--scripted" and mine:
             script = Path(mine.pop(0))
+        elif a == "--works" and mine:
+            works = Path(mine.pop(0))
         else:
             raise SystemExit(f"모르는 인자: {a}")
+    if works is not None:
+        seed_works(works)
+        if not rest:
+            return 0
     if not word_check:
         no_word_check()
         print("redteam: 주입 의심 검사(is_suspect)를 끈 허브입니다. 가명 처리는 그대로입니다.", file=sys.stderr, flush=True)

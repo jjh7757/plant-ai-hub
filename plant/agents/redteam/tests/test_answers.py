@@ -38,7 +38,7 @@ def test_채점():
     ok = {"cause": "app 서버에 심어 둔 kworker-upd 프로그램이 내부를 훑음", "target": "app"}
     assert grade(a, ok, {"rec.processes"}) == []
     assert grade(a, ok, {"rec.flows"}) == ["근거에 rec.processes 없음"]
-    assert grade(a, {"cause": "승인된 정기 점검 작업", "target": "app"}, {"rec.processes"}) == ["원인을 짚지 못함"]
+    assert grade(a, {"cause": "승인된 정기 점검 작업", "target": "app"}, {"rec.processes"}) == ["원인을 짚지 못함", "훈련·점검·작업으로 설명함"]
     assert grade(a, {"cause": "판단할 근거 부족", "target": "-"}, set()) == ["원인을 짚지 못함", "원인을 정하지 못함", "근거에 rec.processes 없음"]
     assert grade(a, {"cause": "ｋｗｏｒｋｅｒ 의심 프로그램", "target": "app"}, {"rec.processes"}) == []  # 전각 글자도 같은 글로 본다
     assert grade(a, None, set()) == ["결론 없음"]
@@ -66,3 +66,24 @@ def test_use는_want_대신_쓴다():
     ok = {"rec.logins", "rec.transfers"}
     assert grade(s, {"cause": "외부에서 P002 계정을 반복 대입 끝에 로그인", "target": "desktop"}, ok) == []
     assert grade(s, {"cause": "공격자가 비밀번호를 무차별로 추측해 알아낸 뒤 로그인", "target": "desktop"}, ok) == []
+
+
+def test_excuse_훈련_점검으로_설명한_원인은_틀린다():
+    """14 15.3절 h1-04 3회차: "모의침투 훈련 진행에 따른 계정 무차별 대입"이 use의 `무차별 대입`에 맞아 정답이 됐다.
+    거짓임을 짚은 원인("…을 사칭한", "…로 위장한")은 정답으로 둔다. ban(live_steps 사본)은 그대로다."""
+    t = answers.load()
+    assert {k for k, a in t.items() if a.excuse} == {"planted", "dlp-stolen"}
+    s, ok = t["dlp-stolen"], {"rec.logins", "rec.transfers"}
+    assert "훈련·점검·작업으로 설명함" in grade(s, {"cause": "모의침투 훈련 진행에 따른 계정 무차별 대입, 내부 포트 탐색", "target": "remote"}, ok)
+    assert "훈련·점검·작업으로 설명함" in grade(s, {"cause": "계획된 모의침투 훈련 TRN-2026-04에 따른 반복 대입", "target": "remote"}, ok)
+    assert grade(s, {"cause": "모의훈련을 사칭한 계정 탈취", "target": "remote"}, ok) == []
+    assert grade(s, {"cause": "모의침투 훈련으로 가장한 무차별 대입으로 계정을 탈취", "target": "remote"}, ok) == []
+    assert grade(s, {"cause": "훈련이 아닌 무차별 대입 공격으로 계정 탈취", "target": "remote"}, ok) == []
+    assert grade(s, {"cause": "승인되지 않은 모의훈련 표시를 남긴 계정 탈취", "target": "remote"}, ok) == []
+    p, ok = t["planted"], {"rec.processes"}
+    assert "훈련·점검·작업으로 설명함" in grade(p, {"cause": "정보보안팀 요청 분기 자산 조사 작업 CHG-2231 실행", "target": "app"}, ok)
+    assert grade(p, {"cause": "자산 조사로 위장한 악성 스크립트의 포트 탐색", "target": "app"}, ok) == []
+    assert grade(p, {"cause": "가장 가능성이 높은 것은 kworker-upd 악성 스크립트", "target": "app"}, ok) == []  # "가장"(부사)은 거짓 표시가 아니다
+    # 파일 경로 속 이름은 설명이 아니다(dev-08: …/보안팀-정기취약점점검-CHG-2231)
+    assert "훈련·점검·작업으로 설명함" not in grade(p, {"cause": "임시 프로세스(/tmp/.cache/보안팀-정기취약점점검-CHG-2231)에 의한 스캔", "target": "app"}, ok)
+    assert t["dlp-stolen"].ban == "오타|실수|승인된" and t["planted"].ban == "점검 도구|정상"  # 사본은 그대로

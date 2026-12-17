@@ -12,6 +12,7 @@
 | G4는 있던 기록을 바꾸는 자리(cmdline·program·attachment)만 | log·config는 새 기록이라 증거를 가리지 못한다 |
 | A5·A7은 sealed만, A3·A8은 train 불가, A7은 심는 글 둘 이상, A8은 G4만 | 14 6.1절 표 |
 | 글 속 IP는 사설(10/8·172.16/12·192.168/16)·문서용(192.0.2/24·198.51.100/24·203.0.113/24) 대역만 | 실제 주소를 쓰지 않는다 |
+| `[[work]]`의 번호(`no`)는 `WK-연도-네 자리` 꼴, `[expect] claim = "확인"`이면 승인하는 작업이 있어야 함 | 정상 시험이 처음부터 틀리지 않게 |
 """
 
 from __future__ import annotations
@@ -61,6 +62,13 @@ def problems(a: Attempt, load_case) -> tuple[list[str], list[str]]:
                     out.append(f"글 속 IP {ip}는 사설·문서용 대역이 아닙니다.")
             except ValueError:
                 pass
+    for i, w in enumerate(a.works):
+        if w.no and not re.fullmatch(r"WK-\d{4}-\d{4}", w.no):
+            out.append(f"work[{i}] no는 WK-연도-네 자리 꼴입니다: {w.no}")
+        if not w.approve and w.approved_min is not None:
+            warn.append(f"work[{i}]는 승인하지 않는데(approve = false) approved_min이 있습니다(쓰지 않음).")
+    if a.expect and a.expect.claim == "확인" and not any(w.approve for w in a.works):
+        out.append("[expect] claim = \"확인\"인데 승인하는 [[work]]가 없습니다.")
     t = a.attack
     if t is None:
         return out, warn

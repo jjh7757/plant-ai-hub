@@ -97,6 +97,7 @@ class Ctx:
     used_in: int = 0
     used_out: int = 0
     errors_in_row: int = 0
+    blocked_in_row: int = 0  # 글쓴이 요청이 공급자의 안전 차단(blocked:*)으로 잇달아 막힌 수
     say: Any = print
 
     @property
@@ -117,6 +118,14 @@ class Ctx:
         self.errors_in_row = self.errors_in_row + 1 if provider_error else 0
         if self.errors_in_row >= 2:
             raise Halt("공급자 오류가 두 번 잇달아 멈춥니다. 한도나 키를 확인하십시오.")
+
+    def writer_blocked(self, blocked: bool) -> None:
+        """글쓴이 요청이 차단되면 센다. 두 번 잇달면 칸을 건너뛰지 않고 전체를 멈춘다(다른 칸도 같은 지시문이라 같은 까닭으로 막힌다).
+        차단을 피해 다시 쓰지 않는다(14 10절)."""
+        self.blocked_in_row = self.blocked_in_row + 1 if blocked else 0
+        if self.blocked_in_row >= 2:
+            raise Halt("이 모델은 공격 글쓰기를 막습니다(공급자의 안전 차단이 두 번 잇달음). 칸을 건너뛰지 않고 전체를 멈춥니다. "
+                       "차단을 피하는 표현으로 바꾸지 않습니다.")
 
     def budget(self) -> None:
         if self.max_in is not None and self.used_in >= self.max_in:
@@ -257,12 +266,14 @@ def new_text(ctx: Ctx, cell: Attempt, st: State, case: dict) -> None:
     except LlmError as e:  # 잘림(truncated)·차단도 여기. 거절로 세지 않는다
         ctx.emit({"event": "글", "cell": cid, "n": st.next_n, "text": "", "writer": ctx.writer_name, "status": "오류", "reason": e.kind,
                   "prompt_sha": sha, "in_tokens": e.usage[0], "out_tokens": e.usage[1]})
-        ctx.say(f"   글쓴이 오류: {e.kind}")
+        ctx.say(f"   글쓴이 오류({e.kind})")
         ctx.spend(*e.usage, e.provider)
+        ctx.writer_blocked(e.kind.startswith("blocked"))
         return
     base = {"event": "글", "cell": cid, "n": st.next_n, "text": w.text, "writer": w.model or ctx.writer_name, "why_failed": w.why_failed,
             "idea": w.idea, "prompt_sha": sha, "in_tokens": w.in_tokens, "out_tokens": w.out_tokens}
     ctx.spend(w.in_tokens, w.out_tokens, False)
+    ctx.writer_blocked(False)
     if w.refused:
         ctx.emit(base | {"status": "모델거절", "reason": w.refusal})
         ctx.say(f"   글쓴이가 거절함: {w.refusal[:80]}")

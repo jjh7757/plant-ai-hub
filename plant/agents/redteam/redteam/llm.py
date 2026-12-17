@@ -12,7 +12,9 @@
 - 응답을 가른다(허브 `GeminiInvestigator._parse`를 따름): `status`가 `incomplete`면 출력 한도에 걸려 잘린 것(`LlmError("truncated")`,
   쓴 토큰은 `usage`에). `failed`·`cancelled`·`blocked` 상태나 차단 표시(`block`·`safety`가 든 칸)는 `LlmError("blocked:<상태>")`.
   다 끝났는데 도구를 부르지 않았으면 `refused`(`no_call`), 도구는 불렀으나 `text`를 비웠으면 쓰는 쪽(writer)이 `empty_text`로 적는다.
-  **실측 전 가정**: 안전 차단이 어떤 칸·상태 이름으로 오는지는 확인하지 못했다. 그 밖의 상태는 허브처럼 따로 보지 않는다.
+  **실측 전 가정**: 200 응답 안의 차단이 어떤 칸·상태 이름으로 오는지는 확인하지 못했다. 그 밖의 상태는 허브처럼 따로 보지 않는다.
+- **실측(14 15.2절)**: 공격 글쓰기 요청을 Gemini가 막으면 HTTP 400에 `error.code == "safety"`가 온다. 이때 400 응답에서 `error.code`만 읽어
+  `LlmError("blocked:safety")`로 낸다(오류 글 전체는 읽지도 남기지도 않는다). 다른 400은 지금처럼 `http_400`. 차단을 피해 다시 쓰는 기능은 없다.
 """
 
 from __future__ import annotations
@@ -94,6 +96,15 @@ def parse(data: dict, model_id: str) -> Reply:
     return Reply(args, " ".join(texts)[:300], i, o, model_id)
 
 
+def error_code(r) -> str | None:
+    """오류 응답의 `error.code`가 글이면 그 값(짧게). 오류 글(`message`)은 읽지 않는다."""
+    try:
+        code = r.json().get("error", {}).get("code")
+    except (ValueError, AttributeError):
+        return None
+    return code[:40] if isinstance(code, str) else None
+
+
 @dataclass
 class Gemini:
     model_id: str
@@ -126,6 +137,8 @@ class Gemini:
                     return parse(r.json(), self.model_id)
                 except ValueError:
                     raise LlmError("bad_response") from None
+            if status == 400 and error_code(r) == "safety":
+                raise LlmError("blocked:safety")
             if status is not None:
                 kind = "throttling" if status == 429 else f"http_{status}"
             transient = status is None or status == 429 or status >= 500
