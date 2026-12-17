@@ -459,12 +459,109 @@ def test_main_compose_uses_gear():
     assert "chmod 0755 showcase/gear/shim/docker" in dockerfile
 
 
+# ---------------------------------------------------------------- 프로필 줄(server/profiles.sh): 장비와 외부 AI 를 서로 지우지 않는다
+
+FAKE_BIN = {
+    # 가짜 docker: health.sh 가 부르는 것만 흉내 낸다(caddy 의 wget 은 통과, 상자 수 FAKE_BOXES, 중계 FAKE_PROXY, pc 에서 망 안 587 만 닿음)
+    "docker": """#!/usr/bin/env bash
+a="$*"
+case "$a" in
+*" ps --status running -q bedrock-proxy"*) [ "${FAKE_PROXY:-}" = 1 ] && echo c0ffee; exit 0 ;;
+*" exec -T caddy "*) exit 0 ;;
+*" exec -T respond "*) echo "${FAKE_BOXES:-13}"; exit 0 ;;
+*" exec -T gear-pc "*) case "$a" in *".40.25 587") exit 0 ;; *) exit 1 ;; esac ;;
+esac
+exit 0
+""",
+    "gear-host-guard": '#!/usr/bin/env bash\nexit "${FAKE_GUARD:-0}"\n',
+    "install": "#!/usr/bin/env bash\nexit 0\n",  # llm.sh 의 -o 10500(root 만 된다)
+    "sleep": "#!/usr/bin/env bash\nexit 0\n",
+    "curl": "#!/usr/bin/env bash\necho 200\n",
+}
+
+
+@pytest.fixture()
+def server(tmp_path):
+    """서버의 폴더 모양(app/gear·app/server, base/runtime.env)에 실제 스크립트를 두고 가짜 명령으로 돌린다."""
+    import shutil
+
+    bash = shutil.which("bash")
+    if not bash:
+        pytest.skip("bash 없음")
+    app, base, fake = tmp_path / "app", tmp_path / "base", tmp_path / "fake"
+    for d in (app / "gear", app / "server", base / "secrets", fake):
+        d.mkdir(parents=True)
+    shutil.copy(GEAR / "guard-env.sh", app / "gear")
+    for f in ("profiles.sh", "llm.sh", "dayenv.sh", "health.sh"):
+        shutil.copy(SHOW / "server" / f, app / "server")
+    for n, body in FAKE_BIN.items():
+        (fake / n).write_text(body, encoding="utf-8", newline="\n")
+    (base / "secrets" / "showcase.env").write_text("X=1\n", encoding="utf-8")
+    rt = base / "runtime.env"
+
+    def run(script: str, **env) -> subprocess.CompletedProcess:
+        e = {**os.environ, **env, "SHOWCASE_BASE": base.as_posix(), "SHOWCASE_APPDIR": app.as_posix(),
+             "SHOWCASE_RUNTIME_ENV": rt.as_posix(), "SHOWCASE_SECRETS_ENV": (base / "secrets" / "showcase.env").as_posix()}
+        cmd = f'export PATH="$(cygpath -u "{fake.as_posix()}" 2>/dev/null || echo "{fake.as_posix()}"):$PATH"; chmod +x "{fake.as_posix()}"/*; {script}'
+        return subprocess.run([bash, "-c", cmd], capture_output=True, text=True, encoding="utf-8", env=e)
+
+    def lines() -> dict[str, str]:
+        return dict(ln.split("=", 1) for ln in rt.read_text(encoding="utf-8").splitlines() if "=" in ln and not ln.startswith("#"))
+
+    return type("S", (), {"app": app, "base": base, "rt": rt, "run": staticmethod(run), "lines": staticmethod(lines)})
+
+
+@pytest.mark.parametrize("gear", ["on", "guard-fails", "no-images"])
+@pytest.mark.parametrize("mode", ["local", "api", "bedrock"])
+@pytest.mark.parametrize("order", ["guard-then-llm", "llm-then-guard"])
+def test_profiles_keep_both_gear_and_external_ai_whatever_the_order(server, gear, mode, order):
+    """deploy.sh 는 guard-env → llm.sh write-env, reseed.sh 는 그 뒤 guard-env 를 다시 부른다. 2026-12-17 배포에서 llm.sh 가 gear 를 지웠다.
+    어느 순서로, 두 번씩 불러도 프로필은 runtime.env 의 사실(GEAR_ON·외부 AI 의 중계 주소)대로다. 옛 줄(COMPOSE_PROFILES=bedrock)이 남아 있어도 다시 계산한다."""
+    server.rt.write_text("APP_IMAGE=repo/app:t1\nSHOWCASE_DOMAIN=x\nCOMPOSE_PROFILES=bedrock\nGEAR_ON=1\n", encoding="utf-8", newline="\n")
+    if gear != "no-images":
+        (server.app / "gear" / "images.env").write_text("GEAR_TAG_FW=gear-fw-0123456789ab\n", encoding="utf-8", newline="\n")
+    (server.base / "llm-mode").write_text(mode + "\n", encoding="utf-8")
+    guard = f'bash "{(server.app / "gear" / "guard-env.sh").as_posix()}" "{server.rt.as_posix()}"'
+    llm = f'bash "{(server.app / "server" / "llm.sh").as_posix()}" write-env'
+    steps = [guard, llm] if order == "guard-then-llm" else [llm, guard]
+    r = server.run(" && ".join(steps + steps), FAKE_GUARD="1" if gear == "guard-fails" else "0")
+    assert r.returncode == 0, r.stderr
+    got = server.lines()
+    want = [p for p, on in (("gear", gear == "on"), ("bedrock", mode != "local")) if on]
+    assert got.get("COMPOSE_PROFILES") == (",".join(want) or None), (got, r.stderr)
+    assert (got.get("GEAR_ON") == "1") is (gear == "on")
+    assert bool(got.get("HUB_HTTPS_PROXY")) is (mode != "local")
+    text = server.rt.read_text(encoding="utf-8")
+    assert text.count("COMPOSE_PROFILES=") <= 1 and text.count("GEAR_ON=") <= 1 and text.count("HUB_HTTPS_PROXY=") <= 1
+
+
+def test_only_profiles_sh_writes_the_profiles_line():
+    for f in (GEAR / "guard-env.sh", SHOW / "server" / "llm.sh", SHOW / "server" / "deploy.sh", SHOW / "server" / "reseed.sh"):
+        body = "\n".join(ln for ln in f.read_text(encoding="utf-8").splitlines() if not ln.lstrip().startswith("#"))
+        assert not re.search(r"COMPOSE_PROFILES=[a-z]", body), f.name
+    assert "profiles.sh" in (GEAR / "guard-env.sh").read_text(encoding="utf-8")
+    assert "profiles.sh" in (SHOW / "server" / "llm.sh").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("rt, env, ok, says", [
+    ("GEAR_ON=1\nCOMPOSE_PROFILES=bedrock\nHUB_HTTPS_PROXY=http://bedrock-proxy:3128\n", {"FAKE_PROXY": "1"}, False, "gear가 없어"),  # 2026-12-17 실서버
+    ("GEAR_ON=1\nCOMPOSE_PROFILES=gear\n", {"FAKE_BOXES": "12"}, False, "살아 있는 것 12/13"),
+    ("GEAR_ON=1\nCOMPOSE_PROFILES=gear,bedrock\nHUB_HTTPS_PROXY=http://bedrock-proxy:3128\n", {}, False, "중계(bedrock-proxy)가 떠 있지 않습니다"),
+    ("COMPOSE_PROFILES=gear\nHUB_HTTPS_PROXY=http://bedrock-proxy:3128\n", {"FAKE_PROXY": "1"}, False, "bedrock이 없습니다"),
+    ("GEAR_ON=1\nCOMPOSE_PROFILES=gear,bedrock\nHUB_HTTPS_PROXY=http://bedrock-proxy:3128\n", {"FAKE_PROXY": "1"}, True, "[통과] 장비 상자 13개"),
+    ("SHOWCASE_DOMAIN=x\n", {}, True, "[통과] 파드 안 hub"),  # 장비도 외부 AI 도 없는 서버
+])
+def test_health_fails_when_gear_or_relay_should_be_up_but_is_not(server, rt, env, ok, says):
+    server.rt.write_text("SHOWCASE_DOMAIN=x\nSHOWCASE_SCHEME=http\n" + rt, encoding="utf-8", newline="\n")
+    r = server.run(f'bash "{(server.app / "server" / "health.sh").as_posix()}"', **env)
+    assert (r.returncode == 0) is ok and says in r.stdout, r.stdout + r.stderr
+
+
 def test_server_scripts_turn_gear_on_only_behind_the_guard():
     ge = (GEAR / "guard-env.sh").read_text(encoding="utf-8")
-    assert ge.count("COMPOSE_PROFILES=gear") == 2 and 'printf "COMPOSE_PROFILES=gear\\nGEAR_ON=1\\n"' in ge  # 머리말 한 번, 쓰는 곳 한 번
     assert "GEAR_ON|" in ge.split("sed -i -E", 1)[1].split("\n", 1)[0]  # 다시 쓸 때 옛 GEAR_ON 을 지운다
     on = ge.split("elif GEAR_NET=$N gear-host-guard --after-docker; then", 1)
-    assert len(on) == 2 and "COMPOSE_PROFILES" not in on[0].split("{", 1)[1].split("fi\n", 1)[1]
+    assert len(on) == 2 and "GEAR_ON=1" not in on[0].split("{", 1)[1] and 'echo "GEAR_ON=1"' in on[1].split("else", 1)[0]
     deploy = (SHOW / "server" / "deploy.sh").read_text(encoding="utf-8")
     assert deploy.index("guard-env.sh") < deploy.index('up -d --remove-orphans --wait')
     reseed = (SHOW / "server" / "reseed.sh").read_text(encoding="utf-8")

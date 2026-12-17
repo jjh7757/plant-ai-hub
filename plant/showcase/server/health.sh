@@ -31,7 +31,15 @@ if [ "$(val APPLOG_FS)" = none ]; then  # 서버: 로그 볼륨(조사 체험 di
   dev=$(val APPLOG_DEV)
   if mountpoint -q "$dev"; then echo "  [통과] 로그 볼륨 $dev"; else echo "  [실패] 로그 볼륨 $dev이 붙어 있지 않습니다"; fail=1; fi
 fi
-if [ "$(val COMPOSE_PROFILES)" = gear ]; then  # 조사 체험의 장비
+prof=",$(val COMPOSE_PROFILES),"  # 프로필 줄은 server/profiles.sh 가 GEAR_ON·HUB_HTTPS_PROXY 로 계산한다. 어긋나면 그 장치가 뜨지 않는다
+if [ -n "$(val HUB_HTTPS_PROXY)" ]; then  # 외부 AI 방식(api·bedrock): 허브가 중계를 거쳐야 단계별 조사가 돈다
+  if [[ "$prof" != *,bedrock,* ]]; then echo "  [실패] 외부 AI 방식인데 COMPOSE_PROFILES($(val COMPOSE_PROFILES))에 bedrock이 없습니다"; fail=1
+  elif [ -n "$("${C[@]}" ps --status running -q bedrock-proxy 2>/dev/null)" ]; then echo "  [통과] 외부 AI 중계(bedrock-proxy)"
+  else echo "  [실패] 외부 AI 방식인데 중계(bedrock-proxy)가 떠 있지 않습니다"; fail=1; fi
+fi
+if [ "$(val GEAR_ON)" = 1 ] && [[ "$prof" != *,gear,* ]]; then
+  echo "  [실패] 장비를 켰는데(GEAR_ON=1) COMPOSE_PROFILES($(val COMPOSE_PROFILES))에 gear가 없어 장비가 뜨지 않습니다"; fail=1
+elif [ "$(val GEAR_ON)" = 1 ]; then  # 조사 체험의 장비
   if [ "$(val APPLOG_FS)" = none ]; then  # 서버만: 호스트의 막기(로컬은 이 PC에 걸지 않는다)
     if gear-host-guard --check >/dev/null 2>&1; then echo "  [통과] host-guard"; else echo "  [실패] host-guard가 걸려 있지 않습니다(gear-host-guard --check)"; fail=1; fi
   fi

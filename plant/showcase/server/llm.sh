@@ -31,13 +31,14 @@ dc() { (cd "$APPDIR" && set_compose "$RUNTIME" "$SECRETS_ENV" && "${C[@]}" "$@")
 
 write_env() {  # 방식에 따라 달라지는 줄만 바꿔 쓴다(나머지는 deploy.sh가 쓴 그대로)
   local tmp; tmp=$(mktemp "$RUNTIME.XXXX")
-  grep -vE '^(HUB_TOML_NAME|HUB_HTTPS_PROXY|LLM_PROXY_HOST|BEDROCK_CRED_DIR|COMPOSE_PROFILES)=' "$RUNTIME" > "$tmp" || true
+  grep -vE '^(HUB_TOML_NAME|HUB_HTTPS_PROXY|LLM_PROXY_HOST|BEDROCK_CRED_DIR)=' "$RUNTIME" > "$tmp" || true
   echo "BEDROCK_CRED_DIR=$CREDS" >> "$tmp"
   case "$(mode)" in
-    bedrock) printf '%s\n' "HUB_TOML_NAME=hub.bedrock.toml" "HUB_HTTPS_PROXY=http://bedrock-proxy:3128" "COMPOSE_PROFILES=bedrock" >> "$tmp" ;;
-    api) printf '%s\n' "HUB_TOML_NAME=hub.api.toml" "HUB_HTTPS_PROXY=http://bedrock-proxy:3128" "LLM_PROXY_HOST=api.anthropic.com" "COMPOSE_PROFILES=bedrock" >> "$tmp" ;;
+    bedrock) printf '%s\n' "HUB_TOML_NAME=hub.bedrock.toml" "HUB_HTTPS_PROXY=http://bedrock-proxy:3128" >> "$tmp" ;;
+    api) printf '%s\n' "HUB_TOML_NAME=hub.api.toml" "HUB_HTTPS_PROXY=http://bedrock-proxy:3128" "LLM_PROXY_HOST=api.anthropic.com" >> "$tmp" ;;
   esac
   chmod 0644 "$tmp"; mv "$tmp" "$RUNTIME"
+  bash "$APPDIR/server/profiles.sh" "$RUNTIME"  # 중계(bedrock)는 HUB_HTTPS_PROXY 로, 장비(gear)는 GEAR_ON 으로 한 곳에서 다시 계산한다
   install -d -m 0500 -o 10500 -g 10500 "$CREDS"  # 앱 계정(10500)만 읽는다
 }
 
