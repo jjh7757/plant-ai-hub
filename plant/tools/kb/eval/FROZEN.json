@@ -27,5 +27,18 @@
       "eval/gold-test2.toml": "197e0ff224f279e0f3c61c8c226d812d4c62dd43c43775ba9ea4e67cbb25d8b7"
     },
     "gold_note": "정답은 어느 방식도 test2로 돌려 보기 전에 정했다."
+  },
+  "round3": {
+    "frozen": "2026-12-18",
+    "note": "그래프 연결 시험의 기준. 관계 추출, 짝 표, 허브 도구를 만들기 전에 정했다.",
+    "sha256": {
+      "eval/ROUND3.md": "704ace8aa25fa4323130d0b167d0d1d7f617342c93229e528eee8a2b821c6515",
+      "sources/kb-map.toml": "b77b1652f06ab5a6c2eadde89d2e69055f85f36af1e85f8b3990175bd3f89a09",
+      "eval/questions-graph.toml": "d83011fd4d701077102b6f5df3cf0a1f5488abef9689e46ebc755dd25c4e04a1",
+      "eval/gold-graph.toml": "b18a53b1ea6eb0a6281111de89a476f0aa8c30cff3938e0ded4904dbae1e950d"
+    },
+    "graph_hash": "690aaf08503b164af1c7b4ffedd4bc2a5aa174deead27578aaa89b48ebd57c47",
+    "map_note": "짝 표는 정답 파일(gold-graph.toml)을 열기 전에 채워 고정했다.",
+    "gold_note": "질문과 정답은 짝 표를 보지 않은 에이전트가 썼다. 짝 표의 해시는 이 파일들이 오기 전에 고정했다."
   }
 }

@@ -8,6 +8,9 @@
 - `references`는 이 조사에서 모델에게 보여 준 카드만, 다섯 개까지. 제목·번호·판·원문 주소는 **허브가 저장된 카드에서** 붙인다.
 - 결론 글의 기법 번호(`T1110`, `T1110.001`)가 이 조사에서 모델에게 보여 준 글(첫 자료·기록·카드)에 없으면 번호만 지우고 건수(`kb_ids_removed`)를 적는다.
 - 검색은 조사 한 건에 `[kb] max_searches`번. 넘는 것은 에이전트에게 주지 않고 `too_many_searches`로 모델에 돌려준다(조회 30번에도 함께 센다).
+- 2단계 `kb.related`(5.5절)는 이 조사가 쓰는 판에 관계가 있을 때만 보인다(`tool_visible`·`settle`). 관계가 없는 판이면 1단계와 바이트까지 같다.
+  보여 준 카드의 번호만 받고(`unknown_id`) `[kb] max_related`번까지(`too_many_related`). `kb.*`이므로 근거 수에 들지 않고,
+  `evidence`·`references`에 적힌 `kb.related` ref는 그 기법의 카드로 바꿔 싣는다(참고한 자료에는 카드만 실린다).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from . import release as kbrel
 from . import tools as kbtools
 from .models import KbDoc, KbRelease
 
+RELATED = "kb.related"
 ID_RE = re.compile(r"(?<![A-Za-z0-9])T\d{4}(?:\.\d{3})?(?![0-9])", re.I)
 _HASH12 = re.compile(r"[0-9a-f]{12}")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -51,10 +55,20 @@ class KbTurn:
     left: int
     cards: dict[str, dict] = field(default_factory=dict)  # 보여 준 카드 ref → 저장된 카드의 제목·번호·판·원문 주소
     allowed: frozenset[str] = frozenset()  # 보여 준 글에 있던 기법 번호
+    # 2단계(5.5절). `graph`: 이 조사가 쓰는 판에 관계가 있다. `related`: 이 차례에 `kb_related`가 모델에 보인다(`settle`이 정한다)
+    graph: bool = False
+    related: bool = False
+    related_left: int = 0
+    related_ids: frozenset[str] = frozenset()  # kb.related가 받는 번호: 보여 준 카드의 번호(하위 카드면 상위 번호도)
+    redirects: dict = field(default_factory=dict)
+    related_cards: dict[str, str] = field(default_factory=dict)  # 보여 준 kb.related 결과 ref → 그 기법의 카드 ref
 
     # ---- ⑦ 모델이 고른 조회
     def limit(self, c: dict) -> dict:
-        """`check_call`을 통과한 `kb.search` 조회에 검색 횟수를 세고 검색어를 다른 모델 글처럼 정리한다."""
+        """`check_call`을 통과한 `kb.search` 조회에 검색 횟수를 세고 검색어를 다른 모델 글처럼 정리한다.
+        `kb.related`는 보여 준 카드의 번호인지 보고(`unknown_id`) 횟수를 센다(`too_many_related`)."""
+        if c.get("tool") == RELATED and c.get("status") == "대기":
+            return self._limit_related(c)
         if c.get("tool") != kbtools.TOOL or c.get("status") != "대기":
             return c
         if self.left <= 0:
@@ -64,6 +78,17 @@ class KbTurn:
             return c | {"status": "거절", "error": "invalid_args", "message": "query가 비었다."}
         self.left -= 1
         return c | {"args": {**c["args"], "query": q}}
+
+    def _limit_related(self, c: dict) -> dict:
+        from .related import accepts, norm_id
+
+        if self.related_left <= 0:
+            return c | {"status": "거절", "error": "too_many_related", "message": "이 조사의 kb_related 횟수를 다 썼다. 기록으로 확인한다."}
+        tid = norm_id(c["args"].get("id"))
+        if not accepts(tid, self.related_ids, self.redirects):
+            return c | {"status": "거절", "error": "unknown_id", "message": "이 조사에서 kb_search가 보여 준 카드의 번호만 받는다."}
+        self.related_left -= 1
+        return c | {"args": {**c["args"], "id": tid}}
 
     # ---- 결론
     def split(self, raw: Any, known: dict[str, str]) -> Any:
@@ -88,8 +113,10 @@ class KbTurn:
         rows = raw.get("references") if isinstance(raw.get("references"), list) else []
         for x in rows[:30]:
             ref = x.get("ref").strip() if isinstance(x, dict) and isinstance(x.get("ref"), str) else None
-            if ref in self.cards and ref in known and ref not in {r["ref"] for r in refs} and len(refs) < kb_guide.MAX_REFERENCES:
-                refs.append({"ref": ref, "why": text(x.get("why"), 200), **self.cards[ref]})
+            # kb.related 결과를 적었으면 그 기법의 카드로 바꿔 싣는다(참고한 자료에는 카드만 실린다, 5.5절)
+            card = ref if ref in self.cards else self.related_cards.get(ref) if ref in known else None
+            if card in self.cards and ref in known and card not in {r["ref"] for r in refs} and len(refs) < kb_guide.MAX_REFERENCES:
+                refs.append({"ref": card, "why": text(x.get("why"), 200), **self.cards[card]})
             else:
                 dropped += 1
         out["references"] = refs
@@ -138,7 +165,10 @@ class KbTurn:
         return n
 
     def audit(self, shown: dict | None) -> dict:
-        d: dict[str, Any] = {"guide_sha": kb_guide.GUIDE_SHA, "release": (self.release or {}).get("hash"), "searches_left": self.left}
+        d: dict[str, Any] = {"guide_sha": kb_guide.GUIDE_SHA_RELATED if self.related else kb_guide.GUIDE_SHA, "release": (self.release or {}).get("hash"),
+                             "searches_left": self.left}
+        if self.related:
+            d["related_left"] = self.related_left
         if shown:
             d |= {"references": len(shown.get("references") or []), "ids_removed": shown.get("kb_ids_removed", 0)}
         return d
@@ -155,9 +185,11 @@ def prepare(s: Session, scope: str, m: Any, entries: list[dict], refs: list[str]
     if row is None:
         return None
     c = kbconfig.current()
-    given = 0
+    given = given_related = 0
     for raw in s.scalars(select(LgInvestTurn.calls).where(LgInvestTurn.scope == scope)):
-        given += sum(x.get("tool") == kbtools.TOOL and x.get("status") != "거절" for x in json.loads(raw or "[]"))
+        calls = json.loads(raw or "[]")
+        given += sum(x.get("tool") == kbtools.TOOL and x.get("status") != "거절" for x in calls)
+        given_related += sum(x.get("tool") == RELATED and x.get("status") != "거절" for x in calls)
     pin = kbtools.pinned(s, scope)
     allowed = set()
     for h in entries:
@@ -165,11 +197,17 @@ def prepare(s: Session, scope: str, m: Any, entries: list[dict], refs: list[str]
             allowed |= ids_in(h.get("text") or "")
     cards: dict[str, dict] = {}
     rows: dict[str, KbRelease | None] = {}
+    related_of: dict[str, str] = {}
     for r in refs:
         item = m.items.get(r)
         if item is None or item.agent_view is None:
             continue
         allowed |= ids_in(item.agent_view)
+        if item.tool_cd == RELATED:
+            rid = json.loads(item.agent_view).get("id")
+            if isinstance(rid, str):
+                related_of[r] = rid
+            continue
         if item.tool_cd != kbtools.TOOL or not (item.section or "").startswith("kb@"):
             continue
         h = item.section.split("@", 1)[1]
@@ -183,7 +221,38 @@ def prepare(s: Session, scope: str, m: Any, entries: list[dict], refs: list[str]
         src = next((x for x in kbrel.sources_of(rel) if isinstance(x, dict) and x.get("key") == doc.source), {})
         cards[r] = {"id": doc.doc_id, "title": doc.title, "source": src.get("name") or doc.source, "version": src.get("version"),
                     "url": doc.url, "release": rel.pack_hash[:12]}
-    return KbTurn(_release_info(pin) if pin else None, max(0, c.max_searches - given), cards, frozenset(allowed))
+    turn = KbTurn(_release_info(pin) if pin else None, max(0, c.max_searches - given), cards, frozenset(allowed))
+    if kbrel.has_graph(s, row):  # 2단계: 관계가 든 판(5.5절)
+        from .related import card_ids, redirects_of
+
+        by_id = {}
+        for ref, x in cards.items():
+            by_id.setdefault(x["id"], ref)
+        linked = {}
+        for ref, rid in related_of.items():  # kb.related 결과 → 그 기법의 카드(같은 번호, 없으면 보여 준 하위 기법 카드)
+            card = by_id.get(rid) or next((cr for cid, cr in by_id.items() if cid.startswith(rid + ".")), None)
+            if card is not None:
+                linked[ref] = card
+        turn.graph, turn.related_left = True, max(0, c.max_related - given_related)
+        turn.related_ids, turn.redirects, turn.related_cards = frozenset(card_ids(list(by_id))), redirects_of(row), linked
+    return turn
+
+
+def tool_visible(kb: KbTurn | None, tool_cd: str, granted) -> bool:
+    """이 차례에 `kb.*` 도구를 모델에 보일 수 있는가. `kb.related`는 관계가 든 판이고 `kb.search`도 허용됐을 때만(관계가 없는 판이면 1단계와 같다)."""
+    if not tool_cd.startswith("kb."):
+        return True
+    if kb is None:
+        return False
+    return tool_cd != RELATED or (kb.graph and kbtools.TOOL in granted)
+
+
+def settle(kb: KbTurn | None, tools: dict[str, str]) -> KbTurn | None:
+    """모델에 보일 도구가 정해진 뒤: `kb.search`가 없으면 None(지금과 같다), 있으면 `kb_related`가 보이는지 적는다(지침 한 줄과 감사)."""
+    if kb is None or kbtools.TOOL not in tools.values():
+        return None
+    kb.related = RELATED in tools.values()
+    return kb
 
 
 def counts_meta(raw: Any) -> dict | None:
@@ -201,8 +270,16 @@ def result_text(m: Any, call: dict, cap: int) -> tuple[str, list[str]]:
     cap = min(cap, kbtools.RESULT_CHARS)
     counts = dict(call.get("counts") or {})
     meta = counts.pop("kb", None)
+    graph = counts.pop("graph", None)
     counts.pop("groups", None)
-    head = "\n".join([*kb_guide.head_lines(meta), "건수: " + sanitize.escape_data(json.dumps(counts, ensure_ascii=False, separators=(",", ":")))])
+    lines = kb_guide.head_lines(meta)
+    if isinstance(graph, dict):  # kb.related에 host를 줘 구성 정보를 읽었다: sys.*와 같은 [설계 자료] 줄(AI 10 6.2절)
+        from ..sg import tools as sgtools
+
+        lines += [sgtools.HEADER_FIXED, f"판 {graph['hash']} · 만든 시각 {graph.get('generated_at', '-')} · 적용 {graph.get('applied_at', '-')}"]
+        if graph.get("pending"):
+            lines.append(sgtools.PENDING_NOTE)
+    head = "\n".join([*lines, "건수: " + sanitize.escape_data(json.dumps(counts, ensure_ascii=False, separators=(",", ":")))])
     blocks, shown, cut = m.blocks(call.get("refs") or [], cap - len(head) - 100, newest=False)
     if cut:
         head += f"\n[잘림] 글자 상한 때문에 앞의 {len(blocks)}건만 싣고 {cut}건을 뺐다."

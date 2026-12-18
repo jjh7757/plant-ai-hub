@@ -43,6 +43,19 @@ uv run pytest
 - `manifest.json`: 원본마다 key·version·파일 sha256(잠금 값)·카드 수, 영역별·원본별 카드 수, 통계, `dropped`, `pack_hash`(= sha256 of `"cards:<cards.jsonl sha256>\nredirects:<redirects.json sha256>\n"`).
 - `NOTICE.md`: 원본마다 이름·판·이용 조건·`notice` 문구·license_url과 이용 조건 전문(ATT&CK LICENSE.txt 포함).
 
+## 관계와 짝 표
+
+설계서 16의 5절(2단계 그래프 연결)의 재료. 카드·`pack_hash`와 따로 만든다(`cards.jsonl`은 그대로, 관계는 `manifest.graph.graph_hash`).
+
+- `build`가 `kb-pack/`에 더 만드는 것: `edges.jsonl`(한 줄에 관계 하나: `상위`·`탐지`·`완화`, 번호는 ATT&CK 바깥 번호, 탐지는 기법과 기록 요소 한 쌍에 한 줄이고 거쳐 온 전략·분석·플랫폼·기록 이름은 `via`, 카드로 남은 기법만), `components.json`(기록 요소와 탐지하는 기법 수), `mitigations.json`, `map.json`.
+- **짝 표 `sources/kb-map.toml`**: 사람이 쓴다. 기록 요소(DC…)마다 `record`(`로그`·`변경`·`프로세스`·`로그인`·`통신`·`반출` 또는 `없음`, 빈 글은 미정)와 한 문장 `note`. 뼈대는 `uv run plantkb map-skeleton`(이미 있으면 `--force`, 적은 값은 지킨다). `build`는 잘못된 `record` 값과 표에 없는 기록 요소가 있으면 실패하고, 빈 글은 `map.json`에 `미정`으로 싣고 `manifest.graph.unmapped`에 센다.
+- `plantkb/graph.py`(단독 파일, 허브가 베껴 간다): `Graph.load(pack_dir).related("T1046")` → 제목·상위·`look_at`(기록 요소·우리 기록 종류·기록 이름)·완화책. 하위 기법에 탐지가 없으면 상위 것을 `inherited: true`로 쓴다. 옛 번호도 받고 없는 번호는 `None`. 같은 `record`가 여러 줄에 나와도 합치지 않는다.
+- 사람이 보는 표: `uv run plantkb related T1046`.
+- 허브는 이 파일을 `hub/modules/kb/graph.py`로 그대로 베껴 쓴다(허브 시험이 두 파일이 같은지 본다). 허브는 관계가 든 판의 식별값을 카드 해시와 `graph_hash`를 합친 값으로 한다.
+- **그래프 연결 시험** `uv run plantkb eval-graph --graph-json <구성 정보 파일> --final`(`plantkb/evalgraph.py`, `eval/ROUND3.md`): `questions-graph.toml`·`gold-graph.toml`로
+  기법 찾기(영어 글자 검색, 영역 보안, 다섯 장, 문턱 9.0)·기록 종류·수집 상태·그래프 맞음·끝까지 맞음을 잰다. 서버별 수집 상태는 수집기 판의 `수집` 엣지에서 허브 `sg/graph.py`의
+  `collect_states`와 같은 규칙으로 만든다(없는 서버·판이 없으면 `모름`). `--final`이 없으면 돌지 않고, 결과는 `eval/results/graph-<시각>.json`과 질문별 한 줄(틀린 까닭)이다.
+
 ## 이번에 만든 결과(2026-12-18, ATT&CK 20.1)
 
 받은 파일 37개(이용 조건 4개 포함), 55,781,304바이트. build: **카드 1,114장**, pack_hash `b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f`(두 번 만들어 같음).

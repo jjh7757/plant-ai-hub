@@ -62,7 +62,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
 | `sg` | 시스템 그래프(AI 10): IF-AI-29 받기·검사·`graph_hash` 재계산, 판 보관(본문 암호화)·`대기`→`적용`→`지난`, 조회 도구 `sys.*`(`tools.py`), 설정 `[sg]`(`config.py`), 예약 작업 `SG.GRAPH.PURGE`(`jobs/`). 설명은 아래 "시스템 그래프(10)" | `sg_graph` |
-| `kb` | 지식 검색(AI 16): kb-pack 싣기(`pack_hash` 재계산·카드 주입 의심 검사)·`대기`→`적용`→`지난`(실은 사람 ≠ 적용한 사람), 글자 검색(`search.py`, `plant/tools/kb/plantkb/search.py`의 복사본), 조회 도구 `kb.search`(`tools.py`), 조사에 붙이기(`invest.py`), 설정 `[kb]`(`config.py`), 적용 API(`screen_api.py`). 설명은 아래 "지식 검색(16)" | `kb_release` `kb_doc` |
+| `kb` | 지식 검색(AI 16): kb-pack 싣기(`pack_hash` 재계산·카드 주입 의심 검사)·`대기`→`적용`→`지난`(실은 사람 ≠ 적용한 사람), 글자 검색(`search.py`, `plant/tools/kb/plantkb/search.py`의 복사본), 조회 도구 `kb.search`(`tools.py`)와 2단계 `kb.related`(`related.py`, 관계 조회 `graph.py`는 `plantkb/graph.py`의 복사본), 조사에 붙이기(`invest.py`), 설정 `[kb]`(`config.py`), 적용 API(`screen_api.py`). 설명은 아래 "지식 검색(16)" | `kb_release` `kb_doc` `kb_graph` `kb_edge` |
 | `rt` | RT 필름 선판독 중계(AI 09): IF-AI-26 받기, 모델 확인·등급·차단 스위치, IF-AI-28 영상 가져오기, 사내 판독 서버 호출, IF-AI-27 보내기, 모델 반입(`intake.py`), 예약 작업 `RT.PREREAD`(`jobs/`) | `rt_req` `rt_img` (+ `lg_switch` `rt` 줄, `lg_model`) |
 
 ## 주소
@@ -576,6 +576,7 @@ enabled = false   # 꺼져 있거나 적용된 판이 없으면 kb.search·지�
 mode = "text"     # 글자 검색(BM25)만 만들었다
 top_k = 5         # 결과 카드 수(줄일 수만 있다)
 max_searches = 4  # 조사 한 건의 검색 횟수(줄일 수만 있다, 조회 30번에도 함께 센다)
+max_related = 3   # 조사 한 건의 kb.related 횟수(줄일 수만 있다, 2단계)
 min_score = 9.0   # 문턱. 번호가 정확히 맞은 카드는 문턱과 상관없이 남는다
 ```
 
@@ -604,4 +605,20 @@ uv run hub kb apply b8ac0c3d9450 --by 120015                      # 실은 사�
 - 화면: 조사 상세의 "근거 자료" 탭에서 원인의 근거 아래에 "참고한 자료"(번호·제목, 출처와 판, AI가 적은 까닭, 원문 링크 새 창). 첫 쪽에는 없다. 참고한 글이 없으면 칸을 그리지 않는다. 지운 기법 번호가 있으면 한 문장으로 알린다.
 - 감사 `조사기록`의 `kb` 칸: 참고한 글 수·판·지운 번호 수. 경보 에이전트는 매니페스트 1.5.0이 `kb.search`를 더 요청한다(도구가 늘면 IT-OPS가 다시 허용해야 하고, 허용하지 않으면 지금처럼 돈다).
 
-아직 없는 것: "저장된 글 보기", 뜻 검색, 관계(2단계).
+**관계(2단계, 5절) `kb.related`.** 묶음에 관계 파일(`edges.jsonl`·`components.json`·`mitigations.json`·`map.json`)이 있으면 `hub kb load`가 함께 싣는다(`kb_graph`·`kb_edge`).
+`manifest.graph.graph_hash`를 다시 계산해 다르면 거절하고, 관계의 글(기록 요소·완화책 이름, 짝 표의 note, 기록 이름)도 주입 의심 검사를 거친다.
+판의 식별값은 관계가 없으면 카드 해시 그대로(1단계에서 실은 판과 같다), 있으면 카드 해시와 관계 해시를 합친 값이다(같은 카드라도 관계가 다르면 새 판). 실은 사람 ≠ 적용한 사람은 같다.
+관계 조회 코드 `kb/graph.py`는 `plant/tools/kb/plantkb/graph.py`의 복사본이다(같은지 시험한다).
+- 보이는 조건: `kb.search`가 보이고, 이 조사가 쓰는 판에 관계가 있고, 설치 때 `kb.related`를 허용했을 때. 그때만 지침 한 줄(`kb_guide.RELATED_RULE`)이 더해지고 감사의 지침 해시가 `GUIDE_SHA_RELATED`가 된다.
+  **관계가 없는 판이면 지침·도구 목록·결론 양식이 1단계와 바이트까지 같다**(1단계 켬 상태의 해시를 `tests/test_kb_related.py`에 고정했다).
+- 인자 `id`(이 조사에서 `kb.search`가 보여 준 카드의 번호만. 하위 카드를 보여 줬으면 상위 번호도, 옛 번호는 새 번호의 카드를 보여 줬을 때. 아니면 `unknown_id`), `host`(선택).
+  조사 한 건에 `[kb] max_related`(3, 줄일 수만)번, 조회 30번에 함께 센다(넘으면 `too_many_related`). 모델이 고른 조회로만(에이전트가 부르면 409 `kb_model_only`).
+- 결과: `look_at`은 우리 기록 종류별로 합친 줄(`record`·`tool`(`rec_flows` 꼴)·`state`·`needs`·`note`)과 우리 기록으로 볼 수 없는 기록 요소를 모은 한 줄(`record: null`, 이름 8개까지).
+  짝이 하나도 없으면 `visible: false`. 상위 기법의 탐지를 물려받았으면 `inherited: true`. 완화책은 `M1030 Network Segmentation` 꼴로 6개까지.
+- `host`를 주면 구성 정보(`[sg]`)의 `collect_states` 값을 그대로 싣는다. `[sg] model_tools = false`여도 읽는다. 쓸 수 있는 구성 정보가 없으면 `모름`이고
+  `state_reason`에 까닭 한 낱말(`구성 정보 없음`·`보낼 수 없음`(외부 공급자 `none`, 시연 전용 공급자)·`한도`·`서버 모름`). 구성 정보의 판 고정과 조사당 항목 수는 `sys.*`와 같이 쓴다
+  (구성 정보를 읽은 결과 항목에 `sg@<판>` 표지를 달고 `sg/tools.py`가 함께 센다). `host`가 든 결과는 대외비(3)이고 머리에 `[설계 자료]` 줄이 더 붙는다. 없으면 공개(1).
+- `kb.*`라 근거 수에 들지 않는다. `evidence`·`references`에 적힌 `kb.related` ref는 **그 기법의 카드로 바꿔** 싣는다(참고한 자료에는 카드만 실린다).
+- 판 목록 API의 판마다 `graph{card_hash, graph_hash, edges}`(관계가 없으면 `null`), `config.max_related`가 더해졌다.
+
+아직 없는 것: "저장된 글 보기", 뜻 검색.

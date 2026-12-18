@@ -522,14 +522,19 @@ def _kb(a) -> int:
     try:
         if a.kb_cmd == "load":
             row = kbrel.load(cfg.database, Path(a.dir), a.by)
-            print(f"실었습니다: {row.pack_hash[:12]} 대기, 카드 {row.card_count}장 ({', '.join(kbrel.source_names(row))}). 실은 사람 {row.loaded_by}. "
+            with cfg.database.session() as s:
+                g = kbrel.graph_json(s, row)
+            rel = f", 관계 {g['edges']}개(관계 해시 {g['graph_hash'][:12]}, 카드 해시 {g['card_hash'][:12]})" if g else ""
+            print(f"실었습니다: {row.pack_hash[:12]} 대기, 카드 {row.card_count}장{rel} ({', '.join(kbrel.source_names(row))}). 실은 사람 {row.loaded_by}. "
                   f"다른 IT-OPS가 `hub kb apply {row.pack_hash[:12]} --by 사번`으로 적용해야 씁니다.")
             return 0
         with cfg.database.session() as s:
             if a.kb_cmd == "show":
                 rows = kbrel.releases(s)
                 for r in rows:
-                    print(f"{r.status} {r.pack_hash[:12]}: 카드 {r.card_count}장, {', '.join(kbrel.source_names(r))}, 실음 {r.loaded_by} {r.loaded_at:%Y-%m-%d %H:%M}"
+                    g = kbrel.graph_json(s, r)
+                    rel = f", 관계 {g['edges']}개" if g else ""
+                    print(f"{r.status} {r.pack_hash[:12]}: 카드 {r.card_count}장{rel}, {', '.join(kbrel.source_names(r))}, 실음 {r.loaded_by} {r.loaded_at:%Y-%m-%d %H:%M}"
                           + (f", 적용 {r.applied_by} {r.applied_at:%Y-%m-%d %H:%M}" if r.applied_at else ""))
                 if not rows:
                     print("실은 판 없음")

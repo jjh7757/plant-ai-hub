@@ -43,7 +43,7 @@ def go(hub, card_on=False):
 
 def test_매니페스트는_1_4_0이고_sys_도구_넷을_요청한다():
     m = json.loads((config.AGENT_DIR / "manifest.json").read_text(encoding="utf-8"))
-    assert m["version"] == "1.5.0" and {"sys.map", "sys.host", "sys.reach", "sys.where"} <= set(m["tools"])
+    assert m["version"] == "1.6.0" and {"sys.map", "sys.host", "sys.reach", "sys.where"} <= set(m["tools"])
 
 
 def test_카드는_기본_꺼짐이라_sys를_부르지_않는다():

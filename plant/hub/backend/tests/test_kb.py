@@ -171,7 +171,7 @@ def tool_texts(req) -> list[str]:
 
 
 @pytest.mark.parametrize("raw", [{"mode": "hybrid"}, {"mode": "vector"}, {"top_k": 6}, {"max_searches": 5}, {"max_searches": 0},
-                                 {"enabled": "true"}, {"max_related": 3}, {"min_score": "9"}, {"min_score": -1}])
+                                 {"enabled": "true"}, {"max_related": 4}, {"max_related": 0}, {"min_score": "9"}, {"min_score": -1}])
 def test_kb_설정이_틀리면_뜨지_않는다(raw):
     with pytest.raises(kbconfig.KbConfigError):
         kbconfig.parse(raw)
@@ -312,7 +312,7 @@ def test_머리말과_결론_양식은_kb_모듈_전과_바이트까지_같다()
         assert sha(investigate.system_head(*combo)) == BEFORE_HEADS[key], key
         assert spec_sha(investigate.conclude_spec(*combo)) == BEFORE_SPECS[key], key
     assert "references" not in json.dumps(investigate.CONCLUDE_SPEC.parameters)
-    assert INVESTIGATE_TOOLS[-1] == "kb.search"
+    assert INVESTIGATE_TOOLS[-2:] == ("kb.search", "kb.related")
 
 
 @pytest.mark.parametrize("state", ["꺼짐", "대기만", "꺼짐+적용"])

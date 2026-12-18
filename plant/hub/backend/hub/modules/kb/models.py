@@ -4,7 +4,10 @@
   옛 ATT&CK 번호 → 새 번호(`redirects.json`)도 판에 함께 둔다.
 - `kb_doc`: 카드 한 장이 한 줄. `text`는 모델에 보일 글(1,000자 이하), `index_text`는 찾기에만 쓰는 글이다.
   지난 판의 카드는 그 판을 쓴 조사 기록이 남아 있는 동안 지우지 않는다(지우는 작업은 두지 않았다).
-- 뜻 검색의 `kb_vector`, 2단계의 `kb_edge`는 만들지 않았다.
+- `kb_graph`·`kb_edge`(2단계, 5절): 묶음에 관계 파일이 있을 때만 판에 붙는다. `kb_graph`는 판 하나에 한 줄(카드 해시·관계 해시,
+  기록 요소·완화책·짝 표 JSON), `kb_edge`는 관계 하나가 한 줄(`상위`·`탐지`·`완화`, 탐지가 거쳐 온 것은 `via` JSON).
+  관계가 든 판의 `pack_hash` 칸은 카드 해시와 관계 해시를 합친 판 식별값이다(`release.release_hash`). 관계가 없는 판은 지금처럼 카드 해시 그대로다.
+- 뜻 검색의 `kb_vector`는 만들지 않았다.
 """
 
 from __future__ import annotations
@@ -50,3 +53,26 @@ class KbDoc(Base, CompanyMixin):
     source: Mapped[str] = mapped_column(Str(40))  # 원본 key(attack·ms-sql…)
     url: Mapped[str | None] = mapped_column(Str(500))
     license: Mapped[str | None] = mapped_column(NStr(100))
+
+
+class KbGraph(Base, CompanyMixin):
+    __tablename__ = "kb_graph"
+    kb_graph_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    pack_hash: Mapped[str] = mapped_column(Char(64), unique=True)  # 판(kb_release.pack_hash)
+    card_hash: Mapped[str] = mapped_column(Char(64))  # manifest의 pack_hash(카드·리다이렉트)
+    graph_hash: Mapped[str] = mapped_column(Char(64))  # manifest.graph.graph_hash(관계 파일 넷)
+    components: Mapped[str] = mapped_column(NText)  # JSON [{id, name, description, techniques}]
+    mitigations: Mapped[str] = mapped_column(NText)  # JSON [{id, name}]
+    mapping: Mapped[str] = mapped_column(NText)  # JSON [{id, name, record, note}] 짝 표(map.json)
+    edge_count: Mapped[int] = mapped_column(Int)
+
+
+class KbEdge(Base, CompanyMixin):
+    __tablename__ = "kb_edge"
+    __table_args__ = (Index("ix_kb_edge_release", "pack_hash"),)
+    kb_edge_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    pack_hash: Mapped[str] = mapped_column(Char(64))  # 판
+    src: Mapped[str] = mapped_column(Str(100))  # 출발(T…·M…)
+    rel: Mapped[str] = mapped_column(NStr(10))  # 상위·탐지·완화
+    dst: Mapped[str] = mapped_column(Str(100))  # 도착(T…·DC…)
+    via: Mapped[str | None] = mapped_column(NText)  # 탐지가 거쳐 온 전략·분석·플랫폼·기록 이름(JSON)

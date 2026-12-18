@@ -1,0 +1,145 @@
+# 그래프 연결 시험 정답. 질문과 같은 에이전트가 ATT&CK 원본과 수집 코드를 읽고 정했다.
+[[g]]
+id = "G01"
+techniques = ["T1110.003", "T1110"]
+must = ["로그인"]
+states = { "로그인" = "수집" }
+basis = "DC0002 User Account Authentication: 계정 인증 실패가 탐지 자료의 전부이고 우리 로그인 기록(성공·실패)과 같은 정보"
+
+[[g]]
+id = "G02"
+techniques = ["T1558.003", "T1558"]
+must = ["로그인"]
+states = { "로그인" = "수집안함" }
+basis = "DC0067 Logon Session Creation(4624·4648)과 DC0088 Logon Session Metadata(4672)가 로그인 기록에 해당. DC0084 AD Credential Request(4769)와 DC0035 Process Access는 해당하는 종류가 없다"
+
+[[g]]
+id = "G03"
+techniques = ["T1053.003", "T1053"]
+must = ["프로세스", "변경"]
+states = { "프로세스" = "수집", "변경" = "수집" }
+basis = "DC0032 Process Creation은 프로세스, DC0061 File Modification(crontab 쓰기)은 설정 파일 줄 변경이라 변경. 변경은 시스템 설정 파일의 수정을 뜻하는 것으로 읽음(판단 여지 있음)"
+
+[[g]]
+id = "G04"
+techniques = ["T1136.001", "T1136"]
+must = ["프로세스"]
+states = { "프로세스" = "수집안함" }
+basis = "DC0032 Process Creation(Sysmon 1·계정 만드는 명령 실행)이 프로세스. DC0014 User Account Creation은 해당 종류 없음. /etc/passwd 쓰기(DC0061)는 설정 파일이 아니라고 보아 넣지 않음"
+
+[[g]]
+id = "G05"
+techniques = ["T1548.003", "T1548"]
+must = ["프로세스", "변경"]
+states = { "프로세스" = "수집안함", "변경" = "수집안함" }
+basis = "DC0034 Process Metadata(sudo 실행 때 euid와 uid 차이)는 프로세스, DC0061 File Modification(/etc/sudoers 수정)은 설정 파일 변경이라 변경"
+
+[[g]]
+id = "G06"
+techniques = ["T1070.003", "T1070"]
+must = ["프로세스"]
+states = { "프로세스" = "수집" }
+basis = "DC0032 Process Creation(execve)이 프로세스. DC0040 File Deletion은 해당 종류 없음"
+
+[[g]]
+id = "G07"
+techniques = ["T1046"]
+must = ["프로세스", "통신"]
+states = { "프로세스" = "수집안함", "통신" = "차단만" }
+basis = "DC0032 Process Creation은 프로세스, DC0078 Network Traffic Flow·DC0082 Network Connection Creation은 통신(방화벽이 막은 것만). DC0085 Network Traffic Content는 해당 종류 없음"
+
+[[g]]
+id = "G08"
+techniques = ["T1021.004", "T1021"]
+must = ["프로세스", "로그인", "통신"]
+states = { "프로세스" = "수집", "로그인" = "수집안함", "통신" = "차단만" }
+basis = "DC0032 Process Creation은 프로세스, DC0067 Logon Session Creation은 로그인, DC0078 Network Traffic Flow(TCP 22)는 통신. DC0085는 해당 종류 없음"
+
+[[g]]
+id = "G09"
+techniques = ["T1560"]
+must = ["프로세스"]
+states = { "프로세스" = "수집" }
+basis = "DC0032 Process Creation(4688)·DC0064 Command Execution(tar, gzip 실행)이 프로세스(명령줄 포함). DC0039 File Creation, DC0016 Module Load는 해당 종류 없음"
+
+[[g]]
+id = "G10"
+techniques = ["T1095"]
+must = ["통신"]
+states = { "통신" = "차단만" }
+basis = "DC0082 Network Connection Creation·DC0078 Network Traffic Flow가 통신(방화벽이 막은 것만 보임). DC0085 Network Traffic Content는 해당 종류 없음"
+
+[[g]]
+id = "G11"
+techniques = ["T1041"]
+must = ["프로세스", "통신"]
+states = { "프로세스" = "수집", "통신" = "차단만" }
+basis = "DC0032 Process Creation은 프로세스, DC0082 Network Connection Creation·DC0078 Network Traffic Flow는 통신. DC0055 File Access, DC0085는 해당 종류 없음"
+
+[[g]]
+id = "G12"
+techniques = ["T1486"]
+must = ["프로세스"]
+states = { "프로세스" = "수집" }
+basis = "DC0032 Process Creation이 프로세스. DC0061 File Modification은 사용자 데이터 파일의 변경이라 설정 파일 줄 변경(변경)이 아님. DC0039 File Creation은 해당 종류 없음"
+
+[[g]]
+id = "G13"
+techniques = ["T1667"]
+must = ["로그"]
+states = { "로그" = "수집" }
+basis = "DC0038 Application Log Content(메일 서버의 받은 편지 활동 기록)가 서버·서비스 로그. DC0039 File Creation은 해당 종류 없음"
+
+[[g]]
+id = "G14"
+techniques = ["T1599"]
+must = ["통신"]
+states = { "통신" = "차단만" }
+basis = "DC0078 Network Traffic Flow(분리된 구역 사이의 금지된 흐름)가 통신. DC0085 Network Traffic Content(ACL 규칙 변경 syslog)는 해당 종류 없음"
+
+[[g]]
+id = "G15"
+techniques = ["T1078.003", "T1078"]
+must = ["로그인"]
+states = { "로그인" = "수집안함" }
+basis = "DC0002 User Account Authentication·DC0067 Logon Session Creation·DC0088 Logon Session Metadata가 모두 로그인 기록"
+
+[[g]]
+id = "G16"
+techniques = ["T1003.006", "T1003"]
+must = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0071 Active Directory Object Access, DC0068 AD Object Deletion, DC0085 Network Traffic Content(RPC 복제 내용)뿐이고 우리 여섯 종류에 해당하는 것이 없다."
+basis = "DC0071·DC0068·DC0085 모두 디렉터리 객체 접근이나 통신 내용이라 우리 기록에 없음"
+
+[[g]]
+id = "G17"
+techniques = ["T1039"]
+must = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0102 Network Share Access, DC0055 File Access, DC0054 Drive Access, DC0039 File Creation이라 파일·공유 접근 기록이 필요하고 우리는 모으지 않는다."
+basis = "DC0102·DC0055·DC0054·DC0039 모두 해당 종류 없음"
+
+[[g]]
+id = "G18"
+techniques = ["T1055.005", "T1055"]
+must = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0016 Module Load, DC0035 Process Access, DC0020 Process Modification, DC0021 OS API Execution(메모리)이라 우리가 모으지 않는 것이다."
+basis = "DC0016·DC0035·DC0020·DC0021 모두 해당 종류 없음. 프로세스 목록 한 장으로는 끼어든 코드를 볼 수 없음"
+
+[[g]]
+id = "G19"
+techniques = ["T1547.002", "T1547"]
+must = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0063 Windows Registry Key Modification과 DC0016 Module Load뿐이고 레지스트리·모듈 적재는 우리가 모으지 않는다."
+basis = "DC0063·DC0016 모두 해당 종류 없음"
+
+[[g]]
+id = "G20"
+techniques = ["T1553.005", "T1553"]
+must = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0039 File Creation, DC0055 File Access, DC0059 File Metadata(파일 속성)뿐이라 파일 쪽 기록이 필요하고 우리는 모으지 않는다."
+basis = "DC0039·DC0055·DC0059 모두 해당 종류 없음"

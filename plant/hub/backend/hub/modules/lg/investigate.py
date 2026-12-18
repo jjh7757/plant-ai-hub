@@ -519,8 +519,8 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     sys_ok = sgtools.investigation_visible(s, scope, ic)  # 시스템 그래프: 켜짐·적용된 판·공급자 조건(AI 10 6.1·7.1절)
     kb = kbinvest.prepare(s, scope, m, entries, [*before, *fresh])  # 지식 검색: 켜짐·적용된 판(AI 16 4절). None이면 지금과 같다
     tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))
-             and (kb is not None or not t.startswith("kb."))}
-    kb = kb if "kb.search" in tools.values() else None
+             and kbinvest.tool_visible(kb, t, caller.auth.granted)}
+    kb = kbinvest.settle(kb, tools)  # kb.search가 없으면 None, kb.related가 보이는지 적는다(AI 16 5.5절)
     with_sys = any(t.startswith("sys.") for t in tools.values())
     last = turn_no >= ic.max_turns or used >= ic.max_tool_calls or not tools
     conclude = conclude_spec(ic.findings, ic.extra_rules, ic.approved_work, ic.program_check)
@@ -530,7 +530,7 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     req = StepRequest(kb_guide.rules_in(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
                                                      **({"extra_rules": True} if ic.extra_rules else {}),
                                                      **({"approved_work": True} if ic.approved_work else {}),
-                                                     **({"program_check": True} if ic.program_check else {})), kb is not None, SYSTEM_TAIL)
+                                                     **({"program_check": True} if ic.program_check else {})), kb, SYSTEM_TAIL)
                       + (SHORTER if cut else ""),
                       entries, specs, ic.max_tokens, force, timeout)
     known = {r: m.items[r].tool_cd for r in [*before, *fresh] if r in m.items}
@@ -558,7 +558,7 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
                 known, known_hosts(s, scope), detail, files=known_files(s, scope) | program_files([n for h in (programs.hosts if programs else [])
                                                                                                    for n in h.names or []]), cfg=ic, last=last,
                 reasked=any("held" in c for t in turns for c in json.loads(t.calls)), groups=groups, window=window,
-                rules_sha=hashlib.sha256(kb_guide.rules_in(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check), kb is not None,
+                rules_sha=hashlib.sha256(kb_guide.rules_in(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check), kb,
                                                            SYSTEM_TAIL).encode("utf-8")).hexdigest()[:12],
                 work=work, programs=programs, kb=kb)
 

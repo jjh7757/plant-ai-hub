@@ -176,3 +176,79 @@ def build_cards(objs: list[dict], site: str) -> StixResult:
         "log_source_refs": n_dc_ref, "log_source_refs_unresolved": n_dc_missing,
     }
     return res
+
+
+# ---------------------------------------------------------------------------------------------
+# 관계(그래프): 기법 → 기록 요소 탐지, 완화, 하위 기법. 카드와 따로 낸다(카드 내용과 pack_hash는 건드리지 않는다).
+# ---------------------------------------------------------------------------------------------
+
+MAX_LOG_SOURCES = 12
+COMPONENT_DESC_LIMIT = 400
+
+
+@dataclass
+class GraphResult:
+    edges: list[dict] = field(default_factory=list)          # 번호는 ATT&CK 바깥 번호. 기법은 플랫폼·폐기로 거른 547개 기준(카드로 남았는지는 build가 다시 거른다)
+    components: dict[str, dict] = field(default_factory=dict)   # DC번호 → {id, name, description}
+    mitigations: dict[str, dict] = field(default_factory=dict)  # M번호 → {id, name}
+    techniques: set[str] = field(default_factory=set)           # 걸러진 뒤 남은 기법 번호
+
+
+def _live_attack_id(o: dict | None) -> str:
+    return _attack_id(o) if o and not _dead(o) else ""
+
+
+def extract_graph(objs: list[dict]) -> GraphResult:
+    by_id = {o["id"]: o for o in objs}
+    rels = [o for o in objs if o.get("type") == "relationship" and not _dead(o)]
+    techs = {o["id"]: o for o in objs if o.get("type") == "attack-pattern"}
+    kept = {tid: _attack_id(o) for tid, o in techs.items()
+            if _attack_id(o) and not _dead(o) and any(p in KEEP_PLATFORMS for p in o.get("x_mitre_platforms", []))}
+    res = GraphResult(techniques=set(kept.values()))
+
+    for r in rels:
+        t = r["relationship_type"]
+        if t == "subtechnique-of" and r["source_ref"] in kept and r["target_ref"] in kept:
+            res.edges.append({"from": kept[r["source_ref"]], "rel": "상위", "to": kept[r["target_ref"]]})
+        elif t == "mitigates" and r["target_ref"] in kept:
+            m = by_id.get(r["source_ref"])
+            mid = _live_attack_id(m)
+            if mid and m.get("type") == "course-of-action":
+                res.mitigations[mid] = {"id": mid, "name": m.get("name", "").strip()}
+                res.edges.append({"from": mid, "rel": "완화", "to": kept[r["target_ref"]]})
+
+    # 기법 + 기록 요소 한 쌍에 한 줄. 거쳐 온 전략·분석·기록 이름은 via에 모은다.
+    pairs: dict[tuple[str, str], dict] = {}
+    for r in rels:
+        if r["relationship_type"] != "detects" or r["target_ref"] not in kept:
+            continue
+        st = by_id.get(r["source_ref"])
+        if not st or _dead(st) or st.get("type") != "x-mitre-detection-strategy":
+            continue
+        sid = _attack_id(st) or st["id"]
+        for aref in st.get("x_mitre_analytic_refs", []):
+            an = by_id.get(aref)
+            if not an or _dead(an):
+                continue
+            anid = _attack_id(an)
+            for ref in an.get("x_mitre_log_source_references", []):
+                dc = by_id.get(ref.get("x_mitre_data_component_ref", ""))
+                dcid = _live_attack_id(dc)
+                if not dcid:
+                    continue
+                res.components[dcid] = {"id": dcid, "name": dc.get("name", "").strip(), "description": _desc(dc)}
+                p = pairs.setdefault((kept[r["target_ref"]], dcid),
+                                     {"strategies": set(), "analytics": set(), "platforms": set(), "logs": set()})
+                p["strategies"].add(sid)
+                if anid:
+                    p["analytics"].add(anid)
+                p["platforms"].update(an.get("x_mitre_platforms", []))
+                if ref.get("name"):
+                    p["logs"].add((ref["name"].strip(), (ref.get("channel") or "").strip()))
+    for (tid, dcid), p in pairs.items():
+        strategies = sorted(p["strategies"])
+        res.edges.append({"from": tid, "rel": "탐지", "to": dcid, "via": {
+            "strategy": strategies[0], "analytics": sorted(p["analytics"]),
+            "platforms": sorted(p["platforms"]),
+            "log_sources": [{"name": n, "channel": c} for n, c in sorted(p["logs"])[:MAX_LOG_SOURCES]]}})
+    return res

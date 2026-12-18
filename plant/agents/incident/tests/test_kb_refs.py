@@ -66,3 +66,24 @@ def test_허브가_준_참고한_글의_모양을_맞춘다():
     assert got["references"][0]["id"] == "T1110" and got["kb_ids_removed"] == 1
     bad = _conclusion(concludes(references=["글", {"id": "", "title": "x"}, {"id": "T1"}], kb_ids_removed="많음")["conclusion"])
     assert bad["references"] == [] and bad["kb_ids_removed"] == 0
+
+
+class RelatedHub(KbHub):
+    """`kb.related`(AI 16 5.5절)도 받는 가짜 허브."""
+
+    def __call__(self, req):
+        if req.url.path == "/agent/v1/tools/kb.related":
+            body = json.loads(req.content)
+            self.tools.append({**body, "tool": "kb.related"})
+            return httpx.Response(200, json={"items": [{}], "counts": {"matched": 1}, "refs": ["RK2"]})
+        return super().__call__(req)
+
+
+def test_모델이_고른_기록_확인_방법도_실행하고_조사_과정에_이름이_보인다():
+    rel = call(3, "kb.related", "이 수법을 app에서 확인할 기록", id="T1110", host="app")
+    hub = RelatedHub(PMS, [asks(call(1)), asks(search(2)), asks(rel), concludes(**KB)])
+    out = go(hub)
+    rs = [t for t in hub.tools if t["tool"] == "kb.related"]
+    assert len(rs) == 1 and rs[0]["call_id"] == "c3" and rs[0]["args"] == {"id": "T1110", "host": "app"}
+    row = next(r for r in next(s for s in out.sections if s["title"] == "[모델 의견] 조사 과정")["table"]["rows"] if "기록 확인 방법" in r[2])
+    assert row[2] == "기록 확인 방법 · 서버 app · 기법 T1110" and row[3] == "1건"

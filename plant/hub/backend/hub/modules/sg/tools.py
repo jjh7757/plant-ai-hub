@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from plant_common.errors import Conflict, Forbidden, Invalid
@@ -51,9 +51,16 @@ TRIED_ALLOWED = "허용된-통신은-기록에-남지-않음"
 # ---------------------------------------------------------------- 판 고르기와 보이는 조건
 
 
+GRAPH_SECTION = "sg@"  # 다른 도구가 구성 정보를 읽어 만든 항목의 표지(`kb.related`의 수집 상태, AI 16 5.5절). 판 고정과 항목 수에 함께 든다
+
+
+def _graph_items():
+    return or_(TlItem.tool_cd.like("sys.%"), TlItem.section.like(GRAPH_SECTION + "%"))
+
+
 def pinned_row(s: Session, scope: str) -> SgGraph | None:
     """이 조사가 이미 조회한 판(처음 조회한 판)."""
-    sec = s.scalars(select(TlItem.section).where(TlItem.scope == scope, TlItem.tool_cd.like("sys.%")).order_by(TlItem.item_seq).limit(1)).first()
+    sec = s.scalars(select(TlItem.section).where(TlItem.scope == scope, _graph_items()).order_by(TlItem.item_seq).limit(1)).first()
     if not sec or "@" not in sec:
         return None
     return s.scalars(select(SgGraph).where(SgGraph.graph_hash.like(sec.split("@", 1)[1] + "%"))).first()
@@ -80,7 +87,7 @@ def investigation_visible(s: Session, scope: str, ic: Any) -> bool:
 
 
 def used_items(s: Session, scope: str) -> int:
-    return int(s.scalar(select(func.count()).select_from(TlItem).where(TlItem.scope == scope, TlItem.tool_cd.like("sys.%"))) or 0)
+    return int(s.scalar(select(func.count()).select_from(TlItem).where(TlItem.scope == scope, _graph_items())) or 0)
 
 
 def _open(ctx: ToolContext) -> tuple[SgGraph, sg.Graph, int, sgconfig.SgConfig]:

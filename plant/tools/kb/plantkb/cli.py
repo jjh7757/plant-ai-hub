@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import sys
 
+from . import evalgraph
+
 
 def _out(s: str = "") -> None:
     print(s, flush=True)
@@ -26,6 +28,10 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fetch", help="pages.toml의 자료를 받아 .cache에 두고 sources.lock과 맞춘다")
     f.add_argument("--update-lock", action="store_true", help="잠금 파일에 없는 파일을 적는다(처음 받을 때만)")
     sub.add_parser("build", help="캐시의 원본으로 kb-pack을 만든다(네트워크 없음)")
+    ms = sub.add_parser("map-skeleton", help="짝 표(sources/kb-map.toml)의 뼈대를 만든다")
+    ms.add_argument("--force", action="store_true", help="이미 있어도 다시 쓴다(적어 둔 record·note는 지킨다)")
+    rl = sub.add_parser("related", help="기법 번호로 보아야 할 기록 요소·완화책을 표로 본다")
+    rl.add_argument("tech")
     s = sub.add_parser("search", help="글자 검색(BM25)")
     s.add_argument("query")
     s.add_argument("--area", choices=["보안", "운영"])
@@ -49,8 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     m = sub.add_parser("embed", help="카드 벡터를 만든다(임베딩 서버 필요)")
     m.add_argument("--url", default="http://127.0.0.1:8620/v1")
     m.add_argument("--gguf", default=None, help="변환한 gguf 파일 경로(sha256을 vectors.json에 적는다)")
+    evalgraph.add_parser(sub)  # eval-graph(eval/ROUND3.md)
     a = p.parse_args(argv)
 
+    if a.cmd == "eval-graph":
+        return evalgraph.run_cli(a, _out)
     if a.cmd == "fetch":
         from .fetch import FetchError, fetch_all
         try:
@@ -74,11 +83,45 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "build":
         from .build import BuildError, build_pack
         try:
-            m = build_pack(log=_out)
+            from .paths import MAP_FILE
+            m = build_pack(log=_out, map_path=MAP_FILE)
         except BuildError as ex:
             _out(f"실패: {ex}")
             return 1
         _out(f"카드 {m['cards']['total']}장, 뺀 카드 {len(m['dropped'])}장, pack_hash {m['pack_hash']}")
+        g = m["graph"]
+        _out(f"관계 {g['edges']}, 기록 요소 {g['components']}개(짝 표 미정 {g['unmapped']}), 완화책 {g['mitigations']}개, graph_hash {g['graph_hash']}")
+        return 0
+    if a.cmd == "map-skeleton":
+        from .build import BuildError
+        from .mapskel import make_skeleton
+        from .paths import MAP_FILE
+        try:
+            return make_skeleton(MAP_FILE, a.force, log=_out)
+        except BuildError as ex:
+            _out(f"실패: {ex}")
+            return 1
+    if a.cmd == "related":
+        from .graph import Graph
+        from .paths import PACK_DIR
+        r = Graph.load(PACK_DIR).related(a.tech)
+        if r is None:
+            _out("없는 번호")
+            return 1
+        _out(f"{r['id']}  {r['title']}" + (f"  (상위 {r['parent']})" if r.get("parent") else ""))
+        _out("")
+        _out("볼 기록 요소" + ("(상위 기법에서 물려받음)" if any(x.get("inherited") for x in r["look_at"]) else ""))
+        for x in r["look_at"]:
+            logs = ", ".join(f"{l['name']}" + (f"[{l['channel']}]" if l["channel"] else "") for l in x["log_sources"][:3])
+            _out(f"  {x['component']:<8} {x['record']:<6} {x['needs']:<40} {logs}")
+        if not r["look_at"]:
+            _out("  (탐지 관계 없음)")
+        _out("")
+        _out("완화책")
+        for m in r["mitigations"]:
+            _out(f"  {m['id']:<6} {m['name']}")
+        if not r["mitigations"]:
+            _out("  (없음)")
         return 0
     if a.cmd == "search":
         from .search import DEFAULT_MIN_SCORE, Index

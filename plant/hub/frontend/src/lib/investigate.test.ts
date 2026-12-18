@@ -6,6 +6,7 @@ describe("단계별 조사", () => {
     expect(argText({ src: "app", action: "차단", port: 443, host: null })).toBe("출발지 app, 차단, 포트 443");
     expect(toolName("kb.search")).toBe("지식 검색");
     expect(argText({ query: "port scan", area: "보안" }, "kb.search")).toBe("검색어 port scan, 영역 보안");
+    expect([toolName("kb.related"), argText({ id: "T1046", host: "pc" }, "kb.related")]).toEqual(["기록 확인 방법", "기법 T1046, 서버 pc"]);
     expect(argText({ contains: "spf", since: "2026-12-14T09:00:00", until: "2026-12-14T10:30:00" })).toBe('내용 "spf", 12-14 09:00 ~ 12-14 10:30');
     expect(argText({})).toBe("");
     expect(argText({ host: "erp", service: "db-log" }, "rec.space")).toBe("대상 erp, 종류 DB 로그");

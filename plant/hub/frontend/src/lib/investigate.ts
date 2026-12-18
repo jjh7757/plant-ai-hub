@@ -4,12 +4,12 @@ import type { InvestTurn, KbReference, ProgramCheck } from "../api";
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
   "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "rec.space": "용량 기록", "ops.alerts": "경보", "ops.history": "점검 이력",
-  "kb.search": "지식 검색",
+  "kb.search": "지식 검색", "kb.related": "기록 확인 방법",
 };
 // 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
 const ARG: Record<string, string> = {
   host: "서버", src: "출발지", dst: "목적지", port: "포트", user: "계정", service: "서비스", level: "", action: "", result: "", contains: "내용", min_severity: "심각도",
-  query: "검색어", area: "영역",
+  query: "검색어", area: "영역", id: "기법",
 };
 // 용량 기록(AI 11)은 host가 DB나 디스크 이름이고 service가 기록의 종류다
 const SPACE_ARG: Record<string, string> = { host: "대상", service: "종류" };
@@ -28,7 +28,8 @@ export function argText(args: Record<string, unknown>, tool = ""): string {
   return out.join(", ");
 }
 
-const ERRORS: Record<string, string> = { tool_not_allowed: "허용되지 않은 조회", invalid_args: "잘못된 조건", too_many_calls: "횟수 초과", too_many_searches: "검색 횟수 초과" };
+const ERRORS: Record<string, string> = { tool_not_allowed: "허용되지 않은 조회", invalid_args: "잘못된 조건", too_many_calls: "횟수 초과", too_many_searches: "검색 횟수 초과",
+  too_many_related: "횟수 초과", unknown_id: "찾지 않은 번호" };
 
 export interface StepRow { turn: number; why: string; tool: string; cond: string; result: string; bad: boolean; refs: string[] }
 

@@ -30,19 +30,27 @@ MAX_REFERENCES = 5
 
 GUIDE_SHA = hashlib.sha256("".join([*KB_RULES, HEADER_FIXED, RELEASE_LINE, NOT_FOUND, REFERENCES_DESC, REF_DESC, WHY_DESC]).encode("utf-8")).hexdigest()[:12]
 
+# 2단계(5.5절): `kb_related`가 모델에 보일 때만 세 줄 뒤에 한 줄을 더 붙인다(관계가 없는 판이면 위의 세 줄과 바이트까지 같다)
+RELATED_RULE = ("kb_related는 kb_search로 찾은 기법을 그 서버에서 확인하려면 어떤 기록을 봐야 하는지와 그 기록을 모으고 있는지를 알려 준다. "
+                "상태가 수집안함·차단만·모름이면 그 기록에 흔적이 없다는 것을 아무 일도 없었다는 뜻으로 읽지 않고 unknowns에 적는다.\n")
+GUIDE_SHA_RELATED = hashlib.sha256("".join([*KB_RULES, RELATED_RULE, HEADER_FIXED, RELEASE_LINE, NOT_FOUND, REFERENCES_DESC, REF_DESC, WHY_DESC])
+                                   .encode("utf-8")).hexdigest()[:12]
+
 _RULE_NO = re.compile(r"(?m)^(\d+)\. ")
 
 
-def add_rules(text: str, tail: str) -> str:
-    """머리말(`tail` 앞까지가 지침)의 마지막 번호 다음에 세 줄을 붙인다. `tail`이 없으면 끝에 붙인다."""
+def add_rules(text: str, tail: str, related: bool = False) -> str:
+    """머리말(`tail` 앞까지가 지침)의 마지막 번호 다음에 세 줄(`related`면 네 줄)을 붙인다. `tail`이 없으면 끝에 붙인다."""
     i = text.find(tail) if tail else -1
     head, rest = (text[:i], text[i:]) if i >= 0 else (text, "")
     n = max((int(x) for x in _RULE_NO.findall(head)), default=0)
-    return head + "".join(f"{n + k + 1}. {r}" for k, r in enumerate(KB_RULES)) + rest
+    rules = (*KB_RULES, RELATED_RULE) if related else KB_RULES
+    return head + "".join(f"{n + k + 1}. {r}" for k, r in enumerate(rules)) + rest
 
 
-def rules_in(text: str, on: bool, tail: str) -> str:
-    return add_rules(text, tail) if on else text
+def rules_in(text: str, on, tail: str) -> str:
+    """`on`은 참·거짓이나 이 차례의 `kb.invest.KbTurn`(`related`가 참이면 `kb_related` 지침 한 줄을 더한다)."""
+    return add_rules(text, tail, bool(getattr(on, "related", False))) if on else text
 
 
 def with_references(spec):

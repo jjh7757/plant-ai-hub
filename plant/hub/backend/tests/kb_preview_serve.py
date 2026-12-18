@@ -10,8 +10,10 @@
 2. `[kb]`를 켜고 실제 자료 묶음 `plant/tools/kb/kb-pack`을 `130001`이 싣고 `120015`가 적용한다(문턱은 `hub.toml` 기본 9.0 그대로).
 3. 경보 에이전트(`agents/incident/manifest.json`)를 등록·설치한다(에이전트 호출은 가짜 전송으로 받는다).
 4. 허브가 가진 조사 체험 자료 `demo/drills/planted.json`의 경보·기록을 지금 시각으로 옮겨 조사 한 건을 연다(새 사고를 꾸미지 않는다).
-5. 가짜 모델(정해 둔 대본)이 기록 조회 → `kb.search` → 기록 조회 → 결론을 낸다. 결론에는 검색에서 나오지 않은 기법 번호를 일부러 하나 적어
+5. 가짜 모델(정해 둔 대본)이 기록 조회 → `kb.search` → `kb.related`(첫 카드의 번호, `host` app) → 기록 조회 → 결론을 낸다. 결론에는 검색에서 나오지 않은 기법 번호를 일부러 하나 적어
    허브가 지우는 것을 보인다. 에이전트가 올리는 것과 같은 길(`POST /agent/v1/investigations`)로 조사 기록을 제출한다.
+   구성 정보(`[sg]`)를 켜고 판 하나를 싣는다: `--sysgraph 파일`(수집기 `plantcollect graph build --demo --out`)을 주면 그 판, 없으면 허브 시험의 작은 판
+   (`tests/test_sysgraph.py`의 `small()`에 app의 변경 수집을 더한 것). 그래서 `kb.related`의 수집 상태가 `모름`이 아니라 그 판의 값으로 나온다.
 6. 빌드한 화면(`plant/hub/frontend/dist`)과 함께 `127.0.0.1`에서 허브를 띄운다. 화면이 바뀌었으면 먼저 `npm run build -w hub-frontend`(plant 폴더).
 
 모델 이름은 조사 과정 탭에 `stub.investigate-1`로 나온다(가짜 모델로 만든 것). 끝내려면 Ctrl+C.
@@ -41,6 +43,7 @@ SEARCH = ("lateral movement remote services port scan network service discovery"
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int, default=8790)
+    p.add_argument("--sysgraph", default=None, help="수집기가 만든 구성 정보 파일(없으면 시험의 작은 판)")
     args = p.parse_args(argv)
     if not (KB_PACK / "manifest.json").exists():
         raise SystemExit(f"{KB_PACK}에 kb-pack이 없습니다(반입 단말에서 만든 자료).")
@@ -103,6 +106,22 @@ def main(argv: list[str]) -> int:
     row = kbrel.load(database, KB_PACK, LOADER)
     with database.session() as s:
         kbrel.apply(s, row.pack_hash[:12], APPLIER, via="미리 보기")
+    # 구성 정보: kb.related의 수집 상태가 읽을 판(AI 10). 꺼 두면 상태는 `모름`이다
+    from hub.modules.sg import config as sgconfig
+    from hub.modules.sg import graph as sg
+
+    sgconfig.set_override(sgconfig.SgConfig(enabled=True))
+    if args.sysgraph:
+        doc = json.loads(Path(args.sysgraph).read_text(encoding="utf-8"))
+        sg.validate(doc)
+        sg.check_hash(doc)
+    else:
+        from tests.test_sysgraph import E, small
+
+        doc = small(extra_edges=[E("수집", **{"from": "host:app", "kind": "변경", "state": "수집"}, basis="수집설정")])
+    with database.session() as s:
+        sg.store(s, doc, "ops-to-hub")
+        sg.apply(s, doc["graph_hash"][:12], "미리 보기")
 
     class FakeAgent:
         def __init__(self) -> None:
@@ -163,9 +182,17 @@ def main(argv: list[str]) -> int:
             "rejected": [{"name": "점검 도구의 정상 동작", "why": "이름을 속인 프로그램이 같은 시각에 돌고 있었다"}],
             "unknowns": ["누가 프로그램을 넣었는지"], "steps": ["app 서버의 프로그램 목록을 확인한다"]}))
 
+    def related(req):  # 직전 검색 결과의 첫 카드 번호로 그 서버에서 볼 기록을 묻는다
+        import re
+
+        tid = re.search(r'"id":"(T\d{4}(?:\.\d{3})?)"', [h for h in req.history if h["role"] == "tool"][-1]["text"]).group(1)
+        holder["related"] = tid
+        return use(("kb_related", {"why": "이 수법을 app에서 확인할 기록을 찾는다", "id": tid, "host": "app"}))
+
     investigate.set_provider(StubInvestigator([
         use(("rec_processes", {"why": "경보 시각에 돌던 프로그램을 본다", "host": "app"})),
         use(("kb_search", {"why": "이 움직임이 알려진 공격 기법인지 찾는다", "query": SEARCH[0], "area": SEARCH[1]})),
+        related,
         use(("rec_flows", {"why": "app이 어디로 접속했는지 본다", "src": "app"})),
         final]))
     out = post("/agent/v1/llm/investigate", data_refs=alerts["refs"], note="규칙: 포트 탐색")
@@ -173,6 +200,8 @@ def main(argv: list[str]) -> int:
     out = post("/agent/v1/llm/investigate")
     cards = give(out)[0]
     assert len(cards["refs"]) >= 2, f"검색 결과가 {len(cards['refs'])}장뿐입니다. SEARCH를 고쳐 주십시오."
+    rel = give(post("/agent/v1/llm/investigate"))[0]
+    print("kb.related", holder["related"], json.dumps(rel["items"][0], ensure_ascii=False), flush=True)
     give(post("/agent/v1/llm/investigate"))
     c = post("/agent/v1/llm/investigate")["conclusion"]
     assert len(c["references"]) == 2 and c["kb_ids_removed"] == 1, (c["references"], c["kb_ids_removed"])

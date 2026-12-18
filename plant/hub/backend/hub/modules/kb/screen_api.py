@@ -46,8 +46,9 @@ def build_kb_screen_router(database, sa: SessionAuth) -> APIRouter:
     def releases(p: Principal = Depends(itops)):
         c = kbconfig.current()
         with database.session() as s:
-            return {"releases": [{**kbrel.release_json(x), "can_apply": _can(s, x, p)} for x in kbrel.releases(s)],
-                    "config": {"enabled": c.enabled, "mode": c.mode, "top_k": c.top_k, "max_searches": c.max_searches, "min_score": c.min_score}}
+            return {"releases": [{**kbrel.release_json(x), "graph": kbrel.graph_json(s, x), "can_apply": _can(s, x, p)} for x in kbrel.releases(s)],
+                    "config": {"enabled": c.enabled, "mode": c.mode, "top_k": c.top_k, "max_searches": c.max_searches, "max_related": c.max_related,
+                               "min_score": c.min_score}}
 
     @r.post("/api/v1/kb/releases/{prefix}/mfa", summary="지식 자료 적용 재인증 인증번호 보내기")
     def release_mfa(prefix: str, p: Principal = Depends(deciders)):

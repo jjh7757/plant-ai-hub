@@ -1,6 +1,8 @@
 """`plantkb build`: 캐시의 원본만 읽어 kb-pack을 만든다(네트워크 없음, 같은 원본이면 바이트까지 같다).
 
-만드는 파일: cards.jsonl · redirects.json · manifest.json · NOTICE.md.
+만드는 파일: cards.jsonl · redirects.json · manifest.json · NOTICE.md,
+그리고 관계: edges.jsonl · components.json · mitigations.json · map.json(짝 표 `sources/kb-map.toml`을 검사해 실은 것).
+관계는 `pack_hash`에 들어가지 않는다(따로 `manifest.graph.graph_hash`).
 읽는 곳은 `plant/tools/kb/` 안(sources, .cache, kb-pack)뿐이다. 시각은 어디에도 넣지 않는다.
 """
 
@@ -8,14 +10,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import tomllib
 from pathlib import Path
 
 from . import mdcards, stix
 from .fetch import cache_path, license_path, load_lock, sha256_bytes
 from .filters import FIELD_RULE, leftover, scrub
-from .paths import CACHE_DIR, LOCK_FILE, PACK_DIR
+from .paths import CACHE_DIR, LOCK_FILE, MAP_FILE, PACK_DIR
 from .sources import Source, load_sources
-from .textutil import TEXT_LIMIT
+from .textutil import TEXT_LIMIT, cut
 
 
 class BuildError(Exception):
@@ -33,7 +36,8 @@ def _write(path: Path, text: str) -> bytes:
 
 
 def build_pack(sources: list[Source] | None = None, cache_dir: Path = CACHE_DIR, lock: dict | None = None,
-               lock_path: Path = LOCK_FILE, out_dir: Path = PACK_DIR, log=print) -> dict:
+               lock_path: Path = LOCK_FILE, out_dir: Path = PACK_DIR, log=print, map_path: Path | None = None) -> dict:
+    """map_path가 None이면 짝 표를 검사하지 않고 기록 요소를 모두 "미정"으로 싣는다(시험·뼈대 만들기용). 명령줄은 MAP_FILE을 준다."""
     sources = sources if sources is not None else load_sources()
     lock = lock if lock is not None else load_lock(lock_path)
 
@@ -42,6 +46,7 @@ def build_pack(sources: list[Source] | None = None, cache_dir: Path = CACHE_DIR,
     src_info: list[dict] = []
     dropped: list[dict] = []
     extra_stats: dict[str, dict] = {}
+    graph = stix.GraphResult()
 
     for s in sources:
         files_info = []
@@ -66,6 +71,11 @@ def build_pack(sources: list[Source] | None = None, cache_dir: Path = CACHE_DIR,
                 r = stix.build_cards(stix.load_stix(cache_path(s, rel, cache_dir)), s.site)
                 made.extend(r.cards)
                 redirects.update(r.redirects)
+                g = stix.extract_graph(stix.load_stix(cache_path(s, rel, cache_dir)))
+                graph.edges.extend(g.edges)
+                graph.components.update(g.components)
+                graph.mitigations.update(g.mitigations)
+                graph.techniques |= g.techniques
                 extra_stats[s.key] = r.stats
         elif s.kind == "markdown":
             taken: set[str] = set()
@@ -116,6 +126,7 @@ def build_pack(sources: list[Source] | None = None, cache_dir: Path = CACHE_DIR,
     by_area: dict[str, int] = {}
     for c in cards:
         by_area[c["area"]] = by_area.get(c["area"], 0) + 1
+    graph_info = _write_graph(out_dir, graph, live & graph.techniques, map_path)
     manifest = {
         "pack_hash": pack_hash,
         "cards_sha256": sha256_bytes(cards_bytes), "redirects_sha256": sha256_bytes(red_bytes),
@@ -125,11 +136,98 @@ def build_pack(sources: list[Source] | None = None, cache_dir: Path = CACHE_DIR,
         "stats": extra_stats,
         "dropped": dropped,
         "redirects": len(redirects),
+        "graph": graph_info,
     }
     _write(out_dir / "manifest.json", _jdump(manifest, indent=1) + "\n")
     _write(out_dir / "NOTICE.md", _notice(sources, cache_dir))
     log(f"카드 {len(cards)}장, 리다이렉트 {len(redirects)}건, 뺀 카드 {len(dropped)}장")
     return manifest
+
+
+RECORD_VALUES = ("로그", "변경", "프로세스", "로그인", "통신", "반출", "없음")
+UNMAPPED = "미정"
+
+
+def load_map(path: Path) -> list[dict]:
+    """짝 표를 읽고 값을 검사한다. 빈 `record`는 그대로 둔다(싣을 때 "미정")."""
+    if not path.exists():
+        raise BuildError(f"짝 표가 없다: {path.name} (uv run plantkb map-skeleton 으로 뼈대를 만든다)")
+    with open(path, "rb") as f:
+        rows = tomllib.load(f).get("component", [])
+    out, seen = [], set()
+    for r in rows:
+        cid = r.get("id", "")
+        if not cid or cid in seen:
+            raise BuildError(f"짝 표의 id가 없거나 겹침: {cid!r}")
+        seen.add(cid)
+        rec = r.get("record", "")
+        if rec != "" and rec not in RECORD_VALUES:
+            raise BuildError(f"짝 표 {cid}의 record가 잘못됨: {rec!r} (허용: {', '.join(RECORD_VALUES)} 또는 빈 글)")
+        out.append({"id": cid, "name": r.get("name", ""), "record": rec, "note": r.get("note", "")})
+    return out
+
+
+def _write_graph(out_dir: Path, graph: "stix.GraphResult", live: set[str], map_path: Path | None) -> dict:
+    """카드로 남은 기법의 관계만 남겨 edges·components·mitigations·map을 쓴다."""
+    edges = []
+    for e in graph.edges:
+        if e["rel"] == "완화":
+            ok = e["to"] in live
+        else:
+            ok = e["from"] in live and (e["rel"] != "상위" or e["to"] in live)
+        if ok:
+            edges.append(e)
+    edges.sort(key=lambda e: (e["from"], e["rel"], e["to"]))
+    det = [e for e in edges if e["rel"] == "탐지"]
+    techs_of: dict[str, set[str]] = {}
+    for e in det:
+        techs_of.setdefault(e["to"], set()).add(e["from"])
+    suspect = 0
+    comps = []
+    for cid in sorted(techs_of):
+        c = graph.components[cid]
+        desc = cut(scrub(c["description"]).strip(), 400)
+        if leftover(desc) or leftover(c["name"]):
+            suspect += 1
+            desc = ""
+        comps.append({"id": cid, "name": scrub(c["name"]).strip(), "description": desc, "techniques": len(techs_of[cid])})
+    used = {e["from"] for e in edges if e["rel"] == "완화"}
+    mits = [graph.mitigations[m] for m in sorted(used)]
+
+    if map_path is None:
+        table = []
+    else:
+        table = load_map(map_path)
+        missing = sorted(set(techs_of) - {t["id"] for t in table})
+        if missing:
+            raise BuildError(f"짝 표에 없는 기록 요소가 {len(missing)}개 있다: {', '.join(missing[:8])} ... "
+                             "(uv run plantkb map-skeleton --force 로 뼈대를 다시 만들어 맞춘다)")
+    have = {t["id"]: t for t in table}
+    mp = [{"id": c["id"], "name": c["name"], "record": have.get(c["id"], {}).get("record") or UNMAPPED,
+           "note": have.get(c["id"], {}).get("note", "")} for c in comps]
+    unmapped = sum(1 for m in mp if m["record"] == UNMAPPED)
+
+    parts = {
+        "edges.jsonl": "".join(_jdump(e) + "\n" for e in edges),
+        "components.json": _jdump(comps, indent=1) + "\n",
+        "mitigations.json": _jdump(mits, indent=1) + "\n",
+        "map.json": _jdump(mp, indent=1) + "\n",
+    }
+    hashes = {}
+    for name, text in parts.items():
+        hashes[name] = sha256_bytes(_write(out_dir / name, text))
+    graph_hash = hashlib.sha256(("".join(f"{n}:{hashes[n]}\n" for n in sorted(hashes))).encode()).hexdigest()
+    by_rel: dict[str, int] = {}
+    for e in edges:
+        by_rel[e["rel"]] = by_rel.get(e["rel"], 0) + 1
+    has_det = {e["from"] for e in det}
+    parent = {e["from"]: e["to"] for e in edges if e["rel"] == "상위"}
+    no_det = sorted(t for t in live if t not in has_det)
+    no_det_after = [t for t in no_det if parent.get(t) not in has_det]
+    return {"edges": dict(sorted(by_rel.items())), "components": len(comps), "mitigations": len(mits),
+            "unmapped": unmapped, "map_sha256": sha256_bytes(map_path.read_bytes()) if map_path else None,
+            "no_detection": len(no_det), "no_detection_after_inherit": len(no_det_after),
+            "component_text_blanked": suspect, "file_sha256": dict(sorted(hashes.items())), "graph_hash": graph_hash}
 
 
 def _notice(sources: list[Source], cache_dir: Path) -> str:

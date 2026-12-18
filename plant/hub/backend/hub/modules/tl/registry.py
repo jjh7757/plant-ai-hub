@@ -40,7 +40,7 @@ _SPAN = {"since": _TIME, "until": _TIME}
 _NAME = {"type": "string", "description": "서버·서비스의 이름이나 주소"}
 # 단계별 조사에서 모델이 고를 수 있는 도구(설치 때 허용한 것만 보인다)
 INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "ops.alerts", "ops.history",
-                     "sys.map", "sys.host", "sys.reach", "sys.where", "kb.search")
+                     "sys.map", "sys.host", "sys.reach", "sys.where", "kb.search", "kb.related")
 
 TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
     Tool("ops.summary", "운영 요약(연동·작업·로그인·열람 거부·메일·키 만료). system을 주지 않으면 네 시스템을 합친다",
@@ -99,6 +99,11 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"query": {"type": "string", "description": "찾을 핵심 낱말. 영어로 쓰고 기법 번호(T1110)·오류 번호(9002)는 그대로"},
                "area": {"type": "string", "enum": ["보안", "운영"], "description": "보안(공격 기법)·운영(제품 문서). 모르면 비운다"}}, ("query",)),
          False, "허브 kb_doc", "공개"),
+    # 지식 검색 2단계(AI 16 5.5절). kb.search가 보여 준 기법의 확인 방법. host를 주면 구성 정보의 수집 상태가 붙어 대외비다
+    Tool("kb.related", "kb_search가 보여 준 기법을 그 서버에서 확인하려면 우리 기록 가운데 무엇을 봐야 하는지(기록 종류와 부를 도구)와, "
+                       "host를 주면 그 서버에서 그 기록을 모으고 있는지(수집·차단만·수집안함·해당없음·모름). 완화책 이름도 준다",
+         _obj({"id": {"type": "string", "description": "이 조사에서 kb_search가 보여 준 카드의 기법 번호(T1046)"}, "host": _NAME}, ("id",)),
+         False, "허브 kb_edge", "항목마다"),
     Tool("llm.investigate", "단계별 조사의 모델 호출(AI 06 4절). 모델이 다음에 볼 기록이나 결론을 고른다. 대화 기록은 허브가 보관한다",
          {"type": "object", "properties": {"data_refs": {"type": "array"}, "note": {"type": "string"}}, "required": [], "additionalProperties": False},
          False, "게이트웨이", "—"),

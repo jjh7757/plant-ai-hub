@@ -38,11 +38,11 @@ KINDS = {"id": KIND_OPS, "title": KIND_OPS, "source": KIND_OPS, "version": KIND_
 USED = ("실행중", "완료", "오류")  # 에이전트에게 준 검색(모델에 `거절`로 돌려준 것은 세지 않는다)
 
 
-def calls_of(s: Session, scope: str) -> list[dict]:
-    """이 조사에서 모델이 고른 `kb.search` 조회(차례 순)."""
+def calls_of(s: Session, scope: str, tool: str = TOOL) -> list[dict]:
+    """이 조사에서 모델이 고른 `tool`(기본 `kb.search`) 조회(차례 순)."""
     out = []
     for raw in s.scalars(select(LgInvestTurn.calls).where(LgInvestTurn.scope == scope).order_by(LgInvestTurn.turn_no)):
-        out += [c for c in json.loads(raw or "[]") if c.get("tool") == TOOL]
+        out += [c for c in json.loads(raw or "[]") if c.get("tool") == tool]
     return out
 
 
