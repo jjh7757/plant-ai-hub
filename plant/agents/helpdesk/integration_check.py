@@ -233,7 +233,8 @@ def main() -> int:
         btn = t1.get("button") or {}
         check(btn.get("kind") == "계정잠금해제" and btn.get("system") == "pms" and btn.get("request") is None,
               f"확인 버튼 {btn.get('label')}")
-        check(t1["text"] and "[시험 응답" in t1["text"], "stub 모델 문장")
+        # stub 모델은 자료의 한 칸만 옮겨 써서("[시험 응답 …] 잠김") 답 검사(review.py)에 걸린다. 그때는 고정 문구가 나간다
+        check(t1["text"] and "[시험 응답" not in t1["text"] and "PMS 계정이" in t1["text"], "stub 모델 문장은 검사에 걸려 고정 문구로 답함")
 
         say("== 3. 버튼 → 메일 인증번호 → 승인 건")
         st, d = kim.call("POST", f"/api/v1/hd/turns/{btn['turn_id']}/request")

@@ -8,6 +8,11 @@ import httpx
 
 DELEG = "deleg-token-1"
 
+# 정상 모델 답(문장틀이 요구하는 사실이 있고 존댓말 평문)
+MODEL_TEXT = {
+    "T-LOCKED": "PMS 계정이 비밀번호를 5회 틀려 잠겼습니다. 화면의 [PMS 잠금 해제 요청] 버튼을 눌러 요청하시면 IT 운영 담당이 확인한 뒤 처리합니다.",
+}
+
 
 class FakeHub:
     def __init__(self):
@@ -47,7 +52,9 @@ class FakeHub:
             if self.converse_resp is not None:
                 code, payload = self.converse_resp
                 return httpx.Response(code, json=payload)
-            return httpx.Response(200, json={"text": f"(모델) {data['template_id']} 안내", "provider": "stub"})
+            # 검사(review.py)를 통과하는 꼴의 모델 문장. 없는 문장틀은 검사에 걸려 고정 문구로 간다
+            text = MODEL_TEXT.get(data["template_id"], f"(모델) {data['template_id']} 안내")
+            return httpx.Response(200, json={"text": text, "provider": "stub"})
         if path.startswith("/agent/v1/conversations/") and path.endswith("/reply"):
             if self.reply_resp:
                 code, payload = self.reply_resp.pop(0)

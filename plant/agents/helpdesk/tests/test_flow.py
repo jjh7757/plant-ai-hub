@@ -6,7 +6,7 @@ from helpdesk.config import load_rules
 from helpdesk.flow import Flow
 from helpdesk.hubclient import HubClient
 
-from .fakehub import DELEG, FakeHub
+from .fakehub import DELEG, MODEL_TEXT, FakeHub
 
 RULES = load_rules()
 
@@ -28,7 +28,7 @@ def test_locked_uses_template_refs_and_unlock_proposal():
     conv = hub.calls("llm/converse")[0]
     assert conv == {"purpose": "helpdesk.reply", "template_id": "T-LOCKED", "data_refs": ["R-pms"]}
     rep = hub.calls("/reply")[0]
-    assert rep["template_id"] == "T-LOCKED" and rep["text"] == "(모델) T-LOCKED 안내"
+    assert rep["template_id"] == "T-LOCKED" and rep["text"] == MODEL_TEXT["T-LOCKED"] and out.dropped == []
     assert rep["proposal"] == {"kind": "unlock", "system": "pms"}  # 대상(emp_no)은 넣지 않는다. 허브가 본인으로 채운다
     assert hub.log[-1][1] == "/agent/v1/conversations/7/reply"
 

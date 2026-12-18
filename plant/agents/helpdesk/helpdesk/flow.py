@@ -1,5 +1,5 @@
 """한 턴 처리(AI 02 5.1절): ① 의도(규칙) → ② `account.status`·`ticket.forward` → ③ 문장틀 고르기 → ④ `llm.converse`(문장틀+자료 참조) →
-실패하면 규칙 파일의 고정 문구 → ⑤ 답(+제안)을 허브에 올린다.
+실패하거나 검사(review.py)에 걸리면 규칙 파일의 고정 문구 → ⑤ 답(+제안)을 허브에 올린다.
 
 `handle`은 원문을 받아 `Intent`로 바꾼 **뒤에는 원문을 다시 쓰지 않는다.** 아래 모든 호출 인자는 의도·시스템 코드·허브가 돌려준 값에서만 온다.
 제안(`proposal`)은 버튼을 그릴 재료일 뿐이다. 대상 사번은 넣지 않는다(허브가 대화 상대 본인으로 채운다).
@@ -16,6 +16,7 @@ from plant_common import clock
 
 from . import intents as I
 from .hubclient import HubClient, HubError
+from .review import review
 
 log = logging.getLogger("helpdesk")
 
@@ -41,6 +42,7 @@ class Outcome:
     text: str
     proposal: dict | None = None
     tools: list[str] = field(default_factory=list)
+    dropped: list[str] = field(default_factory=list)   # 모델 답을 버린 까닭(review.py). 비어 있으면 버리지 않았다
 
 
 class _Safe(dict):
@@ -69,6 +71,7 @@ class Flow:
         self.text = rules["text"]
         self.names = rules["system_names"]
         self.classifier = I.Classifier(rules)
+        self.dropped: list[str] = []
 
     # ------------------------------------------------------------------ 상태 읽기
 
@@ -120,15 +123,24 @@ class Flow:
                 "groups": ", ".join(map(str, groups)) if isinstance(groups, list) and groups else self.text["groups_none"]}
 
     def _compose(self, template_id: str, refs: list[str], st: Status | None, **extra: Any) -> tuple[str, str]:
-        """모델 문장(문장틀 + 자료 참조)을 받고, 못 받으면 문장틀의 고정 문구. (글, 출처)."""
+        """모델 문장(문장틀 + 자료 참조)을 받고, 못 받거나 검사(review.py)에 걸리면 문장틀의 고정 문구. (글, 출처).
+
+        모델 답은 그대로 쓰지 않는다. 마크다운 기호를 지운 뒤 지시문 샘·가명 토큰·빠진 사실·지어낸 값·반말을 보고, 하나라도 걸리면
+        버린다. 버린 까닭은 `self.dropped`(→ `Outcome.dropped`)와 로그에 남긴다. 모델 원문은 로그에 쓰지 않는다(허브 감사에 있다)."""
+        fixed = self._fmt(template_id, **self._ctx(st), **extra)
         try:
             r = self.hub.converse(template_id, refs)
-            text = str(r.get("text") or "").strip()
-            if text:
-                return text, "model"
+            raw = str(r.get("text") or "").strip()
+            if raw:
+                text, why = review(raw, template_id, rules=self.rules, fixed=fixed,
+                                   system=st.system if st else None, item=st.item if st else None)
+                if not why:
+                    return text, "model"
+                self.dropped += why
+                log.warning("모델 답을 버리고 고정 문구로 답합니다: 문장틀 %s 까닭 %s", template_id, ",".join(why))
         except HubError as e:
             log.info("모델 대체(고정 문구): %s %s", template_id, e.code)
-        return self._fmt(template_id, **self._ctx(st), **extra), "fixed"
+        return fixed, "fixed"
 
     def _say(self, conversation_id: int, outcome: Outcome) -> Outcome:
         try:
@@ -222,6 +234,7 @@ class Flow:
         it = self.classifier.classify(raw_text)
         del raw_text  # 이 아래로는 원문이 없다
         tools: list[str] = []
+        self.dropped = []
         log.info("의도 %s 시스템 %s 규칙표 %s", it.kind, ",".join(it.systems) or "-", ",".join(it.flags) or "-")
         if it.kind == I.OTHER_PERSON:
             text, src = self._compose(T_OTHER, [], None)
@@ -237,5 +250,6 @@ class Flow:
         else:
             text, src = self._compose(T_OUT, [], None)
             out = Outcome(I.OUT_OF_SCOPE, T_OUT, src, text)
-        out.tools = tools
+        out.tools, out.dropped = tools, list(self.dropped)
+        self.dropped = []
         return self._say(conversation_id, out)

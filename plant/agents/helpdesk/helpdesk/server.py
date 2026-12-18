@@ -75,8 +75,8 @@ def create_app(settings: Settings | None = None, rules: dict | None = None, tran
         try:
             out = Flow(hub, rl).handle(body["conversation_id"], body["text"])
             app.state.outcomes.append(out)
-            log.info("답 올림: 대화 %s 의도 %s 문장틀 %s 출처 %s 제안 %s", body["conversation_id"], out.intent, out.template_id,
-                     out.source, (out.proposal or {}).get("kind", "-"))
+            log.info("답 올림: 대화 %s 의도 %s 문장틀 %s 출처 %s 제안 %s 모델 답 버림 %s", body["conversation_id"], out.intent,
+                     out.template_id, out.source, (out.proposal or {}).get("kind", "-"), ",".join(out.dropped) or "-")
         except HubError as e:
             log.error("답을 올리지 못했습니다: 대화 %s %s", body.get("conversation_id"), e)
         except Exception:  # noqa: BLE001  응답은 이미 200이다. 로그만 남긴다
