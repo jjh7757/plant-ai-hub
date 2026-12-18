@@ -15,6 +15,8 @@
        첫 경보의 원인이 없거나 · 첫째 원인이 높음이 아니거나 · 첫째 원인에 dig = true가 붙었을 때
        POST /agent/v1/llm/investigate  → 모델이 고른 조회 {call_id, tool, args, why}  (첫 호출에만 data_refs와 규칙 판정 note)
        POST /agent/v1/tools/rec.*  {args, call_id}  → 조회를 차례로 실행 → 다시 investigate … → 결론
+       (허브 [lg.investigate] hypotheses가 켜져 있으면: 기록 조회 두 번 뒤 모델이 가설을 내고 허브가 가설마다 확인 목록을 만든다.
+        이 과정은 허브 안에서 돌고 에이전트는 지금처럼 조회만 실행한다. 아래 "가설 중심 조사")
        마감 3분 전, 차례 소진, 허브 거절(HubError)이면 멈추고 규칙 결과로 기록
   ④ 결론이 없을 때만 POST /agent/v1/llm/converse  purpose=incident.compose: 두세 문장 요약. 실패하면 규칙 글만
      (단계별 조사로 결론을 얻었으면 요약 호출은 하지 않는다. 중복이다. 마감이 코앞이거나 허브에 닿지 않을 때도 부르지 않는다)
@@ -403,6 +405,18 @@ uv run python live_steps.py planted dns --bedrock --graph table    # 시스템 �
 - `live_steps.py --kb graph`: `rag`에 더해 관계가 든 자료(`manifest.json`의 `graph`)를 싣고 `kb.related`가 보이는지·에이전트가 `kb.related`도 허용받았는지 본다. 수집기의 실제 설정으로 시스템 구성 판을 만들어 싣고 적용하되(`--graph`와 같은 길) `[sg] model_tools = false`라 모델에게 `sys_*` 도구와 지침 9~11은 보이지 않고, 에이전트는 첫 자료에 카드·구성표를 붙이지 않는다. 구성 정보가 있으면 허브의 프로그램 대조(`program_check`)가 실제로 견주고 결론을 낮출 수 있어 임시 `hub.toml`에서 `program_check = false`로 끈다(rag와 달라지는 것: 지침의 프로그램 대조 한 줄과 첫 자료의 그 줄이 없다). 승인된 작업(`work_claim`)은 구성 정보와 상관없다. `--graph`와 함께 줄 수 없다. 결과 파일에 `_kb-graph`가 붙고 줄마다 `kb_related_calls`·`kb_related_refused`·`kb_related`(기록 종류별 `state`·`tool`, 조사 자료 보관함에서)·`model_tools`(허브 감사의 모델 호출 본문에서 읽은 차례별 도구 이름)가 든다. `--stub`으로 한 건 끝까지 돌려 싣기·적용·도구 허용과 도구 목록을 확인했다(가짜 모델은 `kb.related`를 부르지 않는다). 요금이 나는 실측은 승인 뒤에만.
 - 2단계(AI 16 5.5절): 매니페스트 1.6.0이 `kb.related`를 더 요청한다(다시 허용해야 한다). 허브가 관계가 든 판을 적용했을 때만 모델에 보이고, 에이전트는 이것도 스스로 부르지 않는다.
   조사 과정 표에는 "기록 확인 방법 · 서버 … · 기법 …"으로 적힌다. `live_steps.py`는 고치지 않았다(`kb_calls`는 `kb.search`만 센다).
+
+## 가설 중심 조사 (AI 19, 2026-12-18)
+
+설계서 `docs/설계/50-AI/19-가설-중심-조사.md`. 지식 검색을 켜도 결론이 같았던 까닭(검색이 선택 도구라 결론에 이름만 붙였고, `kb.related`가 알려 준 확인할 기록을 결론이 다뤘는지 아무도 보지 않음)을 조사 흐름에서 고친다.
+허브 스위치 `[lg.investigate] hypotheses`(기본 `off`)가 켜져 있으면 모델이 가설을 내고, 허브가 가설마다 확인 목록을 만들고 조회 기록으로 봤는지 센다. 채택한 가설에 보지 않은 항목이 남으면 `높음`이 될 수 없다. 자세한 것은 허브 README "가설 중심 조사".
+
+- **에이전트가 하는 일은 옮기기뿐이다.** `investigate.py`가 결론의 `hypotheses`·`checklist`·`check_gaps`·`rejected_unchecked`·`no_hypotheses`를 모양만 맞춰 받고, `compose.py`가 "[모델 의견] 버린 가설" 자리에 "[모델 의견] 가설과 확인" 구역을 둔다(가설마다 한 줄: 번호, 성격, 가설, 판정, `봤음 n · 비어 있음 n · 안 봄 n · 볼 수 없음 n`, 까닭. 버린 가설은 그 구역 끝). 칸이 없으면 글이 지금과 같다.
+- 머리 구역에는 `check_gaps > 0`이면 "허브 확인: 채택한 가설의 확인 목록 가운데 보지 않은 것 n개", 가설 없이 낸 결론이면 "허브 확인: 가설을 세우지 않고 낸 결론이다." 이 구역과 두 줄은 **허브가 저장된 결론으로 다시 쓴다**. 에이전트가 올린 글은 기록에 남지 않는다.
+- 매니페스트는 그대로다. `hypothesize`는 허브 안에서 처리하는 선언이라 설치 동의가 풀리지 않는다.
+- `live_steps.py --hypo off|mark|reask`: 임시 `hub.toml`의 `hypotheses`를 그 값으로 한다. 결과 파일 이름에 `_hypo-<값>`(off면 없음), 줄마다 `hypotheses`(가설 수)·`check_gaps`·`adopted`·`reasked`·`rejected_unchecked`·`hypo`. `--holdout`과 함께 쓴다.
+  설계서 8.1절의 팔: B0 `--hypo off --kb graph`, B1 `--hypo mark --kb off`, B2 `--hypo mark --kb graph`, B2r `--hypo reask --kb graph`. **돌려 보지 않았다**(요금이 난다, 승인 뒤에만).
+- 시험용 사고는 새로 만들지 않고 AI 12의 넷(`trial/holdout/`, 모델로 돌린 적 없음)을 쓴다. 지침 해시와 확인 결과는 `trial/holdout/AI19.md`.
 
 ## 오답 보완 (AI 12, 2026-12-16)
 

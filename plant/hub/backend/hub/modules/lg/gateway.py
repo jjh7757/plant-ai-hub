@@ -1044,7 +1044,9 @@ def status(s: Session) -> dict:
                             # AI 12 5.8절 오답 보완 스위치(추가 칸)
                             "findings": inv.findings, "change_check": inv.change_check, "change_window_min": inv.change_window_min,
                             "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules, "approved_work": inv.approved_work,
-                            "program_check": inv.program_check},
+                            "program_check": inv.program_check,
+                            # AI 19 가설 중심 조사 스위치(추가 칸)
+                            "hypotheses": inv.hypotheses, "hypo_min_calls": inv.hypo_min_calls, "hypo_max_rounds": inv.hypo_max_rounds},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": providers.ANTHROPIC_URL if c.provider == "anthropic" else (c.endpoint_url or "공개 엔드포인트"),

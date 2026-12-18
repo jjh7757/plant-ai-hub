@@ -116,6 +116,12 @@ approved_work = true
 # 구성에 없는 프로그램이 있는데 장애·오탐으로 결론 내면 허브가 가능성을 낮음으로 내리고 화면·메일에 경고를 붙인다. [sg] enabled와 따로 동작한다.
 # 끄면 모델에 보이는 글이 approved_work만 켠 것과 같다
 program_check = true
+# 가설 중심 조사(AI 19). off · mark(모델이 기록을 본 뒤 hypothesize로 가설을 내면 허브가 가설마다 확인 목록을 만들고 조회 기록으로 상태를 센다.
+# 결론의 hypotheses 칸을 검사해 보지 않은 항목이 남은 채택 가설의 높음을 낮춘다) · reask(그때 결론을 한 번 되묻는다. D2 되묻기와 합쳐 조사당 한 번).
+# off면 도구·지침·결론 칸·목록이 모두 없고 이 장치 전과 같다. hypo_min_calls: 첫 가설 전에 끝나야 하는 기록 조회 수(1~10), hypo_max_rounds: hypothesize 횟수(1~2)
+hypotheses = "off"
+hypo_min_calls = 2
+hypo_max_rounds = 2
 
 # RT 필름 선판독(AI 09 4.2절). 사내 판독 서버(plant/rtread) 하나로만 영상을 보낸다. 외부 모델로 보내는 설정은 없다.
 # 기본은 끔: 꺼져 있으면 IF-AI-26은 받되 결과를 `꺼짐`으로 돌려준다. 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 판독한다

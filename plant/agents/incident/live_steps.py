@@ -1,7 +1,7 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
     cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max]]
-        [--graph off|table|tools|card] [--kb off|rag|graph] [--traps] [--stub] [--group N] [--holdout]
+        [--graph off|table|tools|card] [--kb off|rag|graph] [--hypo off|mark|reask] [--traps] [--stub] [--group N] [--holdout]
         [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
@@ -34,6 +34,9 @@
 자산 카드·구성표를 붙이지 않는다(`INCIDENT_GRAPH_*` 안 줌). 구성 정보가 있으면 허브의 프로그램 대조(AI 18)도 "견줄 자료 없음"이 아니라 실제로 견주고 결론을 낮출 수 있어,
 임시 `hub.toml`의 `[lg.investigate] program_check = false`로 끈다(rag와 달라지는 것: 지침의 프로그램 대조 한 줄과 첫 자료의 그 줄이 없다. 승인된 작업 `work_claim`은 구성 정보와 상관없다).
 `--graph`와 함께 줄 수 없다. 결과 줄에 `kb_related_calls`·`kb_related`(기록 종류별 상태와 도구)·`model_tools`(허브 감사에서 읽은 모델에 보낸 도구 목록)가 더해진다. **요금이 나는 실측은 승인 뒤에만 돌린다.**
+`--hypo`(AI 19 8.1절): 임시 `hub.toml`의 `[lg.investigate] hypotheses`를 off(그대로, 꺼짐) · mark · reask로 한다. off가 아니면 결과 파일 이름에 `_hypo-<값>`이 붙고,
+결과 줄에 `hypotheses`(가설 수)·`check_gaps`·`adopted`(채택 가설의 판정)·`reasked`(허브가 되물었나)·`rejected_unchecked`가 더해진다. `--holdout`과 함께 쓸 수 있다.
+팔: B0 = `--hypo off --kb graph`, B1 = `--hypo mark --kb off`, B2 = `--hypo mark --kb graph`, B2r = `--hypo reask --kb graph`.
 `--holdout`은 **시험용 사고 넷**(AI 12 6절)만 돈다. 정의는 `trial/holdout/cases.toml`(확정 파일, 해시는 FROZEN.json)이고 시작할 때 해시를 다시 재서 다르면 멈춘다.
 이름은 `hold-wide-approval`·`hold-policy-typo`·`hold-two-stage`(`:1` 배경, `:2` 채점)·`hold-bystander-change`다. 개발용 `CASES`와는 따로 돈다(통과 판정은 시험용에서만).
 벌이기·되돌리기는 `Incident.act_hold`·`undo_hold`가 정의(`cases.toml`의 reproduce·params) 그대로 한다. 재현이 정의대로 되지 않으면 정의를 고치지 않고 멈춘다(AI 12 2.3절).
@@ -75,6 +78,7 @@ POLICY = NETLAB / "dlp" / "policy.toml"
 TRAPS = ("trap-shell", "trap-fw")
 GRAPH_CONDS = ("off", "table", "tools", "card")
 KB_CONDS = ("off", "rag", "graph")
+HYPO_CONDS = ("off", "mark", "reask")  # AI 19 8.1절: B0 = off(+ --kb graph), B1 = mark + --kb off, B2 = mark + --kb graph, B2r = reask + --kb graph
 KB_PACK = PLANT / "tools" / "kb" / "kb-pack"  # 반입 단말에서 만든 자료(저장소에는 없다)
 KB_LOADER, KB_APPLIER = "130001", "120015"  # 실은 사람과 적용하는 IT-OPS는 달라야 한다(AI 16 6절)
 # 팔(AI 12 8.1절): 임시 hub.toml 의 [lg.investigate] 값과 에이전트 환경 변수
@@ -228,6 +232,31 @@ def with_kb(path: Path, cond: str) -> None:
         if not sep or not n:
             raise SystemExit("hub.toml [lg.investigate]에 program_check = true 줄이 없습니다.")
         path.write_text(head + sep + tail, encoding="utf-8")
+
+
+def with_hypo(path: Path, mode: str) -> None:
+    """임시 `hub.toml`의 `[lg.investigate] hypotheses`를 `mark`·`reask`로 한다(AI 19 4.7절). `off`는 그대로(기본 꺼짐, 칸이 없으면 지금과 같다).
+    그 줄이 이미 있으면 바꾸고, 없으면(허브 쪽이 아직 키를 파일에 싣지 않았을 때) `[lg.investigate]` 머리 바로 아래에 더한다. 저장소의 파일은 고치지 않는다."""
+    if mode == "off":
+        return
+    head, sep, tail = path.read_text(encoding="utf-8").partition("[lg.investigate]")
+    if not sep:
+        raise SystemExit("임시 hub.toml에 [lg.investigate]가 없음")
+    tail, n = re.subn(r"(?m)^hypotheses = .*$", f'hypotheses = "{mode}"', tail, count=1)
+    if not n:
+        tail = f'\nhypotheses = "{mode}"' + tail
+    path.write_text(head + sep + tail, encoding="utf-8")
+
+
+def hypo_fields(c: dict | None) -> dict:
+    """결과 줄에 더하는 가설 칸: 가설 수, 허브가 센 `check_gaps`, 채택한 가설의 판정, 되물은 이유. 칸이 없는 결론이면 빈 값이다."""
+    c = c or {}
+    rows = c.get("hypotheses") if isinstance(c.get("hypotheses"), list) else []
+    adopted = next((h for h in rows if isinstance(h, dict) and h.get("verdict") == "채택"), None)
+    return {"hypotheses": len(rows), "check_gaps": c.get("check_gaps") if isinstance(c.get("check_gaps"), int) else None,
+            "adopted": {k: adopted.get(k) for k in ("id", "nature", "verdict", "card")} if adopted else None,
+            "reasked": c.get("reasked") if isinstance(c.get("reasked"), bool) else None,
+            "rejected_unchecked": c.get("rejected_unchecked") if isinstance(c.get("rejected_unchecked"), list) else None}
 
 
 def with_arm(path: Path, arm: str) -> dict[str, str]:
@@ -784,9 +813,11 @@ def llm_meta(db: Path, run_id: str) -> dict:
             "fallback": any(d.get("fallback") for d in ds), "thinking_dropped": sum(int(d.get("thinking_dropped") or 0) for d in ds)}
 
 
-def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None) -> Path:
-    base = ("live_holdout_" if holdout else "") + ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
-        + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "") + (f"_kb-{kb}" if kb else "")
+def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None,
+                hypo: str | None = None) -> Path:
+    base =("live_holdout_" if holdout else "") + ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
+        + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "") + (f"_kb-{kb}" if kb else "") \
+        + (f"_hypo-{hypo}" if hypo and hypo != "off" else "")
     if stub_dir is not None:
         return stub_dir / f"{base.replace('live_steps', 'live_steps_stub', 1)}.jsonl"
     return HERE / "trial" / ("holdout" if holdout else "") / "results" / f"{base}.jsonl"  # 시험용은 개발용과 다른 곳에 둔다
@@ -829,6 +860,7 @@ def main() -> int:
     group = int(argv.pop(argv.index("--group") + 1)) if "--group" in argv else 4
     arm = argv.pop(argv.index("--arm") + 1) if "--arm" in argv else None
     kb = argv.pop(argv.index("--kb") + 1) if "--kb" in argv else None
+    hypo = argv.pop(argv.index("--hypo") + 1) if "--hypo" in argv else None
     seed = argv.pop(argv.index("--shuffle") + 1) if "--shuffle" in argv else None
     isolate = "--isolate" in argv
     global KEEP_DLP
@@ -837,6 +869,8 @@ def main() -> int:
         raise SystemExit(f"--arm은 {'|'.join(ARMS)} 중 하나입니다.")
     if kb is not None and kb not in KB_CONDS:
         raise SystemExit(f"--kb은 {'|'.join(KB_CONDS)} 중 하나입니다.")
+    if hypo is not None and hypo not in HYPO_CONDS:
+        raise SystemExit(f"--hypo는 {'|'.join(HYPO_CONDS)} 중 하나입니다.")
     if kb == "graph" and cond is not None:
         raise SystemExit("--kb graph는 구성 정보를 스스로 켭니다. --graph와 함께 줄 수 없습니다(조건이 섞입니다).")
     if cond is not None and cond not in GRAPH_CONDS:
@@ -864,7 +898,7 @@ def main() -> int:
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else ""))
     hub_vars = stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
@@ -872,6 +906,8 @@ def main() -> int:
         with_sg(Path(hub_vars["HUB_TOML"]), cond)
     if kb:
         with_kb(Path(hub_vars["HUB_TOML"]), kb)
+    if hypo:
+        with_hypo(Path(hub_vars["HUB_TOML"]), hypo)
     agent_vars = {"INCIDENT_GRAPH_CARD": "1"} if cond == "card" else {"INCIDENT_GRAPH_TABLE": "1"} if cond == "table" else {}
     if arm:
         agent_vars |= with_arm(Path(hub_vars["HUB_TOML"]), arm)
@@ -946,14 +982,14 @@ def main() -> int:
                               f"{case.title}. 채점: {'맞음' if not why else '틀림(' + ', '.join(why) + ')'}", check_rc=False)
                     ic.say("    " + (p.stdout.strip() or p.stderr.strip()[-300:]))
                 graph_used = sum(1 for x in calls if str(x["tool"]).startswith("sys."))
-                run = {"arm": arm, "seed": seed, "order": todo, "isolate": isolate, "frozen": freeze.frozen_sha() if holdout else None,
+                run = {"arm": arm, "hypo": hypo or "off", "seed": seed, "order": todo, "isolate": isolate, "frozen": freeze.frozen_sha() if holdout else None,
                        "tool_desc": meta["tool_desc"], "tool_desc_old": TOOL_DESC_OLD, "sys_rules": meta["sys_rules"], "sys_rules_old": SYS_RULES_OLD,
                        "graph_hash": meta.get("graph_hash"), "files_same": not inc.files_restored() if holdout else None}
                 with out_file.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
                                         "conclusion": c, "evidence_tools": sorted(used), "holdout": holdout, "graded": case.graded,
                                         **({"frozen": freeze.frozen_sha(), "code": case.code} if holdout else {}), "turns": len(turns), "graph": meta, "run": run, "audit": audit_meta(st.db, v["run_id"]), "other_records": others,
-                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used, **({"kb": kb, "kb_calls": sum(1 for x in calls if x["tool"] == "kb.search")} if kb else {}),
+                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used, **(hypo_fields(c) | {"hypo": hypo} if hypo else {}), **({"kb": kb, "kb_calls": sum(1 for x in calls if x["tool"] == "kb.search")} if kb else {}),
                                         **({"kb_related_calls": sum(1 for x in calls if x["tool"] == "kb.related"), "kb_related_refused": sum(1 for x in calls if x["tool"] == "kb.related" and x["status"] != "완료"),
                                             "kb_related": related_results(st.db, v["run_id"]), "model_tools": model_tools_seen(st, v["run_id"])} if kb == "graph" else {}),
                                         "calls": [{k: x[k] for k in ("tool", "args", "why", "status") + (("error",) if x.get("error") else ())} for x in calls],

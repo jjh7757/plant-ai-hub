@@ -78,6 +78,10 @@ def hub_notes(done: dict | None) -> list[str]:
              if done.get(k)]
     if "changes_unaddressed" in done or "changes_unseen" in done:
         out.append("허브 확인: 경보 앞뒤 변경 가운데 " + (", ".join(parts) + "." if parts else "결론이 다루지 않은 것과 조사에서 보지 않은 것이 없습니다."))
+    if isinstance(done.get("check_gaps"), int) and done["check_gaps"] > 0:  # AI 19: 채택한 가설의 확인 목록 가운데 보지 않은 것
+        out.append(f"허브 확인: 채택한 가설의 확인 목록 가운데 보지 않은 것 {done['check_gaps']}개")
+    if done.get("no_hypotheses") is True:  # AI 19: 가설을 세우지 않고 낸 결론(허브가 저장한 결론의 값으로 다시 쓴다)
+        out.append("허브 확인: 가설을 세우지 않고 낸 결론이다.")
     return out
 
 
@@ -297,7 +301,37 @@ def process_section(res, stopped_without_conclusion: bool = False) -> dict:
     return sec
 
 
+UNSEEABLE = ("수집 안 함", "모름")  # 이 기록은 모으지 않거나 구성 정보에 없어 볼 수 없다
+
+
+def check_counts(items: list[dict]) -> str:
+    """가설 하나의 확인 목록을 센 글: `봤음 n · 비어 있음 n · 안 봄 n · 볼 수 없음 n`. 차단만(허용된 통신은 기록에 없다)은 있을 때만 덧붙인다."""
+    st = [x.get("state") for x in items]
+    out = f"봤음 {st.count('봤음')} · 비어 있음 {st.count('봤음·비어 있음')} · 안 봄 {st.count('안 봄')} · 볼 수 없음 {sum(st.count(k) for k in UNSEEABLE)}"
+    return out + (f" · 차단만 {st.count('차단만')}" if st.count("차단만") else "")
+
+
+def hypotheses_section(conclusion: dict) -> dict | None:
+    """허브가 준 가설·확인 목록을 모양만 맞춰 옮긴 구역(AI 19 6절). 가설이 없으면 None. 버린 가설은 끝에 지금처럼 싣는다.
+    에이전트는 판단하지 않는다. 허브가 저장한 결론의 값으로 다시 쓰므로(`op/hypotheses.py`) 이 글은 모델 없이 읽는 메일 초안의 모양이다."""
+    rows = conclusion.get("hypotheses") or []
+    if not rows:
+        return None
+    items = conclusion.get("checklist") or []
+    lines = []
+    for h in rows[:10]:
+        mine = [x for x in items if x.get("hypothesis") == h["id"]]
+        lines.append(f"{h['id']} · {h.get('nature') or '-'} · {_cut(h['name'], 100)} → {h['verdict']} · 확인: {check_counts(mine)}" + (f" · 까닭: {_cut(h['why'], 200)}" if h.get("why") else ""))
+    if conclusion.get("rejected_unchecked"):
+        lines.append("· 하나도 확인하지 않고 버린 가설: " + ", ".join(conclusion["rejected_unchecked"]))
+    lines += [f"· 버린 가설: {_cut(x['name'], 100)}: {_cut(x['why'], 300)}" for x in conclusion["rejected"][:10]]
+    return {"title": "[모델 의견] 가설과 확인", "lines": lines, "model": True}
+
+
 def rejected_section(conclusion: dict) -> dict | None:
+    """버린 가설 구역. 허브가 가설과 확인 목록을 줬으면 그 구역이 이 자리를 차지한다(구역 수는 늘지 않는다)."""
+    if hypo := hypotheses_section(conclusion):
+        return hypo
     if not conclusion["rejected"]:
         return None
     return {"title": "[모델 의견] 버린 가설", "lines": [f"· {_cut(x['name'], 100)}: {_cut(x['why'], 480)}" for x in conclusion["rejected"][:10]], "model": True}

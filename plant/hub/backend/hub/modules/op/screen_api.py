@@ -42,6 +42,7 @@ from ..sy.login import undo_access
 from ..sy.services import IT_OPS
 from . import investigate as inv
 from . import actions, drill, path, programs, todo, works
+from . import hypotheses as hypo
 from .archive import archive_info, archive_of, archive_view
 from .models import OpAction, OpAlert, OpBackupRun, OpInvestigation
 from .monitor import RANGES, monitor_data
@@ -113,12 +114,17 @@ def investigation_view(s, v: OpInvestigation) -> dict:
                "turns": reveal_sections(s, scope, turns)[0], "turn_items": evidence_rows(s, seen, scope), "archive": None,
                "work_claim": works.view(s, v, scope, causes=_json(v.causes) or []),
                "program_check": programs.view(s, v, scope),  # AI 18: 허브가 저장한 결론의 값
-               **kbinvest.screen_fields(s, scope)}  # AI 16: 참고한 자료(허브가 저장한 결론의 값)
+               **kbinvest.screen_fields(s, scope),  # AI 16: 참고한 자료(허브가 저장한 결론의 값)
+               **reveal_sections(s, scope, hypo.screen_fields(s, scope))[0]}  # AI 19: 가설과 확인(허브가 저장한 결론의 값, 가명 토큰은 되돌린다)
     out.setdefault("work_claim", None)  # 옮겨 실은 기록은 이 허브의 작업 목록과 맞추지 않는다
     out.setdefault("references", [])  # 옮겨 실은 기록은 지식 검색을 쓰지 않았다
     out.setdefault("kb_release", None)
     out.setdefault("kb_ids_removed", 0)
     out.setdefault("program_check", None)  # 옮겨 실은 기록은 이 허브의 구성과 견주지 않는다
+    out.setdefault("hypotheses", [])  # 옮겨 실은 기록은 가설 확인을 쓰지 않았다
+    out.setdefault("checklist", [])
+    out.setdefault("check_gaps", 0)
+    out.setdefault("rejected_unchecked", [])
     out["drill"] = drill.info(s, v.inv_seq)
     items = out["evidence"] + out["turn_items"]
     return {**out, "todo": todo.build(out["shown"], out["alerts"], items), "path": path.build(out["alerts"], items)}

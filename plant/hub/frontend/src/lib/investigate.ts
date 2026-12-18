@@ -1,5 +1,5 @@
 // 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
-import type { InvestTurn, KbReference, ProgramCheck } from "../api";
+import type { CheckItem, HypoCounts, Hypothesis, InvestTurn, KbReference, ProgramCheck } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
@@ -110,6 +110,23 @@ export function referenceNote(refs: KbReference[] | null | undefined, removed?: 
     why: r.why?.trim() || null, url: r.url && /^https:\/\//.test(r.url) ? r.url : null,
   }));
   return { items, removed: n > 0 ? `AI가 결론에 적은 기법 번호 ${n}개는 조사에서 본 자료에 없어 허브가 지웠습니다.` : null };
+}
+
+/** 가설 하나의 확인 요약: `봤음 n · 비어 있음 n · 안 봄 n · 볼 수 없음 n`(볼 수 없음 = 수집 안 함 + 모름). 차단만은 있을 때만 덧붙인다. 허브가 조사 기록에 쓰는 글과 같다. */
+export const checkSummary = (c: HypoCounts): string =>
+  `봤음 ${c.seen} · 비어 있음 ${c.empty} · 안 봄 ${c.unseen} · 볼 수 없음 ${c.unseeable}${c.blocked_only > 0 ? ` · 차단만 ${c.blocked_only}` : ""}`;
+
+/** 가설과 확인(AI 19 6절)을 화면에 보일 줄. 가설이 없으면 null(칸을 그리지 않는다). 항목은 가설 번호별로 묶고, 보지 않은 것이 있으면 `gaps`에 한 문장. */
+export function hypothesisNote(d: { hypotheses?: Hypothesis[] | null; checklist?: CheckItem[] | null; check_gaps?: number | null; rejected_unchecked?: string[] | null }): {
+  rows: { id: string; nature: string; name: string; verdict: string; summary: string; why: string; items: CheckItem[]; unchecked: boolean }[]; gaps: string | null;
+} | null {
+  const hs = d.hypotheses ?? [];
+  if (hs.length === 0) return null;
+  const none = new Set(d.rejected_unchecked ?? []), n = d.check_gaps ?? 0;
+  return {
+    rows: hs.map((h) => ({ id: h.id, nature: h.nature ?? "-", name: h.name, verdict: h.verdict, summary: checkSummary(h.counts), why: h.why, items: (d.checklist ?? []).filter((x) => x.hypothesis === h.id), unchecked: none.has(h.id) })),
+    gaps: n > 0 ? `채택한 가설의 확인 목록에 아직 보지 않은 항목이 ${n}개 있습니다.` : null,
+  };
 }
 
 // 결론의 성격(AI 17 `nature`) → 원인 옆 글의 앞부분. 옛 기록(칸 없음)과 모르는 값은 빈 글이라 지금과 같다

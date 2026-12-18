@@ -124,28 +124,35 @@ class KbTurn:
         out["kb_ids_removed"] = self._scrub(out)
         out["kb_release"] = self.release
 
+    def scrub_text(self, v: Any) -> tuple[Any, int]:
+        """글 하나에서 이 조사에서 보여 준 적 없는 기법 번호를 지운다. (고친 글, 지운 수). 가설 글(AI 19)도 이 규칙을 쓴다."""
+        if not isinstance(v, str):
+            return v, 0
+        n = 0
+
+        def sub(m: re.Match) -> str:
+            nonlocal n
+            if m.group(0).upper() in self.allowed:
+                return m.group(0)
+            n += 1
+            return ""
+
+        t = ID_RE.sub(sub, v)
+        if t != v:  # 번호를 지운 자리의 빈 괄호와 남은 쉼표
+            t = re.sub(r"\s*[,/·]\s*(?=[)\]])", "", t)
+            t = re.sub(r"(?<=[(\[])\s*[,/·]\s*", "", t)
+            t = re.sub(r"\s*,\s*(?=,)", "", t)
+            t = re.sub(r"\(\s*\)|\[\s*\]", "", t)
+            t = re.sub(r"[ \t]{2,}", " ", t).strip()
+        return t, n
+
     def _scrub(self, out: dict) -> int:
         n = 0
 
         def fix(v: Any) -> Any:
             nonlocal n
-            if not isinstance(v, str):
-                return v
-
-            def sub(m: re.Match) -> str:
-                nonlocal n
-                if m.group(0).upper() in self.allowed:
-                    return m.group(0)
-                n += 1
-                return ""
-
-            t = ID_RE.sub(sub, v)
-            if t != v:  # 번호를 지운 자리의 빈 괄호와 남은 쉼표
-                t = re.sub(r"\s*[,/·]\s*(?=[)\]])", "", t)
-                t = re.sub(r"(?<=[(\[])\s*[,/·]\s*", "", t)
-                t = re.sub(r"\s*,\s*(?=,)", "", t)
-                t = re.sub(r"\(\s*\)|\[\s*\]", "", t)
-                t = re.sub(r"[ \t]{2,}", " ", t).strip()
+            t, k = self.scrub_text(v)
+            n += k
             return t
 
         for k in ("cause", "target", "summary"):

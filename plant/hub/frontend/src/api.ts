@@ -139,6 +139,22 @@ export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "
   kb_release?: { hash: string; sources: string[] } | null;
   /** 허브가 AI의 결론 글에서 지운(이 조사에서 보여 준 적 없는) 기법 번호 수 */
   kb_ids_removed?: number;
+  /** 가설과 확인 목록(AI 19). 허브가 저장한 결론의 값이다. 칸이 없거나 예전 허브면 빈 목록·없음. */
+  hypotheses?: Hypothesis[];
+  checklist?: CheckItem[];
+  /** 채택한 가설의 확인 목록 가운데 보지 않은 항목 수 */
+  check_gaps?: number;
+  /** 하나도 확인하지 않고 버린 가설의 번호 */
+  rejected_unchecked?: string[];
+}
+
+export interface HypoCounts { seen: number; empty: number; unseen: number; unseeable: number; blocked_only: number }
+export interface Hypothesis {
+  id: string; name: string; nature: string | null; host: string | null; card: string | null; verdict: "채택" | "버림" | "판단 못함"; why: string; link: string | null; counts: HypoCounts;
+}
+/** `state`: 안 봄 · 봤음 · 봤음·비어 있음 · 수집 안 함 · 차단만 · 모름 */
+export interface CheckItem {
+  hypothesis: string; id: string; record: string | null; tool: string | null; host: string | null; needs: string[]; state: string; refs: string[]; note: string | null;
 }
 
 /** `id`·`title`·`source`·`version`·`url`·`release`는 허브가 저장된 카드에서 붙인 값, `why`는 AI가 적은 참고한 까닭 */

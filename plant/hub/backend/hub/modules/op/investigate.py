@@ -198,6 +198,9 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     from ..kb import invest as kbinvest
 
     sections = kbinvest.enforce_section(s, scope_of(v), sections)  # AI 16 4.5절: "참고한 자료" 구역은 허브가 저장한 결론으로 다시 쓴다(에이전트가 올린 글은 버린다)
+    from . import hypotheses as hypo
+
+    sections = hypo.enforce_section(s, scope_of(v), sections)  # AI 19 6절: "가설과 확인" 구역도 허브가 저장한 결론으로 다시 쓴다(칸이 없으면 지금과 같다)
     causes = body.get("causes") or []
     if (not isinstance(causes, list) or len(causes) > 10
             or not all(isinstance(c, dict) and c.get("likelihood") in LIKELIHOODS and str(c.get("name") or "").strip() for c in causes)):

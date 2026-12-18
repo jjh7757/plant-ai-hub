@@ -19,6 +19,9 @@
 
 조사 오답 보완 장치(AI 12 5절, `[lg.investigate]`의 `findings`·`change_check`·`extra_rules`)는 **모두 기본이 꺼짐**이다. 꺼져 있으면 머리말·도구 선언·결론·감사 칸이 이 장치를 넣기 전과 같다.
 문구는 `guidance.py`의 상수만 쓴다(확정 문구, 여기서 다시 적지 않는다).
+
+가설 중심 조사(AI 19, `[lg.investigate] hypotheses`, 기본 off)는 `hypo.py`가 맡는다. 켜지면 도구 `hypothesize`(허브 안에서 처리), 지침 네 줄,
+결론의 필수 칸 `hypotheses`, 매 차례 마지막 글 끝의 `[확인 목록]`, 응답 머리의 `hypotheses`·`checklist`가 더해진다. off면 이 장치 전과 바이트까지 같다.
 """
 
 from __future__ import annotations
@@ -50,7 +53,7 @@ from ..tl.registry import INVESTIGATE_TOOLS, TOOLS, validate_args
 from ..sg import tools as sgtools
 from ..tl.route import EXCLUDED, GRADE_NAMES, KIND_FREE, META_ONLY, is_suspect
 from . import config as lgconfig
-from . import gateway, guidance, kb_guide, program_guide, providers, sanitize, work_guide
+from . import gateway, guidance, hypo, hypo_guide, kb_guide, program_guide, providers, sanitize, work_guide
 from .config import InvestigateConfig
 from .gateway import SUSPECT_WITHHELD_TEXT, Caller, ModelView, Unavailable
 from .models import LgInvestTurn
@@ -306,6 +309,8 @@ def _result_text(m: Material, call: dict, cap: int) -> tuple[str, list[str]]:
     st = call["status"]
     if call.get("held") is not None:  # 되돌린 결론(D2): 허브가 만든 되묻기 글이 그 결론의 결과 자리에 들어간다
         return sanitize.escape_data(call.get("message") or ""), []
+    if st == hypo.C_HUB:  # 허브가 받은 가설(AI 19): 받은 번호와 뺀 수. 목록은 마지막 글 끝의 [확인 목록]에 있다
+        return sanitize.escape_data(call.get("message") or ""), []
     if st == C_DONE:
         if cap < 1000:
             return "[생략] 오래된 조회라 글자 상한 때문에 결과를 뺐다. 필요하면 조건을 좁혀 다시 조회한다.", []
@@ -407,6 +412,7 @@ class Plan:
     work: Any = None  # AI 17: 이 조사 경보와 승인된 작업을 맞춘 것(`op.works.ModelWorks`). 스위치가 꺼져 있으면 None
     programs: Any = None  # AI 18: 사고 서버의 프로세스와 구성을 견준 것(`op.programs.ModelPrograms`). 스위치가 꺼져 있으면 None
     kb: Any = None  # AI 16: 지식 검색이 보이는 차례(`kb.invest.KbTurn`). 꺼져 있거나 적용된 판이 없으면 None
+    hypo: Any = None  # AI 19: 가설과 확인 목록(`hypo.HypoTurn`). `hypotheses`가 off면 None
 
 
 def _parse(args: dict) -> tuple[list[str], str]:
@@ -515,8 +521,8 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
                "suspects": sum(v.suspect for v in views), "suspect_withheld": sum(v.suspect for v in views), "skipped_calls": len(skipped)}
     # 횟수: 에이전트에게 준 조회만 센다(실행하지 않았어도)
     turn_no = len(turns) + 1
-    used = sum(c["status"] != C_REFUSED for t in turns for c in json.loads(t.calls))
-    sys_ok = sgtools.investigation_visible(s, scope, ic)  # 시스템 그래프: 켜짐·적용된 판·공급자 조건(AI 10 6.1·7.1절)
+    used = sum(c["status"] not in (C_REFUSED, hypo.C_HUB) for t in turns for c in json.loads(t.calls))
+    sys_ok =sgtools.investigation_visible(s, scope, ic)  # 시스템 그래프: 켜짐·적용된 판·공급자 조건(AI 10 6.1·7.1절)
     kb = kbinvest.prepare(s, scope, m, entries, [*before, *fresh])  # 지식 검색: 켜짐·적용된 판(AI 16 4절). None이면 지금과 같다
     tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))
              and kbinvest.tool_visible(kb, t, caller.auth.granted)}
@@ -524,16 +530,24 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     with_sys = any(t.startswith("sys.") for t in tools.values())
     last = turn_no >= ic.max_turns or used >= ic.max_tool_calls or not tools
     conclude = conclude_spec(ic.findings, ic.extra_rules, ic.approved_work, ic.program_check)
-    specs = [*(tool_spec(t) for t in tools.values()), kb_guide.with_references(conclude) if kb is not None else conclude]
+    conclude = kb_guide.with_references(conclude) if kb is not None else conclude
+    on = ic.hypotheses != "off"  # AI 19: 도구 hypothesize, conclude의 hypotheses 칸, 지침 네 줄, [확인 목록]
+    specs = [*(tool_spec(t) for t in tools.values()), *([hypo.tool_spec()] if on else []), hypo.with_hypotheses(conclude) if on else conclude]
     force = [CONCLUDE] if last else [x.name for x in specs] if again else None
     p = provider()
-    req = StepRequest(kb_guide.rules_in(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
-                                                     **({"extra_rules": True} if ic.extra_rules else {}),
-                                                     **({"approved_work": True} if ic.approved_work else {}),
-                                                     **({"program_check": True} if ic.program_check else {})), kb, SYSTEM_TAIL)
-                      + (SHORTER if cut else ""),
-                      entries, specs, ic.max_tokens, force, timeout)
+    system = kb_guide.rules_in(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
+                                            **({"extra_rules": True} if ic.extra_rules else {}),
+                                            **({"approved_work": True} if ic.approved_work else {}),
+                                            **({"program_check": True} if ic.program_check else {})), kb, SYSTEM_TAIL)
     known = {r: m.items[r].tool_cd for r in [*before, *fresh] if r in m.items}
+    hyp = None
+    if on:
+        system = hypo.rules_in(system, SYSTEM_TAIL)
+        hyp = hypo.prepare(s, scope, ic, inv, m, answered, known, kb, known_hosts(s, scope),
+                           known_files(s, scope) | program_files([n for h in (programs.hosts if programs else []) for n in h.names or []]))
+        if (section := hyp.section()) is not None:  # 매 차례 마지막 글 끝에 한 번(앞 차례의 목록은 남기지 않는다). 데이터 구획 밖이다
+            entries = [*entries, {"role": "user", "text": section, "hub": True}]
+    req = StepRequest(system + (SHORTER if cut else ""), entries, specs, ic.max_tokens, force, timeout)
     groups, window = (), None
     if ic.change_check != "off":  # D2: 경보 첫 시각 `change_window_min`분 전부터 지금까지
         from ..op.investigate import alerts_of
@@ -554,13 +568,13 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
                        shown=json.dumps(fresh), in_tokens=0, out_tokens=0, rev=0, created_at=now)
     s.add(row)
     s.flush()
+    head = kb_guide.rules_in(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check), kb, SYSTEM_TAIL)
     return Plan(row.turn_seq, turn_no, p, req, entries[new_from:], tools, ic.max_turns - turn_no, 0 if last else ic.max_tool_calls - used,
                 known, known_hosts(s, scope), detail, files=known_files(s, scope) | program_files([n for h in (programs.hosts if programs else [])
                                                                                                    for n in h.names or []]), cfg=ic, last=last,
                 reasked=any("held" in c for t in turns for c in json.loads(t.calls)), groups=groups, window=window,
-                rules_sha=hashlib.sha256(kb_guide.rules_in(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check), kb,
-                                                           SYSTEM_TAIL).encode("utf-8")).hexdigest()[:12],
-                work=work, programs=programs, kb=kb)
+                rules_sha=hashlib.sha256((hypo.rules_in(head, SYSTEM_TAIL) if on else head).encode("utf-8")).hexdigest()[:12],
+                work=work, programs=programs, kb=kb, hypo=hyp)
 
 
 def _close(s: Session, turn_seq: int, **values: Any) -> bool:
@@ -703,7 +717,7 @@ CAUSE_MAX = 200  # 원인 글의 상한. 목록에 쓰는 이름(`top_cause`)은
 
 def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset(), *,
                      findings: bool = False, marks: bool = False, cut: bool = False, groups: tuple = (), work: Any = None,
-                     programs: Any = None, kb: Any = None) -> tuple[dict | None, int]:
+                     programs: Any = None, kb: Any = None, hypo: Any = None) -> tuple[dict | None, int]:
     """결론을 정해진 모양으로만 받는다. (결론, 글에서 지운 곳 수). 원인이 없으면 None.
 
     스위치(AI 12): `findings`면 `findings`·`findings_dropped`, `marks`면 `changes_unaddressed`(모델이 본 변경 묶음 가운데 결론이 다루지 않은 것),
@@ -716,7 +730,10 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
     허브의 목록으로 `확인`되지 않으면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다. `nature`가 `오탐`이면 `높음`을 `있음`으로.
 
     `programs`(AI 18, `op.programs.ModelPrograms`)가 있으면 `nature`·`program_check`를 더한다. `nature`가 `장애·실수`·`오탐`이고 구성에 없는
-    프로그램이 있는 서버가 있고 승인된 작업이 `확인`이 아니면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다."""
+    프로그램이 있는 서버가 있고 승인된 작업이 `확인`이 아니면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다.
+
+    `hypo`(AI 19, `hypo.HypoTurn`)가 있으면 `hypotheses`·`checklist`·`check_gaps`·`rejected_unchecked`를 더하고 허브가 센 확인 목록으로
+    가능성을 낮춘다(`hypo.HypoTurn.finish`)."""
     if not isinstance(raw, dict):
         return None, 0
     if kb is not None:  # AI 16 4.4절: evidence의 kb.* 참조는 references로 옮긴다(근거 수에 들지 않는다)
@@ -796,7 +813,9 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
         from ..op import programs as opprograms
 
         opprograms.apply(out, nature, programs, work)
-    if work is not None or programs is not None:
+    if hypo is not None:  # AI 19 4.5절: 확인 목록으로 허브가 강제한다
+        hypo.finish(out, raw, text)
+    if work is not None or programs is not None or hypo is not None:
         out["likelihood_lowered"] = out["likelihood"] != given
     return out, removed
 
@@ -808,12 +827,16 @@ def _read(plan: Plan, result: StepResult) -> tuple[list[dict], dict | None, int]
         if u.name == CONCLUDE:
             conclusion, n = check_conclusion(u.args, plan.known, plan.hosts, plan.files, findings=plan.cfg.findings,
                                              marks=plan.cfg.change_check != "off", cut=plan.cfg.change_check != "off" or plan.cfg.extra_rules,
-                                             groups=plan.groups, work=plan.work, programs=plan.programs, kb=plan.kb)
+                                             groups=plan.groups, work=plan.work, programs=plan.programs, kb=plan.kb, hypo=plan.hypo)
             removed += n
             if conclusion:
                 return [], conclusion, removed
     calls, left = [], plan.calls_left
     for u in result.calls:
+        if plan.hypo is not None and u.name == hypo.HYPO:  # AI 19: 허브 안에서 처리한다(`_call`이 DB를 열고 `HypoTurn.take`)
+            calls.append({"call_id": secrets.token_hex(12), "model_call_id": u.id, "name": u.name, "tool": hypo.HYPO, "args": {}, "why": "",
+                          "status": hypo.H_WAIT, "refs": [], "counts": None, "error": None, "message": None, "_args": u.args})
+            continue
         c = check_call(u, plan.tools, left, plan.hosts, plan.files)
         if plan.kb is not None:  # 지식 검색 횟수(AI 16 4.2절)
             c = plan.kb.limit(c)
@@ -892,7 +915,27 @@ def _stamp(ic: InvestigateConfig) -> dict:
         g = program_guide
         out["program_check"] = h(g.PROGRAM_RULE, g.PROGRAM_HEAD, g.LINE_OUTSIDE, g.WORK_HERE, g.ITEM, g.MORE, g.LINE_INSIDE, g.LINE_NO_DATA, g.LINE_NO_HOST,
                                  g.LINE_CUT_HOSTS, g.UNNAMED, g.UNNAMED_HOST, work_guide.NATURE_DESC)
+    if ic.hypotheses != "off":  # AI 19: 지침·기본 목록·되묻기·목록 글을 고정한 해시
+        out["hypotheses"] = hypo_guide.GUIDE_SHA
     return out
+
+
+def _take_hypotheses(database, caller: Caller, plan: Plan, calls: list[dict]) -> list[dict]:
+    """AI 19: `허브대기` 줄(모델이 부른 hypothesize)을 처리한다. 확인 목록을 만들며 구성 정보를 읽으면 표지 항목을 남기므로 DB를 연다.
+    처리 중 오류가 나도 차례가 `진행`으로 남지 않게 그 줄만 거절로 둔다."""
+    out = []
+    h = plan.hypo
+    before = (list(h.hypos), h.rounds, h.taken, h.dropped)
+    try:
+        with database.session() as s:
+            for c in calls:
+                out.append(h.take(s, caller.scope, caller.auth.agent_cd, c) if c["status"] == hypo.H_WAIT else c)
+        return out
+    except Exception as e:  # noqa: BLE001
+        log.error("가설 처리에서 예상하지 못한 오류: %s", type(e).__name__)
+        h.hypos, h.rounds, h.taken, h.dropped = before
+        return [{k: v for k, v in c.items() if k != "_args"} | ({"status": C_REFUSED, "error": "internal", "message": "허브가 가설을 처리하지 못했다."}
+                                                                if c["status"] == hypo.H_WAIT else {}) for c in calls]
 
 
 def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = False) -> tuple[StepResult, list[dict], dict | None]:
@@ -922,9 +965,12 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
         perr = ProviderError("internal", type(e).__name__, transient=False)
     if perr is not None:
         result, calls, conclusion, removed, steps_enc = None, [], None, 0, None
+    if plan.hypo is not None and any(c["status"] == hypo.H_WAIT for c in calls):  # AI 19: hypothesize를 허브 안에서 처리한다
+        calls = _take_hypotheses(database, caller, plan, calls)
     held: dict | None = None
     reasons: list[str] = []
     ic = plan.cfg
+    un: list = []
     if conclusion is not None and ic.change_check != "off":  # D2: 허브 표기와 되묻기
         with database.session() as s:
             conclusion["changes_unseen"] = _unseen(s, plan, caller.scope)
@@ -932,9 +978,20 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
         un = conclusion.get("changes_unaddressed") or []
         if reask_ok and ic.change_check == "reask" and not plan.reasked and not plan.last:
             reasons = [*(["changes"] if 1 <= len(un) <= 5 else []), *(["cause_cut"] if conclusion.get("cause_cut") else [])]
-        if reasons:
-            held, conclusion = conclusion, None
-            calls = _hold(plan, result, held, reasons, _reask_text(plan, un if "changes" in reasons else [], "cause_cut" in reasons))
+    # AI 19 4.5절: 채택 가설에 안 봄이 남았거나, 가설을 하나도 세우지 않고 결론을 냈다(기록 조회는 hypo_min_calls번 넘게 끝났다).
+    # 되묻기는 D2와 함께 조사당 한 번이고, 사유가 여럿이면 한 글에 싣는다
+    if conclusion is not None and plan.hypo is not None and ic.hypotheses == "reask" and reask_ok and not plan.reasked and not plan.last:
+        if conclusion.get("no_hypotheses") and plan.hypo.records_done >= plan.hypo.min_calls:
+            reasons.append("no_hypotheses")
+        elif conclusion.get("check_gaps"):
+            reasons.append("checklist")
+    if reasons:
+        held, conclusion = conclusion, None
+        d2 = [r for r in reasons if r not in hypo.REASK_REASONS]
+        text = _reask_text(plan, un if "changes" in reasons else [], "cause_cut" in reasons) if d2 else ""
+        if mine := [r for r in reasons if r in hypo.REASK_REASONS]:
+            text = (text + "\n" if text else "") + plan.hypo.reask_text(held, mine)
+        calls = _hold(plan, result, held, reasons, text)
     outcome = gateway.RES_OK if result else gateway.RES_PROVIDER_FAIL if perr.transient else gateway.RES_PROVIDER_ERROR
     clean = {"calls": [{k: c[k] for k in ("tool", "args", "why", "status", "error")} for c in calls], "conclusion": conclusion} if result else None
     if held is not None:
@@ -954,6 +1011,9 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
                             "prior_cases": ic.prior_cases, "extra_rules": ic.extra_rules, "approved_work": ic.approved_work,
                             "program_check": ic.program_check},
                "guidance_sha": _stamp(ic), "rules_sha": plan.rules_sha}
+    if plan.hypo is not None:  # AI 19: 스위치 값(켜졌을 때만 칸을 더한다), 가설 수·뺀 수·채택 가설의 안 봄 수·되묻기
+        detail["switches"] |= {"hypotheses": ic.hypotheses, "hypo_min_calls": ic.hypo_min_calls, "hypo_max_rounds": ic.hypo_max_rounds}
+        detail["hypotheses"] = plan.hypo.audit(shown, reasons, held is not None)
     if plan.work is not None:  # AI 17: 허브가 맞춘 상태와, 결론이 승인된 작업을 주장했으면 그 판정
         detail["approved_work"] = {"state": plan.work.state, "works": plan.work.works,
                                    **({"claim": (shown.get("work_claim") or {}).get("state"), "nature": shown.get("nature")} if shown else {})}
@@ -1013,11 +1073,14 @@ def _finalize_held(database, caller: Caller, used_in: int = 0, used_out: int = 0
         held = held | {"reasked": True}
         s.execute(update(LgInvestTurn).where(LgInvestTurn.turn_seq == t.turn_seq, LgInvestTurn.conclusion.is_(None))
                   .values(conclusion=json.dumps(held, ensure_ascii=False)).execution_options(synchronize_session=False))
-        used = sum(c["status"] != C_REFUSED for x in turns for c in json.loads(x.calls))
-        return {"turn": t.turn_no, "calls": [], "conclusion": held, "remaining": {"turns": max(0, ic.max_turns - len(turns)),
-                                                                                 "tool_calls": max(0, ic.max_tool_calls - used)},
-                "provider": t.provider, "model": t.model_id,
-                "usage": {"input_tokens": used_in or t.in_tokens, "output_tokens": used_out or t.out_tokens}}
+        used = sum(c["status"] not in (C_REFUSED, hypo.C_HUB) for x in turns for c in json.loads(x.calls))
+        out = {"turn": t.turn_no, "calls": [], "conclusion": held, "remaining": {"turns": max(0, ic.max_turns - len(turns)),
+                                                                                "tool_calls": max(0, ic.max_tool_calls - used)},
+               "provider": t.provider, "model": t.model_id,
+               "usage": {"input_tokens": used_in or t.in_tokens, "output_tokens": used_out or t.out_tokens}}
+        if "hypotheses" in held:  # AI 19: 응답 머리의 가설과 목록(되돌렸던 결론의 값)
+            out |= hypo.head_of(held)
+        return out
 
 
 # 결론을 이미 받았거나 조사 건이 닫힌 오류에서는 되돌렸던 결론을 확정하지 않는다
@@ -1031,7 +1094,8 @@ def investigate(database, caller: Caller, run_id: str, args: dict) -> dict:
     try:
         return _investigate(database, caller, run_id, args, deadline, used)
     except AppError as e:
-        if lgconfig.current().investigate.change_check == "reask" and e.code not in _NO_FINALIZE:
+        ic = lgconfig.current().investigate
+        if (ic.change_check == "reask" or ic.hypotheses == "reask") and e.code not in _NO_FINALIZE:
             if (done := _finalize_held(database, caller, *used)) is not None:
                 return done
         raise
@@ -1053,10 +1117,13 @@ def _investigate(database, caller: Caller, run_id: str, args: dict, deadline: fl
         used[0], used[1] = used[0] + result.input_tokens, used[1] + result.output_tokens
         give = [{k: c[k] for k in ("call_id", "tool", "args", "why")} for c in calls if c["status"] == C_WAIT]
         if give or conclusion:
-            return {"turn": plan.turn_no, "calls": give, "conclusion": conclusion,
-                    "remaining": {"turns": plan.turns_left, "tool_calls": plan.calls_left - len(give)},
-                    "provider": plan.provider.name, "model": plan.provider.model_id,
-                    "usage": {"input_tokens": used[0], "output_tokens": used[1]}}
+            out = {"turn": plan.turn_no, "calls": give, "conclusion": conclusion,
+                   "remaining": {"turns": plan.turns_left, "tool_calls": plan.calls_left - len(give)},
+                   "provider": plan.provider.name, "model": plan.provider.model_id,
+                   "usage": {"input_tokens": used[0], "output_tokens": used[1]}}
+            if plan.hypo is not None:  # AI 19: 지금까지 받은 가설(판정 없이)과 허브가 센 목록
+                out |= plan.hypo.head()
+            return out
         if plan.turns_left <= 0 or deadline - time.monotonic() < MIN_RECALL_SEC:
             break
     raise Unavailable("모델이 쓸 수 있는 조회나 결론을 내지 못했습니다. 모델 없이 결과를 만드십시오.", fallback=True, reason="no_usable_answer")

@@ -470,11 +470,15 @@ class Investigator(Protocol):
 
 
 _SHOWN_REF = re.compile(r'<자료 ref="(R[0-9a-f]+)"')
+HYPOTHESIZE = "hypothesize"  # AI 19: 허브 안에서 처리하는 도구(`lg/hypo.py`의 `HYPO`와 같은 이름)
+_HYPO_ID = re.compile(r"H\d{1,2}(?![0-9-])")
 
 
 class StubInvestigator:
     """네트워크 없이 정해진 순서로 조사한다. `script`를 주면 그 차례대로 답한다: `StepResult`, 예외, 또는 요청을 받아 둘 중 하나를
-    돌려주는 함수. 없으면 조회 한 번(`rec_sources`가 있으면 그것) 뒤 보여 준 자료 앞 두 건을 근거로 "정할 수 없음"이라고 결론 낸다."""
+    돌려주는 함수. 없으면 조회 한 번(`rec_sources`가 있으면 그것) 뒤 보여 준 자료 앞 두 건을 근거로 "정할 수 없음"이라고 결론 낸다.
+    `hypothesize`가 보이면(AI 19 스위치 켬): 첫 차례에 `rec_sources`·`ops_alerts`를 함께 조회하고, 기록 조회가 두 번 끝났으면 가설 둘(basis는
+    보여 준 ref)을 낸 뒤, 결론에 받은 가설마다 `판단 못함`을 적는다. 결론은 그대로 "판단할 근거 부족"이다."""
 
     name = "stub"
 
@@ -508,13 +512,29 @@ class StubInvestigator:
         tokens = (max(1, (len(req.system) + sum(len(h.get("text") or "") for h in req.history)) // 4), 50)
         names = [t.name for t in req.tools]
         query = next((x for x in ("rec_sources", "ops_alerts") if x in names), None)
-        if n == 0 and query and not (req.force and query not in req.force):
+        refs = list(dict.fromkeys(r for h in req.history for r in _SHOWN_REF.findall(h.get("text") or "")))
+        ids = list(dict.fromkeys(i for h in req.history if h["role"] == "tool" and h["name"] == HYPOTHESIZE
+                                 and not (h.get("text") or "").startswith("[오류") for i in _HYPO_ID.findall(h.get("text") or "")))
+        if HYPOTHESIZE in names and not (req.force and HYPOTHESIZE not in req.force):  # AI 19: 기록 조회 두 번 뒤 가설 둘, 그다음 결론에 판정
+            if not ids:
+                done = sum(1 for h in req.history if h["role"] == "tool" and h["name"].startswith(("rec_", "ops_"))
+                           and not (h.get("text") or "").startswith(("[오류", "[실행되지 않음]")))
+                if done >= 2 and refs:
+                    return self.use((HYPOTHESIZE, {"items": [
+                        {"name": "[시험 응답] 침해 가능성", "nature": "침해", "basis": refs[:1]},
+                        {"name": "[시험 응답] 장애나 실수 가능성", "nature": "장애·실수", "basis": refs[-1:]}]}), tokens=tokens, n=n)
+                qs = [x for x in ("rec_sources", "ops_alerts") if x in names]
+                if qs and n < 3:
+                    return self.use(*((q, {"why": "어떤 기록이 있는지 먼저 확인"}) for q in qs), tokens=tokens, n=n)
+        elif n == 0 and query and not (req.force and query not in req.force):
             return self.use((query, {"why": "어떤 기록이 있는지 먼저 확인"}), tokens=tokens, n=n)
-        refs = list(dict.fromkeys(r for h in req.history for r in _SHOWN_REF.findall(h.get("text") or "")))[:2]
-        return self.use(("conclude", {"cause": "판단할 근거 부족", "target": "-", "likelihood": "낮음",
-                                      "summary": "[시험 응답] 모델 없이 정해진 순서로 조회했습니다. 원인을 정하지 않았습니다.",
-                                      "evidence": [{"ref": r, "says": "조회한 기록"} for r in refs], "rejected": [],
-                                      "unknowns": ["원인"], "steps": ["담당자가 기록을 직접 확인한다"]}), tokens=tokens, n=n)
+        args = {"cause": "판단할 근거 부족", "target": "-", "likelihood": "낮음",
+                "summary": "[시험 응답] 모델 없이 정해진 순서로 조회했습니다. 원인을 정하지 않았습니다.",
+                "evidence": [{"ref": r, "says": "조회한 기록"} for r in refs[:2]], "rejected": [],
+                "unknowns": ["원인"], "steps": ["담당자가 기록을 직접 확인한다"]}
+        if any(t.name == "conclude" and "hypotheses" in t.parameters.get("properties", {}) for t in req.tools):
+            args["hypotheses"] = [{"id": i, "verdict": "판단 못함", "why": "[시험 응답] 모델 없이 판정하지 않았습니다."} for i in ids]
+        return self.use(("conclude", args), tokens=tokens, n=n)
 
 
 class GeminiInvestigator:
@@ -547,6 +567,13 @@ class GeminiInvestigator:
             elif h["role"] == "tool":
                 items.append({"type": "function_result", "name": h["name"], "call_id": h["id"],
                               "result": [{"type": "text", "text": h["text"]}]})
+            elif h.get("hub") and items and items[-1].get("type") in ("function_result", "user_input"):
+                # 허브가 매 차례 끝에 붙이는 글(AI 19 [확인 목록]): 도구 결과 바로 뒤의 user_input은 이 API에서 받는지 확인하지 못해
+                # 대화 모양을 바꾸지 않도록 마지막 글(도구 결과 또는 사용자 글) 끝에 붙인다(AI 19 13절 2번)
+                if items[-1]["type"] == "function_result":
+                    items[-1]["result"][-1]["text"] += "\n\n" + h["text"]
+                else:
+                    items[-1]["content"] += "\n\n" + h["text"]
             else:
                 items.append({"type": "user_input", "content": h["text"]})
         gen: dict[str, Any] = {"max_output_tokens": int(req.max_tokens)}

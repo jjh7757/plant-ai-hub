@@ -146,8 +146,13 @@ INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "extra_rules": False,
     "approved_work": True,
     "program_check": True,
+    "hypotheses": "off",
+    "hypo_min_calls": 2,
+    "hypo_max_rounds": 2,
 }
 CHANGE_CHECKS = ("off", "mark", "reask")
+HYPOTHESES = ("off", "mark", "reask")  # AI 19 4.7절
+HYPO_MIN_CALLS_MAX, HYPO_MAX_ROUNDS_MAX = 10, 2
 # bedrock 조사의 생각 수준. off는 끔(THINKING_OFF), 나머지는 adaptive + effort. 출력 토큰(max_tokens)에 생각도 들어간다
 INVESTIGATE_THINKING = ("off", "low", "medium", "high", "xhigh", "max")
 BEDROCK_THINKING = ("off", "low", "medium", "high", "max")  # bedrock(Sonnet 4.6)은 xhigh를 받지 않는다
@@ -183,6 +188,10 @@ class InvestigateConfig:
     approved_work: bool = True
     # AI 18: 프로그램 대조(첫 글의 [프로그램 대조] 구역, 지침 한 줄, 허브의 강제). 기본 켬. 끄면 모델에 보이는 글이 approved_work만 켠 것과 같다
     program_check: bool = True
+    # AI 19: 가설 중심 조사(도구 hypothesize, 허브가 만드는 확인 목록, 결론의 hypotheses 칸). 기본 끔. 끄면 모델에 보이는 글·응답이 이 장치 전과 같다
+    hypotheses: str = "off"  # off · mark(목록과 표기, 낮추기) · reask(되묻기까지)
+    hypo_min_calls: int = 2  # 첫 가설 전에 끝나야 하는 기록 조회 수
+    hypo_max_rounds: int = 2  # 조사 한 건의 hypothesize 횟수
 
 
 @dataclass(frozen=True)
@@ -398,6 +407,12 @@ def check_investigate(raw: Any) -> InvestigateConfig:
         raise ConfigError(f"[lg.investigate] change_check는 {'·'.join(CHANGE_CHECKS)} 중 하나입니다.")
     if r["extra_rules"] and not r["findings"]:
         raise ConfigError("[lg.investigate] extra_rules는 findings가 켜져 있어야 켤 수 있습니다(지침 10이 findings 칸을 말한다).")
+    if r["hypotheses"] not in HYPOTHESES:
+        raise ConfigError(f"[lg.investigate] hypotheses는 {'·'.join(HYPOTHESES)} 중 하나입니다.")
+    for k, hi in (("hypo_min_calls", HYPO_MIN_CALLS_MAX), ("hypo_max_rounds", HYPO_MAX_ROUNDS_MAX)):
+        v = r[k]
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= hi:
+            raise ConfigError(f"[lg.investigate] {k}는 1~{hi} 사이의 정수입니다.")
     win = r["change_window_min"]
     if isinstance(win, bool) or not isinstance(win, int) or not 1 <= win <= 720:
         raise ConfigError("[lg.investigate] change_window_min은 1~720 사이의 정수(분)입니다.")
@@ -439,7 +454,8 @@ def check_investigate(raw: Any) -> InvestigateConfig:
                              demo_data_only=r["demo_data_only"], thinking=r["thinking"], findings=r["findings"],
                              change_check=r["change_check"], change_window_min=win, prior_cases=r["prior_cases"],
                              extra_rules=r["extra_rules"], approved_work=r["approved_work"],
-                             program_check=r["program_check"], **caps)
+                             program_check=r["program_check"], hypotheses=r["hypotheses"], hypo_min_calls=r["hypo_min_calls"],
+                             hypo_max_rounds=r["hypo_max_rounds"], **caps)
 
 
 def parse(raw: dict[str, Any] | None) -> LgConfig:

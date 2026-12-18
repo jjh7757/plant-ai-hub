@@ -156,6 +156,7 @@ def _hub_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
                              for x in dicts("references") if _text(x.get("id"), 20) and _text(x.get("title"), 100)][:5]
         n = raw.get("kb_ids_removed")
         out["kb_ids_removed"] = n if isinstance(n, int) and not isinstance(n, bool) else 0
+    out.update(_hypo_fields(raw, dicts))
     for key in ("changes_unaddressed", "changes_unseen"):
         if isinstance(raw.get(key), list):
             out[key] = [{"host": _text(x.get("host"), 60), "service": _text(x.get("service"), 60),
@@ -164,6 +165,32 @@ def _hub_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
     for key in ("reasked", "cause_cut"):
         if isinstance(raw.get(key), bool):
             out[key] = raw[key]
+    return out
+
+
+def _opt(v: object, limit: int) -> str | None:
+    t = _text(v, limit)
+    return t or None
+
+
+def _hypo_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
+    """AI 19의 새 칸: `hypotheses`(가설과 판정), `checklist`(확인 목록), `check_gaps`, `rejected_unchecked`. 허브가 정하고 검사한 값이므로 여기서는 모양만 맞춘다.
+    허브 스위치가 꺼져 있으면 칸이 없고, 그러면 아무것도 더하지 않는다(글이 지금과 같다)."""
+    if not isinstance(raw.get("hypotheses"), list):
+        return {}
+    out: dict = {"hypotheses": [{"id": _text(x.get("id"), 20), "name": _text(x.get("name"), 100), "nature": _opt(x.get("nature"), 20), "host": _opt(x.get("host"), 60),
+                                 "card": _opt(x.get("card"), 20), "verdict": _text(x.get("verdict"), 10), "why": _text(x.get("why"), 200), "link": _opt(x.get("link"), 60)}
+                                for x in dicts("hypotheses") if _text(x.get("id"), 20) and _text(x.get("name"), 100)][:10]}
+    out["checklist"] = [{"hypothesis": _text(x.get("hypothesis"), 20), "id": _text(x.get("id"), 20), "record": _opt(x.get("record"), 20), "tool": _opt(x.get("tool"), 40),
+                         "host": _opt(x.get("host"), 60), "needs": [_text(n, 200) for n in x.get("needs") or [] if isinstance(n, str) and _text(n, 200)][:5],
+                         "state": _text(x.get("state"), 20), "refs": [_text(r, 60) for r in x.get("refs") or [] if isinstance(r, str) and _text(r, 60)][:5],
+                         **({"note": _text(x.get("note"), 200)} if _text(x.get("note"), 200) else {})}
+                        for x in dicts("checklist") if _text(x.get("hypothesis"), 20) and _text(x.get("state"), 20)][:40]
+    gaps = raw.get("check_gaps")
+    out["check_gaps"] = gaps if isinstance(gaps, int) and not isinstance(gaps, bool) and gaps >= 0 else 0
+    out["rejected_unchecked"] = [_text(x, 20) for x in raw.get("rejected_unchecked") or [] if isinstance(x, str) and _text(x, 20)][:10]
+    if raw.get("no_hypotheses") is True:  # 가설을 세우지 않고 낸 결론(허브가 정한 값). 머리 줄은 허브가 저장한 결론으로 다시 쓴다
+        out["no_hypotheses"] = True
     return out
 
 

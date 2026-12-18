@@ -194,3 +194,43 @@ def test_검사_서버_오류_줄_판별(monkeypatch):
            "2026-12-16T08:12:00.1Z started\n")
     monkeypatch.setattr(L.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": out, "stderr": ""})())
     assert L.dlp_errors() == (1, "2026-12-16T08:10:00")
+
+
+def test_가설_스위치는_임시_hub_toml에만_쓰고_off는_그대로_둔다(tmp_path):
+    before = HUB_TOML.read_bytes()
+    for mode in ("mark", "reask"):
+        tmp = tmp_path / f"{mode}.toml"
+        tmp.write_text(HUB_TOML.read_text(encoding="utf-8"), encoding="utf-8")
+        L.with_hypo(tmp, mode)
+        sec = section(tmp)
+        assert sec["hypotheses"] == mode and sec["enabled"] == section(HUB_TOML)["enabled"] and sec["program_check"] == section(HUB_TOML)["program_check"]
+        L.with_hypo(tmp, "mark" if mode == "reask" else "reask")  # 줄이 이미 있으면 바꾼다(겹치지 않는다)
+        assert tmp.read_text(encoding="utf-8").count("\nhypotheses = ") == 1
+    off = tmp_path / "off.toml"
+    off.write_text(HUB_TOML.read_text(encoding="utf-8"), encoding="utf-8")
+    L.with_hypo(off, "off")
+    assert off.read_bytes() == HUB_TOML.read_bytes() and HUB_TOML.read_bytes() == before
+
+
+def test_결과_파일_이름에_hypo가_붙고_off는_붙지_않는다():
+    base = L.result_file(None, False, "off", None, True, True, None, "graph")
+    assert base.name == "live_holdout_live_steps_anthropic_kb-graph.jsonl"
+    assert L.result_file(None, False, "off", None, True, True, None, "graph", "off") == base
+    assert L.result_file(None, False, "off", None, True, True, None, "graph", "mark").name == "live_holdout_live_steps_anthropic_kb-graph_hypo-mark.jsonl"
+    assert L.result_file(None, False, "off", None, True, False, None, "off", "reask").name == "live_steps_anthropic_kb-off_hypo-reask.jsonl"
+
+
+def test_결과_줄의_가설_칸():
+    assert L.hypo_fields(None)["hypotheses"] == 0 and L.hypo_fields({"cause": "x"})["adopted"] is None
+    got = L.hypo_fields({"hypotheses": [{"id": "H1", "verdict": "버림"}, {"id": "H2", "nature": "침해", "verdict": "채택", "card": "T1046", "name": "x"}],
+                         "check_gaps": 2, "reasked": True})
+    assert got["hypotheses"] == 2 and got["check_gaps"] == 2 and got["reasked"] is True
+    assert got["adopted"] == {"id": "H2", "nature": "침해", "verdict": "채택", "card": "T1046"}
+
+
+def test_인자_파싱은_잘못된_hypo_값에서_멈춘다(monkeypatch):
+    import pytest
+
+    monkeypatch.setattr(sys, "argv", ["live_steps.py", "--hypo", "maybe"])
+    with pytest.raises(SystemExit, match="--hypo는 off\\|mark\\|reask"):
+        L.main()

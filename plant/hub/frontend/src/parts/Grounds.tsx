@@ -1,7 +1,8 @@
 // 경보 조사의 근거 자료 탭: 원인과 근거, 아닌 원인, 규칙의 판정, 아직 모르는 것. 글로 온 구역을 표로 나눈다(꼴이 다르면 글 그대로).
-import type { EvidenceItem, KbReference } from "../api";
+import { useState } from "react";
+import type { EvidenceItem, InvestigationDetail, KbReference } from "../api";
 import { splitCauses, type Section } from "../lib/briefing";
-import { modelCause, recordLine, referenceNote } from "../lib/investigate";
+import { hypothesisNote, modelCause, recordLine, referenceNote } from "../lib/investigate";
 import { polite } from "../lib/polite";
 import { Block } from "./Parts";
 import { SectionView } from "./Report";
@@ -97,6 +98,44 @@ export function Unknown({ lines }: { lines: string[] }) {
           return <tr key={l}>{b ? <><td className="text-white">{a}</td><td>{polite(b)}</td></> : <td colSpan={2}>{model ? polite(a) : a}{model && <Opinion />}</td>}</tr>;
         })}</tbody>
       </table>
+    </Block>
+  );
+}
+
+/** 가설과 확인(AI 19 6절). 값은 허브가 저장한 결론의 것이다. 줄을 누르면 가설마다 확인 항목의 상태가 펼쳐진다. 가설이 없으면 그리지 않는다. */
+export function Hypotheses({ d }: { d: Pick<InvestigationDetail, "hypotheses" | "checklist" | "check_gaps" | "rejected_unchecked"> }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const n = hypothesisNote(d);
+  if (!n) return null;
+  return (
+    <Block title={<>가설과 확인<Opinion /></>}>
+      {n.gaps && <p className="m-0 mb-2" role="note">{n.gaps}</p>}
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>번호</th><th>성격</th><th>가설</th><th>판정</th><th>확인한 것</th><th>까닭</th></tr></thead>
+          <tbody>{n.rows.map((r) => [
+            <tr key={r.id} className={r.items.length ? "click" : undefined} aria-expanded={r.items.length ? open === r.id : undefined} onClick={r.items.length ? () => setOpen(open === r.id ? null : r.id) : undefined}>
+              <td className="whitespace-nowrap">{r.id}</td><td className="whitespace-nowrap">{r.nature}</td><td className="text-white">{polite(r.name)}</td>
+              <td className="whitespace-nowrap">{r.verdict}{r.unchecked && <div className="text-[12px] text-ink-2">하나도 확인하지 않고 버렸습니다</div>}</td>
+              <td className="whitespace-nowrap">{r.summary}</td><td>{r.why && polite(r.why)}</td>
+            </tr>,
+            open === r.id && (
+              <tr key={`${r.id}-open`}><td colSpan={6}>
+                <table className="tbl">
+                  <thead><tr><th>기록</th><th>서버</th><th>확인할 것</th><th>상태</th><th>본 기록</th></tr></thead>
+                  <tbody>{r.items.map((x) => (
+                    <tr key={x.id} title={x.id}>
+                      <td className="whitespace-nowrap">{x.record ?? "-"}</td><td className="whitespace-nowrap">{x.host ?? "-"}</td><td>{x.needs.join(", ")}</td>
+                      <td className="whitespace-nowrap">{x.state}{x.note && <div className="text-[12px] text-ink-2">{x.note}</div>}</td>
+                      <td className="font-mono text-[12px] break-all">{x.refs.join(", ")}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </td></tr>
+            ),
+          ])}</tbody>
+        </table>
+      </div>
     </Block>
   );
 }

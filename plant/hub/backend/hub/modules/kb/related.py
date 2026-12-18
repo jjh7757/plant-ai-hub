@@ -209,6 +209,43 @@ def build(rel: dict, *, host: str | None, states: dict | None, reason: str | Non
     return out
 
 
+def compute(g, tid: str, host: str | None, got: tuple | None) -> dict | None:
+    """`kb.related` 도구와 허브의 확인 목록(AI 19 4.3절)이 함께 쓰는 계산. `got`은 `collect`의 결과(host가 없으면 None).
+    그 서버의 수집 방법을 읽었으면 그것으로 조건을 판단한다(구성 정보가 없으면 판단하지 않고 조건만 보인다). 번호가 판에 없으면 None."""
+    states, reason, _row, node, how = got if got is not None else (None, None, None, None, None)
+    methods, configs = how if how is not None else (None, None)
+    rel = g.related(tid, methods) if methods is not None else g.related(tid)
+    if rel is None:
+        return None
+    return build(rel, host=(node["name"] if node else str(host)[:100]) if host else None, states=states, reason=reason, asked=tid,
+                 methods=methods, configs=configs)
+
+
+HUB_TOOL = "lg.hypothesize"  # 허브가 확인 목록을 만들며 구성 정보를 읽은 표지 항목의 도구 코드(AI 19)
+
+
+def hub_collect(s: Session, scope: str, agent_cd: str, host: str) -> tuple:
+    """허브(AI 19 확인 목록)가 그 서버의 수집 상태를 읽는다. `collect`와 같은 판 고정·보내는 조건·항목 수를 따르고,
+    구성 정보를 읽었으면 `sg@<판>` 표지 항목 하나를 남겨 조사당 그래프 항목 수(`[sg] max_items_per_run`)에 센다.
+    모델의 `kb.related` 횟수(`[kb] max_related`)에는 세지 않는다(조회 줄을 만들지 않는다)."""
+    from ..sg import tools as sgtools
+
+    got = collect(s, scope, host)
+    _states, _reason, grow, node, _how = got
+    if grow is not None and node is not None:
+        sh = Shaper(s, scope=scope, agent_cd=agent_cd, tool_cd=HUB_TOOL)
+        sh.shape({"host": node["name"], "states": got[0]}, {"host": KIND_OPS, "states": KIND_OPS}, grade=GRADE_CONFIDENTIAL, origin=ORIGIN_OWN,
+                 source_system="hub", section=f"{sgtools.GRAPH_SECTION}{grow.graph_hash[:12]}")
+        s.flush()
+    return got
+
+
+def hub_related(s: Session, scope: str, tid: str, host: str | None, got: tuple | None) -> dict | None:
+    """허브(AI 19)가 카드의 기법으로 확인 목록을 만든다: 이 조사가 쓰는 지식 판에 관계가 없으면 None(기본 목록을 쓴다)."""
+    g = kbrel.graph_of(s, kbtools.release_for(s, scope))
+    return compute(g, tid, host, got) if g is not None else None
+
+
 def kb_related(ctx: ToolContext, args: dict) -> dict:
     if ctx.auth.run_mode != MODE_ALERT:
         raise Forbidden("지식 검색은 경보 에이전트의 열린 조사 건에서만 씁니다.", code="run_not_open")
@@ -223,16 +260,12 @@ def kb_related(ctx: ToolContext, args: dict) -> dict:
     if sum(x.get("status") in kbtools.USED for x in calls) > c.max_related:
         raise Conflict(f"이 조사의 기록 확인 방법 조회 횟수({c.max_related}번)를 다 썼습니다.", code="kb_limit")
     tid = norm_id(args["id"])
-    rel = g.related(tid) if accepts(tid, shown_ids(ctx.s, ctx.scope), redirects_of(row)) else None
-    if rel is None:
+    if not accepts(tid, shown_ids(ctx.s, ctx.scope), redirects_of(row)) or g.related(tid) is None:
         raise Conflict("이 조사에서 kb.search가 보여 준 카드의 번호만 받습니다.", code="unknown_id")
     host = args.get("host")
-    states, reason, grow, node, how = collect(ctx.s, ctx.scope, host) if host else (None, None, None, None, None)
-    methods, configs = how if how is not None else (None, None)
-    if methods is not None:  # 그 서버의 수집 방법으로 조건을 판단한다(구성 정보가 없으면 판단하지 않고 조건만 보인다)
-        rel = g.related(tid, methods)
-    item = build(rel, host=(node["name"] if node else str(host)[:100]) if host else None, states=states, reason=reason, asked=tid,
-                 methods=methods, configs=configs)
+    got = collect(ctx.s, ctx.scope, host) if host else None
+    item = compute(g, tid, host, got)
+    grow = got[2] if got is not None else None
     sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
     from ..sg import graph as sg
     from ..sg import tools as sgtools

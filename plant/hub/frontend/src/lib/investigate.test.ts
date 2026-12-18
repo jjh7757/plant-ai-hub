@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argText, toolName, causeNote, lastNature, modelCause, programNote, recordLine, referenceNote, stepRows, whole } from "./investigate";
+import { argText, toolName, causeNote, lastNature, modelCause, programNote, recordLine, referenceNote, hypothesisNote, checkSummary, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
@@ -107,5 +107,26 @@ describe("참고한 자료", () => {
   it("참고한 글이 없어도 지운 번호가 있으면 그 문장만 준다", () => {
     expect(referenceNote([], 3)).toEqual({ items: [], removed: "AI가 결론에 적은 기법 번호 3개는 조사에서 본 자료에 없어 허브가 지웠습니다." });
     expect(referenceNote(undefined, 1)?.items).toEqual([]);
+  });
+});
+
+describe("가설과 확인", () => {
+  const counts = { seen: 1, empty: 0, unseen: 1, unseeable: 2, blocked_only: 0 };
+  const h1 = { id: "H1", name: "계정 대입 뒤 로그인", nature: "침해", host: "app", card: "T1110", verdict: "채택" as const, why: "실패 뒤 성공이 이어졌습니다.", link: null, counts };
+  const item = (hypothesis: string, id: string, state: string) => ({ hypothesis, id, record: "로그인", tool: "rec_logins", host: "app", needs: ["계정 인증"], state, refs: [], note: null });
+  it("가설마다 확인 요약과 항목을 묶고, 보지 않은 항목이 있으면 한 문장으로 알린다", () => {
+    const n = hypothesisNote({ hypotheses: [h1, { ...h1, id: "H2", verdict: "버림", nature: null }], checklist: [item("H1", "H1-1", "봤음"), item("H2", "H2-1", "안 봄")], check_gaps: 1, rejected_unchecked: ["H2"] })!;
+    expect(n.rows.map((r) => [r.id, r.nature, r.summary, r.items.length, r.unchecked])).toEqual([
+      ["H1", "침해", "봤음 1 · 비어 있음 0 · 안 봄 1 · 볼 수 없음 2", 1, false], ["H2", "-", "봤음 1 · 비어 있음 0 · 안 봄 1 · 볼 수 없음 2", 1, true],
+    ]);
+    expect(n.gaps).toBe("채택한 가설의 확인 목록에 아직 보지 않은 항목이 1개 있습니다.");
+  });
+  it("차단만은 있을 때만 덧붙인다", () => {
+    expect(checkSummary({ ...counts, blocked_only: 2 })).toBe("봤음 1 · 비어 있음 0 · 안 봄 1 · 볼 수 없음 2 · 차단만 2");
+  });
+  it("가설이 없거나 칸이 없으면 그리지 않는다", () => {
+    expect(hypothesisNote({})).toBeNull();
+    expect(hypothesisNote({ hypotheses: [], checklist: [], check_gaps: 0 })).toBeNull();
+    expect(hypothesisNote({ hypotheses: [h1], check_gaps: 0 })!.gaps).toBeNull();
   });
 });

@@ -416,6 +416,30 @@ thinking = "medium"          # low · medium · high · xhigh · max. 생각을 
 - **스위치와 무관한 공통 수정**(두 팔 공통): D6 조사 기록·결론의 글에서 이 조사의 기록(`rec.processes`의 명령줄·서비스, `rec.changes`·`rec.logs`의 서비스 칸)에 그대로 있는 파일 이름과 [프로그램 대조]에 허브가 적은 구성 밖 프로그램 이름은 지우지 않고 `x[.]sh`로 남긴다. 이미 `x[.]sh`인 글(에이전트가 결론의 원인 글을 조사 기록에 그대로 올린 것)도 남는다(기록에 없는 이름은 지금처럼 지운다). D7 `rec.processes` 설명에 수집 주기를, `sys.where`의 `topic` 설명에서 예시를 뺀다.
 - 상태 화면(`GET /api/v1/lg/status`)의 `investigate`에 다섯 값이 보인다(추가 칸).
 
+**가설 중심 조사(2026-12-18 추가, AI 19).** 설계는 `docs/설계/50-AI/19-가설-중심-조사.md`(15절에 구현 기록). 코드는 `lg/hypo.py`, 모델에 보이는 글은 `lg/hypo_guide.py`의 확정 상수(해시 `GUIDE_SHA = bc499f6a19e3`, 시험에 고정),
+조사 기록·화면은 `op/hypotheses.py`. `[lg.investigate]`의 세 키이고 기본이 꺼짐이다. **끄면 머리말·도구 목록·`conclude` 선언·응답·감사가 이 장치를 넣기 전과 바이트까지 같다**(시험: `tests/test_hypotheses.py`).
+
+| 키 | 기본 | 뜻 |
+|---|---|---|
+| `hypotheses` | `"off"` | `mark`: 모델에게 `hypothesize`가 보이고 허브가 가설마다 확인 목록을 만들어 결론을 검사·강제한다. `reask`: 그에 더해 한 번 되묻는다 |
+| `hypo_min_calls` | `2` | 첫 가설 전에 끝나야 하는 기록 조회 수(1~10). 그 전에 부르면 `too_early` |
+| `hypo_max_rounds` | `2` | `hypothesize` 횟수(1~2). 가설은 모두 다섯 개까지, 두 번째는 새 번호로 더하기만 |
+
+- **`hypothesize`는 허브 안에서 처리한다**(`conclude`와 같다). 에이전트에게 가지 않고 조회 30번에 세지 않으므로 매니페스트와 설치 동의가 그대로다. 인자 `items[{name, nature, host?, card?, basis[]}]` 2~3개.
+  `basis`는 이 조사에서 보여 준 ref만, `card`는 이 조사에서 `kb.search`가 보여 준 카드만 남긴다. `host`는 구성 정보로 이름을 맞추고(IP도), 구성 정보가 없으면 이 조사의 기록·경보에 나온 이름만 받는다.
+- **확인 목록**: 카드가 있고 관계가 든 판이면 `kb/related.py`의 `compute()`(도구 `kb.related`와 같은 계산, 모델의 `max_related`에 세지 않고 구성 정보의 `max_items_per_run`에는 센다), 아니면 성격별 기본 목록.
+  다른 경보에서 온 흔적(첫 경보 30분 전보다 앞선 ref, `prior_cases`가 켜졌으면 조사가 끝난 다른 경보의 ref)에 기댄 가설에는 `잇는 기록` 항목이 붙는다.
+- **상태는 허브가 조회 기록으로 센다**: 도구, 서버(`host`·`src`·`dst`), 시각 범위(첫 경보 30분 전~첫 경보, 인자가 없으면 최근 6시간)가 맞는 조회가 있으면 `봤음`·`봤음·비어 있음`. 가설 전의 조회도 센다.
+  `수집 안 함`은 고정, `차단만`·`모름`은 맞는 조회가 있으면 `봤음`으로 바뀐다. 목록은 매 차례 마지막 글 끝에 `[확인 목록]`으로 한 번(3,000자). Gemini 어댑터만 마지막 결과 글 끝에 이어 붙인다.
+- **결론 강제**: 채택은 하나까지. 채택 가설에 `안 봄`이 있거나 채택이 없거나 가설이 하나도 없으면(`no_hypotheses`) `높음`→`있음`. `잇는 기록`이 `안 봄`인 가설을 채택하면 `낮음`과 확인 순서 맨 앞의 고정 글.
+  채택 가설의 `수집 안 함`·`모름` 항목은 `unknowns`에 정해진 글로 더한다. 가설의 `name`·`why`에서도 보여 준 적 없는 기법 번호를 지운다(`kb_ids_removed`).
+- **되묻기**(`reask`): 사유 `checklist`(채택 가설에 `안 봄`)·`no_hypotheses`(기록 조회가 `hypo_min_calls` 이상인데 가설 없이 결론). AI 12 D2와 **조사당 한 번을 함께 쓰고** 사유가 여럿이면 한 글에 싣는다. 첫 결론을 잃지 않는 규칙도 같다.
+- **응답에 더해지는 칸**(스위치가 켜졌을 때만): `conclusion`에 `hypotheses[{id, name, nature, host, card, verdict, why, link}]`·`checklist[{hypothesis, id, record, tool, host, needs, state, refs, note?}]`·`check_gaps`·`rejected_unchecked`·`no_hypotheses`. 응답 머리에도 `hypotheses`(판정 없이)·`checklist`.
+- **감사 `LLM호출` 세부**: `switches`에 세 키, `guidance_sha.hypotheses`, `hypotheses{count, taken, dropped, rounds, check_gaps, rejected_unchecked, adopted, no_hypotheses, reask, reask_reasons}`. D2가 켜져 있으면 바깥 `reask_reasons`에도 함께.
+- **조사 기록·화면**: `submit`에서 허브가 저장된 결론으로 "[모델 의견] 가설과 확인" 구역(버린 가설 구역 자리, 구역 수는 늘지 않음)과 머리 구역의 "허브 확인: …" 줄을 **다시 쓴다**(에이전트가 쓴 글은 버린다).
+  조사 상세 API에 `hypotheses`·`checklist`·`check_gaps`·`rejected_unchecked`(없으면 `[]`·`0`). 화면 H15의 "근거 자료" 탭에 가설 표, 줄을 누르면 항목별 상태.
+- 상태 화면(`GET /api/v1/lg/status`)의 `investigate`에 세 값이 보인다(추가 칸).
+
 ## 사내 모델 경로 (04)
 
 설계는 AI 04(`docs/설계/50-AI/04-사내-모델.md`). 사내 추론 서버(llama.cpp `llama-server`, 운영은 vLLM)의 모델을 둘째 공급자로 쓴다.
