@@ -121,10 +121,13 @@ def act(no: int) -> None:
 
 
 @contextmanager
-def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None, agent_vars: dict[str, str] | None = None):
+def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None, agent_vars: dict[str, str] | None = None,
+            hub_serve: list[str] | None = None):
     """ERP·허브·에이전트를 임시 폴더에 띄우고 연동 키까지 맞춘다. 끝나면 모두 멈추고 에이전트 `.env`를 지운다.
     `hub_vars`는 허브에만 주는 환경 변수(`HUB_TOML`, 모델 키). 파일이나 화면에 적지 않는다.
-    `agent_vars`는 에이전트에만 주는 환경 변수(`INCIDENT_GRAPH_CARD` 등)."""
+    `agent_vars`는 에이전트에만 주는 환경 변수(`INCIDENT_GRAPH_CARD` 등).
+    `hub_serve`는 허브 서버를 띄우는 명령(기본 `hub serve --port 8550`)을 바꾼다(`live_steps.py --relay`: 중계 공급자를 끼운 `tests/relay_hub_serve.py`).
+    작업자(`hub worker`)는 그대로다."""
     for port, name in ((8150, "ERP"), (8550, "허브"), (9530, "에이전트")):
         if ic.port_open(port):
             raise SystemExit(f"포트 {port}({name})이 이미 쓰이고 있습니다.")
@@ -146,7 +149,7 @@ def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None, agent_var
     def start_hub(what: str, *args: str) -> None:
         os.environ.update(hub_vars or {})
         try:
-            ic.start(ic.HUB, env, "hub", *args, log=work / f"{what}.log")
+            ic.start(ic.HUB, env, *(args if what == "hub" and hub_serve else ("hub", *args)), log=work / f"{what}.log")
         finally:
             for k in hub_vars or {}:
                 os.environ.pop(k, None)
@@ -159,7 +162,7 @@ def running(*, use_mail: bool, hub_vars: dict[str, str] | None = None, agent_var
         os.environ["PLANT_IF_KEY"] = key
         ic.uv(ic.HUB, env, "hub", "ifkey", "input", "hub-to-erp", "--base-url", ERP_URL)
         ic.start(PLANT / "erp" / "backend", env, "erp", "serve", "--port", "8150", log=work / "erp.log")
-        start_hub("hub", "serve", "--port", "8550")
+        start_hub("hub", *(hub_serve or ["serve", "--port", "8550"]))
         ic.wait_port(8150, "ERP")
         ic.wait_port(8550, "허브")
         ic.uv(ic.HUB, env, "hub", "sync-employees")

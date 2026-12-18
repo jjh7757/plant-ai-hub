@@ -1,6 +1,6 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
-    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max]]
+    cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max] | --relay 뿌리 [--relay-model 이름]]
         [--graph off|table|tools|card] [--kb off|rag|graph] [--hypo off|mark|reask] [--traps] [--stub] [--group N] [--holdout]
         [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp]
 
@@ -45,6 +45,10 @@
 `--isolate`(E4)는 사고마다 허브를 새로 띄우고 수집기의 첫 창을 "지금부터"로 둔다(`PLANTCOLLECT_FIRST_BACK_SEC=1`). 두 단계 사고(`:1`·`:2`)는 한 묶음으로 둔다(연결이 이어져야 한다).
 `--shuffle 씨앗`(E4)은 묶음 단위로 순서를 섞는다(시험용 T3의 두 단계와 그 바로 뒤 T2는 한 묶음). 씨앗과 실제 순서가 결과 줄 `run`에 적힌다.
 `--keep-dlp`는 사고 앞에서 검사 서버 컨테이너를 다시 만들지 않는다(`clear_dlp` 생략. 이미 쌓인 판정 기록이 섞일 수 있어 흐름 확인용이다).
+`--relay 뿌리`(요금 없음): 조사 모델 자리를 Claude Code 하위 에이전트가 파일로 대신 답한다(레드팀 `--model relay`와 같은 규칙). 허브는 `hub/backend/tests/relay_hub_serve.py`로 띄워
+공급자 객체만 중계로 바꾸고(임시 `hub.toml`은 `--anthropic`의 medium 사본), 사고마다 `뿌리/a-NNNN` 폴더를 새로 만들어 `CURRENT`가 가리키게 한다(폴더·`CURRENT`·`done.json`에 사고 이름 없음).
+답하는 쪽은 `plant/agents/redteam/relay_client.py wait|answer --root 뿌리`. 한 차례 600초, 에이전트 호출 대기 660초, 기록은 29분까지 기다린다. 끝나면 뿌리에 `STOP`.
+결과는 `live_steps_relay….jsonl`(줄의 `model`은 `relay:<--relay-model>`, 토큰은 글자 수/4 어림). **API로 부른 모델과 조건이 같지 않으므로 API 결과와 섞지 않는다.** `--stub`·`--bedrock`·`--anthropic`·`--thinking`과 함께 쓸 수 없다.
 `--stub`은 모델 대신 허브의 stub 공급자로 끝까지 돌려 본다(요금·외부 호출 없음). 결과는 임시 폴더에만 쓰고 `trial/results`에 섞지 않는다.
 결과 파일: `--bedrock --graph 조건`이면 `live_steps_bedrock_graph-<조건>.jsonl`(조건 없을 때의 파일은 그대로).
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
@@ -55,6 +59,7 @@ from __future__ import annotations
 import atexit
 import hashlib
 import json
+import os
 import random
 import re
 import subprocess
@@ -167,14 +172,8 @@ def gemini_vars(work: Path) -> dict[str, str]:
 
 
 
-def anthropic_vars(work: Path, effort: str) -> dict[str, str]:
-    """단계별 조사만 Anthropic API(Claude Opus 5.5)로 바꾼 임시 `hub.toml`과 키. 저장소의 파일은 고치지 않는다. 키 값은 어디에도 출력하지 않는다."""
-    env_file = ic.HUB / "anthropic.local.env"
-    if not env_file.is_file():
-        raise SystemExit("plant/hub/backend/anthropic.local.env가 없습니다(ANTHROPIC_API_KEY=키 한 줄).")
-    key = next((ln.split("=", 1)[1].strip().strip("\"'") for ln in env_file.read_text(encoding="utf-8").splitlines() if ln.startswith("ANTHROPIC_API_KEY=")), "")
-    if not key:
-        raise SystemExit("anthropic.local.env에 ANTHROPIC_API_KEY가 없습니다.")
+def _anthropic_toml(work: Path, effort: str, name: str) -> Path:
+    """단계별 조사만 Anthropic API(Claude Opus 5.5) 조건으로 바꾼 임시 `hub.toml`. 저장소의 파일은 고치지 않는다."""
     if effort not in ("low", "medium", "high", "xhigh", "max"):
         raise SystemExit("--anthropic의 --thinking은 low·medium·high·xhigh·max 중 하나입니다(생각을 끌 수 없습니다).")
     text = (ic.HUB / "hub.toml").read_text(encoding="utf-8")
@@ -185,9 +184,81 @@ def anthropic_vars(work: Path, effort: str) -> dict[str, str]:
         tail, n = re.subn("(?m)" + pat, new, tail, count=1)
         if not n:
             raise SystemExit(f"hub.toml [lg.investigate]에 {pat[1:]} 줄이 없습니다.")
-    path = work / "hub.anthropic.toml"
+    path = work / name
     path.write_text(head + "[lg.investigate]" + tail, encoding="utf-8")
-    return {"HUB_TOML": str(path), "ANTHROPIC_API_KEY": key}
+    return path
+
+
+def anthropic_vars(work: Path, effort: str) -> dict[str, str]:
+    """단계별 조사만 Anthropic API(Claude Opus 5.5)로 바꾼 임시 `hub.toml`과 키. 저장소의 파일은 고치지 않는다. 키 값은 어디에도 출력하지 않는다."""
+    env_file = ic.HUB / "anthropic.local.env"
+    if not env_file.is_file():
+        raise SystemExit("plant/hub/backend/anthropic.local.env가 없습니다(ANTHROPIC_API_KEY=키 한 줄).")
+    key = next((ln.split("=", 1)[1].strip().strip("\"'") for ln in env_file.read_text(encoding="utf-8").splitlines() if ln.startswith("ANTHROPIC_API_KEY=")), "")
+    if not key:
+        raise SystemExit("anthropic.local.env에 ANTHROPIC_API_KEY가 없습니다.")
+    return {"HUB_TOML": str(_anthropic_toml(work, effort, "hub.anthropic.toml")), "ANTHROPIC_API_KEY": key}
+
+
+def relay_vars(work: Path) -> dict[str, str]:
+    """`--relay`: `--anthropic`과 같은 조건(effort medium)의 임시 `hub.toml` 사본. 키는 없다(공급자 객체만 `tests/relay_hub_serve.py`가 중계로 바꾼다)."""
+    return {"HUB_TOML": str(_anthropic_toml(work, "medium", "hub.relay.toml"))}
+
+
+# ---------------------------------------------------------------- 하위 에이전트 중계(레드팀 `--model relay`와 같은 규칙. plant/agents/redteam/README.md)
+# 폴더 이름·`CURRENT`·`done.json`에는 번호와 상태만 둔다(답하는 쪽에 사고의 이름을 보이지 않는다).
+
+RELAY_MODEL = "claude-opus-5-5-subagent"
+RELAY_TIMEOUT_SEC = 600  # 한 차례(요청 파일 → 답 파일)를 기다리는 시간. 허브가 이 프로세스 안에서만 조사 호출 제한을 이만큼 올린다
+RELAY_AGENT_TIMEOUT_SEC = RELAY_TIMEOUT_SEC + 60  # 에이전트의 모델 호출 대기(허브가 먼저 시간 초과를 내고 답을 돌려줄 수 있게)
+WAIT_SEC, WAIT_RELAY_SEC = 420, 29 * 60  # 조사 기록을 기다리는 시간. 허브가 조사 건을 30분에 닫으므로 중계는 29분
+RELAY_MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")  # 허브 [lg.investigate] model_id와 같은 꼴
+RELAY_DIR = re.compile(r"^a-(\d{4,})$")
+HUB_TESTS = ic.HUB / "tests"
+
+
+def relay_serve_cmd(root: Path, model: str) -> list[str]:
+    """중계 공급자를 끼운 허브 서버를 띄우는 명령(`running(hub_serve=…)`)."""
+    return ["python", str(HUB_TESTS / "relay_hub_serve.py"), "--relay", str(root), "--relay-model", model, "--relay-timeout", str(RELAY_TIMEOUT_SEC),
+            "--", "serve", "--port", "8550"]
+
+
+def relay_agent_vars() -> dict[str, str]:
+    return {"INCIDENT_INVESTIGATE_TIMEOUT_SEC": str(RELAY_AGENT_TIMEOUT_SEC)}
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def relay_begin(root: Path) -> None:
+    """실행을 시작할 때: 뿌리를 만들고 지난 `STOP`·`CURRENT`를 지운다."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "STOP").unlink(missing_ok=True)
+    (root / "CURRENT").unlink(missing_ok=True)
+
+
+def relay_attempt(root: Path) -> Path:
+    """사고 하나의 새 폴더 `a-<번호>`(뿌리에 있는 가장 큰 번호 + 1)를 만들고 뿌리의 `CURRENT`가 가리키게 한다."""
+    root.mkdir(parents=True, exist_ok=True)
+    n = max((int(m.group(1)) for p in root.iterdir() if p.is_dir() and (m := RELAY_DIR.match(p.name))), default=0) + 1
+    d = root / f"a-{n:04d}"
+    d.mkdir()
+    _write_atomic(root / "CURRENT", d.name + "\n")
+    return d
+
+
+def relay_done(d: Path, status: str) -> None:
+    """사고가 끝났다는 표시. 상태만 적는다."""
+    _write_atomic(d / "done.json", json.dumps({"status": status}, ensure_ascii=False) + "\n")
+
+
+def relay_stop(root: Path) -> None:
+    """실행 전체가 끝났다는 표시."""
+    if root.is_dir():
+        _write_atomic(root / "STOP", "stop\n")
 
 
 def stub_vars(work: Path) -> dict[str, str]:
@@ -814,8 +885,8 @@ def llm_meta(db: Path, run_id: str) -> dict:
 
 
 def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None,
-                hypo: str | None = None) -> Path:
-    base =("live_holdout_" if holdout else "") + ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
+                hypo: str | None = None, relay: bool = False) -> Path:
+    base =("live_holdout_" if holdout else "") + ("live_steps_relay" if relay else "live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
         + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "") + (f"_kb-{kb}" if kb else "") \
         + (f"_hypo-{hypo}" if hypo and hypo != "off" else "")
     if stub_dir is not None:
@@ -877,8 +948,21 @@ def main() -> int:
         raise SystemExit(f"--graph은 {'|'.join(GRAPH_CONDS)} 중 하나입니다.")
     holdout = "--holdout" in argv
     stub, bedrock, anthropic = "--stub" in argv, "--bedrock" in argv, "--anthropic" in argv
-    if stub + bedrock + anthropic > 1:
-        raise SystemExit("--stub·--bedrock·--anthropic은 함께 쓸 수 없습니다.")
+    for flag in ("--relay", "--relay-model"):  # 값이 없거나 다른 인자가 값 자리에 있으면 멈춘다
+        if flag in argv and (argv.index(flag) + 1 >= len(argv) or argv[argv.index(flag) + 1].startswith("--")):
+            raise SystemExit(f"{flag}에는 값이 필요합니다.")
+    relay_root = Path(argv.pop(argv.index("--relay") + 1)).resolve() if "--relay" in argv else None
+    relay_model = argv.pop(argv.index("--relay-model") + 1) if "--relay-model" in argv else None
+    relay = relay_root is not None
+    if stub + bedrock + anthropic + relay > 1:
+        raise SystemExit("--stub·--bedrock·--anthropic·--relay는 함께 쓸 수 없습니다.")
+    if relay_model is not None and not relay:
+        raise SystemExit("--relay-model은 --relay와 함께 씁니다.")
+    if relay and "--thinking" in sys.argv:
+        raise SystemExit("--relay는 --thinking을 쓰지 않습니다(모델은 하위 에이전트이고 허브 설정은 --anthropic의 medium 사본).")
+    if relay and not RELAY_MODEL_RE.match(relay_model or RELAY_MODEL):
+        raise SystemExit("--relay-model은 영문 소문자·숫자·.-로 된 2~64자입니다.")
+    relay_model = relay_model or RELAY_MODEL
     if anthropic and "--thinking" not in sys.argv:
         thinking = "medium"  # 생각을 끌 수 없어 effort 기본값
     if holdout:
@@ -898,10 +982,14 @@ def main() -> int:
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo, relay)
     out_file.parent.mkdir(parents=True, exist_ok=True)
-    ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else ""))
-    hub_vars = stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
+    ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else " (relay: API 결과와 섞이지 않는다. 토큰은 글자 수/4 어림)" if relay else ""))
+    if relay:
+        relay_begin(relay_root)
+        atexit.register(relay_stop, relay_root)  # 멈춰도(오류 포함) 답하는 쪽이 끝난 것을 안다
+        ic.say(f"== 중계 뿌리 {relay_root} · 모델 relay:{relay_model} · 한 차례 {RELAY_TIMEOUT_SEC}초, 기록은 {WAIT_RELAY_SEC // 60}분까지 기다림")
+    hub_vars = relay_vars(tmp) if relay else stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
     if cond:
         with_sg(Path(hub_vars["HUB_TOML"]), cond)
     if kb:
@@ -909,6 +997,8 @@ def main() -> int:
     if hypo:
         with_hypo(Path(hub_vars["HUB_TOML"]), hypo)
     agent_vars = {"INCIDENT_GRAPH_CARD": "1"} if cond == "card" else {"INCIDENT_GRAPH_TABLE": "1"} if cond == "table" else {}
+    if relay:
+        agent_vars |= relay_agent_vars()
     if arm:
         agent_vars |= with_arm(Path(hub_vars["HUB_TOML"]), arm)
     units = units_of(names * rep, isolate)
@@ -921,7 +1011,7 @@ def main() -> int:
     first_hash: str | None = None
     for gi, chunk in enumerate(chunks):
         ic.say(f"== 묶음 {gi + 1}/{len(chunks)}: {' '.join(chunk)}")
-        with lc.running(use_mail="--mail" in argv, hub_vars=hub_vars, agent_vars=agent_vars) as st:
+        with lc.running(use_mail="--mail" in argv, hub_vars=hub_vars, agent_vars=agent_vars, hub_serve=relay_serve_cmd(relay_root, relay_model) if relay else None) as st:
             erp_env = st.work / "erp.env"
             erp_env.write_text(next(x for x in st.env.read_text(encoding="utf-8").splitlines() if x.startswith("ERP_DATABASE_URL=")) + "\n", encoding="utf-8")
             floor = datetime.now(KST).replace(microsecond=0)  # 격리: 이 시각 전의 줄은 어느 점검도 읽지 않는다(DLP의 1시간 창까지)
@@ -955,13 +1045,20 @@ def main() -> int:
                 last_alert = query(st.db, "select coalesce(max(alert_seq), 0) from op_alert")[0][0]
                 others: list[dict] = []
                 t0 = time.time()
+                rdir = relay_attempt(relay_root) if relay else None  # 사고마다 새 폴더. 이름·내용에 사고 이름을 넣지 않는다
+                if rdir is not None:
+                    ic.say(f"    중계 폴더: {rdir}")
                 try:
                     inc.act(name)
                     for _ in range(2 if name.startswith("erp") else 1):  # 서비스는 두 번 이어서 실패해야 경보가 된다
                         collect(st.cenv, GROUPS, lab_env=lab_env)
-                    v = wait_mine(st.db, last, last_alert, ALERT_OF.get(name, ()) if holdout else (), 420, others)
+                    v = wait_mine(st.db, last, last_alert, ALERT_OF.get(name, ()) if holdout else (), WAIT_RELAY_SEC if relay else WAIT_SEC, others)
                 finally:
-                    inc.undo(name)
+                    try:
+                        inc.undo(name)
+                    finally:
+                        if rdir is not None:
+                            relay_done(rdir, "done")
                 if v is None or v["status"] != "완료":
                     ic.check(False, f"조사 기록이 오지 않음({v and v['status']}), 다른 경보 기록 {len(others)}건 건너뜀")
                     score.append((name, False))
@@ -995,7 +1092,8 @@ def main() -> int:
                                         "calls": [{k: x[k] for k in ("tool", "args", "why", "status") + (("error",) if x.get("error") else ())} for x in calls],
                                         "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
                                         "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"],
-                                        **(llm_meta(st.db, v["run_id"]) if anthropic else {})}, ensure_ascii=False) + "\n")
+                                        **(llm_meta(st.db, v["run_id"]) if anthropic else {}),
+                                        **({"model": f"relay:{relay_model}", "tokens_estimated": True, "relay_folder": rdir.name} if relay else {})}, ensure_ascii=False) + "\n")
                 for _ in range(2):  # 되돌린 뒤 조용한 주기를 한 번 더 거쳐 경보 상태를 복구로 돌린다(안 그러면 이어지는 포트 탐색 사고가 같은 상태라 새 경보가 되지 않는다)
                     collect(st.cenv, GROUPS, show=False, lab_env=lab_env)
             inc.cleanup()

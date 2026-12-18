@@ -1,5 +1,6 @@
 """실측 도구(`live_steps.py`)의 모델·Docker 없이 되는 부분: 팔, 묶음·섞기·격리, 시험용 승인 줄, 결과 줄 값, 결과 파일 자리(AI 12 3단계)."""
 
+import json
 import sqlite3
 import sys
 import tomllib
@@ -234,3 +235,75 @@ def test_인자_파싱은_잘못된_hypo_값에서_멈춘다(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["live_steps.py", "--hypo", "maybe"])
     with pytest.raises(SystemExit, match="--hypo는 off\\|mark\\|reask"):
         L.main()
+
+
+# ---------------------------------------------------------------- 하위 에이전트 중계(--relay)
+
+
+def run_main(monkeypatch, *args):
+    import pytest
+
+    monkeypatch.setattr(sys, "argv", ["live_steps.py", *args])
+    with pytest.raises(SystemExit) as e:
+        L.main()
+    return str(e.value)
+
+
+def test_relay는_다른_모델_고르기와_함께_쓸_수_없다(monkeypatch, tmp_path):
+    for other in ("--stub", "--bedrock", "--anthropic"):
+        assert "함께 쓸 수 없습니다" in run_main(monkeypatch, "planted", "--relay", str(tmp_path), other)
+    assert "--thinking을 쓰지 않습니다" in run_main(monkeypatch, "planted", "--relay", str(tmp_path), "--thinking", "high")
+    assert "--relay와 함께" in run_main(monkeypatch, "planted", "--relay-model", "x-model")
+    assert "값이 필요합니다" in run_main(monkeypatch, "planted", "--relay")
+    assert "값이 필요합니다" in run_main(monkeypatch, "planted", "--relay", "--hypo", "mark")
+    assert "2~64자" in run_main(monkeypatch, "planted", "--relay", str(tmp_path), "--relay-model", "Bad Model")
+    assert "모르는 이름" in run_main(monkeypatch, "nothing", "--relay", str(tmp_path))  # 인자 값(뿌리)이 사고 이름으로 읽히지 않는다
+
+
+def test_relay_결과_파일_이름은_API_결과와_섞이지_않는다():
+    assert L.result_file(None, False, "off", None, relay=True).name == "live_steps_relay.jsonl"
+    assert L.result_file(None, False, "off", "card", relay=True).name == "live_steps_relay_graph-card.jsonl"
+    assert L.result_file(None, False, "off", None, False, False, None, "graph", "mark", relay=True).name == "live_steps_relay_kb-graph_hypo-mark.jsonl"
+    assert L.result_file(None, False, "off", None, False, True, "A1", relay=True).name == "live_holdout_live_steps_relay_arm-A1.jsonl"
+    assert L.result_file(None, False, "off", None, True).name == "live_steps_anthropic.jsonl"  # API 결과 이름은 그대로
+
+
+def test_relay_허브_설정은_anthropic_조건_사본이고_키도_저장소_파일도_건드리지_않는다(tmp_path):
+    before = HUB_TOML.read_bytes()
+    v = L.relay_vars(tmp_path)
+    assert set(v) == {"HUB_TOML"} and Path(v["HUB_TOML"]).parent == tmp_path
+    sec = section(Path(v["HUB_TOML"]))
+    assert (sec["enabled"], sec["provider"], sec["demo_data_only"], sec["thinking"]) == (True, "anthropic", True, "medium")
+    assert HUB_TOML.read_bytes() == before
+
+
+def test_relay_허브_명령과_에이전트_시간(tmp_path):
+    cmd = L.relay_serve_cmd(tmp_path, "m-1")
+    assert cmd[:2] == ["python", str(L.HUB_TESTS / "relay_hub_serve.py")] and (L.HUB_TESTS / "relay_hub_serve.py").is_file()
+    assert cmd[cmd.index("--relay-model") + 1] == "m-1" and cmd[cmd.index("--relay-timeout") + 1] == "600" and cmd[-4:] == ["--", "serve", "--port", "8550"]
+    assert L.relay_agent_vars() == {"INCIDENT_INVESTIGATE_TIMEOUT_SEC": "660"}
+    assert (L.RELAY_TIMEOUT_SEC, L.RELAY_AGENT_TIMEOUT_SEC, L.WAIT_RELAY_SEC) == (600, 660, 29 * 60)
+
+
+def test_중계_폴더_이름과_내용에는_사고_이름이_없다(tmp_path):
+    root = tmp_path / "relay"
+    (root).mkdir()
+    (root / "STOP").write_text("stop\n")
+    L.relay_begin(root)
+    assert not (root / "STOP").exists()
+    seen = []
+    for name in ("planted", "hold-two-stage:1", "dlp-stolen"):  # 사고 이름은 어디에도 넘기지 않는다: 함수에 넘길 길이 없다
+        d = L.relay_attempt(root)
+        assert (root / "CURRENT").read_text(encoding="utf-8").strip() == d.name
+        L.relay_done(d, "done")
+        seen.append(d.name)
+        assert not (d / ".name").exists() and name not in d.name
+    assert seen == ["a-0001", "a-0002", "a-0003"]  # 뿌리에 있는 가장 큰 번호 + 1
+    assert json.loads((root / seen[0] / "done.json").read_text(encoding="utf-8")) == {"status": "done"}
+    L.relay_stop(root)
+    assert (root / "STOP").exists()
+    everything = "".join(p.name + (p.read_text(encoding="utf-8") if p.is_file() else "") for p in root.rglob("*"))
+    assert not any(w in everything for w in ("planted", "dlp", "hold", "stolen"))
+    L.relay_begin(root)  # 다시 시작하면 지난 CURRENT·STOP을 지운다
+    assert not (root / "CURRENT").exists() and not (root / "STOP").exists()
+    assert L.relay_attempt(root).name == "a-0004"

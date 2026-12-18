@@ -72,6 +72,7 @@ uv run python live_steps.py planted dns --anthropic --thinking high   # 같은 �
 uv run python live_steps.py planted dns --anthropic --graph card    # 결과 trial/results/live_steps_anthropic_graph-card.jsonl. 줄마다 effort·실제 답한 모델·대체 여부·버려진 생각 블록 수가 든다
 uv run python live_steps.py --stub --graph tools --traps   # 모델 대신 허브 stub으로 끝까지(요금·외부 호출 없음). 결과는 임시 폴더에만 쓴다
 uv run python live_steps.py planted dns --bedrock --graph table    # 시스템 구성 정보 조건: off · table · tools · card (요금이 난다)
+uv run python live_steps.py planted --relay C:\어딘가\relay --hypo mark   # 모델 자리를 Claude Code 하위 에이전트가 파일로 대신 답한다(요금 없음). 아래 "하위 에이전트 중계" 절
 ```
 
 허브 DB는 2026-12-13 이후의 코드로 `hub reset`한 것이어야 한다(조사 표와 실행 방식 `경보`). 단계별 조사에는 허브의 `[lg.investigate]`가 켜져 있고, 설치할 때 `rec.*`(`rec.transfers`·`rec.space` 포함, 매니페스트 1.4.0)·`llm.investigate`를 허용해야 한다. 이미 1.1.0으로 설치했으면 도구가 늘어 설치가 풀리므로(재동의) `incident setup`을 다시 돌려 설치한다. 꺼져 있으면 규칙 판정과 요약 한 번으로 돌아간다.
@@ -417,6 +418,32 @@ uv run python live_steps.py planted dns --bedrock --graph table    # 시스템 �
 - `live_steps.py --hypo off|mark|reask`: 임시 `hub.toml`의 `hypotheses`를 그 값으로 한다. 결과 파일 이름에 `_hypo-<값>`(off면 없음), 줄마다 `hypotheses`(가설 수)·`check_gaps`·`adopted`·`reasked`·`rejected_unchecked`·`hypo`. `--holdout`과 함께 쓴다.
   설계서 8.1절의 팔: B0 `--hypo off --kb graph`, B1 `--hypo mark --kb off`, B2 `--hypo mark --kb graph`, B2r `--hypo reask --kb graph`. **돌려 보지 않았다**(요금이 난다, 승인 뒤에만).
 - 시험용 사고는 새로 만들지 않고 AI 12의 넷(`trial/holdout/`, 모델로 돌린 적 없음)을 쓴다. 지침 해시와 확인 결과는 `trial/holdout/AI19.md`.
+
+## 하위 에이전트 중계 `--relay` (요금 없음)
+
+API 요금 대신 **조사 모델 자리를 Claude Code 하위 에이전트가 파일로 대신 답하게** 한다. 레드팀의 `--model relay`(`plant/agents/redteam/README.md`)와 같은 장치·규칙이다. 실행기와 답하는 쪽을 따로 띄운다.
+
+```powershell
+# 실행기(이 폴더). 실습망(netlab)이 떠 있어야 한다. 결과는 trial/results/live_steps_relay….jsonl
+uv run python live_steps.py planted --relay C:\어딘가\relay [--relay-model claude-opus-5-5-subagent] [--hypo mark] [--kb …] [--graph …] [--holdout] [--arm …]
+# 답하는 쪽(하위 에이전트). 표준 라이브러리만 쓰는 한 파일
+python ..\redteam\relay_client.py wait   --root C:\어딘가\relay                         # 첫 줄 "폴더: a-0001", 둘째 줄 "차례: 1"
+python ..\redteam\relay_client.py answer --root C:\어딘가\relay --dir a-0001 --turn 1 --file 답.json   # {"text": "생각(선택)", "calls": [{"name", "args"}]}
+```
+
+- 허브는 `plant/hub/backend/tests/relay_hub_serve.py --relay 뿌리 -- serve --port 8550`으로 뜬다(실행기가 부른다). 공급자 객체(`investigate.set_provider`)만 중계로 바뀌고,
+  임시 `hub.toml`은 `--anthropic`의 사본(effort medium, `demo_data_only`)이라 자료 가리기·도구 목록·지침·근거 검사·되묻기·`--hypo`·`--kb`·`--graph`는 API로 돌 때와 같다. 키는 필요 없다.
+  허브 운영 코드와 저장소의 `hub.toml`은 고치지 않는다. `--stub`·`--bedrock`·`--anthropic`·`--thinking`과는 함께 쓸 수 없다.
+- **사고마다 새 폴더** `뿌리/a-NNNN`(뿌리에 있는 가장 큰 번호 + 1)을 만들고 뿌리의 `CURRENT`가 가리키게 한다. 사고가 끝나면 `done.json`(`{"status"}`만), 실행이 모두 끝나면(오류 포함) 뿌리에 `STOP`.
+  시작 때 지난 `STOP`·`CURRENT`는 지운다. 폴더 이름·`CURRENT`·`done.json`에 **사고 이름은 없다**(답하는 쪽이 정답을 짐작하지 않게). 화면에는 사고마다 `중계 폴더: <경로>` 한 줄.
+  허브는 차례마다 그때 `CURRENT`가 가리키는 폴더에 요청을 쓴다. 열린 폴더가 없을 때(기준 수집 때 이미 난 경보 등 사고 밖의 조사)는 **기다리지 않고** 닫는다(그 조사가 600초를 붙잡지 않게).
+- 시간: 한 차례 600초(`RELAY_TIMEOUT_SEC`, 허브가 이 프로세스 안에서만 `[lg.investigate] timeout_sec`을 올린다), 에이전트의 호출 대기 660초(`INCIDENT_INVESTIGATE_TIMEOUT_SEC`, 에이전트 환경 변수로만),
+  조사 기록은 29분까지 기다린다(`WAIT_RELAY_SEC`, 허브는 조사 건을 30분에 닫는다). API 실측은 7분이다.
+- `relay_client.py wait` 종료 코드: 0 요청 있음 · 10 이 조사는 끝남 · 11 STOP · 12 기다림 시간 초과.
+- 결과 파일 이름에 `_relay`가 붙는다(`live_steps_relay_graph-card_hypo-mark.jsonl`, 시험용은 `trial/holdout/results/`). 줄의 `model`은 `relay:<--relay-model>`, `tokens_estimated: true`(토큰은 **글자 수/4 어림**이고 허브 감사에는 `provider=relay`), `relay_folder`는 그 사고의 폴더 번호.
+- **주의: 이 결과는 API로 부른 모델의 결과가 아니다.** 하위 에이전트는 Claude Code의 지침과 도구 위에서 사람이 읽기 좋게 풀어 쓴 요청 글을 읽고 답한다(생각 블록·tool_choice·출력 한도가 API와 다르다).
+  기존 `live_steps_anthropic*.jsonl`·Gemini·Bedrock 결과와 **섞어 집계하지 않는다**. 팔을 견주려면 **같은 중계 조건 안에서만**(같은 답하는 방식, 같은 모델 이름) 견준다. 답하는 쪽은 사고 이름을 모르지만 요청 글의 경보 내용은 본다.
+  같은 폴더에는 앞 사고 뒤 복구 수집에서 난 조사가 섞여 들어올 수 있다(`other_records`에 건너뛴 기록으로 남는다).
 
 ## 오답 보완 (AI 12, 2026-12-16)
 
