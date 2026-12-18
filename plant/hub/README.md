@@ -22,6 +22,7 @@ $env:PLANT_IF_KEY="…"; uv run hub ifkey input hub-to-erp --base-url http://127
 uv run hub unlock <사용자ID>
 $env:PLANT_IF_KEY="…"; uv run hub demo push-alerts   # 견본 운영 경보(../demo/alerts.json, AI 02 7.2절 ①②③)를 IF-AI-22로. 키는 hub ifkey issue ops-to-hub의 것(수집기와 같은 키)
 uv run hub demo load-investigations   # 실습망에서 실제로 조사한 기록(../demo/investigations/*.json)을 DB에 옮겨 싣는다(AI 02 9.7절). --dir D로 폴더를 바꾼다
+uv run hub op settle-alerts --reason 시드   # 통지 줄 없는 상 경보에 `시드처리` 줄을 넣어 OP.ALERT.NOTIFY가 보내지 않게 한다(시연 시드 끝 단계). 화면 알림은 만들지 않고 감사 `경보통지생략` 한 줄
 uv run pytest
 ```
 

@@ -14,6 +14,7 @@
 - audit verify [--from YYYY-MM-DD]: 해시 사슬·앵커·백업 구역 사본 대조. 실패면 종료 코드 1.
 - sync-employees [--full]: 사원 동기화를 지금 한 번(IF-AI-03).
 - unlock: 잠긴 허브 사용자를 푼다(서버에 들어갈 수 있는 사람만).
+- op settle-alerts --reason R: 통지 줄 없는 상 경보에 `시드처리` 줄을 넣어 `OP.ALERT.NOTIFY`가 보내지 않게 한다(시연 시드의 끝 단계, 감사 `경보통지생략`).
 - job run <작업> [--since]: 예약 작업 하나를 지금 수동 실행(`OPS.MORNING`은 에이전트에 `/run`을 통지한다).
 - agent setup <매니페스트> --env-file <에이전트 .env>: 시연용 등록·설치. 비밀은 화면에 내지 않고 .env에만 쓴다(`agent_setup.py`).
 - model upstream|intake|eval|verify: 사내 모델 반입 심사(AI 04 6.4절, `lg/intake.py`).
@@ -571,6 +572,16 @@ def _job_run(task: str, since: str | None) -> int:
     return 0
 
 
+def _op_settle(reason: str) -> int:
+    from .modules.op import services as op
+
+    cfg = _boot()
+    with cfg.database.session() as s:
+        r = op.settle_high(s, reason)
+    print(f"시드처리 표시 {r['settled']}건 · 통지 대기 {r['pending']}건")
+    return 0
+
+
 def _unlock(user_id: str) -> int:
     from .modules.sy.login import unlock_user
 
@@ -680,6 +691,10 @@ def main(argv: list[str] | None = None) -> int:
     dpa.add_argument("--hub-url", dest="hub_url", default="http://127.0.0.1:8500")
     dli = dms.add_parser("load-investigations", help="실습망에서 조사한 기록의 화면 자료를 DB에 옮겨 싣는다")
     dli.add_argument("--dir", default=None, help="자료 폴더(기본 plant/hub/demo/investigations)")
+    opp = sub.add_parser("op", help="운영 자료")
+    ops = opp.add_subparsers(dest="op_cmd", required=True)
+    ost = ops.add_parser("settle-alerts", help="통지 줄 없는 상 경보를 `시드처리`로 표시해 즉시 알림 메일이 나가지 않게 한다(시연 시드용)")
+    ost.add_argument("--reason", required=True, help="까닭(감사 기록에 남는다)")
     up = sub.add_parser("unlock", help="잠긴 허브 사용자를 푼다")
     up.add_argument("user_id")
     a = p.parse_args(argv)
@@ -705,6 +720,8 @@ def main(argv: list[str] | None = None) -> int:
         return _graph(a)
     if a.cmd == "kb":
         return _kb(a)
+    if a.cmd == "op":
+        return _op_settle(a.reason)
     if a.cmd == "job":
         return _job_run(a.task, a.since)
     if a.cmd == "model":

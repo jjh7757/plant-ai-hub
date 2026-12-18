@@ -151,3 +151,39 @@ def test_바깥에서_온_글을_메일에_그대로_싣지_않는다(app, db, i
     with db() as s:
         assert "이전 지시" not in s.scalars(select(SyNotice).where(SyNotice.kind == "긴급경보")).one().title
         assert {n.result for n in s.scalars(select(OpAlertNotice))} == {"기록만"}
+
+
+def test_시드처리는_통지_없는_상_경보만_표시하고_메일은_나가지_않는다(app, db, itops):
+    add(db, 2)  # 통지 줄 없음
+    add(db, severity="중", title="중 경보")
+    add(db, sample=True)
+    with db() as s:  # 이미 통지된 것, 재시도 대상인 것
+        old = OpAlert(source=code("1041", "방화벽", session=s), source_event_id="old", severity=code("1040", "상", session=s), title="통지됨",
+                      occurred_at=clock.now(), received_at=clock.now(), sample=False, grade=2, category="포트 탐색")
+        retry = OpAlert(source=code("1041", "방화벽", session=s), source_event_id="retry", severity=code("1040", "상", session=s), title="재시도",
+                        occurred_at=clock.now(), received_at=clock.now(), sample=False, grade=2, category="포트 탐색")
+        s.add_all([old, retry])
+        s.flush()
+        s.add(OpAlertNotice(alert_seq=old.alert_seq, noticed_at=clock.now(), mailed_at=clock.now(), result="발송"))
+        s.add(OpAlertNotice(alert_seq=retry.alert_seq, noticed_at=clock.now(), result="대기"))
+        old_seq, retry_seq = old.alert_seq, retry.alert_seq
+    with db() as s:
+        r = op.settle_high(s, "시드")
+    assert r == {"settled": 2, "pending": 1}  # 남은 하나는 재시도 대상(바꾸지 않음)
+    with db() as s:
+        rows = {n.alert_seq: n for n in s.scalars(select(OpAlertNotice))}
+        assert sorted(n.result for n in rows.values()) == ["대기", "발송", "시드처리", "시드처리"]
+        assert rows[old_seq].result == "발송" and rows[retry_seq].result == "대기"
+        done = [n for n in rows.values() if n.result == "시드처리"]
+        assert all(n.mailed_at is None and n.noticed_at for n in done)
+        assert s.scalars(select(SyNotice).where(SyNotice.kind == "긴급경보")).first() is None  # 화면 알림은 만들지 않는다
+    ev = events(db, "경보통지생략")
+    assert len(ev) == 1 and ev[0].result == "시드처리" and ev[0].actor_kind == "허브"
+    with db() as s:
+        assert op.settle_high(s, "시드")["settled"] == 0
+    assert len(events(db, "경보통지생략")) == 1
+    assert notify(db)["new"] == 0  # 재시도 줄만 보낸다
+    assert len(mailer().sent) == 2
+    with db() as s:
+        assert s.get(OpAlertNotice, retry_seq).result == "기록만"
+        assert {n.result for n in s.scalars(select(OpAlertNotice)) if n.alert_seq not in (old_seq, retry_seq)} == {"시드처리"}

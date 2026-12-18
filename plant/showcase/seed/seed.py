@@ -695,6 +695,19 @@ def set_quotas() -> bool:
     return D.check(all(n == 1 for n in r.values()), f"공개 서버 모델 호출 한도 {quotas}")
 
 
+def settle_alerts() -> None:
+    """시드 중에는 상시 작업자가 없어 시드가 만든 상 경보(⑤단계에서 실제로 멈췄다 살린 ERP 등)에 통지 줄이 없다.
+    그대로 두면 상시 앱이 뜨자마자 허브 작업자가 이미 복구된 경보를 IT-OPS에게 메일로 보내 공개 메일함에 남는다.
+    메일함 정리 전에 그 경보들을 `시드처리`로 표시한다(허브의 통지 규칙은 그대로)."""
+    p = D.run_sys("hub", D.DAY, "hub", "op", "settle-alerts", "--reason", "시연 서버 시드", check_rc=False)
+    D.say("  " + (p.stdout.strip() or p.stderr.strip()[-300:]))
+    m = re.search(r"시드처리 표시 (\d+)건 · 통지 대기 (\d+)건", p.stdout)
+    settled, pending = (int(m.group(1)), int(m.group(2))) if m else (-1, -1)
+    D.NUMS["alerts_settled"] = settled
+    D.check(p.returncode == 0 and settled >= 0 and pending == 0,  # 목적은 대기 0이다. 표시 수는 기록만 한다(0이어도 재시드를 실패시키지 않는다)
+            f"시드가 만든 상 경보 {settled}건을 시드처리로 표시, 통지 대기 {pending}건")
+
+
 def finalize() -> None:
     D.stage("끝: 시연 비밀번호(서버마다), 공개 서버 한도, 메일함 정리")
     D.run_sys("hub", D.DAY, "hub", "job", "run", "AU.ANCHOR")
@@ -703,6 +716,7 @@ def finalize() -> None:
         p = D.run_sys(s, D.DAY, "python", str(SEED_DIR / "set_demo_password.py"), s, env=pw_env, check_rc=False, timeout=1800)
         D.check(p.returncode == 0, (p.stdout.strip().splitlines() or [p.stderr.strip()[-300:]])[-1])
     set_quotas()
+    settle_alerts()
     keep = set(getattr(D, "BRIEF_MAIL_IDS", [])) | set(getattr(D, "INCIDENT_MAIL_IDS", []))
     ids = [m["ID"] for m in D.mp_json("/api/v1/messages?limit=5000").get("messages", []) if m["ID"] not in keep]
     if ids:

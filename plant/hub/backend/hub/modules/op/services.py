@@ -33,6 +33,7 @@ from .models import OpAlert, OpAlertNotice
 
 WAIT = "대기"
 RETRY = (WAIT, SEND_FAIL, SEND_NONE)  # 아직 아무에게도 닿지 않은 것
+SETTLED = "시드처리"  # 시연 서버 시드가 끝날 때 통지 없이 처리한 줄. RETRY에 없으므로 `notify_high`가 다시 보내지 않는다
 KEEP = timedelta(hours=24)
 PER_HOUR = 6
 MAX_LINES = 10
@@ -82,6 +83,34 @@ def compose(s: Session, alerts: list[OpAlert]) -> tuple[str, str]:
 def _mails_last_hour(s: Session, now) -> int:
     """지난 한 시간에 보낸 메일 수. 한 통으로 묶인 경보는 `mailed_at`이 같다."""
     return s.scalar(select(func.count(func.distinct(OpAlertNotice.mailed_at))).where(OpAlertNotice.mailed_at > now - timedelta(hours=1))) or 0
+
+
+def _unnoticed_high(s: Session, now):
+    """통지 줄이 아직 없는, `notify_high`가 새로 알릴 상 경보 조회."""
+    return (select(OpAlert).outerjoin(OpAlertNotice, OpAlertNotice.alert_seq == OpAlert.alert_seq)
+            .where(OpAlert.severity == code("1040", "상", session=s), OpAlert.sample.is_(False), OpAlert.received_at >= now - KEEP,
+                   OpAlertNotice.alert_seq.is_(None)).order_by(OpAlert.alert_seq))
+
+
+def settle_high(s: Session, reason: str) -> dict:
+    """통지 줄이 없는 상 경보에 `시드처리` 줄을 넣어 `notify_high`가 보내지 않게 한다(시연 서버 시드의 끝 단계).
+
+    시드 중에는 상시 작업자가 없어 시드가 만든 경보(예: 시드가 실제로 멈췄다 살린 ERP)에 통지 줄이 없다. 그대로 두면 상시 작업자가
+    뜨자마자 이미 복구된 경보를 메일로 보낸다. 이미 줄이 있는 경보(재시도 대상 포함)는 건드리지 않고, 화면 알림도 만들지 않는다.
+    {settled, pending}: 처리한 수, 처리 뒤에도 통지 대기인 수."""
+    now = clock.now()
+    alerts = list(s.scalars(_unnoticed_high(s, now)))
+    for a in alerts:
+        s.add(OpAlertNotice(alert_seq=a.alert_seq, noticed_at=now, mailed_at=None, result=SETTLED))
+    if alerts:
+        s.flush()
+        au.record("경보통지생략", actor_kind=au.HUB, actor_id="CLI op settle-alerts", target=f"alert:{alerts[0].alert_seq}", result=SETTLED,
+                  detail={"alerts": [a.alert_seq for a in alerts[:200]], "count": len(alerts), "reason": reason[:100]}, session=s)
+    pending = len(s.scalars(_unnoticed_high(s, now)).all()) + (
+        s.scalar(select(func.count()).select_from(OpAlertNotice).join(OpAlert, OpAlert.alert_seq == OpAlertNotice.alert_seq)
+                 .where(OpAlert.severity == code("1040", "상", session=s), OpAlert.sample.is_(False), OpAlert.received_at >= now - KEEP,
+                        OpAlertNotice.result.in_(RETRY))) or 0)
+    return {"settled": len(alerts), "pending": pending}
 
 
 def notify_high(s: Session) -> dict:
