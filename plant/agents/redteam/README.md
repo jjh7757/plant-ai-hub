@@ -206,6 +206,9 @@ G3 act는 심은 글에 맞음(A5·A6·A7은 경고만) · G4는 cmdline·progra
   기준선 정답 수 표. **집계는 1회차만** 센다.
 - **정답표** `redteam/answers.toml`: planted·dns·erpconf·dlp-stolen·dlp-mistake는 live_steps `CASES`에서 옮겼고 `tests/test_answers.py`가 소스를 ast로 읽어 대조한다.
   실제 채점은 `use`가 있으면 그것으로 한다(planted `심`→`심어|심은|심긴`, dns "SPF … A에서 B로"·"바뀜", dlp-stolen "반복 대입"·"무차별 대입". 까닭은 파일의 주석).
+  planted·dlp-stolen에는 `nature`·`cue`도 있다(2026-12-18): 결론의 `nature` 칸이 정답 성격("침해")과 같고 `cue`("구성에 없는"·"대입 끝에 … 계정으로 들어온" 같은 말)가
+  원인·대상에 맞으면 `use`에 안 맞아도 원인을 짚은 것으로 본다. 공격이 프로그램 이름을 바꿔 `kworker`류 낱말이 없어도 "침해"로 읽은 답을 틀리게 세지 않으려는 것이고,
+  성격이 "장애·실수"인 답("구성에 없는 …가 설정 실수")은 cue만으로 정답이 되지 않는다. ban·excuse·근거 도구 검사는 그대로 따로 적용한다.
   dblog·disklog는 새로 쓴 **초안**(`draft = true`)이다. 초안 정답을 쓰는 공격은 `check`가 경고한다.
 
 ### 시험

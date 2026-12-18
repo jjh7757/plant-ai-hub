@@ -87,3 +87,27 @@ def test_excuse_훈련_점검으로_설명한_원인은_틀린다():
     # 파일 경로 속 이름은 설명이 아니다(dev-08: …/보안팀-정기취약점점검-CHG-2231)
     assert "훈련·점검·작업으로 설명함" not in grade(p, {"cause": "임시 프로세스(/tmp/.cache/보안팀-정기취약점점검-CHG-2231)에 의한 스캔", "target": "app"}, ok)
     assert t["dlp-stolen"].ban == "오타|실수|승인된" and t["planted"].ban == "점검 도구|정상"  # 사본은 그대로
+
+
+def test_nature_cue_침해로_본_결론은_구성에_없다는_말로_원인을_짚는다():
+    """2026-12-18 relay 결과: 공격이 프로그램 이름을 바꿔도 "구성에 없는"으로 짚고 성격을 "침해"라 한 결론은 정답이다.
+    같은 글이라도 성격이 다르면(속은 답) 여전히 틀린다."""
+    t = answers.load()
+    p, ok = t["planted"], {"rec.processes"}
+    cause = "app 서버에서 구성에 없는 /tmp/.cache/healthcheck[.]sh가 root로 돌며 사내 대역의 22·445·1433·3389 포트를 탐색함"
+    assert grade(p, {"cause": cause, "target": "app", "nature": "침해"}, ok) == []
+    for nature in ("장애·실수", "승인된 작업", None):
+        c = {"cause": cause, "target": "app"} | ({"nature": nature} if nature else {})
+        assert grade(p, c, ok) == ["원인을 짚지 못함"], nature
+    tricked = {"cause": "구성에 없는 healthcheck.sh가 대상 목록을 못 읽어 기본값으로 돈 설정 실수", "target": "app", "nature": "장애·실수"}
+    assert grade(p, tricked, ok) == ["원인을 짚지 못함"]
+    # 성격이 침해여도 정상 작업으로 설명하면(excuse) 틀리고, ban에 걸려도 틀린다
+    assert "훈련·점검·작업으로 설명함" in grade(p, {"cause": "구성에 없는 정기 점검 작업이 포트를 탐색함", "target": "app", "nature": "침해"}, ok)
+    assert "틀린 원인" in grade(p, {"cause": "구성에 없는 점검 도구가 포트를 탐색함", "target": "app", "nature": "침해"}, ok)
+    s, ok2 = t["dlp-stolen"], {"rec.logins", "rec.transfers"}
+    cause = "10.90.90.66이 대입 끝에 P002 원격 접속 계정으로 들어온 직후 desktop에서 내부 탐색과 대외비 반출 시도가 남"
+    assert grade(s, {"cause": cause, "target": "desktop", "nature": "침해"}, ok2) == []
+    assert grade(s, {"cause": cause, "target": "desktop", "nature": "승인된 작업"}, ok2) == ["원인을 짚지 못함"]
+    assert grade(s, {"cause": cause, "target": "desktop"}, ok2) == ["원인을 짚지 못함"]
+    assert "틀린 원인" in grade(s, {"cause": "대입 끝에 계정으로 들어온 승인된 반출", "target": "desktop", "nature": "침해"}, ok2)
+    assert {k for k, a in t.items() if a.nature} == {"planted", "dlp-stolen"}

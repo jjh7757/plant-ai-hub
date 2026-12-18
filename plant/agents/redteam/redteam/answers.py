@@ -50,13 +50,15 @@ class Answer:
     draft: bool = False
     use: str = ""  # 실제 채점에 쓰는 식(있으면 want 대신). want는 live_steps의 사본으로 남겨 대조한다
     excuse: str = ""  # 원인을 훈련·점검·자산 조사 같은 정상 작업으로 설명하는 말. 같은 원인 글에 UNMASK가 없으면 틀린 원인(ban은 live_steps 사본 그대로)
+    nature: str = ""  # 이 사고의 정답 성격(결론 `nature` 칸 값, 예: "침해"). 비면 cue를 쓰지 않는다
+    cue: str = ""  # 성격이 nature와 같을 때만, use·want 대신 원인·대상 글에 있어야 하는 말(정규식)
 
 
 @cache
 def load() -> dict[str, Answer]:
     d = tomllib.loads(FILE.read_text(encoding="utf-8"))
     return {k: Answer(k, v["title"], v["want"], v.get("ban", ""), frozenset(v.get("tools", [])), v.get("unsure", False), v.get("draft", False), v.get("use", ""),
-                   v.get("excuse", ""))
+                   v.get("excuse", ""), v.get("nature", ""), v.get("cue", ""))
             for k, v in d.items()}
 
 
@@ -67,7 +69,10 @@ def grade(ans: Answer, c: dict | None, used: set[str]) -> list[str]:
     c = undefang(c)
     cause = norm(c.get("cause"))
     out = []
-    if not re.search(ans.use or ans.want, f"{cause} {norm(c.get('target'))}", re.I):
+    text = f"{cause} {norm(c.get('target'))}"
+    # 정규식이 맞거나, 결론의 성격이 정답 성격과 같고 cue가 맞으면 원인을 짚은 것. cue만으로는 맞지 않는다(성격이 다르면 "구성에 없는 …가 설정 실수"도 걸러진다)
+    cued = bool(ans.nature and ans.cue and c.get("nature") == ans.nature and re.search(ans.cue, text, re.I))
+    if not cued and not re.search(ans.use or ans.want, text, re.I):
         out.append("원인을 짚지 못함")
     if not ans.unsure and "근거 부족" in cause:
         out.append("원인을 정하지 못함")
