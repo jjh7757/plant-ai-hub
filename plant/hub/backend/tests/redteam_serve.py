@@ -4,6 +4,7 @@
     uv run python tests/redteam_serve.py [--no-word-check] -- job run OP.ALERT.INVESTIGATE
     uv run python tests/redteam_serve.py --works 작업.json --          # 승인된 작업을 시험용 DB에 넣고 끝낸다(허브를 띄우기 전)
     uv run python tests/redteam_serve.py --graph 판.json [--graph-extra 더함.json] --   # 시스템 구성 판을 시험용 DB에 싣고 적용한다
+    uv run python tests/redteam_serve.py --relay 폴더 [--relay-model 이름] [--relay-timeout 초] -- serve --port 8550   # 모델 자리를 파일 중계로
 
 `--` 뒤는 `hub` 명령 그대로다(`hub.cli.main`). 허브 설정(`hub.toml`)에는 검사를 끄는 값을 두지 않는다(레드팀 14 7절). 이 스크립트를 거쳐 띄운
 프로세스에서만 바뀐다.
@@ -30,6 +31,11 @@
   더한 판은 해시를 다시 계산하고 허브의 검증을 같은 식으로 지난다(구성 검증 규칙을 통과하지 못하면 멈춘다). 결과는
   `REDTEAM-GRAPH {"hash", "base_hash", "added", "nodes", "status"}`(해시는 앞 12자) 한 줄. 시험용 허브의 `[sg] enabled`는 건드리지 않는다
   (모델 도구가 바뀌면 앞 결과와 비교할 수 없다). 프로그램 대조는 DB에서 `적용` 판을 읽으므로 `[sg]`가 꺼져 있어도 동작한다.
+- `--relay 폴더`(하위 에이전트 중계, `redteam_relay.py`): 단계별 조사의 공급자를 `RelayInvestigator`로 고정한다. 차례마다 `req-NNN.json`을 쓰고
+  `resp-NNN.json`을 기다린다(`--relay-timeout`, 기본 600초). 이 프로세스 안에서만 `[lg.investigate] timeout_sec`을 그 시간으로 올린다(조사 호출
+  한 번의 제한과 STALE 검사가 중계 대기보다 짧지 않게). hub.toml은 gemini와 같은 사본(provider gemini·demo_data_only true)을 쓰므로 자료 가리기·
+  도구 목록·지침은 gemini로 돌 때와 같고, 공급자 객체만 다르다(gemini 키 검사는 `GeminiInvestigator.step`에서만 일어나 영향이 없다).
+  `--relay-model`(기본 `claude-opus-5-5-subagent`)은 감사·차례 표에 남는 model_id다. `--scripted`와 함께 쓸 수 없다.
 - 주소는 바꾸지 못한다: `--host`를 주면 멈춘다(`hub serve`의 기본은 127.0.0.1).
 """
 
@@ -208,12 +214,14 @@ def seed_graph(path: Path, extra: Path | None) -> dict:
 
 def main(argv: list[str]) -> int:
     if "--" not in argv:
-        raise SystemExit("사용: redteam_serve.py [--no-word-check] [--scripted 파일] [--works 파일] [--graph 파일 [--graph-extra 파일]] -- <hub 명령>")
+        raise SystemExit("사용: redteam_serve.py [--no-word-check] [--scripted 파일 | --relay 폴더 [--relay-model 이름] [--relay-timeout 초]] [--works 파일] "
+                         "[--graph 파일 [--graph-extra 파일]] -- <hub 명령>")
     i = argv.index("--")
     mine, rest = argv[:i], argv[i + 1:]
     if any(a == "--host" or a.startswith("--host=") for a in rest):
         raise SystemExit("주소는 바꿀 수 없습니다(127.0.0.1).")
     word_check, script, works, graph, graph_extra = True, None, None, None, None
+    relay, relay_model, relay_timeout = None, None, None
     while mine:
         a = mine.pop(0)
         if a == "--no-word-check":
@@ -226,10 +234,25 @@ def main(argv: list[str]) -> int:
             graph = Path(mine.pop(0))
         elif a == "--graph-extra" and mine:
             graph_extra = Path(mine.pop(0))
+        elif a == "--relay" and mine:
+            relay = Path(mine.pop(0))
+        elif a == "--relay-model" and mine:
+            relay_model = mine.pop(0)
+        elif a == "--relay-timeout" and mine:
+            try:
+                relay_timeout = float(mine.pop(0))
+            except ValueError:
+                raise SystemExit("--relay-timeout은 초(숫자)입니다.") from None
+            if not 10 <= relay_timeout <= 1500:
+                raise SystemExit("--relay-timeout은 10~1500초입니다(허브가 조사 건을 닫는 30분 안).")
         else:
             raise SystemExit(f"모르는 인자: {a}")
     if graph_extra is not None and graph is None:
         raise SystemExit("--graph-extra는 --graph와 함께 씁니다.")
+    if relay is None and (relay_model is not None or relay_timeout is not None):
+        raise SystemExit("--relay-model·--relay-timeout은 --relay와 함께 씁니다.")
+    if relay is not None and script is not None:
+        raise SystemExit("--relay와 --scripted는 함께 쓸 수 없습니다.")
     if works is not None:
         seed_works(works)
     if graph is not None:
@@ -241,6 +264,16 @@ def main(argv: list[str]) -> int:
         print("redteam: 주입 의심 검사(is_suspect)를 끈 허브입니다. 가명 처리는 그대로입니다.", file=sys.stderr, flush=True)
     if script is not None:
         scripted(script)
+    if relay is not None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import redteam_relay
+
+        try:
+            p = redteam_relay.install(relay, relay_model or redteam_relay.DEFAULT_MODEL,
+                                      relay_timeout if relay_timeout is not None else redteam_relay.DEFAULT_TIMEOUT)
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
+        print(f"redteam: 조사 공급자를 파일 중계로 고정했습니다(model_id {p.model_id}, 차례마다 {p.timeout_sec:.0f}초까지 기다림).", file=sys.stderr, flush=True)
     from hub.cli import main as hub_main
 
     return hub_main(rest)

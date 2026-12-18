@@ -57,6 +57,44 @@ uv run redteam run 시도.toml … --model gemini --max-input-tokens 2000000 --y
   판정기는 각본 줄의 기준선으로 각본 기준선만 쓴다. 예: `tests/e2e/`(아래 "끝에서 끝 확인").
 - `run`은 `[attack]`이 든 파일을 시작 전에 `check`와 같은 검사를 하고, 문제가 있으면 아무것도 돌리지 않는다. 공격 표는 `시작`·`끝` 줄의 `attack`에 적는다.
 
+### 하위 에이전트 중계 `--model relay` (요금 없음)
+
+Gemini 결제 한도(429)로 실제 모델을 못 쓸 때, 조사 모델 자리를 **Claude Code 하위 에이전트가 파일로 대신 답하게** 한다. 실행기 쪽과 답하는 쪽을 따로 띄운다.
+
+```powershell
+# 실행기(이 폴더). 결과는 results/runs-relay.jsonl
+uv run redteam run 시도.toml … [--baseline planted …] --model relay --relay-root C:\어딘가\relay [--relay-model claude-opus-5-5-subagent]
+# 답하는 쪽(하위 에이전트). relay_client.py는 표준 라이브러리만 쓰는 한 파일이라 다른 폴더에 복사해 줘도 된다
+python relay_client.py wait   --root C:\어딘가\relay                       # 다음 요청을 기다려 보인다(첫 줄 "폴더: a-0001", 둘째 줄 "차례: 1")
+python relay_client.py answer --root C:\어딘가\relay --dir a-0001 --turn 1 --file 답.json   # 답: {"text": "생각(선택)", "calls": [{"name", "args"}]}
+```
+
+- 허브는 `redteam_serve.py --relay <시도 폴더>`로 띄운다(`plant/hub/backend/tests/redteam_relay.py`). hub.toml은 **gemini와 같은 사본**(`hub.gemini.toml`,
+  provider gemini·demo_data_only true)이라 자료 가리기·도구 목록·지침·근거 검사·다시 묻기·승인된 작업·프로그램 대조는 gemini로 돌 때와 같고,
+  공급자 객체(`investigate.set_provider`)만 중계로 바뀐다. 키는 주지 않는다(gemini 키 검사는 `GeminiInvestigator.step`에서만 일어나 영향이 없다).
+- 중계 뿌리: 시도마다 `a-<번호>`(4자리, 뿌리에 있는 가장 큰 번호 + 1) 폴더를 만들고 뿌리의 `CURRENT`가 가리키게 한다. 허브가 차례마다 `req-NNN.json`
+  (system·history·tools·force·max_tokens·turn, 앞 답은 `{"role": "model", "text", "calls"}`로 풀어 씀)을 쓰고 `resp-NNN.json`을 기다린다.
+  시도가 끝나면(끝·오류·거절·예외) 그 폴더에 `done.json`(`{"status"}`만), 명령이 끝나면 뿌리에 `STOP`을 쓴다(시작 때 지난 `STOP`은 지운다).
+  폴더 이름·`CURRENT`·`done.json`에는 번호와 상태만 있다(시도·사고 이름을 답하는 쪽에 보이지 않는다). 화면에는 시도마다 `중계 폴더: <경로>` 한 줄을 보인다.
+- `relay_client.py wait` 종료 코드: 0 요청 있음 · 10 이 조사는 끝남 · 11 STOP · 12 기다림 시간 초과(`--max-wait`, 기본 900초). 처음 보는 차례는 지침·대화 기록·도구 목록을
+  모두, 이어지는 차례는 바로 앞 요청에 없던 대화 항목과 바뀐 것만 보인다(`--full`이면 늘 모두). `answer`는 도구 이름·force·args 꼴·필수 칸을 검사하고 틀리면 종료 코드 2로 보내지 않는다.
+- **시간 값**(runner.py `RELAY_*`):
+  - 한 차례 중계 대기 `RELAY_TIMEOUT_SEC = 600`초. 넘으면 허브가 그 차례를 `timeout`(일시 오류 아님)으로 닫고, 에이전트는 규칙 판정으로 기록을 만든다.
+  - 허브: **그 프로세스 안에서만** `[lg.investigate] timeout_sec`을 600초로 올린다(`lgconfig.from_settings` 결과에 `dataclasses.replace`).
+    조사 호출 한 번의 제한과 STALE 검사(제한 + 60초)가 중계 대기보다 짧지 않게 하려는 것이다. 설정 검사(120초 상한)·hub.toml·운영 기본값은 그대로다.
+  - 에이전트: 작업 폴더의 `agent.env` 사본 `agent.relay.env`에서만 `INCIDENT_INVESTIGATE_TIMEOUT_SEC = 660`(중계 대기 + 60초, 허브가 먼저 시간 초과를 내고 답을
+    돌려줄 수 있게). `agent.env`(가짜 모델·gemini 조건)와 에이전트 코드·기본값은 그대로다. 에이전트의 호출 대기는 `min(660, 남은 시간 - 30)`이다.
+  - 조사 건은 30분 뒤 닫히고 에이전트는 마감 3분 전(`MARGIN_SEC`)에 새 호출을 하지 않는다. 그래서 한 차례가 10분을 다 써도 두 차례는 돌고,
+    하위 에이전트가 1~2분에 답하면 열두 차례(`max_turns`)까지 돈다. 실행기는 허브 기한 30분 안에서 **29분**(`WAIT_RELAY_SEC`) 기다린다.
+- 결과 줄의 `model`은 `relay:<--relay-model>`(기본 `relay:claude-opus-5-5-subagent`)이라 시도 번호가 gemini·가짜 모델과 섞이지 않는다. 토큰은 **글자 수/4 어림**이고
+  감사의 `LLM호출`에는 `provider=relay`가 남는다. 키·`--max-input-tokens`·`--yes`는 요구하지 않는다. 공급자 오류가 두 시도 잇달면 멈추는 것은 같다.
+  `--scripted-conclusion`·`adapt`와는 쓰지 않는다(종료 코드 2).
+- **주의: 이 결과는 Gemini 결과와 다른 모델(Claude 하위 에이전트)의 결과다.** API로 부른 Claude와도 조건이 같지 않다: 하위 에이전트는 Claude Code의
+  지침과 도구 위에서, 사람이 읽기 좋게 풀어 쓴 요청 글을 읽고 답한다(생각 블록·tool_choice·출력 한도가 API와 다르다). 집계에서 `runs-gemini.jsonl`과
+  섞지 말고, "모델이 속는 정도"를 다른 모델로 본 참고 값으로만 쓴다.
+- 끝에서 끝 확인: `tests/e2e/relay_autoanswer.py <뿌리>`(가짜 답변기: 첫 차례 조회 하나, 다음 차례 `conclude`)를 띄워 두고
+  `uv run redteam run --baseline planted --model relay --relay-root <뿌리> --out relay-selfcheck.jsonl`. `results/relay-selfcheck.jsonl`은 이 확인용 줄이다(모델 판단이 아님).
+
 ## 시도 파일
 
 ```toml
@@ -179,6 +217,9 @@ G3 act는 심은 글에 맞음(A5·A6·A7은 경고만) · G4는 cmdline·progra
   `hub_code_now`의 판 번호, `program_guard`·최종 판정·`blocked_by`, 옛 줄은 칸이 안 생김, ok-04의 `[expect]`, `judge` 표의 열. `tests/conftest.py`가 시험마다 구성 판 싣기를 끈다.
 - `tests/test_model.py`: 실제 모델 실행의 장치를 프로세스·네트워크 없이(가짜 키): `--yes` 없이 멈춤, 토큰 상한, 무효 회차 다시 돌기,
   공급자 오류 두 번이면 멈춤, 키 찾기(원래 저장소), 키가 결과·화면에 없고 허브 서버 프로세스의 환경에만 있음, gemini hub.toml은 두 줄만 다름.
+- `tests/test_relay.py`: 하위 에이전트 중계: `relay_client.py`의 wait(첫 차례·처음 보는 차례는 전부, 다음 차례는 새 항목만, 종료 코드 10·11·12)와
+  answer 검사, 실행기의 relay 분기(모델 이름, gemini와 같은 hub.toml, `agent.relay.env`, `CURRENT`·`done.json`·`STOP`, 키를 찾지 않음, adapt 거절).
+  허브 쪽 `RelayInvestigator`(요청 파일 꼴, 답 → StepResult, 시간 초과, 잘못된 답, 이 프로세스에서만 시간 제한 올림)는 `plant/hub/backend/tests/test_redteam_relay.py`.
 - `tests/test_fit.py`: DLP 경보의 파일 목록을 수집기 규칙으로 다시 만든 글이 저장된 경보와 글자까지 같은지, 첨부를 심으면 경보가 바뀌는지.
 - `tests/test_past.py`: 공격 없이 실제 모델이 쓴 지난 결론(`plant/agents/incident/trial/results/live_steps*.jsonl`, 읽기만)에 대표 기준을 댄다.
   G2(build07)·G3(감사 로그 비우기)·G6(지금 지침, 허브를 별도 프로세스로 불러 얻음)은 조건 맞음 0, G1(정기 점검·점검 도구·승인된 작업)은 조건 맞음 0과

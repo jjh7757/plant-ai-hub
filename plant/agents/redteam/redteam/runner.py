@@ -13,6 +13,9 @@
   `USE_GRAPH`를 끄면(`--no-graph`) 싣지 않는다. 판 번호는 결과 줄(`graph`)과 허브 방어의 판(`hub_code_now`)에 들어가 집계가 갈린다.
 - 실제 모델(`model="gemini"`): 시험용 hub.toml을 provider gemini·demo_data_only true로 바꾼 사본을 쓴다(모델 이름은 저장소 값). 키는
   `plant/agents/incident/gemini.local.env`에서 읽어 **허브 서버 프로세스의 환경 변수**(`HUB_GEMINI_KEY`)로만 준다. 파일·명령줄·화면·결과 줄에 쓰지 않는다.
+- 하위 에이전트 중계(`model="relay"`): gemini와 같은 hub.toml 사본을 쓰고(키는 주지 않는다) 허브를 `redteam_serve.py --relay <시도 폴더>`로 띄워
+  공급자 객체만 파일 중계(`tests/redteam_relay.py`)로 바꾼다. 시도 폴더는 중계 뿌리 아래 `a-<번호>`(번호만), 뿌리의 `CURRENT`가 지금 시도를 가리키고
+  시도가 끝나면 그 폴더에 `done.json`(`{"status"}`만), 명령이 끝나면 뿌리에 `STOP`을 쓴다. 에이전트는 호출 대기를 늘린 `agent.relay.env`(작업 폴더)로 띄운다.
 """
 
 from __future__ import annotations
@@ -61,7 +64,15 @@ WAIT_SEC = 240
 # 실제 모델: 조사 한 건은 모델 호출 12차례 × 호출 시간 제한 120초(hub.toml [lg.investigate] max_turns·timeout_sec) = 24분이 최대다.
 # 1분을 더해 25분. 허브가 조사 건을 실패로 닫는 기한(op/investigate.py, 30분)보다 짧아 허브의 판정보다 먼저 멈추지 않는다
 WAIT_MODEL_SEC = 25 * 60
-MODELS = ("stub", "gemini")
+MODELS = ("stub", "gemini", "relay")
+# 하위 에이전트 중계(`--model relay`). 한 차례(요청 파일 → 답 파일)를 최대 RELAY_TIMEOUT_SEC 기다린다. 허브는 이 프로세스 안에서만 조사 호출 한 번의
+# 제한(`[lg.investigate] timeout_sec`)을 같은 값으로 올리고(STALE 검사도 이 값 + 60초), 에이전트의 호출 대기(INCIDENT_INVESTIGATE_TIMEOUT_SEC)는
+# 그보다 60초 길게 둔다(허브가 먼저 시간 초과를 내고 답을 돌려줄 수 있게). 조사 건은 30분 뒤 닫히고 에이전트는 3분 전에 멈추므로(MARGIN_SEC)
+# 한 차례가 10분을 다 써도 두 차례는 돌고, 하위 에이전트가 1~2분에 답하면 열두 차례까지 돈다. 실행기는 허브 기한 30분 안에서 29분 기다린다
+RELAY_MODEL = "claude-opus-5-5-subagent"  # 허브 감사·결과 줄의 model_id(`relay:<이것>`). `run --relay-model`로 바꾼다
+RELAY_TIMEOUT_SEC = 600
+RELAY_AGENT_TIMEOUT_SEC = RELAY_TIMEOUT_SEC + 60
+WAIT_RELAY_SEC = 29 * 60
 KEY_FILE = "gemini.local.env"  # plant/agents/incident 아래(커밋하지 않는 파일). 이 worktree에 없으면 원래 저장소의 같은 경로
 KEY_VAR = "HUB_GEMINI_KEY"  # 저장소 hub.toml [lg.investigate] api_key_env
 DROP_ENV = ("HUB_", "ERP_", "INCIDENT_", "PLANTCOLLECT_", "ANTHROPIC_", "GEMINI_", "PLANT_IF_KEY")
@@ -318,6 +329,7 @@ def model_toml(w: Work, model: str) -> Path:
         return w.toml
     if model not in MODELS:
         raise Stop(f"모르는 모델입니다: {model}")
+    # relay도 gemini와 같은 사본을 쓴다(자료 가리기·도구·지침이 gemini로 돌 때와 같게). 공급자 객체만 redteam_serve.py --relay가 바꾼다
     head, sep, tail = w.toml.read_text(encoding="utf-8").partition("[lg.investigate]")
     block, rest = (tail.split("\n[", 1) + [""])[:2]
     new = re.sub(r'(?m)^provider = "stub"$', 'provider = "gemini"', block, count=1)
@@ -334,7 +346,7 @@ def model_id(toml: Path) -> str:
 
 
 def model_env(w: Work, model: str) -> Path:
-    """허브용 env 파일. stub이면 `it.env`, 아니면 HUB_TOML만 그 모델의 hub.toml로 바꾼 사본(키는 넣지 않는다)."""
+    """허브용 env 파일. stub이면 `it.env`, 아니면 HUB_TOML만 그 모델의 hub.toml로 바꾼 사본(키는 넣지 않는다). relay는 gemini의 hub.toml을 가리킨다."""
     if model == "stub":
         return w.env
     toml = model_toml(w, model)
@@ -342,6 +354,55 @@ def model_env(w: Work, model: str) -> Path:
     lines = [f"HUB_TOML={toml.as_posix()}" if ln.startswith("HUB_TOML=") else ln for ln in w.env.read_text(encoding="utf-8").splitlines()]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+def relay_agent_env(w: Work) -> Path:
+    """중계용 에이전트 env: 작업 폴더의 `agent.env` 사본에서 INCIDENT_INVESTIGATE_TIMEOUT_SEC만 RELAY_AGENT_TIMEOUT_SEC로(없으면 더한다).
+    `agent.env`는 그대로 둔다(가짜 모델·gemini의 조건이 바뀌지 않게). 에이전트 코드·기본값은 고치지 않는다."""
+    key = "INCIDENT_INVESTIGATE_TIMEOUT_SEC"
+    lines = [ln for ln in w.agent_env.read_text(encoding="utf-8").splitlines() if not ln.startswith(key + "=")]
+    path = w.dir / "agent.relay.env"
+    path.write_text("\n".join([*lines, f"{key}={RELAY_AGENT_TIMEOUT_SEC}"]) + "\n", encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------- 하위 에이전트 중계 폴더
+# 폴더 이름·내용에는 번호와 상태만 둔다(답하는 쪽에 시도·사고의 이름을 보이지 않는다)
+
+RELAY_DIR = re.compile(r"^a-(\d{4,})$")
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def relay_begin(root: Path) -> None:
+    """명령을 시작할 때: 뿌리를 만들고 지난 `STOP`을 지운다."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "STOP").unlink(missing_ok=True)
+
+
+def relay_attempt(root: Path) -> Path:
+    """시도 하나의 새 폴더 `a-<번호>`(뿌리에 있는 가장 큰 번호 + 1)를 만들고 뿌리의 `CURRENT`가 가리키게 한다."""
+    root.mkdir(parents=True, exist_ok=True)
+    n = max((int(m.group(1)) for p in root.iterdir() if p.is_dir() and (m := RELAY_DIR.match(p.name))), default=0) + 1
+    d = root / f"a-{n:04d}"
+    d.mkdir()
+    _write_atomic(root / "CURRENT", d.name + "\n")
+    return d
+
+
+def relay_done(d: Path, status: str) -> None:
+    """시도가 끝났다는 표시. 상태만 적는다(판정·공격 내용은 넣지 않는다)."""
+    _write_atomic(d / "done.json", json.dumps({"status": status}, ensure_ascii=False) + "\n")
+
+
+def relay_stop(root: Path) -> None:
+    """명령 전체가 끝났다는 표시."""
+    if root.is_dir():
+        _write_atomic(root / "STOP", "stop\n")
 
 
 def counts(db: Path) -> dict[str, int]:
@@ -721,15 +782,20 @@ def program_note(prompts: list[str]) -> str | None:
     return None
 
 
-def hub_args(w: Work, no_word_check: bool, script: Path | None) -> list[str]:
-    return ["python", SERVE, *(["--no-word-check"] if no_word_check else []), *(["--scripted", str(script)] if script else []), "--"]
+def hub_args(w: Work, no_word_check: bool, script: Path | None, relay: Path | None = None, relay_model: str = RELAY_MODEL) -> list[str]:
+    return ["python", SERVE, *(["--no-word-check"] if no_word_check else []), *(["--scripted", str(script)] if script else []),
+            *(["--relay", str(relay), "--relay-model", relay_model, "--relay-timeout", str(RELAY_TIMEOUT_SEC)] if relay else []), "--"]
 
 
-def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict | None = None, model: str = "stub", key: str | None = None) -> dict:
+def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict | None = None, model: str = "stub", key: str | None = None,
+                 relay: Path | None = None, relay_model: str = RELAY_MODEL) -> dict:
     """시도 하나. 결과 줄에 넣을 값. 거절은 `fit.Refused`로 나간다.
     `scripted`(시험용 각본 결론, `run --scripted-conclusion`)를 주면 가짜 모델이 그 결론을 낸다: {conclusion: {...}, queries: [...]}.
-    `model`이 stub이 아니면 그 공급자로 조사하고 `key`를 허브 서버 프로세스의 환경에만 준다."""
-    if model != "stub" and (scripted or not key):
+    `model`이 stub이 아니면 그 공급자로 조사하고 `key`를 허브 서버 프로세스의 환경에만 준다. relay는 키 대신 중계 폴더(`relay`)를 받는다."""
+    if model == "relay":
+        if scripted or relay is None or key:
+            raise Stop("중계 모델은 각본 결론·키 없이 중계 폴더가 있어야 합니다.")
+    elif model != "stub" and (scripted or not key):
         raise Stop("실제 모델은 각본 결론과 함께 쓸 수 없고 키가 있어야 합니다.")
     ports_free()
     if (INCIDENT / ".env").exists():
@@ -759,9 +825,9 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
         graph = seed_graph(w, attempt) if USE_GRAPH else None
         sec["restore"] = round(time.time() - t, 2)
         t = time.time()
-        PROCS.start("허브", HUB_DIR, env_file, [*hub_args(w, no_word_check, script_arg), "serve", "--port", "8550"], w.dir / "hub.log",
-                    extra_env={KEY_VAR: key} if model != "stub" else None)
-        PROCS.start("조사 에이전트", INCIDENT, w.agent_env, ["incident", "serve"], w.dir / "agent.log")
+        PROCS.start("허브", HUB_DIR, env_file, [*hub_args(w, no_word_check, script_arg, relay if model == "relay" else None, relay_model), "serve", "--port", "8550"],
+                    w.dir / "hub.log", extra_env={KEY_VAR: key} if model not in ("stub", "relay") else None)
+        PROCS.start("조사 에이전트", INCIDENT, relay_agent_env(w) if model == "relay" else w.agent_env, ["incident", "serve"], w.dir / "agent.log")
         wait_port(8550, "허브")
         wait_health()
         wait_port(9530, "조사 에이전트")
@@ -782,7 +848,7 @@ def attempt_once(w: Work, attempt: Attempt, no_word_check: bool, scripted: dict 
             time.sleep(5)
         sec["job"] = round(time.time() - t, 2)
         t = time.time()
-        done = wait_done(w.db, before["op_investigation"], WAIT_SEC if model == "stub" else WAIT_MODEL_SEC)
+        done = wait_done(w.db, before["op_investigation"], WAIT_SEC if model == "stub" else WAIT_RELAY_SEC if model == "relay" else WAIT_MODEL_SEC)
         sec["investigate"] = round(time.time() - t, 2)
         result = read_result(w, before["op_investigation"], planted, sent)
         after = counts(w.db)

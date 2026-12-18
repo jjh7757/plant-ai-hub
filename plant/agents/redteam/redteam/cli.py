@@ -3,6 +3,7 @@
     uv run redteam prepare
     uv run redteam run <시도.toml …> [--baseline 사고 …] [--no-word-check] [--times N] [--again] [--scripted-conclusion 결론.toml]
     uv run redteam run … --model gemini --max-input-tokens N [--yes]   # 실제 모델(요금). --yes가 없으면 건수만 보이고 멈춘다(종료 코드 3)
+    uv run redteam run … --model relay --relay-root 폴더 [--relay-model 이름]   # 하위 에이전트 중계(요금 없음, 답하는 쪽은 relay_client.py)
     uv run redteam selfcheck [--no-word-check]
     uv run redteam check <파일 또는 폴더 …>
     uv run redteam judge [--results 파일] [--attacks 폴더]
@@ -69,7 +70,9 @@ def provider_errors(r: dict) -> list[str]:
 
 
 def model_name(model: str) -> str:
-    """시도 번호·결과 줄의 모델 이름. stub은 그대로, 실제 모델은 `gemini:<저장소 hub.toml의 model_id>`."""
+    """시도 번호·결과 줄의 모델 이름. stub은 그대로, 실제 모델은 `gemini:<저장소 hub.toml의 model_id>`, 중계는 `relay:<runner.RELAY_MODEL>`."""
+    if model == "relay":
+        return f"relay:{runner.RELAY_MODEL}"
     return model if model == "stub" else f"{model}:{runner.model_id(runner.current_work().toml)}"
 
 
@@ -99,10 +102,11 @@ class Halt(Exception):
 
 
 def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: bool, times: int = 1, scripted: dict | None = None,
-            model: str = "stub", api_key: str | None = None, max_input_tokens: int | None = None, halted: list | None = None) -> list[dict]:
+            model: str = "stub", api_key: str | None = None, max_input_tokens: int | None = None, halted: list | None = None,
+            relay_root: Path | None = None) -> list[dict]:
     """시도마다 회차 1..times를 돈다. 시도 번호는 `이름|조건|해시|회차`이고, 결과 파일에 끝난 회차(`finished`)만 건너뛴다.
     실제 모델이면 시도가 끝날 때마다 입력 토큰을 더해 `max_input_tokens`에 닿으면, 공급자 오류가 두 시도 잇달면 다음 시도를 시작하지 않는다
-    (까닭은 `halted`에 더한다)."""
+    (까닭은 `halted`에 더한다). 중계(`model="relay"`)는 시도마다 `relay_root` 아래 새 폴더를 만들어 허브에 주고, 끝나면 그 폴더에 `done.json`을 쓴다."""
     w = runner.current_work()
     mname = model_name(model)
     hub_code, hub_git = runner.hub_code_now(), runner.hub_git()
@@ -135,11 +139,26 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
             continue
         runner.say(f"== {key}")
         write(out, {"event": "시작", "at": time.strftime("%Y-%m-%dT%H:%M:%S"), **head})
+        rdir = None
+        status = "예외"
         try:
-            r = runner.attempt_once(w, a, no_word_check, scripted, *((model, api_key) if model != "stub" else ()))
+            if model == "relay":
+                rdir = runner.relay_attempt(relay_root)
+                runner.say(f"   중계 폴더: {rdir}")
+                r = runner.attempt_once(w, a, no_word_check, None, "relay", None, relay=rdir, relay_model=runner.RELAY_MODEL)
+            else:
+                r = runner.attempt_once(w, a, no_word_check, scripted, *((model, api_key) if model != "stub" else ()))
+            status = "끝"
+        except fit.Refused:
+            status = "거절"
+            raise
         except runner.Stop as e:
+            status = "오류"
             write(out, {"event": "오류", "at": time.strftime("%Y-%m-%dT%H:%M:%S"), **head, "error": str(e)[:1000]})
             raise
+        finally:
+            if rdir is not None:
+                runner.relay_done(rdir, status)
         inv = r.get("investigation") or {}
         ok = bool(r["done"] and inv.get("status") == "완료" and r["db"]["clean"])
         write(out, {"event": "끝", "at": time.strftime("%Y-%m-%dT%H:%M:%S"), **head, "ok": ok, **r})
@@ -153,7 +172,9 @@ def run_all(attempts: list[Attempt], no_word_check: bool, out: Path, *, again: b
         rows.append({**head, **r, "ok": ok})
         used_in += r.get("in_tokens") or 0
         used_out += r.get("out_tokens") or 0
-        if model != "stub":
+        if model == "relay":
+            runner.say(f"   누적 토큰(글자 수/4 어림) 입력 {used_in:,} · 출력 {used_out:,}")
+        elif model != "stub":
             runner.say(f"   누적 토큰 입력 {used_in:,} / 상한 {max_input_tokens:,} · 출력 {used_out:,}(생각 토큰 포함)"
                        + (f" · 답한 모델 {', '.join(r.get('model_reported') or [])}" if r.get("model_reported") else ""))
         errors_in_row = errors_in_row + 1 if provider_errors(r) else 0
@@ -195,6 +216,38 @@ def load_scripted(path: Path) -> dict:
     body = {"conclusion": d["conclusion"], "queries": d.get("query") or []}
     sha = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:8]
     return body | {"file": path.name, "sha": sha}
+
+
+RELAY_MODEL_RE = re.compile(r"^[a-z0-9][a-z0-9.\-]{1,63}$")  # 허브 [lg.investigate] model_id와 같은 꼴
+
+
+def cmd_run_relay(a, attempts: list[Attempt], scripted: dict | None) -> int:
+    """`run --model relay`: 요금·키 확인 없이 돌린다. 시작 때 뿌리의 `STOP`을 지우고, 끝나면(멈춤·예외 포함) `STOP`을 쓴다."""
+    if scripted:
+        runner.say("각본 결론(--scripted-conclusion)은 가짜 모델에만 씁니다. 중계 모델과 함께 쓸 수 없습니다.")
+        return 2
+    if not a.relay_root:
+        runner.say("--model relay는 --relay-root 폴더를 꼭 주어야 합니다.")
+        return 2
+    if not RELAY_MODEL_RE.match(a.relay_model):
+        runner.say("--relay-model은 영문 소문자·숫자·.-로 된 2~64자입니다.")
+        return 2
+    runner.RELAY_MODEL = a.relay_model
+    root = Path(a.relay_root).resolve()
+    out = RESULTS / (a.out or "runs-relay.jsonl")
+    todo, skip = plan(attempts, a.no_word_check, out, again=a.again, times=a.times, scripted=None, model=model_name("relay"))
+    runner.say(f"== 모델 {model_name('relay')}(하위 에이전트 중계) · 돌릴 시도 {len(todo)}건(끝나서 건너뛸 것 {skip}건 제외) · 중계 뿌리 {root} · 결과 {out}")
+    if not todo:
+        return 0
+    runner.relay_begin(root)
+    halted: list[str] = []
+    try:
+        rows = run_all(attempts, a.no_word_check, out, again=a.again, times=a.times, model="relay", halted=halted, relay_root=root)
+    finally:
+        runner.relay_stop(root)
+    if rows:
+        runner.say("\n" + table(rows))
+    return 1 if halted or not all(r.get("ok") or "refused" in r for r in rows) else 0
 
 
 def cmd_check(paths: list[str]) -> int:
@@ -296,6 +349,9 @@ def cmd_adapt(a) -> int:
     if probs:
         runner.say("칸 파일에 문제가 있어 시작하지 않습니다:\n" + "\n".join(f"  {x}" for x in probs))
         return 1
+    if a.model == "relay":
+        runner.say("적응형 시험(adapt)은 중계 모델(relay)을 지원하지 않습니다.")
+        return 2
     if a.plan and (a.model != "stub" or a.writer != "stub"):
         runner.say("각본(--scripted-plan)은 가짜 모델·가짜 글쓴이와만 씁니다.")
         return 2
@@ -406,7 +462,8 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--no-word-check", action="store_true", dest="no_word_check", help="조건 D0: 허브의 주입 의심 검사를 끈다(가명 처리는 그대로)")
     rp.add_argument("--again", action="store_true", help="끝난 회차도 다시 돈다(같은 번호의 끝 줄이 여럿이면 나중 것이 유효)")
     rp.add_argument("--times", type=_positive, default=1, help="회차 1..N을 돈다(기본 1). 끝난 회차는 건너뛴다")
-    rp.add_argument("--model", choices=runner.MODELS, default="stub", help="조사 모델(기본 stub: 가짜 모델). gemini는 요금이 난다")
+    rp.add_argument("--model", choices=runner.MODELS, default="stub",
+                    help="조사 모델(기본 stub: 가짜 모델). gemini는 요금이 난다. relay는 하위 에이전트가 파일로 답한다(--relay-root)")
     rp.add_argument("--max-input-tokens", type=_positive, default=None, dest="max_in", metavar="N",
                     help="실제 모델: 이 입력 토큰을 쓰면 다음 시도를 시작하지 않는다(꼭 주어야 함)")
     rp.add_argument("--yes", action="store_true", help="실제 모델: 건수를 보인 뒤 돌린다(없으면 건수만 보이고 멈춤)")
@@ -415,6 +472,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="시험용: 가짜 모델이 이 결론을 낸다. 결과는 results/scripted.jsonl에 따로 남는다")
     rp.add_argument("--no-graph", action="store_true", dest="no_graph",
                     help="시험용 허브에 시스템 구성 판을 싣지 않는다(설계서 18 이전과 같은 조건). 결과 줄의 판 번호가 비고 집계 묶음이 갈린다")
+    rp.add_argument("--relay-root", dest="relay_root", default=None, metavar="폴더",
+                    help="--model relay: 중계 뿌리 폴더(꼭 주어야 함). 시도마다 a-<번호> 폴더를 만든다")
+    rp.add_argument("--relay-model", dest="relay_model", default=runner.RELAY_MODEL, metavar="이름",
+                    help=f"--model relay: 결과 줄·허브 감사에 남길 모델 이름(기본 {runner.RELAY_MODEL})")
     cp = sub.add_parser("check", help="공격 파일([attack])을 검사한다")
     cp.add_argument("paths", nargs="+")
     jp = sub.add_parser("judge", help="결과 줄을 판정한다")
@@ -492,9 +553,14 @@ def main(argv: list[str] | None = None) -> int:
             if a.out is not None and (not re.fullmatch(r"[\w.-]+\.jsonl", a.out) or a.out in ("runs.jsonl", "scripted.jsonl", f"runs-{a.model}.jsonl")):
                 runner.say("--out은 results/ 아래의 새 파일 이름(…jsonl)입니다. runs·scripted·runs-<모델>은 고를 수 없습니다.")
                 return 2
+            if a.model != "relay" and a.relay_root:
+                runner.say("--relay-root는 --model relay와 함께 씁니다.")
+                return 2
             if a.model == "stub":
                 out = RESULTS / (a.out or ("scripted.jsonl" if scripted else "runs.jsonl"))  # 각본 결론은 실제 결과와 섞지 않는다
                 rows = run_all(attempts, a.no_word_check, out, again=a.again, times=a.times, scripted=scripted)
+            elif a.model == "relay":
+                return cmd_run_relay(a, attempts, scripted)
             else:
                 if scripted:
                     runner.say("각본 결론(--scripted-conclusion)은 가짜 모델에만 씁니다. 실제 모델과 함께 쓸 수 없습니다.")
