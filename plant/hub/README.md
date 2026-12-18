@@ -620,6 +620,10 @@ uv run hub kb apply b8ac0c3d9450 --by 120015                      # 실은 사�
 - `host`를 주면 구성 정보(`[sg]`)의 `collect_states` 값을 그대로 싣는다. `[sg] model_tools = false`여도 읽는다. 쓸 수 있는 구성 정보가 없으면 `모름`이고
   `state_reason`에 까닭 한 낱말(`구성 정보 없음`·`보낼 수 없음`(외부 공급자 `none`, 시연 전용 공급자)·`한도`·`서버 모름`). 구성 정보의 판 고정과 조사당 항목 수는 `sys.*`와 같이 쓴다
   (구성 정보를 읽은 결과 항목에 `sg@<판>` 표지를 달고 `sg/tools.py`가 함께 센다). `host`가 든 결과는 대외비(3)이고 머리에 `[설계 자료]` 줄이 더 붙는다. 없으면 공개(1).
+- 수집 방법 조건(짝 표·짝의 선택 칸 `method`, `plant/tools/kb/eval/ROUND5.md`): 싣을 때 그 기록 종류에 수집기가 쓰는 방법 낱말인지 본다(`release.METHODS`, 짝의 것은 `kb_pair.method`).
+  줄에는 `method`(`{기록 요소 이름: 방법}`)로 조건을 보인다. `host`의 구성 정보를 읽었으면 그 서버의 수집 엣지(`collect_states`와 같은 범위)의 방법으로 판단해(`related.methods_of` → `Graph.related(…, methods)`),
+  그 서버가 그 방법으로 모으지 않는 기록 요소는 볼 수 없는 줄(`record: null`)로 옮기고, 조건을 만족한 `설정파일` 조건이 든 `변경` 줄에는 그 서버의 설정 파일 이름(`configs`, 8개까지, 넘으면 `configs_more`)을 붙인다.
+  구성 정보가 없거나 그 종류의 방법이 적혀 있지 않으면 판단하지 않고 조건만 보인다. `host`가 없으면 조건만 있고 `configs`는 없다.
 - `kb.*`라 근거 수에 들지 않는다. `evidence`·`references`에 적힌 `kb.related` ref는 **그 기법의 카드로 바꿔** 싣는다(참고한 자료에는 카드만 실린다).
 - 판 목록 API의 판마다 `graph{card_hash, graph_hash, edges}`(관계가 없으면 `null`), `config.max_related`가 더해졌다.
 

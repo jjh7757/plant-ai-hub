@@ -1,0 +1,206 @@
+# 그래프 연결 시험 다섯째 판 정답. 질문과 같은 에이전트가 짝 표(kb-map.toml·map.json·pairs.json)를 보지 않고 2026-12-18에 정했다.
+# ROUND3(gold-graph.toml)·ROUND4(gold-graph4.toml) 정답에 있는 기법 번호는 쓰지 않았다. 다만 K02(T1070.007)와 K20(T1078.001)은
+# 예전 정답에 상위 기법(T1070, T1078)이 함께 적혔던 가족의 다른 하위 기법이라, 그 상위 번호는 techniques에 넣지 않았다.
+#
+# 근거 두 가지
+# 1. ATT&CK 탐지 자료: kb-pack/edges.jsonl의 rel "탐지"(기법 → 기록 요소 DC…, via의 로그 출처·플랫폼)와 components.json의 이름.
+# 2. 우리 기록이 실제로 담는 것: plant/ops/collector/plantcollect/records.py, netlab/.generated/collector.env, netlab/lab.toml.
+#    - 통신: 방화벽(fw)의 drops.log·spoof.log, 곧 방화벽이 막은 새 연결 시도만. 허용된 흐름(사내 DNS 질의, 메일, 원격 접속 443 등)과
+#      같은 구역 안의 일은 남지 않는다.
+#    - 로그인: remote의 원격 접속 게이트웨이(Guacamole) 로그인 성공(계정·주소, DB 이력)과 실패(주소)뿐. 어떤 인증 요소를 거쳤는지는 없다.
+#    - 로그: REC_CONTAINERS 컨테이너의 docker logs(서비스가 스스로 쓰는 글. dns는 log-queries라 질의가 남는다).
+#    - 변경: (가) REC_CONFIGS 설정 파일 여섯의 추가·삭제된 줄 — fw/nftables.conf, dns/dnsmasq.conf, remote/Caddyfile,
+#      mx/rspamd-options.inc, relay/dlp-policy.toml, relay/dlp-approvals.toml. (나) REC_CONTAINERS 컨테이너의 시작·중지(종료 코드, OOM).
+#      그 밖의 파일(홈 폴더, rc 스크립트, 권한, 공유 폴더, 메일함 규칙, Guacamole의 다른 설정 등)의 수정·속성 변경은 담지 않는다.
+#      컨테이너 안에서 프로그램 하나가 끝난 것은 컨테이너 중지가 아니라 변경에 남지 않는다.
+#    - 프로세스: REC_CONTAINERS의 docker top 목록(pid·실행 계정·뜬 지 몇 초·CPU·명령줄). 목록이 바뀌었거나 10분마다 한 묶음이라,
+#      앞뒤 묶음을 견주면 사라진 프로그램도 보인다. 환경 변수·파일 쓰기·열린 장치는 없고, 짧게 끝난 명령은 놓칠 수 있다.
+#      컨테이너가 멈춰 docker top을 읽지 못하면 그 서버의 묶음은 보내지 않는다.
+#    - 반출: relay의 DLP 판정(메일 한 통·받는 도메인마다, 첨부 이름·크기·걸린 규칙·승인 번호).
+#
+# must·may를 정한 방법(ROUND3·ROUND4와 같은 규칙)
+# - must: 그 서버에서 그 수법을 확인하려면 꼭 봐야 하는 종류. Process Creation(DC0032)·Command Execution(DC0064)·Process Metadata(DC0034)는
+#   프로세스, Application Log Content(DC0038)는 로그, User Account Authentication(DC0002)·Logon Session(DC0067·DC0088)은 로그인으로 본다.
+#   File Modification(DC0061)은 바뀐 파일이 위 (가)의 설정 파일일 때만 변경이다. Process Termination(DC0033)은 컨테이너째 멈춘 것이면
+#   변경(나), 컨테이너 안이나 컨테이너가 아닌 기계에서 프로그램이 끝난 것이면 프로세스(목록에서 사라짐)로 본다.
+#   Firewall Rule Modification(DC0051)은 방화벽 규칙 파일이 (가)에 있어 변경이다.
+# - may: 꼭은 아니지만 그 기법을 확인하는 데 실제로 쓸모가 있는 종류. 우리 기록이 그 흔적을 담을 수 없으면 넣지 않는다.
+#
+# states(수집 상태)를 읽은 방법(ROUND4와 같은 방법)
+# - netlab/.generated/collector.env의 경로(…/final_project/plant)를 이 작업 폴더(.claude/worktrees/kb/plant)로 바꾼 사본으로
+#   `uv run --env-file <사본> plantcollect graph build --demo --out sysgraph.json`을 돌려 구성 정보 한 판을 만들고
+#   (graph_hash c25a434e470c0343c53c6dd0f7c3d34731d571349c43eff651ad881317a3ef17, 노드 48·엣지 257, ROUND4 정답 머리 주석의 판과 같은 해시),
+#   plantkb/evalgraph.py의 collect_states로 서버별 {기록 종류: 상태}를 읽어 must의 차례대로 적었다.
+# - 그 판에서 서버별 상태: fw·dns·remote·mx·relay·app·db·aihub·backupsrv·llm·desktop은 로그·변경·프로세스 수집,
+#   remote만 로그인 수집, relay만 반출 수집(다른 서버는 해당없음), 모든 서버의 통신은 차단만,
+#   dc01·jump·pc·pop·vdi01~03·vdi-host는 통신 말고 모두 수집안함.
+#
+# 이 판에서 DC0061 File Modification이나 DC0033 Process Termination으로 탐지하는 기법(edges.jsonl로 확인): K01~K11(11개)
+# - 우리가 보는 설정 파일을 고친 일: K01(remote/Caddyfile), K02(fw/nftables.conf)
+# - 설정 파일을 모으는 서버에서 우리가 보지 않는 파일·설정을 고친 일: K03(remote, Guacamole 2단계 인증 설정), K04(mx, 메일함 규칙)
+# - 설정 파일을 모으지 않는 서버의 파일 수정: K05(jump, 수집 없음), K06(backupsrv), K07(db), K08(llm)
+# - 프로그램·서비스가 끝난 일: K09(desktop, 컨테이너는 모으지만 컨테이너 안 프로그램), K10(db, 컨테이너째 강제 중지),
+#   K11(pc, 컨테이너 시작·중지를 모으지 않는 서버)
+
+[[g]]
+id = "K01"
+techniques = ["T1600"]
+must = ["변경"]
+may = []
+states = { "변경" = "수집" }
+note = "DC0061 File Modification(networkdevice:config, 암호 설정 바뀜)이 remote/Caddyfile의 추가된 tls 줄이라 변경. DC0016·DC0085(약한 암호로 내려간 통신 내용)는 해당 종류 없음. ATT&CK 플랫폼은 Network Devices라 바깥 경계의 TLS 게이트웨이를 그 자리로 본 것은 판단"
+
+[[g]]
+id = "K02"
+techniques = ["T1070.007"]
+must = ["변경"]
+may = []
+states = { "변경" = "수집" }
+note = "DC0051 Firewall Rule Modification·DC0061 File Modification(네트워크 설정 지움)이 fw/nftables.conf의 삭제된 줄(변경). DC0032·DC0064는 fw에서 규칙 파일을 고친 명령이 짧아 남기 어렵고, DC0063·DC0085는 해당 종류 없음. 허용 줄이 있던 동안의 흐름은 허용이라 통신에 남지 않아 may에 넣지 않음"
+
+[[g]]
+id = "K03"
+techniques = ["T1556.006", "T1556"]
+must = ["로그"]
+may = ["로그인", "변경"]
+states = { "로그" = "수집" }
+note = "DC0038 Application Log Content: 게이트웨이(guacamole) 로그에 시작 때 불러온 확장과 2단계 인증 단계가 남아 TOTP가 빠졌는지 확인한다. DC0002(2단계 없이 로그인 성공)는 로그인 기록에 계정·주소만 있어 요소를 가를 수 없지만 바뀐 뒤 누가 들어왔는지 보는 데 쓸모 있어 may. 바뀐 설정은 Caddyfile이 아니라 변경에 줄로 남지 않지만, 설정을 적용하려 remote/guacamole 컨테이너가 다시 시작된 때가 변경에 남아 may. DC0010·DC0029·DC0066·DC0069는 해당 종류 없음"
+
+[[g]]
+id = "K04"
+techniques = ["T1564.008", "T1564"]
+must = ["로그"]
+may = []
+states = { "로그" = "수집" }
+note = "DC0038 Application Log Content(메일 서버의 규칙 추가·규칙대로 옮긴 기록)가 mx/mailbox 컨테이너 로그. DC0061(메일 규칙 파일 수정)은 mx에서 변경이 담는 파일이 rspamd-options.inc뿐이라 해당 없음. DC0032·DC0064는 macOS Mail.app·메일 필터 파일을 고치는 명령이라 메일함 서비스 안의 규칙에는 쓸모가 없어 넣지 않음"
+
+[[g]]
+id = "K05"
+techniques = ["T1098.004", "T1098"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집안함" }
+note = "DC0032 Process Creation·DC0064(키를 덧붙이는 명령)가 프로세스. DC0061(authorized_keys 쓰기)은 홈 폴더 파일이라 변경이 담지 않는다. jump는 통신 말고 모으지 않고, 그 키로 들어오는 SSH 로그인도 로그인 기록(remote만)에 없다"
+
+[[g]]
+id = "K06"
+techniques = ["T1222.002", "T1222"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집" }
+note = "DC0032 Process Creation·DC0064 Command Execution(chmod·chown -R)이 프로세스. DC0059 File Metadata(권한·소유자)와 DC0061(macOS fsevents)은 backupsrv의 백업 폴더라 변경이 담지 않는다(backupsrv의 변경은 컨테이너 시작·중지뿐). 명령이 짧으면 놓칠 수 있다"
+
+[[g]]
+id = "K07"
+techniques = ["T1080"]
+must = []
+may = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0039 File Creation, DC0061 File Modification(공유 폴더의 파일 쓰기), DC0102 Network Share Access뿐이다. db의 변경은 컨테이너 시작·중지만 담고 공유 폴더 파일의 수정이나 공유 접근 기록은 어느 종류에도 없으며, 같은 구역에서 445로 들어온 허용 접속은 통신에도 남지 않는다."
+note = "DC0061이 있지만 대상이 공유 폴더의 업무 파일이라 설정 파일 줄 변경(변경)이 아니다"
+
+[[g]]
+id = "K08"
+techniques = ["T1037.004", "T1037"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집" }
+note = "DC0032 Process Creation(부팅 때 rc 스크립트가 띄운 낯선 프로그램)이 프로세스. DC0061(startup-config·rc 파일 수정)·DC0039는 llm의 rc 스크립트가 REC_CONFIGS에 없어 변경이 담지 않는다. DC0029 Script Execution(부팅 로그)은 컨테이너 로그가 앱 출력만 담아 넣지 않음"
+
+[[g]]
+id = "K09"
+techniques = ["T1668"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집" }
+note = "DC0033 Process Termination·DC0064(kill -9)·DC0032가 프로세스: desktop은 docker top 목록을 모으므로 앞뒤 묶음에서 다른 채굴 프로그램과 원격 접속 도구가 사라진 것과 남은 낯선 프로그램이 보인다. 컨테이너째 멈춘 것이 아니라 변경(컨테이너 시작·중지)에는 남지 않아 넣지 않음"
+
+[[g]]
+id = "K10"
+techniques = ["T1485"]
+must = ["변경"]
+may = ["로그", "프로세스"]
+states = { "변경" = "수집" }
+note = "DC0033 Process Termination·DC0064(docker:events container stop --force)를 db 컨테이너의 강제 중지(종료 코드 137)와 다시 시작·중지로 본다(변경). DB 로그의 데이터 파일 오류는 덮어쓴 결과를 확인하는 데 쓸모 있어 may. 덮어쓰기 명령(DC0032)이 컨테이너 안에서 돌았다면 멈추기 전 프로세스 목록에 남을 수 있어 may. DC0040 File Deletion·DC0039·DC0022·DC0098은 해당 종류 없음"
+
+[[g]]
+id = "K11"
+techniques = ["T1480.002", "T1480"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집안함" }
+note = "DC0032 Process Creation(Windows Sysmon 1)과 DC0033 Process Termination(곧바로 끝남)이 프로세스. DC0021·DC0039·DC0055(뮤텍스·잠금 파일)는 해당 종류 없음. pc는 통신 말고 모으지 않고 컨테이너도 아니라 변경에 남을 것이 없다"
+
+[[g]]
+id = "K12"
+techniques = ["T1190"]
+must = ["로그", "프로세스"]
+may = []
+states = { "로그" = "수집", "프로세스" = "수집" }
+note = "DC0038 Application Log Content(이상한 요청과 5xx 몰림)는 게이트웨이(caddy·guacamole) 로그, DC0032 Process Creation(컨테이너 안에서 웹 프로그램이 셸을 띄움)은 프로세스. 둘이 있어야 공격 시도가 실제 실행까지 갔는지 가른다. 바깥에서 443으로 들어온 요청은 허용이라 통신(DC0078·DC0082·DC0085)에 남지 않음"
+
+[[g]]
+id = "K13"
+techniques = ["T1071.004", "T1071"]
+must = ["로그"]
+may = []
+states = { "로그" = "수집" }
+note = "DC0085 Network Traffic Content의 출처가 dns.log(질의 이름)이고, 우리 dns 서버(dnsmasq log-queries)의 컨테이너 로그가 같은 질의를 담는다. desktop → dns:53은 허용 흐름이고 dnsmasq는 바깥으로 넘기지 않아(no-resolv) 통신(DC0078·DC0082)에 남지 않음. DC0032는 질의를 낸 쪽이 dns가 아니라 이 서버에서는 쓸모가 없어 넣지 않음"
+
+[[g]]
+id = "K14"
+techniques = ["T1030"]
+must = ["반출"]
+may = ["로그"]
+states = { "반출" = "수집" }
+note = "DC0078 Network Traffic Flow·DC0082(일정한 크기로 나눠 나간 흐름)는 메일로 나간 것이라 DLP 판정(반출, 메일마다 크기·받는 도메인)이 담는다. relay의 postfix 로그로 보낸 계정·크기·시각을 맞춰 볼 수 있어 may. 허용된 메일 흐름은 통신에 남지 않음"
+
+[[g]]
+id = "K15"
+techniques = ["T1611"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집" }
+note = "DC0032 Process Creation(컨테이너 안에서 mount·nsenter·호스트 셸)이 aihub 컨테이너의 docker top 목록. DC0021(mount·setns 시스템 호출), DC0072 Container Creation(특권 컨테이너), DC0092, DC0031, DC0039는 해당 종류 없음. 새 특권 컨테이너는 REC_CONTAINERS에 없어 변경에도 남지 않는다"
+
+[[g]]
+id = "K16"
+techniques = ["T1040"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집" }
+note = "DC0032 Process Creation·DC0064 Command Execution(tcpdump, 인터페이스 promisc)이 fw 컨테이너의 프로세스 목록(오래 도는 프로그램이라 놓치지 않는다). DC0085(인터페이스 PROMISC 상태), DC0002, DC0060, DC0069는 해당 종류 없음"
+
+[[g]]
+id = "K17"
+techniques = ["T1087.002", "T1087"]
+must = ["프로세스"]
+may = []
+states = { "프로세스" = "수집안함" }
+note = "DC0032 Process Creation·DC0064 Command Execution(net user /domain 등)이 프로세스. DC0085(LDAP 검색 내용)는 vdi → dc01의 허용 흐름이라 통신에 남지 않는다. vdi03은 통신 말고 모으지 않는다"
+
+[[g]]
+id = "K18"
+techniques = ["T1098.007", "T1098"]
+must = []
+may = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0010 User Account Modification(그룹 구성원 추가 4728·4732·4756 등) 하나뿐이고, 계정·그룹 변경은 우리 여섯 종류 어디에도 없다(dc01은 통신 말고 모으지 않는다)."
+note = "DC0010만 있음. 해당 종류 없음"
+
+[[g]]
+id = "K19"
+techniques = ["T1219.003", "T1219"]
+must = []
+may = []
+states = {}
+why_none = "탐지에 쓰는 기록 요소가 DC0042 Drive Creation(새 USB 키보드·마우스 장치가 잡힘) 하나뿐이고, 장치 연결 기록은 우리가 모으지 않는다. 장치는 운영체제 밖에서 화면과 입력을 넘기므로 통신에도 남지 않는다."
+note = "DC0042만 있음. 해당 종류 없음"
+
+[[g]]
+id = "K20"
+techniques = ["T1078.001"]
+must = ["로그인"]
+may = ["로그"]
+states = { "로그인" = "수집" }
+note = "DC0002 User Account Authentication·DC0067 Logon Session Creation·DC0088 Logon Session Metadata가 원격 접속 게이트웨이의 로그인 기록(계정·주소)이다. 게이트웨이 로그로 그 세션에서 한 일을 이어 볼 수 있어 may"

@@ -3,6 +3,8 @@
 만드는 파일: cards.jsonl · redirects.json · manifest.json · NOTICE.md,
 그리고 관계: edges.jsonl · components.json · mitigations.json · map.json(짝 표 `sources/kb-map.toml`을 검사해 실은 것),
 짝 표에 (기법, 기록 요소) 짝 `[[pair]]`가 있으면 pairs.json도.
+`[[component]]`·`[[pair]]`의 선택 칸 `method`(수집 방법 조건, `eval/ROUND5.md`)는 적힌 줄에만 실린다. 아무 줄에도 없으면
+map.json·pairs.json은 그 칸이 생기기 전과 바이트까지 같다.
 관계는 `pack_hash`에 들어가지 않는다(따로 `manifest.graph.graph_hash`). `graph_hash`는 실은 관계 파일 모두의 해시라서,
 `[[pair]]`가 없으면 pairs.json을 쓰지 않고 manifest에도 적지 않아 짝 기능 전의 판과 바이트까지 같다.
 읽는 곳은 `plant/tools/kb/` 안(sources, .cache, kb-pack)뿐이다. 시각은 어디에도 넣지 않는다.
@@ -149,6 +151,31 @@ def build_pack(sources: list[Source] | None = None, cache_dir: Path = CACHE_DIR,
 RECORD_VALUES = ("로그", "변경", "프로세스", "로그인", "통신", "반출", "없음")
 UNMAPPED = "미정"
 
+# 수집 방법 조건 `method`에 쓸 수 있는 낱말: 기록 종류마다 수집기가 그 종류에 적는 방법(`plant/ops/collector/plantcollect/graph.py`의
+# `mark(…, 종류, 방법)`). 자료 도구는 수집기를 import하지 않는다. 같은지는 시험(`test_method.py`)이 수집기 파일의 글을 읽어 본다.
+METHODS: dict[str, tuple[str, ...]] = {
+    "통신": ("방화벽로그",),
+    "로그": ("컨테이너로그", "파일"),
+    "로그인": ("컨테이너로그", "DB이력"),
+    "변경": ("설정파일", "컨테이너이벤트"),
+    "프로세스": ("프로세스목록",),
+    "반출": ("판정기록",),
+}
+
+
+def _method(r: dict, rec: str, where: str) -> str | None:
+    """선택 칸 `method`를 검사한다. 없으면 None. 기록 종류가 `없음`·미정이면 쓸 수 없고, 그 종류에 수집기가 쓰는 낱말이어야 한다."""
+    if "method" not in r:
+        return None
+    m = r["method"]
+    if not isinstance(m, str) or not m:
+        raise BuildError(f"짝 표 {where}의 method가 글이 아니거나 비었다")
+    if rec not in METHODS:
+        raise BuildError(f"짝 표 {where}: record가 {rec or '미정(빈 글)'}이면 method를 쓸 수 없다")
+    if m not in METHODS[rec]:
+        raise BuildError(f"짝 표 {where}의 method가 잘못됨: {m!r} ({rec}에 쓸 수 있는 값: {', '.join(METHODS[rec])})")
+    return m
+
 
 def load_map(path: Path) -> list[dict]:
     """짝 표를 읽고 값을 검사한다. 빈 `record`는 그대로 둔다(싣을 때 "미정")."""
@@ -165,7 +192,10 @@ def load_map(path: Path) -> list[dict]:
         rec = r.get("record", "")
         if rec != "" and rec not in RECORD_VALUES:
             raise BuildError(f"짝 표 {cid}의 record가 잘못됨: {rec!r} (허용: {', '.join(RECORD_VALUES)} 또는 빈 글)")
-        out.append({"id": cid, "name": r.get("name", ""), "record": rec, "note": r.get("note", "")})
+        row = {"id": cid, "name": r.get("name", ""), "record": rec, "note": r.get("note", "")}
+        if (m := _method(r, rec, cid)) is not None:
+            row["method"] = m
+        out.append(row)
     return out
 
 
@@ -189,7 +219,10 @@ def load_pairs(path: Path) -> list[dict]:
             raise BuildError(f"짝 표 [[pair]] {tid}·{cid}의 record가 잘못됨: {rec!r} (허용: {', '.join(RECORD_VALUES)})")
         if not isinstance(note, str) or len(note) > PAIR_NOTE_MAX:
             raise BuildError(f"짝 표 [[pair]] {tid}·{cid}의 note가 글이 아니거나 {PAIR_NOTE_MAX}자를 넘음")
-        out.append({"technique": tid, "component": cid, "record": rec, "note": note})
+        row = {"technique": tid, "component": cid, "record": rec, "note": note}
+        if (m := _method(r, rec, f"[[pair]] {tid}·{cid}")) is not None:
+            row["method"] = m
+        out.append(row)
     return out
 
 
@@ -244,8 +277,13 @@ def _write_graph(out_dir: Path, graph: "stix.GraphResult", live: set[str], map_p
         check_pairs(pairs, live, set(techs_of), {(e["from"], e["to"]) for e in det})
         pairs.sort(key=lambda p: (p["technique"], p["component"]))
     have = {t["id"]: t for t in table}
-    mp = [{"id": c["id"], "name": c["name"], "record": have.get(c["id"], {}).get("record") or UNMAPPED,
-           "note": have.get(c["id"], {}).get("note", "")} for c in comps]
+    mp = []
+    for c in comps:
+        h = have.get(c["id"], {})
+        row = {"id": c["id"], "name": c["name"], "record": h.get("record") or UNMAPPED, "note": h.get("note", "")}
+        if "method" in h:  # 칸이 있는 줄에만(없는 판은 칸이 생기기 전과 바이트까지 같다)
+            row["method"] = h["method"]
+        mp.append(row)
     unmapped = sum(1 for m in mp if m["record"] == UNMAPPED)
 
     parts = {

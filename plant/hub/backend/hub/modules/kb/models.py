@@ -9,6 +9,7 @@
   관계가 든 판의 `pack_hash` 칸은 카드 해시와 관계 해시를 합친 판 식별값이다(`release.release_hash`). 관계가 없는 판은 지금처럼 카드 해시 그대로다.
 - `kb_pair`: 묶음에 `pairs.json`((기법, 기록 요소) 단위 짝, `plant/tools/kb/eval/ROUND4.md`)이 있을 때만, 짝 하나가 한 줄.
   그 기법에서는 `kb_graph.mapping`의 기록 요소 단위 짝보다 앞선다. 옛 묶음(파일 없음)은 줄이 없다.
+  `method`는 수집 방법 조건(`plant/tools/kb/eval/ROUND5.md`, 선택). 기록 요소 단위 짝의 것은 `kb_graph.mapping` JSON에 함께 있다.
 - 뜻 검색의 `kb_vector`는 만들지 않았다.
 """
 
@@ -78,6 +79,7 @@ class KbPair(Base, CompanyMixin):
     component: Mapped[str] = mapped_column(Str(100))  # 기록 요소(DC…)
     record: Mapped[str] = mapped_column(NStr(10))  # 우리 기록 종류(짝 표와 같은 값)
     note: Mapped[str] = mapped_column(NStr(300))  # 그 기법에서 어디까지 보이는지
+    method: Mapped[str | None] = mapped_column(NStr(20))  # 수집 방법 조건(그 기록 종류를 이 방법으로 모을 때만). 없으면 NULL
 
 
 class KbEdge(Base, CompanyMixin):

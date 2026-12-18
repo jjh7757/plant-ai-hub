@@ -16,6 +16,11 @@
 - 등급: `host`가 든 결과는 우리 시스템의 정보라 `sys.*`와 같은 대외비(3), 없으면 `kb.search`와 같은 공개(1). 출처는 자사(1). 모든 칸이 운영 칸이다.
 - 결과 하나에 항목 하나: `look_at`은 우리 기록 종류별로 합친 줄(기록 종류·부를 도구·상태·기록 요소 이름·짝 표의 note)과,
   우리 기록으로 볼 수 없는 기록 요소를 모은 한 줄(`record: null`). 짝이 하나도 없으면 `visible: false`.
+- 수집 방법 조건(짝 표의 `method`, `plant/tools/kb/eval/ROUND5.md`): 줄에 `method`({기록 요소 이름: 방법})로 조건을 보인다.
+  `host`의 구성 정보를 읽었으면 그 서버의 수집 엣지(`collect_states`와 같은 범위)에서 기록 종류별 방법을 구해 `Graph.related(…, methods=)`로 판단한다.
+  그 서버가 그 방법으로 모으지 않는 기록 요소는 볼 수 없는 줄(`record: null`)로 옮긴다. 조건을 만족한 `설정파일` 조건이 든 `변경` 줄에는
+  그 서버에서 바뀐 줄을 모으는 설정 파일 이름(`configs`, `CONFIGS_MAX`개까지)을 붙인다(host가 든 결과라 대외비).
+  구성 정보가 없거나(`모름`) 그 종류의 방법이 적혀 있지 않으면 판단하지 않고 조건만 보인다("수집"으로 채우지 않는다).
 """
 
 from __future__ import annotations
@@ -41,6 +46,9 @@ TOOL = "kb.related"
 RECORD_TOOLS = {"로그": "rec.logs", "변경": "rec.changes", "프로세스": "rec.processes", "로그인": "rec.logins", "통신": "rec.flows", "반출": "rec.transfers"}
 GRADE_PUBLIC, GRADE_CONFIDENTIAL, ORIGIN_OWN = 1, 3, 1
 NEEDS_MAX, MITIGATIONS_MAX = 8, 6
+CONFIGS_MAX, CONFIG_NAME_MAX = 8, 100
+CONFIG_METHOD = "설정파일"  # configs를 붙이는 수집 방법
+GOT = ("수집", "차단만")  # 방법이 적히는 상태
 UNKNOWN, NOT_COLLECTED = "모름", "수집안함"
 NO_GRAPH, NOT_ALLOWED, LIMIT, NO_HOST = "구성 정보 없음", "보낼 수 없음", "한도", "서버 모름"
 
@@ -85,8 +93,41 @@ def redirects_of(row) -> dict:
     return v if isinstance(v, dict) else {}
 
 
-def collect(s: Session, scope: str, host: str) -> tuple[dict | None, str | None, Any, dict | None]:
-    """그 서버의 수집 상태. (상태, 모름의 까닭, 읽은 구성 정보 판, 노드). 구성 정보는 `sys.*`와 같은 판 고정·보내는 조건·항목 수를 따른다."""
+def methods_of(g, n: dict) -> tuple[dict[str, frozenset[str] | None], list[str]]:
+    """그 서버의 기록 종류별 수집 방법과 `변경`의 설정 파일 이름. 범위는 `collect_states`와 같다(서버 + 그 서버에서 도는 서비스·업무 시스템,
+    통신은 서버에 따로 없으면 방화벽 한 곳의 것). 모으는 엣지에 `method`가 없으면 그 종류는 None(방법을 모른다).
+    자료 도구 `plantkb/evalgraph.py`의 `collect_methods`와 같은 규칙이다."""
+    def merge(es) -> dict[str, frozenset[str] | None]:
+        got: dict[str, set[str] | None] = {}
+        for e in es:
+            if e.get("state") not in GOT:
+                continue
+            k, ms = e["kind"], e.get("method")
+            if not isinstance(ms, list) or got.get(k, set()) is None:
+                got[k] = None
+            else:
+                got[k] = (got.get(k) or set()) | {x for x in ms if isinstance(x, str)}
+        return {k: (frozenset(v) if v is not None else None) for k, v in got.items()}
+
+    mine = g.collect_edges(n)
+    got, own = merge(mine), {e.get("kind") for e in mine}
+    comm = [e for e in g.edges if e.get("type") == "수집" and e.get("kind") == "통신"]
+    out: dict[str, frozenset[str] | None] = {}
+    for k in RECORD_TOOLS:
+        if k in got:
+            out[k] = got[k]
+        elif k == "통신" and comm and k not in own:
+            out[k] = merge(comm).get("통신", frozenset())
+        else:
+            out[k] = frozenset()
+    configs = sorted({str(c)[:CONFIG_NAME_MAX] for e in mine if e.get("kind") == "변경" and e.get("state") in GOT
+                      for c in (e.get("configs") or []) if isinstance(c, str) and c})
+    return out, configs
+
+
+def collect(s: Session, scope: str, host: str) -> tuple[dict | None, str | None, Any, dict | None, tuple | None]:
+    """그 서버의 수집 상태. (상태, 모름의 까닭, 읽은 구성 정보 판, 노드, (수집 방법, 설정 파일 이름)).
+    구성 정보는 `sys.*`와 같은 판 고정·보내는 조건·항목 수를 따른다."""
     from ..lg import config as lgconfig
     from ..sg import config as sgconfig
     from ..sg import graph as sg
@@ -95,30 +136,36 @@ def collect(s: Session, scope: str, host: str) -> tuple[dict | None, str | None,
     sgc, ic = sgconfig.current(), lgconfig.current().investigate
     row = sgtools.row_for(s, scope) if sgc.enabled else None
     if row is None:
-        return None, NO_GRAPH, None, None
+        return None, NO_GRAPH, None, None, None
     if not sgtools.row_allowed(row, ic, sgc):
-        return None, NOT_ALLOWED, None, None
+        return None, NOT_ALLOWED, None, None, None
     if sgtools.used_items(s, scope) >= sgc.max_items_per_run:
-        return None, LIMIT, None, None
+        return None, LIMIT, None, None, None
     g = sg.open_graph(row)
     n = g.resolve(host)
     if n is None or n["type"] in ("구역", "저장소"):
-        return None, NO_HOST, row, None
-    return g.collect_states(n)[0], None, row, n
+        return None, NO_HOST, row, None, None
+    return g.collect_states(n)[0], None, row, n, methods_of(g, n)
 
 
-def build(rel: dict, *, host: str | None, states: dict | None, reason: str | None, asked: str) -> dict:
-    """`Graph.related`의 결과를 모델에 줄 모양으로(5.5절). `host`가 없으면 `state` 칸을 뺀다."""
+def build(rel: dict, *, host: str | None, states: dict | None, reason: str | None, asked: str,
+          methods: dict | None = None, configs: list[str] | None = None) -> dict:
+    """`Graph.related`의 결과를 모델에 줄 모양으로(5.5절). `host`가 없으면 `state` 칸을 뺀다.
+    `methods`는 `rel`을 만들 때 준 그 서버의 수집 방법(판단했을 때만), `configs`는 그 서버의 설정 파일 이름."""
     rows: dict[str, dict] = {}
     blind: list[str] = []
     for x in rel["look_at"]:
         rec, name = x.get("record"), x.get("needs")
         if rec in RECORD_TOOLS:
-            r = rows.setdefault(rec, {"needs": [], "notes": []})
+            r = rows.setdefault(rec, {"needs": [], "notes": [], "method": {}, "configs": False})
             if name not in r["needs"]:
                 r["needs"].append(name)
             if x.get("note") and x["note"] not in r["notes"]:
                 r["notes"].append(x["note"])
+            if x.get("method"):
+                r["method"][name] = x["method"]
+                # 판단해서 남은(조건을 만족한) 설정 파일 조건이면 그 서버의 설정 파일 이름을 붙인다
+                r["configs"] |= x["method"] == CONFIG_METHOD and methods is not None and methods.get(rec) is not None
         elif name not in blind:
             blind.append(name)
     look = []
@@ -131,6 +178,12 @@ def build(rel: dict, *, host: str | None, states: dict | None, reason: str | Non
         line["needs"] = rows[rec]["needs"]
         if rows[rec]["notes"]:
             line["note"] = " / ".join(rows[rec]["notes"])
+        if rows[rec]["method"]:
+            line["method"] = rows[rec]["method"]  # 그 기록 종류 가운데 이 수집 방법으로 모을 때만 담는 기록 요소
+        if rows[rec]["configs"] and host is not None and configs:
+            line["configs"] = configs[:CONFIGS_MAX]
+            if len(configs) > CONFIGS_MAX:
+                line["configs_more"] = len(configs) - CONFIGS_MAX
         look.append(line)
     if blind:
         line = {"record": None, **({"state": NOT_COLLECTED} if host is not None else {}), "needs": blind[:NEEDS_MAX]}
@@ -174,8 +227,12 @@ def kb_related(ctx: ToolContext, args: dict) -> dict:
     if rel is None:
         raise Conflict("이 조사에서 kb.search가 보여 준 카드의 번호만 받습니다.", code="unknown_id")
     host = args.get("host")
-    states, reason, grow, node = collect(ctx.s, ctx.scope, host) if host else (None, None, None, None)
-    item = build(rel, host=(node["name"] if node else str(host)[:100]) if host else None, states=states, reason=reason, asked=tid)
+    states, reason, grow, node, how = collect(ctx.s, ctx.scope, host) if host else (None, None, None, None, None)
+    methods, configs = how if how is not None else (None, None)
+    if methods is not None:  # 그 서버의 수집 방법으로 조건을 판단한다(구성 정보가 없으면 판단하지 않고 조건만 보인다)
+        rel = g.related(tid, methods)
+    item = build(rel, host=(node["name"] if node else str(host)[:100]) if host else None, states=states, reason=reason, asked=tid,
+                 methods=methods, configs=configs)
     sh = Shaper(ctx.s, scope=ctx.scope, agent_cd=ctx.auth.agent_cd, tool_cd=ctx.tool_cd)
     from ..sg import graph as sg
     from ..sg import tools as sgtools

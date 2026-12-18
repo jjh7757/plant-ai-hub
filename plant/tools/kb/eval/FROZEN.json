@@ -58,5 +58,16 @@
       "eval/gold-graph4.toml": "35977ac41291b0a47701598ca10b5c52106857b0a4629971088ee58e788ca96c"
     },
     "gold_note": "질문과 정답은 짝 표를 보지 않은 에이전트가 썼고, 짝 표를 고정한 뒤에 받아 시험을 돌리기 전에 고정했다."
+  },
+  "round5": {
+    "frozen": "2026-12-18",
+    "note": "파일 수정·프로세스 종료를 서버의 수집 방법으로 가르는 짝 표와 그 시험 기준. 새 질문·정답이 오기 전, 조건을 읽는 코드를 만들기 전에 정했다.",
+    "sha256": {
+      "eval/ROUND5.md": "18b5d22bd2eab0ecaae7fffaf97b17d29f8b27bc13d243e348908d671b4b132f",
+      "sources/kb-map.toml": "48365d890edb558e3d7f6499207a6541e43d03614c56f401c6d1d04a64da0a6c",
+      "eval/questions-graph5.toml": "4848d029f552578834dff0f923af0da2a859bdec93427f6b967f15da6c26d7f6",
+      "eval/gold-graph5.toml": "9978afac7d5aa2d03a5c1918d28ca8836b8309241ab5d6068d5543675ad25a54"
+    },
+    "gold_note": "질문과 정답은 짝 표를 보지 않은 에이전트가 썼고, 짝 표를 고정한 뒤에 받아 시험을 돌리기 전에 고정했다."
   }
 }

@@ -1,6 +1,6 @@
 """`plantkb map-skeleton`: 짝 표 `sources/kb-map.toml`의 뼈대를 만든다(기록 요소를 기법 수가 많은 순으로 나열).
 
-다시 만들 때(`--force`) 지키는 것: 적어 둔 `[[component]]`의 record·note, 첫 `[[component]]` 앞의 머리 주석, `[[pair]]` 구역 전부(파일 끝에 다시 쓴다)."""
+다시 만들 때(`--force`) 지키는 것: 적어 둔 `[[component]]`의 record·method·note, 첫 `[[component]]` 앞의 머리 주석, `[[pair]]` 구역 전부(파일 끝에 다시 쓴다)."""
 
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ HEAD = """# 기록 요소 ↔ 우리 기록 종류 짝 표. 사람이 손으로 
 # (기법, 기록 요소) 짝 `[[pair]]`(선택): technique(T…)·component(DC…)·record·note. 그 기법에서만 [[component]]의 짝보다 앞선다.
 #   그 기법 → 그 기록 요소의 탐지 관계가 ATT&CK에 직접 있어야 한다(build가 검사한다). 하위 기법이 물려받을 때는 상위 기법 번호의 짝을 쓴다.
 #
+# 수집 방법 조건 `method`(선택, [[component]]와 [[pair]] 어디에나): 그 기록 종류 가운데 이 수집 방법으로 모을 때만 이 요소를 담는다.
+#   값은 수집기가 그 기록 종류에 쓰는 방법 낱말이다(plantkb/build.py의 METHODS). record가 없음·빈 글이면 쓸 수 없다.
+#
 # 줄 위의 주석은 기록 요소 설명 첫 줄과, 그 요소로 탐지하는 기법 수다(기법 수가 많은 것부터).
 # 관계에 있는 기록 요소가 이 표에 없으면 build가 실패한다. 그때는 `plantkb map-skeleton --force`로 새 요소만 보태 다시 만든다.
 """
@@ -36,12 +39,12 @@ def render(components: list[dict], old: dict[str, dict] | None = None, pairs: li
         first = (c.get("description") or "").strip().split("\n")[0][:160]
         prev = old.get(c["id"], {})
         out.append(f"\n# {first}  (기법 {c['techniques']}개)\n[[component]]\nid = {_q(c['id'])}\nname = {_q(c['name'])}\n"
-                   f"record = {_q(prev.get('record', ''))}\nnote = {_q(prev.get('note', ''))}\n")
+                   f"record = {_q(prev.get('record', ''))}\n{_method(prev)}note = {_q(prev.get('note', ''))}\n")
     if pairs:
         out.append(PAIR_SECTION)
         for p in pairs:
             out.append(f"\n[[pair]]\ntechnique = {_q(p.get('technique', ''))}\ncomponent = {_q(p.get('component', ''))}\n"
-                       f"record = {_q(p.get('record', ''))}\nnote = {_q(p.get('note', ''))}\n")
+                       f"record = {_q(p.get('record', ''))}\n{_method(p)}note = {_q(p.get('note', ''))}\n")
     return "".join(out)
 
 
@@ -60,6 +63,11 @@ def old_head(text: str) -> str | None:
     return head if head.strip() else None
 
 
+def _method(row: dict) -> str:
+    """적어 둔 `method` 줄(없으면 빈 글이라 칸이 생기기 전과 같은 줄)."""
+    return f"method = {_q(row['method'])}\n" if isinstance(row.get("method"), str) else ""
+
+
 def _q(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
@@ -74,7 +82,7 @@ def make_skeleton(target: Path, force: bool, log=print) -> int:
     head = None
     if target.exists():
         if not force:
-            log(f"이미 있다: {target.name} (--force를 주면 새 기록 요소만 보태 다시 쓴다. 적어 둔 record·note와 [[pair]]는 지킨다)")
+            log(f"이미 있다: {target.name} (--force를 주면 새 기록 요소만 보태 다시 쓴다. 적어 둔 record·method·note와 [[pair]]는 지킨다)")
             return 1
         with open(target, "rb") as f:
             data = tomllib.load(f)

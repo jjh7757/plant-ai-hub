@@ -85,9 +85,11 @@ def write_graph_pack(d: Path, *, edges=EDGES, mapping=MAP, tamper=False, no_mani
     files = {"edges.jsonl": "".join(json.dumps(e, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n" for e in edges).encode("utf-8"),
              "components.json": _j([{"id": i, "name": n, "description": f"{n}.", "techniques": 1} for i, n in COMPONENTS]),
              "mitigations.json": _j(MITIGATIONS),
-             "map.json": _j([{"id": i, "name": n, "record": mapping[i][0], "note": mapping[i][1]} for i, n in COMPONENTS])}
-    if pairs:
-        files["pairs.json"] = _j([{"technique": t, "component": c, "record": r, "note": n} for t, c, r, n in pairs])
+             "map.json": _j([{"id": i, "name": n, "record": mapping[i][0], "note": mapping[i][1], **({"method": mapping[i][2]} if len(mapping[i]) > 2 else {})}
+                             for i, n in COMPONENTS])}
+    if pairs:  # (기법, 기록 요소, 기록 종류, note[, 수집 방법])
+        files["pairs.json"] = _j([{"technique": x[0], "component": x[1], "record": x[2], "note": x[3], **({"method": x[4]} if len(x) > 4 else {})}
+                                  for x in pairs])
     gh = kbrel.graph_hash(files)
     for n, b in files.items():
         (d / n).write_bytes(b + (b" " if tamper and n == "map.json" else b""))
@@ -518,3 +520,97 @@ def test_끝까지_기록_조회_검색_관계_기록_조회_결론(database, db
     assert [x["id"] for x in d["references"]] == ["T1110"] and "· T1110 Brute Force" in mailer().sent[-1].body
     assert any(x["tool"] == "kb.related" for t in d["turns"] for x in t["calls"])
     assert p is not None
+
+
+# ---------------------------------------------------------------- 수집 방법 조건 method (plant/tools/kb/eval/ROUND5.md)
+
+M_EDGES = [*EDGES, det("T1110", "DC0051")]  # T1110 → 방화벽 규칙 수정(변경, 설정 파일로 모을 때만)
+M_MAP = {**MAP, "DC0051": ("변경", "수집 설정의 설정 파일이 바뀐 줄만 있다", "설정파일")}
+
+
+def method_sg(configs=("remote/Caddyfile",)):
+    """remote: 설정 파일과 컨테이너로 변경을 모은다. app: 컨테이너로만. pc: 변경을 모으지 않는다."""
+    return small(extra_edges=[
+        E("수집", **{"from": "host:remote", "kind": "변경", "state": "수집", "method": ["설정파일", "컨테이너이벤트"], "configs": list(configs)}, basis="수집설정"),
+        E("수집", **{"from": "host:app", "kind": "변경", "state": "수집", "method": ["컨테이너이벤트"]}, basis="수집설정")])
+
+
+def test_수집_방법_낱말은_자료_도구의_표와_같다():
+    import ast
+
+    src = Path(__file__).resolve().parents[3] / "tools" / "kb" / "plantkb" / "build.py"
+    if not src.exists():
+        pytest.skip("plant/tools/kb가 없다")
+    node = next(n for n in ast.parse(src.read_text(encoding="utf-8")).body if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "METHODS")
+    assert ast.literal_eval(node.value) == kbrel.METHODS
+
+
+def test_method가_든_묶음을_싣고_짝의_method도_둔다(database, db, tmp_path, people):
+    h = load_apply_graph(database, db, tmp_path, edges=M_EDGES, mapping=M_MAP, pairs=[("T1021", "DC0032", "변경", "", "컨테이너이벤트")])
+    with db() as s:
+        assert [p.method for p in s.scalars(select(KbPair).where(KbPair.pack_hash == h))] == ["컨테이너이벤트"]
+        g = kbrel.graph_of(s, kbrel.active(s))
+    look = {x["component"]: x for x in g.related("T1110")["look_at"]}
+    assert look["DC0051"]["method"] == "설정파일" and "method" not in look["DC0002"]
+    assert next(x for x in g.related("T1021")["look_at"] if x["component"] == "DC0032")["method"] == "컨테이너이벤트"
+
+
+@pytest.mark.parametrize("mapping, pairs", [
+    ({**MAP, "DC0051": ("변경", "", "아무거나")}, None),
+    ({**MAP, "DC0051": ("변경", "", "방화벽로그")}, None),             # 변경 기록에는 쓰지 않는 방법
+    ({**MAP, "DC0085": ("없음", "", "설정파일")}, None),               # 볼 기록이 없는 줄
+    (MAP, [("T1110", "DC0085", "로그", "", "설정파일")]),               # 짝도 같은 검사
+])
+def test_틀린_method는_싣지_않는다(database, db, tmp_path, mapping, pairs):
+    write_graph_pack(tmp_path / "a", mapping=mapping, pairs=pairs)
+    with pytest.raises(kbrel.KbLoadError, match="규칙에 맞지 않아"):
+        kbrel.load(database, tmp_path / "a", LOADER)
+
+
+def test_host를_주면_그_서버의_수집_방법으로_조건을_판단한다(database, db, client, agent, run, tmp_path):
+    load_apply_graph(database, db, tmp_path, edges=M_EDGES, mapping=M_MAP)
+    sg_load(db, method_sg())
+    kbcfg()
+    sgconfig.set_override(sgconfig.SgConfig(enabled=True))
+    searched(client, agent, run, use(related("T1110", "remote"), related("T1110", "app"), related("T1110")))
+    remote, app, none = (r["items"][0] for r in give(client, agent, run, step(client, agent, run).json()))
+    cond = {"Firewall Rule Modification": "설정파일"}
+    # 설정 파일을 모으는 서버: 변경 줄이 남고 그 서버의 설정 파일 이름이 붙는다(대외비)
+    chg = next(x for x in remote["look_at"] if x["record"] == "변경")
+    assert chg == {"record": "변경", "tool": "rec_changes", "state": "수집", "needs": ["Firewall Rule Modification"],
+                   "note": "수집 설정의 설정 파일이 바뀐 줄만 있다", "method": cond, "configs": ["remote/Caddyfile"]}
+    assert remote["grade"] == 3
+    # 설정 파일을 모으지 않는 서버: 볼 수 없는 줄로 옮긴다(지금의 record: null 줄과 같은 모양)
+    assert all(x["record"] != "변경" for x in app["look_at"])
+    assert app["look_at"][-1] == {"record": None, "state": "수집안함", "needs": ["Network Traffic Content", "Firewall Rule Modification"]}
+    # host가 없으면 조건만 보이고 설정 파일 이름은 없다(공개 등급)
+    chg = next(x for x in none["look_at"] if x["record"] == "변경")
+    assert chg["method"] == cond and "configs" not in chg and "state" not in chg and none["grade"] == 1
+
+
+def test_구성_정보가_없으면_조건을_판단하지_않고_조건만_보인다(database, db, client, agent, run, tmp_path):
+    load_apply_graph(database, db, tmp_path, edges=M_EDGES, mapping=M_MAP)
+    kbcfg()
+    searched(client, agent, run, use(related("T1110", "app")))
+    it = give(client, agent, run, step(client, agent, run).json())[0]["items"][0]
+    chg = next(x for x in it["look_at"] if x["record"] == "변경")
+    assert chg["state"] == "모름" and chg["method"] == {"Firewall Rule Modification": "설정파일"} and "configs" not in chg
+    assert it["state_reason"] == "구성 정보 없음" and it["grade"] == 3
+
+
+def test_서버의_수집_방법과_설정_파일_이름():
+    from hub.modules.kb import related as rel
+
+    doc = method_sg([f"remote/f{i}.conf" for i in range(10)])
+    g = sg.Graph(doc["graph_hash"], {n["id"]: n for n in doc["nodes"]}, doc["edges"])
+    ms, cf = rel.methods_of(g, g.resolve("remote"))
+    assert ms["변경"] == {"설정파일", "컨테이너이벤트"} and len(cf) == 10
+    assert rel.methods_of(g, g.resolve("app"))[0]["변경"] == {"컨테이너이벤트"}
+    assert rel.methods_of(g, g.resolve("pc"))[0]["변경"] == frozenset()
+    assert rel.methods_of(g, g.resolve("app"))[0]["프로세스"] is None          # 모으는데 방법이 적혀 있지 않다: 판단하지 않는다
+    assert rel.methods_of(g, g.resolve("pc"))[0]["통신"] is None               # 통신은 방화벽 한 곳의 것(그 엣지에 방법이 없다)
+    assert rel.methods_of(g, g.resolve("db"))[0]["로그"] == frozenset()         # 모으는 엣지가 없는 종류
+    line = rel.build({"id": "T1110", "title": "Brute Force", "look_at": [
+        {"component": "DC0051", "needs": "Firewall Rule Modification", "record": "변경", "note": None, "method": "설정파일"}], "mitigations": []},
+        host="remote", states={"변경": "수집"}, reason=None, asked="T1110", methods=ms, configs=cf)["look_at"][0]
+    assert line["configs"] == cf[:rel.CONFIGS_MAX] and line["configs_more"] == 2

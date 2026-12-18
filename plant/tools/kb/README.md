@@ -78,6 +78,39 @@ uv run plantkb build                                                            
 uv run plantkb eval-graph --graph-json $env:TEMP\sysgraph.json --final --round 4 --baseline-pack $env:TEMP\kb-pack-before
 ```
 
+### 수집 방법 조건 `method`와 변경 판정 (2026-12-18, `eval/ROUND5.md`)
+
+- **짝 표의 선택 칸 `method`**(`[[component]]`·`[[pair]]` 어디에나): "그 기록 종류 가운데 이 수집 방법으로 모을 때만 이 요소를 담는다". 지금은 파일 수정(DC0061) → `변경`·`설정파일`,
+  프로세스 종료(DC0033) → `변경`·`컨테이너이벤트` 둘이다.
+  `build`가 검사한다: 글이고 비지 않았다, `record`가 `없음`·빈 글이면 쓸 수 없다, 그 기록 종류에 수집기가 쓰는 방법 낱말이다(`plantkb/build.py`의 `METHODS`:
+  통신 `방화벽로그`, 로그 `컨테이너로그`·`파일`, 로그인 `컨테이너로그`·`DB이력`, 변경 `설정파일`·`컨테이너이벤트`, 프로세스 `프로세스목록`, 반출 `판정기록`).
+  이 표는 수집기 `plant/ops/collector/plantcollect/graph.py`의 `mark(…, 종류, 방법)`에서 옮겼고, 수집기를 import하지 않는 대신 시험(`tests/test_method.py`)이 그 파일의 글을 읽어 같은지 본다.
+- 통과하면 칸이 **있는 줄에만** `map.json`·`pairs.json`에 `"method"`를 싣는다. 아무 줄에도 없으면 두 파일은 칸이 생기기 전과 바이트까지 같다
+  (커밋 `96cb2bc`·`16a0081`의 짝 표를 지금 코드로 만들어도 `graph_hash`가 `690aaf08503b…`·`b3f3f0638b2b…` 그대로다). `[[pair]]`가 없으면 `pairs.json`을 쓰지 않는 규칙도 그대로다.
+  `map-skeleton --force`도 적어 둔 `method`를 지킨다.
+- 조회(`graph.py`): 줄에 `method`가 붙는다. `Graph.related(번호, methods)`로 그 서버의 기록 종류별 수집 방법(`{종류: 방법 집합}`)을 주면, 조건의 방법이 그 종류에 없는 줄은
+  `record`가 `없음`이 되고 `"why": "그 서버는 이 방법으로 모으지 않음"`이 붙는다. 그 종류를 전혀 모으지 않으면(빈 집합) 역시 `없음`이고, 모으는데 방법이 적혀 있지 않으면(None) 판단하지 않는다.
+  `methods`를 주지 않으면(서버를 모를 때) 조건만 싣고 줄은 그대로다. 판단을 `Graph` 안에 둔 것은 채점과 허브가 같은 파일(허브가 베껴 감)의 같은 코드로 판단하게 하려는 것이다.
+- **서버별 수집 방법** `evalgraph.collect_methods(구성 정보)`: `collect_states`와 같은 범위(서버 + 그 서버에서 도는 서비스·업무 시스템, 통신은 서버에 따로 없으면 방화벽 한 곳)의
+  수집 엣지 가운데 모으는 상태(`수집`·`차단만`)의 `method`를 합친다. 채점은 질문의 `host`로 이 표를 골라 나온 기록 종류를 계산한다(구성 정보에 없는 서버면 판단하지 않는다).
+  `method`가 없는 판에서는 서버를 넣어도 결과가 같다(ROUND3·4를 옛 두 판으로 다시 재도 전과 같은 값이 나온다).
+- **변경 판정**(5차, 질문마다 `graph_change_ok`, 모아서 `change_ok`): 기법을 맞게 줬을 때 `변경`이 `must`에 있으면 나와야, `must ∪ may`에 없으면 나오지 않아야 맞음, `may`에만 있으면 맞음. 없는 번호면 틀림.
+- **차수 5**: `--round 5`는 `questions-graph5.toml`·`gold-graph5.toml`, 결과 `eval/results/graph5-<시각>.json`.
+- **세 판 나란히**: `--baseline-pack 이름=폴더`를 여러 번 준다(이름 없이 하나만 주면 지금까지처럼 `기준선`). 판마다 값을 찍고 끝에 한 줄씩
+  (그래프 맞음 4차 규칙 · 더 나온 문제 · 그래프 맞음 3차 규칙 · 변경 판정 · 끝까지 맞음 4차 규칙) 나란히 적는다. 결과 파일의 `baselines`(차례대로)에 싣고 첫째는 `baseline`에도 싣는다.
+
+```powershell
+git show 96cb2bc:plant/tools/kb/sources/kb-map.toml > $env:TEMP\kb-map-96cb2bc.toml      # 처음 판
+git show 16a0081:plant/tools/kb/sources/kb-map.toml > $env:TEMP\kb-map-16a0081.toml      # ROUND4 판
+uv run plantkb build --map $env:TEMP\kb-map-96cb2bc.toml --out $env:TEMP\kb-pack-96cb2bc  # graph_hash 690aaf08503b…
+uv run plantkb build --map $env:TEMP\kb-map-16a0081.toml --out $env:TEMP\kb-pack-16a0081  # graph_hash b3f3f0638b2b…
+uv run plantkb build                                                                        # 이번 판, graph_hash d14939fd56d1…
+uv run plantkb eval-graph --graph-json $env:TEMP\sysgraph.json --final --round 5 `
+  --baseline-pack "처음=$env:TEMP\kb-pack-96cb2bc" --baseline-pack "4차=$env:TEMP\kb-pack-16a0081"
+```
+
+구성 정보는 graph_hash `c25a434e…` 판이다(`netlab/.generated/collector.env`의 경로를 작업 폴더로 바꾼 사본을 환경 변수로 넣고 `uv run plantcollect graph build --demo --out $env:TEMP\sysgraph.json`).
+
 ## 이번에 만든 결과(2026-12-18, ATT&CK 20.1)
 
 받은 파일 37개(이용 조건 4개 포함), 55,781,304바이트. build: **카드 1,114장**, pack_hash `b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f`(두 번 만들어 같음).

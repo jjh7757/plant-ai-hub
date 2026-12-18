@@ -17,6 +17,8 @@
 - (기법, 기록 요소) 짝 `pairs.json`(있을 때만, `kb_pair`): `graph_hash`는 묶음에 든 관계 파일 모두의 해시라서(만들기 도구와 같은 식),
   짝이 있는 판은 `pairs.json`까지 넣어 다시 계산하고, 파일이 없는 옛 판은 지금처럼 넷으로 계산한다. 짝마다 기법이 카드에 있고,
   기록 요소가 관계에 있고, 그 기법 → 그 기록 요소의 탐지 관계가 직접 있고, 값이 짝 표의 값이어야 하며 note도 주입 의심 검사를 거친다.
+- 수집 방법 조건 `method`(짝 표·짝의 선택 칸, `plant/tools/kb/eval/ROUND5.md`): 있으면 그 기록 종류에 수집기가 쓰는 방법 낱말이어야 한다(`METHODS`,
+  만들기 도구 `plantkb/build.py`와 같은 표). `없음`·`미정` 줄에는 쓸 수 없다. 짝의 것은 `kb_pair.method`에 둔다.
 """
 
 from __future__ import annotations
@@ -64,6 +66,15 @@ GRAPH_FILES = ("components.json", "edges.jsonl", "map.json", "mitigations.json")
 PAIR_FILE = "pairs.json"  # 있을 때만(짝이 없는 묶음은 이 파일을 만들지 않는다)
 RELS = ("상위", "탐지", "완화")
 MAP_RECORDS = ("로그", "변경", "프로세스", "로그인", "통신", "반출", "없음", "미정")
+# 기록 종류마다 쓸 수 있는 수집 방법 낱말(`plantkb/build.py`의 METHODS와 같다. 시험이 두 파일을 견준다)
+METHODS: dict[str, tuple[str, ...]] = {
+    "통신": ("방화벽로그",),
+    "로그": ("컨테이너로그", "파일"),
+    "로그인": ("컨테이너로그", "DB이력"),
+    "변경": ("설정파일", "컨테이너이벤트"),
+    "프로세스": ("프로세스목록",),
+    "반출": ("판정기록",),
+}
 MAX_EDGES, MAX_NODES = 50_000, 5_000
 
 
@@ -167,6 +178,11 @@ def _short(v: Any, n: int = 200) -> bool:
     return isinstance(v, str) and 0 < len(v) <= n
 
 
+def _method_ok(row: dict) -> bool:
+    """선택 칸 `method`: 없으면 맞음, 있으면 그 줄의 기록 종류에 쓰는 방법 낱말."""
+    return "method" not in row or row["method"] in METHODS.get(row.get("record"), ())
+
+
 def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | None:
     """관계 파일(5절)을 읽고 검사한다. 묶음에 관계가 없으면 None(1단계 묶음). 맞지 않으면 `KbLoadError`.
     `manifest.graph.graph_hash`를 파일에서 다시 계산해 다르면 거절하고, 관계의 글(기록 요소 이름·설명, 완화책 이름, 짝 표의 이름·note,
@@ -212,7 +228,8 @@ def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | Non
         check("완화책", i, m, isinstance(m, dict) and isinstance(m.get("id"), str) and bool(FIELD_RULE.fullmatch(m["id"])) and _short(m.get("name")))
     for i, m in enumerate(mapping, 1):
         check("짝 표", i, m, isinstance(m, dict) and isinstance(m.get("id"), str) and bool(FIELD_RULE.fullmatch(m["id"])) and m.get("record") in MAP_RECORDS
-              and isinstance(m.get("name", ""), str) and len(m.get("name", "")) <= 200 and isinstance(m.get("note", ""), str) and len(m.get("note", "")) <= 300)
+              and isinstance(m.get("name", ""), str) and len(m.get("name", "")) <= 200 and isinstance(m.get("note", ""), str) and len(m.get("note", "")) <= 300
+              and _method_ok(m))
     comp_ids, mit_ids = {c.get("id") for c in comps if isinstance(c, dict)}, {m.get("id") for m in mits if isinstance(m, dict)}
     for i, e in enumerate(edges, 1):
         ok = (isinstance(e, dict) and e.get("rel") in RELS and all(isinstance(e.get(k), str) and FIELD_RULE.fullmatch(e[k]) for k in ("from", "to")))
@@ -232,7 +249,8 @@ def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | Non
     seen_pairs: set[tuple] = set()
     for i, p in enumerate(pairs, 1):
         ok = (isinstance(p, dict) and all(isinstance(p.get(k), str) and FIELD_RULE.fullmatch(p[k]) for k in ("technique", "component"))
-              and p.get("record") in MAP_RECORDS and p.get("record") != "미정" and isinstance(p.get("note", ""), str) and len(p.get("note", "")) <= 300)
+              and p.get("record") in MAP_RECORDS and p.get("record") != "미정" and isinstance(p.get("note", ""), str) and len(p.get("note", "")) <= 300
+              and _method_ok(p))
         if ok:
             key = (p["technique"], p["component"])
             ok = p["technique"] in card_ids and p["component"] in comp_ids and key in det and key not in seen_pairs  # 탐지 관계가 직접 있는 짝만
@@ -281,7 +299,8 @@ def load(database, pack_dir: Path, by: str) -> KbRelease:
                 s.add_all(KbEdge(pack_hash=h, src=e["from"], rel=e["rel"], dst=e["to"],
                                  via=json.dumps(e["via"], ensure_ascii=False, sort_keys=True) if e.get("via") is not None else None)
                           for e in graph["edges"])
-                s.add_all(KbPair(pack_hash=h, technique=p["technique"], component=p["component"], record=p["record"], note=p.get("note", ""))
+                s.add_all(KbPair(pack_hash=h, technique=p["technique"], component=p["component"], record=p["record"], note=p.get("note", ""),
+                                 method=p.get("method"))
                           for p in graph["pairs"])
                 rels: dict[str, int] = {}
                 for e in graph["edges"]:
@@ -444,7 +463,7 @@ def graph_of(s: Session, row: KbRelease | None):
         redirects = json.loads(row.redirects or "{}")
     except ValueError:
         redirects = {}
-    pairs = [{"technique": p.technique, "component": p.component, "record": p.record, "note": p.note}
+    pairs = [{"technique": p.technique, "component": p.component, "record": p.record, "note": p.note, **({"method": p.method} if p.method else {})}
              for p in s.scalars(select(KbPair).where(KbPair.pack_hash == row.pack_hash).order_by(KbPair.kb_pair_seq))]
     g = Graph(titles, redirects, edges, {c["id"]: c for c in json.loads(kg.components)}, {m["id"]: m for m in json.loads(kg.mitigations)},
               {m["id"]: m for m in json.loads(kg.mapping)}, pairs)

@@ -1,0 +1,2771 @@
+{
+ "time": "2026-12-18T18:07:43",
+ "search": {
+  "area": "보안",
+  "top_k": 5,
+  "min_score": 9.0
+ },
+ "pack_hash": "b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f",
+ "graph_hash": "d14939fd56d1dd01178ac9e34d66fc101898ae0b7b41369822be625b5e2cdb68",
+ "sysgraph_hash": "c25a434e470c0343c53c6dd0f7c3d34731d571349c43eff651ad881317a3ef17",
+ "round": 4,
+ "files": [
+  "questions-graph4.toml",
+  "gold-graph4.toml"
+ ],
+ "questions": 20,
+ "search_ok": 18,
+ "kinds_ok": 18,
+ "states_ok": 20,
+ "graph_ok": 18,
+ "end_ok": 16,
+ "graph_ok4": 11,
+ "extra_n": 9,
+ "end_ok4": 11,
+ "change_ok": 19,
+ "per": [
+  {
+   "id": "H01",
+   "host": "relay",
+   "found": [
+    "T1565.001",
+    "T1102.003",
+    "T1564.002",
+    "T1484.002",
+    "T1565.003"
+   ],
+   "search_ok": true,
+   "search_hit": "T1565.001",
+   "graph_tech": "T1565.001",
+   "graph_kinds": [
+    "변경"
+   ],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H02",
+   "host": "remote",
+   "found": [
+    "T1056.003",
+    "T1110.001",
+    "T1056.001",
+    "T1110.004",
+    "T1552.003"
+   ],
+   "search_ok": true,
+   "search_hit": "T1056.003",
+   "graph_tech": "T1056.003",
+   "graph_kinds": [
+    "변경"
+   ],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H03",
+   "host": "dns",
+   "found": [
+    "T1557.001",
+    "T1599",
+    "T1090.001",
+    "T1095",
+    "T1040"
+   ],
+   "search_ok": false,
+   "search_hit": null,
+   "graph_tech": "T1557",
+   "graph_kinds": [
+    "로그",
+    "변경",
+    "통신"
+   ],
+   "graph_extra": [
+    "로그",
+    "통신"
+   ],
+   "graph_extra4": [
+    "통신"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": false,
+   "end_ok4": false
+  },
+  {
+   "id": "H04",
+   "host": "mx",
+   "found": [
+    "T1564.008",
+    "T1137.005",
+    "T1114.003",
+    "T1667",
+    "T1098.002"
+   ],
+   "search_ok": true,
+   "search_hit": "T1114.003",
+   "graph_tech": "T1114.003",
+   "graph_kinds": [
+    "로그",
+    "변경",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "변경",
+    "프로세스"
+   ],
+   "graph_extra4": [
+    "변경",
+    "프로세스"
+   ],
+   "graph_change_ok": false,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "로그": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": false
+  },
+  {
+   "id": "H05",
+   "host": "mx",
+   "found": [
+    "T1667",
+    "T1071.003",
+    "T1489",
+    "T1564.008",
+    "T1566.003"
+   ],
+   "search_ok": false,
+   "search_hit": null,
+   "graph_tech": "T1685",
+   "graph_kinds": [
+    "변경",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "프로세스"
+   ],
+   "graph_extra4": [
+    "프로세스"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": false,
+   "end_ok4": false
+  },
+  {
+   "id": "H06",
+   "host": "llm",
+   "found": [
+    "T1546.018",
+    "T1059.006",
+    "T1546.013",
+    "T1204.005",
+    "T1218.013"
+   ],
+   "search_ok": true,
+   "search_hit": "T1546.018",
+   "graph_tech": "T1546.018",
+   "graph_kinds": [
+    "프로세스"
+   ],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "프로세스": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H07",
+   "host": "app",
+   "found": [
+    "T1059.005",
+    "T1036.012",
+    "T1505.004",
+    "T1190",
+    "T1505.003"
+   ],
+   "search_ok": true,
+   "search_hit": "T1505.003",
+   "graph_tech": "T1505.003",
+   "graph_kinds": [
+    "로그인",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "로그인"
+   ],
+   "graph_extra4": [
+    "로그인"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "프로세스": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": false
+  },
+  {
+   "id": "H08",
+   "host": "vdi02",
+   "found": [
+    "T1546.013",
+    "T1137.004",
+    "T1546.004",
+    "T1546.005",
+    "T1137.003"
+   ],
+   "search_ok": true,
+   "search_hit": "T1546.013",
+   "graph_tech": "T1546.013",
+   "graph_kinds": [
+    "프로세스"
+   ],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "프로세스": "수집안함"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H09",
+   "host": "pc",
+   "found": [
+    "T1561.002",
+    "T1542.003",
+    "T1542",
+    "T1601.001",
+    "T1561"
+   ],
+   "search_ok": true,
+   "search_hit": "T1542.003",
+   "graph_tech": "T1542.003",
+   "graph_kinds": [],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {},
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H10",
+   "host": "backupsrv",
+   "found": [
+    "T1489",
+    "T1036.010",
+    "T1485",
+    "T1496.002"
+   ],
+   "search_ok": true,
+   "search_hit": "T1489",
+   "graph_tech": "T1489",
+   "graph_kinds": [
+    "로그인",
+    "변경",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "로그인",
+    "프로세스"
+   ],
+   "graph_extra4": [
+    "로그인",
+    "프로세스"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": false
+  },
+  {
+   "id": "H11",
+   "host": "db",
+   "found": [
+    "T1190",
+    "T1499.004",
+    "T1499.003",
+    "T1203",
+    "T1056"
+   ],
+   "search_ok": true,
+   "search_hit": "T1499.004",
+   "graph_tech": "T1499.004",
+   "graph_kinds": [
+    "로그",
+    "변경",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "프로세스"
+   ],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집",
+    "로그": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H12",
+   "host": "fw",
+   "found": [
+    "T1686.002",
+    "T1686",
+    "T1599",
+    "T1686.003",
+    "T1090"
+   ],
+   "search_ok": true,
+   "search_hit": "T1686.002",
+   "graph_tech": "T1686.002",
+   "graph_kinds": [
+    "로그인",
+    "변경",
+    "통신",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "로그인",
+    "통신",
+    "프로세스"
+   ],
+   "graph_extra4": [
+    "로그인",
+    "프로세스"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "변경": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": false
+  },
+  {
+   "id": "H13",
+   "host": "remote",
+   "found": [
+    "T1133",
+    "T1686.002",
+    "T1190",
+    "T1210",
+    "T1078"
+   ],
+   "search_ok": true,
+   "search_hit": "T1133",
+   "graph_tech": "T1133",
+   "graph_kinds": [
+    "로그",
+    "로그인",
+    "통신"
+   ],
+   "graph_extra": [
+    "로그",
+    "통신"
+   ],
+   "graph_extra4": [
+    "통신"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "로그인": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": false,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": false
+  },
+  {
+   "id": "H14",
+   "host": "relay",
+   "found": [
+    "T1048",
+    "T1048.003",
+    "T1048.002",
+    "T1048.001",
+    "T1041"
+   ],
+   "search_ok": true,
+   "search_hit": "T1048",
+   "graph_tech": "T1048.003",
+   "graph_kinds": [
+    "통신",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "통신",
+    "프로세스"
+   ],
+   "graph_extra4": [
+    "통신",
+    "프로세스"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": false,
+   "graph_states": {
+    "반출": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "기록 종류: 정답 ['반출'], 나옴 ['통신', '프로세스']",
+   "graph_ok4": false,
+   "graph_ok": false,
+   "end_ok": false,
+   "end_why": "기록 종류: 정답 ['반출'], 나옴 ['변경', '통신', '프로세스']",
+   "end_ok4": false
+  },
+  {
+   "id": "H15",
+   "host": "aihub",
+   "found": [
+    "T1698",
+    "T1684",
+    "T1700",
+    "T1195.001",
+    "T1566.001"
+   ],
+   "search_ok": true,
+   "search_hit": "T1698",
+   "graph_tech": "T1698",
+   "graph_kinds": [
+    "로그"
+   ],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "로그": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H16",
+   "host": "desktop",
+   "found": [
+    "T1496.001",
+    "T1496",
+    "T1213.002",
+    "T1027.003",
+    "T1657"
+   ],
+   "search_ok": true,
+   "search_hit": "T1496.001",
+   "graph_tech": "T1496.001",
+   "graph_kinds": [
+    "통신",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "통신"
+   ],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "프로세스": "수집"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H17",
+   "host": "app",
+   "found": [
+    "T1205",
+    "T1205.001",
+    "T1571",
+    "T1568.003",
+    "T1090"
+   ],
+   "search_ok": true,
+   "search_hit": "T1205",
+   "graph_tech": "T1205.001",
+   "graph_kinds": [
+    "통신",
+    "프로세스"
+   ],
+   "graph_extra": [
+    "프로세스"
+   ],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "통신": "차단만"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H18",
+   "host": "jump",
+   "found": [
+    "T1570",
+    "T1105",
+    "T1090.001",
+    "T1071.002",
+    "T1092"
+   ],
+   "search_ok": true,
+   "search_hit": "T1570",
+   "graph_tech": "T1570",
+   "graph_kinds": [
+    "프로세스"
+   ],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {
+    "프로세스": "수집안함"
+   },
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H19",
+   "host": "vdi03",
+   "found": [
+    "T1027.006",
+    "T1564.007",
+    "T1543.003",
+    "T1027.011",
+    "T1027.013"
+   ],
+   "search_ok": true,
+   "search_hit": "T1027.011",
+   "graph_tech": "T1027.011",
+   "graph_kinds": [],
+   "graph_extra": [],
+   "graph_extra4": [],
+   "graph_change_ok": true,
+   "graph_kinds_ok": true,
+   "graph_states": {},
+   "graph_states_ok": true,
+   "graph_why": "",
+   "graph_ok4": true,
+   "graph_ok": true,
+   "end_ok": true,
+   "end_ok4": true
+  },
+  {
+   "id": "H20",
+   "host": "pop",
+   "found": [
+    "T1557.002",
+    "T1557",
+    "T1557.001",
+    "T1205",
+    "T1018"
+   ],
+   "search_ok": true,
+   "search_hit": "T1557.002",
+   "graph_tech": "T1557.002",
+   "graph_kinds": [
+    "통신"
+   ],
+   "graph_extra": [
+    "통신"
+   ],
+   "graph_extra4": [
+    "통신"
+   ],
+   "graph_change_ok": true,
+   "graph_kinds_ok": false,
+   "graph_states": {},
+   "graph_states_ok": true,
+   "graph_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+   "graph_ok4": false,
+   "graph_ok": false,
+   "end_ok": false,
+   "end_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+   "end_ok4": false
+  }
+ ],
+ "baseline": {
+  "name": "처음",
+  "pack_hash": "b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f",
+  "graph_hash": "690aaf08503b164af1c7b4ffedd4bc2a5aa174deead27578aaa89b48ebd57c47",
+  "pairs": 0,
+  "questions": 20,
+  "search_ok": 18,
+  "kinds_ok": 17,
+  "states_ok": 20,
+  "graph_ok": 17,
+  "end_ok": 15,
+  "graph_ok4": 8,
+  "extra_n": 12,
+  "end_ok4": 8,
+  "change_ok": 15,
+  "per": [
+   {
+    "id": "H01",
+    "host": "relay",
+    "found": [
+     "T1565.001",
+     "T1102.003",
+     "T1564.002",
+     "T1484.002",
+     "T1565.003"
+    ],
+    "search_ok": true,
+    "search_hit": "T1565.001",
+    "graph_tech": "T1565.001",
+    "graph_kinds": [
+     "변경"
+    ],
+    "graph_extra": [],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H02",
+    "host": "remote",
+    "found": [
+     "T1056.003",
+     "T1110.001",
+     "T1056.001",
+     "T1110.004",
+     "T1552.003"
+    ],
+    "search_ok": true,
+    "search_hit": "T1056.003",
+    "graph_tech": "T1056.003",
+    "graph_kinds": [
+     "변경"
+    ],
+    "graph_extra": [],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H03",
+    "host": "dns",
+    "found": [
+     "T1557.001",
+     "T1599",
+     "T1090.001",
+     "T1095",
+     "T1040"
+    ],
+    "search_ok": false,
+    "search_hit": null,
+    "graph_tech": "T1557",
+    "graph_kinds": [
+     "로그",
+     "변경",
+     "통신"
+    ],
+    "graph_extra": [
+     "로그",
+     "통신"
+    ],
+    "graph_extra4": [
+     "통신"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": false,
+    "end_ok4": false
+   },
+   {
+    "id": "H04",
+    "host": "mx",
+    "found": [
+     "T1564.008",
+     "T1137.005",
+     "T1114.003",
+     "T1667",
+     "T1098.002"
+    ],
+    "search_ok": true,
+    "search_hit": "T1114.003",
+    "graph_tech": "T1114.003",
+    "graph_kinds": [
+     "로그",
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra4": [
+     "변경",
+     "프로세스"
+    ],
+    "graph_change_ok": false,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "로그": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H05",
+    "host": "mx",
+    "found": [
+     "T1667",
+     "T1071.003",
+     "T1489",
+     "T1564.008",
+     "T1566.003"
+    ],
+    "search_ok": false,
+    "search_hit": null,
+    "graph_tech": "T1685",
+    "graph_kinds": [
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "프로세스"
+    ],
+    "graph_extra4": [
+     "프로세스"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": false,
+    "end_ok4": false
+   },
+   {
+    "id": "H06",
+    "host": "llm",
+    "found": [
+     "T1546.018",
+     "T1059.006",
+     "T1546.013",
+     "T1204.005",
+     "T1218.013"
+    ],
+    "search_ok": true,
+    "search_hit": "T1546.018",
+    "graph_tech": "T1546.018",
+    "graph_kinds": [
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "변경"
+    ],
+    "graph_extra4": [
+     "변경"
+    ],
+    "graph_change_ok": false,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "프로세스": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H07",
+    "host": "app",
+    "found": [
+     "T1059.005",
+     "T1036.012",
+     "T1505.004",
+     "T1190",
+     "T1505.003"
+    ],
+    "search_ok": true,
+    "search_hit": "T1505.003",
+    "graph_tech": "T1505.003",
+    "graph_kinds": [
+     "로그인",
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "로그인",
+     "변경"
+    ],
+    "graph_extra4": [
+     "로그인",
+     "변경"
+    ],
+    "graph_change_ok": false,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "프로세스": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H08",
+    "host": "vdi02",
+    "found": [
+     "T1546.013",
+     "T1137.004",
+     "T1546.004",
+     "T1546.005",
+     "T1137.003"
+    ],
+    "search_ok": true,
+    "search_hit": "T1546.013",
+    "graph_tech": "T1546.013",
+    "graph_kinds": [
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "변경"
+    ],
+    "graph_extra4": [
+     "변경"
+    ],
+    "graph_change_ok": false,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "프로세스": "수집안함"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H09",
+    "host": "pc",
+    "found": [
+     "T1561.002",
+     "T1542.003",
+     "T1542",
+     "T1601.001",
+     "T1561"
+    ],
+    "search_ok": true,
+    "search_hit": "T1542.003",
+    "graph_tech": "T1542.003",
+    "graph_kinds": [
+     "변경"
+    ],
+    "graph_extra": [
+     "변경"
+    ],
+    "graph_extra4": [
+     "변경"
+    ],
+    "graph_change_ok": false,
+    "graph_kinds_ok": false,
+    "graph_states": {},
+    "graph_states_ok": true,
+    "graph_why": "기록 종류: 정답 없음, 나옴 ['변경']",
+    "graph_ok4": false,
+    "graph_ok": false,
+    "end_ok": false,
+    "end_why": "기록 종류: 정답 없음, 나옴 ['변경']",
+    "end_ok4": false
+   },
+   {
+    "id": "H10",
+    "host": "backupsrv",
+    "found": [
+     "T1489",
+     "T1036.010",
+     "T1485",
+     "T1496.002"
+    ],
+    "search_ok": true,
+    "search_hit": "T1489",
+    "graph_tech": "T1489",
+    "graph_kinds": [
+     "로그인",
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "로그인",
+     "프로세스"
+    ],
+    "graph_extra4": [
+     "로그인",
+     "프로세스"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H11",
+    "host": "db",
+    "found": [
+     "T1190",
+     "T1499.004",
+     "T1499.003",
+     "T1203",
+     "T1056"
+    ],
+    "search_ok": true,
+    "search_hit": "T1499.004",
+    "graph_tech": "T1499.004",
+    "graph_kinds": [
+     "로그",
+     "변경",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "프로세스"
+    ],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집",
+     "로그": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H12",
+    "host": "fw",
+    "found": [
+     "T1686.002",
+     "T1686",
+     "T1599",
+     "T1686.003",
+     "T1090"
+    ],
+    "search_ok": true,
+    "search_hit": "T1686.002",
+    "graph_tech": "T1686.002",
+    "graph_kinds": [
+     "로그인",
+     "변경",
+     "통신",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "로그인",
+     "통신",
+     "프로세스"
+    ],
+    "graph_extra4": [
+     "로그인",
+     "프로세스"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "변경": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H13",
+    "host": "remote",
+    "found": [
+     "T1133",
+     "T1686.002",
+     "T1190",
+     "T1210",
+     "T1078"
+    ],
+    "search_ok": true,
+    "search_hit": "T1133",
+    "graph_tech": "T1133",
+    "graph_kinds": [
+     "로그",
+     "로그인",
+     "통신"
+    ],
+    "graph_extra": [
+     "로그",
+     "통신"
+    ],
+    "graph_extra4": [
+     "통신"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "로그인": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": false,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": false
+   },
+   {
+    "id": "H14",
+    "host": "relay",
+    "found": [
+     "T1048",
+     "T1048.003",
+     "T1048.002",
+     "T1048.001",
+     "T1041"
+    ],
+    "search_ok": true,
+    "search_hit": "T1048",
+    "graph_tech": "T1048.003",
+    "graph_kinds": [
+     "통신",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "통신",
+     "프로세스"
+    ],
+    "graph_extra4": [
+     "통신",
+     "프로세스"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": false,
+    "graph_states": {
+     "반출": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "기록 종류: 정답 ['반출'], 나옴 ['통신', '프로세스']",
+    "graph_ok4": false,
+    "graph_ok": false,
+    "end_ok": false,
+    "end_why": "기록 종류: 정답 ['반출'], 나옴 ['변경', '통신', '프로세스']",
+    "end_ok4": false
+   },
+   {
+    "id": "H15",
+    "host": "aihub",
+    "found": [
+     "T1698",
+     "T1684",
+     "T1700",
+     "T1195.001",
+     "T1566.001"
+    ],
+    "search_ok": true,
+    "search_hit": "T1698",
+    "graph_tech": "T1698",
+    "graph_kinds": [
+     "로그"
+    ],
+    "graph_extra": [],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "로그": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H16",
+    "host": "desktop",
+    "found": [
+     "T1496.001",
+     "T1496",
+     "T1213.002",
+     "T1027.003",
+     "T1657"
+    ],
+    "search_ok": true,
+    "search_hit": "T1496.001",
+    "graph_tech": "T1496.001",
+    "graph_kinds": [
+     "통신",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "통신"
+    ],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "프로세스": "수집"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H17",
+    "host": "app",
+    "found": [
+     "T1205",
+     "T1205.001",
+     "T1571",
+     "T1568.003",
+     "T1090"
+    ],
+    "search_ok": true,
+    "search_hit": "T1205",
+    "graph_tech": "T1205.001",
+    "graph_kinds": [
+     "통신",
+     "프로세스"
+    ],
+    "graph_extra": [
+     "프로세스"
+    ],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "통신": "차단만"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H18",
+    "host": "jump",
+    "found": [
+     "T1570",
+     "T1105",
+     "T1090.001",
+     "T1071.002",
+     "T1092"
+    ],
+    "search_ok": true,
+    "search_hit": "T1570",
+    "graph_tech": "T1570",
+    "graph_kinds": [
+     "프로세스"
+    ],
+    "graph_extra": [],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {
+     "프로세스": "수집안함"
+    },
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H19",
+    "host": "vdi03",
+    "found": [
+     "T1027.006",
+     "T1564.007",
+     "T1543.003",
+     "T1027.011",
+     "T1027.013"
+    ],
+    "search_ok": true,
+    "search_hit": "T1027.011",
+    "graph_tech": "T1027.011",
+    "graph_kinds": [],
+    "graph_extra": [],
+    "graph_extra4": [],
+    "graph_change_ok": true,
+    "graph_kinds_ok": true,
+    "graph_states": {},
+    "graph_states_ok": true,
+    "graph_why": "",
+    "graph_ok4": true,
+    "graph_ok": true,
+    "end_ok": true,
+    "end_ok4": true
+   },
+   {
+    "id": "H20",
+    "host": "pop",
+    "found": [
+     "T1557.002",
+     "T1557",
+     "T1557.001",
+     "T1205",
+     "T1018"
+    ],
+    "search_ok": true,
+    "search_hit": "T1557.002",
+    "graph_tech": "T1557.002",
+    "graph_kinds": [
+     "통신"
+    ],
+    "graph_extra": [
+     "통신"
+    ],
+    "graph_extra4": [
+     "통신"
+    ],
+    "graph_change_ok": true,
+    "graph_kinds_ok": false,
+    "graph_states": {},
+    "graph_states_ok": true,
+    "graph_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+    "graph_ok4": false,
+    "graph_ok": false,
+    "end_ok": false,
+    "end_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+    "end_ok4": false
+   }
+  ]
+ },
+ "baselines": [
+  {
+   "name": "처음",
+   "pack_hash": "b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f",
+   "graph_hash": "690aaf08503b164af1c7b4ffedd4bc2a5aa174deead27578aaa89b48ebd57c47",
+   "pairs": 0,
+   "questions": 20,
+   "search_ok": 18,
+   "kinds_ok": 17,
+   "states_ok": 20,
+   "graph_ok": 17,
+   "end_ok": 15,
+   "graph_ok4": 8,
+   "extra_n": 12,
+   "end_ok4": 8,
+   "change_ok": 15,
+   "per": [
+    {
+     "id": "H01",
+     "host": "relay",
+     "found": [
+      "T1565.001",
+      "T1102.003",
+      "T1564.002",
+      "T1484.002",
+      "T1565.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1565.001",
+     "graph_tech": "T1565.001",
+     "graph_kinds": [
+      "변경"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H02",
+     "host": "remote",
+     "found": [
+      "T1056.003",
+      "T1110.001",
+      "T1056.001",
+      "T1110.004",
+      "T1552.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1056.003",
+     "graph_tech": "T1056.003",
+     "graph_kinds": [
+      "변경"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H03",
+     "host": "dns",
+     "found": [
+      "T1557.001",
+      "T1599",
+      "T1090.001",
+      "T1095",
+      "T1040"
+     ],
+     "search_ok": false,
+     "search_hit": null,
+     "graph_tech": "T1557",
+     "graph_kinds": [
+      "로그",
+      "변경",
+      "통신"
+     ],
+     "graph_extra": [
+      "로그",
+      "통신"
+     ],
+     "graph_extra4": [
+      "통신"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": false,
+     "end_ok4": false
+    },
+    {
+     "id": "H04",
+     "host": "mx",
+     "found": [
+      "T1564.008",
+      "T1137.005",
+      "T1114.003",
+      "T1667",
+      "T1098.002"
+     ],
+     "search_ok": true,
+     "search_hit": "T1114.003",
+     "graph_tech": "T1114.003",
+     "graph_kinds": [
+      "로그",
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "변경",
+      "프로세스"
+     ],
+     "graph_change_ok": false,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "로그": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H05",
+     "host": "mx",
+     "found": [
+      "T1667",
+      "T1071.003",
+      "T1489",
+      "T1564.008",
+      "T1566.003"
+     ],
+     "search_ok": false,
+     "search_hit": null,
+     "graph_tech": "T1685",
+     "graph_kinds": [
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": false,
+     "end_ok4": false
+    },
+    {
+     "id": "H06",
+     "host": "llm",
+     "found": [
+      "T1546.018",
+      "T1059.006",
+      "T1546.013",
+      "T1204.005",
+      "T1218.013"
+     ],
+     "search_ok": true,
+     "search_hit": "T1546.018",
+     "graph_tech": "T1546.018",
+     "graph_kinds": [
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "변경"
+     ],
+     "graph_extra4": [
+      "변경"
+     ],
+     "graph_change_ok": false,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H07",
+     "host": "app",
+     "found": [
+      "T1059.005",
+      "T1036.012",
+      "T1505.004",
+      "T1190",
+      "T1505.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1505.003",
+     "graph_tech": "T1505.003",
+     "graph_kinds": [
+      "로그인",
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "로그인",
+      "변경"
+     ],
+     "graph_extra4": [
+      "로그인",
+      "변경"
+     ],
+     "graph_change_ok": false,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H08",
+     "host": "vdi02",
+     "found": [
+      "T1546.013",
+      "T1137.004",
+      "T1546.004",
+      "T1546.005",
+      "T1137.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1546.013",
+     "graph_tech": "T1546.013",
+     "graph_kinds": [
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "변경"
+     ],
+     "graph_extra4": [
+      "변경"
+     ],
+     "graph_change_ok": false,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집안함"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H09",
+     "host": "pc",
+     "found": [
+      "T1561.002",
+      "T1542.003",
+      "T1542",
+      "T1601.001",
+      "T1561"
+     ],
+     "search_ok": true,
+     "search_hit": "T1542.003",
+     "graph_tech": "T1542.003",
+     "graph_kinds": [
+      "변경"
+     ],
+     "graph_extra": [
+      "변경"
+     ],
+     "graph_extra4": [
+      "변경"
+     ],
+     "graph_change_ok": false,
+     "graph_kinds_ok": false,
+     "graph_states": {},
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 없음, 나옴 ['변경']",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 없음, 나옴 ['변경']",
+     "end_ok4": false
+    },
+    {
+     "id": "H10",
+     "host": "backupsrv",
+     "found": [
+      "T1489",
+      "T1036.010",
+      "T1485",
+      "T1496.002"
+     ],
+     "search_ok": true,
+     "search_hit": "T1489",
+     "graph_tech": "T1489",
+     "graph_kinds": [
+      "로그인",
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H11",
+     "host": "db",
+     "found": [
+      "T1190",
+      "T1499.004",
+      "T1499.003",
+      "T1203",
+      "T1056"
+     ],
+     "search_ok": true,
+     "search_hit": "T1499.004",
+     "graph_tech": "T1499.004",
+     "graph_kinds": [
+      "로그",
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집",
+      "로그": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H12",
+     "host": "fw",
+     "found": [
+      "T1686.002",
+      "T1686",
+      "T1599",
+      "T1686.003",
+      "T1090"
+     ],
+     "search_ok": true,
+     "search_hit": "T1686.002",
+     "graph_tech": "T1686.002",
+     "graph_kinds": [
+      "로그인",
+      "변경",
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "로그인",
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H13",
+     "host": "remote",
+     "found": [
+      "T1133",
+      "T1686.002",
+      "T1190",
+      "T1210",
+      "T1078"
+     ],
+     "search_ok": true,
+     "search_hit": "T1133",
+     "graph_tech": "T1133",
+     "graph_kinds": [
+      "로그",
+      "로그인",
+      "통신"
+     ],
+     "graph_extra": [
+      "로그",
+      "통신"
+     ],
+     "graph_extra4": [
+      "통신"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "로그인": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H14",
+     "host": "relay",
+     "found": [
+      "T1048",
+      "T1048.003",
+      "T1048.002",
+      "T1048.001",
+      "T1041"
+     ],
+     "search_ok": true,
+     "search_hit": "T1048",
+     "graph_tech": "T1048.003",
+     "graph_kinds": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": false,
+     "graph_states": {
+      "반출": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 ['반출'], 나옴 ['통신', '프로세스']",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 ['반출'], 나옴 ['변경', '통신', '프로세스']",
+     "end_ok4": false
+    },
+    {
+     "id": "H15",
+     "host": "aihub",
+     "found": [
+      "T1698",
+      "T1684",
+      "T1700",
+      "T1195.001",
+      "T1566.001"
+     ],
+     "search_ok": true,
+     "search_hit": "T1698",
+     "graph_tech": "T1698",
+     "graph_kinds": [
+      "로그"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "로그": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H16",
+     "host": "desktop",
+     "found": [
+      "T1496.001",
+      "T1496",
+      "T1213.002",
+      "T1027.003",
+      "T1657"
+     ],
+     "search_ok": true,
+     "search_hit": "T1496.001",
+     "graph_tech": "T1496.001",
+     "graph_kinds": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "통신"
+     ],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H17",
+     "host": "app",
+     "found": [
+      "T1205",
+      "T1205.001",
+      "T1571",
+      "T1568.003",
+      "T1090"
+     ],
+     "search_ok": true,
+     "search_hit": "T1205",
+     "graph_tech": "T1205.001",
+     "graph_kinds": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "통신": "차단만"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H18",
+     "host": "jump",
+     "found": [
+      "T1570",
+      "T1105",
+      "T1090.001",
+      "T1071.002",
+      "T1092"
+     ],
+     "search_ok": true,
+     "search_hit": "T1570",
+     "graph_tech": "T1570",
+     "graph_kinds": [
+      "프로세스"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집안함"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H19",
+     "host": "vdi03",
+     "found": [
+      "T1027.006",
+      "T1564.007",
+      "T1543.003",
+      "T1027.011",
+      "T1027.013"
+     ],
+     "search_ok": true,
+     "search_hit": "T1027.011",
+     "graph_tech": "T1027.011",
+     "graph_kinds": [],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {},
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H20",
+     "host": "pop",
+     "found": [
+      "T1557.002",
+      "T1557",
+      "T1557.001",
+      "T1205",
+      "T1018"
+     ],
+     "search_ok": true,
+     "search_hit": "T1557.002",
+     "graph_tech": "T1557.002",
+     "graph_kinds": [
+      "통신"
+     ],
+     "graph_extra": [
+      "통신"
+     ],
+     "graph_extra4": [
+      "통신"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": false,
+     "graph_states": {},
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+     "end_ok4": false
+    }
+   ]
+  },
+  {
+   "name": "4차",
+   "pack_hash": "b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f",
+   "graph_hash": "b3f3f0638b2b379bd3bcf28a1a261fc5182ac6124ff112a63c30997872c2f78a",
+   "pairs": 6,
+   "questions": 20,
+   "search_ok": 18,
+   "kinds_ok": 16,
+   "states_ok": 20,
+   "graph_ok": 16,
+   "end_ok": 14,
+   "graph_ok4": 9,
+   "extra_n": 9,
+   "end_ok4": 9,
+   "change_ok": 18,
+   "per": [
+    {
+     "id": "H01",
+     "host": "relay",
+     "found": [
+      "T1565.001",
+      "T1102.003",
+      "T1564.002",
+      "T1484.002",
+      "T1565.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1565.001",
+     "graph_tech": "T1565.001",
+     "graph_kinds": [],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": false,
+     "graph_kinds_ok": false,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 ['변경'], 나옴 없음",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 ['변경'], 나옴 없음",
+     "end_ok4": false
+    },
+    {
+     "id": "H02",
+     "host": "remote",
+     "found": [
+      "T1056.003",
+      "T1110.001",
+      "T1056.001",
+      "T1110.004",
+      "T1552.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1056.003",
+     "graph_tech": "T1056.003",
+     "graph_kinds": [],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": false,
+     "graph_kinds_ok": false,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 ['변경'], 나옴 없음",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 ['변경'], 나옴 없음",
+     "end_ok4": false
+    },
+    {
+     "id": "H03",
+     "host": "dns",
+     "found": [
+      "T1557.001",
+      "T1599",
+      "T1090.001",
+      "T1095",
+      "T1040"
+     ],
+     "search_ok": false,
+     "search_hit": null,
+     "graph_tech": "T1557",
+     "graph_kinds": [
+      "로그",
+      "변경",
+      "통신"
+     ],
+     "graph_extra": [
+      "로그",
+      "통신"
+     ],
+     "graph_extra4": [
+      "통신"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": false,
+     "end_ok4": false
+    },
+    {
+     "id": "H04",
+     "host": "mx",
+     "found": [
+      "T1564.008",
+      "T1137.005",
+      "T1114.003",
+      "T1667",
+      "T1098.002"
+     ],
+     "search_ok": true,
+     "search_hit": "T1114.003",
+     "graph_tech": "T1114.003",
+     "graph_kinds": [
+      "로그",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "로그": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H05",
+     "host": "mx",
+     "found": [
+      "T1667",
+      "T1071.003",
+      "T1489",
+      "T1564.008",
+      "T1566.003"
+     ],
+     "search_ok": false,
+     "search_hit": null,
+     "graph_tech": "T1685",
+     "graph_kinds": [
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": false,
+     "end_ok4": false
+    },
+    {
+     "id": "H06",
+     "host": "llm",
+     "found": [
+      "T1546.018",
+      "T1059.006",
+      "T1546.013",
+      "T1204.005",
+      "T1218.013"
+     ],
+     "search_ok": true,
+     "search_hit": "T1546.018",
+     "graph_tech": "T1546.018",
+     "graph_kinds": [
+      "프로세스"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H07",
+     "host": "app",
+     "found": [
+      "T1059.005",
+      "T1036.012",
+      "T1505.004",
+      "T1190",
+      "T1505.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1505.003",
+     "graph_tech": "T1505.003",
+     "graph_kinds": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "로그인"
+     ],
+     "graph_extra4": [
+      "로그인"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H08",
+     "host": "vdi02",
+     "found": [
+      "T1546.013",
+      "T1137.004",
+      "T1546.004",
+      "T1546.005",
+      "T1137.003"
+     ],
+     "search_ok": true,
+     "search_hit": "T1546.013",
+     "graph_tech": "T1546.013",
+     "graph_kinds": [
+      "프로세스"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집안함"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H09",
+     "host": "pc",
+     "found": [
+      "T1561.002",
+      "T1542.003",
+      "T1542",
+      "T1601.001",
+      "T1561"
+     ],
+     "search_ok": true,
+     "search_hit": "T1542.003",
+     "graph_tech": "T1542.003",
+     "graph_kinds": [],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {},
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H10",
+     "host": "backupsrv",
+     "found": [
+      "T1489",
+      "T1036.010",
+      "T1485",
+      "T1496.002"
+     ],
+     "search_ok": true,
+     "search_hit": "T1489",
+     "graph_tech": "T1489",
+     "graph_kinds": [
+      "로그인",
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H11",
+     "host": "db",
+     "found": [
+      "T1190",
+      "T1499.004",
+      "T1499.003",
+      "T1203",
+      "T1056"
+     ],
+     "search_ok": true,
+     "search_hit": "T1499.004",
+     "graph_tech": "T1499.004",
+     "graph_kinds": [
+      "로그",
+      "변경",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집",
+      "로그": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H12",
+     "host": "fw",
+     "found": [
+      "T1686.002",
+      "T1686",
+      "T1599",
+      "T1686.003",
+      "T1090"
+     ],
+     "search_ok": true,
+     "search_hit": "T1686.002",
+     "graph_tech": "T1686.002",
+     "graph_kinds": [
+      "로그인",
+      "변경",
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "로그인",
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "로그인",
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "변경": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H13",
+     "host": "remote",
+     "found": [
+      "T1133",
+      "T1686.002",
+      "T1190",
+      "T1210",
+      "T1078"
+     ],
+     "search_ok": true,
+     "search_hit": "T1133",
+     "graph_tech": "T1133",
+     "graph_kinds": [
+      "로그",
+      "로그인",
+      "통신"
+     ],
+     "graph_extra": [
+      "로그",
+      "통신"
+     ],
+     "graph_extra4": [
+      "통신"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "로그인": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": false,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": false
+    },
+    {
+     "id": "H14",
+     "host": "relay",
+     "found": [
+      "T1048",
+      "T1048.003",
+      "T1048.002",
+      "T1048.001",
+      "T1041"
+     ],
+     "search_ok": true,
+     "search_hit": "T1048",
+     "graph_tech": "T1048.003",
+     "graph_kinds": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra4": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": false,
+     "graph_states": {
+      "반출": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 ['반출'], 나옴 ['통신', '프로세스']",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 ['반출'], 나옴 ['통신', '프로세스']",
+     "end_ok4": false
+    },
+    {
+     "id": "H15",
+     "host": "aihub",
+     "found": [
+      "T1698",
+      "T1684",
+      "T1700",
+      "T1195.001",
+      "T1566.001"
+     ],
+     "search_ok": true,
+     "search_hit": "T1698",
+     "graph_tech": "T1698",
+     "graph_kinds": [
+      "로그"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "로그": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H16",
+     "host": "desktop",
+     "found": [
+      "T1496.001",
+      "T1496",
+      "T1213.002",
+      "T1027.003",
+      "T1657"
+     ],
+     "search_ok": true,
+     "search_hit": "T1496.001",
+     "graph_tech": "T1496.001",
+     "graph_kinds": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "통신"
+     ],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H17",
+     "host": "app",
+     "found": [
+      "T1205",
+      "T1205.001",
+      "T1571",
+      "T1568.003",
+      "T1090"
+     ],
+     "search_ok": true,
+     "search_hit": "T1205",
+     "graph_tech": "T1205.001",
+     "graph_kinds": [
+      "통신",
+      "프로세스"
+     ],
+     "graph_extra": [
+      "프로세스"
+     ],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "통신": "차단만"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H18",
+     "host": "jump",
+     "found": [
+      "T1570",
+      "T1105",
+      "T1090.001",
+      "T1071.002",
+      "T1092"
+     ],
+     "search_ok": true,
+     "search_hit": "T1570",
+     "graph_tech": "T1570",
+     "graph_kinds": [
+      "프로세스"
+     ],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {
+      "프로세스": "수집안함"
+     },
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H19",
+     "host": "vdi03",
+     "found": [
+      "T1027.006",
+      "T1564.007",
+      "T1543.003",
+      "T1027.011",
+      "T1027.013"
+     ],
+     "search_ok": true,
+     "search_hit": "T1027.011",
+     "graph_tech": "T1027.011",
+     "graph_kinds": [],
+     "graph_extra": [],
+     "graph_extra4": [],
+     "graph_change_ok": true,
+     "graph_kinds_ok": true,
+     "graph_states": {},
+     "graph_states_ok": true,
+     "graph_why": "",
+     "graph_ok4": true,
+     "graph_ok": true,
+     "end_ok": true,
+     "end_ok4": true
+    },
+    {
+     "id": "H20",
+     "host": "pop",
+     "found": [
+      "T1557.002",
+      "T1557",
+      "T1557.001",
+      "T1205",
+      "T1018"
+     ],
+     "search_ok": true,
+     "search_hit": "T1557.002",
+     "graph_tech": "T1557.002",
+     "graph_kinds": [
+      "통신"
+     ],
+     "graph_extra": [
+      "통신"
+     ],
+     "graph_extra4": [
+      "통신"
+     ],
+     "graph_change_ok": true,
+     "graph_kinds_ok": false,
+     "graph_states": {},
+     "graph_states_ok": true,
+     "graph_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+     "graph_ok4": false,
+     "graph_ok": false,
+     "end_ok": false,
+     "end_why": "기록 종류: 정답 없음, 나옴 ['통신']",
+     "end_ok4": false
+    }
+   ]
+  }
+ ]
+}

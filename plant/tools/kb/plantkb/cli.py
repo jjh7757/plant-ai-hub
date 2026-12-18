@@ -117,7 +117,8 @@ def main(argv: list[str] | None = None) -> int:
         _out("볼 기록 요소" + ("(상위 기법에서 물려받음)" if any(x.get("inherited") for x in r["look_at"]) else ""))
         for x in r["look_at"]:
             logs = ", ".join(f"{l['name']}" + (f"[{l['channel']}]" if l["channel"] else "") for l in x["log_sources"][:3])
-            _out(f"  {x['component']:<8} {x['record']:<6} {x['needs']:<40} {logs}" + ("  [기법 단위 짝]" if x.get("by") == "pair" else ""))
+            _out(f"  {x['component']:<8} {x['record']:<6} {x['needs']:<40} {logs}" + ("  [기법 단위 짝]" if x.get("by") == "pair" else "")
+                 + (f"  [{x['method']}로 모을 때만]" if x.get("method") else ""))
         if not r["look_at"]:
             _out("  (탐지 관계 없음)")
         _out("")

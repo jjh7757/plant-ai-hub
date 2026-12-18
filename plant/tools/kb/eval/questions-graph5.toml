@@ -1,0 +1,122 @@
+# 그래프 연결 시험 다섯째 판 질문. 짝 표(kb-map.toml·map.json·pairs.json)를 보지 않은 에이전트가 2026-12-18에 썼다.
+# ROUND3·ROUND4 질문과 같은 모양(id, host, ko, en). host는 수집기 구성 정보(plantcollect graph build --demo)에 있는 서버 이름이다.
+# ROUND3(gold-graph.toml)·ROUND4(gold-graph4.toml) 정답에 있는 기법 번호는 쓰지 않았다.
+[[q]]
+id = "K01"
+host = "remote"
+ko = "remote 서버의 원격 접속 게이트웨이 설정 파일(Caddyfile)의 tls 부분에 TLS 1.0과 약한 암호 묶음만 허용하는 줄이 추가됐다."
+en = "the TLS settings on the perimeter gateway are changed to allow only old protocol versions and weak cipher suites so the traffic can be decrypted"
+
+[[q]]
+id = "K02"
+host = "fw"
+ko = "fw의 방화벽 규칙 파일에서 사흘 전에 새로 생겼던 바깥 주소 허용 줄이, 그 주소로 자료가 나간 직후 다시 지워졌다."
+en = "adversary deletes the network configuration changes they made earlier, such as a firewall allow rule, to clean up evidence of their connections"
+
+[[q]]
+id = "K03"
+host = "remote"
+ko = "remote 서버의 원격 접속 게이트웨이가 2단계 인증(TOTP) 설정이 빠진 채로 다시 시작됐고, 그 뒤로 비밀번호만으로 로그인이 성공한다."
+en = "adversary turns off the second authentication factor on the remote access gateway so stolen passwords alone are enough to log in"
+
+[[q]]
+id = "K04"
+host = "mx"
+ko = "mx 서버의 메일함 서비스 로그에, 보안팀 경보 메일이 한 직원에게 들어오자마자 그 사람의 메일함 규칙대로 휴지통으로 옮겨지고 읽음 표시된 줄이 이어진다."
+en = "a rule in a compromised mailbox automatically moves security warnings and replies to a hidden folder or deletes them so the user never sees them"
+
+[[q]]
+id = "K05"
+host = "jump"
+ko = "jump 서버에서 관리자 계정 홈 폴더의 .ssh/authorized_keys에 처음 보는 공개키 한 줄이 덧붙여졌다."
+en = "adversary appends their own public key to a user's authorized keys file so they can log in over secure shell later without a password"
+
+[[q]]
+id = "K06"
+host = "backupsrv"
+ko = "backupsrv에서 백업 폴더와 백업 스크립트의 권한이 한꺼번에 777로 바뀌고 소유자가 nobody로 바뀌었다."
+en = "chmod and chown are run recursively so files and directories that were protected become writable by anyone"
+
+[[q]]
+id = "K07"
+host = "db"
+ko = "db 서버의 공유 폴더(445)에 있던 업무 문서와 실행 파일 여러 개가 같은 시각에 바뀌었고, 그 파일을 연 사람마다 같은 낯선 코드가 실행됐다."
+en = "adversary adds malicious code to legitimate files on a shared network drive so anyone who opens them gets infected"
+
+[[q]]
+id = "K08"
+host = "llm"
+ko = "llm 서버의 시작 스크립트(rc.local, /etc/local.d)에 줄이 하나 늘었고, 서버가 다시 뜰 때마다 낯선 프로그램이 함께 뜬다."
+en = "adversary edits the system startup run-control scripts so their program is launched automatically every time the machine boots"
+
+[[q]]
+id = "K09"
+host = "desktop"
+ko = "desktop에서 원래 돌던 다른 채굴 프로그램과 원격 접속 도구 프로세스가 kill -9로 잇달아 끝났고, 처음 보는 프로그램 하나만 남아 계속 돈다."
+en = "after taking over a host, the attacker kills competing malware and shuts down the vulnerable service they came in through so no other intruder can use the machine"
+
+[[q]]
+id = "K10"
+host = "db"
+ko = "db 서버의 DB 컨테이너가 강제로 멈춘(종료 코드 137) 뒤 다시 시작하자 데이터 파일을 읽을 수 없다는 오류를 내고 곧바로 멈췄다. 데이터 파일은 무작위 값으로 덮어써져 있었다."
+en = "adversary overwrites database and data files with random bytes so the data cannot be recovered, stopping the service first so the files are not locked"
+
+[[q]]
+id = "K11"
+host = "pc"
+ko = "pc에서 같은 낯선 프로그램이 여러 번 실행됐는데, 처음 뜬 하나만 계속 돌고 나중에 뜬 것은 곧바로 끝났다."
+en = "malware checks for a named mutex or lock file at startup and exits right away if another copy is already running on the host"
+
+[[q]]
+id = "K12"
+host = "remote"
+ko = "remote 서버의 원격 접속 게이트웨이 로그에 바깥 주소에서 이상하게 긴 요청과 500 오류가 몰린 직후, 게이트웨이의 자바 프로그램 밑에서 셸(sh)이 자식으로 떴다."
+en = "an attacker sends crafted requests to a vulnerability in an internet-facing web application and gets it to run a shell on the server"
+
+[[q]]
+id = "K13"
+host = "dns"
+ko = "dns 서버의 질의 기록에, desktop이 같은 바깥 도메인 아래의 길고 무작위한 이름을 몇 초마다 묻는 줄이 하루 종일 이어진다."
+en = "malware hides its command and control messages inside DNS queries and responses for long random subdomains of an attacker domain"
+
+[[q]]
+id = "K14"
+host = "relay"
+ko = "relay 서버의 반출 기록에, 한 직원이 개인 메일 도메인으로 크기가 거의 같은(약 5MB) 분할 압축 파일을 몇 분 간격으로 수십 통 보낸 줄이 이어진다."
+en = "data is split into chunks of a fixed size and sent out a little at a time so no single transfer exceeds monitoring thresholds"
+
+[[q]]
+id = "K15"
+host = "aihub"
+ko = "aihub 서버의 컨테이너 안에서 호스트 디스크를 mount하고 nsenter로 호스트 쪽 셸을 띄우는 명령이 돌았다."
+en = "from inside a container, the attacker mounts the host filesystem or joins the host namespaces to break out and run commands on the underlying host"
+
+[[q]]
+id = "K16"
+host = "fw"
+ko = "fw에서 모든 인터페이스를 잡는 tcpdump가 몇 시간째 돌며 /tmp에 큰 캡처 파일을 쓰고 있다."
+en = "a packet capture tool is run on a network chokepoint to record traffic and collect credentials sent in clear text"
+
+[[q]]
+id = "K17"
+host = "vdi03"
+ko = "vdi03에서 일반 사용자가 net user /domain과 net group \"Domain Admins\" /domain 같은 명령을 잇달아 실행했다."
+en = "adversary lists the users and admin group members of the Active Directory domain to find accounts worth targeting"
+
+[[q]]
+id = "K18"
+host = "dc01"
+ko = "dc01에서 일반 직원 계정 하나가 Domain Admins 그룹의 구성원으로 새로 들어갔다."
+en = "adversary adds a compromised account to a privileged local or domain group to keep elevated access"
+
+[[q]]
+id = "K19"
+host = "pop"
+ko = "pop 단말 뒷면에 처음 보는 작은 장치가 USB와 HDMI로 꽂혀 있었고, 단말에는 키보드·마우스 장치가 하나 더 잡혀 있다."
+en = "a small IP-KVM device is physically plugged into a machine so the attacker can control its keyboard, video and mouse remotely, outside the operating system's software"
+
+[[q]]
+id = "K20"
+host = "remote"
+ko = "remote 서버의 로그인 기록에, 설치 때 기본으로 만들어지는 관리자 계정(guacadmin)이 바깥 주소에서 로그인에 성공한 줄이 있다."
+en = "adversary signs in with a built-in account whose factory default password was never changed"
