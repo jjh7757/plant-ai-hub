@@ -404,7 +404,7 @@ thinking = "medium"          # low · medium · high · xhigh · max. 생각을 
 - **되묻기는 조사 한 건에 한 번이다.** 되돌린 결론은 그 차례의 조회 줄(`held`)에 보관하고, 되묻는 호출이 실패하거나 차례·시간이 모자라면 보관한 첫 결론을 확정한다(규칙 판정으로 떨어지지 않는다). 마지막 차례·남은 시간 10초 미만·다루지 않은 묶음 6개 이상이면 되묻지 않고 허브 표기만 한다.
   보지 않은 변경은 되묻지 않는다(`changes_unseen`에 서버·서비스·건수만).
 - **감사 `LLM호출` 세부**: 늘 `switches`(스위치 값)·`guidance_sha`(켠 장치의 문구 해시 앞 12자)·`rules_sha`(시각을 붙이기 전 머리말의 해시). 켠 장치에 따라 `findings`·`findings_dropped`, `reask`(0·1)·`reask_reasons`(`changes`·`cause_cut`)·`changes_unaddressed`·`changes_unseen`·`cause_cut`.
-- **스위치와 무관한 공통 수정**(두 팔 공통): D6 조사 기록·결론의 글에서 이 조사의 기록(`rec.processes`의 명령줄·서비스, `rec.changes`·`rec.logs`의 서비스 칸)에 그대로 있는 파일 이름은 지우지 않고 `x[.]sh`로 남긴다(기록에 없는 이름은 지금처럼 지운다). D7 `rec.processes` 설명에 수집 주기를, `sys.where`의 `topic` 설명에서 예시를 뺀다.
+- **스위치와 무관한 공통 수정**(두 팔 공통): D6 조사 기록·결론의 글에서 이 조사의 기록(`rec.processes`의 명령줄·서비스, `rec.changes`·`rec.logs`의 서비스 칸)에 그대로 있는 파일 이름과 [프로그램 대조]에 허브가 적은 구성 밖 프로그램 이름은 지우지 않고 `x[.]sh`로 남긴다. 이미 `x[.]sh`인 글(에이전트가 결론의 원인 글을 조사 기록에 그대로 올린 것)도 남는다(기록에 없는 이름은 지금처럼 지운다). D7 `rec.processes` 설명에 수집 주기를, `sys.where`의 `topic` 설명에서 예시를 뺀다.
 - 상태 화면(`GET /api/v1/lg/status`)의 `investigate`에 다섯 값이 보인다(추가 칸).
 
 ## 사내 모델 경로 (04)

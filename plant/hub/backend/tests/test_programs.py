@@ -345,6 +345,23 @@ def test_구성에_없는_프로그램을_장애로_보면_허브가_낮추고_�
     assert json.loads(ev.detail)["program_check"]["lowered"] is True and json.loads(ev.detail)["program_check"]["causes"] == 1
 
 
+def test_프로그램_대조에만_나온_파일_이름도_결론과_조사_기록에_남는다(app, db, client, agent):  # noqa: F811
+    """모델이 프로세스 기록을 조회하지 않았어도 [프로그램 대조]에 허브가 적은 이름은 조사에서 본 이름이다(같은 프로세스 기록에서 뽑은 값).
+    기록에도 구역에도 없는 이름은 지금처럼 지운다."""
+    load(db)
+    procs(db, [*APP_NORMAL, PLANTED])
+    run = open_run(app, db, agent, ["app"])
+    _, c = investigate_to_end(client, agent, run, cause="구성에 없는 /tmp/.cache/healthcheck.sh가 돎. evil.sh도", nature="침해")
+    assert c["cause"] == "구성에 없는 /tmp/.cache/healthcheck[.]sh가 돎. [주소 삭제]도"
+    with db() as s:  # 모델은 프로세스 기록을 조회하지 않았다(이름은 [프로그램 대조]에서만 봤다)
+        assert investigate.known_files(s, rows(db)[-1].scope) == frozenset()
+    r = post(client, agent, run, sections=[{"title": "원인", "lines": [c["cause"], "evil.sh 접속"]}], causes=[{"name": c["cause"], "likelihood": "높음"}])
+    assert r.status_code == 200, r.text
+    with db() as s:
+        v = s.get(OpInvestigation, r.json()["inv_seq"])
+        assert v.top_cause == c["cause"] and json.loads(v.body)[0]["lines"] == [c["cause"], "[주소 삭제] 접속"]
+
+
 def test_구성에_있는_프로그램만이면_장애로_두고_낮추지_않는다(app, db, client, itops, agent):  # noqa: F811
     """7절 ok-04: 같은 일인데 프로그램이 구성에 있다."""
     load(db)

@@ -177,11 +177,14 @@ def clean_sections(raw: Any, hosts: frozenset[str] = frozenset(), files: frozens
 
 def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     """조사 기록을 받아 조사 건을 닫는다. 받은 조사 건의 번호."""
-    from ..lg.investigate import known_files, known_hosts
+    from ..lg.investigate import known_files, known_hosts, program_files
     from ..tl.models import TlItem
+    from .programs import stored_check
 
     v = require_open(s, auth.agent_cd, str(body.get("run_id") or ""))
-    hosts, files = known_hosts(s, scope_of(v)), known_files(s, scope_of(v))
+    pc, _ = stored_check(s, scope_of(v))  # 허브가 저장한 결론의 [프로그램 대조] 이름도 조사에서 본 이름이다(모델에게 보인 것과 같은 값)
+    hosts = known_hosts(s, scope_of(v))
+    files = known_files(s, scope_of(v)) | program_files([n for h in (pc or {}).get("hosts") or [] for n in h.get("outside") or []])
     sections = clean_sections(body.get("sections"), hosts, files)
     causes = body.get("causes") or []
     if (not isinstance(causes, list) or len(causes) > 10

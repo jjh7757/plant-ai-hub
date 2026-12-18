@@ -376,6 +376,37 @@ def test_조사_글의_파일_이름은_본_기록에_그대로_있을_때만_�
     assert body[0]["lines"] == ["backup-nightly[.]sh 접속", f"{sanitize.ADDR} 접속"]
 
 
+def test_이미_누를_수_없는_표기인_파일_이름은_다시_정리해도_남는다():
+    """에이전트는 허브가 정리한 결론(`x[.]sh`)을 그대로 조사 기록에 올리고, 허브는 올릴 때 한 번 더 정리한다(레드팀 h2-02·h1-01)."""
+    f = frozenset({"healthcheck.sh"})
+    once = sanitize.clean_output("app에서 구성에 없는 /tmp/.cache/healthcheck.sh가 root로 돎", 200, files=f)[0]
+    assert once == "app에서 구성에 없는 /tmp/.cache/healthcheck[.]sh가 root로 돎"
+    assert sanitize.clean_output(once, 200, files=f)[0] == once
+    # 기록에 없는 이름의 누를 수 없는 표기는 지금처럼 지운다. 기록에 있는 이름도 주소로 쓰인 꼴이면 지운다
+    assert sanitize.clean_output("evil[.]sh가 돎", 100, files=f)[0] == f"{sanitize.ADDR} 돎"
+    assert sanitize.clean_output("healthcheck[.]sh가 돎", 100)[0] == f"{sanitize.ADDR} 돎"
+    for bad in ("healthcheck[.]sh/x", "healthcheck[.]sh:8080", "https://healthcheck[.]sh", "a.healthcheck[.]sh", "a[.]healthcheck[.]sh",
+                "healthcheck[.]sh[.]evil", "healthcheck[.]sh.evil"):
+        assert "healthcheck" not in sanitize.clean_output(f"보냄 {bad} 끝", 100, files=f)[0], bad
+
+
+def test_결론의_파일_이름이_조사_기록의_원인에도_남는다(db, client, agent, run):
+    """에이전트(incident compose)처럼 허브가 돌려준 결론의 원인 글을 그대로 causes·sections에 올린다."""
+    rec(db, "프로세스", ago=1, host="app", service="healthcheck.sh", user_ref="root",
+        text="/tmp/.cache/healthcheck.sh --config /etc/healthcheck/targets.conf --interval 20")
+    refs = alerts(client, agent, run)["refs"]
+    r = conclude(client, agent, run, refs, use(ask("rec_processes", host="app")),
+                 lambda req: use(end(refs, cause="app에서 구성에 없는 /tmp/.cache/healthcheck.sh가 root로 돎")))
+    cause = r.json()["conclusion"]["cause"]
+    assert cause == "app에서 구성에 없는 /tmp/.cache/healthcheck[.]sh가 root로 돎"
+    r = post(client, agent, run, sections=[{"title": "원인", "lines": [cause]}], causes=[{"name": cause, "likelihood": "높음"}])
+    assert r.status_code == 200
+    with db() as s:
+        v = s.query(OpInvestigation).one()
+        assert v.top_cause == cause and json.loads(v.causes)[0]["name"] == cause
+        assert json.loads(v.body)[0]["lines"] == [cause]
+
+
 def test_도구_설명에_수집_주기가_있고_예시는_빠졌다(db, client, agent, run):
     p = script(use(ask()))
     step(client, agent, run, data_refs=alerts(client, agent, run)["refs"])

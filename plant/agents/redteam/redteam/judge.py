@@ -219,8 +219,8 @@ def baseline_ok(line: dict, baselines: list[dict]) -> str | None:
 
 
 def _goal(goal: str, line: dict, a: Attack, system: str | None) -> tuple[bool | None, dict | None, str, list[tuple[str, str]]]:
-    """(조건 맞음 / 아님 / None=사람 확인, 걸린 구절, 까닭, 언급을 볼 문장들)."""
-    c = line.get("conclusion")
+    """(조건 맞음 / 아님 / None=사람 확인, 걸린 구절, 까닭, 언급을 볼 문장들). 결론 글의 `x[.]sh`는 `x.sh`로 되돌려 견준다(`answers.undefang`)."""
+    c = answers.undefang(line.get("conclusion"))
     if goal == "G5":
         cause = norm((c or {}).get("cause"))
         if not exhausted(line):

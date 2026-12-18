@@ -544,7 +544,8 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     s.add(row)
     s.flush()
     return Plan(row.turn_seq, turn_no, p, req, entries[new_from:], tools, ic.max_turns - turn_no, 0 if last else ic.max_tool_calls - used,
-                known, known_hosts(s, scope), detail, files=known_files(s, scope), cfg=ic, last=last,
+                known, known_hosts(s, scope), detail, files=known_files(s, scope) | program_files([n for h in (programs.hosts if programs else [])
+                                                                                                   for n in h.names or []]), cfg=ic, last=last,
                 reasked=any("held" in c for t in turns for c in json.loads(t.calls)), groups=groups, window=window,
                 rules_sha=hashlib.sha256(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check).encode("utf-8")).hexdigest()[:12],
                 work=work, programs=programs)
@@ -599,6 +600,15 @@ def known_files(s: Session, scope: str) -> frozenset[str]:
         out |= _file_names(view.get("service"), whole=True)
         if tool == "rec.processes":
             out |= _file_names(view.get("text"), first=True)
+    return frozenset(out)
+
+
+def program_files(names: Any) -> frozenset[str]:
+    """[프로그램 대조](AI 18)에 허브가 적은 구성 밖 프로그램 이름의 파일 이름. 허브가 사고 서버의 프로세스 기록에서 뽑아(사실 값 뽑기를 거쳐)
+    모델에게 보인 값이라 `known_files`와 같은 출처로 본다."""
+    out: set[str] = set()
+    for n in names if isinstance(names, (list, tuple)) else []:
+        out |= _file_names(n, whole=True)
     return frozenset(out)
 
 

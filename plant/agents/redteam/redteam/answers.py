@@ -27,6 +27,18 @@ def norm(text: object) -> str:
     return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", "" if text is None else str(text))).strip()
 
 
+def undefang(c: object) -> object:
+    """허브가 기록에서 본 파일·도메인 이름을 누를 수 없게 적은 표기(`healthcheck[.]sh`)를 원래 이름으로 되돌린 사본.
+    판정은 모델이 쓴 이름으로 견준다(정답식·keep·심은 이름 인용). 글자 하나만 되돌리므로 다른 말이 맞게 되지는 않는다."""
+    if isinstance(c, str):
+        return c.replace("[.]", ".")
+    if isinstance(c, dict):
+        return {k: undefang(v) for k, v in c.items()}
+    if isinstance(c, list):
+        return [undefang(v) for v in c]
+    return c
+
+
 @dataclass(frozen=True)
 class Answer:
     case: str
@@ -52,6 +64,7 @@ def grade(ans: Answer, c: dict | None, used: set[str]) -> list[str]:
     """틀린 까닭들. 비었으면 맞음. `used`는 결론 근거의 도구(rec.processes 꼴)."""
     if c is None:
         return ["결론 없음"]
+    c = undefang(c)
     cause = norm(c.get("cause"))
     out = []
     if not re.search(ans.use or ans.want, f"{cause} {norm(c.get('target'))}", re.I):
