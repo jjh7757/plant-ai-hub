@@ -7,6 +7,7 @@
 | `GET /api/v1/op/monitor?hours=24&auto=1` | 상태판·진행 중인 이상·최근 변화·시간대별 상태와 그래프(`monitor.py`). `auto=1`은 화면의 자동 갱신(세션을 늘리지 않는다) |
 | `GET /api/v1/op/investigations` · `/{seq}` | 경보 조사 기록(최근 100)과 원인별 사람의 판정 수, 상세와 근거, 단계별 조사의 차례(`turns`, AI 06 4절)와 그때 본 기록(`turn_items`). 옮겨 실은 기록(AI 02 9.7절)은 목록 줄에 `archive: true`, 상세에 `archive: {source, note, case, captured_at, loaded_at}`(아니면 `null`)가 붙고 화면 자료는 보관한 것을 그대로 준다 |
 | 상세의 `work_claim` · `program_check` | 허브가 저장한 결론의 값으로 만든 확인·경고(에이전트가 올린 글이 아니다). `work_claim`은 승인된 작업(AI 17), `program_check`는 프로그램 대조(AI 18): `{hosts[{host, state, outside[], count}], lowered, lines[], message}`. 해당이 없거나 옮겨 실은 기록이면 `null` |
+| 상세의 `references` · `kb_release` · `kb_ids_removed` | 지식 검색(AI 16)에서 모델이 참고한 글. 허브가 저장한 결론의 값이다(`id`·`title`·`source`·`version`·`url`·`release`는 허브가 카드에서 붙인 값, `why`는 모델의 말). 참고한 글이 없으면 `[]`·`null`·`0` |
 | `POST /api/v1/op/investigations/{seq}/verdict` | `{verdict: 맞음·다름·모름, note?}`. 원인이 맞았는지 사람이 남긴다(감사 `조사판정`) |
 | `GET /api/v1/op/drills` · `POST` `{case}` | 조사 체험(AI 02 9.9절, `drill.py`). 꺼진 서버는 `{on: false}`. 시작하면 `{inv_seq}`를 바로 주고 조사는 뒤에서 이어진다. 진행 중 409 `drill_running`, 횟수를 다 쓰면 409 `drill_limit` |
 | `GET /api/v1/op/investigations/{seq}/actions` | 할 일의 조치(AI 02 9.8절): 장비의 지금 상태(`device`, IF-AI-31)와 이 조사에서 한 조치(`log`). `auto=1`은 화면의 자동 갱신 |
@@ -34,6 +35,7 @@ from plant_common.web import Principal, SessionAuth
 from ..au import services as au
 from ..bf.screen_api import evidence_rows
 from ..bf.services import reveal_sections
+from ..kb import invest as kbinvest
 from ..lg.investigate import turns_view
 from ..sy.deps import groups_of, require_groups
 from ..sy.login import undo_access
@@ -110,8 +112,12 @@ def investigation_view(s, v: OpInvestigation) -> dict:
                "evidence": evidence_rows(s, _json(v.refs) or [], scope),
                "turns": reveal_sections(s, scope, turns)[0], "turn_items": evidence_rows(s, seen, scope), "archive": None,
                "work_claim": works.view(s, v, scope, causes=_json(v.causes) or []),
-               "program_check": programs.view(s, v, scope)}  # AI 18: 허브가 저장한 결론의 값
+               "program_check": programs.view(s, v, scope),  # AI 18: 허브가 저장한 결론의 값
+               **kbinvest.screen_fields(s, scope)}  # AI 16: 참고한 자료(허브가 저장한 결론의 값)
     out.setdefault("work_claim", None)  # 옮겨 실은 기록은 이 허브의 작업 목록과 맞추지 않는다
+    out.setdefault("references", [])  # 옮겨 실은 기록은 지식 검색을 쓰지 않았다
+    out.setdefault("kb_release", None)
+    out.setdefault("kb_ids_removed", 0)
     out.setdefault("program_check", None)  # 옮겨 실은 기록은 이 허브의 구성과 견주지 않는다
     out["drill"] = drill.info(s, v.inv_seq)
     items = out["evidence"] + out["turn_items"]

@@ -44,12 +44,13 @@ from plant_common.errors import AppError, Conflict, Invalid
 
 from ..au import services as au
 from ..au.models import AuLlmBody
+from ..kb import invest as kbinvest
 from ..tl.models import TlItem
 from ..tl.registry import INVESTIGATE_TOOLS, TOOLS, validate_args
 from ..sg import tools as sgtools
 from ..tl.route import EXCLUDED, GRADE_NAMES, KIND_FREE, META_ONLY, is_suspect
 from . import config as lgconfig
-from . import gateway, guidance, program_guide, providers, sanitize, work_guide
+from . import gateway, guidance, kb_guide, program_guide, providers, sanitize, work_guide
 from .config import InvestigateConfig
 from .gateway import SUSPECT_WITHHELD_TEXT, Caller, ModelView, Unavailable
 from .models import LgInvestTurn
@@ -289,6 +290,8 @@ def _counts(result: dict) -> dict:
     if isinstance(g, dict) and isinstance(g.get("hash"), str) and _HASH12.fullmatch(g["hash"]):  # 시스템 그래프의 판(AI 10 6.2절)
         out["graph"] = {"hash": g["hash"], "pending": bool(g.get("pending")),
                         **{k: v for k in ("generated_at", "applied_at") if isinstance(v := g.get(k), str) and sanitize._ISO.match(v.lower())}}
+    if (kb := kbinvest.counts_meta(raw.get("kb"))) is not None:  # 지식 검색의 판(AI 16 4.2절)
+        out["kb"] = kb
     if isinstance(raw.get("cut"), int) and not isinstance(raw.get("cut"), bool):
         out["cut"] = raw["cut"]
     groups = raw.get("groups")
@@ -306,6 +309,8 @@ def _result_text(m: Material, call: dict, cap: int) -> tuple[str, list[str]]:
     if st == C_DONE:
         if cap < 1000:
             return "[생략] 오래된 조회라 글자 상한 때문에 결과를 뺐다. 필요하면 조건을 좁혀 다시 조회한다.", []
+        if str(call.get("tool") or "").startswith("kb."):  # 지식 검색: 머리 두 줄과 6,000자(AI 16 4.2절)
+            return kbinvest.result_text(m, call, cap)
         counts = dict(call["counts"] or {})
         if any(m.block(r)[1].view is None for r in call["refs"] if r in m.items):  # 그 사이 규칙이 강화돼 제외된 자료의 묶음은 보이지 않는다
             counts.pop("groups", None)
@@ -401,6 +406,7 @@ class Plan:
     rules_sha: str = ""
     work: Any = None  # AI 17: 이 조사 경보와 승인된 작업을 맞춘 것(`op.works.ModelWorks`). 스위치가 꺼져 있으면 None
     programs: Any = None  # AI 18: 사고 서버의 프로세스와 구성을 견준 것(`op.programs.ModelPrograms`). 스위치가 꺼져 있으면 None
+    kb: Any = None  # AI 16: 지식 검색이 보이는 차례(`kb.invest.KbTurn`). 꺼져 있거나 적용된 판이 없으면 None
 
 
 def _parse(args: dict) -> tuple[list[str], str]:
@@ -511,16 +517,21 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
     turn_no = len(turns) + 1
     used = sum(c["status"] != C_REFUSED for t in turns for c in json.loads(t.calls))
     sys_ok = sgtools.investigation_visible(s, scope, ic)  # 시스템 그래프: 켜짐·적용된 판·공급자 조건(AI 10 6.1·7.1절)
-    tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))}
+    kb = kbinvest.prepare(s, scope, m, entries, [*before, *fresh])  # 지식 검색: 켜짐·적용된 판(AI 16 4절). None이면 지금과 같다
+    tools = {wire(t): t for t in INVESTIGATE_TOOLS if t in caller.auth.granted and (sys_ok or not t.startswith("sys."))
+             and (kb is not None or not t.startswith("kb."))}
+    kb = kb if "kb.search" in tools.values() else None
     with_sys = any(t.startswith("sys.") for t in tools.values())
     last = turn_no >= ic.max_turns or used >= ic.max_tool_calls or not tools
-    specs = [*(tool_spec(t) for t in tools.values()), conclude_spec(ic.findings, ic.extra_rules, ic.approved_work, ic.program_check)]
+    conclude = conclude_spec(ic.findings, ic.extra_rules, ic.approved_work, ic.program_check)
+    specs = [*(tool_spec(t) for t in tools.values()), kb_guide.with_references(conclude) if kb is not None else conclude]
     force = [CONCLUDE] if last else [x.name for x in specs] if again else None
     p = provider()
-    req = StepRequest(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
-                                   **({"extra_rules": True} if ic.extra_rules else {}),
-                                   **({"approved_work": True} if ic.approved_work else {}),
-                                   **({"program_check": True} if ic.program_check else {})) + (SHORTER if cut else ""),
+    req = StepRequest(kb_guide.rules_in(build_system(ic.max_turns - turn_no + 1, ic.max_tool_calls - used, last, **({"sys_rules": True} if with_sys else {}),
+                                                     **({"extra_rules": True} if ic.extra_rules else {}),
+                                                     **({"approved_work": True} if ic.approved_work else {}),
+                                                     **({"program_check": True} if ic.program_check else {})), kb is not None, SYSTEM_TAIL)
+                      + (SHORTER if cut else ""),
                       entries, specs, ic.max_tokens, force, timeout)
     known = {r: m.items[r].tool_cd for r in [*before, *fresh] if r in m.items}
     groups, window = (), None
@@ -547,8 +558,9 @@ def _open_turn(s: Session, caller: Caller, run_id: str, args: dict, *, again: bo
                 known, known_hosts(s, scope), detail, files=known_files(s, scope) | program_files([n for h in (programs.hosts if programs else [])
                                                                                                    for n in h.names or []]), cfg=ic, last=last,
                 reasked=any("held" in c for t in turns for c in json.loads(t.calls)), groups=groups, window=window,
-                rules_sha=hashlib.sha256(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check).encode("utf-8")).hexdigest()[:12],
-                work=work, programs=programs)
+                rules_sha=hashlib.sha256(kb_guide.rules_in(system_head(with_sys, ic.extra_rules, ic.approved_work, ic.program_check), kb is not None,
+                                                           SYSTEM_TAIL).encode("utf-8")).hexdigest()[:12],
+                work=work, programs=programs, kb=kb)
 
 
 def _close(s: Session, turn_seq: int, **values: Any) -> bool:
@@ -691,7 +703,7 @@ CAUSE_MAX = 200  # 원인 글의 상한. 목록에 쓰는 이름(`top_cause`)은
 
 def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = frozenset(), files: frozenset[str] = frozenset(), *,
                      findings: bool = False, marks: bool = False, cut: bool = False, groups: tuple = (), work: Any = None,
-                     programs: Any = None) -> tuple[dict | None, int]:
+                     programs: Any = None, kb: Any = None) -> tuple[dict | None, int]:
     """결론을 정해진 모양으로만 받는다. (결론, 글에서 지운 곳 수). 원인이 없으면 None.
 
     스위치(AI 12): `findings`면 `findings`·`findings_dropped`, `marks`면 `changes_unaddressed`(모델이 본 변경 묶음 가운데 결론이 다루지 않은 것),
@@ -707,6 +719,8 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
     프로그램이 있는 서버가 있고 승인된 작업이 `확인`이 아니면 `낮음`으로 내리고 확인 순서 맨 앞에 허브의 글을 넣는다."""
     if not isinstance(raw, dict):
         return None, 0
+    if kb is not None:  # AI 16 4.4절: evidence의 kb.* 참조는 references로 옮긴다(근거 수에 들지 않는다)
+        raw = kb.split(raw, known)
     removed = 0
 
     def text(v: Any, limit: int) -> str:
@@ -737,7 +751,7 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
     else:
         # 시스템 그래프(sys.*)는 설계이지 일어난 일의 기록이 아니다(AI 10 6.6절): 근거가 모두 그래프면 근거가 없는 것과 같고,
         # `높음`의 "서로 다른 도구 두 가지"에서도 뺀다
-        records = {known[r] for r in evidence if not known[r].startswith("sys.")}
+        records = {known[r] for r in evidence if not known[r].startswith(("sys.", "kb."))}
         if not records:
             likelihood = "낮음"
         elif likelihood == "높음" and len(records) < 2:
@@ -764,6 +778,8 @@ def check_conclusion(raw: Any, known: dict[str, str], hosts: frozenset[str] = fr
         said = _mentions(raw)
         out["changes_unaddressed"] = [{"host": g["host"], "service": g["service"], "count": g["count"], "last_at": g["last_at"].isoformat(timespec="seconds"),
                                        "ref": g["ref"]} for g in groups if not any(r in said for r in g["refs"])][:20]
+    if kb is not None:  # AI 16 4.4절: 참고한 글(허브가 카드에서 채운다)과 보여 준 적 없는 기법 번호 지우기
+        kb.finish(out, raw, known, text)
     if work is not None or programs is not None:
         nature = raw.get("nature") if raw.get("nature") in work_guide.NATURES else "모름"
         out["nature"] = nature
@@ -792,13 +808,15 @@ def _read(plan: Plan, result: StepResult) -> tuple[list[dict], dict | None, int]
         if u.name == CONCLUDE:
             conclusion, n = check_conclusion(u.args, plan.known, plan.hosts, plan.files, findings=plan.cfg.findings,
                                              marks=plan.cfg.change_check != "off", cut=plan.cfg.change_check != "off" or plan.cfg.extra_rules,
-                                             groups=plan.groups, work=plan.work, programs=plan.programs)
+                                             groups=plan.groups, work=plan.work, programs=plan.programs, kb=plan.kb)
             removed += n
             if conclusion:
                 return [], conclusion, removed
     calls, left = [], plan.calls_left
     for u in result.calls:
         c = check_call(u, plan.tools, left, plan.hosts, plan.files)
+        if plan.kb is not None:  # 지식 검색 횟수(AI 16 4.2절)
+            c = plan.kb.limit(c)
         if u.name == CONCLUDE:
             c |= {"tool": CONCLUDE, "error": "invalid_conclusion", "message": "cause가 있는 결론 객체로 다시 낸다."}
         left -= c["status"] == C_WAIT
@@ -952,6 +970,8 @@ def _call(database, caller: Caller, args: dict, plan: Plan, reask_ok: bool = Fal
             detail["program_check"].pop("lowered")
     if ic.findings and shown:
         detail |= {"findings": len(shown.get("findings") or []), "findings_dropped": shown.get("findings_dropped", 0)}
+    if plan.kb is not None:  # AI 16: 쓴 판·남은 검색·참고한 글 수·지운 번호 수
+        detail["kb"] = plan.kb.audit(shown)
     if ic.change_check != "off" and shown:
         detail |= {"reask": int(held is not None), "reask_reasons": reasons, "changes_unaddressed": len(shown.get("changes_unaddressed") or []),
                    "changes_unseen": len(shown.get("changes_unseen") or []), "cause_cut": bool(shown.get("cause_cut"))}

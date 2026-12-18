@@ -134,7 +134,15 @@ export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "
   work_claim?: WorkClaim | null;
   /** 사고 서버의 프로세스를 시스템 구성과 견준 결과(AI 18). 허브가 저장한 결론의 값이다. 없거나 예전 허브면 null·없음. */
   program_check?: ProgramCheck | null;
+  /** 지식 검색(AI 16)에서 AI가 참고한 글. 허브가 저장한 결론의 값이다. 참고한 글이 없거나 예전 허브면 빈 목록·없음. */
+  references?: KbReference[];
+  kb_release?: { hash: string; sources: string[] } | null;
+  /** 허브가 AI의 결론 글에서 지운(이 조사에서 보여 준 적 없는) 기법 번호 수 */
+  kb_ids_removed?: number;
 }
+
+/** `id`·`title`·`source`·`version`·`url`·`release`는 허브가 저장된 카드에서 붙인 값, `why`는 AI가 적은 참고한 까닭 */
+export interface KbReference { id: string; title: string; source: string | null; version: string | null; url: string | null; release: string | null; why: string | null }
 
 // ---- 프로그램 대조 (op/programs, AI 18) ----
 export interface ProgramHost { host: string; state: "밖 있음" | "모두 구성에 있음" | "견줄 자료 없음"; outside: string[]; count: number }

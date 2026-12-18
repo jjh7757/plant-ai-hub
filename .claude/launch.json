@@ -260,6 +260,20 @@
         "{\"thinking_mode\":\"no_think\"}"
       ],
       "port": 8600
+    },
+    {
+      "name": "hub-kb-preview",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/hub/backend",
+        "python",
+        "tests/kb_preview_serve.py",
+        "--port",
+        "8790"
+      ],
+      "port": 8790
     }
   ]
 }

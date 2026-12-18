@@ -40,7 +40,7 @@ _SPAN = {"since": _TIME, "until": _TIME}
 _NAME = {"type": "string", "description": "서버·서비스의 이름이나 주소"}
 # 단계별 조사에서 모델이 고를 수 있는 도구(설치 때 허용한 것만 보인다)
 INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "ops.alerts", "ops.history",
-                     "sys.map", "sys.host", "sys.reach", "sys.where")
+                     "sys.map", "sys.host", "sys.reach", "sys.where", "kb.search")
 
 TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
     Tool("ops.summary", "운영 요약(연동·작업·로그인·열람 거부·메일·키 만료). system을 주지 않으면 네 시스템을 합친다",
@@ -94,6 +94,11 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"src": _NAME, "dst": _NAME, "port": {"type": "integer"}}), False, "허브 sg_graph", "대외비"),
     Tool("sys.where", "시스템 구성 자료(설계): 어떤 자료의 원본이 어디에 있나. 맡은 서버·서비스, 설정 이름, 단일 원본 여부, 변경이 들어오는 기록",
          _obj({"topic": {"type": "string", "description": guidance.WHERE_TOPIC_DESC_NEW}}, ("topic",)), False, "허브 sg_graph", "대외비"),
+    # 지식 검색(AI 16 4.2절). 열린 조사 건에서 모델이 고른 조회로만 쓴다. 기록이 아니라 공개 문서의 일반 설명이다
+    Tool("kb.search", "공개 보안 지식(ATT&CK 공격 기법)과 제품 문서(SQL Server, Guacamole)의 글을 찾는다. 일어난 일의 기록이 아니다. 카드 다섯 장까지",
+         _obj({"query": {"type": "string", "description": "찾을 핵심 낱말. 영어로 쓰고 기법 번호(T1110)·오류 번호(9002)는 그대로"},
+               "area": {"type": "string", "enum": ["보안", "운영"], "description": "보안(공격 기법)·운영(제품 문서). 모르면 비운다"}}, ("query",)),
+         False, "허브 kb_doc", "공개"),
     Tool("llm.investigate", "단계별 조사의 모델 호출(AI 06 4절). 모델이 다음에 볼 기록이나 결론을 고른다. 대화 기록은 허브가 보관한다",
          {"type": "object", "properties": {"data_refs": {"type": "array"}, "note": {"type": "string"}}, "required": [], "additionalProperties": False},
          False, "게이트웨이", "—"),

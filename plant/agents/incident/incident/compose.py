@@ -19,10 +19,10 @@ WHY_NO_MODEL = {"llm_disabled": "모델 사용 중지", "quota_exceeded": "한�
                 "investigate_disabled": "단계별 조사 사용 중지", "investigation_concluded": "이미 끝난 조사",
                 "call_mismatch": "모델이 고른 조회와 달라 허브가 거절", "run_not_open": "조사 건이 닫힘", "connection_error": "허브 연결 실패"}
 TOOL_NAME = {"rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록", "rec.transfers": "반출 기록", "rec.space": "용량 기록",
-             "rec.sources": "수집 현황", "ops.alerts": "경보", "ops.history": "점검 이력"}
+             "rec.sources": "수집 현황", "ops.alerts": "경보", "ops.history": "점검 이력", "kb.search": "지식 검색"}
 ARG_NAME = {"host": "서버", "src": "출발지", "dst": "목적지", "port": "포트", "user": "계정", "service": "서비스", "level": "", "action": "", "result": "",
             "contains": "내용", "min_severity": "심각도", "since": "시작", "until": "끝"}  # 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
-TOOL_ARG_NAME = {"rec.transfers": {"src": "보낸 컴퓨터", "dst": "받는 곳"}}  # 도구마다 다르게 부르는 칸
+TOOL_ARG_NAME = {"rec.transfers": {"src": "보낸 컴퓨터", "dst": "받는 곳"}, "kb.search": {"query": "검색어", "area": "영역"}}  # 도구마다 다르게 부르는 칸
 
 
 def alert_text(a: dict) -> str:
@@ -270,6 +270,14 @@ def model_cause_section(conclusion: dict) -> dict:
         lines.append("남은 근거가 없어 이 결론은 판정에 쓰지 않았습니다. 규칙 판정의 원인을 첫째로 둡니다.")
     lines.append("(모델이 작성한 의견입니다. 원인 판정과 조치는 담당자가 합니다.)")
     return {"title": "[모델 의견] 원인", "lines": lines, "model": True}
+
+
+def references_section(conclusion: dict) -> dict | None:
+    """참고한 자료(AI 16 4.5절). 번호와 제목만 싣고 링크는 넣지 않는다(긴급 메일을 흉내 낸 피싱과 구분하려고 링크를 지우는 규칙). 없으면 None."""
+    refs = conclusion.get("references") or []
+    if not refs:
+        return None
+    return {"title": "[모델 의견] 참고한 자료", "lines": [f"· {x['id']} {_cut(x['title'], 100)}" for x in refs[:5]], "model": True}
 
 
 def process_section(res, stopped_without_conclusion: bool = False) -> dict:

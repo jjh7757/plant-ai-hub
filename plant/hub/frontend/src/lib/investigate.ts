@@ -1,13 +1,15 @@
 // 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
-import type { InvestTurn, ProgramCheck } from "../api";
+import type { InvestTurn, KbReference, ProgramCheck } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
   "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "rec.space": "용량 기록", "ops.alerts": "경보", "ops.history": "점검 이력",
+  "kb.search": "지식 검색",
 };
 // 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
 const ARG: Record<string, string> = {
   host: "서버", src: "출발지", dst: "목적지", port: "포트", user: "계정", service: "서비스", level: "", action: "", result: "", contains: "내용", min_severity: "심각도",
+  query: "검색어", area: "영역",
 };
 // 용량 기록(AI 11)은 host가 DB나 디스크 이름이고 service가 기록의 종류다
 const SPACE_ARG: Record<string, string> = { host: "대상", service: "종류" };
@@ -26,7 +28,7 @@ export function argText(args: Record<string, unknown>, tool = ""): string {
   return out.join(", ");
 }
 
-const ERRORS: Record<string, string> = { tool_not_allowed: "허용되지 않은 조회", invalid_args: "잘못된 조건", too_many_calls: "횟수 초과" };
+const ERRORS: Record<string, string> = { tool_not_allowed: "허용되지 않은 조회", invalid_args: "잘못된 조건", too_many_calls: "횟수 초과", too_many_searches: "검색 횟수 초과" };
 
 export interface StepRow { turn: number; why: string; tool: string; cond: string; result: string; bad: boolean; refs: string[] }
 
@@ -95,6 +97,18 @@ export function programNote(c: ProgramCheck | null | undefined): { alert: string
   const alert = c.lowered && c.message ? c.message : null;
   const lines = c.lines ?? [];
   return { alert, lines: alert ? lines.filter((_, i) => c.hosts[i]?.state !== "밖 있음") : lines };
+}
+
+/** 참고한 자료(AI 16 4.5절)를 화면에 보일 줄. 한 줄은 `번호 제목`과 `출처 판`, 그 아래 AI가 적은 까닭, 원문 링크(https만).
+ *  참고한 글도 지운 번호도 없으면 null(칸을 그리지 않는다). 참고한 글이 없고 지운 번호만 있으면 `items`가 빈 목록이다. 지운 기법 번호가 있으면 `removed`에 한 문장. */
+export function referenceNote(refs: KbReference[] | null | undefined, removed?: number | null): { items: { key: string; head: string; from: string; why: string | null; url: string | null }[]; removed: string | null } | null {
+  const n = removed ?? 0;
+  if ((!refs || refs.length === 0) && n <= 0) return null;  // 참고한 글이 없어도 지운 번호가 있으면 그 한 문장은 보인다
+  const items = (refs ?? []).map((r, i) => ({
+    key: `${r.id}-${i}`, head: `${r.id} ${r.title}`, from: [r.source, r.version].filter(Boolean).join(" "),
+    why: r.why?.trim() || null, url: r.url && /^https:\/\//.test(r.url) ? r.url : null,
+  }));
+  return { items, removed: n > 0 ? `AI가 결론에 적은 기법 번호 ${n}개는 조사에서 본 자료에 없어 허브가 지웠습니다.` : null };
 }
 
 // 결론의 성격(AI 17 `nature`) → 원인 옆 글의 앞부분. 옛 기록(칸 없음)과 모르는 값은 빈 글이라 지금과 같다

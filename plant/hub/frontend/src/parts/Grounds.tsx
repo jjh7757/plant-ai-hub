@@ -1,7 +1,7 @@
 // 경보 조사의 근거 자료 탭: 원인과 근거, 아닌 원인, 규칙의 판정, 아직 모르는 것. 글로 온 구역을 표로 나눈다(꼴이 다르면 글 그대로).
-import type { EvidenceItem } from "../api";
+import type { EvidenceItem, KbReference } from "../api";
 import { splitCauses, type Section } from "../lib/briefing";
-import { modelCause, recordLine } from "../lib/investigate";
+import { modelCause, recordLine, referenceNote } from "../lib/investigate";
 import { polite } from "../lib/polite";
 import { Block } from "./Parts";
 import { SectionView } from "./Report";
@@ -36,6 +36,27 @@ export function ModelCause({ s, items }: { s: Section; items: EvidenceItem[] }) 
         </Block>
       )}
     </>
+  );
+}
+
+/** 지식 검색에서 AI가 참고한 글(AI 16 4.5절). 허브가 저장된 카드에서 붙인 번호·제목·출처·판이고, 까닭만 AI가 적은 것이다. 없으면 그리지 않는다. */
+export function References({ refs, removed }: { refs: KbReference[] | undefined; removed: number | undefined }) {
+  const n = referenceNote(refs, removed);
+  if (!n) return null;
+  if (n.items.length === 0) return <p className="m-0 mb-4 max-w-[900px] text-ink-2" role="note">{n.removed}</p>;  // 참고한 글 없이 지운 번호만 있는 조사
+  return (
+    <Block title="참고한 자료">
+      <table className="tbl"><tbody>{n.items.map((r) => (
+        <tr key={r.key}>
+          <td>
+            <span className="text-white">{r.head}</span>{r.from && <span className="text-ink-2"> — {r.from}</span>}
+            {r.why && <div>{polite(r.why)}</div>}
+            {r.url && <div><a className="link" href={r.url} target="_blank" rel="noopener noreferrer">원문 보기</a></div>}
+          </td>
+        </tr>
+      ))}</tbody></table>
+      {n.removed && <p className="mt-2 mb-0 text-[13px] text-ink-2">{n.removed}</p>}
+    </Block>
   );
 }
 

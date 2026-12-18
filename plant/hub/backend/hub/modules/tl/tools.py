@@ -664,6 +664,13 @@ def _sys(name: str):
     return run
 
 
+def _kb(ctx: ToolContext, args: dict) -> dict:
+    """지식 검색(AI 16 4.2절). 구현은 `kb/tools.py`."""
+    from ..kb import tools as kb_tools
+
+    return kb_tools.run(ctx, args)
+
+
 # `llm.converse`는 여기 없다: 에이전트 API가 게이트웨이(`lg/gateway.py`)로 보낸다(감사 사건도 `LLM호출`).
 RUNNERS = {
     "ops.summary": ops_summary,
@@ -682,4 +689,5 @@ RUNNERS = {
     "rec.space": rec_space,
     "rec.sources": rec_sources,
     **{n: _sys(n) for n in ("sys.map", "sys.host", "sys.reach", "sys.where")},
+    "kb.search": _kb,
 }

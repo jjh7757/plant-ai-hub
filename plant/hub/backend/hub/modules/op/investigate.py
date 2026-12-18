@@ -195,6 +195,9 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     hosts = known_hosts(s, scope_of(v))
     files = known_files(s, scope_of(v)) | program_files([n for h in (pc or {}).get("hosts") or [] for n in h.get("outside") or []])
     sections = clean_sections(body.get("sections"), hosts, files)
+    from ..kb import invest as kbinvest
+
+    sections = kbinvest.enforce_section(s, scope_of(v), sections)  # AI 16 4.5절: "참고한 자료" 구역은 허브가 저장한 결론으로 다시 쓴다(에이전트가 올린 글은 버린다)
     causes = body.get("causes") or []
     if (not isinstance(causes, list) or len(causes) > 10
             or not all(isinstance(c, dict) and c.get("likelihood") in LIKELIHOODS and str(c.get("name") or "").strip() for c in causes)):
@@ -227,6 +230,7 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
 
 def deliver(database, inv_seq: int) -> dict:
     """저장한 조사 기록을 되돌려 IT-OPS에게 메일·화면 알림으로 보낸다. 메일이 실패해도 기록은 남는다."""
+    from ..kb import invest as kbinvest
     from . import programs
     from .works import view as work_view
 
@@ -237,6 +241,7 @@ def deliver(database, inv_seq: int) -> dict:
         causes = json.loads(v.causes or "[]")
         work = work_view(s, v, scope_of(v), causes=causes)  # 허브의 값으로 만든 확인·경고(AI 17 5절). 에이전트가 올린 글이 아니다
         prog = programs.view(s, v, scope_of(v))  # 허브가 저장한 프로그램 대조(AI 18 4절)
+        kbv = kbinvest.stored_view(s, scope_of(v))  # 허브가 저장한 참고한 글(AI 16 4.5절)
         body = (f"[허브 확인] {work['message']}\n\n" if work else "") + programs.mail_block(prog) + render_text(shown) + (
             "\n근거 자료와 판정 입력은 허브의 '경보 조사'(H15) 화면에 있습니다. 허브 주소는 즐겨찾기로 여십시오(이 메일에는 링크를 넣지 않습니다).\n")
         to, agent_cd, run_id = recipients(s), v.agent_cd, v.run_id
@@ -261,7 +266,9 @@ def deliver(database, inv_seq: int) -> dict:
                       **({"work_claim": {"state": work["state"], "works": [w["work_no"] for w in work["works"]],
                                          "causes": sum(1 for c in causes if isinstance(c, dict) and c.get("work_claim"))}} if work else {}),
                       **({"program_check": {**programs.audit(prog), "causes": sum(1 for c in causes if isinstance(c, dict) and c.get("program_check"))}}
-                         if prog else {})})
+                         if prog else {}),
+                      **({"kb": {"references": len(kbv["references"]), "release": (kbv["kb_release"] or {}).get("hash"), "ids_removed": kbv["kb_ids_removed"]}}
+                         if kbv else {})})
     return {"send_result": result, "recipients": len(to), "sent": sent}
 
 

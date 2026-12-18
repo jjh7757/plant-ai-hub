@@ -71,6 +71,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.sg.config import startup_check as sg_startup_check
 
     sg_startup_check(settings)  # hub.toml [sg] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
+    from .modules.kb.config import startup_check as kb_startup_check
+
+    kb_startup_check(settings)  # hub.toml [kb] 검사: 모르는 키·만들지 않은 검색 방식(mode)이면 여기서 멈춘다
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router
@@ -103,12 +106,13 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.ag.screen_api import build_ag_screen_router
     from .modules.au.screen_api import build_au_screen_router
     from .modules.bf.screen_api import build_bf_screen_router
+    from .modules.kb.screen_api import build_kb_screen_router
     from .modules.lg.screen_api import build_lg_screen_router
     from .modules.op.screen_api import build_op_screen_router
     from .modules.sy.screen_api import build_sy_screen_router
 
     for build in (build_sy_screen_router, build_bf_screen_router, build_op_screen_router, build_au_screen_router,
-                  build_lg_screen_router, build_ag_screen_router):
+                  build_lg_screen_router, build_ag_screen_router, build_kb_screen_router):
         app.include_router(build(cfg.database, sa))
     mount_frontend(app, FRONTEND_DIST)
     return app

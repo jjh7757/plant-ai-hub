@@ -62,6 +62,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
 | `sg` | 시스템 그래프(AI 10): IF-AI-29 받기·검사·`graph_hash` 재계산, 판 보관(본문 암호화)·`대기`→`적용`→`지난`, 조회 도구 `sys.*`(`tools.py`), 설정 `[sg]`(`config.py`), 예약 작업 `SG.GRAPH.PURGE`(`jobs/`). 설명은 아래 "시스템 그래프(10)" | `sg_graph` |
+| `kb` | 지식 검색(AI 16): kb-pack 싣기(`pack_hash` 재계산·카드 주입 의심 검사)·`대기`→`적용`→`지난`(실은 사람 ≠ 적용한 사람), 글자 검색(`search.py`, `plant/tools/kb/plantkb/search.py`의 복사본), 조회 도구 `kb.search`(`tools.py`), 조사에 붙이기(`invest.py`), 설정 `[kb]`(`config.py`), 적용 API(`screen_api.py`). 설명은 아래 "지식 검색(16)" | `kb_release` `kb_doc` |
 | `rt` | RT 필름 선판독 중계(AI 09): IF-AI-26 받기, 모델 확인·등급·차단 스위치, IF-AI-28 영상 가져오기, 사내 판독 서버 호출, IF-AI-27 보내기, 모델 반입(`intake.py`), 예약 작업 `RT.PREREAD`(`jobs/`) | `rt_req` `rt_img` (+ `lg_switch` `rt` 줄, `lg_model`) |
 
 ## 주소
@@ -562,3 +563,45 @@ model_tools = true         # false면 모델에게 sys_* 도구와 지침 9~11�
 
 아직 없는 것: 화면 H17(판 목록·차이·적용), `changed_since`·`blocked_seen`(기록 대조 칸). 수집기 쪽 생성 도구는 `plant/ops/collector`.
 
+## 지식 검색(16)
+
+설계는 AI 16(`docs/설계/50-AI/16-보안-지식-검색.md`). 코드는 `hub/modules/kb/`, 모델에 보이는 글은 `hub/modules/lg/kb_guide.py`. 공개 보안 지식(ATT&CK)과 제품 문서의 카드를
+단계별 조사의 모델이 `kb.search`로 찾는다. **찾은 글은 일반 지식이고 근거가 아니다.** 자료는 `plant/tools/kb`(반입 단말)에서 만든다.
+
+**설정** (`hub.toml`, 파일만. 기본 꺼짐). 어기면 허브가 뜨지 않는다(모르는 키, `text`가 아닌 `mode` 포함).
+
+```toml
+[kb]
+enabled = false   # 꺼져 있거나 적용된 판이 없으면 kb.search·지침·결론의 references가 모두 빠지고 조사는 이 기능 전과 바이트까지 같다
+mode = "text"     # 글자 검색(BM25)만 만들었다
+top_k = 5         # 결과 카드 수(줄일 수만 있다)
+max_searches = 4  # 조사 한 건의 검색 횟수(줄일 수만 있다, 조회 30번에도 함께 센다)
+min_score = 9.0   # 문턱. 번호가 정확히 맞은 카드는 문턱과 상관없이 남는다
+```
+
+**싣기·적용.**
+
+```powershell
+cd plant/hub/backend
+uv run hub kb load --dir ..\..\tools\kb\kb-pack --by 130001   # pack_hash를 다시 계산(다르면 거절), 카드마다 주입 의심 검사(하나라도 걸리면 판 전체 거절, 번호를 알림) → 대기, 감사 지식반입
+uv run hub kb show
+uv run hub kb apply b8ac0c3d9450 --by 120015                      # 실은 사람이면 거절, 사번이 있는 IT-OPS만. 앞 판은 지난, 감사 지식적용
+```
+
+화면 API(화면은 아직 없다): `GET /api/v1/kb/releases`, `POST /api/v1/kb/releases/{해시 앞부분}/mfa` → `/apply {code}`(사내 모델 승인과 같은 메일 인증번호).
+
+**조회와 결론.** 설치 때 `kb.search`를 허용해야 보인다. 경보 에이전트의 열린 조사 건에서 모델이 고른 조회(`call_id`)로만 쓰고(에이전트가 스스로 부르면 409 `kb_model_only`),
+조사 한 건은 처음 찾은 판을 끝까지 쓴다. 결과는 카드 다섯 장·6,000자까지이고 머리에 허브가 `[참고 지식] …`과 `판 … · 적용 …` 두 줄을 늘 붙인다(찾지 못하면 "관련 글을 찾지 못함").
+카드 등급은 공개(1)·출처 자사(1)이고 본문은 자유글이라 다른 기록과 같은 가림·의심 검사를 거친다. 원문 주소는 모델에 보내지 않는다.
+결론에서 허브가 강제하는 것: `evidence`의 `kb.*`는 `references`로 옮기고 근거 수에 세지 않는다(지식뿐이면 `낮음`, 기록 도구 하나 + 지식이면 `높음`이 안 된다),
+`references`(다섯 개까지)에는 저장된 카드의 제목·번호·판·원문 주소를 허브가 붙인다, 보여 준 글에 없던 기법 번호(`T1234`, `T1234.001`)는 지우고 `kb_ids_removed`에 센다,
+쓴 판은 `kb_release`에 남는다. 감사 `LLM호출`의 `kb` 칸에 지침 해시·판·남은 검색 수·참고한 글 수·지운 번호 수를 남긴다.
+
+**조사 기록·화면·메일(순서 5).** 참고한 글은 **허브가 저장한 결론(`lg_invest_turn.conclusion`)에서 다시 가져온다**(승인된 작업·프로그램 대조와 같은 길, `kb/invest.py`의 `stored_view`).
+에이전트가 올린 `references`·`kb_release`·`kb_ids_removed`는 읽지 않는다. 그래서 에이전트가 제목이나 주소를 바꿔 올려도 기록과 화면에는 허브가 카드에서 붙인 값만 남는다.
+- 조사 상세 API(`GET /api/v1/op/investigations/{seq}`)에 칸이 더해진다: `references[{id, title, source, version, url, release, why}]`, `kb_release{hash, sources}`, `kb_ids_removed`. 참고한 글이 없거나 옮겨 실은 기록이면 `[]`·`null`·`0`. 기존 칸은 그대로다.
+- 조사 기록 본문의 "[모델 의견] 참고한 자료" 구역(메일이 그대로 보낸다)은 `submit`에서 허브가 저장된 결론으로 **다시 쓴다**(에이전트가 쓴 글은 버리고, 참고한 글이 없으면 구역을 뺀다). 번호와 제목만 싣고 링크는 넣지 않는다.
+- 화면: 조사 상세의 "근거 자료" 탭에서 원인의 근거 아래에 "참고한 자료"(번호·제목, 출처와 판, AI가 적은 까닭, 원문 링크 새 창). 첫 쪽에는 없다. 참고한 글이 없으면 칸을 그리지 않는다. 지운 기법 번호가 있으면 한 문장으로 알린다.
+- 감사 `조사기록`의 `kb` 칸: 참고한 글 수·판·지운 번호 수. 경보 에이전트는 매니페스트 1.5.0이 `kb.search`를 더 요청한다(도구가 늘면 IT-OPS가 다시 허용해야 하고, 허용하지 않으면 지금처럼 돈다).
+
+아직 없는 것: "저장된 글 보기", 뜻 검색, 관계(2단계).

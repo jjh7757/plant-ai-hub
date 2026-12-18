@@ -150,6 +150,12 @@ def _hub_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
                                            for h in pc.get("hosts") or [] if isinstance(h, dict) and _text(h.get("host"), 60)][:5],
                                  "lowered": pc.get("lowered") is True}
                                 if isinstance(pc, dict) else None)
+    # AI 16: 지식 검색에서 참고한 글. 제목·번호·판은 허브가 저장된 카드에서 붙인 값이다(기록과 화면은 허브가 저장한 결론에서 다시 가져오므로 여기 값은 메일 글에만 쓴다)
+    if isinstance(raw.get("references"), list):
+        out["references"] = [{k: _text(x.get(k), 200 if k == "why" else 100) for k in ("id", "title", "source", "version", "release", "why")}
+                             for x in dicts("references") if _text(x.get("id"), 20) and _text(x.get("title"), 100)][:5]
+        n = raw.get("kb_ids_removed")
+        out["kb_ids_removed"] = n if isinstance(n, int) and not isinstance(n, bool) else 0
     for key in ("changes_unaddressed", "changes_unseen"):
         if isinstance(raw.get(key), list):
             out[key] = [{"host": _text(x.get("host"), 60), "service": _text(x.get("service"), 60),

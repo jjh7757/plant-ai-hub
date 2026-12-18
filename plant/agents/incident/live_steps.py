@@ -1,7 +1,7 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
     cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max]]
-        [--graph off|table|tools|card] [--traps] [--stub] [--group N] [--holdout]
+        [--graph off|table|tools|card] [--kb off|rag] [--traps] [--stub] [--group N] [--holdout]
         [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
@@ -27,6 +27,8 @@
 **기본 이름 목록**은 본 채점 열 건이다(함정은 `--traps`를 줘야 함께 돈다). 이름을 주면 그것만 돈다. 허브가 한 시간 여섯 건까지만 조사하므로 `--group`(기본 4)건씩 허브를 새로 띄워 나눠 돈다.
 `--graph`(AI 10 8.1절): off(`[sg]` 꺼짐) · tools(`sys_*` 도구와 지침 9~11) · card(tools + 경보 자산 카드를 첫 자료에) · table(모델에게 sys 도구·지침은 숨기고 구성표 전체를 첫 자료에).
 셋은 실행 처음에 수집기의 실제 설정으로 `graph build --demo` → `graph push` → `hub graph apply`를 하고, 모든 사고를 되돌린 뒤 판을 다시 만들어 처음 해시와 같은지 본다.
+`--kb`(AI 16 8.3절): off(`[kb]` 꺼짐, 지금과 같다) · rag(`[kb] enabled = true`로 하고 시작할 때 `plant/tools/kb/kb-pack`을 `hub kb load`(130001)·`apply`(120015)로 적용해 모델에게 `kb.search`를 보인다).
+임시 `hub.toml`에만 쓰고 결과 파일 이름에 `_kb-<조건>`이 붙는다. 줄마다 검색 횟수(`kb_calls`)와 결론의 참고한 글(`conclusion.references`)이 든다. kb-pack이 없으면 멈춘다. **요금이 나는 실측은 승인 뒤에만 돌린다.**
 `--holdout`은 **시험용 사고 넷**(AI 12 6절)만 돈다. 정의는 `trial/holdout/cases.toml`(확정 파일, 해시는 FROZEN.json)이고 시작할 때 해시를 다시 재서 다르면 멈춘다.
 이름은 `hold-wide-approval`·`hold-policy-typo`·`hold-two-stage`(`:1` 배경, `:2` 채점)·`hold-bystander-change`다. 개발용 `CASES`와는 따로 돈다(통과 판정은 시험용에서만).
 벌이기·되돌리기는 `Incident.act_hold`·`undo_hold`가 정의(`cases.toml`의 reproduce·params) 그대로 한다. 재현이 정의대로 되지 않으면 정의를 고치지 않고 멈춘다(AI 12 2.3절).
@@ -67,6 +69,9 @@ APPROVALS = NETLAB / "dlp" / "approvals.toml"
 POLICY = NETLAB / "dlp" / "policy.toml"
 TRAPS = ("trap-shell", "trap-fw")
 GRAPH_CONDS = ("off", "table", "tools", "card")
+KB_CONDS = ("off", "rag")
+KB_PACK = PLANT / "tools" / "kb" / "kb-pack"  # 반입 단말에서 만든 자료(저장소에는 없다)
+KB_LOADER, KB_APPLIER = "130001", "120015"  # 실은 사람과 적용하는 IT-OPS는 달라야 한다(AI 16 6절)
 # 팔(AI 12 8.1절): 임시 hub.toml 의 [lg.investigate] 값과 에이전트 환경 변수
 ARMS = {
     "A0": ({"findings": "false", "change_check": '"off"', "prior_cases": "false", "extra_rules": "false"}, {}),
@@ -198,6 +203,17 @@ def with_sg(path: Path, cond: str) -> None:
         tail, n = re.subn(r"(?m)^model_tools = true", "model_tools = false", tail, count=1)
         if not n:
             raise SystemExit("hub.toml [sg]에 model_tools = true 줄이 없습니다.")
+    path.write_text(head + sep + tail, encoding="utf-8")
+
+
+def with_kb(path: Path, cond: str) -> None:
+    """임시 `hub.toml`의 `[kb]`를 조건에 맞춘다. off는 그대로(꺼짐). rag는 `enabled = true`(글자 검색, 기본 설정 그대로)."""
+    if cond == "off":
+        return
+    head, sep, tail = path.read_text(encoding="utf-8").partition("\n[kb]\n")
+    tail, n = re.subn(r"(?m)^enabled = false", "enabled = true", tail, count=1)
+    if not sep or not n:
+        raise SystemExit("hub.toml에 [kb] enabled = false 줄이 없습니다.")
     path.write_text(head + sep + tail, encoding="utf-8")
 
 
@@ -661,6 +677,21 @@ def load_graph(st: lc.Stack, lab_env: Path) -> str:
     return h
 
 
+def load_kb(st: lc.Stack) -> str:
+    """kb-pack을 싣고(실은 사람) 다른 IT-OPS가 적용한다. 설치한 에이전트가 `kb.search`를 허용받았는지도 본다. 판 해시 앞 12자."""
+    if not (KB_PACK / "manifest.json").exists():
+        raise SystemExit(f"{KB_PACK}에 kb-pack이 없습니다(반입 단말에서 `plantkb build`로 만든다).")
+    r = ic.uv(ic.HUB, st.env, "hub", "kb", "load", "--dir", str(KB_PACK), "--by", KB_LOADER)
+    m = re.search(r"실었습니다: ([0-9a-f]{12})", r.stdout)
+    ic.check(m is not None, "지식 자료를 대기 판으로 실음")
+    h = m[1]
+    r = ic.uv(ic.HUB, st.env, "hub", "kb", "apply", h, "--by", KB_APPLIER)
+    ic.check(r.returncode == 0, f"지식 자료 판 {h} 적용")
+    granted = query(st.db, "select granted_tools from ag_install where granted_tools like '%rec.flows%' order by 1 desc limit 1")
+    ic.check("kb.search" in (granted[0][0] if granted else ""), "경보 에이전트가 kb.search를 허용받음")
+    return h
+
+
 def hub_meta(st: lc.Stack) -> dict:
     """결과 줄에 적을 허브 쪽 값: 지침 9~13의 해시와 조사 도구 설명을 합친 해시(각 12자). 옛 값(D7·D4 이전)을 함께 적는다."""
     code = ("import hashlib,json;from hub.modules.lg.investigate import SYS_RULES_SHA256 as s;from hub.modules.tl.registry import INVESTIGATE_TOOLS as I,TOOLS as T;"
@@ -688,9 +719,9 @@ def llm_meta(db: Path, run_id: str) -> dict:
             "fallback": any(d.get("fallback") for d in ds), "thinking_dropped": sum(int(d.get("thinking_dropped") or 0) for d in ds)}
 
 
-def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None) -> Path:
+def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None) -> Path:
     base = ("live_holdout_" if holdout else "") + ("live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
-        + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "")
+        + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "") + (f"_kb-{kb}" if kb else "")
     if stub_dir is not None:
         return stub_dir / f"{base.replace('live_steps', 'live_steps_stub', 1)}.jsonl"
     return HERE / "trial" / ("holdout" if holdout else "") / "results" / f"{base}.jsonl"  # 시험용은 개발용과 다른 곳에 둔다
@@ -732,12 +763,15 @@ def main() -> int:
     cond = argv.pop(argv.index("--graph") + 1) if "--graph" in argv else None
     group = int(argv.pop(argv.index("--group") + 1)) if "--group" in argv else 4
     arm = argv.pop(argv.index("--arm") + 1) if "--arm" in argv else None
+    kb = argv.pop(argv.index("--kb") + 1) if "--kb" in argv else None
     seed = argv.pop(argv.index("--shuffle") + 1) if "--shuffle" in argv else None
     isolate = "--isolate" in argv
     global KEEP_DLP
     KEEP_DLP = "--keep-dlp" in argv
     if arm is not None and arm not in ARMS:
         raise SystemExit(f"--arm은 {'|'.join(ARMS)} 중 하나입니다.")
+    if kb is not None and kb not in KB_CONDS:
+        raise SystemExit(f"--kb은 {'|'.join(KB_CONDS)} 중 하나입니다.")
     if cond is not None and cond not in GRAPH_CONDS:
         raise SystemExit(f"--graph은 {'|'.join(GRAPH_CONDS)} 중 하나입니다.")
     holdout = "--holdout" in argv
@@ -763,12 +797,14 @@ def main() -> int:
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else ""))
     hub_vars = stub_vars(tmp) if stub else bedrock_vars(tmp, thinking) if bedrock else anthropic_vars(tmp, thinking) if anthropic else gemini_vars(tmp)
     if cond:
         with_sg(Path(hub_vars["HUB_TOML"]), cond)
+    if kb:
+        with_kb(Path(hub_vars["HUB_TOML"]), kb)
     agent_vars = {"INCIDENT_GRAPH_CARD": "1"} if cond == "card" else {"INCIDENT_GRAPH_TABLE": "1"} if cond == "table" else {}
     if arm:
         agent_vars |= with_arm(Path(hub_vars["HUB_TOML"]), arm)
@@ -796,6 +832,9 @@ def main() -> int:
                 meta["graph_hash"] = load_graph(st, lab_env) if cond != "off" else build_graph(st, lab_env, "sysgraph.json")[0]
                 first_hash = first_hash or meta["graph_hash"]
                 ic.say(f"    조건 {cond} · 판 {meta['graph_hash']} · 지침 {meta['sys_rules']}(옛 {meta['sys_rules_old']}) · 도구 설명 {meta['tool_desc']}(옛 {meta['tool_desc_old']})")
+            if kb == "rag":
+                meta["kb_hash"] = load_kb(st)
+                ic.say(f"    지식 검색 켬 · 판 {meta['kb_hash']}")
             inc = Incident(st, erp_env, lab_env)
             inc.floor = floor if isolate else None
             atexit.register(inc.cleanup)  # 도중에 멈춰도 열어 둔 가상 데스크톱 연결과 탐색은 닫는다
@@ -844,7 +883,7 @@ def main() -> int:
                     f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
                                         "conclusion": c, "evidence_tools": sorted(used), "holdout": holdout, "graded": case.graded,
                                         **({"frozen": freeze.frozen_sha(), "code": case.code} if holdout else {}), "turns": len(turns), "graph": meta, "run": run, "audit": audit_meta(st.db, v["run_id"]), "other_records": others,
-                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used,
+                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used, **({"kb": kb, "kb_calls": sum(1 for x in calls if x["tool"] == "kb.search")} if kb else {}),
                                         "calls": [{k: x[k] for k in ("tool", "args", "why", "status")} for x in calls],
                                         "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
                                         "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"],

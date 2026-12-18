@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { argText, causeNote, lastNature, modelCause, programNote, recordLine, stepRows, whole } from "./investigate";
+import { argText, toolName, causeNote, lastNature, modelCause, programNote, recordLine, referenceNote, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
     expect(argText({ src: "app", action: "차단", port: 443, host: null })).toBe("출발지 app, 차단, 포트 443");
+    expect(toolName("kb.search")).toBe("지식 검색");
+    expect(argText({ query: "port scan", area: "보안" }, "kb.search")).toBe("검색어 port scan, 영역 보안");
     expect(argText({ contains: "spf", since: "2026-12-14T09:00:00", until: "2026-12-14T10:30:00" })).toBe('내용 "spf", 12-14 09:00 ~ 12-14 10:30');
     expect(argText({})).toBe("");
     expect(argText({ host: "erp", service: "db-log" }, "rec.space")).toBe("대상 erp, 종류 DB 로그");
@@ -81,5 +83,28 @@ describe("프로그램 대조", () => {
     expect(programNote(null)).toBeNull();
     expect(programNote(undefined)).toBeNull();
     expect(programNote({ hosts: [], lowered: false, lines: [], message: null })).toBeNull();
+  });
+});
+
+describe("참고한 자료", () => {
+  const ref = { id: "T1110", title: "Brute Force", source: "MITRE ATT&CK Enterprise", version: "20.1", url: "https://attack.mitre.org/techniques/T1110/", release: "0123456789ab", why: "실패가 이어진 뒤 성공한 로그인을 대입 공격의 흔적으로 보는 근거로 참고했습니다." };
+  it("번호·제목, 출처와 판, 까닭, 원문 링크를 한 줄씩 준다", () => {
+    expect(referenceNote([ref], 0)).toEqual({
+      items: [{ key: "T1110-0", head: "T1110 Brute Force", from: "MITRE ATT&CK Enterprise 20.1", why: ref.why, url: ref.url }], removed: null,
+    });
+  });
+  it("https가 아닌 주소는 링크로 쓰지 않고, 지운 번호가 있으면 한 문장으로 알린다", () => {
+    const n = referenceNote([{ ...ref, url: "javascript:alert(1)", why: null, version: null }], 2)!;
+    expect(n.items[0]).toMatchObject({ url: null, why: null, from: "MITRE ATT&CK Enterprise" });
+    expect(n.removed).toBe("AI가 결론에 적은 기법 번호 2개는 조사에서 본 자료에 없어 허브가 지웠습니다.");
+  });
+  it("참고한 글이 없으면 칸을 그리지 않는다", () => {
+    expect(referenceNote([], 0)).toBeNull();
+    expect(referenceNote(undefined)).toBeNull();
+    expect(referenceNote(null, 0)).toBeNull();
+  });
+  it("참고한 글이 없어도 지운 번호가 있으면 그 문장만 준다", () => {
+    expect(referenceNote([], 3)).toEqual({ items: [], removed: "AI가 결론에 적은 기법 번호 3개는 조사에서 본 자료에 없어 허브가 지웠습니다." });
+    expect(referenceNote(undefined, 1)?.items).toEqual([]);
   });
 });

@@ -27,6 +27,8 @@
 - graph show | apply <해시 앞 12자>: 시스템 그래프(AI 10 5.3절, `sg/graph.py`). IF-AI-29로 받은 판은 `대기`이고 사람이 적용해야 조회 도구가 쓴다.
   `show`는 대기 판마다 지금 적용된 판과의 차이를 보여 주고, `apply`는 차이를 먼저 찍은 뒤 적용한다(앞 판은 `지난`, 감사 `그래프적용`).
   `지난` 판을 다시 적용해 되돌릴 수도 있다.
+- kb show | load --dir D --by 사번 | apply <해시 앞 8자 이상> --by 사번: 지식 검색 자료(AI 16 6절, `kb/release.py`). `load`는 pack_hash를 다시 계산하고
+  카드마다 주입 의심 검사를 해 하나라도 걸리면 판 전체를 싣지 않는다(종료 코드 1). 실은 판은 `대기`이고, 실은 사람이 아닌 IT-OPS가 `apply`해야 쓴다.
 - demo push-alerts [--file F] [--hub-url U]: 견본 운영 경보(`plant/hub/demo/alerts.json`, AI 02 4.2·7.2절)를 IF-AI-22로 서명해
   떠 있는 허브에 보낸다. 키는 `hub ifkey issue ops-to-hub`의 것을 환경 변수 `PLANT_IF_KEY`로만 받는다(수집기와 같은 키).
 - demo load-investigations [--dir D]: 실습망에서 실제로 조사한 기록의 상세 화면 자료(`plant/hub/demo/investigations/*.json`)를
@@ -146,6 +148,9 @@ def record_startup(settings) -> None:
     sg = settings.toml.get("sg")
     if sg:  # 시스템 그래프 설정(AI 10 5.3절)
         detail["sg"] = {k: sg.get(k) for k in sorted(sg)}
+    kb = settings.toml.get("kb")
+    if kb:  # 지식 검색 설정(AI 16 6절)
+        detail["kb"] = {k: kb.get(k) for k in sorted(kb)}
     au.record("설정변경", actor_kind=au.HUB, actor_id="hub serve", target="hub.toml", result="시작", detail=detail)
 
 
@@ -505,6 +510,43 @@ def _graph(a) -> int:
         return _fail(getattr(e, "message", None) or str(e))
 
 
+def _kb(a) -> int:
+    """`hub kb show|load|apply`: 지식 검색 자료의 판(AI 16 6절, `kb/release.py`)."""
+    from pathlib import Path
+
+    from plant_common.errors import AppError
+
+    from .modules.kb import release as kbrel
+
+    cfg = _boot()
+    try:
+        if a.kb_cmd == "load":
+            row = kbrel.load(cfg.database, Path(a.dir), a.by)
+            print(f"실었습니다: {row.pack_hash[:12]} 대기, 카드 {row.card_count}장 ({', '.join(kbrel.source_names(row))}). 실은 사람 {row.loaded_by}. "
+                  f"다른 IT-OPS가 `hub kb apply {row.pack_hash[:12]} --by 사번`으로 적용해야 씁니다.")
+            return 0
+        with cfg.database.session() as s:
+            if a.kb_cmd == "show":
+                rows = kbrel.releases(s)
+                for r in rows:
+                    print(f"{r.status} {r.pack_hash[:12]}: 카드 {r.card_count}장, {', '.join(kbrel.source_names(r))}, 실음 {r.loaded_by} {r.loaded_at:%Y-%m-%d %H:%M}"
+                          + (f", 적용 {r.applied_by} {r.applied_at:%Y-%m-%d %H:%M}" if r.applied_at else ""))
+                if not rows:
+                    print("실은 판 없음")
+                return 0
+            row, prev = kbrel.apply(s, a.prefix, a.by, via="명령")
+            before = f"앞 판 {prev.pack_hash[:12]}은 지난" if prev else "앞 판 없음"
+            print(f"적용했습니다: {row.pack_hash[:12]} (카드 {row.card_count}장, {before}). 적용한 사람 {row.applied_by}")
+            return 0
+    except kbrel.KbLoadError as e:
+        print(e.message, file=sys.stderr)
+        for p in e.problems[:30]:
+            print(f"  ✗ {p}", file=sys.stderr)
+        return 1
+    except AppError as e:
+        return _fail(e.message)
+
+
 def _job_run(task: str, since: str | None) -> int:
     from sqlalchemy import select
 
@@ -611,6 +653,15 @@ def main(argv: list[str] | None = None) -> int:
     gps.add_parser("show", help="적용된 판과 대기 판, 대기 판의 차이")
     gpa = gps.add_parser("apply", help="대기 판을 적용한다(차이를 먼저 보여 준다)")
     gpa.add_argument("prefix", help="판 해시의 앞 12자 이상")
+    kbp = sub.add_parser("kb", help="지식 검색 자료(AI 16)")
+    kbs = kbp.add_subparsers(dest="kb_cmd", required=True)
+    kbs.add_parser("show", help="판 목록과 상태")
+    kbl = kbs.add_parser("load", help="kb-pack을 대기 판으로 싣는다(pack_hash·주입 의심 검사)")
+    kbl.add_argument("--dir", required=True, help="kb-pack 폴더")
+    kbl.add_argument("--by", required=True, help="실은 사람의 사번")
+    kba = kbs.add_parser("apply", help="대기 판을 적용한다(실은 사람과 다른 IT-OPS)")
+    kba.add_argument("prefix", help="판 해시의 앞 8자 이상")
+    kba.add_argument("--by", required=True, help="적용하는 IT-OPS 사용자의 사번")
     jp = sub.add_parser("job", help="예약 작업")
     jps = jp.add_subparsers(dest="job_cmd", required=True)
     jrun = jps.add_parser("run", help="작업을 지금 한 번 실행한다(수동)")
@@ -646,6 +697,8 @@ def main(argv: list[str] | None = None) -> int:
         return _rt(a)
     if a.cmd == "graph":
         return _graph(a)
+    if a.cmd == "kb":
+        return _kb(a)
     if a.cmd == "job":
         return _job_run(a.task, a.since)
     if a.cmd == "model":

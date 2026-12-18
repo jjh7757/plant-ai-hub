@@ -144,8 +144,9 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
     if done:
         note = f"{inv.provider}/{inv.model} 단계별 조사 {inv.turns}차례"
         usable = done if done["evidence"] else None  # 근거가 없는 결론은 머리·원인 순서에 쓰지 않는다
-        sections = [compose.header(case, findings, usable, done), compose.model_cause_section(done), compose.process_section(inv),
-                    *filter(None, [compose.rejected_section(done)]), *rule, timeline, steps, unknowns]
+        refs_sec = compose.references_section(done)
+        sections = [compose.header(case, findings, usable, done), compose.model_cause_section(done), *filter(None, [refs_sec]), compose.process_section(inv),
+                    *filter(None, [compose.rejected_section(done)]), *rule[: 5 - bool(refs_sec)], timeline, steps, unknowns]  # 허브 본문 상한 12구역을 넘지 않게(참고한 자료 구역만큼 규칙 판정을 줄인다)
         evidence = [e["ref"] for e in done["evidence"]]
     else:
         # 단계별 조사를 못 했거나 하지 않았다: 지금까지의 방식(규칙 판정 + 요약 한 번). 허브 오류·마감 임박이면 요약도 부르지 않는다
