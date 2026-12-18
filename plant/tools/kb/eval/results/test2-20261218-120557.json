@@ -1,0 +1,693 @@
+{
+ "split": "test2",
+ "time": "2026-12-18T12:05:57",
+ "langs": [
+  "en",
+  "ko"
+ ],
+ "k": 5,
+ "min_score": null,
+ "area_hint": false,
+ "stem": false,
+ "settings": {
+  "mode": "vector",
+  "w_vec": 0.5,
+  "min_sim": 0.8
+ },
+ "results": [
+  {
+   "lang": "en",
+   "k": 5,
+   "min_score": null,
+   "area_hint": false,
+   "all": {
+    "answerable": 44,
+    "hit@5": 0.8636363636363636,
+    "hit@1": 0.5909090909090909,
+    "mrr": 0.696590909090909,
+    "none_total": 8,
+    "none_answered": 8
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 30,
+     "hit@5": 0.8,
+     "hit@1": 0.4666666666666667,
+     "mrr": 0.6038888888888889,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 14,
+     "hit@5": 1.0,
+     "hit@1": 0.8571428571428571,
+     "mrr": 0.8952380952380953,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 8,
+     "none_answered": 8
+    }
+   },
+   "avg_ms": 32.914050005134555,
+   "misses": [
+    {
+     "id": "S101",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8581,
+       "MSSQLSERVER_18456 — Additional error information"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:18",
+       0.8551,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:19",
+       0.852,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ]
+     ]
+    },
+    {
+     "id": "S114",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1620",
+       0.8537,
+       "Reflective Code Loading"
+      ],
+      [
+       "T1210",
+       0.8536,
+       "Exploitation of Remote Services"
+      ],
+      [
+       "T1218.012",
+       0.8511,
+       "System Binary Proxy Execution: Verclsid"
+      ]
+     ]
+    },
+    {
+     "id": "S120",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:24",
+       0.8329,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Use the SQLCHECK output file"
+      ],
+      [
+       "guacamole/troubleshooting:05",
+       0.8304,
+       "Troubleshooting — syslog"
+      ],
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:32",
+       0.8302,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Named instance of SQL Server"
+      ]
+     ]
+    },
+    {
+     "id": "S127",
+     "bucket": "보안",
+     "top": [
+      [
+       "guacamole/reverse-proxy:11",
+       0.8319,
+       "Using a reverse proxy for SSL termination — Proxying Guacamole"
+      ],
+      [
+       "guacamole/reverse-proxy:13",
+       0.8278,
+       "Using a reverse proxy for SSL termination — Changing the path"
+      ],
+      [
+       "ms-sql/tempdb-database:41",
+       0.8277,
+       "tempdb database — Monitor tempdb use"
+      ]
+     ]
+    },
+    {
+     "id": "S128",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/resolve-connectivity-errors-checklist:06",
+       0.8317,
+       "Recommended prerequisites and checklist for troubleshooting SQL Server connectivity issues — Review the SQLCHECK tool output"
+      ],
+      [
+       "T1568.001",
+       0.8281,
+       "Dynamic Resolution: Fast Flux DNS"
+      ],
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:51",
+       0.828,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Test remote connection"
+      ]
+     ]
+    },
+    {
+     "id": "S130",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/backup-overview-sql-server:06",
+       0.8508,
+       "Backup overview (SQL Server) — Backup media terms and definitions"
+      ],
+      [
+       "ms-support/backup-restore-operations:15",
+       0.8507,
+       "Troubleshoot SQL Server backup and restore operations — Symptoms"
+      ],
+      [
+       "ms-sql/back-up-a-transaction-log-sql-server:07",
+       0.8501,
+       "Back up a transaction log — Use SQL Server Management Studio"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "lang": "ko",
+   "k": 5,
+   "min_score": null,
+   "area_hint": false,
+   "all": {
+    "answerable": 44,
+    "hit@5": 0.5,
+    "hit@1": 0.36363636363636365,
+    "mrr": 0.42613636363636365,
+    "none_total": 8,
+    "none_answered": 6
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 30,
+     "hit@5": 0.3333333333333333,
+     "hit@1": 0.13333333333333333,
+     "mrr": 0.225,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 14,
+     "hit@5": 0.8571428571428571,
+     "hit@1": 0.8571428571428571,
+     "mrr": 0.8571428571428571,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 8,
+     "none_answered": 6
+    }
+   },
+   "avg_ms": 35.47423269572811,
+   "misses": [
+    {
+     "id": "S101",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:13",
+       0.8132,
+       "MSSQLSERVER_18456 — Login failed for user '\\' or login failed for user '\\\\\\\\'"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:18",
+       0.8126,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8121,
+       "MSSQLSERVER_18456 — Additional error information"
+      ]
+     ]
+    },
+    {
+     "id": "S102",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8175,
+       "MSSQLSERVER_18456 — Additional error information"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:34",
+       0.8154,
+       "MSSQLSERVER_18456 — Examples"
+      ],
+      [
+       "ms-sql/sql-server-linux-troubleshooting-guide:15",
+       0.8087,
+       "Troubleshoot SQL Server on Linux — Common issues"
+      ]
+     ]
+    },
+    {
+     "id": "S103",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1102.001",
+       0.8318,
+       "Web Service: Dead Drop Resolver"
+      ],
+      [
+       "T1685.006",
+       0.8313,
+       "Disable or Modify Tools: Clear Linux or Mac System Logs"
+      ],
+      [
+       "T1036.009",
+       0.8285,
+       "Masquerading: Break Process Trees"
+      ]
+     ]
+    },
+    {
+     "id": "S104",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/resolve-connectivity-errors-checklist:13",
+       0.8066,
+       "Recommended prerequisites and checklist for troubleshooting SQL Server connectivity issues — Run manual checks when SQLCHECK isn't available"
+      ],
+      [
+       "T1218.011",
+       0.8064,
+       "System Binary Proxy Execution: Rundll32"
+      ],
+      [
+       "guacamole/troubleshooting:12",
+       0.806,
+       "Troubleshooting — guacd errors"
+      ]
+     ]
+    },
+    {
+     "id": "S105",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/resolve-connectivity-errors-checklist:10",
+       0.8349,
+       "Recommended prerequisites and checklist for troubleshooting SQL Server connectivity issues — Run manual checks when SQLCHECK isn't available"
+      ],
+      [
+       "ms-sql/tempdb-database:41",
+       0.8333,
+       "tempdb database — Monitor tempdb use"
+      ],
+      [
+       "ms-sql/mssqlserver-17892-database-engine-error:07",
+       0.8287,
+       "MSSQLSERVER_17892 — More information"
+      ]
+     ]
+    },
+    {
+     "id": "S111",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/sql-server-linux-troubleshooting-guide:13",
+       0.839,
+       "Troubleshoot SQL Server on Linux — Rebuild system databases"
+      ],
+      [
+       "ms-sql/sql-server-linux-troubleshooting-guide:12",
+       0.8376,
+       "Troubleshoot SQL Server on Linux — Rebuild system databases"
+      ],
+      [
+       "T1685.006",
+       0.837,
+       "Disable or Modify Tools: Clear Linux or Mac System Logs"
+      ]
+     ]
+    },
+    {
+     "id": "S112",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8175,
+       "MSSQLSERVER_18456 — Additional error information"
+      ],
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:16",
+       0.8168,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Use the SQLCHECK output file"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:21",
+       0.8166,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ]
+     ]
+    },
+    {
+     "id": "S113",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:45",
+       0.8183,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Test local connection"
+      ],
+      [
+       "guacamole/troubleshooting:05",
+       0.8174,
+       "Troubleshooting — syslog"
+      ],
+      [
+       "guacamole/reverse-proxy:12",
+       0.8143,
+       "Using a reverse proxy for SSL termination — Proxying Guacamole"
+      ]
+     ]
+    },
+    {
+     "id": "S114",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1674",
+       0.8324,
+       "Input Injection"
+      ],
+      [
+       "T1218.005",
+       0.8295,
+       "System Binary Proxy Execution: Mshta"
+      ],
+      [
+       "T1204.004",
+       0.8282,
+       "User Execution: Malicious Copy and Paste"
+      ]
+     ]
+    },
+    {
+     "id": "S116",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:12",
+       0.8261,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Collect the data individually using the following procedures"
+      ],
+      [
+       "T1547.001",
+       0.8248,
+       "Boot or Logon Autostart Execution: Registry Run Keys / Startup Folder"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8225,
+       "MSSQLSERVER_18456 — Additional error information"
+      ]
+     ]
+    },
+    {
+     "id": "S120",
+     "bucket": "보안",
+     "top": [
+      [
+       "guacamole/troubleshooting:05",
+       0.8224,
+       "Troubleshooting — syslog"
+      ],
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:51",
+       0.8202,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Test remote connection"
+      ],
+      [
+       "ms-support/resolve-connectivity-errors-checklist:10",
+       0.8177,
+       "Recommended prerequisites and checklist for troubleshooting SQL Server connectivity issues — Run manual checks when SQLCHECK isn't available"
+      ]
+     ]
+    },
+    {
+     "id": "S122",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8172,
+       "MSSQLSERVER_18456 — Additional error information"
+      ],
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:09",
+       0.8136,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Windows error 233: No process is on the other end of the pipe"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:21",
+       0.8121,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ]
+     ]
+    },
+    {
+     "id": "S123",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:20",
+       0.8258,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Use the SQLCHECK output file"
+      ],
+      [
+       "T1543.003",
+       0.8231,
+       "Create or Modify System Process: Windows Service"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:20",
+       0.8214,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ]
+     ]
+    },
+    {
+     "id": "S124",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:19",
+       0.8276,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:31",
+       0.8251,
+       "MSSQLSERVER_18456 — Additional error information"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:18",
+       0.8219,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ]
+     ]
+    },
+    {
+     "id": "S125",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:37",
+       0.8115,
+       "Troubleshoot a full transaction log (SQL Server Error 9002) — Utility script for recommended actions"
+      ],
+      [
+       "ms-sql/mssqlserver-1105-database-engine-error:01",
+       0.8097,
+       "MSSQLSERVER_1105 — Details"
+      ],
+      [
+       "ms-sql/mssqlserver-1101-database-engine-error:01",
+       0.8046,
+       "MSSQLSERVER_1101 — Details"
+      ]
+     ]
+    },
+    {
+     "id": "S126",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/tempdb-database:41",
+       0.8136,
+       "tempdb database — Monitor tempdb use"
+      ],
+      [
+       "ms-support/troubleshoot-high-cpu-usage-issues:03",
+       0.812,
+       "Troubleshoot high-CPU-usage issues in SQL Server — Step 1: Verify that SQL Server is causing high CPU usage"
+      ],
+      [
+       "T1547.012",
+       0.8111,
+       "Boot or Logon Autostart Execution: Print Processors"
+      ]
+     ]
+    },
+    {
+     "id": "S127",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:45",
+       0.8204,
+       "A network-related or instance-specific error occurred while establishing a connection to SQL Server — Test local connection"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:20",
+       0.8183,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ],
+      [
+       "T1685.006",
+       0.8175,
+       "Disable or Modify Tools: Clear Linux or Mac System Logs"
+      ]
+     ]
+    },
+    {
+     "id": "S128",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1568.002",
+       0.8244,
+       "Dynamic Resolution: Domain Generation Algorithms"
+      ],
+      [
+       "T1568.001",
+       0.8228,
+       "Dynamic Resolution: Fast Flux DNS"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:28",
+       0.8185,
+       "MSSQLSERVER_18456 — Login failed for user '(null)'"
+      ]
+     ]
+    },
+    {
+     "id": "S129",
+     "bucket": "보안",
+     "top": [
+      [
+       "ms-sql/tempdb-database:41",
+       0.8133,
+       "tempdb database — Monitor tempdb use"
+      ],
+      [
+       "ms-support/troubleshoot-high-cpu-usage-issues:05",
+       0.8108,
+       "Troubleshoot high-CPU-usage issues in SQL Server — Step 2: Identify queries contributing to CPU usage"
+      ],
+      [
+       "ms-sql/tempdb-database:33",
+       0.8087,
+       "tempdb database — Limitations of Memory-optimized TempDB metadata"
+      ]
+     ]
+    },
+    {
+     "id": "S130",
+     "bucket": "보안",
+     "top": [
+      [
+       "guacamole/reverse-proxy:14",
+       0.8205,
+       "Using a reverse proxy for SSL termination — Changing the path"
+      ],
+      [
+       "ms-sql/mssqlserver-1101-database-engine-error:01",
+       0.8197,
+       "MSSQLSERVER_1101 — Details"
+      ],
+      [
+       "ms-sql/mssqlserver-18456-database-engine-error:20",
+       0.8149,
+       "MSSQLSERVER_18456 — Login failed for user NT AUTHORITY\\ANONYMOUS LOGON"
+      ]
+     ]
+    },
+    {
+     "id": "O106",
+     "bucket": "운영",
+     "top": [
+      [
+       "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:18",
+       0.8383,
+       "Troubleshoot a full transaction log (SQL Server Error 9002) — What is preventing log truncation?"
+      ],
+      [
+       "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:17",
+       0.8356,
+       "Troubleshoot a full transaction log (SQL Server Error 9002) — What is preventing log truncation?"
+      ],
+      [
+       "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:16",
+       0.8341,
+       "Troubleshoot a full transaction log (SQL Server Error 9002) — What is preventing log truncation?"
+      ]
+     ]
+    },
+    {
+     "id": "O114",
+     "bucket": "운영",
+     "top": [
+      [
+       "guacamole/security:01",
+       0.8512,
+       "Securing a Guacamole install"
+      ],
+      [
+       "guacamole/reverse-proxy:12",
+       0.8476,
+       "Using a reverse proxy for SSL termination — Proxying Guacamole"
+      ],
+      [
+       "guacamole/guacamole-docker:17",
+       0.8442,
+       "Installing Guacamole with Docker — Verifying the Guacamole install"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

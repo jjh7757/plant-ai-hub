@@ -1,0 +1,310 @@
+{
+ "split": "test",
+ "time": "2026-12-18T11:42:11",
+ "langs": [
+  "en",
+  "ko"
+ ],
+ "k": 5,
+ "min_score": 9.0,
+ "area_hint": false,
+ "stem": false,
+ "results": [
+  {
+   "lang": "en",
+   "k": 5,
+   "min_score": 9.0,
+   "area_hint": false,
+   "all": {
+    "answerable": 25,
+    "hit@5": 0.8,
+    "hit@1": 0.56,
+    "mrr": 0.638,
+    "none_total": 5,
+    "none_answered": 2
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 17,
+     "hit@5": 0.7647058823529411,
+     "hit@1": 0.5294117647058824,
+     "mrr": 0.6147058823529411,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 8,
+     "hit@5": 0.875,
+     "hit@1": 0.625,
+     "mrr": 0.6875,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 5,
+     "none_answered": 2
+    }
+   },
+   "avg_ms": 0.3316366734604041,
+   "misses": [
+    {
+     "id": "S06",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1570",
+       15.5727,
+       "Lateral Tool Transfer"
+      ],
+      [
+       "T1021.005",
+       14.0895,
+       "Remote Services: VNC"
+      ],
+      [
+       "guacamole/guacamole-docker:10",
+       13.9302,
+       "Installing Guacamole with Docker — Connecting Guacamole to guacd"
+      ]
+     ]
+    },
+    {
+     "id": "S08",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1205",
+       18.7724,
+       "Traffic Signaling"
+      ],
+      [
+       "T1205.001",
+       18.5519,
+       "Traffic Signaling: Port Knocking"
+      ],
+      [
+       "T1090.001",
+       15.9067,
+       "Proxy: Internal Proxy"
+      ]
+     ]
+    },
+    {
+     "id": "S10",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1068",
+       12.8978,
+       "Exploitation for Privilege Escalation"
+      ],
+      [
+       "T1547",
+       12.0425,
+       "Boot or Logon Autostart Execution"
+      ],
+      [
+       "T1611",
+       11.5125,
+       "Escape to Host"
+      ]
+     ]
+    },
+    {
+     "id": "S20",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1534",
+       21.4133,
+       "Internal Spearphishing"
+      ],
+      [
+       "T1566",
+       18.2679,
+       "Phishing"
+      ],
+      [
+       "T1566.001",
+       17.4462,
+       "Phishing: Spearphishing Attachment"
+      ]
+     ]
+    },
+    {
+     "id": "O15",
+     "bucket": "운영",
+     "top": [
+      [
+       "ms-support/sql-server-startup-errors:05",
+       14.0801,
+       "SQL Server startup errors on a standalone server — SQL Server startup error messages and resolutions"
+      ],
+      [
+       "ms-support/sql-server-startup-errors:08",
+       13.6205,
+       "SQL Server startup errors on a standalone server — Related content"
+      ],
+      [
+       "ms-support/manage-error-log:05",
+       13.617,
+       "Manage the SQL Server error log — Reading the error logs"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "lang": "ko",
+   "k": 5,
+   "min_score": 9.0,
+   "area_hint": false,
+   "all": {
+    "answerable": 25,
+    "hit@5": 0.16,
+    "hit@1": 0.16,
+    "mrr": 0.16,
+    "none_total": 5,
+    "none_answered": 1
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 17,
+     "hit@5": 0.17647058823529413,
+     "hit@1": 0.17647058823529413,
+     "mrr": 0.17647058823529413,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 8,
+     "hit@5": 0.125,
+     "hit@1": 0.125,
+     "mrr": 0.125,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 5,
+     "none_answered": 1
+    }
+   },
+   "avg_ms": 0.11502333218231797,
+   "misses": [
+    {
+     "id": "S02",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S04",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S06",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S08",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S10",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S12",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S14",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S16",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S20",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S22",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S24",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S26",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S32",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S34",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "O01",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O05",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O07",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O09",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O11",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O13",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O15",
+     "bucket": "운영",
+     "top": []
+    }
+   ]
+  }
+ ]
+}

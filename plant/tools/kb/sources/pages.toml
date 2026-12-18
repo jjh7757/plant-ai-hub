@@ -1,0 +1,82 @@
+# 지식 검색(AI 16)에 넣는 공개 자료의 목록. 2026-12-18에 고정했다. 여기에 없는 자료는 받지 않는다.
+# 판은 커밋 해시로 고정한다("최신"을 받지 않는다). 파일마다의 sha256은 sources.lock에 적는다.
+# 이용 조건은 2026-12-18에 각 저장소의 LICENSE를 읽어 확인했다. 조건이 분명하지 않은 자료는 넣지 않았다:
+#   rspamd 문서(CC BY-SA 4.0, 같은 조건으로 배포해야 한다), Caddy 사이트(표시 없음), Postfix·dnsmasq 문서(문서의 조건을 확인하지 못함)
+
+[[source]]
+key = "attack"
+name = "MITRE ATT&CK Enterprise"
+version = "20.1"
+license = "MITRE ATT&CK Terms of Use"
+license_url = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/LICENSE.txt"
+notice = "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation."
+area = "보안"
+kind = "stix"
+base = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/"
+files = ["enterprise-attack/enterprise-attack-20.1.json"]
+site = "https://attack.mitre.org/techniques/"
+
+[[source]]
+key = "ms-sql"
+name = "Microsoft SQL Server 문서"
+version = "1ce625b50c4d"
+license = "CC BY 4.0"
+license_url = "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/LICENSE"
+notice = "Microsoft Learn의 SQL Server 문서(CC BY 4.0)에서 소제목 단위로 발췌했다. 머리말·링크·그림을 빼고 길이를 줄였다."
+area = "운영"
+kind = "markdown"
+base = "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/"
+site = "https://learn.microsoft.com/sql/"
+files = [
+  "relational-databases/logs/troubleshoot-a-full-transaction-log-sql-server-error-9002.md",
+  "relational-databases/logs/the-transaction-log-sql-server.md",
+  "relational-databases/logs/manage-the-size-of-the-transaction-log-file.md",
+  "relational-databases/logs/database-checkpoints-sql-server.md",
+  "relational-databases/backup-restore/back-up-a-transaction-log-sql-server.md",
+  "relational-databases/backup-restore/recovery-models-sql-server.md",
+  "relational-databases/backup-restore/backup-overview-sql-server.md",
+  "relational-databases/errors-events/mssqlserver-9002-database-engine-error.md",
+  "relational-databases/errors-events/mssqlserver-18456-database-engine-error.md",
+  "relational-databases/errors-events/mssqlserver-1105-database-engine-error.md",
+  "relational-databases/errors-events/mssqlserver-1101-database-engine-error.md",
+  "relational-databases/errors-events/mssqlserver-17892-database-engine-error.md",
+  "relational-databases/databases/tempdb-database.md",
+  "relational-databases/databases/database-files-and-filegroups.md",
+  "t-sql/database-console-commands/dbcc-opentran-transact-sql.md",
+  "t-sql/database-console-commands/dbcc-sqlperf-transact-sql.md",
+  "linux/sql-server-linux-troubleshooting-guide.md",
+]
+
+[[source]]
+key = "ms-support"
+name = "Microsoft SQL Server 문제 해결 문서"
+version = "d0cd907d8cf3"
+license = "CC BY 4.0"
+license_url = "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/LICENSE"
+notice = "Microsoft 지원 문서(CC BY 4.0)에서 소제목 단위로 발췌했다. 머리말·링크·그림을 빼고 길이를 줄였다."
+area = "운영"
+kind = "markdown"
+base = "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/"
+site = "https://learn.microsoft.com/troubleshoot/sql/"
+files = [
+  "database-engine/connect/network-related-or-instance-specific-error-occurred-while-establishing-connection.md",
+  "database-engine/connect/resolve-connectivity-errors-checklist.md",
+  "database-engine/backup-restore/backup-restore-operations.md",
+  "database-engine/startup-shutdown/sql-server-startup-errors.md",
+  "database-engine/startup-shutdown/service-cannot-start.md",
+  "database-engine/startup-shutdown/manage-error-log.md",
+  "database-engine/performance/troubleshoot-high-cpu-usage-issues.md",
+]
+
+[[source]]
+key = "guacamole"
+name = "Apache Guacamole 설명서"
+version = "dafd1f75a1f2"
+license = "Apache-2.0"
+license_url = "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/LICENSE"
+notice = "Apache Guacamole 설명서(Apache License 2.0)에서 소제목 단위로 발췌했다. 링크·그림을 빼고 길이를 줄였다."
+area = "운영"
+kind = "markdown"
+base = "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/"
+site = "https://guacamole.apache.org/doc/gug/"
+files = ["troubleshooting.md", "administration.md", "jdbc-auth.md", "guacamole-docker.md", "reverse-proxy.md", "security.md", "mfa.md", "using-guacamole.md"]

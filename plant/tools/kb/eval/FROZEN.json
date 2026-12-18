@@ -1,0 +1,31 @@
+{
+  "frozen": "2026-12-18",
+  "note": "질문·기준·자료 목록을 카드를 만들기 전에 확정했다. 줄 끝을 \\n으로 맞춘 sha256이다.",
+  "sha256": {
+    "eval/questions-dev.toml": "78ec6ed8a9d0661530738de2358beb5de44982f6c48a465bd55bf19fde7de51c",
+    "eval/questions-test.toml": "8b5143e96dd28c78a51e973aac4cb134cbe7649f642887674025c38f98f24482",
+    "eval/README.md": "9d84cfeddeb576f9baa0a973823fa1c0e0ba99cc14c84a630c3d6caf08dfbc70",
+    "sources/pages.toml": "a91d8d3a7caec660b27c7d9d571ac55a375463935299191264e90426b1cd4ec0"
+  },
+  "gold": {
+    "frozen": "2026-12-18",
+    "note": "정답은 카드를 만든 뒤, 검색을 돌려 보기 전에 정했다.",
+    "pack_hash": "b8ac0c3d94500204cc13b18dcb1b46c86296138d489dc64dd1bf8b42feabbc5f",
+    "sha256": {
+      "eval/make_gold.py": "2ba1c1d189e934273511cb9378db888a8ec0cd2fbebd3ce65b49bc53525aaeaf",
+      "eval/gold-dev.toml": "031618664ea456c433293043814033689628ffa277687187bfa7cdc6692b224f",
+      "eval/gold-test.toml": "e3b20f7039f1f68c94ab5ce2402a8f6228b1de3f3a7b48db9059a58432adf370"
+    }
+  },
+  "round2": {
+    "frozen": "2026-12-18",
+    "note": "2차 기준은 모델을 받고 뜻 검색을 돌려 보기 전에 정했다.",
+    "sha256": {
+      "eval/ROUND2.md": "3a9ea724410da684a0414ee9f033cc9729ad811b15b4aa7468437a015a4a4850",
+      "eval/questions-test2.toml": "266ab0c2e45824a220a4675a51a3a09be197a43486f795fbf0fae4187fcf0f9e",
+      "eval/make_gold2.py": "6ec584ac7c3f161f960809afc6b062bb2abf153f9d1a2587f6f90c42e7fc3d5d",
+      "eval/gold-test2.toml": "197e0ff224f279e0f3c61c8c226d812d4c62dd43c43775ba9ea4e67cbb25d8b7"
+    },
+    "gold_note": "정답은 어느 방식도 test2로 돌려 보기 전에 정했다."
+  }
+}

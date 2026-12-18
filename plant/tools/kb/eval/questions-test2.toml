@@ -1,0 +1,365 @@
+# 검색 시험 2차의 시험용 질문. 카드와 1차 질문을 보지 않은 에이전트가 2026-12-18에 썼다.
+
+[[q]]
+id = "S101"
+bucket = "보안"
+ko = "같은 외부 주소에서 관리자 계정으로 로그인 실패가 수백 번 이어지다가 한 번 성공했다. 어떤 수법인가?"
+en = "hundreds of failed logins for an admin account from one external IP followed by a single success"
+want = "비밀번호를 계속 대입해 맞히는 수법"
+
+[[q]]
+id = "S102"
+bucket = "보안"
+ko = "한 번에 계정 수십 개에 비밀번호 하나만 시도한 흔적이 있다. 계정마다 실패는 한두 번뿐이라 잠금이 안 걸렸다."
+en = "single password tried across many user accounts with only one or two failures each to avoid lockout"
+want = "여러 계정에 흔한 비밀번호 하나씩만 시도해 잠금을 피하는 수법"
+
+[[q]]
+id = "S103"
+bucket = "보안"
+ko = "외부에 열어 둔 웹 서버의 알려진 취약점을 노리는 요청이 들어온 직후 서버에서 낯선 프로세스가 떴다."
+en = "exploit request against internet-facing web server followed by unexpected process spawned on the host"
+want = "외부에 공개된 응용 프로그램의 취약점을 이용한 최초 침입"
+
+[[q]]
+id = "S104"
+bucket = "보안"
+ko = "경리 직원이 메일로 받은 문서 파일을 열자마자 PC에서 명령 창이 떠서 스크립트가 실행됐다."
+en = "user opened emailed office document and it launched a command shell running a script"
+want = "첨부 파일을 통한 악성 코드 실행(사용자 실행)"
+
+[[q]]
+id = "S105"
+bucket = "보안"
+ko = "윈도우 서버에서 인코딩된 긴 문자열을 인자로 받는 파워셸이 반복해서 실행되고 있다."
+en = "PowerShell launched with long base64 encoded command argument on Windows server"
+want = "파워셸로 인코딩된 명령을 실행하는 행위"
+
+[[q]]
+id = "S106"
+bucket = "보안"
+ko = "리눅스 서버의 cron에 처음 보는 줄이 생겼다. 매 분마다 외부 주소에서 받은 스크립트를 실행한다."
+en = "new cron job on Linux server that downloads and runs a script from remote host every minute"
+want = "예약 작업으로 지속 실행을 확보하는 수법"
+
+[[q]]
+id = "S107"
+bucket = "보안"
+ko = "윈도우 PC의 시작 프로그램 레지스트리 항목에 사용자 임시 폴더의 실행 파일 경로가 추가됐다."
+en = "registry run key added pointing to executable in user temp folder for startup"
+want = "레지스트리 자동 실행 키로 재부팅 후에도 남는 수법"
+
+[[q]]
+id = "S108"
+bucket = "보안"
+ko = "서버에 아무도 만든 적 없는 서비스가 등록돼 있고, 부팅할 때마다 같은 파일을 실행한다."
+en = "unknown service newly installed on Windows host that runs the same binary at every boot"
+want = "새 서비스를 만들어 지속성과 실행을 얻는 수법"
+
+[[q]]
+id = "S109"
+bucket = "보안"
+ko = "웹 서버 폴더에 우리가 올린 적 없는 작은 스크립트 파일이 있고, 외부에서 그 주소로 명령 같은 요청이 들어온다."
+en = "unknown small script file planted in web server directory receiving remote command requests"
+want = "웹 서버에 심은 웹 셸"
+
+[[q]]
+id = "S110"
+bucket = "보안"
+ko = "일반 사용자 계정이 sudo 설정 파일에 비밀번호 없이 모든 명령을 실행할 수 있도록 줄을 추가했다."
+en = "ordinary user added passwordless sudo entry to sudoers file to run any command as root"
+want = "sudo 설정 악용으로 권한 상승"
+
+[[q]]
+id = "S111"
+bucket = "보안"
+ko = "리눅스에서 평소 쓰지 않는 파일에 root 소유 setuid 권한이 새로 붙었고 일반 계정이 그걸 실행했다."
+en = "setuid bit newly set on a binary owned by root then executed by a normal user to get root shell"
+want = "setuid 파일을 이용한 권한 상승"
+
+[[q]]
+id = "S112"
+bucket = "보안"
+ko = "윈도우에서 서비스 실행 파일 경로에 따옴표가 없고 공백이 있는 폴더에 낯선 실행 파일이 놓였다."
+en = "unquoted service path with spaces and a rogue executable dropped in the parent folder"
+want = "따옴표 없는 서비스 경로를 이용한 권한 상승"
+
+[[q]]
+id = "S113"
+bucket = "보안"
+ko = "메모장 같은 평범한 프로그램 안에서 외부 접속이 일어난다. 누군가 다른 프로세스의 메모리에 코드를 써 넣은 것 같다."
+en = "legitimate process making outbound connections after another process wrote code into its memory"
+want = "다른 프로세스 메모리에 코드를 주입하는 수법"
+
+[[q]]
+id = "S114"
+bucket = "보안"
+ko = "공격자로 의심되는 프로세스가 직전에 보안 프로그램의 서비스를 중지시키고 실시간 감시를 끄는 명령을 실행했다."
+en = "process stopped antivirus service and disabled real-time protection before running payload"
+want = "보안 도구를 끄거나 무력화하는 행위"
+
+[[q]]
+id = "S115"
+bucket = "보안"
+ko = "침입 흔적이 보이는 서버에서 로그인 기록 파일과 명령 기록이 통째로 지워져 있었다."
+en = "shell history and system log files wiped on compromised Linux server"
+want = "로그와 명령 기록을 지워 흔적을 없애는 행위"
+
+[[q]]
+id = "S116"
+bucket = "보안"
+ko = "정상 시스템 프로그램과 이름이 같은 파일이 사용자 다운로드 폴더에서 실행되고 있다."
+en = "executable named like a legitimate system process running from the downloads folder"
+want = "정상 프로세스 이름을 흉내 내 숨는 수법"
+
+[[q]]
+id = "S117"
+bucket = "보안"
+ko = "도메인 컨트롤러가 아닌 서버에서 lsass 프로세스 메모리를 덤프하는 시도가 있었다."
+en = "process memory dump of lsass on a non domain controller server to extract credentials"
+want = "운영체제 자격 증명 덤프(lsass 메모리)"
+
+[[q]]
+id = "S118"
+bucket = "보안"
+ko = "리눅스 서버에서 /etc/shadow를 읽고 해시 파일을 외부로 복사한 기록이 있다."
+en = "shadow password file read and copied off a Linux host"
+want = "리눅스 계정 해시 파일을 읽어 가는 자격 증명 탈취"
+
+[[q]]
+id = "S119"
+bucket = "보안"
+ko = "사용자 홈 폴더의 개인 키 파일과 브라우저에 저장된 비밀번호 파일에 접근한 흔적이 있다."
+en = "access to SSH private key files and browser saved password stores in user home directory"
+want = "파일과 저장소에서 자격 증명을 찾아 가는 행위"
+
+[[q]]
+id = "S120"
+bucket = "보안"
+ko = "한 PC에서 짧은 시간에 같은 네트워크의 모든 주소와 여러 포트로 접속을 시도한 방화벽 기록이 쌓였다."
+en = "one workstation probing every host and many ports on the internal subnet in a short time"
+want = "내부 네트워크 서비스 검색(포트 스캔)"
+
+[[q]]
+id = "S121"
+bucket = "보안"
+ko = "침해된 PC에서 net 명령으로 도메인 관리자 그룹 구성원과 도메인 계정 목록을 조회했다."
+en = "net commands used to list domain admins group members and domain user accounts"
+want = "계정과 그룹을 조회하는 내부 정찰"
+
+[[q]]
+id = "S122"
+bucket = "보안"
+ko = "PC에서 원격 데스크톱으로 다른 서버에 로그인한 기록이 있는데, 그 직원은 그 서버를 쓴 적이 없다고 한다."
+en = "remote desktop logon to another server using a valid account that the employee denies using"
+want = "원격 데스크톱으로 옆 서버로 이동"
+
+[[q]]
+id = "S123"
+bucket = "보안"
+ko = "서버 사이에서 관리자 공유 폴더로 실행 파일이 복사되고 곧이어 원격으로 서비스가 만들어졌다."
+en = "executable copied to administrative share on remote server then remote service created to run it"
+want = "관리자 공유와 원격 서비스를 이용한 횡 이동"
+
+[[q]]
+id = "S124"
+bucket = "보안"
+ko = "공격자가 훔친 비밀번호 해시를 풀지 않고 그대로 내밀어 다른 서버에 로그인에 성공했다."
+en = "authentication to remote host succeeded using captured NTLM hash without knowing the password"
+want = "해시를 그대로 재사용해 인증하는 수법"
+
+[[q]]
+id = "S125"
+bucket = "보안"
+ko = "서버의 공유 폴더에서 설계 도면과 견적 파일을 한꺼번에 하나의 압축 파일로 묶은 흔적이 있다."
+en = "large number of design and quotation files collected from file share and compressed into one archive"
+want = "자료를 모아 압축하는 수집 행위"
+
+[[q]]
+id = "S126"
+bucket = "보안"
+ko = "사무 PC에서 화면을 몰래 기록하는 프로그램이 돌고 있는 것 같다. 화면 캡처 파일이 계속 생긴다."
+en = "program periodically capturing screenshots on a workstation and saving image files locally"
+want = "화면 캡처 수집"
+
+[[q]]
+id = "S127"
+bucket = "보안"
+ko = "서버가 일정한 간격으로 외부의 같은 주소에 아주 작은 요청을 보내고 있다. 사람이 쓰는 시간과 상관없다."
+en = "server sending small periodic beacon requests at fixed intervals to the same external address"
+want = "주기적 비콘으로 외부 제어 서버와 통신"
+
+[[q]]
+id = "S128"
+bucket = "보안"
+ko = "DNS 요청 중 길고 의미 없는 이름의 하위 도메인으로 가는 질의가 수만 건이다."
+en = "tens of thousands of DNS queries with long random looking subdomains to one external domain"
+want = "DNS를 이용한 통신 은닉이나 자료 유출"
+
+[[q]]
+id = "S129"
+bucket = "보안"
+ko = "서버에서 외부로 나가는 연결이 밤에 수 기가바이트 규모로 이어졌다. 평소에는 거의 없던 목적지다."
+en = "multi gigabyte outbound transfer at night to an external host that is not normally contacted"
+want = "네트워크 연결로 대량 자료를 외부로 빼내는 행위"
+
+[[q]]
+id = "S130"
+bucket = "보안"
+ko = "서버의 파일이 전부 이상한 확장자로 바뀌고 백업 복원 지점과 섀도 복사본이 삭제됐다."
+en = "files renamed with strange extension and volume shadow copies and backups deleted on server"
+want = "파일 암호화와 복구 수단 삭제(랜섬웨어)"
+
+[[q]]
+id = "O101"
+bucket = "운영"
+ko = "SQL Server에서 트랜잭션 로그가 가득 찼다는 오류가 나면서 INSERT가 멈췄다."
+en = "SQL Server transaction log full error 9002 and inserts failing"
+want = "트랜잭션 로그 가득 참(9002) 해결"
+
+[[q]]
+id = "O102"
+bucket = "운영"
+ko = "로그 파일이 너무 커졌다. 로그를 줄이거나 크기를 관리하려면 어떻게 하나?"
+en = "how to shrink or manage the size of the transaction log file"
+want = "트랜잭션 로그 파일 크기 관리"
+
+[[q]]
+id = "O103"
+bucket = "운영"
+ko = "복구 모델을 단순으로 두면 로그 백업은 어떻게 되는가?"
+en = "difference between simple full and bulk logged recovery models and log backups"
+want = "복구 모델과 로그 백업의 관계"
+
+[[q]]
+id = "O104"
+bucket = "운영"
+ko = "SQL Server에 로그인하려는데 오류 18456에 상태 값이 나온다. 상태 값별 원인이 궁금하다."
+en = "SQL Server login failed error 18456 with state values and their meaning"
+want = "로그인 실패 18456과 상태 값"
+
+[[q]]
+id = "O105"
+bucket = "운영"
+ko = "파일 그룹이 가득 차서 개체를 만들 수 없다는 오류 1105가 났다."
+en = "could not allocate space for object because the filegroup is full error 1105"
+want = "공간 할당 실패 1105 해결"
+
+[[q]]
+id = "O106"
+bucket = "운영"
+ko = "오래 열려 있는 트랜잭션이 로그를 못 비우게 하는 것 같다. 어떤 세션인지 찾고 싶다."
+en = "find the oldest active open transaction that prevents log truncation"
+want = "가장 오래된 열린 트랜잭션 확인"
+
+[[q]]
+id = "O107"
+bucket = "운영"
+ko = "tempdb가 갑자기 커져서 디스크가 찼다. 무엇이 tempdb를 쓰는가?"
+en = "tempdb growing unexpectedly and filling the disk what uses tempdb"
+want = "tempdb 용량과 사용 원인"
+
+[[q]]
+id = "O108"
+bucket = "운영"
+ko = "원격에서 SQL Server에 접속하면 네트워크 관련 또는 인스턴스 관련 오류가 난다."
+en = "a network-related or instance-specific error occurred while establishing a connection to SQL Server"
+want = "SQL Server 연결 오류 점검"
+
+[[q]]
+id = "O109"
+bucket = "운영"
+ko = "SQL Server 서비스가 시작되지 않는다. 오류 로그에서 무엇을 봐야 하나?"
+en = "SQL Server service fails to start check error log startup errors"
+want = "서비스 시작 실패 원인 확인"
+
+[[q]]
+id = "O110"
+bucket = "운영"
+ko = "SQL Server 프로세스의 CPU 사용률이 계속 높다. 원인을 어떻게 좁히나?"
+en = "troubleshoot sustained high CPU usage by the SQL Server process"
+want = "CPU 사용률이 높을 때 원인 분석"
+
+[[q]]
+id = "O111"
+bucket = "운영"
+ko = "리눅스에 설치한 SQL Server가 올라오지 않는다. 어디부터 확인하나?"
+en = "SQL Server on Linux will not start troubleshooting guide mssql-conf logs"
+want = "리눅스 SQL Server 문제 해결"
+
+[[q]]
+id = "O112"
+bucket = "운영"
+ko = "Guacamole 로그인 화면은 뜨는데 접속하려고 하면 연결이 안 된다. 원인을 어떻게 찾나?"
+en = "Guacamole connection fails after login how to troubleshoot guacd and logs"
+want = "Guacamole 접속 실패 문제 해결"
+
+[[q]]
+id = "O113"
+bucket = "운영"
+ko = "Guacamole를 Nginx 뒤에 두었더니 화면이 바로 끊긴다. 프록시 설정은 어떻게 하나?"
+en = "configure Nginx reverse proxy for Guacamole websocket tunnel"
+want = "Guacamole 리버스 프록시 설정"
+
+[[q]]
+id = "O114"
+bucket = "운영"
+ko = "Guacamole 로그인에 2단계 인증을 붙이고 싶다."
+en = "enable two-factor authentication TOTP for Guacamole login"
+want = "Guacamole 2단계 인증 설정"
+
+[[q]]
+id = "N101"
+bucket = "없음"
+ko = "PostgreSQL에서 too many connections 오류가 나는데 max_connections는 얼마로 올려야 하나?"
+en = "PostgreSQL too many connections error and how to set max_connections"
+want = "PostgreSQL 오류(자료에 없음)"
+
+[[q]]
+id = "N102"
+bucket = "없음"
+ko = "Nginx가 502 Bad Gateway를 돌려준다. upstream 설정은 어떻게 고치나?"
+en = "nginx returns 502 bad gateway upstream configuration fix"
+want = "Nginx 오류(자료에 없음)"
+
+[[q]]
+id = "N103"
+bucket = "없음"
+ko = "쿠버네티스 파드가 CrashLoopBackOff 상태에서 계속 재시작한다."
+en = "Kubernetes pod stuck in CrashLoopBackOff restarting repeatedly"
+want = "쿠버네티스 문제(자료에 없음)"
+
+[[q]]
+id = "N104"
+bucket = "없음"
+ko = "MySQL 복제가 중간에 끊겨서 슬레이브가 마스터를 따라가지 못한다."
+en = "MySQL replication broken slave lagging behind master"
+want = "MySQL 복제 문제(자료에 없음)"
+
+[[q]]
+id = "N105"
+bucket = "없음"
+ko = "도커 컨테이너를 포트 매핑 없이 띄웠는데 호스트에서 이미지 레이어 용량이 계속 늘어난다. Portainer로 정리하는 법은?"
+en = "clean up unused image layers with Portainer on a Docker host"
+want = "컨테이너 관리 도구 사용(자료에 없음)"
+
+[[q]]
+id = "N106"
+bucket = "없음"
+ko = "협력사 대금 지급 전에 필요한 결재 단계와 규정상 승인 한도는 어떻게 되나?"
+en = "company rules for approval steps and spending limits before paying a supplier invoice"
+want = "회사 결재 규정(자료에 없음)"
+
+[[q]]
+id = "N107"
+bucket = "없음"
+ko = "신입 직원이 입사하면 사내 계정과 장비는 어떤 순서로 신청해야 하나?"
+en = "onboarding procedure for requesting accounts and equipment for a new employee"
+want = "입사 업무 절차(자료에 없음)"
+
+[[q]]
+id = "N108"
+bucket = "없음"
+ko = "Oracle 데이터베이스에서 ORA-00600 내부 오류가 나면서 인스턴스가 내려갔다."
+en = "Oracle database ORA-00600 internal error instance crashed"
+want = "Oracle 오류(자료에 없음)"

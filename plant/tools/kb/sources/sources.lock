@@ -1,0 +1,153 @@
+{
+ "files": {
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/LICENSE": {
+   "bytes": 18650,
+   "sha256": "7183ef9749eb9b75e710a81a4c812a9405cc184f087500581a973e5929ac3f5e"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/backup-restore/backup-restore-operations.md": {
+   "bytes": 23418,
+   "sha256": "7ab82c0ed1ab507b046e4833b5e82bda88a6979ba9a061e3f7d6091ca60ed35d"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/connect/network-related-or-instance-specific-error-occurred-while-establishing-connection.md": {
+   "bytes": 42448,
+   "sha256": "9d123659d1a299ab9f68036b3306c06fbe74ec0522846b459de0dba43c522e47"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/connect/resolve-connectivity-errors-checklist.md": {
+   "bytes": 12304,
+   "sha256": "791252dab29360dac01b047f2febc6cb6a062ee5574f7f6881bc81cbe27894ab"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/performance/troubleshoot-high-cpu-usage-issues.md": {
+   "bytes": 17182,
+   "sha256": "645315e03f095dd135712c921a249f5c8e08d1dd88b45e8bfaab5751b85bc4e1"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/startup-shutdown/manage-error-log.md": {
+   "bytes": 3030,
+   "sha256": "9dd35c79f5077dbc335447f718375fbd9a5617755c65e0fcb4060b3df446f4d6"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/startup-shutdown/service-cannot-start.md": {
+   "bytes": 3837,
+   "sha256": "701377edb093ad136d7c5c88a5df0b9bac8b07c7a74941e75a24152dbf0e2dac"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/d0cd907d8cf3d3699ff851c843e7bb89ad841bf0/support/sql/database-engine/startup-shutdown/sql-server-startup-errors.md": {
+   "bytes": 5987,
+   "sha256": "9b005f6052a2b61d93a8bcee30044933a08744e5238e10dae8238cd81dd07075"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/LICENSE": {
+   "bytes": 18650,
+   "sha256": "7183ef9749eb9b75e710a81a4c812a9405cc184f087500581a973e5929ac3f5e"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/linux/sql-server-linux-troubleshooting-guide.md": {
+   "bytes": 11869,
+   "sha256": "ace6c061b0e15de44da17abd1cc940384123e4e01fbcfd493effe367b4aca6dc"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/backup-restore/back-up-a-transaction-log-sql-server.md": {
+   "bytes": 12073,
+   "sha256": "5fa4e565e02157eb487b947156c7048e7bfce29f9ff67300d59b0509300e017f"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/backup-restore/backup-overview-sql-server.md": {
+   "bytes": 12133,
+   "sha256": "c15e62d890f2b59b1ad0131081ba19ff29052dfca7b1d920101b38a35eae7362"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/backup-restore/recovery-models-sql-server.md": {
+   "bytes": 7443,
+   "sha256": "467c6dbf2b3735d4ab16ddf2a6424b38d42aab4f53c46cc30ea88a01084b8cda"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/databases/database-files-and-filegroups.md": {
+   "bytes": 17198,
+   "sha256": "4025c2165086270ef42844c63df0b6761385e19d9fae37645d4a35f3e6430f02"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/databases/tempdb-database.md": {
+   "bytes": 39404,
+   "sha256": "a61500bc395b75eb4171853dd28591a823e062cd6a2461ea43ef91c021d2bfc8"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/errors-events/mssqlserver-1101-database-engine-error.md": {
+   "bytes": 3940,
+   "sha256": "8a8d635ca73a3b6f74e43f1c136ecabd1b063e53778708532688e3a7fa8f8a46"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/errors-events/mssqlserver-1105-database-engine-error.md": {
+   "bytes": 1925,
+   "sha256": "fb75366fddc8826faa36e57d072a93f2f99e453e7ebb7f6b0d4bacb749fb569a"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/errors-events/mssqlserver-17892-database-engine-error.md": {
+   "bytes": 6406,
+   "sha256": "44c5b86d8f10a78475f446aced8014c8fb232edd708fdab8c50450d36bc042cd"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/errors-events/mssqlserver-18456-database-engine-error.md": {
+   "bytes": 30161,
+   "sha256": "9adedac2b2fd8a6ef9ea743de86393ea4e7bfdbdefbd55b4852092f8205115f0"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/errors-events/mssqlserver-9002-database-engine-error.md": {
+   "bytes": 1802,
+   "sha256": "6e0aa96fa98fc778d1d23d7f6f136d6927611d4316f19e639050d1bd625fa100"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/logs/database-checkpoints-sql-server.md": {
+   "bytes": 14785,
+   "sha256": "15d5f39290c6a0b16fc4dcfc9912357a325ae6ea632769e08fe1a42c06cee8ab"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/logs/manage-the-size-of-the-transaction-log-file.md": {
+   "bytes": 15774,
+   "sha256": "0c7bc060efda0d42bafd95138f27071cff08b976bcb58a4678247a759cc3b4cd"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/logs/the-transaction-log-sql-server.md": {
+   "bytes": 21600,
+   "sha256": "1d41b4aeb4b9f36e0cb581d9e6419ec15f1b8363048fbb0787c729379725f1b7"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/relational-databases/logs/troubleshoot-a-full-transaction-log-sql-server-error-9002.md": {
+   "bytes": 37912,
+   "sha256": "dbe5ab28e1763cd675a872b4d1e5e6ffc16474f85fe4f73238226c76fceb058a"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/t-sql/database-console-commands/dbcc-opentran-transact-sql.md": {
+   "bytes": 5366,
+   "sha256": "c8cb7c5801a737c2ef9d30a3fa34da6de42f51deff17af59370a444bc6eb5e8a"
+  },
+  "https://raw.githubusercontent.com/MicrosoftDocs/sql-docs/1ce625b50c4d681ec420e1136ba4ab10d21a4b05/docs/t-sql/database-console-commands/dbcc-sqlperf-transact-sql.md": {
+   "bytes": 5924,
+   "sha256": "c13b60941820c22198c1b8d9f09a0cb02fcb1b3a6187b78aedeb3b89389011f0"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/LICENSE": {
+   "bytes": 11358,
+   "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/administration.md": {
+   "bytes": 16033,
+   "sha256": "40b3c9f3787798e2239951d27419b442c1a3e94afe19ccdb9e0a9772a0c8ab08"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/guacamole-docker.md": {
+   "bytes": 13835,
+   "sha256": "82fba9d93a268416fc29d97f7e0a46478343512512565f417cb94ef7b85abb6e"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/jdbc-auth.md": {
+   "bytes": 1523,
+   "sha256": "943e0b5b7e83f6b0d54988e8ec5dd51463ed343d00a9746e107ccf43dfc5f5c1"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/mfa.md": {
+   "bytes": 977,
+   "sha256": "126238085afd8a98db7e7f0518736b31c0a7bf8de5eb3deb805c34968ce9733e"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/reverse-proxy.md": {
+   "bytes": 17504,
+   "sha256": "75c36fa4c5e30307b255c7af393d0e7196ed474db04bc45608da499c89c0d648"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/security.md": {
+   "bytes": 1377,
+   "sha256": "2ecb570f903bdc1dbe9da9dc17801de5b30829ddeffe67cf4a2cd5ad26c71216"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/troubleshooting.md": {
+   "bytes": 25605,
+   "sha256": "1eb40d1300ef13f4ab0094a1ab55c1008f9aaac3df730eb299a43fca73099cfb"
+  },
+  "https://raw.githubusercontent.com/apache/guacamole-manual/dafd1f75a1f286b31ea655bf8c8679f0b165609b/src/using-guacamole.md": {
+   "bytes": 22912,
+   "sha256": "4c29be5bfd0bc4ffa45fc0044811f135db47d9bb656386c0afae8671fe2a499f"
+  },
+  "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/LICENSE.txt": {
+   "bytes": 1354,
+   "sha256": "738144f7fb054722a4ef9d3367c51710341dc12fc574c6ac3a41daaaecd8bf5e"
+  },
+  "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/a8db2f52eb933c9c99060c123e088b3326d3a607/enterprise-attack/enterprise-attack-20.1.json": {
+   "bytes": 55277605,
+   "sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5"
+  }
+ },
+ "note": "plantkb fetch가 적은 잠금 파일. 주소마다 sha256과 크기. 받은 뒤 해시가 다르면 fetch가 실패한다."
+}

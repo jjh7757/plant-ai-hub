@@ -1,0 +1,427 @@
+{
+ "split": "test2",
+ "time": "2026-12-18T12:05:53",
+ "langs": [
+  "en",
+  "ko"
+ ],
+ "k": 5,
+ "min_score": 9.0,
+ "area_hint": false,
+ "stem": false,
+ "settings": {
+  "mode": "text",
+  "w_vec": 0.5,
+  "min_sim": 0.8
+ },
+ "results": [
+  {
+   "lang": "en",
+   "k": 5,
+   "min_score": 9.0,
+   "area_hint": false,
+   "all": {
+    "answerable": 44,
+    "hit@5": 0.8636363636363636,
+    "hit@1": 0.7272727272727273,
+    "mrr": 0.7886363636363637,
+    "none_total": 8,
+    "none_answered": 7
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 30,
+     "hit@5": 0.8,
+     "hit@1": 0.6333333333333333,
+     "mrr": 0.7066666666666667,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 14,
+     "hit@5": 1.0,
+     "hit@1": 0.9285714285714286,
+     "mrr": 0.9642857142857143,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 8,
+     "none_answered": 7
+    }
+   },
+   "avg_ms": 0.42154615556892866,
+   "misses": [
+    {
+     "id": "S104",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1221",
+       16.887,
+       "Template Injection"
+      ],
+      [
+       "T1059.004",
+       12.5564,
+       "Command and Scripting Interpreter: Unix Shell"
+      ],
+      [
+       "T1137.003",
+       12.1835,
+       "Office Application Startup: Outlook Forms"
+      ]
+     ]
+    },
+    {
+     "id": "S108",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1547.012",
+       19.1058,
+       "Boot or Logon Autostart Execution: Print Processors"
+      ],
+      [
+       "T1205.002",
+       14.2604,
+       "Traffic Signaling: Socket Filters"
+      ],
+      [
+       "T1205.001",
+       13.8061,
+       "Traffic Signaling: Port Knocking"
+      ]
+     ]
+    },
+    {
+     "id": "S114",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1685.003",
+       17.9374,
+       "Disable or Modify Tools: Modify or Spoof Tool UI"
+      ],
+      [
+       "ms-sql/database-checkpoints-sql-server:10",
+       15.4224,
+       "Database checkpoints (SQL Server) — Effect of recovery interval on recovery performance"
+      ],
+      [
+       "T1685.001",
+       13.39,
+       "Disable or Modify Tools: Disable or Modify Windows Event Log"
+      ]
+     ]
+    },
+    {
+     "id": "S116",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1574.007",
+       13.7356,
+       "Hijack Execution Flow: Path Interception by PATH Environment Variable"
+      ],
+      [
+       "T1027.004",
+       13.2296,
+       "Obfuscated Files or Information: Compile After Delivery"
+      ],
+      [
+       "T1055",
+       11.7191,
+       "Process Injection"
+      ]
+     ]
+    },
+    {
+     "id": "S127",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1030",
+       15.5189,
+       "Data Transfer Size Limits"
+      ],
+      [
+       "T1029",
+       13.3475,
+       "Scheduled Transfer"
+      ],
+      [
+       "T1498.002",
+       12.8687,
+       "Network Denial of Service: Reflection Amplification"
+      ]
+     ]
+    },
+    {
+     "id": "S129",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1104",
+       14.1084,
+       "Multi-Stage Channels"
+      ],
+      [
+       "T1008",
+       13.9484,
+       "Fallback Channels"
+      ],
+      [
+       "T1071.002",
+       13.4551,
+       "Application Layer Protocol: File Transfer Protocols"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "lang": "ko",
+   "k": 5,
+   "min_score": 9.0,
+   "area_hint": false,
+   "all": {
+    "answerable": 44,
+    "hit@5": 0.13636363636363635,
+    "hit@1": 0.13636363636363635,
+    "mrr": 0.13636363636363635,
+    "none_total": 8,
+    "none_answered": 2
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 30,
+     "hit@5": 0.06666666666666667,
+     "hit@1": 0.06666666666666667,
+     "mrr": 0.06666666666666667,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 14,
+     "hit@5": 0.2857142857142857,
+     "hit@1": 0.2857142857142857,
+     "mrr": 0.2857142857142857,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 8,
+     "none_answered": 2
+    }
+   },
+   "avg_ms": 0.1705653860251634,
+   "misses": [
+    {
+     "id": "S101",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S102",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S103",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S104",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S105",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S106",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S107",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S108",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S109",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S110",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S112",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S113",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S114",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S115",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S116",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S117",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S119",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S120",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S121",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S122",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S123",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S124",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S125",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S126",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S127",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S128",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S129",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "S130",
+     "bucket": "보안",
+     "top": []
+    },
+    {
+     "id": "O101",
+     "bucket": "운영",
+     "top": [
+      [
+       "ms-support/backup-restore-operations:08",
+       9.2832,
+       "Troubleshoot SQL Server backup and restore operations — Resolution"
+      ]
+     ]
+    },
+    {
+     "id": "O102",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O103",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O106",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O107",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O108",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O109",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O111",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O112",
+     "bucket": "운영",
+     "top": []
+    },
+    {
+     "id": "O114",
+     "bucket": "운영",
+     "top": []
+    }
+   ]
+  }
+ ]
+}

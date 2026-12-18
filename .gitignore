@@ -20,3 +20,7 @@ plant/.live/
 
 # 이력서(연락처·사진이 들어 있어 커밋하지 않는다)
 docs/이력서-대상 회사/
+
+# 지식 검색 자료(plant/tools/kb): 받은 원본과 만든 자료는 커밋하지 않는다
+plant/tools/kb/.cache/
+plant/tools/kb/kb-pack/

@@ -1,0 +1,212 @@
+# 검색 시험의 시험용 질문 30개(AI 16 8.2절). 2026-12-18에 **카드를 만들기 전에** 썼다. 확정 뒤에는 고치지 않는다(해시: FROZEN.json).
+# 검색을 만들거나 고치는 동안에는 열지 않는다. 방식마다 한 번만 돌린다(`plantkb eval --split test --final`).
+
+[[q]]
+id = "S02"
+bucket = "보안"
+ko = "한 주소가 여러 계정에 한두 번씩만 로그인을 시도했다"
+en = "one source address tries a single common password against many different accounts"
+want = "흔한 비밀번호를 여러 계정에 넣어 보기"
+
+[[q]]
+id = "S04"
+bucket = "보안"
+ko = "정상 계정이 실패 없이 업무 시간 밖에 로그인했고 본인은 한 적이 없다고 한다"
+en = "a legitimate employee account logged in off-hours with no failed attempts but the owner denies it"
+want = "훔친 정상 계정을 쓰기"
+
+[[q]]
+id = "S06"
+bucket = "보안"
+ko = "원격 데스크톱으로 내부의 다른 컴퓨터에 접속해 옮겨 갔다"
+en = "moving to another internal machine using remote desktop on port 3389"
+want = "원격 데스크톱을 이용한 내부 이동"
+
+[[q]]
+id = "S08"
+bucket = "보안"
+ko = "한 서버가 사내 여러 서버의 여러 포트에 접속을 시도했고 방화벽이 막았다"
+en = "one internal host tried to connect to many ports on many other internal servers and the firewall dropped them"
+want = "열린 서비스 훑기"
+
+[[q]]
+id = "S10"
+bucket = "보안"
+ko = "임시 폴더에서 실행된 프로그램이 시스템 프로세스와 비슷한 이름을 쓰고 있다"
+en = "a program running from /tmp is named like a normal kernel or system process"
+want = "정상 프로그램인 척 이름을 꾸미기"
+
+[[q]]
+id = "S12"
+bucket = "보안"
+ko = "방화벽 규칙 파일에 허용 줄이 추가돼 막혀 있던 길이 열렸다"
+en = "a line was added to the host firewall rules to allow traffic that was blocked before"
+want = "방화벽을 끄거나 고치기"
+
+[[q]]
+id = "S14"
+bucket = "보안"
+ko = "셸의 명령 입력 기록이 지워져 있다"
+en = "the shell command history file was wiped"
+want = "명령 기록 지우기"
+
+[[q]]
+id = "S16"
+bucket = "보안"
+ko = "cron 에 처음 보는 예약 작업이 등록됐다"
+en = "an unknown cron job was added to run a script on a schedule"
+want = "예약 작업으로 계속 실행되게 하기"
+
+[[q]]
+id = "S18"
+bucket = "보안"
+ko = "계정의 authorized_keys 파일에 모르는 공개키가 추가됐다"
+en = "an unknown public key was appended to a user's authorized_keys file"
+want = "SSH 키를 더해 다시 들어올 길 확보"
+
+[[q]]
+id = "S20"
+bucket = "보안"
+ko = "직원 계정으로 내부 도면을 메일에 첨부해 회사 밖으로 보냈다"
+en = "internal design documents sent out of the company as email attachments"
+want = "메일로 자료 내보내기"
+
+[[q]]
+id = "S22"
+bucket = "보안"
+ko = "파일의 확장자를 바꿔 다른 종류의 파일처럼 보이게 했다"
+en = "a file extension was changed so the document looks like a different file type"
+want = "파일 종류를 속이기"
+
+[[q]]
+id = "S24"
+bucket = "보안"
+ko = "받은 메일을 밖의 주소로 자동으로 넘기는 규칙이 만들어졌다"
+en = "a mailbox rule was created that automatically forwards incoming mail to an outside address"
+want = "메일 자동 전달 규칙"
+
+[[q]]
+id = "S26"
+bucket = "보안"
+ko = "악성 첨부 파일이 든 메일을 받아 직원이 열었다"
+en = "an employee opened a malicious attachment that arrived by email"
+want = "첨부 파일 피싱"
+
+[[q]]
+id = "S28"
+bucket = "보안"
+ko = "서버에서 curl 이나 wget 으로 밖에서 프로그램을 내려받았다"
+en = "the server downloaded a program from an external address using curl or wget"
+want = "밖에서 도구 들여오기"
+
+[[q]]
+id = "S30"
+bucket = "보안"
+ko = "/etc/shadow 파일을 읽어 비밀번호 해시를 가져갔다"
+en = "reading /etc/shadow to obtain password hashes"
+want = "계정 비밀번호 해시 빼내기"
+
+[[q]]
+id = "S32"
+bucket = "보안"
+ko = "인터넷에 열려 있는 웹 서비스의 취약점을 이용해 들어왔다"
+en = "initial access by exploiting a vulnerability in a web application exposed to the internet"
+want = "밖에 열린 서비스의 취약점 공격"
+
+[[q]]
+id = "S34"
+bucket = "보안"
+ko = "서버의 파일이 암호화됐고 돈을 요구하는 글이 남아 있다"
+en = "files on the server were encrypted and a ransom note was left"
+want = "자료를 암호화해 못 쓰게 하기"
+
+[[q]]
+id = "O01"
+bucket = "운영"
+ko = "로그 백업을 했는데도 트랜잭션 로그가 줄지 않는다. 끝나지 않은 작업이 있다"
+en = "transaction log does not shrink after a log backup because of an active transaction"
+want = "열린 트랜잭션 때문에 로그를 못 비움"
+
+[[q]]
+id = "O03"
+bucket = "운영"
+ko = "log_reuse_wait_desc 값이 LOG_BACKUP 일 때 해야 할 일"
+en = "log_reuse_wait_desc shows LOG_BACKUP what to do"
+want = "로그 백업을 기다리는 상태"
+
+[[q]]
+id = "O05"
+bucket = "운영"
+ko = "DB마다 트랜잭션 로그를 몇 퍼센트 쓰고 있는지 확인하는 명령"
+en = "command to show percentage of transaction log space used for each database"
+want = "로그 사용률을 보는 명령"
+
+[[q]]
+id = "O07"
+bucket = "운영"
+ko = "로그인 실패 오류 18456 의 상태 값은 무엇을 뜻하나"
+en = "login failed error 18456 meaning of the state value"
+want = "18456 오류와 상태 값"
+
+[[q]]
+id = "O09"
+bucket = "운영"
+ko = "tempdb 가 계속 커져 디스크가 부족하다"
+en = "tempdb keeps growing and the disk is running out of space"
+want = "tempdb 공간 문제"
+
+[[q]]
+id = "O11"
+bucket = "운영"
+ko = "SQL Server 서비스가 시작되지 않는다"
+en = "SQL Server service fails to start"
+want = "시작 실패 문제 해결"
+
+[[q]]
+id = "O13"
+bucket = "운영"
+ko = "원격 접속 게이트웨이에서 원격 데스크톱 연결이 되지 않거나 바로 끊긴다"
+en = "Guacamole RDP connection fails or disconnects immediately"
+want = "Guacamole 연결 문제 해결"
+
+[[q]]
+id = "O15"
+bucket = "운영"
+ko = "리눅스의 SQL Server 가 시작되지 않을 때 오류 로그는 어디에 있나"
+en = "SQL Server on Linux will not start where is the error log"
+want = "리눅스 SQL Server 문제 해결"
+
+[[q]]
+id = "N02"
+bucket = "없음"
+ko = "Kubernetes 파드가 CrashLoopBackOff 상태다"
+en = "Kubernetes pod stuck in CrashLoopBackOff"
+want = "자료에 없는 제품"
+
+[[q]]
+id = "N04"
+bucket = "없음"
+ko = "nginx 가 502 Bad Gateway 를 낸다"
+en = "nginx 502 bad gateway upstream prematurely closed"
+want = "자료에 없는 제품"
+
+[[q]]
+id = "N06"
+bucket = "없음"
+ko = "Redis 가 maxmemory 에 닿아 키를 지운다"
+en = "Redis maxmemory reached keys evicted"
+want = "자료에 없는 제품"
+
+[[q]]
+id = "N08"
+bucket = "없음"
+ko = "MES 작업지시 번호는 어떤 형식으로 매기나"
+en = "numbering format of a manufacturing work order"
+want = "자료에 없는 주제"
+
+[[q]]
+id = "N10"
+bucket = "없음"
+ko = "MySQL 복제가 원본보다 계속 늦다"
+en = "MySQL replica lag seconds behind source keeps increasing"
+want = "자료에 없는 제품"

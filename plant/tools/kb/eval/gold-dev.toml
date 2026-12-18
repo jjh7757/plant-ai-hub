@@ -1,0 +1,121 @@
+# 검색 시험의 정답(dev). make_gold.py가 만든다. 손으로 고치지 않는다.
+
+[[g]]
+id = "S01"
+cards = ["T1110", "T1110.001", "T1110.003", "T1110.004"]
+
+[[g]]
+id = "S03"
+cards = ["T1110.004"]
+
+[[g]]
+id = "S05"
+cards = ["T1133"]
+
+[[g]]
+id = "S07"
+cards = ["T1021.004"]
+
+[[g]]
+id = "S09"
+cards = ["T1018"]
+
+[[g]]
+id = "S11"
+cards = ["T1059.004"]
+
+[[g]]
+id = "S13"
+cards = ["T1685.006", "T1070"]
+
+[[g]]
+id = "S15"
+cards = ["T1685", "T1685.004"]
+
+[[g]]
+id = "S17"
+cards = ["T1136", "T1136.001"]
+
+[[g]]
+id = "S19"
+cards = ["T1543.002"]
+
+[[g]]
+id = "S21"
+cards = ["T1560", "T1560.001"]
+
+[[g]]
+id = "S23"
+cards = ["T1567.002"]
+
+[[g]]
+id = "S25"
+cards = ["T1684.002"]
+
+[[g]]
+id = "S27"
+cards = ["T1071.004", "T1048", "T1048.003", "T1572"]
+
+[[g]]
+id = "S29"
+cards = ["T1071.001"]
+
+[[g]]
+id = "S31"
+cards = ["T1548.003"]
+
+[[g]]
+id = "S33"
+cards = ["T1489"]
+
+[[g]]
+id = "S35"
+cards = ["T1490"]
+
+[[g]]
+id = "O02"
+cards = ["ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:01", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:02", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:03", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:04", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:05", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:06", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:07", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:08", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:09", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:10", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:11", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:12", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:13", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:14", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:15", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:16", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:17", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:18", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:19", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:20", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:21", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:22", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:23", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:24", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:25", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:26", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:27", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:28", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:29", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:30", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:31", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:32", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:33", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:34", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:35", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:36", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:37", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:38", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:39", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:40", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:41", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:42", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:43", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:44", "ms-sql/mssqlserver-9002-database-engine-error:01", "ms-sql/mssqlserver-9002-database-engine-error:02", "ms-sql/mssqlserver-9002-database-engine-error:03"]
+
+[[g]]
+id = "O04"
+cards = ["ms-sql/dbcc-opentran-transact-sql:01", "ms-sql/dbcc-opentran-transact-sql:02", "ms-sql/dbcc-opentran-transact-sql:03", "ms-sql/dbcc-opentran-transact-sql:04", "ms-sql/dbcc-opentran-transact-sql:05", "ms-sql/dbcc-opentran-transact-sql:06", "ms-sql/dbcc-opentran-transact-sql:07", "ms-sql/dbcc-opentran-transact-sql:08", "ms-sql/dbcc-opentran-transact-sql:09", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:27", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:28"]
+
+[[g]]
+id = "O06"
+cards = ["ms-sql/recovery-models-sql-server:01", "ms-sql/recovery-models-sql-server:02", "ms-sql/recovery-models-sql-server:03", "ms-sql/recovery-models-sql-server:04", "ms-sql/the-transaction-log-sql-server:11", "ms-sql/the-transaction-log-sql-server:12", "ms-sql/the-transaction-log-sql-server:13", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:05"]
+
+[[g]]
+id = "O08"
+cards = ["ms-sql/mssqlserver-1105-database-engine-error:01", "ms-sql/mssqlserver-1105-database-engine-error:02"]
+
+[[g]]
+id = "O10"
+cards = ["ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:01", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:02", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:03", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:04", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:05", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:06", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:07", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:08", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:09", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:10", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:11", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:12", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:13", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:14", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:15", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:16", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:17", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:18", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:19", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:20", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:21", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:22", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:23", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:24", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:25", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:26", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:27", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:28", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:29", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:30", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:31", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:32", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:33", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:34", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:35", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:36", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:37", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:38", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:39", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:40", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:41", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:42", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:43", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:44", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:45", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:46", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:47", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:48", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:49", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:50", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:51", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:52", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:53", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:54", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:55", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:56", "ms-support/resolve-connectivity-errors-checklist:01", "ms-support/resolve-connectivity-errors-checklist:02", "ms-support/resolve-connectivity-errors-checklist:03", "ms-support/resolve-connectivity-errors-checklist:04", "ms-support/resolve-connectivity-errors-checklist:05", "ms-support/resolve-connectivity-errors-checklist:06", "ms-support/resolve-connectivity-errors-checklist:07", "ms-support/resolve-connectivity-errors-checklist:08", "ms-support/resolve-connectivity-errors-checklist:09", "ms-support/resolve-connectivity-errors-checklist:10", "ms-support/resolve-connectivity-errors-checklist:11", "ms-support/resolve-connectivity-errors-checklist:12", "ms-support/resolve-connectivity-errors-checklist:13", "ms-support/resolve-connectivity-errors-checklist:14", "ms-support/resolve-connectivity-errors-checklist:15", "ms-sql/sql-server-linux-troubleshooting-guide:02", "ms-sql/sql-server-linux-troubleshooting-guide:03"]
+
+[[g]]
+id = "O12"
+cards = ["ms-support/backup-restore-operations:01", "ms-support/backup-restore-operations:02", "ms-support/backup-restore-operations:03", "ms-support/backup-restore-operations:04", "ms-support/backup-restore-operations:05", "ms-support/backup-restore-operations:06", "ms-support/backup-restore-operations:07", "ms-support/backup-restore-operations:08", "ms-support/backup-restore-operations:09", "ms-support/backup-restore-operations:10", "ms-support/backup-restore-operations:11", "ms-support/backup-restore-operations:12", "ms-support/backup-restore-operations:13", "ms-support/backup-restore-operations:14", "ms-support/backup-restore-operations:15", "ms-support/backup-restore-operations:16", "ms-support/backup-restore-operations:17", "ms-support/backup-restore-operations:18", "ms-support/backup-restore-operations:19", "ms-support/backup-restore-operations:20", "ms-support/backup-restore-operations:21", "ms-support/backup-restore-operations:22", "ms-support/backup-restore-operations:23", "ms-support/backup-restore-operations:24", "ms-support/backup-restore-operations:25", "ms-support/backup-restore-operations:26", "ms-support/backup-restore-operations:27", "ms-support/backup-restore-operations:28", "ms-support/backup-restore-operations:29", "ms-support/backup-restore-operations:30"]
+
+[[g]]
+id = "O14"
+cards = ["guacamole/administration:04", "guacamole/administration:05"]
+
+[[g]]
+id = "N01"
+cards = []
+
+[[g]]
+id = "N03"
+cards = []
+
+[[g]]
+id = "N05"
+cards = []
+
+[[g]]
+id = "N07"
+cards = []
+
+[[g]]
+id = "N09"
+cards = []

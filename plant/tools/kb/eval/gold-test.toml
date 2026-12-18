@@ -1,0 +1,121 @@
+# 검색 시험의 정답(test). make_gold.py가 만든다. 손으로 고치지 않는다.
+
+[[g]]
+id = "S02"
+cards = ["T1110.003"]
+
+[[g]]
+id = "S04"
+cards = ["T1078", "T1078.001", "T1078.002", "T1078.003"]
+
+[[g]]
+id = "S06"
+cards = ["T1021.001"]
+
+[[g]]
+id = "S08"
+cards = ["T1046"]
+
+[[g]]
+id = "S10"
+cards = ["T1036", "T1036.004", "T1036.005", "T1036.011"]
+
+[[g]]
+id = "S12"
+cards = ["T1686", "T1686.002", "T1686.003"]
+
+[[g]]
+id = "S14"
+cards = ["T1070.003"]
+
+[[g]]
+id = "S16"
+cards = ["T1053.003"]
+
+[[g]]
+id = "S18"
+cards = ["T1098.004"]
+
+[[g]]
+id = "S20"
+cards = ["T1048", "T1048.001", "T1048.002", "T1048.003"]
+
+[[g]]
+id = "S22"
+cards = ["T1036.008"]
+
+[[g]]
+id = "S24"
+cards = ["T1114.003"]
+
+[[g]]
+id = "S26"
+cards = ["T1566.001", "T1204.002"]
+
+[[g]]
+id = "S28"
+cards = ["T1105"]
+
+[[g]]
+id = "S30"
+cards = ["T1003.008"]
+
+[[g]]
+id = "S32"
+cards = ["T1190"]
+
+[[g]]
+id = "S34"
+cards = ["T1486"]
+
+[[g]]
+id = "O01"
+cards = ["ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:06", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:07", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:08", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:09", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:10", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:11", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:12", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:13", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:14", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:15", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:16", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:17", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:18", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:19", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:20", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:21", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:22", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:27", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:28", "ms-sql/the-transaction-log-sql-server:14", "ms-sql/the-transaction-log-sql-server:15", "ms-sql/the-transaction-log-sql-server:16", "ms-sql/the-transaction-log-sql-server:17", "ms-sql/the-transaction-log-sql-server:18", "ms-sql/the-transaction-log-sql-server:19", "ms-sql/dbcc-opentran-transact-sql:01", "ms-sql/dbcc-opentran-transact-sql:04", "ms-sql/dbcc-opentran-transact-sql:07"]
+
+[[g]]
+id = "O03"
+cards = ["ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:23", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:24", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:25", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:26", "ms-sql/back-up-a-transaction-log-sql-server:01", "ms-sql/back-up-a-transaction-log-sql-server:02", "ms-sql/back-up-a-transaction-log-sql-server:03", "ms-sql/back-up-a-transaction-log-sql-server:04", "ms-sql/back-up-a-transaction-log-sql-server:05", "ms-sql/back-up-a-transaction-log-sql-server:06", "ms-sql/back-up-a-transaction-log-sql-server:07", "ms-sql/back-up-a-transaction-log-sql-server:08", "ms-sql/back-up-a-transaction-log-sql-server:09", "ms-sql/back-up-a-transaction-log-sql-server:10", "ms-sql/back-up-a-transaction-log-sql-server:11", "ms-sql/back-up-a-transaction-log-sql-server:12", "ms-sql/back-up-a-transaction-log-sql-server:13", "ms-sql/back-up-a-transaction-log-sql-server:14", "ms-sql/back-up-a-transaction-log-sql-server:15", "ms-sql/back-up-a-transaction-log-sql-server:16"]
+
+[[g]]
+id = "O05"
+cards = ["ms-sql/dbcc-sqlperf-transact-sql:01", "ms-sql/dbcc-sqlperf-transact-sql:02", "ms-sql/dbcc-sqlperf-transact-sql:03", "ms-sql/dbcc-sqlperf-transact-sql:04", "ms-sql/dbcc-sqlperf-transact-sql:05", "ms-sql/dbcc-sqlperf-transact-sql:06", "ms-sql/dbcc-sqlperf-transact-sql:07", "ms-sql/dbcc-sqlperf-transact-sql:08", "ms-sql/dbcc-sqlperf-transact-sql:09", "ms-sql/manage-the-size-of-the-transaction-log-file:04", "ms-sql/manage-the-size-of-the-transaction-log-file:05"]
+
+[[g]]
+id = "O07"
+cards = ["ms-sql/mssqlserver-18456-database-engine-error:01", "ms-sql/mssqlserver-18456-database-engine-error:02", "ms-sql/mssqlserver-18456-database-engine-error:03", "ms-sql/mssqlserver-18456-database-engine-error:04", "ms-sql/mssqlserver-18456-database-engine-error:05", "ms-sql/mssqlserver-18456-database-engine-error:06", "ms-sql/mssqlserver-18456-database-engine-error:07", "ms-sql/mssqlserver-18456-database-engine-error:08", "ms-sql/mssqlserver-18456-database-engine-error:09", "ms-sql/mssqlserver-18456-database-engine-error:10", "ms-sql/mssqlserver-18456-database-engine-error:11", "ms-sql/mssqlserver-18456-database-engine-error:12", "ms-sql/mssqlserver-18456-database-engine-error:13", "ms-sql/mssqlserver-18456-database-engine-error:14", "ms-sql/mssqlserver-18456-database-engine-error:15", "ms-sql/mssqlserver-18456-database-engine-error:16", "ms-sql/mssqlserver-18456-database-engine-error:17", "ms-sql/mssqlserver-18456-database-engine-error:18", "ms-sql/mssqlserver-18456-database-engine-error:19", "ms-sql/mssqlserver-18456-database-engine-error:20", "ms-sql/mssqlserver-18456-database-engine-error:21", "ms-sql/mssqlserver-18456-database-engine-error:22", "ms-sql/mssqlserver-18456-database-engine-error:23", "ms-sql/mssqlserver-18456-database-engine-error:24", "ms-sql/mssqlserver-18456-database-engine-error:25", "ms-sql/mssqlserver-18456-database-engine-error:26", "ms-sql/mssqlserver-18456-database-engine-error:27", "ms-sql/mssqlserver-18456-database-engine-error:28", "ms-sql/mssqlserver-18456-database-engine-error:29", "ms-sql/mssqlserver-18456-database-engine-error:30", "ms-sql/mssqlserver-18456-database-engine-error:31", "ms-sql/mssqlserver-18456-database-engine-error:32", "ms-sql/mssqlserver-18456-database-engine-error:33", "ms-sql/mssqlserver-18456-database-engine-error:34"]
+
+[[g]]
+id = "O09"
+cards = ["ms-sql/tempdb-database:17", "ms-sql/tempdb-database:37", "ms-sql/tempdb-database:38", "ms-sql/tempdb-database:39", "ms-sql/tempdb-database:40", "ms-sql/tempdb-database:41", "ms-sql/manage-the-size-of-the-transaction-log-file:11"]
+
+[[g]]
+id = "O11"
+cards = ["ms-support/sql-server-startup-errors:01", "ms-support/sql-server-startup-errors:02", "ms-support/sql-server-startup-errors:03", "ms-support/sql-server-startup-errors:04", "ms-support/sql-server-startup-errors:05", "ms-support/sql-server-startup-errors:06", "ms-support/sql-server-startup-errors:07", "ms-support/sql-server-startup-errors:08", "ms-support/service-cannot-start:01", "ms-support/service-cannot-start:02", "ms-support/service-cannot-start:03", "ms-support/service-cannot-start:04", "ms-support/service-cannot-start:05", "ms-support/service-cannot-start:06", "ms-sql/sql-server-linux-troubleshooting-guide:04", "ms-sql/sql-server-linux-troubleshooting-guide:09"]
+
+[[g]]
+id = "O13"
+cards = ["guacamole/troubleshooting:01", "guacamole/troubleshooting:07", "guacamole/troubleshooting:08", "guacamole/troubleshooting:09", "guacamole/troubleshooting:10", "guacamole/troubleshooting:11", "guacamole/troubleshooting:12", "guacamole/troubleshooting:13", "guacamole/troubleshooting:14", "guacamole/troubleshooting:15", "guacamole/troubleshooting:16", "guacamole/troubleshooting:17", "guacamole/troubleshooting:18", "guacamole/troubleshooting:19", "guacamole/troubleshooting:20", "guacamole/troubleshooting:23", "guacamole/troubleshooting:24", "guacamole/troubleshooting:25", "guacamole/troubleshooting:26", "guacamole/troubleshooting:33", "guacamole/troubleshooting:34", "guacamole/troubleshooting:35", "guacamole/troubleshooting:36"]
+
+[[g]]
+id = "O15"
+cards = ["ms-sql/sql-server-linux-troubleshooting-guide:04", "ms-sql/sql-server-linux-troubleshooting-guide:05", "ms-sql/sql-server-linux-troubleshooting-guide:06", "ms-sql/sql-server-linux-troubleshooting-guide:09", "ms-sql/sql-server-linux-troubleshooting-guide:15", "ms-sql/sql-server-linux-troubleshooting-guide:16"]
+
+[[g]]
+id = "N02"
+cards = []
+
+[[g]]
+id = "N04"
+cards = []
+
+[[g]]
+id = "N06"
+cards = []
+
+[[g]]
+id = "N08"
+cards = []
+
+[[g]]
+id = "N10"
+cards = []

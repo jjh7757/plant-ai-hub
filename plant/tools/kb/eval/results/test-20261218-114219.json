@@ -1,0 +1,161 @@
+{
+ "split": "test",
+ "time": "2026-12-18T11:42:19",
+ "langs": [
+  "en"
+ ],
+ "k": 5,
+ "min_score": 9.0,
+ "area_hint": true,
+ "stem": false,
+ "results": [
+  {
+   "lang": "en",
+   "k": 5,
+   "min_score": 9.0,
+   "area_hint": true,
+   "all": {
+    "answerable": 25,
+    "hit@5": 0.8,
+    "hit@1": 0.56,
+    "mrr": 0.6433333333333333,
+    "none_total": 5,
+    "none_answered": 2
+   },
+   "buckets": {
+    "보안": {
+     "answerable": 17,
+     "hit@5": 0.7647058823529411,
+     "hit@1": 0.5294117647058824,
+     "mrr": 0.6225490196078431,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "운영": {
+     "answerable": 8,
+     "hit@5": 0.875,
+     "hit@1": 0.625,
+     "mrr": 0.6875,
+     "none_total": 0,
+     "none_answered": 0
+    },
+    "없음": {
+     "answerable": 0,
+     "hit@5": 0.0,
+     "hit@1": 0.0,
+     "mrr": 0.0,
+     "none_total": 5,
+     "none_answered": 2
+    }
+   },
+   "avg_ms": 0.2882933282914261,
+   "misses": [
+    {
+     "id": "S06",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1570",
+       15.5727,
+       "Lateral Tool Transfer"
+      ],
+      [
+       "T1021.005",
+       14.0895,
+       "Remote Services: VNC"
+      ],
+      [
+       "T1219.002",
+       13.3394,
+       "Remote Access Tools: Remote Desktop Software"
+      ]
+     ]
+    },
+    {
+     "id": "S08",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1205",
+       18.7724,
+       "Traffic Signaling"
+      ],
+      [
+       "T1205.001",
+       18.5519,
+       "Traffic Signaling: Port Knocking"
+      ],
+      [
+       "T1090.001",
+       15.9067,
+       "Proxy: Internal Proxy"
+      ]
+     ]
+    },
+    {
+     "id": "S10",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1068",
+       12.8978,
+       "Exploitation for Privilege Escalation"
+      ],
+      [
+       "T1547",
+       12.0425,
+       "Boot or Logon Autostart Execution"
+      ],
+      [
+       "T1611",
+       11.5125,
+       "Escape to Host"
+      ]
+     ]
+    },
+    {
+     "id": "S20",
+     "bucket": "보안",
+     "top": [
+      [
+       "T1534",
+       21.4133,
+       "Internal Spearphishing"
+      ],
+      [
+       "T1566",
+       18.2679,
+       "Phishing"
+      ],
+      [
+       "T1566.001",
+       17.4462,
+       "Phishing: Spearphishing Attachment"
+      ]
+     ]
+    },
+    {
+     "id": "O15",
+     "bucket": "운영",
+     "top": [
+      [
+       "ms-support/sql-server-startup-errors:05",
+       14.0801,
+       "SQL Server startup errors on a standalone server — SQL Server startup error messages and resolutions"
+      ],
+      [
+       "ms-support/sql-server-startup-errors:08",
+       13.6205,
+       "SQL Server startup errors on a standalone server — Related content"
+      ],
+      [
+       "ms-support/manage-error-log:05",
+       13.617,
+       "Manage the SQL Server error log — Reading the error logs"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

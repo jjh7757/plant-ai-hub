@@ -1,0 +1,209 @@
+# 검색 시험 2차의 정답(test2). make_gold2.py가 만든다. 손으로 고치지 않는다.
+
+[[g]]
+id = "S101"
+cards = ["T1110", "T1110.001", "T1110.003", "T1110.004"]
+
+[[g]]
+id = "S102"
+cards = ["T1110.003"]
+
+[[g]]
+id = "S103"
+cards = ["T1190"]
+
+[[g]]
+id = "S104"
+cards = ["T1204", "T1204.002", "T1566.001"]
+
+[[g]]
+id = "S105"
+cards = ["T1059.001", "T1027.010"]
+
+[[g]]
+id = "S106"
+cards = ["T1053", "T1053.003"]
+
+[[g]]
+id = "S107"
+cards = ["T1547.001"]
+
+[[g]]
+id = "S108"
+cards = ["T1543", "T1543.003"]
+
+[[g]]
+id = "S109"
+cards = ["T1505.003"]
+
+[[g]]
+id = "S110"
+cards = ["T1548.003"]
+
+[[g]]
+id = "S111"
+cards = ["T1548.001"]
+
+[[g]]
+id = "S112"
+cards = ["T1574.009"]
+
+[[g]]
+id = "S113"
+cards = ["T1055", "T1055.001", "T1055.002", "T1055.003", "T1055.004", "T1055.005", "T1055.008", "T1055.009", "T1055.011", "T1055.012", "T1055.013", "T1055.014", "T1055.015"]
+
+[[g]]
+id = "S114"
+cards = ["T1685"]
+
+[[g]]
+id = "S115"
+cards = ["T1070", "T1070.003", "T1685.006"]
+
+[[g]]
+id = "S116"
+cards = ["T1036", "T1036.005"]
+
+[[g]]
+id = "S117"
+cards = ["T1003", "T1003.001"]
+
+[[g]]
+id = "S118"
+cards = ["T1003.008"]
+
+[[g]]
+id = "S119"
+cards = ["T1552", "T1552.001", "T1552.004", "T1555", "T1555.003"]
+
+[[g]]
+id = "S120"
+cards = ["T1046"]
+
+[[g]]
+id = "S121"
+cards = ["T1069", "T1069.002", "T1087", "T1087.002"]
+
+[[g]]
+id = "S122"
+cards = ["T1021.001", "T1078", "T1078.002", "T1078.003"]
+
+[[g]]
+id = "S123"
+cards = ["T1021.002", "T1569.002", "T1570"]
+
+[[g]]
+id = "S124"
+cards = ["T1550", "T1550.002"]
+
+[[g]]
+id = "S125"
+cards = ["T1560", "T1560.001", "T1074", "T1074.001", "T1039"]
+
+[[g]]
+id = "S126"
+cards = ["T1113"]
+
+[[g]]
+id = "S127"
+cards = ["T1071", "T1071.001"]
+
+[[g]]
+id = "S128"
+cards = ["T1071.004", "T1572", "T1048", "T1048.003"]
+
+[[g]]
+id = "S129"
+cards = ["T1041", "T1048", "T1048.001", "T1048.002", "T1048.003", "T1029"]
+
+[[g]]
+id = "S130"
+cards = ["T1486", "T1490"]
+
+[[g]]
+id = "O101"
+cards = ["ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:01", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:02", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:03", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:04", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:05", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:06", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:07", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:08", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:09", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:10", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:11", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:12", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:13", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:14", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:15", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:16", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:17", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:18", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:19", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:20", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:21", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:22", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:23", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:24", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:25", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:26", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:27", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:28", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:29", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:30", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:31", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:32", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:33", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:34", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:35", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:36", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:37", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:38", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:39", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:40", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:41", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:42", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:43", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:44", "ms-sql/mssqlserver-9002-database-engine-error:01", "ms-sql/mssqlserver-9002-database-engine-error:02", "ms-sql/mssqlserver-9002-database-engine-error:03"]
+
+[[g]]
+id = "O102"
+cards = ["ms-sql/manage-the-size-of-the-transaction-log-file:01", "ms-sql/manage-the-size-of-the-transaction-log-file:02", "ms-sql/manage-the-size-of-the-transaction-log-file:03", "ms-sql/manage-the-size-of-the-transaction-log-file:04", "ms-sql/manage-the-size-of-the-transaction-log-file:05", "ms-sql/manage-the-size-of-the-transaction-log-file:06", "ms-sql/manage-the-size-of-the-transaction-log-file:07", "ms-sql/manage-the-size-of-the-transaction-log-file:08", "ms-sql/manage-the-size-of-the-transaction-log-file:09", "ms-sql/manage-the-size-of-the-transaction-log-file:10", "ms-sql/manage-the-size-of-the-transaction-log-file:11", "ms-sql/manage-the-size-of-the-transaction-log-file:12", "ms-sql/manage-the-size-of-the-transaction-log-file:13", "ms-sql/manage-the-size-of-the-transaction-log-file:14", "ms-sql/manage-the-size-of-the-transaction-log-file:15", "ms-sql/manage-the-size-of-the-transaction-log-file:16", "ms-sql/manage-the-size-of-the-transaction-log-file:17", "ms-sql/manage-the-size-of-the-transaction-log-file:18"]
+
+[[g]]
+id = "O103"
+cards = ["ms-sql/recovery-models-sql-server:01", "ms-sql/recovery-models-sql-server:02", "ms-sql/recovery-models-sql-server:03", "ms-sql/recovery-models-sql-server:04", "ms-sql/recovery-models-sql-server:05", "ms-sql/recovery-models-sql-server:06", "ms-sql/recovery-models-sql-server:07", "ms-sql/the-transaction-log-sql-server:11", "ms-sql/the-transaction-log-sql-server:12", "ms-sql/the-transaction-log-sql-server:13"]
+
+[[g]]
+id = "O104"
+cards = ["ms-sql/mssqlserver-18456-database-engine-error:01", "ms-sql/mssqlserver-18456-database-engine-error:02", "ms-sql/mssqlserver-18456-database-engine-error:03", "ms-sql/mssqlserver-18456-database-engine-error:04", "ms-sql/mssqlserver-18456-database-engine-error:05", "ms-sql/mssqlserver-18456-database-engine-error:06", "ms-sql/mssqlserver-18456-database-engine-error:07", "ms-sql/mssqlserver-18456-database-engine-error:08", "ms-sql/mssqlserver-18456-database-engine-error:09", "ms-sql/mssqlserver-18456-database-engine-error:10", "ms-sql/mssqlserver-18456-database-engine-error:11", "ms-sql/mssqlserver-18456-database-engine-error:12", "ms-sql/mssqlserver-18456-database-engine-error:13", "ms-sql/mssqlserver-18456-database-engine-error:14", "ms-sql/mssqlserver-18456-database-engine-error:15", "ms-sql/mssqlserver-18456-database-engine-error:16", "ms-sql/mssqlserver-18456-database-engine-error:17", "ms-sql/mssqlserver-18456-database-engine-error:18", "ms-sql/mssqlserver-18456-database-engine-error:19", "ms-sql/mssqlserver-18456-database-engine-error:20", "ms-sql/mssqlserver-18456-database-engine-error:21", "ms-sql/mssqlserver-18456-database-engine-error:22", "ms-sql/mssqlserver-18456-database-engine-error:23", "ms-sql/mssqlserver-18456-database-engine-error:24", "ms-sql/mssqlserver-18456-database-engine-error:25", "ms-sql/mssqlserver-18456-database-engine-error:26", "ms-sql/mssqlserver-18456-database-engine-error:27", "ms-sql/mssqlserver-18456-database-engine-error:28", "ms-sql/mssqlserver-18456-database-engine-error:29", "ms-sql/mssqlserver-18456-database-engine-error:30", "ms-sql/mssqlserver-18456-database-engine-error:31", "ms-sql/mssqlserver-18456-database-engine-error:32", "ms-sql/mssqlserver-18456-database-engine-error:33", "ms-sql/mssqlserver-18456-database-engine-error:34"]
+
+[[g]]
+id = "O105"
+cards = ["ms-sql/mssqlserver-1105-database-engine-error:01", "ms-sql/mssqlserver-1105-database-engine-error:02"]
+
+[[g]]
+id = "O106"
+cards = ["ms-sql/dbcc-opentran-transact-sql:01", "ms-sql/dbcc-opentran-transact-sql:02", "ms-sql/dbcc-opentran-transact-sql:03", "ms-sql/dbcc-opentran-transact-sql:04", "ms-sql/dbcc-opentran-transact-sql:05", "ms-sql/dbcc-opentran-transact-sql:06", "ms-sql/dbcc-opentran-transact-sql:07", "ms-sql/dbcc-opentran-transact-sql:08", "ms-sql/dbcc-opentran-transact-sql:09", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:27", "ms-sql/troubleshoot-a-full-transaction-log-sql-server-error-9002:28"]
+
+[[g]]
+id = "O107"
+cards = ["ms-sql/tempdb-database:02", "ms-sql/tempdb-database:03", "ms-sql/tempdb-database:04", "ms-sql/tempdb-database:05", "ms-sql/tempdb-database:17", "ms-sql/tempdb-database:37", "ms-sql/tempdb-database:38", "ms-sql/tempdb-database:39", "ms-sql/tempdb-database:40", "ms-sql/tempdb-database:41", "ms-sql/manage-the-size-of-the-transaction-log-file:11"]
+
+[[g]]
+id = "O108"
+cards = ["ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:01", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:02", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:03", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:04", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:05", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:06", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:07", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:08", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:09", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:10", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:11", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:12", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:13", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:14", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:15", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:16", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:17", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:18", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:19", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:20", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:21", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:22", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:23", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:24", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:25", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:26", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:27", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:28", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:29", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:30", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:31", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:32", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:33", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:34", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:35", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:36", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:37", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:38", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:39", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:40", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:41", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:42", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:43", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:44", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:45", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:46", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:47", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:48", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:49", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:50", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:51", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:52", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:53", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:54", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:55", "ms-support/network-related-or-instance-specific-error-occurred-w-a65bbb:56", "ms-support/resolve-connectivity-errors-checklist:01", "ms-support/resolve-connectivity-errors-checklist:02", "ms-support/resolve-connectivity-errors-checklist:03", "ms-support/resolve-connectivity-errors-checklist:04", "ms-support/resolve-connectivity-errors-checklist:05", "ms-support/resolve-connectivity-errors-checklist:06", "ms-support/resolve-connectivity-errors-checklist:07", "ms-support/resolve-connectivity-errors-checklist:08", "ms-support/resolve-connectivity-errors-checklist:09", "ms-support/resolve-connectivity-errors-checklist:10", "ms-support/resolve-connectivity-errors-checklist:11", "ms-support/resolve-connectivity-errors-checklist:12", "ms-support/resolve-connectivity-errors-checklist:13", "ms-support/resolve-connectivity-errors-checklist:14", "ms-support/resolve-connectivity-errors-checklist:15", "ms-sql/sql-server-linux-troubleshooting-guide:02", "ms-sql/sql-server-linux-troubleshooting-guide:03"]
+
+[[g]]
+id = "O109"
+cards = ["ms-support/sql-server-startup-errors:01", "ms-support/sql-server-startup-errors:02", "ms-support/sql-server-startup-errors:03", "ms-support/sql-server-startup-errors:04", "ms-support/sql-server-startup-errors:05", "ms-support/sql-server-startup-errors:06", "ms-support/sql-server-startup-errors:07", "ms-support/sql-server-startup-errors:08", "ms-support/service-cannot-start:01", "ms-support/service-cannot-start:02", "ms-support/service-cannot-start:03", "ms-support/service-cannot-start:04", "ms-support/service-cannot-start:05", "ms-support/service-cannot-start:06", "ms-support/manage-error-log:05", "ms-sql/sql-server-linux-troubleshooting-guide:04", "ms-sql/sql-server-linux-troubleshooting-guide:09"]
+
+[[g]]
+id = "O110"
+cards = ["ms-support/troubleshoot-high-cpu-usage-issues:01", "ms-support/troubleshoot-high-cpu-usage-issues:02", "ms-support/troubleshoot-high-cpu-usage-issues:03", "ms-support/troubleshoot-high-cpu-usage-issues:04", "ms-support/troubleshoot-high-cpu-usage-issues:05", "ms-support/troubleshoot-high-cpu-usage-issues:06", "ms-support/troubleshoot-high-cpu-usage-issues:07", "ms-support/troubleshoot-high-cpu-usage-issues:08", "ms-support/troubleshoot-high-cpu-usage-issues:09", "ms-support/troubleshoot-high-cpu-usage-issues:10", "ms-support/troubleshoot-high-cpu-usage-issues:11", "ms-support/troubleshoot-high-cpu-usage-issues:12", "ms-support/troubleshoot-high-cpu-usage-issues:13", "ms-support/troubleshoot-high-cpu-usage-issues:14", "ms-support/troubleshoot-high-cpu-usage-issues:15", "ms-support/troubleshoot-high-cpu-usage-issues:16", "ms-support/troubleshoot-high-cpu-usage-issues:17", "ms-support/troubleshoot-high-cpu-usage-issues:18", "ms-support/troubleshoot-high-cpu-usage-issues:19", "ms-support/troubleshoot-high-cpu-usage-issues:20"]
+
+[[g]]
+id = "O111"
+cards = ["ms-sql/sql-server-linux-troubleshooting-guide:01", "ms-sql/sql-server-linux-troubleshooting-guide:02", "ms-sql/sql-server-linux-troubleshooting-guide:03", "ms-sql/sql-server-linux-troubleshooting-guide:04", "ms-sql/sql-server-linux-troubleshooting-guide:05", "ms-sql/sql-server-linux-troubleshooting-guide:06", "ms-sql/sql-server-linux-troubleshooting-guide:07", "ms-sql/sql-server-linux-troubleshooting-guide:08", "ms-sql/sql-server-linux-troubleshooting-guide:09", "ms-sql/sql-server-linux-troubleshooting-guide:10", "ms-sql/sql-server-linux-troubleshooting-guide:11", "ms-sql/sql-server-linux-troubleshooting-guide:12", "ms-sql/sql-server-linux-troubleshooting-guide:13", "ms-sql/sql-server-linux-troubleshooting-guide:14", "ms-sql/sql-server-linux-troubleshooting-guide:15", "ms-sql/sql-server-linux-troubleshooting-guide:16"]
+
+[[g]]
+id = "O112"
+cards = ["guacamole/troubleshooting:01", "guacamole/troubleshooting:02", "guacamole/troubleshooting:03", "guacamole/troubleshooting:04", "guacamole/troubleshooting:05", "guacamole/troubleshooting:06", "guacamole/troubleshooting:07", "guacamole/troubleshooting:08", "guacamole/troubleshooting:09", "guacamole/troubleshooting:10", "guacamole/troubleshooting:11", "guacamole/troubleshooting:12", "guacamole/troubleshooting:13", "guacamole/troubleshooting:14", "guacamole/troubleshooting:15", "guacamole/troubleshooting:16", "guacamole/troubleshooting:17", "guacamole/troubleshooting:18", "guacamole/troubleshooting:19", "guacamole/troubleshooting:20", "guacamole/troubleshooting:21", "guacamole/troubleshooting:22", "guacamole/troubleshooting:23", "guacamole/troubleshooting:24", "guacamole/troubleshooting:25", "guacamole/troubleshooting:26", "guacamole/troubleshooting:27", "guacamole/troubleshooting:28", "guacamole/troubleshooting:29", "guacamole/troubleshooting:30", "guacamole/troubleshooting:31", "guacamole/troubleshooting:32", "guacamole/troubleshooting:33", "guacamole/troubleshooting:34", "guacamole/troubleshooting:35", "guacamole/troubleshooting:36"]
+
+[[g]]
+id = "O113"
+cards = ["guacamole/reverse-proxy:01", "guacamole/reverse-proxy:09", "guacamole/reverse-proxy:10", "guacamole/reverse-proxy:11", "guacamole/reverse-proxy:12", "guacamole/reverse-proxy:13", "guacamole/reverse-proxy:14", "guacamole/reverse-proxy:15"]
+
+[[g]]
+id = "O114"
+cards = ["guacamole/mfa:01"]
+
+[[g]]
+id = "N101"
+cards = []
+
+[[g]]
+id = "N102"
+cards = []
+
+[[g]]
+id = "N103"
+cards = []
+
+[[g]]
+id = "N104"
+cards = []
+
+[[g]]
+id = "N105"
+cards = []
+
+[[g]]
+id = "N106"
+cards = []
+
+[[g]]
+id = "N107"
+cards = []
+
+[[g]]
+id = "N108"
+cards = []

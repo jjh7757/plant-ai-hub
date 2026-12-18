@@ -1,0 +1,212 @@
+# 검색 시험의 개발용 질문 30개(AI 16 8.2절). 2026-12-18에 **카드를 만들기 전에** 썼다. 확정 뒤에는 고치지 않는다(해시: FROZEN.json).
+# 문턱과 낱말 처리는 이 묶음으로만 고친다. ko는 조사 기록에 나오는 말, en은 모델이 검색어로 쓸 법한 말이다. want는 찾으려는 것을 말로 적은 메모다.
+
+[[q]]
+id = "S01"
+bucket = "보안"
+ko = "같은 주소에서 로그인 실패가 여러 번 이어진 뒤 성공했다"
+en = "many failed logins from the same source address followed by a successful login"
+want = "비밀번호를 여러 번 넣어 보는 대입 공격"
+
+[[q]]
+id = "S03"
+bucket = "보안"
+ko = "다른 곳에서 유출된 계정과 비밀번호 목록을 그대로 넣어 로그인을 시도했다"
+en = "login attempts using username and password pairs leaked from another site breach"
+want = "유출된 계정 정보를 그대로 넣어 보는 공격"
+
+[[q]]
+id = "S05"
+bucket = "보안"
+ko = "회사 밖 주소에서 원격 접속 게이트웨이로 들어와 내부에 접속했다"
+en = "attacker connects from the internet through the company remote access gateway or VPN into the internal network"
+want = "밖에 열린 원격 접속 서비스를 통한 침입"
+
+[[q]]
+id = "S07"
+bucket = "보안"
+ko = "한 서버에서 SSH로 다른 내부 서버에 로그인해 옮겨 갔다"
+en = "lateral movement to another internal server by logging in over SSH"
+want = "SSH를 이용한 내부 이동"
+
+[[q]]
+id = "S09"
+bucket = "보안"
+ko = "내부 대역의 주소를 차례로 두드려 살아 있는 서버를 찾았다"
+en = "sweeping an internal subnet to find which other hosts are alive"
+want = "다른 시스템 찾기"
+
+[[q]]
+id = "S11"
+bucket = "보안"
+ko = "nc 프로그램이 포트를 열고 접속한 쪽에 /bin/sh 를 연결해 줬다"
+en = "netcat listening on a port and giving a /bin/sh shell to whoever connects"
+want = "유닉스 셸로 명령 실행"
+
+[[q]]
+id = "S13"
+bucket = "보안"
+ko = "서버의 로그 파일이 지워지거나 비워졌다"
+en = "system log files on a linux server were deleted or emptied to hide activity"
+want = "로그를 지워 흔적 없애기"
+
+[[q]]
+id = "S15"
+bucket = "보안"
+ko = "로그를 모으는 프로그램과 감사 서비스가 중지됐다"
+en = "the logging agent and audit service were stopped so that events are no longer collected"
+want = "보안 도구나 기록 수집을 끄기"
+
+[[q]]
+id = "S17"
+bucket = "보안"
+ko = "서버에 처음 보는 로컬 계정이 새로 만들어졌다"
+en = "a new unknown local user account was created on the server"
+want = "계정을 만들어 다시 들어올 길 확보"
+
+[[q]]
+id = "S19"
+bucket = "보안"
+ko = "systemd 서비스가 새로 등록돼 서버를 켤 때마다 프로그램이 실행된다"
+en = "a new systemd service unit was added so a program runs at every boot"
+want = "서비스를 등록해 계속 실행되게 하기"
+
+[[q]]
+id = "S21"
+bucket = "보안"
+ko = "메일이 차단되자 파일을 압축해 이름을 바꾼 뒤 다시 보냈다"
+en = "after the email was blocked the files were compressed into an archive before sending them out again"
+want = "모은 자료를 압축하기"
+
+[[q]]
+id = "S23"
+bucket = "보안"
+ko = "내부 문서를 외부 클라우드 저장소에 올렸다"
+en = "internal documents uploaded to an external cloud storage service"
+want = "클라우드 저장소로 자료 내보내기"
+
+[[q]]
+id = "S25"
+bucket = "보안"
+ko = "보낸 사람 주소를 우리 회사 도메인으로 꾸민 메일이 왔고 발신 인증에 실패했다"
+en = "email with a forged sender address pretending to be our own domain, fails SPF and DMARC"
+want = "보낸 사람을 속인 메일"
+
+[[q]]
+id = "S27"
+bucket = "보안"
+ko = "DNS 질의에 자료를 실어 밖으로 내보냈다"
+en = "data carried out inside DNS queries to an external name server"
+want = "DNS를 통신 통로로 쓰기"
+
+[[q]]
+id = "S29"
+bucket = "보안"
+ko = "서버가 일정한 간격으로 회사 밖 웹 서버에 접속한다"
+en = "a server makes regular periodic HTTP connections to an external web server to receive commands"
+want = "웹 프로토콜로 명령을 주고받기"
+
+[[q]]
+id = "S31"
+bucket = "보안"
+ko = "일반 계정이 sudo 로 관리자 권한을 얻어 명령을 실행했다"
+en = "a normal user gained root privileges by abusing sudo"
+want = "sudo를 이용한 권한 상승"
+
+[[q]]
+id = "S33"
+bucket = "보안"
+ko = "업무 서비스가 누군가에 의해 강제로 중지돼 쓸 수 없게 됐다"
+en = "business services were deliberately stopped or killed to make the system unavailable"
+want = "서비스를 멈춰 업무를 방해하기"
+
+[[q]]
+id = "S35"
+bucket = "보안"
+ko = "백업 파일과 복구 지점이 삭제돼 되돌릴 수 없게 됐다"
+en = "backups and restore points were deleted so the system cannot be recovered"
+want = "복구를 못 하게 막기"
+
+[[q]]
+id = "O02"
+bucket = "운영"
+ko = "SQL Server 오류 9002: 트랜잭션 로그가 가득 찼다"
+en = "SQL Server error 9002 transaction log is full"
+want = "9002 오류의 원인과 해결"
+
+[[q]]
+id = "O04"
+bucket = "운영"
+ko = "가장 오래 열려 있는 끝나지 않은 트랜잭션을 찾는 방법"
+en = "how to find the oldest open transaction that has not finished in a database"
+want = "열린 트랜잭션을 찾는 명령"
+
+[[q]]
+id = "O06"
+bucket = "운영"
+ko = "단순 복구 모델과 전체 복구 모델에서 로그가 비워지는 때가 어떻게 다른가"
+en = "difference between simple and full recovery model in when the transaction log gets truncated"
+want = "복구 모델과 로그 잘림"
+
+[[q]]
+id = "O08"
+bucket = "운영"
+ko = "SQL Server 오류 1105: 파일 그룹이 가득 차 공간을 할당하지 못했다"
+en = "SQL Server error 1105 could not allocate space because the filegroup is full"
+want = "1105 오류의 원인과 해결"
+
+[[q]]
+id = "O10"
+bucket = "운영"
+ko = "서버에 연결할 수 없다: 네트워크 관련 또는 인스턴스별 오류"
+en = "cannot connect to SQL Server: a network-related or instance-specific error occurred while establishing a connection"
+want = "연결 오류 점검 순서"
+
+[[q]]
+id = "O12"
+bucket = "운영"
+ko = "DB 백업이 너무 오래 걸리거나 실패한다"
+en = "SQL Server database backup takes too long or fails"
+want = "백업 문제 해결"
+
+[[q]]
+id = "O14"
+bucket = "운영"
+ko = "원격 접속 게이트웨이에서 누가 언제 어느 연결을 썼는지 이력 보기"
+en = "Guacamole view connection history to see which user used which connection and when"
+want = "Guacamole 접속 이력"
+
+[[q]]
+id = "N01"
+bucket = "없음"
+ko = "Oracle ORA-01555 snapshot too old 오류"
+en = "Oracle ORA-01555 snapshot too old"
+want = "자료에 없는 제품"
+
+[[q]]
+id = "N03"
+bucket = "없음"
+ko = "PostgreSQL WAL 파일이 쌓여 디스크가 찼다"
+en = "PostgreSQL WAL segments filling the disk"
+want = "자료에 없는 제품"
+
+[[q]]
+id = "N05"
+bucket = "없음"
+ko = "Java OutOfMemoryError: Java heap space"
+en = "java.lang.OutOfMemoryError Java heap space"
+want = "자료에 없는 제품"
+
+[[q]]
+id = "N07"
+bucket = "없음"
+ko = "연차 휴가 일수는 어떻게 계산하나"
+en = "how many days of annual leave does an employee get"
+want = "자료에 없는 주제"
+
+[[q]]
+id = "N09"
+bucket = "없음"
+ko = "용접부 방사선 투과 시험 필름의 합격 등급 기준"
+en = "acceptance criteria for radiographic testing film of a weld"
+want = "자료에 없는 주제"
