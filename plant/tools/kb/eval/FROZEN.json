@@ -40,5 +40,12 @@
     "graph_hash": "690aaf08503b164af1c7b4ffedd4bc2a5aa174deead27578aaa89b48ebd57c47",
     "map_note": "짝 표는 정답 파일(gold-graph.toml)을 열기 전에 채워 고정했다.",
     "gold_note": "질문과 정답은 짝 표를 보지 않은 에이전트가 썼다. 짝 표의 해시는 이 파일들이 오기 전에 고정했다."
+  },
+  "trial_graph": {
+    "frozen": "2026-12-18",
+    "note": "그래프 조건 조사 시험의 기준. 시험 조건을 만들고 돌리기 전에 정했다.",
+    "sha256": {
+      "plant/agents/incident/trial/kb-graph-trial.md": "226853b96b826df7f744238333345a361ea5394d4e6a127ee28d17b678fd70e7"
+    }
   }
 }

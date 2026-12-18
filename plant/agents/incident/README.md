@@ -399,7 +399,8 @@ uv run python live_steps.py planted dns --bedrock --graph table    # 시스템 �
 - 에이전트는 `kb.search`를 스스로 부르지 않는다(허브가 409 `kb_model_only`). 모델이 고른 조회를 다른 도구와 같이 `call_id`를 붙여 실행해 줄 뿐이다. 조사 과정 표에는 "지식 검색 · 검색어 … · 영역 …"으로 적힌다.
 - 허브가 준 결론의 `references`·`kb_ids_removed`는 모양만 맞춰 옮긴다. 참고한 글이 있으면 메일 본문에 "[모델 의견] 참고한 자료" 구역(번호와 제목만, 링크 없음)이 "[모델 의견] 원인" 뒤에 붙고(본문 12구역 상한 때문에 규칙 판정 구역이 하나 줄 수 있다), 없으면 글이 지금과 똑같다.
   조사 기록과 화면이 쓰는 값은 에이전트가 올린 것이 아니라 허브가 저장한 결론의 값이다(허브가 구역을 다시 쓴다).
-- `live_steps.py --kb off|rag`: `rag`면 임시 `hub.toml`의 `[kb] enabled = true`로 하고 `plant/tools/kb/kb-pack`을 싣고 적용해 `kb.search`를 모델에 보인다. 결과 파일에 `_kb-rag`가 붙고 줄마다 `kb_calls`가 든다. **돌려 보지 않았다**(요금이 난다, 승인 뒤에만).
+- `live_steps.py --kb off|rag|graph`: `rag`면 임시 `hub.toml`의 `[kb] enabled = true`로 하고 `plant/tools/kb/kb-pack`을 싣고 적용해 `kb.search`를 모델에 보인다. 결과 파일에 `_kb-rag`가 붙고 줄마다 `kb_calls`가 든다. **돌려 보지 않았다**(요금이 난다, 승인 뒤에만).
+- `live_steps.py --kb graph`: `rag`에 더해 관계가 든 자료(`manifest.json`의 `graph`)를 싣고 `kb.related`가 보이는지·에이전트가 `kb.related`도 허용받았는지 본다. 수집기의 실제 설정으로 시스템 구성 판을 만들어 싣고 적용하되(`--graph`와 같은 길) `[sg] model_tools = false`라 모델에게 `sys_*` 도구와 지침 9~11은 보이지 않고, 에이전트는 첫 자료에 카드·구성표를 붙이지 않는다. 구성 정보가 있으면 허브의 프로그램 대조(`program_check`)가 실제로 견주고 결론을 낮출 수 있어 임시 `hub.toml`에서 `program_check = false`로 끈다(rag와 달라지는 것: 지침의 프로그램 대조 한 줄과 첫 자료의 그 줄이 없다). 승인된 작업(`work_claim`)은 구성 정보와 상관없다. `--graph`와 함께 줄 수 없다. 결과 파일에 `_kb-graph`가 붙고 줄마다 `kb_related_calls`·`kb_related_refused`·`kb_related`(기록 종류별 `state`·`tool`, 조사 자료 보관함에서)·`model_tools`(허브 감사의 모델 호출 본문에서 읽은 차례별 도구 이름)가 든다. `--stub`으로 한 건 끝까지 돌려 싣기·적용·도구 허용과 도구 목록을 확인했다(가짜 모델은 `kb.related`를 부르지 않는다). 요금이 나는 실측은 승인 뒤에만.
 - 2단계(AI 16 5.5절): 매니페스트 1.6.0이 `kb.related`를 더 요청한다(다시 허용해야 한다). 허브가 관계가 든 판을 적용했을 때만 모델에 보이고, 에이전트는 이것도 스스로 부르지 않는다.
   조사 과정 표에는 "기록 확인 방법 · 서버 … · 기법 …"으로 적힌다. `live_steps.py`는 고치지 않았다(`kb_calls`는 `kb.search`만 센다).
 
