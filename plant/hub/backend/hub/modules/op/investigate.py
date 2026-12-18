@@ -186,11 +186,14 @@ def clean_sections(raw: Any, hosts: frozenset[str] = frozenset(), files: frozens
 
 def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     """조사 기록을 받아 조사 건을 닫는다. 받은 조사 건의 번호."""
-    from ..lg.investigate import known_files, known_hosts
+    from ..lg.investigate import known_files, known_hosts, program_files
     from ..tl.models import TlItem
+    from .programs import stored_check
 
     v = require_open(s, auth.agent_cd, str(body.get("run_id") or ""))
-    hosts, files = known_hosts(s, scope_of(v)), known_files(s, scope_of(v))
+    pc, _ = stored_check(s, scope_of(v))  # 허브가 저장한 결론의 [프로그램 대조] 이름도 조사에서 본 이름이다(모델에게 보인 것과 같은 값)
+    hosts = known_hosts(s, scope_of(v))
+    files = known_files(s, scope_of(v)) | program_files([n for h in (pc or {}).get("hosts") or [] for n in h.get("outside") or []])
     sections = clean_sections(body.get("sections"), hosts, files)
     causes = body.get("causes") or []
     if (not isinstance(causes, list) or len(causes) > 10
@@ -205,6 +208,13 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
         if missing := [x for x in refs if x not in found]:
             raise Invalid(f"이 조사의 자료 보관함에 없는 참조 ID: {', '.join(missing[:5])}")
     note = body.get("model_note")
+    # AI 17 5절: 에이전트를 믿지 않는다. 승인된 작업이라는 주장이 허브의 목록으로 확인되지 않으면 그 원인의 가능성을 낮음으로 막는다
+    from . import programs
+    from .works import enforce
+
+    enforce(s, v, scope_of(v), causes, sections)
+    # AI 18 4절: 허브가 저장한 결론에서 구성에 없는 프로그램 때문에 낮춘 원인은, 에이전트가 무엇을 올렸든(program_check 칸을 빼거나 바꿔도) 낮음으로 막는다
+    programs.enforce(s, v, scope_of(v), causes, sections)
     v.title, v.body = sections[0]["title"][:300], json.dumps(sections, ensure_ascii=False)
     v.causes, v.top_cause = json.dumps(causes, ensure_ascii=False), causes[0]["name"] if causes else None
     v.refs = json.dumps(refs)
@@ -217,12 +227,18 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
 
 def deliver(database, inv_seq: int) -> dict:
     """저장한 조사 기록을 되돌려 IT-OPS에게 메일·화면 알림으로 보낸다. 메일이 실패해도 기록은 남는다."""
+    from . import programs
+    from .works import view as work_view
+
     with database.session() as s:
         v = s.get(OpInvestigation, inv_seq)
         shown, n = reveal_sections(s, scope_of(v), json.loads(v.body))
         title = str(shown[0]["title"])
-        body = render_text(shown) + ("\n근거 자료와 판정 입력은 허브의 '경보 조사'(H15) 화면에 있습니다. 허브 주소는 즐겨찾기로 여십시오"
-                                     "(이 메일에는 링크를 넣지 않습니다).\n")
+        causes = json.loads(v.causes or "[]")
+        work = work_view(s, v, scope_of(v), causes=causes)  # 허브의 값으로 만든 확인·경고(AI 17 5절). 에이전트가 올린 글이 아니다
+        prog = programs.view(s, v, scope_of(v))  # 허브가 저장한 프로그램 대조(AI 18 4절)
+        body = (f"[허브 확인] {work['message']}\n\n" if work else "") + programs.mail_block(prog) + render_text(shown) + (
+            "\n근거 자료와 판정 입력은 허브의 '경보 조사'(H15) 화면에 있습니다. 허브 주소는 즐겨찾기로 여십시오(이 메일에는 링크를 넣지 않습니다).\n")
         to, agent_cd, run_id = recipients(s), v.agent_cd, v.run_id
         s.add(SyNotice(to_group_cd=IT_OPS, kind="경보조사", title=f"조사 기록: {title}"[:200], agent_cd=agent_cd,
                        body=json.dumps({"inv_seq": inv_seq}), created_at=clock.now()))
@@ -241,7 +257,11 @@ def deliver(database, inv_seq: int) -> dict:
         top, used = v.top_cause, bool(v.model_used)
     au.record("조사기록", actor_kind=au.AGENT, actor_id=agent_cd, agent_cd=agent_cd, target=f"investigation:{inv_seq}", result=DONE,
               detail={"run_id": run_id, "top_cause": top, "model_used": used, "send_result": result, "recipients": [e for e, _ in to],
-                      "revealed_tokens": n, "errors": errors[:5]})
+                      "revealed_tokens": n, "errors": errors[:5],
+                      **({"work_claim": {"state": work["state"], "works": [w["work_no"] for w in work["works"]],
+                                         "causes": sum(1 for c in causes if isinstance(c, dict) and c.get("work_claim"))}} if work else {}),
+                      **({"program_check": {**programs.audit(prog), "causes": sum(1 for c in causes if isinstance(c, dict) and c.get("program_check"))}}
+                         if prog else {})})
     return {"send_result": result, "recipients": len(to), "sent": sent}
 
 

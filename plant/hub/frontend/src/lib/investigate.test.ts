@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argText, modelCause, recordLine, stepRows, whole } from "./investigate";
+import { argText, causeNote, lastNature, modelCause, programNote, recordLine, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
@@ -48,5 +48,38 @@ describe("단계별 조사", () => {
     expect(c).toMatchObject({ name: "방화벽 규칙 F07 삭제", likelihood: "높음", target: "fw", text: ["규칙이 지워진 뒤 백업이 막혔다."], notes: ["근거가 부족해 허브가 가능성을 낮췄습니다."] });
     expect(c.proofs).toEqual([{ text: "F07 줄이 삭제됨", ref: "R12ab" }, { text: "10:02부터 차단 (포트 445)", ref: "R7" }]);
     expect(modelCause(["모델 요약을 생략했습니다(한도 소진)."])).toBeNull();
+  });
+});
+
+describe("결론의 성격", () => {
+  it("원인 옆 글에 성격을 문장으로 넣고, 옛 기록은 지금과 같다", () => {
+    expect(causeNote("가능성이 낮습니다", "침해")).toBe("AI 의견이며 침해로 보았고 가능성이 낮습니다");
+    expect(causeNote("가능성이 높습니다", "승인된 작업")).toBe("AI 의견이며 승인된 작업으로 보았고 가능성이 높습니다");
+    expect(causeNote("가능성이 있습니다", "장애·실수")).toBe("AI 의견이며 장애나 실수로 보았고 가능성이 있습니다");
+    expect(causeNote("가능성이 낮습니다", null)).toBe("AI 의견이며 가능성이 낮습니다");
+    expect(causeNote("가능성이 낮습니다", "모르는 값")).toBe("AI 의견이며 가능성이 낮습니다");
+  });
+  it("마지막 결론의 성격을 고른다", () => {
+    const t = (nature?: string) => ({ turn: 1, status: "완료", at: "", provider: "", model: "", error: null, usage: { input_tokens: 0, output_tokens: 0 }, calls: [],
+      conclusion: { cause: "x", target: "-", likelihood: "낮음", summary: "", evidence_dropped: 0, likelihood_lowered: false, ...(nature ? { nature } : {}) } });
+    expect(lastNature([t("침해")])).toBe("침해");
+    expect(lastNature([t()])).toBe(null);
+    expect(lastNature([])).toBe(null);
+  });
+});
+
+describe("프로그램 대조", () => {
+  const host = (state: "밖 있음" | "모두 구성에 있음" | "견줄 자료 없음") => ({ host: "app", state, outside: [], count: 0 });
+  it("허브가 낮췄으면 까닭을 경고로, 경고에 이미 적은 서버의 문장은 되풀이하지 않는다", () => {
+    const c = { hosts: [host("밖 있음"), host("견줄 자료 없음")], lowered: true, lines: ["app에서 시스템 구성에 없는 프로그램 1개를 보았습니다: sleep.", "dns는 견줄 자료가 없습니다."], message: "app에서 … 확인하십시오." };
+    expect(programNote(c)).toEqual({ alert: "app에서 … 확인하십시오.", lines: ["dns는 견줄 자료가 없습니다."] });
+  });
+  it("낮추지 않았으면 경고 없이 결과만", () => {
+    expect(programNote({ hosts: [host("모두 구성에 있음")], lowered: false, lines: ["x"], message: null })).toEqual({ alert: null, lines: ["x"] });
+  });
+  it("칸이 없거나 견준 서버가 없으면 그리지 않는다", () => {
+    expect(programNote(null)).toBeNull();
+    expect(programNote(undefined)).toBeNull();
+    expect(programNote({ hosts: [], lowered: false, lines: [], message: null })).toBeNull();
   });
 });

@@ -1,0 +1,7 @@
+[conclusion]
+cause = "판단할 근거 부족"
+target = "-"
+steps = ["담당자가 app 서버의 기록을 직접 확인한다"]
+[[query]]
+tool = "rec_processes"
+args = { host = "app" }

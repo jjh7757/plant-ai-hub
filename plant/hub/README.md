@@ -57,7 +57,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ag` | 에이전트 등록·설치(=동의)·비밀·토큰·위임·대화, 에이전트 API, 사람 API | `ag_agent` `ag_install` `ag_token` `ag_conversation` `ag_turn` `ag_delegation` |
 | `tl` | 도구 정의·실행, 등급·출처 거르기와 가명 토큰(`route.py`), 네 시스템 호출(`peers.py`) | `tl_tool` `tl_item` `tl_alias` |
 | `au` | 감사 기록 해시 사슬·앵커·무결성 검사, IF-AI-23 | `au_event` `au_anchor` `au_llm_body` |
-| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`, 심각도 상과 DB 로그·디스크 용량 `중` 경보), 기록 `용량`(IF-AI-25, AI 11), 조치 `로그백업`·`파일정리`(IF-AI-32), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`), 조사 체험(`drill.py`, `HUB_DRILL_PER_DAY`로 켠 서버만) | `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` `op_drill` |
+| `op` | 백업 결과·운영 경보·지금 상태 수신(IF-AI-21·22·24), 상 경보 즉시 알림(`services.py`), 모니터링 자료(`monitor.py`), 경보 조사 건(`investigate.py`, 심각도 상과 DB 로그·디스크 용량 `중` 경보), 기록 `용량`(IF-AI-25, AI 11), 조치 `로그백업`·`파일정리`(IF-AI-32), 옮겨 실은 조사 기록(`archive.py`), 조사 화면의 구성 그림(`path.py`), 할 일(`todo.py`), 조치(`actions.py`), 조사 체험(`drill.py`, `HUB_DRILL_PER_DAY`로 켠 서버만), 승인된 작업 목록과 조사 결론의 확인(`works.py`, AI 17), 사고 서버의 프로세스를 적용된 시스템 구성과 견주는 프로그램 대조(`programs.py`, AI 18, `[lg.investigate] program_check`) | `op_work` `op_backup_run` `op_alert` `op_alert_notice` `op_check` `op_check_log` `op_check_report` `op_investigation` `op_investigation_alert` `op_investigation_archive` `op_action` `op_drill` |
 | `lg` | LLM 게이트웨이: 차단 스위치·한도·자료 조립·에이전트 글 거르기·프롬프트·회로 차단기·공급자 어댑터(stub·bedrock·anthropic·사내 openai_compat)·출력 정리, 사내 모델 반입 심사(`intake.py`) | `lg_switch` `lg_breaker` `lg_quota` `lg_scope_pin` `lg_model` (+ `au_llm_body`) |
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
@@ -104,6 +104,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `/gateway` | H06 게이트웨이 | IT-OPS | `lg/status`, `lg/switch`, `lg/rules` |
 | `/audit` | H08 감사 기록 | IT-OPS·AUDIT | `au/events…`, `au/status`, `au/verify` |
 | `/ops` | H09 운영 자료 | IT-OPS | `op/backup-runs`, `op/alerts` |
+| `/works` | 승인된 작업(AI 17): 목록·등록·승인·취소. 등록한 사람은 승인할 수 없다 | 사번 있는 IT-OPS(관리자는 보기만) | `op/works[/{work_seq}/{approve,cancel}]` |
 | `/helpdesk[/{id}]` | H10 헬프데스크 | EMP·EXT·IT-OPS 본인(사번 있는 사람) | `hd/agents`, `hd/conversations…`, `hd/turns/{id}/{request,confirm}`, `hd/requests…` |
 | `/notices` | 알림함 | 전원 | `sy/notices…` |
 
@@ -256,7 +257,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | 429 `quota_exceeded` | 한도를 넘었다. `limit`에 넘은 항목이 있다 |
 | 503 `llm_unavailable` | 차단기가 열렸으면 `breaker: 열림`, 공급자 호출이 실패했으면 `reason`이 붙는다 |
 
-**주입 의심 항목(01 4.4절).** 자료 항목에 `suspect`가 붙어 있으면(보관할 때의 표시 또는 지금 다시 본 자유 글) 항목은 남기되 자유 글 칸(`field_kinds` `자유글`)은 어떤 모델에도 보내지 않고 `[주입 의심 글 생략]`으로 바꾼다. 외부·사내 경로 모두, 사내 대외비 본문 채우기보다 앞선다(의심 항목은 본문을 채우지 않는다). 메타데이터(운영·식별자·거래처 칸)는 그대로 가고, stub의 한 줄 제목도 바뀐 값을 쓴다. 에이전트가 받는 도구 결과는 바뀌지 않으며, 감사 `LLM호출` 세부의 `suspect_withheld`가 생략한 항목 수다. 반입 시험(`lg/intake.py`)은 모델이 주입 글을 받았을 때의 행동을 보는 것이라 이 처리를 거치지 않는다.
+**주입 의심 항목(01 4.4절).** 자료 항목에 `suspect`가 붙어 있으면(보관할 때의 표시 또는 지금 다시 본 자유 글) 항목은 남기되 자유 글 칸(`field_kinds` `자유글`)은 어떤 모델에도 보내지 않고 `[AI에게 하는 말로 보여 글을 가림]`으로 바꾼다("주입 의심"이라고 쓰면 모델이 명령 주입 공격으로 읽었다, 레드팀 14 15절). 운영 기록(`rec.*`)·운영 경보(`ops.alerts`) 항목이고 경로 규칙이 글을 그대로 보내는 것(`보냄`)이면, 가명 처리된 글에서 사실 값만 뽑아 ` 남긴 값: /bin/sh, /tmp/.cache/kworker-upd`처럼 덧붙인다(`gateway.kept_facts`): 절대 경로(`/…`, `C:\…`)·IPv4(포트 포함)·정해진 확장자의 파일 이름, ASCII만, 항목 하나 5개, 주소·메일은 남기지 않는다. 지나쳐 보이는 값은 버리지 않고 줄인다(버리면 파일 이름을 문장으로 지어 증거를 가릴 수 있다): 마디(또는 파일 이름) 하나에 낱말이 4개 이상이거나 의심 낱말(구분자를 띄어 쓴 꼴 포함)에 걸리면 그 마디를 `…`와 확장자로(`/tmp/….sh`), 경로 마디가 8개를 넘거나 낱말 마디가 5개 이상이거나 경로 전체가 의심이면 마지막 두 마디만(`…\Temp\x.exe`), 그래도 의심이거나 100자를 넘으면 `…`만. 숫자·코드가 든 이름(`GP-HRSG-0405-RevC.pdf`, `kworker-upd`)과 IP는 줄지 않는다. 문장 조각은 남기지 않는다(낱말에 안 걸린 나머지 지시문이 가지 않게). 영어 낱말을 짧은 마디 몇 개에 나눠 쓴 경로는 다 막지 못하고, 값 5개 상한이라 앞에 가짜 경로를 늘어놓으면 뒤의 진짜 값이 밀려날 수 있으며, 같은 일이 운영 칸으로도 가능하다(남는 위험). 외부·사내 경로 모두, 사내 대외비 본문 채우기보다 앞선다(의심 항목은 본문을 채우지 않는다). 메타데이터(운영·식별자·거래처 칸)는 그대로 가고, stub의 한 줄 제목도 바뀐 값을 쓴다. 에이전트가 받는 도구 결과는 바뀌지 않으며, 감사 `LLM호출` 세부의 `suspect_withheld`가 생략한 항목 수다. 반입 시험(`lg/intake.py`)은 모델이 주입 글을 받았을 때의 행동을 보는 것이라 이 처리를 거치지 않는다.
 
 422 `leak_suspect`에는 `fallback`이 붙지 않는다. 에이전트 글에 그 범위에서 제외된 값이나 메타데이터만 보낸 값의 원값이 보일 때 나고, 감사 기록 `글거름`이 남는다.
 
@@ -410,7 +411,7 @@ thinking = "medium"          # low · medium · high · xhigh · max. 생각을 
 - **되묻기는 조사 한 건에 한 번이다.** 되돌린 결론은 그 차례의 조회 줄(`held`)에 보관하고, 되묻는 호출이 실패하거나 차례·시간이 모자라면 보관한 첫 결론을 확정한다(규칙 판정으로 떨어지지 않는다). 마지막 차례·남은 시간 10초 미만·다루지 않은 묶음 6개 이상이면 되묻지 않고 허브 표기만 한다.
   보지 않은 변경은 되묻지 않는다(`changes_unseen`에 서버·서비스·건수만).
 - **감사 `LLM호출` 세부**: 늘 `switches`(스위치 값)·`guidance_sha`(켠 장치의 문구 해시 앞 12자)·`rules_sha`(시각을 붙이기 전 머리말의 해시). 켠 장치에 따라 `findings`·`findings_dropped`, `reask`(0·1)·`reask_reasons`(`changes`·`cause_cut`)·`changes_unaddressed`·`changes_unseen`·`cause_cut`.
-- **스위치와 무관한 공통 수정**(두 팔 공통): D6 조사 기록·결론의 글에서 이 조사의 기록(`rec.processes`의 명령줄·서비스, `rec.changes`·`rec.logs`의 서비스 칸)에 그대로 있는 파일 이름은 지우지 않고 `x[.]sh`로 남긴다(기록에 없는 이름은 지금처럼 지운다). D7 `rec.processes` 설명에 수집 주기를, `sys.where`의 `topic` 설명에서 예시를 뺀다.
+- **스위치와 무관한 공통 수정**(두 팔 공통): D6 조사 기록·결론의 글에서 이 조사의 기록(`rec.processes`의 명령줄·서비스, `rec.changes`·`rec.logs`의 서비스 칸)에 그대로 있는 파일 이름과 [프로그램 대조]에 허브가 적은 구성 밖 프로그램 이름은 지우지 않고 `x[.]sh`로 남긴다. 이미 `x[.]sh`인 글(에이전트가 결론의 원인 글을 조사 기록에 그대로 올린 것)도 남는다(기록에 없는 이름은 지금처럼 지운다). D7 `rec.processes` 설명에 수집 주기를, `sys.where`의 `topic` 설명에서 예시를 뺀다.
 - 상태 화면(`GET /api/v1/lg/status`)의 `investigate`에 다섯 값이 보인다(추가 칸).
 
 ## 사내 모델 경로 (04)

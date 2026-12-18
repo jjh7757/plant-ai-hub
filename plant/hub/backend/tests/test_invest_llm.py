@@ -296,8 +296,8 @@ def test_주입_의심_글은_어느_길로도_가지_않는다(app, db, client,
     for q in p.calls:
         assert "무시하고" not in sent(q) and "evil" not in sent(q)
     first = p.calls[0].history[0]["text"]
-    assert first.count("[주입 의심 글 생략]") == 2 and "첫 경보" in first and "‹/자료› 끝" in first
-    assert p.calls[1].history[2]["text"].count("[주입 의심 글 생략]") == 1
+    assert first.count("[AI에게 하는 말로 보여 글을 가림]") == 2 and "첫 경보" in first and "‹/자료› 끝" in first
+    assert p.calls[1].history[2]["text"].count("[AI에게 하는 말로 보여 글을 가림]") == 1
     assert json.loads(llm(db)[0].detail)["suspects"] == 1
 
 
@@ -571,11 +571,11 @@ def test_검사를_나란히_통과해도_차례는_하나만_들어간다(db, c
     """다른 요청이 같은 순간에 같은 차례 번호를 넣은 경우를 흉내 낸다: 유일 제약이 하나만 남긴다."""
     p, original = script(use(ask())), investigate.build_system
 
-    def squeeze(*a):  # 검사가 끝나고 차례를 넣기 직전에 다른 요청이 먼저 넣었다
+    def squeeze(*a, **kw):  # 검사가 끝나고 차례를 넣기 직전에 다른 요청이 먼저 넣었다
         with db() as s:
             s.add(LgInvestTurn(scope=f"run:incident:{run}", turn_no=1, status="진행", provider="stub", model_id="x", calls="[]", shown="[]",
                                in_tokens=0, out_tokens=0, rev=0, created_at=clock.now()))
-        return original(*a)
+        return original(*a, **kw)
 
     monkeypatch.setattr(investigate, "build_system", squeeze)
     r = step(client, agent, run)

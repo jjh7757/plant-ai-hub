@@ -3,11 +3,11 @@
 import { get, post, useDialogs } from "@plant/ui";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, VerdictCount } from "../api";
+import type { ActionBoard, DrillBoard, InvestigationDetail, InvestigationRow, ProgramCheck, VerdictCount, WorkClaim } from "../api";
 import { normalizeSections, type Section } from "../lib/briefing";
 import { brief, dt } from "../lib/format";
 import { capacity, personalHosts } from "../lib/actions";
-import { modelCause, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
+import { causeNote, lastNature, modelCause, programNote, recordLine, stepRows, whole, type StepRow } from "../lib/investigate";
 import { liveText, type LiveText } from "../lib/live";
 import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
@@ -107,6 +107,8 @@ function Detail({ seq }: { seq: number }) {
               {d.archive && <Origin a={d.archive} />}
               {d.drill?.live && <Block title="기록의 출처"><p className="m-0">{liveText(d.drill.case)?.origin ?? "이 서버에서 실제로 일으킨 장애입니다."} 경보와 기록은 모두 운영 수집기가 보낸 것이고, 저장해 둔 자료는 쓰지 않았습니다. 앞서 한 다른 체험의 경보와 기록은 이 조사에 넣지 않았습니다.</p></Block>}
               {d.drill && !d.drill.live && <Block title="기록의 출처"><p className="m-0">실습용 서버에서 {dt(d.drill.captured_at)}에 실제로 벌인 일의 기록입니다. 시각만 지금으로 옮겼고, 조사는 이 서버에서 새로 했습니다.</p></Block>}
+              <WorkCheck c={d.work_claim} />
+              <ProgramCheckView c={d.program_check} />
               {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} items={d.evidence} />)}
               <Rejected lines={sections.filter(isRejected).flatMap((s) => s.lines)} />
               {sections.filter(isCause).map((s, i) => <Rules key={i} s={s} rule={found} />)}
@@ -147,7 +149,9 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
   }, [on, reload]);
   return (
     <>
-      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">AI 의견이며 {LIKELY[cause.likelihood] ?? cause.likelihood}</span></> : (d.top_cause ? polite(whole(d.top_cause)) : "유력한 원인을 찾지 못했습니다.")}</p>
+      <p className="cause">{cause ? <>{polite(cause.name)}<span className="badge ml-2">{causeNote(LIKELY[cause.likelihood] ?? cause.likelihood, lastNature(d.turns ?? []))}</span></> : (d.top_cause ? polite(whole(d.top_cause)) : "유력한 원인을 찾지 못했습니다.")}</p>
+      <WorkCheck c={d.work_claim} />
+      <ProgramCheckView c={d.program_check} />
       <div className="incident">
         {(d.path.hops.length > 0 || d.path.marks.length > 0) && <SystemMap p={d.path} acts={acts} board={board} />}
         <div className="min-w-0">
@@ -161,6 +165,25 @@ function Summary({ d, cause, left, onMore }: { d: InvestigationDetail; cause: Re
         </div>
       </div>
     </>
+  );
+}
+
+/** 승인된 작업이라는 결론을 허브가 목록과 맞춘 결과(AI 17). 글은 허브가 쓴 것이고 에이전트가 올린 글이 아니다. 확인되지 않았으면 경고로 보인다. */
+function WorkCheck({ c }: { c: WorkClaim | null | undefined }) {
+  if (!c) return null;
+  if (c.state === "확인") return <p className="m-0 mb-4 max-w-[900px]" role="note">{c.message}</p>;
+  return <div className="gf-down mb-4 max-w-[900px]" role="alert">{c.message}</div>;
+}
+
+/** 사고 서버의 프로세스를 시스템 구성과 견준 결과(AI 18). 글은 허브가 쓴 것이다. 허브가 가능성을 낮췄으면 까닭을 경고로 먼저 보인다. */
+function ProgramCheckView({ c }: { c: ProgramCheck | null | undefined }) {
+  const n = programNote(c);
+  if (!n) return null;
+  return (
+    <div className="mb-4 max-w-[900px]">
+      {n.alert && <div className="gf-down mb-2" role="alert">{n.alert}</div>}
+      {n.lines.length > 0 && <p className="m-0" role="note">허브가 시스템 구성과 견준 결과입니다. {n.lines.join(" ")}</p>}
+    </div>
   );
 }
 

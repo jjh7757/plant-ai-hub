@@ -133,6 +133,23 @@ def _hub_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
     if isinstance(raw.get("findings"), list):
         out["findings"] = [{"ref": _text(x.get("ref"), 60), "what": _text(x.get("what"), 300)} for x in dicts("findings") if _text(x.get("ref"), 60) and _text(x.get("what"), 300)][:5]
         out["findings_dropped"] = raw.get("findings_dropped") if isinstance(raw.get("findings_dropped"), int) else 0
+    # AI 17: 결론의 성격과, 승인된 작업이라는 주장을 허브가 목록으로 확인한 결과. 허브가 강제하므로 여기서는 모양만 맞춰 잃지 않고 넘긴다
+    if isinstance(raw.get("nature"), str):
+        out["nature"] = _text(raw.get("nature"), 20)
+    if "work_claim" in raw:
+        wc = raw.get("work_claim")
+        out["work_claim"] = ({"state": _text(wc.get("state"), 10), "works": [_text(x, 20) for x in wc.get("works") or [] if isinstance(x, str)][:20],
+                              "uncovered": [_text(x, 200) for x in wc.get("uncovered") or [] if isinstance(x, str)][:10]}
+                             if isinstance(wc, dict) else None)
+    # AI 18: 허브가 사고 서버의 프로세스를 시스템 구성과 견준 결과. 허브가 강제하므로 여기서는 모양만 맞춰 잃지 않고 넘긴다
+    if "program_check" in raw:
+        pc = raw.get("program_check")
+        out["program_check"] = ({"hosts": [{"host": _text(h.get("host"), 60), "state": _text(h.get("state"), 20),
+                                            "outside": [_text(x, 100) for x in h.get("outside") or [] if isinstance(x, str)][:5],
+                                            "count": h.get("count") if isinstance(h.get("count"), int) and not isinstance(h.get("count"), bool) else 0}
+                                           for h in pc.get("hosts") or [] if isinstance(h, dict) and _text(h.get("host"), 60)][:5],
+                                 "lowered": pc.get("lowered") is True}
+                                if isinstance(pc, dict) else None)
     for key in ("changes_unaddressed", "changes_unseen"):
         if isinstance(raw.get(key), list):
             out[key] = [{"host": _text(x.get("host"), 60), "service": _text(x.get("service"), 60),

@@ -1,5 +1,5 @@
 // 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
-import type { InvestTurn } from "../api";
+import type { InvestTurn, ProgramCheck } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
@@ -87,3 +87,28 @@ export function modelCause(lines: string[]): ModelCause | null {
   }
   return out;
 }
+
+/** 프로그램 대조(AI 18)를 화면에 보일 글. 허브가 낮췄으면 `alert`에 까닭, `lines`는 서버마다 허브가 쓴 문장(`hosts`와 같은 차례). 칸이 없거나 서버가 없으면 null.
+ *  경고에는 구성에 없는 프로그램의 이름이 이미 있으므로 그 서버의 문장은 다시 적지 않는다. */
+export function programNote(c: ProgramCheck | null | undefined): { alert: string | null; lines: string[] } | null {
+  if (!c || (c.hosts.length === 0 && !c.message)) return null;
+  const alert = c.lowered && c.message ? c.message : null;
+  const lines = c.lines ?? [];
+  return { alert, lines: alert ? lines.filter((_, i) => c.hosts[i]?.state !== "밖 있음") : lines };
+}
+
+// 결론의 성격(AI 17 `nature`) → 원인 옆 글의 앞부분. 옛 기록(칸 없음)과 모르는 값은 빈 글이라 지금과 같다
+const NATURE: Record<string, string> = {
+  침해: "침해로 보았고", "장애·실수": "장애나 실수로 보았고", "승인된 작업": "승인된 작업으로 보았고", 오탐: "오탐으로 보았고", 모름: "성격은 정하지 못했고",
+};
+/** 원인 옆 글: "AI 의견이며 침해로 보았고 가능성이 낮습니다". `nature`가 없으면 "AI 의견이며 가능성이 낮습니다". */
+export function causeNote(likely: string, nature?: string | null): string {
+  const n = nature ? NATURE[nature] : undefined;
+  return n ? `AI 의견이며 ${n} ${likely}` : `AI 의견이며 ${likely}`;
+}
+
+/** 마지막 결론의 성격(허브가 저장한 값). 없으면 null. */
+export const lastNature = (turns: InvestTurn[]): string | null => {
+  for (let i = turns.length - 1; i >= 0; i--) { const c = turns[i]!.conclusion; if (c) return c.nature ?? null; }
+  return null;
+};

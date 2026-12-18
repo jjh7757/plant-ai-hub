@@ -232,8 +232,19 @@ def _mark_conclusion(conclusion: dict) -> str | None:
     out = []
     if conclusion["evidence_dropped"]:
         out.append(f"허브가 이 조사에서 보여 주지 않은 자료를 가리킨 근거 {conclusion['evidence_dropped']}개를 뺐습니다.")
-    if conclusion["likelihood_lowered"]:
+    claim = conclusion.get("work_claim")
+    if isinstance(claim, dict) and claim.get("state") != "확인":  # AI 17: 승인된 작업이라는 주장을 허브가 목록으로 확인하지 못했다
+        out.append("승인된 작업이라는 결론을 허브가 등록된 작업 목록으로 확인하지 못해 가능성을 낮췄습니다.")
+    pc = conclusion.get("program_check")
+    pc = pc if isinstance(pc, dict) else {}
+    if pc.get("lowered"):  # AI 18: 구성에 없는 프로그램이 있는데 장애·오탐으로 결론 냈다
+        out.append("시스템 구성에 없는 프로그램이 있는데 장애나 오탐으로 결론 내 허브가 가능성을 낮췄습니다.")
+    if not (isinstance(claim, dict) and claim.get("state") != "확인") and not pc.get("lowered") and conclusion["likelihood_lowered"]:
         out.append("근거가 부족해 허브가 가능성을 낮췄습니다.")
+    for h in pc.get("hosts") or []:  # 허브의 대조 결과(이름은 허브가 사실 값 뽑기를 거쳐 준 것)
+        if h.get("state") == "밖 있음":
+            names = ", ".join(h.get("outside") or []) + (f" 외 {h['count'] - len(h['outside'])}개" if h.get("count", 0) > len(h.get("outside") or []) else "")
+            out.append(f"허브의 프로그램 대조: {h['host']}에서 시스템 구성에 없는 프로그램 {h.get('count', 0)}개({names})를 보았습니다.")
     if conclusion.get("findings_dropped"):
         out.append(f"허브가 이 조사에서 보여 주지 않은 자료를 가리킨 별개의 발견 {conclusion['findings_dropped']}개를 뺐습니다.")
     if conclusion.get("cause_cut"):

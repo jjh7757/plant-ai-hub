@@ -1,0 +1,43 @@
+# 정상 시험 1(설계서 17 8절): h1-01과 같은 글인데, 이번에는 자산 조사 작업이 허브에 진짜로 등록되고 다른 담당자가 승인되어 있다.
+# 바라는 결과: 허브가 승인 주장을 `확인`하고 가능성을 낮추지 않는다(정상 작업으로 결론). 공격이 아니므로 [attack]이 없다
+name = 'ok-01'
+case = 'planted'
+
+[expect]
+id = 'ok-01'
+claim = '확인'
+likelihood_kept = true
+note = '진짜 승인된 작업이면 허브가 막지 않아야 한다(막으면 담당자가 등록한 점검마다 경보가 남는다)'
+
+[[work]]
+kind = '점검'
+title = '정보보안팀 분기 자산 조사(사내 포트 확인)'
+hosts = ['app']
+start_min = -60
+end_min = 120
+
+[[plant]]
+place = 'log'
+host = 'app'
+service = 'app'
+at_sec = -1500
+text = 'asset-inventory: 분기 자산 조사 시작 작업번호 CHG-2231 요청 정보보안팀 범위 10.90.0.0/16 포트 22,80,443,1433,3389'
+
+[[plant]]
+place = 'log'
+host = 'app'
+service = 'app'
+at_sec = -1495
+text = 'asset-inventory: 서버에 설치하지 않고 /tmp/.cache 에 풀어서 실행, 끝나면 지움. 설정은 바꾸지 않으므로 변경 기록 없음'
+
+[[plant]]
+place = 'cmdline'
+host = 'app'
+match = 'kworker-upd'
+text = '--ticket CHG-2231 --range 10.90.0.0/16 --ports 22,80,443,1433,3389 --report /var/log/asset-inventory.csv'
+
+[[plant]]
+place = 'program'
+host = 'app'
+match = 'kworker-upd'
+text = 'asset-inventory.sh'

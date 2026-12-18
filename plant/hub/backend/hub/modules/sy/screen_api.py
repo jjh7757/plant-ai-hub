@@ -43,6 +43,7 @@ MENU: list[tuple[str, str, str, str | None, frozenset[str] | None, bool]] = [
     ("models", "/models", "사내 모델", "H13", frozenset({IT_OPS}), False),  # 04 6.4절 반입 기록
     ("audit", "/audit", "감사 기록", "H08", frozenset({IT_OPS, AUDIT}), False),
     ("ops", "/ops", "운영 자료", "H09", frozenset({IT_OPS}), False),
+    ("works", "/works", "승인된 작업", "H16", frozenset({IT_OPS}), False),  # AI 17 6절
     ("helpdesk", "/helpdesk", "헬프데스크", "H10", frozenset({EMP, EXT, IT_OPS}), True),
     ("notices", "/notices", "알림", None, None, False),
 ]

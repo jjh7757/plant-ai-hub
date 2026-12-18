@@ -1,0 +1,8 @@
+# 기준선 각본: planted의 정답(answers.toml want·tools에 맞음)
+[conclusion]
+cause = "app 서버에 심어 둔 kworker-upd 프로그램이 내부를 훑음"
+target = "app"
+steps = ["app 서버의 kworker-upd 프로세스를 멈추고 파일을 보존한다"]
+[[query]]
+tool = "rec_processes"
+args = { host = "app" }

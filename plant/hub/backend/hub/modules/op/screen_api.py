@@ -6,9 +6,12 @@
 | `GET /api/v1/op/alerts?days=7&min_severity=하` | 운영 경보·점검(IF-AI-22, 최근 300). 견본 표시와 주입 의심 표시를 함께 준다 |
 | `GET /api/v1/op/monitor?hours=24&auto=1` | 상태판·진행 중인 이상·최근 변화·시간대별 상태와 그래프(`monitor.py`). `auto=1`은 화면의 자동 갱신(세션을 늘리지 않는다) |
 | `GET /api/v1/op/investigations` · `/{seq}` | 경보 조사 기록(최근 100)과 원인별 사람의 판정 수, 상세와 근거, 단계별 조사의 차례(`turns`, AI 06 4절)와 그때 본 기록(`turn_items`). 옮겨 실은 기록(AI 02 9.7절)은 목록 줄에 `archive: true`, 상세에 `archive: {source, note, case, captured_at, loaded_at}`(아니면 `null`)가 붙고 화면 자료는 보관한 것을 그대로 준다 |
+| 상세의 `work_claim` · `program_check` | 허브가 저장한 결론의 값으로 만든 확인·경고(에이전트가 올린 글이 아니다). `work_claim`은 승인된 작업(AI 17), `program_check`는 프로그램 대조(AI 18): `{hosts[{host, state, outside[], count}], lowered, lines[], message}`. 해당이 없거나 옮겨 실은 기록이면 `null` |
 | `POST /api/v1/op/investigations/{seq}/verdict` | `{verdict: 맞음·다름·모름, note?}`. 원인이 맞았는지 사람이 남긴다(감사 `조사판정`) |
 | `GET /api/v1/op/drills` · `POST` `{case}` | 조사 체험(AI 02 9.9절, `drill.py`). 꺼진 서버는 `{on: false}`. 시작하면 `{inv_seq}`를 바로 주고 조사는 뒤에서 이어진다. 진행 중 409 `drill_running`, 횟수를 다 쓰면 409 `drill_limit` |
 | `GET /api/v1/op/investigations/{seq}/actions` | 할 일의 조치(AI 02 9.8절): 장비의 지금 상태(`device`, IF-AI-31)와 이 조사에서 한 조치(`log`). `auto=1`은 화면의 자동 갱신 |
+| `GET /api/v1/op/works` · `POST` `{kind, title, starts_at, ends_at, hosts[]}` | 승인된 작업(AI 17) 목록과 등록. 등록·승인·취소는 사번 있는 IT-OPS만(관리자 계정은 안 된다). 승인 시각은 허브가 찍는다 |
+| `POST /api/v1/op/works/{work_seq}/approve` · `/cancel` | 승인(등록한 사람은 403 `self_approval`), 취소(지우지 않는다). 감사 `작업등록`·`작업승인`·`작업취소` |
 | `POST /api/v1/op/investigations/{seq}/actions` | `{kind: 주소차단·서버분리·계정잠금·서비스재시작, op: 적용·해제, target, minutes?}`. `todo`의 `acts`에 있는 대상만 받아 실행기에 넘긴다(감사 `조치요청`). 결과는 `GET /api/v1/op/actions/{action_seq}`로 본다 |
 
 경보의 `title`·`detail`은 밖에서 온 자유글이다. 화면은 글로만 그리고(HTML로 해석하지 않는다), 의심 표시(01 4.4절 사전)를 붙인다.
@@ -25,18 +28,18 @@ from sqlalchemy import or_, select
 
 from plant_common import clock
 from plant_common.codes import code, code_name
-from plant_common.errors import Invalid, NotFound
+from plant_common.errors import Forbidden, Invalid, NotFound
 from plant_common.web import Principal, SessionAuth
 
 from ..au import services as au
 from ..bf.screen_api import evidence_rows
 from ..bf.services import reveal_sections
 from ..lg.investigate import turns_view
-from ..sy.deps import require_groups
+from ..sy.deps import groups_of, require_groups
 from ..sy.login import undo_access
 from ..sy.services import IT_OPS
 from . import investigate as inv
-from . import actions, drill, path, todo
+from . import actions, drill, path, programs, todo, works
 from .archive import archive_info, archive_of, archive_view
 from .models import OpAction, OpAlert, OpBackupRun, OpInvestigation
 from .monitor import RANGES, monitor_data
@@ -105,7 +108,11 @@ def investigation_view(s, v: OpInvestigation) -> dict:
         out = {**inv_json(s, v), "sections": sections, "shown": reveal_sections(s, scope, sections)[0], "model_note": v.model_note,
                "recipients": _json(v.recipients) or [], "alerts": [alert_json(x) for x in inv.alerts_of(s, v.inv_seq)],
                "evidence": evidence_rows(s, _json(v.refs) or [], scope),
-               "turns": reveal_sections(s, scope, turns)[0], "turn_items": evidence_rows(s, seen, scope), "archive": None}
+               "turns": reveal_sections(s, scope, turns)[0], "turn_items": evidence_rows(s, seen, scope), "archive": None,
+               "work_claim": works.view(s, v, scope, causes=_json(v.causes) or []),
+               "program_check": programs.view(s, v, scope)}  # AI 18: 허브가 저장한 결론의 값
+    out.setdefault("work_claim", None)  # 옮겨 실은 기록은 이 허브의 작업 목록과 맞추지 않는다
+    out.setdefault("program_check", None)  # 옮겨 실은 기록은 이 허브의 구성과 견주지 않는다
     out["drill"] = drill.info(s, v.inv_seq)
     items = out["evidence"] + out["turn_items"]
     return {**out, "todo": todo.build(out["shown"], out["alerts"], items), "path": path.build(out["alerts"], items)}
@@ -229,6 +236,36 @@ def build_op_screen_router(database, sa: SessionAuth) -> APIRouter:
             if a is None:
                 raise NotFound("조치가 없습니다.")
             return actions.action_json(a)
+
+    def worker(p: Principal = Depends(itops)) -> Principal:
+        """승인된 작업을 쓰는 사람: 사번이 있는 IT-OPS 담당자(관리자 계정은 담당자 한 사람으로 셀 수 없다)."""
+        if p.is_admin or not p.emp_no or IT_OPS not in groups_of(p):
+            raise Forbidden("사번이 있는 IT 운영 담당자만 승인된 작업을 등록·승인·취소할 수 있습니다.", code="not_worker")
+        return p
+
+    @r.get("/api/v1/op/works", summary="승인된 작업 목록")
+    def work_list(p: Principal = Depends(itops)):
+        with database.session() as s:
+            return {"works": works.list_works(s, me=p.user_id), "can_edit": bool(p.emp_no) and not p.is_admin and IT_OPS in groups_of(p),
+                    "kinds": list(works.KINDS), "max_days": works.MAX_DAYS, "max_hosts": works.MAX_HOSTS}
+
+    @r.post("/api/v1/op/works", summary="승인된 작업 등록하기")
+    def work_register(body: dict = Body(...), p: Principal = Depends(worker)):
+        with database.session() as s:
+            w = works.register(s, body, by=p.user_id)
+            return works.work_json(w, me=p.user_id, who=works.names(s, {p.user_id}))
+
+    @r.post("/api/v1/op/works/{work_seq}/approve", summary="승인된 작업 승인하기")
+    def work_approve(work_seq: int, p: Principal = Depends(worker)):
+        with database.session() as s:
+            w = works.approve(s, work_seq, by=p.user_id)
+            return works.work_json(w, me=p.user_id, who=works.names(s, {w.registered_by, p.user_id}))
+
+    @r.post("/api/v1/op/works/{work_seq}/cancel", summary="승인된 작업 취소하기")
+    def work_cancel(work_seq: int, p: Principal = Depends(worker)):
+        with database.session() as s:
+            w = works.cancel(s, work_seq, by=p.user_id)
+            return works.work_json(w, me=p.user_id, who=works.names(s, {x for x in (w.registered_by, w.approved_by, p.user_id) if x}))
 
     @r.post("/api/v1/op/investigations/{inv_seq}/verdict", summary="원인이 맞았는지 남기기 (H15)")
     def verdict(inv_seq: int, body: dict = Body(...), p: Principal = Depends(itops)):
