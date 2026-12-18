@@ -7,6 +7,8 @@
 - `kb_graph`·`kb_edge`(2단계, 5절): 묶음에 관계 파일이 있을 때만 판에 붙는다. `kb_graph`는 판 하나에 한 줄(카드 해시·관계 해시,
   기록 요소·완화책·짝 표 JSON), `kb_edge`는 관계 하나가 한 줄(`상위`·`탐지`·`완화`, 탐지가 거쳐 온 것은 `via` JSON).
   관계가 든 판의 `pack_hash` 칸은 카드 해시와 관계 해시를 합친 판 식별값이다(`release.release_hash`). 관계가 없는 판은 지금처럼 카드 해시 그대로다.
+- `kb_pair`: 묶음에 `pairs.json`((기법, 기록 요소) 단위 짝, `plant/tools/kb/eval/ROUND4.md`)이 있을 때만, 짝 하나가 한 줄.
+  그 기법에서는 `kb_graph.mapping`의 기록 요소 단위 짝보다 앞선다. 옛 묶음(파일 없음)은 줄이 없다.
 - 뜻 검색의 `kb_vector`는 만들지 않았다.
 """
 
@@ -65,6 +67,17 @@ class KbGraph(Base, CompanyMixin):
     mitigations: Mapped[str] = mapped_column(NText)  # JSON [{id, name}]
     mapping: Mapped[str] = mapped_column(NText)  # JSON [{id, name, record, note}] 짝 표(map.json)
     edge_count: Mapped[int] = mapped_column(Int)
+
+
+class KbPair(Base, CompanyMixin):
+    __tablename__ = "kb_pair"
+    __table_args__ = (Index("ix_kb_pair_release", "pack_hash", "technique", "component", unique=True),)
+    kb_pair_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
+    pack_hash: Mapped[str] = mapped_column(Char(64))  # 판
+    technique: Mapped[str] = mapped_column(Str(100))  # 기법(T…)
+    component: Mapped[str] = mapped_column(Str(100))  # 기록 요소(DC…)
+    record: Mapped[str] = mapped_column(NStr(10))  # 우리 기록 종류(짝 표와 같은 값)
+    note: Mapped[str] = mapped_column(NStr(300))  # 그 기법에서 어디까지 보이는지
 
 
 class KbEdge(Base, CompanyMixin):

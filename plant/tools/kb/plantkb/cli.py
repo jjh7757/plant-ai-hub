@@ -27,7 +27,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
     f = sub.add_parser("fetch", help="pages.toml의 자료를 받아 .cache에 두고 sources.lock과 맞춘다")
     f.add_argument("--update-lock", action="store_true", help="잠금 파일에 없는 파일을 적는다(처음 받을 때만)")
-    sub.add_parser("build", help="캐시의 원본으로 kb-pack을 만든다(네트워크 없음)")
+    b = sub.add_parser("build", help="캐시의 원본으로 kb-pack을 만든다(네트워크 없음)")
+    b.add_argument("--map", default=None, help="짝 표 파일(기본 sources/kb-map.toml). 기준선 판을 만들 때 옛 짝 표를 준다")
+    b.add_argument("--out", default=None, help="만들 폴더(기본 kb-pack). 기준선 판은 임시 폴더에 만든다")
     ms = sub.add_parser("map-skeleton", help="짝 표(sources/kb-map.toml)의 뼈대를 만든다")
     ms.add_argument("--force", action="store_true", help="이미 있어도 다시 쓴다(적어 둔 record·note는 지킨다)")
     rl = sub.add_parser("related", help="기법 번호로 보아야 할 기록 요소·완화책을 표로 본다")
@@ -83,14 +85,16 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "build":
         from .build import BuildError, build_pack
         try:
-            from .paths import MAP_FILE
-            m = build_pack(log=_out, map_path=MAP_FILE)
+            from pathlib import Path
+            from .paths import MAP_FILE, PACK_DIR
+            m = build_pack(log=_out, map_path=Path(a.map) if a.map else MAP_FILE, out_dir=Path(a.out) if a.out else PACK_DIR)
         except BuildError as ex:
             _out(f"실패: {ex}")
             return 1
         _out(f"카드 {m['cards']['total']}장, 뺀 카드 {len(m['dropped'])}장, pack_hash {m['pack_hash']}")
         g = m["graph"]
-        _out(f"관계 {g['edges']}, 기록 요소 {g['components']}개(짝 표 미정 {g['unmapped']}), 완화책 {g['mitigations']}개, graph_hash {g['graph_hash']}")
+        _out(f"관계 {g['edges']}, 기록 요소 {g['components']}개(짝 표 미정 {g['unmapped']}), (기법, 기록 요소) 짝 {g.get('pairs', 0)}개, "
+             f"완화책 {g['mitigations']}개, graph_hash {g['graph_hash']}")
         return 0
     if a.cmd == "map-skeleton":
         from .build import BuildError
@@ -113,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
         _out("볼 기록 요소" + ("(상위 기법에서 물려받음)" if any(x.get("inherited") for x in r["look_at"]) else ""))
         for x in r["look_at"]:
             logs = ", ".join(f"{l['name']}" + (f"[{l['channel']}]" if l["channel"] else "") for l in x["log_sources"][:3])
-            _out(f"  {x['component']:<8} {x['record']:<6} {x['needs']:<40} {logs}")
+            _out(f"  {x['component']:<8} {x['record']:<6} {x['needs']:<40} {logs}" + ("  [기법 단위 짝]" if x.get("by") == "pair" else ""))
         if not r["look_at"]:
             _out("  (탐지 관계 없음)")
         _out("")

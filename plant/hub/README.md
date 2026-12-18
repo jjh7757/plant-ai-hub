@@ -62,7 +62,7 @@ UPDATE·DELETE DENY를 걸고, `hub_exec`에는 다음만 준다(`hub/cli.py`의
 | `ap` | 승인 게이트: 제안 검사·확인 버튼·메일 인증번호·승인 건·승인(2단계 인증)·반려·취소·만료·결과 알림(`services.py`, `api.py`), 승인 실행기(`executor.py`) | `ap_request` |
 | `bf` | 아침 점검 결과 보관, 저장 뒤 가명 토큰 되돌리기(그 실행 범위만)·IT-OPS 메일·감사 `브리핑발송`(`services.py`), 예약 작업 `OPS.MORNING`(`jobs/`) | `bf_briefing` |
 | `sg` | 시스템 그래프(AI 10): IF-AI-29 받기·검사·`graph_hash` 재계산, 판 보관(본문 암호화)·`대기`→`적용`→`지난`, 조회 도구 `sys.*`(`tools.py`), 설정 `[sg]`(`config.py`), 예약 작업 `SG.GRAPH.PURGE`(`jobs/`). 설명은 아래 "시스템 그래프(10)" | `sg_graph` |
-| `kb` | 지식 검색(AI 16): kb-pack 싣기(`pack_hash` 재계산·카드 주입 의심 검사)·`대기`→`적용`→`지난`(실은 사람 ≠ 적용한 사람), 글자 검색(`search.py`, `plant/tools/kb/plantkb/search.py`의 복사본), 조회 도구 `kb.search`(`tools.py`)와 2단계 `kb.related`(`related.py`, 관계 조회 `graph.py`는 `plantkb/graph.py`의 복사본), 조사에 붙이기(`invest.py`), 설정 `[kb]`(`config.py`), 적용 API(`screen_api.py`). 설명은 아래 "지식 검색(16)" | `kb_release` `kb_doc` `kb_graph` `kb_edge` |
+| `kb` | 지식 검색(AI 16): kb-pack 싣기(`pack_hash` 재계산·카드 주입 의심 검사)·`대기`→`적용`→`지난`(실은 사람 ≠ 적용한 사람), 글자 검색(`search.py`, `plant/tools/kb/plantkb/search.py`의 복사본), 조회 도구 `kb.search`(`tools.py`)와 2단계 `kb.related`(`related.py`, 관계 조회 `graph.py`는 `plantkb/graph.py`의 복사본), 조사에 붙이기(`invest.py`), 설정 `[kb]`(`config.py`), 적용 API(`screen_api.py`). 설명은 아래 "지식 검색(16)" | `kb_release` `kb_doc` `kb_graph` `kb_edge` `kb_pair` |
 | `rt` | RT 필름 선판독 중계(AI 09): IF-AI-26 받기, 모델 확인·등급·차단 스위치, IF-AI-28 영상 가져오기, 사내 판독 서버 호출, IF-AI-27 보내기, 모델 반입(`intake.py`), 예약 작업 `RT.PREREAD`(`jobs/`) | `rt_req` `rt_img` (+ `lg_switch` `rt` 줄, `lg_model`) |
 
 ## 주소
@@ -609,6 +609,8 @@ uv run hub kb apply b8ac0c3d9450 --by 120015                      # 실은 사�
 `manifest.graph.graph_hash`를 다시 계산해 다르면 거절하고, 관계의 글(기록 요소·완화책 이름, 짝 표의 note, 기록 이름)도 주입 의심 검사를 거친다.
 판의 식별값은 관계가 없으면 카드 해시 그대로(1단계에서 실은 판과 같다), 있으면 카드 해시와 관계 해시를 합친 값이다(같은 카드라도 관계가 다르면 새 판). 실은 사람 ≠ 적용한 사람은 같다.
 관계 조회 코드 `kb/graph.py`는 `plant/tools/kb/plantkb/graph.py`의 복사본이다(같은지 시험한다).
+(기법, 기록 요소) 짝 `pairs.json`이 있으면 함께 싣는다(`kb_pair`, `plant/tools/kb/eval/ROUND4.md`). 그 기법에서는 기록 요소 단위 짝보다 앞선다(하위 기법이 물려받을 때는 상위의 짝).
+`graph_hash`는 묶음에 든 관계 파일 모두로 계산하므로 짝이 있는 판은 `pairs.json`까지 넣고, 파일이 없는 옛 판은 지금처럼 넷으로 계산한다. 짝마다 그 기법 → 그 기록 요소의 탐지 관계가 직접 있어야 하고 note도 주입 의심 검사를 거친다.
 - 보이는 조건: `kb.search`가 보이고, 이 조사가 쓰는 판에 관계가 있고, 설치 때 `kb.related`를 허용했을 때. 그때만 지침 한 줄(`kb_guide.RELATED_RULE`)이 더해지고 감사의 지침 해시가 `GUIDE_SHA_RELATED`가 된다.
   **관계가 없는 판이면 지침·도구 목록·결론 양식이 1단계와 바이트까지 같다**(1단계 켬 상태의 해시를 `tests/test_kb_related.py`에 고정했다).
 - 인자 `id`(이 조사에서 `kb.search`가 보여 준 카드의 번호만. 하위 카드를 보여 줬으면 상위 번호도, 옛 번호는 새 번호의 카드를 보여 줬을 때. 아니면 `unknown_id`), `host`(선택).

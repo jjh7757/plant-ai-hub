@@ -47,5 +47,16 @@
     "sha256": {
       "plant/agents/incident/trial/kb-graph-trial.md": "226853b96b826df7f744238333345a361ea5394d4e6a127ee28d17b678fd70e7"
     }
+  },
+  "round4": {
+    "frozen": "2026-12-18",
+    "note": "짝 표를 기법 단위로 좁힌 뒤의 그래프 시험 기준과 짝 표. 새 질문·정답이 오기 전, 짝을 읽는 코드를 만들기 전에 정했다.",
+    "sha256": {
+      "eval/ROUND4.md": "953ff4aeb53189c1adf58de5344e8da0f5a2f805ee3339c89addc0f293927290",
+      "sources/kb-map.toml": "9ee48e7fbd8547c9b3111697e1c2f11acb2257453220a567aa4c6e8f05a48131",
+      "eval/questions-graph4.toml": "4a296602cf5fddd0f34166c954860b2bd1f241e561ca99d7e7ce5816b061bb29",
+      "eval/gold-graph4.toml": "35977ac41291b0a47701598ca10b5c52106857b0a4629971088ee58e788ca96c"
+    },
+    "gold_note": "질문과 정답은 짝 표를 보지 않은 에이전트가 썼고, 짝 표를 고정한 뒤에 받아 시험을 돌리기 전에 고정했다."
   }
 }

@@ -14,6 +14,9 @@
 - 관계(2단계, 5절): 묶음에 `edges.jsonl`·`components.json`·`mitigations.json`·`map.json`이 있으면 함께 싣는다(`kb_graph`·`kb_edge`).
   `manifest.graph.graph_hash`를 다시 계산해 다르면 거절하고 관계의 글도 주입 의심 검사를 한다. 판의 식별값은 `release_hash`(관계가 없으면 카드 해시 그대로,
   있으면 두 해시를 합친 값)라 같은 카드라도 관계가 다르면 새 판이다. 실은 사람 ≠ 적용한 사람 규칙은 같다.
+- (기법, 기록 요소) 짝 `pairs.json`(있을 때만, `kb_pair`): `graph_hash`는 묶음에 든 관계 파일 모두의 해시라서(만들기 도구와 같은 식),
+  짝이 있는 판은 `pairs.json`까지 넣어 다시 계산하고, 파일이 없는 옛 판은 지금처럼 넷으로 계산한다. 짝마다 기법이 카드에 있고,
+  기록 요소가 관계에 있고, 그 기법 → 그 기록 요소의 탐지 관계가 직접 있고, 값이 짝 표의 값이어야 하며 note도 주입 의심 검사를 거친다.
 """
 
 from __future__ import annotations
@@ -31,7 +34,7 @@ from plant_common import clock
 from plant_common.errors import Conflict, Forbidden, Invalid, NotFound
 
 from ..tl.route import is_suspect
-from .models import ST_ACTIVE, ST_PAST, ST_PENDING, KbDoc, KbEdge, KbGraph, KbRelease
+from .models import ST_ACTIVE, ST_PAST, ST_PENDING, KbDoc, KbEdge, KbGraph, KbPair, KbRelease
 from .search import Index
 
 AREAS = ("보안", "운영")
@@ -58,13 +61,14 @@ def pack_hash(cards_bytes: bytes, redirects_bytes: bytes) -> str:
 
 
 GRAPH_FILES = ("components.json", "edges.jsonl", "map.json", "mitigations.json")
+PAIR_FILE = "pairs.json"  # 있을 때만(짝이 없는 묶음은 이 파일을 만들지 않는다)
 RELS = ("상위", "탐지", "완화")
 MAP_RECORDS = ("로그", "변경", "프로세스", "로그인", "통신", "반출", "없음", "미정")
 MAX_EDGES, MAX_NODES = 50_000, 5_000
 
 
 def graph_hash(files: dict[str, bytes]) -> str:
-    """`plantkb/build.py`의 `_write_graph`와 같은 식: sha256(이름 차례로 "<파일 이름>:<sha256>\\n"을 이은 글)."""
+    """`plantkb/build.py`의 `_write_graph`와 같은 식: sha256(이름 차례로 "<파일 이름>:<sha256>\\n"을 이은 글). 묶음에 든 관계 파일 모두(짝이 있으면 `pairs.json`도)."""
     return _sha("".join(f"{n}:{_sha(files[n])}\n" for n in sorted(files)).encode())
 
 
@@ -176,6 +180,8 @@ def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | Non
     if len(present) != len(GRAPH_FILES):
         raise KbLoadError(f"관계 파일이 모자랍니다: {', '.join(n for n in GRAPH_FILES if n not in present)}")
     files = {n: (pack_dir / n).read_bytes() for n in GRAPH_FILES}
+    if (pack_dir / PAIR_FILE).exists():
+        files[PAIR_FILE] = (pack_dir / PAIR_FILE).read_bytes()
     g = graph_hash(files)
     if meta["graph_hash"] != g:
         raise KbLoadError(f"graph_hash가 다릅니다. manifest {meta['graph_hash'][:12]} · 다시 계산 {g[:12]}. 옮기는 도중 바뀐 관계는 싣지 않습니다.")
@@ -185,9 +191,11 @@ def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | Non
     try:
         edges = [json.loads(ln) for ln in files["edges.jsonl"].decode("utf-8").splitlines() if ln.strip()]
         comps, mits, mapping = (json.loads(files[n].decode("utf-8")) for n in ("components.json", "mitigations.json", "map.json"))
+        pairs = json.loads(files[PAIR_FILE].decode("utf-8")) if PAIR_FILE in files else []
     except (UnicodeDecodeError, ValueError):
         raise KbLoadError("관계 파일이 UTF-8 JSON이 아닙니다.") from None
-    if not all(isinstance(x, list) for x in (comps, mits, mapping)) or len(edges) > MAX_EDGES or max(len(comps), len(mits), len(mapping)) > MAX_NODES:
+    if (not all(isinstance(x, list) for x in (comps, mits, mapping, pairs)) or len(edges) > MAX_EDGES
+            or max(len(comps), len(mits), len(mapping), len(pairs)) > MAX_NODES):
         raise KbLoadError("관계 파일의 모양이나 크기가 맞지 않습니다.")
     problems, suspects = [], []
 
@@ -220,6 +228,19 @@ def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | Non
         elif ok:
             ok = e["from"] in mit_ids and e["to"] in card_ids
         check("관계", i, e, bool(ok))
+    det = {(e["from"], e["to"]) for e in edges if isinstance(e, dict) and e.get("rel") == "탐지"}
+    seen_pairs: set[tuple] = set()
+    for i, p in enumerate(pairs, 1):
+        ok = (isinstance(p, dict) and all(isinstance(p.get(k), str) and FIELD_RULE.fullmatch(p[k]) for k in ("technique", "component"))
+              and p.get("record") in MAP_RECORDS and p.get("record") != "미정" and isinstance(p.get("note", ""), str) and len(p.get("note", "")) <= 300)
+        if ok:
+            key = (p["technique"], p["component"])
+            ok = p["technique"] in card_ids and p["component"] in comp_ids and key in det and key not in seen_pairs  # 탐지 관계가 직접 있는 짝만
+            seen_pairs.add(key)
+        if not ok:
+            problems.append(f"짝 {i}번째: 모양이 틀리거나 관계에 없는 짝")
+        elif any(is_suspect(t) for t in _texts(p)):
+            suspects.append(f"짝 {p['technique']}·{p['component']}")
     if suspects:
         more = f" …외 {len(suspects) - SUSPECT_SHOW}개" if len(suspects) > SUSPECT_SHOW else ""
         raise KbLoadError(f"주입 의심 낱말·주소가 든 관계 글이 {len(suspects)}개 있어 이 판 전체를 싣지 않습니다: {', '.join(suspects[:SUSPECT_SHOW])}{more}",
@@ -228,7 +249,7 @@ def read_graph(pack_dir: Path, manifest: dict, card_ids: set[str]) -> dict | Non
         raise KbLoadError(f"관계 {len(problems)}개가 규칙에 맞지 않아 싣지 않습니다.", problems)
     if not comp_ids <= {m["id"] for m in mapping}:
         raise KbLoadError("짝 표(map.json)에 없는 기록 요소가 있습니다.")
-    return {"graph_hash": g, "edges": edges, "components": comps, "mitigations": mits, "mapping": mapping}
+    return {"graph_hash": g, "edges": edges, "components": comps, "mitigations": mits, "mapping": mapping, "pairs": pairs}
 
 
 def load(database, pack_dir: Path, by: str) -> KbRelease:
@@ -260,11 +281,14 @@ def load(database, pack_dir: Path, by: str) -> KbRelease:
                 s.add_all(KbEdge(pack_hash=h, src=e["from"], rel=e["rel"], dst=e["to"],
                                  via=json.dumps(e["via"], ensure_ascii=False, sort_keys=True) if e.get("via") is not None else None)
                           for e in graph["edges"])
+                s.add_all(KbPair(pack_hash=h, technique=p["technique"], component=p["component"], record=p["record"], note=p.get("note", ""))
+                          for p in graph["pairs"])
                 rels: dict[str, int] = {}
                 for e in graph["edges"]:
                     rels[e["rel"]] = rels.get(e["rel"], 0) + 1
                 extra = {"card_hash": card_h, "graph_hash": graph["graph_hash"], "edges": dict(sorted(rels.items())),
-                         "components": len(graph["components"]), "mitigations": len(graph["mitigations"])}
+                         "components": len(graph["components"]), "mitigations": len(graph["mitigations"]),
+                         **({"pairs": len(graph["pairs"])} if graph["pairs"] else {})}
             s.flush()
             au.record("지식반입", actor_kind=au.PERSON, actor_id=by, target=f"kb_release {h[:12]}", result="대기",
                       detail={"pack_hash": h, "cards": len(cards), "redirects": len(redirects),
@@ -420,8 +444,10 @@ def graph_of(s: Session, row: KbRelease | None):
         redirects = json.loads(row.redirects or "{}")
     except ValueError:
         redirects = {}
+    pairs = [{"technique": p.technique, "component": p.component, "record": p.record, "note": p.note}
+             for p in s.scalars(select(KbPair).where(KbPair.pack_hash == row.pack_hash).order_by(KbPair.kb_pair_seq))]
     g = Graph(titles, redirects, edges, {c["id"]: c for c in json.loads(kg.components)}, {m["id"]: m for m in json.loads(kg.mitigations)},
-              {m["id"]: m for m in json.loads(kg.mapping)})
+              {m["id"]: m for m in json.loads(kg.mapping)}, pairs)
     if len(_GRAPH) > 4:
         _GRAPH.clear()
     _GRAPH[row.pack_hash] = g
@@ -435,6 +461,9 @@ def has_graph(s: Session, row: KbRelease | None) -> bool:
 
 
 def graph_json(s: Session, row: KbRelease) -> dict | None:
-    """판 목록·명령에 보일 관계 요약. 관계가 없으면 None."""
+    """판 목록·명령에 보일 관계 요약. 관계가 없으면 None. (기법, 기록 요소) 짝이 있는 판만 `pairs`(수)가 붙는다."""
     kg = s.scalars(select(KbGraph).where(KbGraph.pack_hash == row.pack_hash)).first()
-    return None if kg is None else {"card_hash": kg.card_hash, "graph_hash": kg.graph_hash, "edges": kg.edge_count}
+    if kg is None:
+        return None
+    n = len(s.scalars(select(KbPair.kb_pair_seq).where(KbPair.pack_hash == row.pack_hash)).all())
+    return {"card_hash": kg.card_hash, "graph_hash": kg.graph_hash, "edges": kg.edge_count, **({"pairs": n} if n else {})}

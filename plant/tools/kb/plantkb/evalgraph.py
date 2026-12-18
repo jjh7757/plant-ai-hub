@@ -1,6 +1,7 @@
-"""`plantkb eval-graph`: 그래프 연결 시험 실행기(설계 AI 16의 5절, `eval/ROUND3.md`). 모델 요금 없음.
+"""`plantkb eval-graph`: 그래프 연결 시험 실행기(설계 AI 16의 5절, `eval/ROUND3.md`·`eval/ROUND4.md`). 모델 요금 없음.
 
-질문 `eval/questions-graph.toml`(id, host, ko, en)과 정답 `eval/gold-graph.toml`(id, techniques, must, states, why_none)을 읽고,
+질문 `eval/questions-graph.toml`(id, host, ko, en)과 정답 `eval/gold-graph.toml`(id, techniques, must, states, why_none, 4차부터 may)을 읽고,
+(`--round 4`면 `questions-graph4.toml`·`gold-graph4.toml`)
 수집기가 만든 구성 정보 파일(`plantcollect graph build --demo --out`)에서 서버별 수집 상태를 만들어 잰다.
 
 | 값 | 재는 법 |
@@ -10,6 +11,10 @@
 | 수집 상태 | `must`의 종류마다 그 `host`의 상태가 `states`와 같나(`must`가 비면 맞음) |
 | 그래프 맞음 | 기록 종류와 수집 상태가 모두 맞음 |
 | 끝까지 맞음 | 기법 찾기에서 가장 위에 나온 맞는 기법으로 기록 종류·수집 상태를 다시 했을 때 맞음 |
+| 그래프 맞음(4차 규칙) | 그래프 맞음에 더해, 나온 종류가 모두 `must ∪ may` 안에 있음(`may`가 없는 정답은 `must`만으로) |
+| 더 나온 문제 수 | 기법을 맞게 줬을 때 `must ∪ may` 밖의 종류가 나온 문제의 수. 끝까지 맞음도 4차 규칙으로 함께 적는다 |
+
+`--baseline-pack <폴더>`를 주면 그 폴더의 kb-pack(짝 표를 고치기 전 판으로 만든 것)으로도 같은 질문을 재서 나란히 적는다.
 
 이 질문은 한 번만 쓰므로 `--final`이 있어야만 돈다. 결과는 `eval/results/graph-<시각>.json`과 화면 요약(질문별 한 줄)이다.
 """
@@ -96,9 +101,16 @@ def _rows(path: Path) -> list[dict]:
     return lists[0]
 
 
-def load_set(eval_dir: Path = EVAL_DIR) -> tuple[list[dict], dict[str, dict]]:
-    qs = _rows(eval_dir / "questions-graph.toml")
-    gs = {g["id"]: g for g in _rows(eval_dir / "gold-graph.toml")}
+def set_files(round_no: int = 3) -> tuple[str, str]:
+    """차수 → (질문 파일, 정답 파일). 3차는 처음 쓴 이름 그대로다."""
+    sfx = "" if round_no == 3 else str(round_no)
+    return f"questions-graph{sfx}.toml", f"gold-graph{sfx}.toml"
+
+
+def load_set(eval_dir: Path = EVAL_DIR, round_no: int = 3) -> tuple[list[dict], dict[str, dict]]:
+    qn, gn = set_files(round_no)
+    qs = _rows(eval_dir / qn)
+    gs = {g["id"]: g for g in _rows(eval_dir / gn)}
     missing = [q["id"] for q in qs if q["id"] not in gs]
     if missing:
         raise EvalGraphError(f"정답이 없는 질문: {', '.join(missing[:10])}")
@@ -127,10 +139,12 @@ def kinds_of(graph: Graph, tid: str) -> list[str] | None:
 def judge(graph: Graph, table: dict, q: dict, g: dict, tid: str) -> dict:
     """번호 하나로 기록 종류와 수집 상태를 잰다."""
     must = list(g.get("must") or [])
+    allowed = set(must) | set(g.get("may") or [])
     kinds = kinds_of(graph, tid)
-    out: dict = {"tech": tid, "kinds": kinds, "extra": sorted(set(kinds or []) - set(must)) if kinds is not None else None}
+    out: dict = {"tech": tid, "kinds": kinds, "extra": sorted(set(kinds or []) - set(must)) if kinds is not None else None,
+                 "extra4": sorted(set(kinds or []) - allowed) if kinds is not None else None}
     if kinds is None:
-        return out | {"kinds_ok": False, "states_ok": False, "states": {}, "why": f"없는 번호 {tid}"}
+        return out | {"kinds_ok": False, "states_ok": False, "states": {}, "why": f"없는 번호 {tid}", "ok4": False}
     kinds_ok = set(must) <= set(kinds) if must else not kinds
     got = {k: state_of(table, q["host"], k) for k in must}
     bad = {k: (got[k], _want_state(g, k)) for k in must if got[k] != _want_state(g, k)}
@@ -139,7 +153,8 @@ def judge(graph: Graph, table: dict, q: dict, g: dict, tid: str) -> dict:
         why.append(f"기록 종류: 정답 {must or '없음'}, 나옴 {kinds or '없음'}")
     if bad:
         why.append("수집 상태: " + ", ".join(f"{k} 나옴 {a} 정답 {b}" for k, (a, b) in bad.items()))
-    return out | {"kinds_ok": kinds_ok, "states": got, "states_ok": not bad, "why": "; ".join(why)}
+    ok4 = kinds_ok and not bad and not out["extra4"]  # 4차 규칙: 3차 규칙 + 나온 종류 ⊆ must ∪ may
+    return out | {"kinds_ok": kinds_ok, "states": got, "states_ok": not bad, "why": "; ".join(why), "ok4": ok4}
 
 
 def measure(index, graph: Graph, table: dict, qs: list[dict], gs: dict[str, dict], min_score: float = DEFAULT_MIN_SCORE) -> dict:
@@ -150,33 +165,50 @@ def measure(index, graph: Graph, table: dict, qs: list[dict], gs: dict[str, dict
         found = index.search(q.get("en", ""), area=AREA, top_k=TOP_K, min_score=min_score)
         ids = [r["id"] for r in found]
         hit = next((i for i in ids if i in techs), None)
-        base = judge(graph, table, q, g, techs[0]) if techs else {"kinds_ok": False, "states_ok": False, "why": "정답에 기법 번호가 없다"}
+        base = (judge(graph, table, q, g, techs[0]) if techs
+                else {"kinds_ok": False, "states_ok": False, "why": "정답에 기법 번호가 없다", "ok4": False})
         graph_ok = bool(base["kinds_ok"] and base["states_ok"])
         end = judge(graph, table, q, g, hit) if hit else None
         per.append({"id": q["id"], "host": q.get("host"), "found": ids, "search_ok": hit is not None, "search_hit": hit, **{f"graph_{k}": v for k, v in base.items()},
                     "graph_ok": graph_ok, "end_ok": bool(end and end["kinds_ok"] and end["states_ok"]),
-                    **({"end_why": end["why"]} if end and not (end["kinds_ok"] and end["states_ok"]) else {})})
+                    **({"end_why": end["why"]} if end and not (end["kinds_ok"] and end["states_ok"]) else {}),
+                    "end_ok4": bool(end and end["ok4"])})
     n = len(per)
     return {"questions": n, "search_ok": sum(r["search_ok"] for r in per), "kinds_ok": sum(r["graph_kinds_ok"] for r in per),
             "states_ok": sum(r["graph_states_ok"] for r in per), "graph_ok": sum(r["graph_ok"] for r in per),
-            "end_ok": sum(r["end_ok"] for r in per), "per": per}
+            "end_ok": sum(r["end_ok"] for r in per),
+            "graph_ok4": sum(bool(r["graph_ok4"]) for r in per), "extra_n": sum(bool(r.get("graph_extra4")) for r in per),
+            "end_ok4": sum(r["end_ok4"] for r in per), "per": per}
 
 
 def _fmt(m: dict, out) -> None:
     n = m["questions"]
     out(f"질문 {n}개 · 기법 찾기 {m['search_ok']} · 기록 종류 {m['kinds_ok']} · 수집 상태 {m['states_ok']} · "
         f"그래프 맞음 {m['graph_ok']} · 끝까지 맞음 {m['end_ok']}")
+    out(f"  4차 규칙(나온 종류 ⊆ must ∪ may): 그래프 맞음 {m['graph_ok4']} · 더 나온 문제 {m['extra_n']} · 끝까지 맞음 {m['end_ok4']}")
     for r in m["per"]:
         mark = lambda b: "O" if b else "X"  # noqa: E731
         line = (f"  {r['id']:<10} {str(r['host']):<8} 찾기 {mark(r['search_ok'])} 종류 {mark(r['graph_kinds_ok'])} 상태 {mark(r['graph_states_ok'])} "
-                f"그래프 {mark(r['graph_ok'])} 끝까지 {mark(r['end_ok'])} · 나온 종류 {r.get('graph_kinds')} 더 나옴 {r.get('graph_extra')}")
+                f"그래프 {mark(r['graph_ok'])} 끝까지 {mark(r['end_ok'])} · 나온 종류 {r.get('graph_kinds')} 더 나옴 {r.get('graph_extra')}"
+                f" · 4차 {mark(r.get('graph_ok4'))} must∪may 밖 {r.get('graph_extra4')}")
         reasons = [x for x in (r.get("graph_why"), "찾기: 맞는 기법이 다섯 장 안에 없음" if not r["search_ok"] else "",
                                f"끝까지: {r['end_why']}" if r.get("end_why") else "") if x]
         out(line + (f" · 까닭: {' | '.join(reasons)}" if reasons else ""))
 
 
+def _pack_meta(pack_dir: Path) -> dict:
+    try:
+        manifest = json.loads((Path(pack_dir) / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {"pack_hash": manifest.get("pack_hash"), "graph_hash": (manifest.get("graph") or {}).get("graph_hash"),
+            "pairs": (manifest.get("graph") or {}).get("pairs", 0)}
+
+
 def run_eval_graph(graph_json: Path | None, final: bool = False, out=print, pack_dir: Path = PACK_DIR, eval_dir: Path = EVAL_DIR,
-                   now=datetime.now, index=None, graph: Graph | None = None) -> int:
+                   now=datetime.now, index=None, graph: Graph | None = None, round_no: int = 3,
+                   baseline_pack: Path | None = None, baseline_index=None, baseline_graph: Graph | None = None) -> int:
+    """`baseline_pack`(또는 시험용 `baseline_graph`)을 주면 같은 질문을 그 판으로도 잰다. 결과 파일의 `baseline`에 싣는다."""
     if not final:
         raise EvalGraphError("eval-graph는 --final을 함께 줘야 돈다(이 질문은 한 번만 쓴다)")
     doc = None
@@ -185,35 +217,52 @@ def run_eval_graph(graph_json: Path | None, final: bool = False, out=print, pack
             doc = json.loads(Path(graph_json).read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
             raise EvalGraphError(f"구성 정보 파일을 읽지 못했다: {type(e).__name__}") from None
-    qs, gs = load_set(eval_dir)
+    qs, gs = load_set(eval_dir, round_no)
+    table = collect_states(doc)
     index = index if index is not None else Index.load(pack_dir)
     graph = graph if graph is not None else Graph.load(pack_dir)
-    m = measure(index, graph, collect_states(doc), qs, gs)
+    m = measure(index, graph, table, qs, gs)
+    meta = _pack_meta(pack_dir)
+    base = None
+    if baseline_pack is not None or baseline_graph is not None:
+        bdir = Path(baseline_pack) if baseline_pack is not None else None
+        if bdir is not None and not (bdir / "manifest.json").exists():
+            raise EvalGraphError(f"기준선 kb-pack이 없다: {bdir}")
+        b_index = baseline_index if baseline_index is not None else (Index.load(bdir) if bdir is not None else index)
+        b_graph = baseline_graph if baseline_graph is not None else Graph.load(bdir)
+        base = {**(_pack_meta(bdir) if bdir is not None else {}), **measure(b_index, b_graph, table, qs, gs)}
+        out(f"[고친 판] graph_hash {str(meta.get('graph_hash'))[:12]} · (기법, 기록 요소) 짝 {meta.get('pairs', 0)}개")
     _fmt(m, out)
+    if base is not None:
+        out(f"[기준선] graph_hash {str(base.get('graph_hash'))[:12]} · (기법, 기록 요소) 짝 {base.get('pairs', 0)}개")
+        _fmt(base, out)
+        out(f"나란히: 그래프 맞음(4차 규칙) {m['graph_ok4']} ↔ 기준선 {base['graph_ok4']} · 더 나온 문제 {m['extra_n']} ↔ 기준선 {base['extra_n']} · "
+            f"그래프 맞음(3차 규칙) {m['graph_ok']} ↔ 기준선 {base['graph_ok']}")
     rdir = eval_dir / "results"
     rdir.mkdir(parents=True, exist_ok=True)
-    path = rdir / f"graph-{now().strftime('%Y%m%d-%H%M%S')}.json"
-    manifest = {}
-    try:
-        manifest = json.loads((pack_dir / "manifest.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        pass
+    path = rdir / f"graph{'' if round_no == 3 else round_no}-{now().strftime('%Y%m%d-%H%M%S')}.json"
+    qn, gn = set_files(round_no)
     path.write_text(json.dumps({"time": now().isoformat(timespec="seconds"), "search": {"area": AREA, "top_k": TOP_K, "min_score": DEFAULT_MIN_SCORE},
-                                "pack_hash": manifest.get("pack_hash"), "graph_hash": (manifest.get("graph") or {}).get("graph_hash"),
-                                "sysgraph_hash": (doc or {}).get("graph_hash"), **m}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+                                "pack_hash": meta.get("pack_hash"), "graph_hash": meta.get("graph_hash"),
+                                "sysgraph_hash": (doc or {}).get("graph_hash"), "round": round_no, "files": [qn, gn], **m,
+                                **({"baseline": base} if base is not None else {})}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     out(f"결과 파일: {path.name}")
     return 0
 
 
 def add_parser(sub) -> None:
-    p = sub.add_parser("eval-graph", help="그래프 연결 시험(eval/ROUND3.md). --final이 있어야 돈다")
+    p = sub.add_parser("eval-graph", help="그래프 연결 시험(eval/ROUND3.md·ROUND4.md). --final이 있어야 돈다")
     p.add_argument("--graph-json", required=True, help="수집기가 만든 구성 정보 파일(plantcollect graph build --demo --out)")
     p.add_argument("--final", action="store_true", help="이 질문은 한 번만 쓴다. 반드시 함께 준다")
+    p.add_argument("--round", type=int, default=3, dest="round_no",
+                   help="질문·정답 차수. 3(기본)은 questions-graph.toml·gold-graph.toml, 4는 questions-graph4.toml·gold-graph4.toml")
+    p.add_argument("--baseline-pack", default=None, help="견줄 kb-pack 폴더(짝 표를 고치기 전 판, `plantkb build --map … --out …`으로 만든다)")
 
 
 def run_cli(a, out) -> int:
     try:
-        return run_eval_graph(Path(a.graph_json), final=a.final, out=out)
+        return run_eval_graph(Path(a.graph_json), final=a.final, out=out, round_no=a.round_no,
+                              baseline_pack=Path(a.baseline_pack) if a.baseline_pack else None)
     except EvalGraphError as ex:
         out(f"실패: {ex}")
         return 1

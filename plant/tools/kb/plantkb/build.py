@@ -1,8 +1,10 @@
 """`plantkb build`: 캐시의 원본만 읽어 kb-pack을 만든다(네트워크 없음, 같은 원본이면 바이트까지 같다).
 
 만드는 파일: cards.jsonl · redirects.json · manifest.json · NOTICE.md,
-그리고 관계: edges.jsonl · components.json · mitigations.json · map.json(짝 표 `sources/kb-map.toml`을 검사해 실은 것).
-관계는 `pack_hash`에 들어가지 않는다(따로 `manifest.graph.graph_hash`).
+그리고 관계: edges.jsonl · components.json · mitigations.json · map.json(짝 표 `sources/kb-map.toml`을 검사해 실은 것),
+짝 표에 (기법, 기록 요소) 짝 `[[pair]]`가 있으면 pairs.json도.
+관계는 `pack_hash`에 들어가지 않는다(따로 `manifest.graph.graph_hash`). `graph_hash`는 실은 관계 파일 모두의 해시라서,
+`[[pair]]`가 없으면 pairs.json을 쓰지 않고 manifest에도 적지 않아 짝 기능 전의 판과 바이트까지 같다.
 읽는 곳은 `plant/tools/kb/` 안(sources, .cache, kb-pack)뿐이다. 시각은 어디에도 넣지 않는다.
 """
 
@@ -167,6 +169,42 @@ def load_map(path: Path) -> list[dict]:
     return out
 
 
+PAIR_NOTE_MAX = 300  # 허브의 짝 표 note 한도(`hub/modules/kb/release.py`)와 같다
+
+
+def load_pairs(path: Path) -> list[dict]:
+    """짝 표의 `[[pair]]`(기법, 기록 요소 단위 짝)를 읽고 칸의 값만 검사한다. 관계와 맞는지는 `check_pairs`가 본다."""
+    with open(path, "rb") as f:
+        rows = tomllib.load(f).get("pair", [])
+    out, seen = [], set()
+    for i, r in enumerate(rows, 1):
+        tid, cid, rec, note = r.get("technique", ""), r.get("component", ""), r.get("record", ""), r.get("note", "")
+        if not isinstance(tid, str) or not isinstance(cid, str) or not tid or not cid:
+            raise BuildError(f"짝 표 [[pair]] {i}번째: technique·component가 없다")
+        key = (tid, cid)
+        if key in seen:
+            raise BuildError(f"짝 표 [[pair]]의 (technique, component)가 겹침: {tid}, {cid}")
+        seen.add(key)
+        if rec not in RECORD_VALUES:
+            raise BuildError(f"짝 표 [[pair]] {tid}·{cid}의 record가 잘못됨: {rec!r} (허용: {', '.join(RECORD_VALUES)})")
+        if not isinstance(note, str) or len(note) > PAIR_NOTE_MAX:
+            raise BuildError(f"짝 표 [[pair]] {tid}·{cid}의 note가 글이 아니거나 {PAIR_NOTE_MAX}자를 넘음")
+        out.append({"technique": tid, "component": cid, "record": rec, "note": note})
+    return out
+
+
+def check_pairs(pairs: list[dict], live: set[str], comp_ids: set[str], det: set[tuple[str, str]]) -> None:
+    """짝마다: 기법이 카드에 있고, 기록 요소가 관계에 있고, 그 기법 → 그 기록 요소의 탐지 관계가 **직접** 있어야 한다(상위에서 물려받은 것은 상위 번호로 적는다)."""
+    for p in pairs:
+        t, c = p["technique"], p["component"]
+        if t not in live:
+            raise BuildError(f"짝 표 [[pair]]의 기법이 카드에 없다: {t} (옛 번호면 새 번호로 적는다)")
+        if c not in comp_ids:
+            raise BuildError(f"짝 표 [[pair]]의 기록 요소가 관계에 없다: {c}")
+        if (t, c) not in det:
+            raise BuildError(f"짝 표 [[pair]] {t}·{c}: ATT&CK에 {t} → {c} 탐지 관계가 직접 없다(하위 기법이 물려받는 것이면 상위 번호로 적는다)")
+
+
 def _write_graph(out_dir: Path, graph: "stix.GraphResult", live: set[str], map_path: Path | None) -> dict:
     """카드로 남은 기법의 관계만 남겨 edges·components·mitigations·map을 쓴다."""
     edges = []
@@ -195,13 +233,16 @@ def _write_graph(out_dir: Path, graph: "stix.GraphResult", live: set[str], map_p
     mits = [graph.mitigations[m] for m in sorted(used)]
 
     if map_path is None:
-        table = []
+        table, pairs = [], []
     else:
         table = load_map(map_path)
         missing = sorted(set(techs_of) - {t["id"] for t in table})
         if missing:
             raise BuildError(f"짝 표에 없는 기록 요소가 {len(missing)}개 있다: {', '.join(missing[:8])} ... "
                              "(uv run plantkb map-skeleton --force 로 뼈대를 다시 만들어 맞춘다)")
+        pairs = load_pairs(map_path)
+        check_pairs(pairs, live, set(techs_of), {(e["from"], e["to"]) for e in det})
+        pairs.sort(key=lambda p: (p["technique"], p["component"]))
     have = {t["id"]: t for t in table}
     mp = [{"id": c["id"], "name": c["name"], "record": have.get(c["id"], {}).get("record") or UNMAPPED,
            "note": have.get(c["id"], {}).get("note", "")} for c in comps]
@@ -213,6 +254,10 @@ def _write_graph(out_dir: Path, graph: "stix.GraphResult", live: set[str], map_p
         "mitigations.json": _jdump(mits, indent=1) + "\n",
         "map.json": _jdump(mp, indent=1) + "\n",
     }
+    if pairs:  # 짝이 없으면 파일도 해시도 manifest 칸도 없다(짝 기능 전의 판과 바이트까지 같게)
+        parts["pairs.json"] = _jdump(pairs, indent=1) + "\n"
+    else:
+        (out_dir / "pairs.json").unlink(missing_ok=True)  # 앞서 만든 판의 것이 남지 않게
     hashes = {}
     for name, text in parts.items():
         hashes[name] = sha256_bytes(_write(out_dir / name, text))
@@ -224,10 +269,13 @@ def _write_graph(out_dir: Path, graph: "stix.GraphResult", live: set[str], map_p
     parent = {e["from"]: e["to"] for e in edges if e["rel"] == "상위"}
     no_det = sorted(t for t in live if t not in has_det)
     no_det_after = [t for t in no_det if parent.get(t) not in has_det]
-    return {"edges": dict(sorted(by_rel.items())), "components": len(comps), "mitigations": len(mits),
+    info = {"edges": dict(sorted(by_rel.items())), "components": len(comps), "mitigations": len(mits),
             "unmapped": unmapped, "map_sha256": sha256_bytes(map_path.read_bytes()) if map_path else None,
             "no_detection": len(no_det), "no_detection_after_inherit": len(no_det_after),
             "component_text_blanked": suspect, "file_sha256": dict(sorted(hashes.items())), "graph_hash": graph_hash}
+    if pairs:
+        info["pairs"] = len(pairs)
+    return info
 
 
 def _notice(sources: list[Source], cache_dir: Path) -> str:

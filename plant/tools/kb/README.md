@@ -20,7 +20,7 @@ uv run pytest
 | `sources/pages.toml` | 받을 자료의 고정 목록(판은 커밋 해시) | 예 |
 | `sources/sources.lock` | 주소마다 sha256·bytes(JSON) | 예 |
 | `.cache/<key>/…` | 받은 원본(ATT&CK 약 55MB) | 아니오(`.gitignore`) |
-| `kb-pack/` | 만든 자료: `cards.jsonl` `redirects.json` `manifest.json` `NOTICE.md` | 아니오(`.gitignore`) |
+| `kb-pack/` | 만든 자료: `cards.jsonl` `redirects.json` `manifest.json` `NOTICE.md`, 관계 `edges.jsonl` `components.json` `mitigations.json` `map.json`, 짝이 있으면 `pairs.json` | 아니오(`.gitignore`) |
 | `eval/` | 검색 시험 질문·정답·결과(`eval/results/`는 커밋 대상) | 예 |
 | `plantkb/` | `fetch` `build` `stix` `mdcards` `filters` `search`(단독) `evalrun` `cli` | 예 |
 
@@ -55,6 +55,28 @@ uv run pytest
 - **그래프 연결 시험** `uv run plantkb eval-graph --graph-json <구성 정보 파일> --final`(`plantkb/evalgraph.py`, `eval/ROUND3.md`): `questions-graph.toml`·`gold-graph.toml`로
   기법 찾기(영어 글자 검색, 영역 보안, 다섯 장, 문턱 9.0)·기록 종류·수집 상태·그래프 맞음·끝까지 맞음을 잰다. 서버별 수집 상태는 수집기 판의 `수집` 엣지에서 허브 `sg/graph.py`의
   `collect_states`와 같은 규칙으로 만든다(없는 서버·판이 없으면 `모름`). `--final`이 없으면 돌지 않고, 결과는 `eval/results/graph-<시각>.json`과 질문별 한 줄(틀린 까닭)이다.
+
+### (기법, 기록 요소) 짝 `[[pair]]`와 4차 채점 (2026-12-18, `eval/ROUND4.md`)
+
+- **짝 표의 `[[pair]]`**: `technique`(T…)·`component`(DC…)·`record`·`note`. 그 기법의 그 기록 요소에서만 `[[component]]`의 짝보다 앞선다(기록 요소 하나를 통째로 잇기에는 우리 기록이 너무 좁을 때).
+  `build`가 검사한다: 기법이 카드에 있다(옛 번호는 안 된다), 기록 요소가 관계에 있다, **그 기법 → 그 기록 요소의 `탐지` 관계가 `edges.jsonl`에 직접 있다**(하위 기법이 물려받는 것이면 상위 번호로 적는다),
+  `record`가 일곱 값 가운데 하나다(빈 글 안 됨), 같은 (technique, component)가 두 번 나오지 않는다, note는 300자 이하. 어기면 실패한다.
+- 통과하면 `kb-pack/pairs.json`(정렬, 키 정렬)으로 싣고 `manifest.graph`에 `pairs`(수)와 `file_sha256["pairs.json"]`을 적는다. `graph_hash`는 **실은 관계 파일 모두**의 해시(`"<파일 이름>:<sha256>\n"`을 이름 차례로 이은 글의 sha256)라서 `pairs.json`이 들어간다.
+  `[[pair]]`가 없으면 `pairs.json`을 쓰지 않고(앞서 만든 것이 있으면 지운다) manifest에도 칸이 없어, 짝 기능 전의 판과 **바이트까지 같다**(`graph_hash` 포함). 카드의 `pack_hash`는 짝과 상관없다.
+- 조회(`graph.py`): (기법, 기록 요소) 짝이 있으면 그것을 쓰고 그 줄에 `"by": "pair"`를 붙인다. 하위 기법이 탐지를 물려받을 때는 상위 번호의 짝을 쓴다. `uv run plantkb related <번호>`는 그 줄 끝에 `[기법 단위 짝]`을 적는다.
+- `map-skeleton --force`는 적어 둔 record·note와 함께 첫 `[[component]]` 앞의 머리 주석과 `[[pair]]` 구역을 그대로 다시 쓴다.
+- 허브는 `pairs.json`이 있으면 함께 싣고(`kb_pair`) 같은 식으로 `graph_hash`를 다시 계산한다. `pairs.json`이 없는 옛 판은 그대로 받는다.
+- **차수 고르기**: `eval-graph --round 4`는 `questions-graph4.toml`·`gold-graph4.toml`을 읽고 결과를 `eval/results/graph4-<시각>.json`에 쓴다. 기본(3)은 지금처럼 `questions-graph.toml`·`gold-graph.toml`과 `graph-<시각>.json`이다.
+- **4차 채점**: 정답의 새 칸 `may`(꼭 봐야 하지는 않지만 내놓아도 틀리지 않은 기록 종류)를 읽는다. 결과에 3차 값은 그대로 두고 `graph_ok4`(3차 규칙 + 나온 종류 ⊆ `must ∪ may`), `extra_n`(`must ∪ may` 밖의 종류가 나온 문제 수,
+  기법을 맞게 줬을 때), `end_ok4`를 더한다. 질문마다 `graph_extra4`·`graph_ok4`·`end_ok4`가 붙는다. `may`가 없는 정답은 `must`만으로 잰다.
+- **기준선 비교**: 짝 표를 고치기 전 판(커밋 `96cb2bc`)으로 kb-pack을 임시 폴더에 만들고 `--baseline-pack`으로 준다. 같은 질문을 두 판으로 재서 나란히 찍고, 결과 파일의 `baseline`에 싣는다.
+
+```powershell
+git show 96cb2bc:plant/tools/kb/sources/kb-map.toml > $env:TEMP\kb-map-before.toml
+uv run plantkb build --map $env:TEMP\kb-map-before.toml --out $env:TEMP\kb-pack-before     # graph_hash 690aaf08503b…
+uv run plantkb build                                                                         # 지금 짝 표로 kb-pack
+uv run plantkb eval-graph --graph-json $env:TEMP\sysgraph.json --final --round 4 --baseline-pack $env:TEMP\kb-pack-before
+```
 
 ## 이번에 만든 결과(2026-12-18, ATT&CK 20.1)
 

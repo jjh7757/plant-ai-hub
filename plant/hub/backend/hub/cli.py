@@ -524,7 +524,8 @@ def _kb(a) -> int:
             row = kbrel.load(cfg.database, Path(a.dir), a.by)
             with cfg.database.session() as s:
                 g = kbrel.graph_json(s, row)
-            rel = f", 관계 {g['edges']}개(관계 해시 {g['graph_hash'][:12]}, 카드 해시 {g['card_hash'][:12]})" if g else ""
+            rel = (f", 관계 {g['edges']}개" + (f"·(기법, 기록 요소) 짝 {g['pairs']}개" if g.get("pairs") else "")
+                   + f"(관계 해시 {g['graph_hash'][:12]}, 카드 해시 {g['card_hash'][:12]})") if g else ""
             print(f"실었습니다: {row.pack_hash[:12]} 대기, 카드 {row.card_count}장{rel} ({', '.join(kbrel.source_names(row))}). 실은 사람 {row.loaded_by}. "
                   f"다른 IT-OPS가 `hub kb apply {row.pack_hash[:12]} --by 사번`으로 적용해야 씁니다.")
             return 0
