@@ -118,13 +118,13 @@ export const checkSummary = (c: HypoCounts): string =>
 
 /** 가설과 확인(AI 19 6절)을 화면에 보일 줄. 가설이 없으면 null(칸을 그리지 않는다). 항목은 가설 번호별로 묶고, 보지 않은 것이 있으면 `gaps`에 한 문장. */
 export function hypothesisNote(d: { hypotheses?: Hypothesis[] | null; checklist?: CheckItem[] | null; check_gaps?: number | null; rejected_unchecked?: string[] | null }): {
-  rows: { id: string; nature: string; name: string; verdict: string; summary: string; why: string; items: CheckItem[]; unchecked: boolean }[]; gaps: string | null;
+  rows: { id: string; nature: string; name: string; cardText: string | null; verdict: string; summary: string; why: string; items: CheckItem[]; unchecked: boolean }[]; gaps: string | null;
 } | null {
   const hs = d.hypotheses ?? [];
   if (hs.length === 0) return null;
   const none = new Set(d.rejected_unchecked ?? []), n = d.check_gaps ?? 0;
   return {
-    rows: hs.map((h) => ({ id: h.id, nature: h.nature ?? "-", name: h.name, verdict: h.verdict, summary: checkSummary(h.counts), why: h.why, items: (d.checklist ?? []).filter((x) => x.hypothesis === h.id), unchecked: none.has(h.id) })),
+    rows: hs.map((h) => ({ id: h.id, nature: h.nature ?? "-", name: h.name, cardText: h.card ? `카드 ${h.card}` : null, verdict: h.verdict, summary: checkSummary(h.counts), why: h.why, items: (d.checklist ?? []).filter((x) => x.hypothesis === h.id).map((x) => ({ ...x, record: x.record ?? "우리 기록 없음" })), unchecked: none.has(h.id) })),
     gaps: n > 0 ? `채택한 가설의 확인 목록에 아직 보지 않은 항목이 ${n}개 있습니다.` : null,
   };
 }

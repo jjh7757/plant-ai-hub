@@ -274,6 +274,20 @@
         "8790"
       ],
       "port": 8790
+    },
+    {
+      "name": "hub-hypo-preview",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "plant/hub/backend",
+        "python",
+        "tests/hypo_preview_serve.py",
+        "--port",
+        "8791"
+      ],
+      "port": 8791
     }
   ]
 }

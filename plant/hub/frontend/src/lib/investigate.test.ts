@@ -121,6 +121,11 @@ describe("가설과 확인", () => {
     ]);
     expect(n.gaps).toBe("채택한 가설의 확인 목록에 아직 보지 않은 항목이 1개 있습니다.");
   });
+  it("카드가 있으면 `카드 번호`, 없으면 null이고 기록이 없는 줄은 뜻을 적는다", () => {
+    const n = hypothesisNote({ hypotheses: [h1, { ...h1, id: "H2", card: null }], checklist: [item("H1", "H1-1", "봤음"), { ...item("H2", "H2-1", "안 봄"), record: null }], check_gaps: 0 })!;
+    expect(n.rows.map((r) => r.cardText)).toEqual(["카드 T1110", null]);
+    expect([n.rows[0].items[0].record, n.rows[1].items[0].record]).toEqual(["로그인", "우리 기록 없음"]);
+  });
   it("차단만은 있을 때만 덧붙인다", () => {
     expect(checkSummary({ ...counts, blocked_only: 2 })).toBe("봤음 1 · 비어 있음 0 · 안 봄 1 · 볼 수 없음 2 · 차단만 2");
   });

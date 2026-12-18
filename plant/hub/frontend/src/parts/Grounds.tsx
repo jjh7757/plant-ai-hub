@@ -115,7 +115,7 @@ export function Hypotheses({ d }: { d: Pick<InvestigationDetail, "hypotheses" | 
           <thead><tr><th>번호</th><th>성격</th><th>가설</th><th>판정</th><th>확인한 것</th><th>까닭</th></tr></thead>
           <tbody>{n.rows.map((r) => [
             <tr key={r.id} className={r.items.length ? "click" : undefined} aria-expanded={r.items.length ? open === r.id : undefined} onClick={r.items.length ? () => setOpen(open === r.id ? null : r.id) : undefined}>
-              <td className="whitespace-nowrap">{r.id}</td><td className="whitespace-nowrap">{r.nature}</td><td className="text-white">{polite(r.name)}</td>
+              <td className="whitespace-nowrap">{r.id}</td><td className="whitespace-nowrap">{r.nature}</td><td className="text-white">{polite(r.name)}{r.cardText && <div className="text-[12px] text-ink-2">{r.cardText}</div>}</td>
               <td className="whitespace-nowrap">{r.verdict}{r.unchecked && <div className="text-[12px] text-ink-2">하나도 확인하지 않고 버렸습니다</div>}</td>
               <td className="whitespace-nowrap">{r.summary}</td><td>{r.why && polite(r.why)}</td>
             </tr>,
@@ -125,7 +125,7 @@ export function Hypotheses({ d }: { d: Pick<InvestigationDetail, "hypotheses" | 
                   <thead><tr><th>기록</th><th>서버</th><th>확인할 것</th><th>상태</th><th>본 기록</th></tr></thead>
                   <tbody>{r.items.map((x) => (
                     <tr key={x.id} title={x.id}>
-                      <td className="whitespace-nowrap">{x.record ?? "-"}</td><td className="whitespace-nowrap">{x.host ?? "-"}</td><td>{x.needs.join(", ")}</td>
+                      <td className="whitespace-nowrap">{x.record}</td><td className="whitespace-nowrap">{x.host ?? "-"}</td><td>{x.needs.join(", ")}</td>
                       <td className="whitespace-nowrap">{x.state}{x.note && <div className="text-[12px] text-ink-2">{x.note}</div>}</td>
                       <td className="font-mono text-[12px] break-all">{x.refs.join(", ")}</td>
                     </tr>
