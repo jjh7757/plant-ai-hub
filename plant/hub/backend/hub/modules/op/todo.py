@@ -614,6 +614,14 @@ def isolate_acts(c: Case) -> list[dict]:
     return [_act("서버분리", ip, n) for ip, n in out.items()]
 
 
+KEEP_POWER = "메모리 증거가 사라지므로 전원은 끄지 마십시오."  # 확인 순서 글에서 오는 주의와 같은 말(분리가 기록으로 나올 때도 보인다)
+
+
+def scan_isolate(c: Case) -> bool:
+    """방화벽의 포트 탐색 경보가 묶였고 분리할 서버를 정할 수 있다. 대상은 방화벽 경보의 자산뿐이다(다른 경보로 넓히지 않는다)."""
+    return any(a.get("source") == "방화벽" for a in c.alerts) and bool(isolate_acts(c))
+
+
 def lock_acts(c: Case) -> list[dict]:
     return [_act("계정잠금", u) for u in _uniq(r.s("user") for r in _logged_in(c) if r.s("host") == REMOTE)]
 
@@ -742,7 +750,9 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
             mine += [a for a in asks if a not in mine and re.search(RESTART, a.text)]
         elif t.key == "restart" and reverts and not restart_acts(c):
             continue
-        if not mine and t.key != "revert":
+        if t.key == "isolate" and not mine and scan_isolate(c):  # revert처럼 기록으로 정한다: 방화벽의 포트 탐색 경보가 묶였고 분리할 대상이 있으면 글에 그 말이 없어도 보인다
+            pass
+        elif not mine and t.key != "revert":
             continue
         used |= {a.text for a in mine}
         done, facts, *own = t.find(c, mine)
@@ -751,8 +761,8 @@ def build(sections: list, alerts: list[dict], items: list[dict]) -> list[dict]:
         title = own[0] if own else t.answered if done else t.title
         if not (facts or people or acts) and len(mine) == 1:  # 붙일 것이 없으면 줄이지 않고 원문을 보인다
             title = mine[0].text
-        notes = [CALL_FIRST] if t.key == "call" and people else [] if t.key == "revert" or title == mine[0].text else _cautions(mine)
-        notes = (NOTES[t.key](c) if t.key in NOTES else []) + notes
+        notes = [CALL_FIRST] if t.key == "call" and people else [] if t.key == "revert" or (mine and title == mine[0].text) else _cautions(mine)
+        notes = (NOTES[t.key](c) if t.key in NOTES else []) + notes + ([KEEP_POWER] if t.key == "isolate" and not mine else [])
         out.append({"key": t.key, "kind": ANSWERED if done else t.kind, "title": _polite(title), "people": people, "facts": facts,
                     "notes": notes + ([BY_HAND] if t.kind == ACTION and t.key not in ACTS else []),
                     "acts": acts, "asks": [a.__dict__ for a in mine], "model": bool(mine) and all(a.model for a in mine)})

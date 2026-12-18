@@ -107,7 +107,7 @@ def test_물어볼_사람은_연락처와_물어볼_것만_적고_모르는_계�
     assert known["id"] == "ext01" and all(known[k] for k in ("name", "dept", "tel", "email")) and known["ask"] == "12월 15일 17:29에 원격 접속했는지"
     assert (other["id"], other["name"], other["tel"], other["email"], other["refs"]) == ("kim", "", "", "", ["R2"])
     assert d["call"]["facts"] == [] and d["call"]["notes"] == [todo.CALL_FIRST]
-    assert [x["key"] for x in todo.build(steps("본인이 아니면 계정을 잠그십시오.", "본인에게 전화로 확인하십시오."), [alert("pc")], rows[1:])] == ["call", "lock"]  # 물어본 뒤에 잠근다
+    assert [x["key"] for x in todo.build(steps("본인이 아니면 계정을 잠그십시오.", "본인에게 전화로 확인하십시오."), [alert("pc")], rows[1:])] == ["isolate", "call", "lock"]  # 물어본 뒤에 잠근다(방화벽 탐색 경보에 분리할 서버가 있어 분리가 기록으로 앞에 나온다)
     assert d["owner"]["people"][0]["name"] and "app 서버" in d["owner"]["people"][0]["ask"]
 
 
@@ -215,3 +215,53 @@ def test_방금_로그_백업을_했는데_찼으면_백업이_끊겼다고_쓰�
     assert "백업이 끊긴 것은 아닙니다" in facts(3) and "백업이 오지 않았습니다" not in facts(3)
     assert "로그 백업이 오지 않았습니다." in facts(310) and "끊긴 것은" not in facts(310)
     assert "로그 백업이 오지 않았습니다." in facts(61)
+
+
+# ---------------------------------------------------------------- 모델 글을 모두 빼도 정해진 조치 단추가 나온다
+
+BOOKS = {pb["key"]: pb for pb in __import__("tomllib").loads((Path(__file__).resolve().parents[3] / "agents" / "incident" / "playbooks.toml").read_text(encoding="utf-8"))["playbook"]}
+
+
+def fixed(*keys):
+    """절차(playbook)의 고정 글만 담은 확인 순서. 모델 줄은 없다."""
+    return [{"title": "확인 순서", "lines": [f"{i}. {x}" for i, x in enumerate((x for k in keys for x in BOOKS[k]["steps"]), 1)]}]
+
+
+def acts_of(got):
+    return sorted((a["kind"], a["target"]) for x in got for a in x["acts"])
+
+
+def view(name):
+    v = json.loads((DEMO / f"{name}.json").read_text(encoding="utf-8-sig"))["view"]
+    return v["alerts"], v["evidence"] + v["turn_items"]
+
+
+def test_모델_글이_없어도_일곱_문제의_정해진_단추가_나온다():
+    # 계정 탈취: 탐색 경보가 같은 조사에 묶여도 그 절차(scan-in)는 앞 원인에 설명되어 확인 순서에 오르지 않는다. 그래도 분리는 기록으로 나온다
+    a, i = view("dlp-stolen")
+    assert acts_of(todo.build(fixed("remote-guessed", "dlp-send"), a, i)) == [("계정잠금", "ext01"), ("서버분리", "10.90.20.11"), ("주소차단", "10.90.90.66")]
+    a, i = view("planted")
+    got = todo.build(fixed("scan-in"), a, i)
+    assert acts_of(got) == [("서버분리", "10.90.40.11")] and [x["key"] for x in got].count("isolate") == 1  # 글과 기록이 모두 가리켜도 한 번
+    a, i = view("dlp-mistake")
+    assert acts_of(todo.build(fixed("dlp-send"), a, i)) == []
+    a, i = view("dblog")
+    assert [k for k, _ in acts_of(todo.build(fixed("dblog"), a, i))] == ["로그백업"]
+    a, i = view("disklog")
+    assert [k for k, _ in acts_of(todo.build(fixed("disk"), a, i))] == ["파일정리"]
+    a, i = view("erpkill")
+    assert [k for k, _ in acts_of(todo.build(fixed("service"), a, i))] == ["서비스재시작"]
+    items = [change("R1", "10", "dns", "dnsmasq.conf", "삭제", "txt-record=a"), change("R2", "10", "dns", "dnsmasq.conf", "추가", "txt-record=b")]
+    assert acts_of(todo.build(fixed("mail-own"), [alert("mail-relay", "메일보안")], items)) == [("설정복구", "dns")]
+
+
+def test_방화벽_탐색_경보가_없는_계정_탈취에는_서버_분리가_나오지_않는다():
+    a, i = view("dlp-stolen")
+    no_fw = [x for x in a if x.get("source") != "방화벽"]
+    assert [k for k, _ in acts_of(todo.build(fixed("remote-guessed", "dlp-send"), no_fw, i))] == ["계정잠금", "주소차단"]
+
+
+def test_기록으로_나온_서버_분리에도_전원은_끄지_말라는_주의가_붙는다():
+    a, i = view("dlp-stolen")
+    d = by_key(todo.build(fixed("remote-guessed", "dlp-send"), a, i))
+    assert d["isolate"]["asks"] == [] and any("전원은 끄지 마십시오" in n for n in d["isolate"]["notes"]) and d["isolate"]["title"] == "서버를 네트워크에서 분리해 주세요."
