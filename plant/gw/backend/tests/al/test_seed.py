@@ -124,9 +124,9 @@ def test_final_reg_rev1_36(db):  # 02 3.6: 1판 한 건. 적용 시작일·상�
         assert len(regs) == 1
         r = regs[0]
         assert (r.reg_rev, r.effective_from, code_name(r.status, session=s), r.basis_doc_id, r.change_reason) == \
-               (1, date(2026, 3, 2), "확정", None, "시스템 사용 시작")
+               (1, date(2026, 2, 2), "확정", None, "시스템 사용 시작")
         assert r.confirmed_by == s.scalar(select(SyUser.user_seq).where(SyUser.user_id == "SYSTEM"))  # 확정자 SYSTEM
-        assert r.confirmed_at == datetime(2026, 3, 2, 0, 0, 0) and r.superseded_on is None and r.unconfirm_reason is None
+        assert r.confirmed_at == datetime(2026, 2, 2, 0, 0, 0) and r.superseded_on is None and r.unconfirm_reason is None
         assert r.reg_name == "위임전결 규정(결재 금액)"
 
 

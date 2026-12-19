@@ -6,8 +6,8 @@
 계약은 항목만 정했고 JSON 키는 받는 쪽(PMS)이 먼저 구현하며 정한 이름을 따른다(`plant/pms/연동-요청.md` IF-PMS-10 줄, PMS `rp/labor.py`):
 
 ```
-{"erp_pjt_no": "HRS-260302-001", "send_seq": 3, "sec_grade": 3, "data_origin": 1,
- "rows": [{"pjt_no": "HRS-260302-001", "work_date": "2026-12-07", "emp_no": "E2301", "task_key": "6b1f...-...", "unit_no": "HRS-260302-001-01",
+{"erp_pjt_no": "HRS-260202-001", "send_seq": 3, "sec_grade": 3, "data_origin": 1,
+ "rows": [{"pjt_no": "HRS-260202-001", "work_date": "2026-11-07", "emp_no": "E2301", "task_key": "6b1f...-...", "unit_no": "HRS-260202-001-01",
            "dept_cd": "D410", "src": "MES 노무실적", "mh": 7.5, "is_confirmed": false, "send_seq": 3}, ...]}
 ```
 

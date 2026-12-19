@@ -10,7 +10,7 @@ from ..pp.helpers import EXT, FOREMAN, at, freeze, long_idle, setup_wo, worker_s
 from .util import receive_tag
 
 B = "/api/v1/pop/mt"
-PJT = dict(pjt_no="HRS-260302-001", unit_no="2")
+PJT = dict(pjt_no="HRS-260202-001", unit_no="2")
 
 
 @pytest.fixture(autouse=True)

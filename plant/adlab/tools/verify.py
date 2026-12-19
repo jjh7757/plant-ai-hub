@@ -57,7 +57,7 @@ Get-ADUser -Filter * -SearchBase "OU=GARAM,$((Get-ADDomain).DistinguishedName)" 
            if not (u := users.get(i)) or u["name"] != name or u["title"] != title or f"GRP-{dept}" not in u["groups"] or f"OU={dept} " not in u["dn"]]
     ok("이름·직급·부서 OU·부서 그룹이 맞음", not bad, bad)
     ext = users.get("X250031", {})
-    ok("소속 외 근로자 계정은 계약 끝 다음 날 0시에 만료", ext.get("until", "").startswith("2027-04-01T00:00"), ext.get("until"))
+    ok("소속 외 근로자 계정은 계약 끝 다음 날 0시에 만료", ext.get("until", "").startswith("2027-03-01T00:00"), ext.get("until"))
     da = js("@(Get-ADGroupMember 'Domain Admins' -Recursive | ForEach-Object SamAccountName)")
     ok("도메인 관리자는 내장 계정과 a-110008뿐", set(da) == {"Administrator", "a-110008"}, da)
 

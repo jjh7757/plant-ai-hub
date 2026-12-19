@@ -6,7 +6,7 @@
 ```python
 def test_x(demo_app, demo_login):
     c = demo_login("150012")                  # 김도윤으로 로그인한 TestClient
-    r = c.post("/api/v1/pj/FrmWPJProject/query", json={"cond": {"pjt_no": "HRS-260302-001"}})
+    r = c.post("/api/v1/pj/FrmWPJProject/query", json={"cond": {"pjt_no": "HRS-260202-001"}})
 with demo_db() as s: ...                      # DB를 직접 읽기
 ```
 """

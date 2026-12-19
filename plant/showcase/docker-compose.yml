@@ -311,7 +311,7 @@ services:
       ERP_SECRET_KEY: ${ERP_SECRET_KEY:?secrets}
       ERP_ENC_KEY: ${ERP_ENC_KEY:?secrets}
       ERP_ADMIN_PASSWORD: ${ERP_ADMIN_PASSWORD:?secrets}
-      ERP_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      ERP_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       ERP_GW_MODE: http
       ERP_DEMO_LOGIN: "200031"  # 안내 페이지의 바로 로그인(비밀번호 없이). 적힌 사번만. plant_common/web/demo_login.py
       ERP_ENV: ${SHOWCASE_APP_ENV:-prod}
@@ -341,7 +341,7 @@ services:
       PMS_SECRET_KEY: ${PMS_SECRET_KEY:?secrets}
       PMS_ENC_KEY: ${PMS_ENC_KEY:?secrets}
       PMS_ADMIN_PASSWORD: ${PMS_ADMIN_PASSWORD:?secrets}
-      PMS_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      PMS_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       PMS_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       PMS_DEMO_LOGIN: "150012"
       PMS_SMTP_HOST: 127.0.0.1
@@ -366,7 +366,7 @@ services:
       MES_ENC_KEY: ${MES_ENC_KEY:?secrets}
       MES_ADMIN_PASSWORD: ${MES_ADMIN_PASSWORD:?secrets}
       MES_DEMO_LOGIN: "170031"
-      MES_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      MES_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       MES_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
     volumes: [mes-data:/app/plant/mes/backend/data]
     mem_limit: 512m
@@ -386,7 +386,7 @@ services:
       GW_SECRET_KEY: ${GW_SECRET_KEY:?secrets}
       GW_ENC_KEY: ${GW_ENC_KEY:?secrets}
       GW_ADMIN_PASSWORD: ${GW_ADMIN_PASSWORD:?secrets}
-      GW_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      GW_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       GW_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       GW_DEMO_LOGIN: "080003"
       GW_SMTP_HOST: 127.0.0.1
@@ -411,7 +411,7 @@ services:
       HUB_SECRET_KEY: ${HUB_SECRET_KEY:?secrets}
       HUB_ENC_KEY: ${HUB_ENC_KEY:?secrets}
       HUB_ADMIN_PASSWORD: ${HUB_ADMIN_PASSWORD:?secrets}
-      HUB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      HUB_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       HUB_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
       HUB_DEMO_LOGIN: "120015,150012,110008"
       HUB_DRILL_PER_DAY: ${SHOWCASE_DRILL_PER_DAY:-unlimited}  # 방문자가 경보 조사 화면에서 AI에게 조사를 맡길 수 있는 횟수(24시간, 모두 합쳐서). unlimited는 제한 없음, 0이면 끈다
@@ -452,7 +452,7 @@ services:
       HUB_DATABASE_URL: mssql+pymssql://hub_exec:${HUB_EXEC_DB_PASSWORD}@127.0.0.1:1433/hub
       HUB_ENC_KEY: ${HUB_ENC_KEY}
       HUB_EXEC_ENC_KEY: ${HUB_EXEC_ENC_KEY:?secrets}
-      HUB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      HUB_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       HUB_TOML: /app/plant/showcase/${HUB_TOML_NAME:-hub.showcase.toml}
     mem_limit: 192m
 
@@ -499,7 +499,7 @@ services:
       PLANTRESPOND_CLEAN: applog=/var/log/plant-app|app-*.log|7
       LAB_GEAR_ON: ${GEAR_ON:-}  # 장비가 켜졌을 때만 장비의 네 문제를 일으킨다(lab/lab.py)
       # 로그 볼륨의 로그 이름을 시연 날짜로 짓는다(lab/lab.py). 다른 시스템과 같은 값
-      LAB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      LAB_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       GEAR_NET: "${GEAR_NET:-10.90}"
     volumes:
       - respond-data:/var/lib/plant/respond:ro
@@ -564,7 +564,7 @@ services:
     command: ["/app/plant/agents/ops_morning/.venv/bin/ops-morning", "serve"]
     environment:
       <<: *env-common
-      OPS_MORNING_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      OPS_MORNING_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       OPS_MORNING_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-ops-secret:/run/agent-secrets/ops_morning:ro]
     mem_limit: 192m
@@ -573,7 +573,7 @@ services:
     command: ["/app/plant/agents/helpdesk/.venv/bin/helpdesk", "serve"]
     environment:
       <<: *env-common
-      HELPDESK_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      HELPDESK_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       HELPDESK_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-hd-secret:/run/agent-secrets/helpdesk:ro]
     mem_limit: 192m
@@ -583,7 +583,7 @@ services:
     command: ["/app/plant/agents/incident/.venv/bin/incident", "serve"]
     environment:
       <<: *env-common
-      INCIDENT_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      INCIDENT_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       INCIDENT_HUB_TIMEOUT_SEC: "600"  # CPU 추론이라 모델 호출이 몇 분 걸린다
     volumes: [agent-inc-secret:/run/agent-secrets/incident:ro]
     mem_limit: 192m
@@ -606,7 +606,7 @@ services:
       PLANTCOLLECT_EVERY_SEC: "10"  # 조사 체험에서 일으킨 문제를 빨리 알아채게 모든 점검을 자주 본다(기본은 점검마다 5분~1시간)
       PLANTCOLLECT_REC_FILES: erp/erp-api=/var/log/plant-app/erp.log
       PLANTCOLLECT_REC_CONFIGS: erp/erp.env=/run/erp-conf/erp.env${GEAR_ON:+,fw/nftables.conf=/run/gear-out/fw/conf/nftables.conf,dns/dnsmasq.conf=/run/gear-out/dns/conf/dnsmasq.conf}
-      PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health
       # 조사 체험의 장비(gear/): 도커 소켓 없이 상자 볼륨을 읽는다. `docker`는 gear/shim/docker(수집기가 부르는 네 가지 꼴만 받는다)
       # 장비가 꺼진 서버(GEAR_ON 없음)에서는 아래 장비 설정이 빈 값이 되어 그 점검을 하지 않는다(없는 장비의 "기록 조회 실패"가 나지 않게)
@@ -659,7 +659,7 @@ services:
       PLANTBACKUP_MSSQL_PASSWORD: ${BACKUP_OP_DB_PASSWORD}
       PLANTBACKUP_STAGING_DIR: /var/lib/plant/mssql-backup
       PLANTBACKUP_ATTACH: erp=/app/plant/erp/backend/data/attach,pms=/app/plant/pms/backend/data/files,mes=/app/plant/mes/backend/data/attach,gw=/app/plant/gw/backend/data/attach
-      PLANTBACKUP_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}
+      PLANTBACKUP_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
     volumes:
       - backup-data:/var/lib/plant/backup
       - mssql-backup:/var/lib/plant/mssql-backup  # 쓰기 가능: prune이 대기 폴더의 오래된 .bak을 지운다
@@ -689,7 +689,7 @@ services:
     environment:
       <<: *env-common
       LLM_CHECK_DIR: /llm
-      SHOWCASE_DAY: ${SHOWCASE_DAY:-2027-01-19}
+      SHOWCASE_DAY: ${SHOWCASE_DAY:-2026-12-19}
       SHOWCASE_DOMAIN: ${SHOWCASE_DOMAIN}
       SHOWCASE_SCHEME: ${SHOWCASE_SCHEME:-https}
       SHOWCASE_URL_SUFFIX: ${SHOWCASE_URL_SUFFIX:-}

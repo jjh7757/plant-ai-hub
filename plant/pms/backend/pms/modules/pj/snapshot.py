@@ -177,7 +177,7 @@ def _snap_label(s: Session, snap: WbSnapshot, names: dict[int, str], bl_no: str 
 
 def list_snapshots(s: Session, *, pjt_seq: int) -> list[dict]:
     """출력(최신이 먼저): `snap_seq`, `snap_at`, `snap_by`, `snap_by_name`, `trigger_cd`, `trigger`, `bl_seq`, `bl_no`, `task_count`,
-    `added_count`, `deleted_count`, `changed_count`, `label`(`2027-01-14 17:40 · 변경계획 저장(BL01) · 김도윤`)."""
+    `added_count`, `deleted_count`, `changed_count`, `label`(`2026-12-14 17:40 · 변경계획 저장(BL01) · 김도윤`)."""
     snaps = list(s.scalars(select(WbSnapshot).where(WbSnapshot.pjt_seq == pjt_seq).order_by(WbSnapshot.snap_seq.desc())))
     names = user_name_map(s, [x.snap_by for x in snaps])
     bls = {b.bl_seq: b.bl_no for b in s.scalars(select(WbBaseline).where(WbBaseline.pjt_seq == pjt_seq))}

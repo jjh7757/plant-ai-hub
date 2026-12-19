@@ -8,7 +8,7 @@
 | `OPS_MORNING_PORT` | 서버 포트(기본 9510) |
 | `OPS_MORNING_HUB_TIMEOUT_SEC` | 허브 호출 응답 대기(기본 60초). CPU로 사내 모델을 돌리는 서버(plant/showcase)는 모델 호출이 몇 분 걸려 늘린다 |
 | `OPS_MORNING_RULES` | 규칙 파일 경로(기본 `rules.toml`) |
-| `OPS_MORNING_DEMO_TODAY` | 시연 날짜(`2027-01-19` 또는 `2027-01-19@2026-12-16`=시연 날짜@실제 기준일). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
+| `OPS_MORNING_DEMO_TODAY` | 시연 날짜(`2026-12-19` 또는 `2026-12-19@2026-12-16`=시연 날짜@실제 기준일). 허브와 같게 둔다: 허브 서명의 시각과 "지금"이 허브와 맞아야 한다 |
 """
 
 from __future__ import annotations

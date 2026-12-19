@@ -274,7 +274,7 @@ def test_compose_backup은_비root_권한_없음_부탁은_읽기_전용():
     assert "backup-ask:/run/backup-ask:ro" in b and "backup-out:/run/backup-out\n" in b + "\n"
     assert "cap_add" not in b and "privileged" not in b and "mem_limit:" in b
     assert re.search(r"^  backup-ask:\s*$", COMPOSE, re.M) and re.search(r"^  backup-out:\s*$", COMPOSE, re.M)
-    for secret in ("PLANTBACKUP_ENC_KEY", "PLANTBACKUP_MSSQL_PASSWORD", "PLANTBACKUP_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}"):
+    for secret in ("PLANTBACKUP_ENC_KEY", "PLANTBACKUP_MSSQL_PASSWORD", "PLANTBACKUP_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}"):
         assert secret in b
     assert "PLANTBACKUP_RT_" not in b and "docker.sock" not in b
 

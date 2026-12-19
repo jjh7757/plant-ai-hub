@@ -15,10 +15,10 @@ ORDER = 130
 # (외부키생성정의명, rule_cd, 구성정의, (A), (B) 자리, (P) 뜻, 견본, 담당 문서, 최대 길이)
 # 문서번호의 최대 길이 30은 ERP `appr_doc_no` varchar(30)에 들어가야 해서다(6.5절). 나머지는 정하지 않는다.
 RULES = [
-    ("결재문서ID", "AP_DOC_ID", "GW(A)-(B)", "YYYYMMDD", 6, None, "GW20261118-000007", "03", None),
+    ("결재문서ID", "AP_DOC_ID", "GW(A)-(B)", "YYYYMMDD", 6, None, "GW20261018-000007", "03", None),
     ("문서번호", "AP_DOC_NO", "(P)-(A)-(B)", "YYYY", 4, "양식의 번호 머리(02 form_no_head)", "PPR-2026-0031", "03", 30),
-    ("연동작성건번호", "EX_DRAFT_NO", "EX(A)-(B)", "YYYYMMDD", 4, None, "EX20261118-0001", "04", None),
-    ("직인사용번호", "FM_SEAL_USE", "SEAL-(A)-(B)", "YYYY", 4, None, "SEAL-2027-0001", "02", None),
+    ("연동작성건번호", "EX_DRAFT_NO", "EX(A)-(B)", "YYYYMMDD", 4, None, "EX20261018-0001", "04", None),
+    ("직인사용번호", "FM_SEAL_USE", "SEAL-(A)-(B)", "YYYY", 4, None, "SEAL-2026-0001", "02", None),
 ]
 
 

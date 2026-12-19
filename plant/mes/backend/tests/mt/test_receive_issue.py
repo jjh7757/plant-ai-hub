@@ -148,7 +148,7 @@ def test_canceled_work_order_warns(erp_call, db):  # 03 7.12 ④ 작업지시가
 
 
 def test_own_made_item_links_prod_lot(erp_call, db):  # 03 7.12 ⑤ 사내제작 품목 + 같은 LotNo의 생산 Lot → 사내제작품
-    own = "HRS-260302-001-02-HPEV"
+    own = "HRS-260202-001-02-HPEV"
     with db() as s:
         plan = make_plan(s, "TL-PLAN-9103")
         lot = MtProdLot(lot_no="TL-PLAN-9103-01", plant_seq=plan.plant_seq, plan_seq=plan.plan_seq, item_seq=plan.item_seq,
@@ -164,7 +164,7 @@ def test_own_made_item_links_prod_lot(erp_call, db):  # 03 7.12 ⑤ 사내제작
 
 
 def test_own_made_without_prod_lot_warns_and_is_raw(erp_call, db):  # 03 7.12 ⑤ 생산 Lot이 없으면 원자재로 두고 경고
-    r = send(erp_call, db, "TO20260015", [row(1, 1, item="HRS-260302-001-02-HPEV", lot="TL-NOLOT-01", unit="EA", qty="1", heat=None)])
+    r = send(erp_call, db, "TO20260015", [row(1, 1, item="HRS-260202-001-02-HPEV", lot="TL-NOLOT-01", unit="EA", qty="1", heat=None)])
     j = r.json()
     assert j["processed"] == 1 and any("MES 생산 Lot 없음 TL-NOLOT-01" in w for w in j["warnings"])
     with db() as s:

@@ -606,15 +606,15 @@ def test_7_12_ncr_issue_notifications_share_merge_key(db, world):
     from pms.modules.mf.models import MfNcr
 
     with db() as s:
-        n = MfNcr(pjt_seq=world["pjt"], ncr_no="NCR-2027-0031", sec_grade=c(s, "1008", "사내"), data_origin=c(s, "1009", "자사"))
+        n = MfNcr(pjt_seq=world["pjt"], ncr_no="NCR-2026-0031", sec_grade=c(s, "1008", "사내"), data_origin=c(s, "1009", "자사"))
         s.add(n)
         s.flush()
         a = new(s, world, src_cd="NCR", src_key=str(n.ncr_seq), type_cd="품질 문제", severity_cd="긴급", task_seq=world["make"], is_gr_blocker=True,
                 action_user_seq=world["dev"])
         got = {(i.merge_key) for r in ("IS-01", "IS-02", "IS-05") for i in items(s, r, world["pjt"])}
-        assert got == {"NCR:NCR-2027-0031"} and a["created"] == 1
+        assert got == {"NCR:NCR-2026-0031"} and a["created"] == 1
         new(s, world, severity_cd="긴급", action_user_seq=world["dev2"])
-        assert {i.merge_key for i in items(s, "IS-02", world["pjt"])} == {"NCR:NCR-2027-0031", None}
+        assert {i.merge_key for i in items(s, "IS-02", world["pjt"])} == {"NCR:NCR-2026-0031", None}
         # 05가 merge_key를 직접 넘기면 그 값을 쓴다
         new(s, world, src_cd="NCR", src_key="999", severity_cd="긴급", merge_key="NCR:직접")
         assert "NCR:직접" in {i.merge_key for i in items(s, "IS-02", world["pjt"])}
@@ -636,11 +636,11 @@ def test_7_12_is03_extractor_and_rk02_registered(db, world):
 
 
 def test_4_6_demo_cases_ncr_and_start_delay_issues(db, world):
-    """# 04 4.6: I-004 NCR 이슈 = 품질 문제·H·제작 STAGE 작업이라 GR4를 막는 GR 블로커·`NCR:NCR-2027-0031`. I-002 착수지연 자동 이슈는 14일이 된 날 M → H, PM에게 IS-02."""
+    """# 04 4.6: I-004 NCR 이슈 = 품질 문제·H·제작 STAGE 작업이라 GR4를 막는 GR 블로커·`NCR:NCR-2026-0031`. I-002 착수지연 자동 이슈는 14일이 된 날 M → H, PM에게 IS-02."""
     from pms.modules.mf.models import MfNcr
 
     with db() as s, clock.freeze(NOW):
-        n = MfNcr(pjt_seq=world["pjt"], ncr_no="NCR-2027-0031", sec_grade=c(s, "1008", "사내"), data_origin=c(s, "1009", "자사"))
+        n = MfNcr(pjt_seq=world["pjt"], ncr_no="NCR-2026-0031", sec_grade=c(s, "1008", "사내"), data_origin=c(s, "1009", "자사"))
         s.add(n)
         s.flush()
         # I-002: 03이 착수지연으로 만든 자동 이슈(지연 1일, 조치희망일 2027-01-12)
@@ -648,12 +648,12 @@ def test_4_6_demo_cases_ncr_and_start_delay_issues(db, world):
                  task_seq=world["make"], want_date=date(2027, 1, 12))
         # I-004: 05가 NCR을 받아 만든 이슈(조치희망일은 발행일 + 14일)
         i4 = new(s, world, type_cd="품질 문제", severity_cd="긴급", src_cd="NCR", src_key=str(n.ncr_seq), task_seq=world["make"], is_gr_blocker=True,
-                 want_date=date(2027, 1, 25), title="NCR NCR-2027-0031 RT 보수 — [2호기] 고압 모듈 용접")
+                 want_date=date(2027, 1, 25), title="NCR NCR-2026-0031 RT 보수 — [2호기] 고압 모듈 용접")
         a, b = s.get(IsIssue, i2["issue_seq"]), s.get(IsIssue, i4["issue_seq"])
         assert (a.issue_no, b.issue_no) == (1, 2)
         assert code_name(b.type_cd) == "품질 문제" and code_name(b.severity_cd) == "긴급" and b.is_gr_blocker and b.blocker_gate_seq == world["gate"]["GR4"]
         assert code_name(b.src_cd) == "NCR" and b.is_src_open and b.raised_by == system_user("시스템", session=s)
-        assert {i.merge_key for i in items(s, "IS-05", world["pjt"])} == {"NCR:NCR-2027-0031"}
+        assert {i.merge_key for i in items(s, "IS-05", world["pjt"])} == {"NCR:NCR-2026-0031"}
         assert a.title.startswith("[2호기]") and code_name(a.severity_cd) == "중요" and a.action_user_seq == world["dev"]
         # D 아침 배치: 03의 지연일수가 14일이 되면 M → H, PM에게 IS-02
         import pms.modules.gr.issue as m

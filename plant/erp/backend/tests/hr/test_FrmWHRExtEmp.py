@@ -65,9 +65,9 @@ def test_query_seeded_external(admin, db):
     q = admin.post(f"{P}/query", json={"cond": {}}).json()
     h = q["head"]
     assert h["emp_no"] == "X250031" and h["emp_name"] == "송지호" and h["emp_kind_nm"] == "외부사원" and h["employ_type_nm"] == "소속외근로자"
-    assert h["work_dept_nm"] == "용접팀" and h["contract_to"] == "2027-03-31"
+    assert h["work_dept_nm"] == "용접팀" and h["contract_to"] == "2027-02-28"
     u = q["sheets"]["user"]["rows"][0]
-    assert u["user_id"] == "X250031" and u["login_status_nm"] == "기간사용" and u["use_to"] == "2027-03-31"
+    assert u["user_id"] == "X250031" and u["login_status_nm"] == "기간사용" and u["use_to"] == "2027-02-28"
     # 내부 사원은 이 화면에서 열지 않는다
     assert admin.post(f"{P}/query", json={"cond": {}, "key": {"emp_seq": seq_of_emp(db, "090011")}}).status_code == 404
 

@@ -71,7 +71,7 @@ _BATCH_ORDER = re.compile(r"(\d{8})-(\d+)$")
 
 
 def batch_order(batch_id: str | None) -> tuple[int, int] | None:
-    """배치 번호 `QC20270108-312` → (20270108, 312). 이 모양이 아니면 None(순서를 알 수 없다)."""
+    """배치 번호 `QC20261208-312` → (20261208, 312). 이 모양이 아니면 None(순서를 알 수 없다)."""
     m = _BATCH_ORDER.search(batch_id or "")
     return (int(m.group(1)), int(m.group(2))) if m else None
 

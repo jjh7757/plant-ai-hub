@@ -7,7 +7,7 @@
 
 ## 응답 `{head, sheets: {시트id: {rows}}}`
 
-`head` 공통: `base_text`(`집계 기준 2027-01-18 06:42`), `base_date`, `base_at`, `has_snapshot`, `fail_text`(`오늘 집계 실패` 또는 null), `stale_note`(`일부 어제 값` 또는 null), `drill`(아래 표의 대상 모음).
+`head` 공통: `base_text`(`집계 기준 2026-12-18 06:42`), `base_date`, `base_at`, `has_snapshot`, `fail_text`(`오늘 집계 실패` 또는 null), `stale_note`(`일부 어제 값` 또는 null), `drill`(아래 표의 대상 모음).
 
 | 구역 | 이름 | 자료가 있는 곳 | 줄·칸 |
 |---|---|---|---|

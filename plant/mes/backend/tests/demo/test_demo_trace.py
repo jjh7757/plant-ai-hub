@@ -17,7 +17,7 @@ from mes.modules.tr import services as tr
 from mes.modules.tr import trace_services as ts
 from mes.modules.tr.models import TrNode
 
-HEAT, TAG, JOINT, UNIT = "6A2107K", "MI202612180003", "HPEV-CW-017", "HRS-260302-001-02"
+HEAT, TAG, JOINT, UNIT = "6A2107K", "MI202611180003", "HPEV-CW-017", "HRS-260202-001-02"
 
 
 @pytest.fixture(scope="module")
@@ -33,7 +33,7 @@ def keys(res, kind):
     return sorted(n["key"] for n in res["nodes"] if n["kind"] == kind)
 
 
-def test_forward_from_heat_no(demo_db, traced):  # 06 7.20: 용해번호 6A2107K → 식별표 MI202612180003, 피스 -01·-02·-03, 이음 HPEV-CW-…, 호기 2호기
+def test_forward_from_heat_no(demo_db, traced):  # 06 7.20: 용해번호 6A2107K → 식별표 MI202611180003, 피스 -01·-02·-03, 이음 HPEV-CW-…, 호기 2호기
     with demo_db() as s:
         r = tr.trace_forward({"kind": "용해번호", "key": HEAT}, {"plant_seq": traced}, session=s)
         assert len(r["start_nodes"]) == 1 and r["as_of"] is not None
@@ -41,7 +41,7 @@ def test_forward_from_heat_no(demo_db, traced):  # 06 7.20: 용해번호 6A2107K
         assert {f"{TAG}-01", f"{TAG}-02", f"{TAG}-03"} <= set(keys(r, "피스"))
         joints = keys(r, "이음")
         assert JOINT in joints and all(j.startswith("HPEV-CW-") for j in joints) and len(joints) == 60  # 7.20: 같은 용해번호가 증발기 코일 이음 60개에 들어갔다
-        assert UNIT in keys(r, "호기") and "202612160003" in keys(r, "작업지시") and "202612150002" in keys(r, "생산계획")
+        assert UNIT in keys(r, "호기") and "202611160003" in keys(r, "작업지시") and "202611150002" in keys(r, "생산계획")
         j = next(x for x in r["joints"] if x["joint_no"] == JOINT)
         assert j["state"] == "불합격" and j["welders"] == ["W-07"] and j["wps"].startswith("WPS-GT-012 Rev.")
         u = next(x for x in r["units"] if x["unit_no"] == UNIT)
@@ -50,7 +50,7 @@ def test_forward_from_heat_no(demo_db, traced):  # 06 7.20: 용해번호 6A2107K
         assert f"{TAG}-03" in rem and rem[f"{TAG}-03"]["state"] == "사용가능"  # 남은 자재: 잔재 -03
 
 
-def test_backward_from_joint_017(demo_db, traced):  # 06 7.20: HPEV-CW-017 → 모재 A -02·B -01(용해번호 6A2107K, 성적서 HBS-MTC-2611-0457), 용접사 W-07, 용접재료 MI202612170005, WPS-GT-012
+def test_backward_from_joint_017(demo_db, traced):  # 06 7.20: HPEV-CW-017 → 모재 A -02·B -01(용해번호 6A2107K, 성적서 HBS-MTC-2611-0457), 용접사 W-07, 용접재료 MI202611170005, WPS-GT-012
     with demo_db() as s:
         r = tr.trace_backward({"kind": "이음", "key": JOINT}, {"plant_seq": traced}, session=s)
         assert r["target"]["key"] == JOINT and r["target"]["state"] == "불합격"
@@ -60,7 +60,7 @@ def test_backward_from_joint_017(demo_db, traced):  # 06 7.20: HPEV-CW-017 → �
             assert m["heat_no"] == HEAT and m["tag_no"] == TAG and m["lot_no"] == "HB2611-A1-0457" and m["cert_no"] == "HBS-MTC-2611-0457"
             assert m["item_no"] == "RM-TB-210A1-3832" and m["match_result"] == "일치"
         assert r["welds"] and {w["welder_stamp"] for w in r["welds"]} == {"W-07"} and {w["process"] for w in r["welds"]} == {"GTAW"}
-        assert {w["wps_no"] for w in r["welds"]} == {"WPS-GT-012"} and {w["tag_no"] for w in r["welds"]} == {"MI202612170005"}
+        assert {w["wps_no"] for w in r["welds"]} == {"WPS-GT-012"} and {w["tag_no"] for w in r["welds"]} == {"MI202611170005"}
         assert {w["mfr_lot"] for w in r["welds"]} == {"S2-70522"} and {w["repair_rev"] for w in r["welds"]} == {0}
         assert sorted(w["pass_no"] for w in r["welds"]) == [0, 1, 2, 3]  # 가용접·루트·필러·캡
         assert r["pwht"] == [] and r["sub_lots"] == []  # PWHT 요구 없는 조합, 튜브 원자재만
@@ -82,7 +82,7 @@ def test_graph_and_verify_on_demo(demo_db, traced):  # 06 5.3·5.1: 이음 마�
     with demo_db() as s:
         g = ts.graph("이음", JOINT, direction="둘 다", depth=3, plants=[traced], session=s)
         names = {n["key"] for n in g["nodes"]}
-        assert {JOINT, f"{TAG}-02", f"{TAG}-01", "W-07", "202612160003", UNIT} <= names and not g["truncated"]
+        assert {JOINT, f"{TAG}-02", f"{TAG}-01", "W-07", "202611160003", UNIT} <= names and not g["truncated"]
         n = s.scalars(select(TrNode).where(TrNode.node_key == JOINT)).one()
         assert ts.verify_node(n.node_seq, session=s)["ok"]
 
@@ -115,6 +115,6 @@ def test_index_already_built_with_inspection_and_ncr_nodes(demo_db):  # 시연 s
     with demo_db() as s:
         assert s.scalar(select(func.count()).select_from(TrNode)) > 0 and s.scalar(select(func.count()).select_from(TrEdge)) > 0
         keys_ = {n.node_key for n in s.scalars(select(TrNode))}
-        assert {"QI-2027-00118", "QI-2027-00087", "NCR-2027-0031", "202701120001"} <= keys_
+        assert {"QI-2026-00118", "QI-2026-00087", "NCR-2026-0031", "202612120001"} <= keys_
         plant = s.scalars(select(MdPlant.plant_seq).where(MdPlant.biz_unit_cd == "P1")).one()
         assert ix.compare_unit(s, plant, UNIT) == []

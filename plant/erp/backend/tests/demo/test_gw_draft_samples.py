@@ -10,7 +10,7 @@ ERP에 등록되어 쓰는 결재 문서 종류(`전자결재문서설정`에서
 (이 경우 `gw/demo_fixture/erp_drafts.json`은 따로 같은 내용으로 맞춰야 한다. 도구를 쓰면 둘이 같이 쓰인다.)
 
 `ApprovalReq`(구매품의)·`PjtOSContract`(외주계약)는 2차라 사용이 꺼져 있고 본문 처리가 없어 견본이 없다(시험이 그것도 확인한다).
-실행예산 A(202603090001)는 시연 seed에서 이미 확정되어 본문 처리가 상신을 막는다. 견본은 상신하던 때와 같게 확정 표시만 끈
+실행예산 A(202602090001)는 시연 seed에서 이미 확정되어 본문 처리가 상신을 막는다. 견본은 상신하던 때와 같게 확정 표시만 끈
 버리는 세션에서 만든다(커밋하지 않는다).
 """
 
@@ -32,7 +32,7 @@ from erp.modules.sy.models import SyApprDocCfg, SyApprLink, SyUser
 SAMPLES = Path(__file__).resolve().parents[4] / "gw" / "backend" / "tests" / "ex" / "fixture" / "erp_drafts.json"
 
 # (문서 종류, ERP 문서 번호, 회차): 그룹웨어 시연 문서와 같은 것(B-2 구매품의, A 실행예산, C 회계전표)
-PICK = [("ApprovalReqPMS", "PUApproReq202611160002", 2), ("PjtBudget", "202603090001", 1), ("Slip", "20270115-0012", 1)]
+PICK = [("ApprovalReqPMS", "PUApproReq202610160002", 2), ("PjtBudget", "202602090001", 1), ("Slip", "20261215-0012", 1)]
 
 
 def build_samples(database) -> list[dict]:

@@ -54,7 +54,7 @@ def test_demo_cut_two_pieces_and_remnant(db):  # 03 7.15·10.3 시연: 한 본(1
         p1 = s.get(MtPiece, out["pieces"][0]["piece_seq"])
         assert p1.heat_no == "6A2107K" and p1.lot_no == "TL-LOT-0001" and p1.length_mm == 4000 and p1.qty == Decimal("4.00000") and p1.unit_cd == "M"
         assert p1.transfer_mark == f"6A2107K {p1.piece_no}"  # 기본 이기 표시 "{용해번호} {피스번호}"
-        assert p1.transfer_by == 11 and p1.pjt_no == "HRS-260302-001"
+        assert p1.transfer_by == 11 and p1.pjt_no == "HRS-260202-001"
         ev = s.scalars(select(PpEvent).where(PpEvent.result_seq == res, PpEvent.ref_table == "mt_cut")).all()
         assert len(ev) == 1 and ev[0].event_kind == code("3503", "절단", session=s)
         assert cs.mt_cut_summary(res, session=s) == {"count": 1, "last_cut_seq": out["cut_seq"]}

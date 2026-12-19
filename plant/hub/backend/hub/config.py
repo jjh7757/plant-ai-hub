@@ -102,7 +102,7 @@ class Settings:
     cookie_name: str = "hub_session"
     env: str = "dev"
     docs: bool = False
-    demo_today: str = ""  # `HUB_DEMO_TODAY=2027-01-18`
+    demo_today: str = ""  # `HUB_DEMO_TODAY=2026-12-18`
     toml: dict[str, Any] = field(default_factory=lambda: {k: dict(v) for k, v in TOML_DEFAULTS.items()})
     toml_hash: str = "없음"
 

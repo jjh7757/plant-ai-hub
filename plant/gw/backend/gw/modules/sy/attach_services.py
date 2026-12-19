@@ -4,7 +4,7 @@
 gseq, serls = attach_put(None, [{"file_name": "견적.pdf", "data": b"..."}], "사내", "자사", "03", "ap_doc", doc_seq)
 res = attach_put(gseq, files, "대외비", "자사", "03", "ap_doc", doc_seq)       # 같은 묶음에 더하기. res.warnings = 같은 해시 경고
 
-got = attach_get(gseq, serl, user_seq, {"ref": "GW20261118-000007", "client_ip": ip, "page": 1})   # 관계 판정은 부른 쪽이 먼저
+got = attach_get(gseq, serl, user_seq, {"ref": "GW20261018-000007", "client_ip": ip, "page": 1})   # 관계 판정은 부른 쪽이 먼저
 return attach_response(got)                   # FastAPI 응답(Cache-Control: no-store). 거부면 403
 ```
 

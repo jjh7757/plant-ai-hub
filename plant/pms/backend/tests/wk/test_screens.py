@@ -305,13 +305,13 @@ def test_5_6_detail_head_values_history_and_erp_row(db, world):
     with clock.freeze(NOW):
         rid = make_request(db, world)
         c = world.c["pm"]
-        world.fx.ncr[world.akey] = ["NCR-2027-0031"]
+        world.fx.ncr[world.akey] = ["NCR-2026-0031"]
         r = q(c, "03-06", key={"req_seq": rid})
         assert r.status_code == 200, r.text
         j = r.json()
         h = j["head"]
         assert h["task_name"] == "고압 모듈 용접" and h["disp_id"] == "4.5.3" and h["assignee_name"] == "박서준" and h["approver_name"] == "김도윤"
-        assert h["can_decide"] is True and h["after_text"] == "진행" and h["block_text"].startswith("미결 NCR NCR-2027-0031가 있어 100%로")
+        assert h["can_decide"] is True and h["after_text"] == "진행" and h["block_text"].startswith("미결 NCR NCR-2026-0031가 있어 100%로")
         vals = j["sheets"]["values"]["rows"]
         assert [v["kind"] for v in vals] == ["계획(현재 계획)", "변경 전(마지막 승인 값)", "변경 후(요청 값)"] and vals[2]["rate"] == 40 and vals[1]["rate"] == 0
         assert [g["action"] for g in j["sheets"]["history"]["rows"]] == ["작성", "승인요청"]

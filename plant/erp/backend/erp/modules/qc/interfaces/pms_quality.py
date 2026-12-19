@@ -7,7 +7,7 @@
 본문(PMS 세션이 정한 모양 그대로. 상태·처리유형·판정 이름은 ERP 6034·6035·6036의 이름과 같아 바꾸지 않는다):
 
 ```
-{"kind": "quality", "batch_id": "QC20270108-312", "pjt_no": "HRS-260302-001", "sec_grade": 2, "data_origin": 1, "rows": [행, ...]}
+{"kind": "quality", "batch_id": "QC20261208-312", "pjt_no": "HRS-260202-001", "sec_grade": 2, "data_origin": 1, "rows": [행, ...]}
 ```
 
 `batch_id`는 본문 전체의 순번이다(자재 본문의 `PU{YYYYMMDD}-{실행 순번}`과 같은 꼴): `QC{쌓은 날 YYYYMMDD}-{대기열 건의 순번}`. 대기열 순번은 ERP가 건을 쌓을 때마다 커지고 예약 건도 부적합 수신 때의 즉시 건도

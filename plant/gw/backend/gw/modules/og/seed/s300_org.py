@@ -11,7 +11,7 @@ from ..services import APPLIED, apply_biz_unit, apply_dept
 
 ORDER = 300
 SEED_REQUEST = "SEED"
-CHANGED_AT = "2026-03-02T00:00:00"  # 시연 seed 행의 changed_at(수신 순서 거르기가 같은 시각을 건너뛰게)
+CHANGED_AT = "2026-02-02T00:00:00"  # 시연 seed 행의 changed_at(수신 순서 거르기가 같은 시각을 건너뛰게)
 
 # (사업단위코드, 이름)
 BIZ_UNITS = [("P1", "본사·1공장"), ("P2", "2공장"), ("P3", "3공장"), ("S1", "서울사무소")]

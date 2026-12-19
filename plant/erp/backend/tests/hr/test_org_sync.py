@@ -164,7 +164,7 @@ def test_row_items_per_interface(db):
     mes = outbox_rows(db, "IF-MES-01", "employees:X250031")[0]["payload"]["rows"][0]
     assert set(mes) == {"emp_no", "emp_name", "dept_cd", "work_dept_cd", "job", "employ_type", "emp_kind", "cust_cd", "work_status",
                         "biz_unit_cd", "email", "contract_from", "contract_to", "changed_at"}
-    assert mes["biz_unit_cd"] == "P1" and mes["contract_from"] == "2025-04-01" and mes["cust_cd"]
+    assert mes["biz_unit_cd"] == "P1" and mes["contract_from"] == "2025-03-01" and mes["cust_cd"]
     assert "010-9999-8888" not in json.dumps(outbox_rows(db), ensure_ascii=False)
 
 

@@ -33,7 +33,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLANT = HERE.parent.parent
 HUB = PLANT / "hub" / "backend"
-DAY = "2027-01-18"
+DAY = "2026-12-18"
 REPO = "kakaocorp/kanana-2-3b-instruct"
 REVISION = "6a5d7889964c4c590299d16e309eabab1f73f8a9"
 MODEL_CD = "kanana-2-3b-instruct-q8"

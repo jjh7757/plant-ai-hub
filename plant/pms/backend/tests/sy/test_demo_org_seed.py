@@ -139,12 +139,12 @@ def test_3_4_seed_is_idempotent_and_demo_users_show_in_the_admin_list(db, admin)
 
 def test_3_4_sync_base_time_is_fixed_and_older_than_any_erp_sync(db):
     """# 동기화 기준 시각(`sync_changed_at`)은 reset 시각이 아니라 고정된 옛 시각이다. PMS를 ERP보다 늦게 reset해도 ERP의 실제 동기화(`changed_at` = ERP reset 시각)가
-    "옛 값"으로 버려지지 않는다. 외부직원 둘은 ERP가 실제로 보낸 행의 `changed_at`(2026-03-30·2026-12-24)이다."""
+    "옛 값"으로 버려지지 않는다. 외부직원 둘은 ERP가 실제로 보낸 행의 `changed_at`(2026-02-28·2026-11-24)이다."""
     from datetime import datetime
 
     with db() as s:
         stamps = {u.emp_no: u.sync_changed_at for u in users(s).values() if u.emp_no[0].isdigit() or u.emp_no[0] == "X"}
-        assert {v for k, v in stamps.items() if k not in ("X260001", "X260012")} == {datetime(2026, 3, 1, 0, 0)}
-        assert stamps["X260001"] == datetime(2026, 3, 30, 9, 30) and stamps["X260012"] == datetime(2026, 12, 24, 9, 30)
-        assert {b.sync_changed_at for b in s.scalars(select(SyBizUnit).where(SyBizUnit.biz_unit_cd.in_(["P1", "P2", "P3", "S1"])))} == {datetime(2026, 3, 1, 0, 0)}
-        assert {d.sync_changed_at for d in s.scalars(select(SyDept).where(SyDept.dept_cd.like("D%")))} == {datetime(2026, 3, 1, 0, 0)}
+        assert {v for k, v in stamps.items() if k not in ("X260001", "X260012")} == {datetime(2026, 2, 1, 0, 0)}
+        assert stamps["X260001"] == datetime(2026, 2, 28, 9, 30) and stamps["X260012"] == datetime(2026, 11, 24, 9, 30)
+        assert {b.sync_changed_at for b in s.scalars(select(SyBizUnit).where(SyBizUnit.biz_unit_cd.in_(["P1", "P2", "P3", "S1"])))} == {datetime(2026, 2, 1, 0, 0)}
+        assert {d.sync_changed_at for d in s.scalars(select(SyDept).where(SyDept.dept_cd.like("D%")))} == {datetime(2026, 2, 1, 0, 0)}

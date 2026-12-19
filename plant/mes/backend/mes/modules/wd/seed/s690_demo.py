@@ -3,15 +3,15 @@
 03(자재 절단·투입·실적)과 02(배정·상태)의 시연 자료가 용접 기록과 같은 실적 안에서 얽혀 한 파일로 합쳤다: 취부·패스는 열린 실적이 있어야 하고,
 절단·투입은 그 실적 안에서 하며, 공정완료·ERP 완료 수신은 용접이 끝나야 한다. 그래서 시각 순서대로 한 대본(timeline)으로 쓴다.
 
-대본(시연 기준일 2027-01-18의 상태를 만든다)
-- 12-17 10:40 / 11:40 이음 일람표 확정: 0001(HPSH-CW-001~048), 0003(HPEV-CW-001~060). 12-18 15:10 0005(헤더 10개). 용접사 배정.
-- 12-18 0001: 튜브 T22 절단·투입 후 48개 이음 용접, 12-30 공정완료 -> 16:42 ERP 완료(IF-MES-02).
-  12월 실적 시각: 12-18 13:04~16:55(두 사람), 12-21~12-30 오전 08:05~12:00, 오후 13:05~16:55, 12-30 오후 13:02~16:42, 12-31 08:10~12:00(두 사람).
-  12월 2호기 공수 합이 77.20000시간(4,632분)이 되게 맞춘 시각이다(2026-12-11 반영). ERP 12월 원가의 용접 WC 배부 비 1호기 : 2호기 : P2 = 3 : 2 : 5가
+대본(시연 기준일 2026-12-18의 상태를 만든다)
+- 11-17 10:40 / 11:40 이음 일람표 확정: 0001(HPSH-CW-001~048), 0003(HPEV-CW-001~060). 11-18 15:10 0005(헤더 10개). 용접사 배정.
+- 11-18 0001: 튜브 T22 절단·투입 후 48개 이음 용접, 11-29 공정완료 -> 16:42 ERP 완료(IF-MES-02).
+  11월 실적 시각: 11-18 13:04~16:55(두 사람), 11-21~12-30 오전 08:05~12:00, 오후 13:05~16:55, 11-29 오후 13:02~16:42, 11-30 08:10~12:00(두 사람).
+  11월 2호기 공수 합이 77.20000시간(4,632분)이 되게 맞춘 시각이다(2026-12-11 반영). ERP 11월 원가의 용접 WC 배부 비 1호기 : 2호기 : P2 = 3 : 2 : 5가
   MES 공수(사람마다 정수 분, 소수 5자리 시간)로 정확히 나오게 한다(1호기 115.80000·P2 193.00000시간은 `pp/seed/s897_demo_dec.py`).
   전에는 오전이 11:58에 끝나 합이 76.84994시간이었고, 그 1.5배·2.5배는 정수 분으로 만들 수 없었다.
-- 12-31 0003: `WR202612310001` 튜브 절단(피스 -01·-02·잔재 -03, 이기 확인, 투입). 01-04 ~ 01-16 60개 이음 용접(취부·패스 셋·완료).
-  01-05 `HPEV-CW-017`(`WR202701050003`), 01-14 실적 둘(`WR202701140002`·`0005`), 01-16 `WR202701160007` 공정완료 -> 17:22 ERP 완료 수신.
+- 11-30 0003: `WR202611300001` 튜브 절단(피스 -01·-02·잔재 -03, 이기 확인, 투입). 12-04 ~ 12-16 60개 이음 용접(취부·패스 셋·완료).
+  12-05 `HPEV-CW-017`(`WR202612050003`), 12-14 실적 둘(`WR202612140002`·`0005`), 12-16 `WR202612160007` 공정완료 -> 17:22 ERP 완료 수신.
 - 이음 상태: 증발기 60개와 과열기 48개 모두 `검사대기`(용접 완료, RT 100% 대기). RT·판정은 2단계(05) 몫.
 
 이음 낱낱의 값(위치·시각·모재 피스)은 설계서에 없어 규칙에서 채웠다(자체 값): 한 이음의 취부 1회·패스 3개(루트·필러·캡), 하루 6개 안팎.
@@ -53,19 +53,19 @@ def wps_seq(s, no):
 
 
 def header_drawing(s):
-    """헤더 조립체 도면 `D-HRS260302-HPHD-001` Rev.A(01 기준정보 견본이 이 도면은 넣지 않았다 -> 직접 넣는다. 일람표가 도면 Rev를 요구한다)."""
-    item = s.scalars(select(MdItem).where(MdItem.item_no == "HRS-260302-001-02-HPHD")).one()
-    d = MdDrawing(drawing_no="D-HRS260302-HPHD-001", title="고압 헤더 조립체 조립도", erp_pjt_no=item.erp_pjt_no, use_yn=True)
+    """헤더 조립체 도면 `D-HRS260202-HPHD-001` Rev.A(01 기준정보 견본이 이 도면은 넣지 않았다 -> 직접 넣는다. 일람표가 도면 Rev를 요구한다)."""
+    item = s.scalars(select(MdItem).where(MdItem.item_no == "HRS-260202-001-02-HPHD")).one()
+    d = MdDrawing(drawing_no="D-HRS260202-HPHD-001", title="고압 헤더 조립체 조립도", erp_pjt_no=item.erp_pjt_no, use_yn=True)
     s.add(d)
     s.flush()
     s.add(MdDrawingItem(dwg_seq=d.dwg_seq, item_seq=item.item_seq))
     grp = att.attach_new_group("01", "md_drawing_rev", None, "대외비", "자사", session=s)
-    att.attach_put(grp, [("D-HRS260302-HPHD-001 Rev.A.pdf", pdf())], "대외비", "자사", "01", "md_drawing_rev", None, session=s)
+    att.attach_put(grp, [("D-HRS260202-HPHD-001 Rev.A.pdf", pdf())], "대외비", "자사", "01", "md_drawing_rev", None, session=s)
     uid = user_seq(s, WORKERS["윤가람"])
     r = MdDrawingRev(dwg_seq=d.dwg_seq, rev_no="A", status=code("1510", "유효", session=s), change_summary="초판",
-                     effective_from=date(2026, 12, 1), sec_grade=code("1511", "대외비", session=s), data_origin=code("1512", "자사", session=s),
+                     effective_from=date(2026, 11, 1), sec_grade=code("1511", "대외비", session=s), data_origin=code("1512", "자사", session=s),
                      sheet_count=2, attach_group_seq=grp, registered_by=uid, approved_by=user_seq(s, WORKERS["오세훈"]),
-                     approved_at=datetime(2026, 12, 1, 9, 0))
+                     approved_at=datetime(2026, 11, 1, 9, 0))
     s.add(r)
     s.flush()
     d.current_rev_seq = r.dwg_rev_seq
@@ -94,22 +94,22 @@ def assign(s, erp_wo_no, emp, when, *, lead=False):
 def run(s):
     header_drawing(s)
     tube = dict(weld_position="5G", thk_mm="4.0", od_mm="38.1", _loc="A-01")
-    # ---- 12-17 ~ 12-18 이음 일람표 확정(윤가람)
-    make_map(s, "202612160001", ("2026-12-17 10:20", "2026-12-17 10:40"),
+    # ---- 11-17 ~ 11-18 이음 일람표 확정(윤가람)
+    make_map(s, "202611160001", ("2026-11-17 10:20", "2026-11-17 10:40"),
              [("CW", 48, {**tube, "wps_seq": wps_seq(s, "WPS-GT-012"), "combo_no": 2})])
-    make_map(s, "202612160003", ("2026-12-17 11:20", "2026-12-17 11:40"),
+    make_map(s, "202611160003", ("2026-11-17 11:20", "2026-11-17 11:40"),
              [("CW", 60, {**tube, "wps_seq": wps_seq(s, "WPS-GT-012"), "combo_no": 1})])
     gs = wps_seq(s, "WPS-GS-021")
-    make_map(s, "202612160005", ("2026-12-18 14:50", "2026-12-18 15:10"),
+    make_map(s, "202611160005", ("2026-11-18 14:50", "2026-11-18 15:10"),
              [("EP", 4, {"weld_position": "2G", "thk_mm": "16", "od_mm": "273.1", "wps_seq": gs, "combo_no": 1, "_loc": "H-EP-01"}),
               ("NZ", 4, {"weld_position": "5G", "thk_mm": "7.1", "od_mm": "114.3", "wps_seq": gs, "combo_no": 1, "_loc": "H-NZ-01"}),
               ("FL", 2, {"weld_position": "2G", "thk_mm": "16", "od_mm": "273.1", "wps_seq": gs, "combo_no": 1, "_loc": "H-FL-01"})],
              drawing_rev="A")
     # ---- 용접사 배정(오세훈)
-    assign(s, "202612160001", "190027", "2026-12-17 11:50", lead=True)
-    assign(s, "202612160003", "190027", "2026-12-17 11:52", lead=True)
-    assign(s, "202612160005", "160022", "2026-12-18 15:30", lead=True)
-    assign(s, "202612160005", "180041", "2026-12-18 15:31")
+    assign(s, "202611160001", "190027", "2026-11-17 11:50", lead=True)
+    assign(s, "202611160003", "190027", "2026-11-17 11:52", lead=True)
+    assign(s, "202611160005", "160022", "2026-11-18 15:30", lead=True)
+    assign(s, "202611160005", "180041", "2026-11-18 15:31")
     flow_0001(s)
     flow_0003(s)
     after(s)
@@ -143,7 +143,7 @@ class Env:
         self.crew = crew_seq(s, crew_cd)
         self.term = term_seq(s, TERM)
         self.pieces: tuple[int, int] | None = None
-        self.qi_serial: int | None = None  # 공정완료 직전 자주검사의 설계서 번호(05 7.20절: QI-2026-01568, QI-2027-00131)
+        self.qi_serial: int | None = None  # 공정완료 직전 자주검사의 설계서 번호(05 7.20절: QI-2026-01568, QI-2026-00131)
         self.joint_seq = {j.joint_no: j.joint_seq for j in s.scalars(select(_Joint()).where(_Joint().wo_seq == self.wo))}
 
     def ctx(self, emp):
@@ -326,29 +326,29 @@ def jn(abbr, a, b=None):
     return [f"{abbr}-CW-{n:03d}" for n in range(a, (b or a) + 1)]
 
 
-# ================================================================ 0001 과열기 코일 (12-18 ~ 12-30)
+# ================================================================ 0001 과열기 코일 (11-18 ~ 11-29)
 
 def flow_0001(s):
     from mes.demo_util import receive
     from mes.modules.wo.receive import wo_receive
     from mes.modules.wo.seed.s490_demo import ROWS, body
 
-    env = Env(s, "202612160001", "HPSH")
+    env = Env(s, "202611160001", "HPSH")
     env.qi_serial = 1568  # QI-2026-01568
     J = lambda a, b=None: jn("HPSH", a, b)  # noqa: E731
-    days = [("2026-12-18", [J(1, 2)]), ("2026-12-21", [J(3, 5), J(6, 8)]), ("2026-12-22", [J(9, 11), J(12, 14)]),
-            ("2026-12-23", [J(15, 17), J(18, 20)]), ("2026-12-24", [J(21, 23), J(24, 26)]), ("2026-12-25", [J(27, 29), J(30, 32)]),
-            ("2026-12-28", [J(33, 35), J(36, 38)]), ("2026-12-29", [J(39, 41), J(42, 44)]), ("2026-12-30", [J(45, 47), J(48)])]
+    days = [("2026-11-18", [J(1, 2)]), ("2026-11-21", [J(3, 5), J(6, 8)]), ("2026-11-22", [J(9, 11), J(12, 14)]),
+            ("2026-11-23", [J(15, 17), J(18, 20)]), ("2026-11-24", [J(21, 23), J(24, 26)]), ("2026-11-25", [J(27, 29), J(30, 32)]),
+            ("2026-11-27", [J(33, 35), J(36, 38)]), ("2026-11-28", [J(39, 41), J(42, 44)]), ("2026-11-29", [J(45, 47), J(48)])]
     first = True
     for d, parts in days:
         day = date.fromisoformat(d)
         n = sum(len(p) for p in parts)
         issued, used = round(n * 0.1 + 0.2, 2), round(n * 0.1, 2)
-        if first:  # 12-18: 오후에 시작(13:05), 절단·투입 뒤 용접
+        if first:  # 11-18: 오후에 시작(13:05), 절단·투입 뒤 용접
             r = start_result(env, at(f"{d} 13:04"), [("190027", "용접사"), ("X250031", "보조")])
-            cut_and_input(env, "MI202612180002", cut_emp="X250031", verify_emp="190027", when_cut=at(f"{d} 13:30"), when_verify=at(f"{d} 13:45"),
+            cut_and_input(env, "MI202611180002", cut_emp="X250031", verify_emp="190027", when_cut=at(f"{d} 13:30"), when_verify=at(f"{d} 13:45"),
                           result_seq=r["result_seq"])
-            iss = issue_cons(env, "MI202612170004", "190027", issued, at(f"{d} 13:50"))
+            iss = issue_cons(env, "MI202611170004", "190027", issued, at(f"{d} 13:50"))
             t = at(f"{d} 14:00")
             for j in parts[0]:
                 t = weld_joint(env, "190027", j, t, iss.issue_seq)
@@ -356,56 +356,56 @@ def flow_0001(s):
             return_cons(env, iss, "190027", issued, used, at(f"{d} 17:00"))
             first = False
             continue
-        iss = issue_cons(env, "MI202612170004", "190027", issued, at(f"{d} 08:02"))
+        iss = issue_cons(env, "MI202611170004", "190027", issued, at(f"{d} 08:02"))
         for k, joints in enumerate(parts):
             if not joints:
                 continue
-            last = d == "2026-12-30" and k == 1
+            last = d == "2026-11-29" and k == 1
             st = at(f"{d} 08:05") if k == 0 else (at(f"{d} 13:02") if last else at(f"{d} 13:05"))
             en = at(f"{d} 12:00") if k == 0 else (at(f"{d} 16:42") if last else at(f"{d} 16:55"))
             weld_session(env, "190027", iss, st, en, joints, workers=[("190027", "용접사")], proc_done=last)
         return_cons(env, iss, "190027", issued, used, at(f"{d} 17:00"))
-    # 12-30 16:42 ERP 완료 수신
-    receive(s, wo_receive, "IF-MES-02", "/if/v1/mes/work-orders", body(ROWS[0], s, seq_no=2, status="완료"), "2026-12-30 16:42", key="202612160001")
+    # 11-29 16:42 ERP 완료 수신
+    receive(s, wo_receive, "IF-MES-02", "/if/v1/mes/work-orders", body(ROWS[0], s, seq_no=2, status="완료"), "2026-11-29 16:42", key="202611160001")
 
 
-# ================================================================ 0003 증발기 코일 (12-31 ~ 01-16)
+# ================================================================ 0003 증발기 코일 (11-30 ~ 12-16)
 
 def flow_0003(s):
     from mes.demo_util import receive
     from mes.modules.wo.receive import wo_receive
     from mes.modules.wo.seed.s490_demo import ROWS, body
 
-    env = Env(s, "202612160003", "HPEV")
-    env.qi_serial = 131  # QI-2027-00131
+    env = Env(s, "202611160003", "HPEV")
+    env.qi_serial = 131  # QI-2026-00131
     J = lambda a, b=None: jn("HPEV", a, b)  # noqa: E731
-    # 12-31 절단·투입(WR202612310001)
-    r = start_result(env, at("2026-12-31 08:10"), [("190027", "용접사"), ("X250031", "보조")])
-    cut_and_input(env, "MI202612180003", cut_emp="X250031", verify_emp="190027", when_cut=at("2026-12-31 09:05"), when_verify=at("2026-12-31 09:15"),
+    # 11-30 절단·투입(WR202611300001)
+    r = start_result(env, at("2026-11-30 08:10"), [("190027", "용접사"), ("X250031", "보조")])
+    cut_and_input(env, "MI202611180003", cut_emp="X250031", verify_emp="190027", when_cut=at("2026-11-30 09:05"), when_verify=at("2026-11-30 09:15"),
                   result_seq=r["result_seq"], remnant_location="용접 1작업장 잔재 랙 R-2")  # 03 7.22절: 잔재 -03의 보관 위치
-    close_result(env, "190027", r["result_seq"], at("2026-12-31 12:00"))
+    close_result(env, "190027", r["result_seq"], at("2026-11-30 12:00"))
     P, S = ("190027", "용접사"), ("X250031", "보조")
-    TAG = "MI202612170005"
+    TAG = "MI202611170005"
     # (날짜, [세션: (시작, 끝, 이음, 옵션)], 불출, 사용)
     days = [
-        ("2027-01-04", [("08:05", "11:58", J(1, 3), {}), ("13:05", "16:55", J(4, 6), {})], 1.1, 0.6),
-        ("2027-01-05", [("08:00", "11:58", J(17, 18), dict(serial=3, first="08:40", workers=[P, S], special=("HPEV-CW-017",), swap=("HPEV-CW-017",))),
+        ("2026-12-04", [("08:05", "11:58", J(1, 3), {}), ("13:05", "16:55", J(4, 6), {})], 1.1, 0.6),
+        ("2026-12-05", [("08:00", "11:58", J(17, 18), dict(serial=3, first="08:40", workers=[P, S], special=("HPEV-CW-017",), swap=("HPEV-CW-017",))),
                         ("13:05", "16:50", J(15, 16) + J(19), {})], 2.0, 0.8),
-        ("2027-01-06", [("08:05", "11:58", J(20) + J(7, 8), {}), ("13:05", "16:55", J(9, 11), {})], 1.1, 0.6),
-        ("2027-01-07", [("08:05", "11:58", J(12, 14), {}), ("13:05", "16:55", J(21, 23), {})], 1.1, 0.6),
-        ("2027-01-08", [("08:05", "11:58", J(24, 26), {}), ("13:05", "16:55", J(27, 29), {})], 1.1, 0.6),
-        ("2027-01-09", [("08:05", "11:58", J(30, 32), {})], 0.8, 0.2),
-        ("2027-01-11", [("08:05", "11:58", J(33, 35), {}), ("13:05", "16:55", J(36, 38), dict(serial=7))], 1.1, 0.6),  # 0002·0006은 0004 RT(05 시연 seed)
-        ("2027-01-12", [("08:05", "11:58", J(39, 41), {}), ("13:05", "16:55", J(42, 44), {})], 1.1, 0.6),
-        ("2027-01-13", [("08:05", "11:58", J(45, 47), {}), ("13:05", "16:55", J(48, 50), {})], 1.1, 0.6),
-        ("2027-01-14", [("08:05", "12:00", J(51, 52), dict(serial=2, stop=[at("2027-01-14 09:40"), at("2027-01-14 10:10"), False, "크레인·운반 대기"])),
-                        ("13:00", "17:00", J(53, 55), dict(serial=5, workers=[P, S], remove=(at("2027-01-14 15:00"), "X250031", "자재 정리")))], 1.1, 0.6),
-        ("2027-01-16", [("08:02", "12:00", J(56, 58), dict(serial=3)),
+        ("2026-12-06", [("08:05", "11:58", J(20) + J(7, 8), {}), ("13:05", "16:55", J(9, 11), {})], 1.1, 0.6),
+        ("2026-12-07", [("08:05", "11:58", J(12, 14), {}), ("13:05", "16:55", J(21, 23), {})], 1.1, 0.6),
+        ("2026-12-08", [("08:05", "11:58", J(24, 26), {}), ("13:05", "16:55", J(27, 29), {})], 1.1, 0.6),
+        ("2026-12-09", [("08:05", "11:58", J(30, 32), {})], 0.8, 0.2),
+        ("2026-12-11", [("08:05", "11:58", J(33, 35), {}), ("13:05", "16:55", J(36, 38), dict(serial=7))], 1.1, 0.6),  # 0002·0006은 0004 RT(05 시연 seed)
+        ("2026-12-12", [("08:05", "11:58", J(39, 41), {}), ("13:05", "16:55", J(42, 44), {})], 1.1, 0.6),
+        ("2026-12-13", [("08:05", "11:58", J(45, 47), {}), ("13:05", "16:55", J(48, 50), {})], 1.1, 0.6),
+        ("2026-12-14", [("08:05", "12:00", J(51, 52), dict(serial=2, stop=[at("2026-12-14 09:40"), at("2026-12-14 10:10"), False, "크레인·운반 대기"])),
+                        ("13:00", "17:00", J(53, 55), dict(serial=5, workers=[P, S], remove=(at("2026-12-14 15:00"), "X250031", "자재 정리")))], 1.1, 0.6),
+        ("2026-12-16", [("08:02", "12:00", J(56, 58), dict(serial=3)),
                         ("13:00", "17:20", J(59, 60), dict(serial=7, workers=[P, S], proc_done=True,
-                                                                  remove=(at("2027-01-16 17:00"), "X250031", "퇴근")))], 1.3, 0.8),
+                                                                  remove=(at("2026-12-16 17:00"), "X250031", "퇴근")))], 1.3, 0.8),
     ]
-    # 반장 확인(03 7.22절): 01-14의 두 실적은 17:10, 01-16의 두 실적은 17:35에 박서준(`WC150-A` 반장)이 확인했다
-    confirm_at = {"2027-01-14": "17:10", "2027-01-16": "17:35"}
+    # 반장 확인(03 7.22절): 12-14의 두 실적은 17:10, 12-16의 두 실적은 17:35에 박서준(`WC150-A` 반장)이 확인했다
+    confirm_at = {"2026-12-14": "17:10", "2026-12-16": "17:35"}
     closed: dict[str, list[int]] = {}
 
     def foreman_confirm(d):
@@ -426,20 +426,20 @@ def flow_0003(s):
         if confirm_at.get(d, "99:99") < "17:30":  # 시각 순서대로: 17:10 확인 -> 17:30 용접재료 반납
             foreman_confirm(d)
         return_cons(env, iss, "190027", issued, used, at(f"{d} 17:30"))
-    receive(s, wo_receive, "IF-MES-02", "/if/v1/mes/work-orders", body(ROWS[2], s, seq_no=2, status="완료"), "2027-01-16 17:22", key="202612160003")
-    foreman_confirm("2027-01-16")  # 17:35 — 17:22 ERP 완료 수신 뒤
+    receive(s, wo_receive, "IF-MES-02", "/if/v1/mes/work-orders", body(ROWS[2], s, seq_no=2, status="완료"), "2026-12-16 17:22", key="202611160003")
+    foreman_confirm("2026-12-16")  # 17:35 — 17:22 ERP 완료 수신 뒤
 
 
 def after(s):
-    """3호기 일람표(01-11 10:20 확정), 자격 판정 갱신(아침 배치가 한 것처럼)."""
+    """3호기 일람표(12-11 10:20 확정), 자격 판정 갱신(아침 배치가 한 것처럼)."""
     from mes.modules.wd import qual_services as qs
     from mes.modules.wd.models import WdQualState, WdWelder
 
-    make_map(s, "202701070001", ("2027-01-11 10:00", "2027-01-11 10:20"),
+    make_map(s, "202612070001", ("2026-12-11 10:00", "2026-12-11 10:20"),
              [("CW", 48, dict(weld_position="5G", thk_mm="4.0", od_mm="38.1", wps_seq=wps_seq(s, "WPS-GT-012"), combo_no=2, _loc="C-01"))])
     e7018(s)
     welders = list(s.scalars(select(WdWelder)))
-    for day in ("2026-12-09", "2027-01-01", "2027-01-08", "2027-01-18"):
+    for day in ("2026-11-09", "2026-12-01", "2026-12-08", "2026-12-18"):
         freeze_at(f"{day} 05:10")
         for w in welders:
             for proc in ("GTAW", "SMAW"):
@@ -447,22 +447,22 @@ def after(s):
 
 
 def e7018(s):
-    """2027-01-15 ERP 출고 `202701150003`(E7018 20 KG, 작업지시 없음·2호기) -> 식별표 `MI202701150002`(WC151-A 임도현 11:30 대조 일치)
-    -> 13:00~14:00 건조 350°C(오븐 `OV-151`) -> 14:05 보관투입 120°C. 0005(01-25~)에서 불출 예정이라 불출은 하지 않는다.
+    """2026-12-15 ERP 출고 `202612150003`(E7018 20 KG, 작업지시 없음·2호기) -> 식별표 `MI202612150002`(WC151-A 임도현 11:30 대조 일치)
+    -> 13:00~14:00 건조 350°C(오븐 `OV-151`) -> 14:05 보관투입 120°C. 0005(12-25~)에서 불출 예정이라 불출은 하지 않는다.
     설계서의 `WC151-A` 반장은 01 seed에 없어 임도현이 한 것으로 했다(자체). 온도계(`TM-OV-151`)는 05 계측기 견본이 있어야 해서 적지 않았다."""
     from mes.modules.mt.seed.s580_demo import receive_and_tag, receive_issue
     from mes.modules.wd import cons_services as cs
 
-    receive_issue(s, "202701150003")  # ERP가 실제로 보낸 본문(10:04, 성적서 파일 참조 포함)을 그대로 받는다
-    set_serial(s, "MT_IDTAG", date(2027, 1, 15), None, 2)
-    no = receive_and_tag(s, "202701150003", 1, recv_at="2027-01-15 11:10", tag_at="2027-01-15 11:20", verify_at="2027-01-15 11:30",
+    receive_issue(s, "202612150003")  # ERP가 실제로 보낸 본문(10:04, 성적서 파일 참조 포함)을 그대로 받는다
+    set_serial(s, "MT_IDTAG", date(2026, 12, 15), None, 2)
+    no = receive_and_tag(s, "202612150003", 1, recv_at="2026-12-15 11:10", tag_at="2026-12-15 11:20", verify_at="2026-12-15 11:30",
                          heat="E7-12031", worker="160022", term="POP-P1-007", location="용접 2작업장 자재 랙")
-    assert no == "MI202701150002", no
+    assert no == "MI202612150002", no
     tag = tag_seq_of(s, no)
     w, term = worker_seq(s, "160022"), term_seq(s, "POP-P1-007")
-    d1, d2 = at("2027-01-15 13:00"), at("2027-01-15 14:00")
+    d1, d2 = at("2026-12-15 13:00"), at("2026-12-15 14:00")
     T(d2)
     cs.cons_dry_record(tag, "건조", "OV-151", 350, start_at=d1, end_at=d2, by_worker=w, term_seq=term, now=d2, session=s)
-    T(at("2027-01-15 14:05"))
-    cs.cons_dry_record(tag, "보관투입", "OV-151", 120, start_at=at("2027-01-15 14:05"), by_worker=w, term_seq=term, now=at("2027-01-15 14:05"),
+    T(at("2026-12-15 14:05"))
+    cs.cons_dry_record(tag, "보관투입", "OV-151", 120, start_at=at("2026-12-15 14:05"), by_worker=w, term_seq=term, now=at("2026-12-15 14:05"),
                        session=s)

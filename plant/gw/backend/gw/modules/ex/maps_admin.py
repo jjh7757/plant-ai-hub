@@ -444,7 +444,7 @@ def _check_amount_rule(s: Session, m: ExDocMap, errs: Errors) -> None:
 
 
 def _sample(typ: str, label: str, n: int = 1) -> Any:
-    return {"숫자": n, "금액": 1000000 * n, "날짜": date(2026, 11, 18).isoformat()}.get(typ, f"〈{label}〉")
+    return {"숫자": n, "금액": 1000000 * n, "날짜": date(2026, 10, 18).isoformat()}.get(typ, f"〈{label}〉")
 
 
 def preview(s: Session, map_seq: int) -> dict:

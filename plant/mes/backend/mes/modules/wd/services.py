@@ -84,7 +84,7 @@ def welder_check(worker_seq: int, weld_process: str, wps_no: str | None = None, 
     `wps_no` = WPS 번호(없으면 None. 있으면 그 WPS의 유효 개정의 층·F번호·자세까지 대조), `d` = 기준 날짜(없으면 오늘, `clock`).
 
     출력(dict, 설계서 키): `result`(4503 이름: `유효`·`만료임박`·`만료`·`취소`·`자격없음`), `qual_no`(지배하는 WPQ 번호, 없으면 None. 정함),
-    `expire_date`, `last_used_date`, `message`(7.4절 표의 문구 예: "GTAW 연속성 만료(2027-01-08, 마지막 사용 2026-07-08)").
+    `expire_date`, `last_used_date`, `message`(7.4절 표의 문구 예: "GTAW 연속성 만료(2026-12-08, 마지막 사용 2026-06-08)").
 
     오류 때의 동작(정함): 예외를 내지 않는다. 용접사 미등록·정지, 계약기간 밖(01 `worker_active` 거짓), 알 수 없는 프로세스, WPS 번호 없음은 모두
     `result = 자격없음`과 그 이유를 `message`에 적어 돌려준다. 판정 계산(`qual_judge`)은 `WD.QUAL.DAILY`·POP 패스 저장과 같은 한 계산이다.

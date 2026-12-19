@@ -86,15 +86,15 @@ def test_query_seed_p1(admin, db):  # 시연 자료 3.6절: P1 조업구분(주�
 
     with db() as s:
         p1 = s.scalars(select(MdPlant).where(MdPlant.biz_unit_cd == "P1")).one().plant_seq
-    r = _q(admin, p1, base_date="2027-01-18")
+    r = _q(admin, p1, base_date="2026-12-18")
     shifts = {code_name(x["shift_kind"]): x for x in r["shift"]["rows"]}
     assert shifts["주간"]["start_time"] == "08:00" and shifts["주간"]["break1_from"] == "12:00" and not shifts["주간"]["crosses_midnight"]
     assert shifts["야간"]["end_time"] == "05:00" and shifts["야간"]["crosses_midnight"] is True
     pats = r["pattern"]["rows"]
     assert [p["crew_cd"] for p in pats] == ["WC150-A"] and pats[0]["pattern_nm"] == "2교대(주간·야간)"
-    assert pats[0]["from_date"] == "2027-01-18" and pats[0]["to_date"] == "2027-02-28"
+    assert pats[0]["from_date"] == "2026-12-18" and pats[0]["to_date"] == "2027-01-31"
     # 기준일이 패턴 끝 뒤면 패턴이 보이지 않는다
-    assert _q(admin, p1, base_date="2027-03-01")["pattern"]["rows"] == []
+    assert _q(admin, p1, base_date="2027-02-01")["pattern"]["rows"] == []
 
 
 def test_72_scope(make_user, login_as, db, make_plant):  # 01 7.2: 읽기 공장만 조회, 쓰기 공장만 저장

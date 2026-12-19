@@ -54,9 +54,9 @@ def test_query_rows_and_samples(make_user, login_as):  # 3.3절: 규칙 15개, �
     y = clock.today()
     assert rules["PP_RESULT"]["sample"] == f"WR{y:%Y%m%d}0001"
     assert rules["QI_INSP"]["sample"] == f"QI-{y:%Y}-00001"
-    assert rules["MT_PIECE"]["sample"] == "MI202612180003-01"  # (P) 견본 부모값은 저장된 견본번호에서 되찾는다
+    assert rules["MT_PIECE"]["sample"] == "MI202611180003-01"  # (P) 견본 부모값은 저장된 견본번호에서 되찾는다
     assert rules["WD_JOINT"]["sample"] == "HPEV-CW-001"
-    assert rules["DB_BOOK"]["sample"] == "DB-HRS-260302-001-01" and rules["QI_ITP"]["sample"] == "ITP-202612150002"
+    assert rules["DB_BOOK"]["sample"] == "DB-HRS-260202-001-01" and rules["QI_ITP"]["sample"] == "ITP-202611150002"
     assert rules["PP_RESULT"]["updated_by_nm"] is not None or "updated_at" in rules["PP_RESULT"]
     t = rules["SY_TERM"]
     assert t["unit_c"] == "공장" and t["parent_desc"] is None and t["sample"].startswith("POP-") and t["sample"].endswith("-001")
@@ -69,7 +69,7 @@ def test_update_rule_changes_next_no_and_logs(make_user, login_as, db):  # 7.7 �
     r = _save(c, _u(row, serial_len=6, pattern="QC-(A)-(B)", remark="시험"))
     assert r.status_code == 200, r.text
     with db() as s:
-        assert core.next_no("QI_INSP", date(2027, 1, 11), session=s) == "QC-2027-000001"
+        assert core.next_no("QI_INSP", date(2026, 12, 11), session=s) == "QC-2026-000001"
     new = _rules(c)["QI_INSP"]
     assert new["pattern"] == "QC-(A)-(B)" and new["serial_len"] == 6 and new["remark"] == "시험"
     assert new["sample"] == f"QC-{clock.today():%Y}-000001"
@@ -85,7 +85,7 @@ def test_auto_yn_off_returns_none(make_user, login_as, db):  # 7.7 1: 자동생�
     c = _sysadmin(make_user, login_as)
     assert _save(c, _u(_rules(c)["PP_RESULT"], auto_yn=False)).status_code == 200
     with db() as s:
-        assert core.next_no("PP_RESULT", date(2027, 1, 11), session=s) is None
+        assert core.next_no("PP_RESULT", date(2026, 12, 11), session=s) is None
 
 
 def test_pattern_validation(make_user, login_as):  # 5.13: (B)가 한 번 이하, 고정 문자, 짝
@@ -152,11 +152,11 @@ def test_cannot_shrink_below_issued(make_user, login_as, db):  # 이미 낸 번�
 def test_warning_when_rule_already_issued(make_user, login_as, db):  # 5.13: 이미 번호를 낸 규칙의 구성정의를 바꾸면 경고
     c = _sysadmin(make_user, login_as)
     with db() as s:
-        assert core.next_no("NC_NCR", date(2027, 1, 11), session=s) == "NCR-2027-0001"
+        assert core.next_no("NC_NCR", date(2026, 12, 11), session=s) == "NCR-2026-0001"
     r = _save(c, _u(_rules(c)["NC_NCR"], pattern="NC-(A)-(B)"))
     assert r.status_code == 200 and "경고" in r.json()["message"] and "다음 번호부터" in r.json()["message"]
     with db() as s:  # 다음 번호는 새 줄기로 센다
-        assert core.next_no("NC_NCR", date(2027, 1, 11), session=s) == "NC-2027-0001"
+        assert core.next_no("NC_NCR", date(2026, 12, 11), session=s) == "NC-2026-0001"
     r = _save(c, _u(_rules(c)["TR_CASE"], remark="새로 낸 적 없는 규칙"))  # 번호를 낸 적 없으면 경고가 없다
     assert r.status_code == 200 and "경고" not in r.json()["message"]
     r = _save(c, _u(_rules(c)["NC_NCR"], remark="구성정의는 그대로"))  # 구성정의가 안 바뀌면 경고 없음

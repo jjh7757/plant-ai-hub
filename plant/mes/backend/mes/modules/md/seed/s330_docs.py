@@ -1,7 +1,7 @@
 """시연 표준류·도면 (MES 01 7.16절 "표준류·도면 (01-19, 01-20)", 개요 10절).
 
-- 작업표준서 `WI-P50-003` Rev.4(2026-11-02 시행, 대외비/자사, 발췌본 사내), 검사기준서 `IS-P70-001` Rev.3(2026-10-05, 대외비/자사),
-  도면 `D-HRS260302-HPEV-001`·`D-HRS260302-HPSH-001` Rev.B(2026-09-15, 대외비/자사)와 연결 품목(품목 seed가 도면번호를 건 호기 품목).
+- 작업표준서 `WI-P50-003` Rev.4(2026-10-02 시행, 대외비/자사, 발췌본 사내), 검사기준서 `IS-P70-001` Rev.3(2026-09-05, 대외비/자사),
+  도면 `D-HRS260202-HPEV-001`·`D-HRS260202-HPSH-001` Rev.B(2026-08-15, 대외비/자사)와 연결 품목(품목 seed가 도면번호를 건 호기 품목).
 - 실제 PDF가 없으므로 쪽 수만 맞춘 자리표시 PDF를 만들어 본문 묶음에 올린다. 앞 개정(Rev.0~3, Rev.A)은 폐지 상태로 둔다.
 - 문서번호는 채번(`next_no`)으로 낸다: `WI-P50-003`이 나오도록 세 번 불러 001·002는 낸 번호로만 남긴다(다음 새 문서는 004).
 - ORDER 330: 작성자·승인자(오세훈·박서준·윤가람·강태민)의 관리 화면 계정이 300대 seed에 있어서 그 뒤에 둔다(지시 ORDER 260과 다름, 보고).
@@ -90,13 +90,13 @@ def _drawing(s, drawing_no: str, title: str, sheets: int, drafter: int, approver
         s.add(MdDrawingItem(dwg_seq=dwg.dwg_seq, item_seq=it.item_seq))
     secret = code("1511", "대외비", session=s)
     for rev_no, cur in (("A", False), ("B", True)):
-        eff = date(2026, 9, 15) if cur else date(2026, 6, 1)
+        eff = date(2026, 8, 15) if cur else date(2026, 5, 1)
         rev = MdDrawingRev(dwg_seq=dwg.dwg_seq, rev_no=rev_no, status=code("1510", "유효" if cur else "폐지", session=s),
                            change_summary="설계 승인본" if cur else "초판", effective_from=eff, sec_grade=secret,
                            data_origin=code("1512", "자사", session=s), sheet_count=sheets, attach_group_seq=0,
                            registered_by=drafter, approved_by=approver,
                            approved_at=datetime.combine(eff, datetime.min.time()),
-                           obsoleted_at=None if cur else datetime(2026, 9, 15))
+                           obsoleted_at=None if cur else datetime(2026, 8, 15))
         s.add(rev)
         s.flush()
         rev.attach_group_seq = _group(s, "md_drawing_rev", rev.dwg_rev_seq, "대외비", f"{drawing_no} Rev.{rev_no}",
@@ -116,11 +116,11 @@ def run(s):
     wc170 = s.scalars(select(MdWorkcenter).where(MdWorkcenter.wc_cd == "WC170")).first()
     if rt is None or wc150 is None or wc170 is None:
         return
-    _std(s, "작업표준서", "MD_STD_WI", "P50", "튜브 맞대기 원주 용접(GTAW) 작업표준서", "WPS-GT-012 Rev.2", 4, date(2026, 11, 2),
+    _std(s, "작업표준서", "MD_STD_WI", "P50", "튜브 맞대기 원주 용접(GTAW) 작업표준서", "WPS-GT-012 Rev.2", 4, date(2026, 10, 2),
          users["박서준"], users["윤가람"], {"routing_seq": rt.routing_seq, "wc_seq": wc150.wc_seq}, 4, True,
          ["개선 가공, 퍼지, 예열·층간 온도, 용접 조건, 자주검사 항목"])
-    _std(s, "검사기준서", "MD_STD_IS", "P70", "튜브 맞대기 용접부 방사선투과검사 기준서", None, 3, date(2026, 10, 5),
+    _std(s, "검사기준서", "MD_STD_IS", "P70", "튜브 맞대기 용접부 방사선투과검사 기준서", None, 3, date(2026, 9, 5),
          users["윤가람"], users["강태민"], {"routing_seq": rt.routing_seq, "wc_seq": wc170.wc_seq}, 3, False,
          ["RT 촬영 조건, 판독 기준, 합격 판정"])
-    _drawing(s, "D-HRS260302-HPEV-001", "고압 증발기 코일 조립도", 6, users["윤가람"], users["오세훈"])
-    _drawing(s, "D-HRS260302-HPSH-001", "고압 과열기 코일 조립도", 5, users["윤가람"], users["오세훈"])
+    _drawing(s, "D-HRS260202-HPEV-001", "고압 증발기 코일 조립도", 6, users["윤가람"], users["오세훈"])
+    _drawing(s, "D-HRS260202-HPSH-001", "고압 과열기 코일 조립도", 5, users["윤가람"], users["오세훈"])

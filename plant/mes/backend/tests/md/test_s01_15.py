@@ -18,7 +18,7 @@ from mes.modules.md.models import (
 from .helpers import err_fields, only
 
 P = "/api/v1/mes/md/01-15"
-SEED_ITEM = "HRS-260302-001-02-HPSH"
+SEED_ITEM = "HRS-260202-001-02-HPSH"
 
 
 def _q(c, **cond):
@@ -77,11 +77,11 @@ def test_def(admin):  # 01 5.15: 버튼·조회조건·시트 열·탭·Jump (�
 
 def test_query_seed_and_filters(admin):  # 시연 자료(10.2절): 2호기 품목 셋의 프로젝트번호·약호·도면번호
     r = _row(admin, SEED_ITEM)
-    assert r["item_name"] == "[2호기] 고압 과열기 코일" and r["item_abbr"] == "HPSH" and r["erp_pjt_no"] == "HRS-260302-001"
+    assert r["item_name"] == "[2호기] 고압 과열기 코일" and r["item_abbr"] == "HPSH" and r["erp_pjt_no"] == "HRS-260202-001"
     assert r["sec_grade_nm"] == "대외비" and r["data_origin_nm"] == "자사" and r["proc_type_nm"] == "사내제작" and r["unit_order"] is None
-    assert r["drawing_no"] == "D-HRS260302-HPSH-001" and r["masked"] is False and r["erp_changed_at"]
-    pj = {x["item_no"] for x in _q(admin, erp_pjt_no="HRS-260302-001")}
-    assert {SEED_ITEM, "HRS-260302-001-02-HPEV", "HRS-260302-001-01-HPDR"} <= pj and "RM-TB-213T22-3840" not in pj
+    assert r["drawing_no"] == "D-HRS260202-HPSH-001" and r["masked"] is False and r["erp_changed_at"]
+    pj = {x["item_no"] for x in _q(admin, erp_pjt_no="HRS-260202-001")}
+    assert {SEED_ITEM, "HRS-260202-001-02-HPEV", "HRS-260202-001-01-HPDR"} <= pj and "RM-TB-213T22-3840" not in pj
     assert [x["item_no"] for x in _q(admin, item_no="CM-ER90SB3")] == ["CM-ER90SB3-24"]
     assert [x["item_no"] for x in _q(admin, item_name="용접봉 ER70")] == ["CM-ER70S2-24"]
     assert {x["asset_name"] for x in _q(admin, asset_name="원자재")} == {"원자재"}
@@ -100,7 +100,7 @@ def test_detail_routing_and_ipwc(admin):  # 01 5.15 탭 [공정흐름]: 시연 �
         (10, "P50 용접", "WC150 용접 1작업장", True), (20, "P70 비파괴검사", "WC170 비파괴검사실", True)]
     assert s["ipwc"]["rows"][0]["proc_item_no"] == SEED_ITEM and s["bom"]["rows"] == [] and "doc" in s
     # 헤더 조립체는 HWELD 하나
-    hd = _detail(admin, _row(admin, "HRS-260302-001-02-HPHD")["item_seq"])
+    hd = _detail(admin, _row(admin, "HRS-260202-001-02-HPHD")["item_seq"])
     assert [r["routing_cd"] for r in hd["routing"]["rows"]] == ["HWELD"] and len(hd["rstep"]["rows"]) == 1
     # 위 시트의 유형을 고르면 그 유형의 순서·워크센터만 다시 준다(from=routing)
     rseq = s["routing"]["rows"][0]["routing_seq"]

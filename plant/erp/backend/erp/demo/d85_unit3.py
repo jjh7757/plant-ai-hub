@@ -4,12 +4,12 @@
 
 | 일시 | 일 | 번호 |
 |---|---|---|
-| 2027-01-06 09:00 | 생산사업장별생산품목: 3호기 고압 과열기 코일(HPSH → CWELD, 생산부서 용접팀 `D630`) | |
-| 2027-01-06 09:10 | 3호기 생산의뢰 1행(HPSH, 수량 1 EA, WBS 4.9.3 `[3호기] 고압 모듈 용접`) | 의뢰 `202701060001` |
-| 2027-01-06 09:20 | 주간생산계획 1행 저장 → 일괄확정 | 계획 `202701060001` |
-| 2027-01-07 09:00 | 작업지시생성 → IF-MES-02 2건 | `202701070001`(P50 WC150), `202701070002`(P70 WC170) |
+| 2026-12-06 09:00 | 생산사업장별생산품목: 3호기 고압 과열기 코일(HPSH → CWELD, 생산부서 용접팀 `D630`) | |
+| 2026-12-06 09:10 | 3호기 생산의뢰 1행(HPSH, 수량 1 EA, WBS 4.9.3 `[3호기] 고압 모듈 용접`) | 의뢰 `202612060001` |
+| 2026-12-06 09:20 | 주간생산계획 1행 저장 → 일괄확정 | 계획 `202612060001` |
+| 2026-12-07 09:00 | 작업지시생성 → IF-MES-02 2건 | `202612070001`(P50 WC150), `202612070002`(P70 WC170) |
 
-MES 시연 seed의 3호기 행(품번 `HRS-260302-001-03-HPSH`, 공정흐름 CWELD, 작업예정일 0001 = 2027-01-18, 0002 = 2027-02-05, 납기 2027-02-05)을 그대로 따랐다.
+MES 시연 seed의 3호기 행(품번 `HRS-260202-001-03-HPSH`, 공정흐름 CWELD, 작업예정일 0001 = 2026-12-18, 0002 = 2027-01-05, 납기 2027-01-05)을 그대로 따랐다.
 MES seed는 3호기 WBS를 4.6.3으로 넣었지만 WBS의 원천은 PMS이고 PMS 템플릿에서 `[3호기] 고압 모듈 용접`은 4.9.3이다(대조 문서 4절 2번).
 ERP는 PMS가 보낸 WBS(`pj_wbs`)에서 이름으로 찾아 그 작업 키를 쓴다.
 """
@@ -29,7 +29,7 @@ ORDER = 85
 
 WBS_NAME = "[3호기] 고압 모듈 용접"
 ITEM = f"{P1}-03-HPSH"
-DATES = ("2027-01-18", "2027-02-05", "2027-02-05")  # 계획시작(= 0001 작업예정일), 계획완료(= 0002 작업예정일), 납기
+DATES = ("2026-12-18", "2027-01-05", "2027-01-05")  # 계획시작(= 0001 작업예정일), 계획완료(= 0002 작업예정일), 납기
 
 
 def wbs_no(s) -> str:
@@ -47,7 +47,7 @@ def _site_item(s) -> None:
     it = u.item_by_no(s, ITEM)
     d630 = u.dept_by_cd(s, "D630").dept_seq
     wh = s.scalars(select(DaWh).where(DaWh.wh_cd == "P1-MAT")).one().wh_seq
-    with u.as_user(s, PROD, "2027-01-06 09:00") as p:
+    with u.as_user(s, PROD, "2026-12-06 09:00") as p:
         _require_rw(s, p, "FrmWPDSiteItem")
         u.screen_save(s, p, "FrmWPDSiteItem", sheets={"sheet1": [{
             "_state": "A", "item_seq": it.item_seq, "routing_seq": _routing(s, "CWELD").routing_seq, "prod_dept_seq": d630, "in_wh_seq": wh,
@@ -57,10 +57,10 @@ def _site_item(s) -> None:
 def run(s) -> None:
     no = wbs_no(s)
     _site_item(s)
-    req = request(s, "2027-01-06 09:10", [dict(pjt=P1, unit=f"{P1}-03", wbs=no, item_no=ITEM, due=DATES[2])])
-    assert req.req_no == "202701060001", req.req_no
-    plans = plan(s, "2027-01-06 09:20", req, [DATES])
-    assert [x.plan_no for x in plans] == ["202701060001"], [x.plan_no for x in plans]
-    wos = create_wo(s, "2027-01-07 09:00", plans)
-    assert [w.wo_no for w in wos] == ["202701070001", "202701070002"], [w.wo_no for w in wos]
+    req = request(s, "2026-12-06 09:10", [dict(pjt=P1, unit=f"{P1}-03", wbs=no, item_no=ITEM, due=DATES[2])])
+    assert req.req_no == "202612060001", req.req_no
+    plans = plan(s, "2026-12-06 09:20", req, [DATES])
+    assert [x.plan_no for x in plans] == ["202612060001"], [x.plan_no for x in plans]
+    wos = create_wo(s, "2026-12-07 09:00", plans)
+    assert [w.wo_no for w in wos] == ["202612070001", "202612070002"], [w.wo_no for w in wos]
     u.mark_outbox_sent(s, delay=timedelta(minutes=2))

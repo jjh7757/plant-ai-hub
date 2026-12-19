@@ -1,6 +1,6 @@
 // 표시 형식. 서버 시각은 한국 표준시의 ISO 글(시간대 없음)이다.
 
-/** `2027-01-19T07:30:12` → `2027-01-19 07:30` (초는 `withSec`일 때만) */
+/** `2026-12-19T07:30:12` → `2026-12-19 07:30` (초는 `withSec`일 때만) */
 export function dt(v: string | null | undefined, withSec = false): string {
   if (!v) return "";
   const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?/.exec(v);

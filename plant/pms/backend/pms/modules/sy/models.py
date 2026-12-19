@@ -393,7 +393,7 @@ class NtItem(Base, CreatedMixin):
     recipient_seq: Mapped[int] = mapped_column(Int, ForeignKey("sy_user.user_seq"))
     base_date: Mapped[date] = mapped_column(D)  # 배치 기준일(즉시는 넣은 날)
     dedup_key: Mapped[str] = mapped_column(NStr(100))
-    merge_key: Mapped[str | None] = mapped_column(NStr(100))  # 7.8절 합치기. 예 `NCR:NCR-2027-0031`
+    merge_key: Mapped[str | None] = mapped_column(NStr(100))  # 7.8절 합치기. 예 `NCR:NCR-2026-0031`
     pjt_seq: Mapped[int | None] = mapped_column(Int)
     ref_table: Mapped[str | None] = mapped_column(Str(50))
     ref_seq: Mapped[int | None] = mapped_column(BigId)

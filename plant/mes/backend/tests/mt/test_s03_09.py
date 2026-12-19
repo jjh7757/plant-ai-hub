@@ -17,7 +17,7 @@ from ..pp.helpers import FOREMAN, at, freeze, setup_wo, start, worker_seq
 from .util import p1_seq, receive_tag, user_as
 
 P = "/api/v1/mes/mt/03-09"
-PJT = dict(pjt_no="HRS-260302-001", unit_no="2")
+PJT = dict(pjt_no="HRS-260202-001", unit_no="2")
 
 
 @pytest.fixture(autouse=True)
@@ -80,7 +80,7 @@ def test_view_by_workorder_and_default_status(db, world, make_user, login_as):  
     assert j["sheets"]["by_item"]["rows"] == [] and len(rows) == 2 and all(r["status_nm"] == "투입" for r in rows)
     a = next(r for r in rows if r["erp_wo_no"] == "TS090001")
     assert a["input_kind_nm"] == "식별표" and a["tag_no"] == world["tag1"] and a["heat_no"] == "T-HEAT-S1" and a["lot_no"] == "TL-LOT-S1"
-    assert a["pjt_no"] == "HRS-260302-001" and a["unit_name"] and a["proc_name"] and a["wo_item_name"] and a["item_name"] and a["item_no"] and a["spec"]
+    assert a["pjt_no"] == "HRS-260202-001" and a["unit_name"] and a["proc_name"] and a["wo_item_name"] and a["item_name"] and a["item_no"] and a["spec"]
     assert a["qty"] == "4" and a["unit_cd"] == "M" and a["input_by_name"] and a["send_state_name"] is None and a["mill_cert_no"] == "T-MTC-0001"
     b = next(r for r in rows if r["erp_wo_no"] == "TS090002")
     assert b["input_kind_nm"] == "피스" and b["piece_no"] and b["qty"] == "3"
@@ -97,7 +97,7 @@ def test_view_by_item(db, world, make_user, login_as):  # 5.21 자재별: 자재
     rows = j["sheets"]["by_item"]["rows"]
     assert j["sheets"]["by_wo"]["rows"] == [] and len(rows) == 2 and j["sheets"]["by_item"]["total"]["item_name"] == "합계 2건"
     a = next(r for r in rows if r["erp_wo_no"] == "TS090001")
-    assert a["item_name"] and a["wo_item_name"] and a["pjt_no"] == "HRS-260302-001" and a["unit_no"] == "2" and a["result_no"] and a["input_at"]
+    assert a["item_name"] and a["wo_item_name"] and a["pjt_no"] == "HRS-260202-001" and a["unit_no"] == "2" and a["result_no"] and a["input_at"]
     assert c.post(f"{P}/query", json={"cond": {"plant_seq": p1_seq(db), "view": "엉뚱"}}).status_code == 422
 
 
@@ -105,7 +105,7 @@ def test_filters(db, world, make_user, login_as):  # 5.21 조회조건: 투입�
     c = user_as(make_user, login_as, "t_pc_s09c", ["PRODCTL"])
     n = lambda **k: len(_q(c, db, **k)["sheets"]["by_wo"]["rows"])  # noqa: E731
     assert n(input_from="2027-01-19", input_to="2027-01-19", erp_wo_no="TS09") == 2 and n(input_from="2027-01-20") == 0 and n(input_to="2027-01-18") == 0
-    assert n(pjt_no="HRS-260302", erp_wo_no="TS09") == 2 and n(unit_no="9", erp_wo_no="TS09") == 0
+    assert n(pjt_no="HRS-260202", erp_wo_no="TS09") == 2 and n(unit_no="9", erp_wo_no="TS09") == 0
     assert n(erp_wo_no="TS090002") == 1
     from mes.modules.pp.models import PpResult
 

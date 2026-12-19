@@ -100,7 +100,7 @@ FUNCS = [
 PROC_WCS = [
     ("P10", "WC110", True, None), ("P20", "WC120", True, None), ("P30", "WC130", True, None), ("P40", "WC140", True, None),
     ("P50", "WC150", True, None),
-    ("P50", "WC151", False, "2026-12-17 오세훈 등록. 헤더 용접 자격자 배치, 1작업장 부하 분산"),
+    ("P50", "WC151", False, "2026-11-17 오세훈 등록. 헤더 용접 자격자 배치, 1작업장 부하 분산"),
     ("P60", "WC160", True, None), ("P70", "WC170", True, None), ("P80", "WC180", True, None), ("P90", "WC190", True, None),
 ]
 

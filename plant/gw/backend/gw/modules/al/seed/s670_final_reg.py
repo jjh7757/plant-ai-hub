@@ -1,6 +1,6 @@
 """전결 규정 1판과 행(3.6절), 직책 서열(3.7절). 금액은 부가세를 뺀 원화.
 
-1판: 적용 시작일 2026-03-02, 상태 `확정`, 확정자 `SYSTEM`(seed), 근거 결재 문서 없음(seed는 `al.reg_need_doc`의 예외), 개정 사유
+1판: 적용 시작일 2026-02-02, 상태 `확정`, 확정자 `SYSTEM`(seed), 근거 결재 문서 없음(seed는 `al.reg_need_doc`의 예외), 개정 사유
 "시스템 사용 시작". 확정일시는 적용 시작일 0시(설계서가 비운 값). "전결 최소 직책"이 `대표`인 행이 "전결 없음"이고 그 행의
 "대결자 전결"은 설계서가 `—`라 0으로 넣는다.
 """
@@ -20,7 +20,7 @@ from ..models import AlDutyRank, AlFinalReg, AlFinalRegRow
 
 ORDER = 670
 
-EFFECTIVE_FROM = date(2026, 3, 2)
+EFFECTIVE_FROM = date(2026, 2, 2)
 M5, M5E = Decimal(50_000_000), Decimal(500_000_000)
 M10, M100 = Decimal(10_000_000), Decimal(100_000_000)
 
@@ -52,7 +52,7 @@ def run(s):
     sysu = system_user("SYSTEM", session=s)
     reg = AlFinalReg(reg_rev=1, reg_name="위임전결 규정(결재 금액)", status=code("2512", "확정", session=s),
                      effective_from=EFFECTIVE_FROM, change_reason="시스템 사용 시작", basis_doc_id=None, confirmed_by=sysu,
-                     confirmed_at=datetime(2026, 3, 2, 0, 0, 0))
+                     confirmed_at=datetime(2026, 2, 2, 0, 0, 0))
     s.add(reg)
     s.flush()
     forms = {f.form_cd: f.form_seq for f in s.scalars(select(FmForm))}

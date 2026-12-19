@@ -9,10 +9,10 @@
 
 | 자리 | 뜻 |
 |---|---|
-| `head` | `pjt_seq`(+`pjt_no`·`pjt_nm`)·카드 다섯: `budget_total`·`exec_total`(집행 기준 누계)·`other_total`·`other_label`·`balance_total`·`exec_rate`·`low_bal_cnt`(문턱 미만 **과목 수**, 초과 포함)·`over_budget_cnt`. `last_recv_at`(최근 수신)·`last_confirmed_ym`·`confirm_text`(`최근 수신 2027-01-17 23:10 · 2026-12까지 확정`)·`has_provisional`·`no_cost`(참이면 `empty_message`를 보인다)·`notice`·`basis`·`ym_from`·`ym_to` |
+| `head` | `pjt_seq`(+`pjt_no`·`pjt_nm`)·카드 다섯: `budget_total`·`exec_total`(집행 기준 누계)·`other_total`·`other_label`·`balance_total`·`exec_rate`·`low_bal_cnt`(문턱 미만 **과목 수**, 초과 포함)·`over_budget_cnt`. `last_recv_at`(최근 수신)·`last_confirmed_ym`·`confirm_text`(`최근 수신 2026-12-17 23:10 · 2026-11까지 확정`)·`has_provisional`·`no_cost`(참이면 `empty_message`를 보인다)·`notice`·`basis`·`ym_from`·`ym_to` |
 | `accts` 예산과목별 (탭) | 예산분류 소계 줄(`row_kind` `group`) 아래에 그 분류의 과목 줄(`acct`). 분류의 순서는 그 분류에 든 과목 순서(`sort_no`)의 가장 작은 값. 열은 `group_name`·`acct_name`·`budget_amt`(+`degree_text`)·`appro_cum`·`appro_rate`·`cost_cum`·`cost_rate`·`balance`·`bal_rate`·`bal_text`(`미만`·`초과`·`예산 없음`)·`month_amt`(조회 끝 달의 집행 기준 월 집행액)·`month_prov`. `total`이 합계 줄 |
 | `month_chart` 월별 (탭) | `월별 집행 추이`: 달마다 `ym`·`ym_text`·`amt`·`cum_amt`·`budget_total`(예산 가로선)·`is_provisional`(빗금) |
-| `month_table` 월별 (탭) | 행 = 예산과목, 열 = 연월(최근 12개월). 열은 응답의 `columns`(`m_YYYYMM`, 라벨 `2027-01 잠정`·`2026-12 확정`)이고 `sum`이 맨 오른쪽 합계 |
+| `month_table` 월별 (탭) | 행 = 예산과목, 열 = 연월(최근 12개월). 열은 응답의 `columns`(`m_YYYYMM`, 라벨 `2026-12 잠정`·`2026-11 확정`)이고 `sum`이 맨 오른쪽 합계 |
 
 받은 적이 없는 달은 0이다. 프로젝트에 비용 행이 하나도 없으면 `no_cost`가 참이다.
 """

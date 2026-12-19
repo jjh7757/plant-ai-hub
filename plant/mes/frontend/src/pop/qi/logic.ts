@@ -40,7 +40,7 @@ export const itpLabelBad = (itpOk: boolean) => !itpOk;
 
 // ---------------------------------------------------------------- 시각
 
-/** `2026-12-09T10:30:00` → `12-09 10:30` */
+/** `2026-11-09T10:30:00` → `11-09 10:30` */
 export const mdhm = (iso: string | null | undefined) => (iso ? `${iso.slice(5, 10)} ${iso.slice(11, 16)}` : "—");
 /** 서버 시각 → `<input type="datetime-local">` 값 `YYYY-MM-DDTHH:MM` */
 export const toLocalInput = (iso: string | null | undefined) => (iso ? iso.slice(0, 16) : "");

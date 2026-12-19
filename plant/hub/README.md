@@ -13,10 +13,10 @@ uv run hub serve                         # http://127.0.0.1:8500  (HUB_DOCS=1이
 # HUB_TOML=<경로>를 주면 저장소의 hub.toml 대신 그 파일을 읽는다(점검용 임시 설정). 시작 때 감사 `설정변경`의 해시도 그 파일의 것
 uv run hub worker                        # 예약 작업 실행기 (--once 한 번만)
 $env:HUB_EXEC_ENC_KEY="…"; uv run hub executor   # 승인 실행기(2초 간격, --once 한 번만). 이 키는 이 프로세스에만 준다
-uv run hub job run OPS.MORNING [--since 2027-01-18T00:00:00]   # 예약 작업 하나를 지금 수동 실행
+uv run hub job run OPS.MORNING [--since 2026-12-18T00:00:00]   # 예약 작업 하나를 지금 수동 실행
 uv run hub agent setup ../../agents/ops_morning/manifest.json --env-file ../../agents/ops_morning/.env   # 시연: 등록·설치, 비밀은 .env에만
 uv run hub sync-employees [--full]       # 사원 동기화 지금 한 번 (ERP IF-AI-03)
-uv run hub audit verify [--from 2027-01-18]   # 감사 기록 무결성 검사, 실패면 종료 코드 1
+uv run hub audit verify [--from 2026-12-18]   # 감사 기록 무결성 검사, 실패면 종료 코드 1
 uv run hub ifkey issue backup-to-hub     # 받음 계정 키 발급(표준 출력에 키 한 줄)
 $env:PLANT_IF_KEY="…"; uv run hub ifkey input hub-to-erp --base-url http://127.0.0.1:8100
 uv run hub unlock <사용자ID>
@@ -29,7 +29,7 @@ uv run pytest
 - AI 계층 시연 절차 전체(AI 02 7절, 다섯 시스템·SQL Server·사내 모델·메일 중계·백업·헬프데스크): 저장소 루트에서 `python plant/tools/live_ai_demo.py`
   (`plant/docs/실연동-점검.md` 4.9절).
 
-- 시연: `uv run --env-file demo.env hub reset`(DB `data/hub_demo.db`, 기준일 2027-01-18). 네 시스템과 잇는 점검은 `live.env`와
+- 시연: `uv run --env-file demo.env hub reset`(DB `data/hub_demo.db`, 기준일 2026-12-18). 네 시스템과 잇는 점검은 `live.env`와
   `python plant/tools/pair_systems.py --env-file live.env`(허브 읽기 계정 넷을 함께 짝짓는다. 실행 계정 넷은 `HUB_EXEC_ENC_KEY`가 있을 때만).
 - 관리자 `hubadmin`(개발 기본 비밀번호는 `hub/config.py`의 `DEFAULT_ADMIN_PASSWORD`, 운영은 `HUB_ADMIN_PASSWORD` 필수). 늘 2단계 인증이다.
 - 직원 계정은 사원 동기화가 만든다. 비밀번호는 ERP에 등록된 메일로 가는 **설정 링크**(일회용, 24시간)로 본인이 정한다.
@@ -207,9 +207,9 @@ npm run test:hub         # vitest(화면 계산 함수)
 
 - 김도윤(150012)이 PMS 로그인을 5회 틀려 잠겼다.
 - 대화에서 `account.status`가 잠김을 보였다. 남의 사번 제안은 422였다.
-- [PMS 잠금 해제 요청] → 인증번호 → `A-20270119-001`이 만들어졌다.
+- [PMS 잠금 해제 요청] → 인증번호 → `A-20261219-001`이 만들어졌다.
 - 서동민(120015)이 2단계 인증 뒤 승인했다.
-- `hub executor --once`가 실행했다(`실행됨`). PMS `sy_audit_log`에 행위자 `연동:hubx-to-pms(승인 A-20270119-001)`가 남았다.
+- `hub executor --once`가 실행했다(`실행됨`). PMS `sy_audit_log`에 행위자 `연동:hubx-to-pms(승인 A-20261219-001)`가 남았다.
 - `AP.NOTIFY` 뒤 대화에 "잠금이 풀렸습니다"가 남고, 에이전트 `/event`가 갔다. PMS 로그인은 200이었다.
 - `hub audit verify`를 통과했다.
 

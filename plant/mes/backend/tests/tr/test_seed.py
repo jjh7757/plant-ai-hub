@@ -197,7 +197,7 @@ def test_databook_templates(db):  # 06 3.3
         tpls = {t.tmpl_cd: t for t in s.scalars(select(DbTmpl))}
         assert {k: (t.rev_no, t.apply_pjt_prefix) for k, t in tpls.items()} == {"DBT-HRSG-UNIT": (1, "HRS-"), "DBT-PV-UNIT": (0, None)}
         h = tpls["DBT-HRSG-UNIT"]
-        assert h.effective_date == date(2026, 3, 2) and h.rev_status == code("1510", "유효", session=s)
+        assert h.effective_date == date(2026, 2, 2) and h.rev_status == code("1510", "유효", session=s)
         assert h.approved_by is not None  # 승인 강태민(md 사람 seed가 있으면)
         secs = {k: list(s.scalars(select(DbTmplSec).where(DbTmplSec.tmpl_seq == t.tmpl_seq).order_by(DbTmplSec.sec_no)))
                 for k, t in tpls.items()}

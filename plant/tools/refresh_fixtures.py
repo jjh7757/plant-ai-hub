@@ -13,7 +13,7 @@
 
 ## 견본과 뽑는 기준
 
-네 시스템을 임시 SQLite 파일 DB `plant/<시스템>/backend/data/<시스템>_fixture.db`로 `reset`한다(시연 seed 포함, 기준일 `*_DEMO_TODAY=2027-01-18`.
+네 시스템을 임시 SQLite 파일 DB `plant/<시스템>/backend/data/<시스템>_fixture.db`로 `reset`한다(시연 seed 포함, 기준일 `*_DEMO_TODAY=2026-12-18`.
 `*_demo.db`·`*_live.db`는 건드리지 않는다). 시연 seed가 올리는 첨부 파일은 `data/<시스템>_fixture_attach/`(`<시스템>_ATTACH_DIR`)에 두어 실제 서버의 `data/attach`에 섞이지 않게 하고, 끝나면 임시 DB와 그 폴더를 지운다. ERP는 reset과 전체 동기화의 시계를 고정해(아래) 벽시계가 견본에 들어가지 않게 한다.
 
 | 견본(저장소 안 위치) | 뽑는 곳 | 기준 |
@@ -31,7 +31,7 @@
 
 - `export_if_fixture.py`와 같은 규칙: 받은 보류 건(`hold_reason`)은 빼고 생성 순서(`outbox_seq`)대로, 한 건 = `{seq, if_no, if_key, created_at, payload, …}`, 키 정렬, 들여쓰기 1칸.
 - 전체 동기화는 서버 없이 ERP 예약 작업을 `{"full": true}`로 돌려 대기열에만 쌓는다(`live_run.py job … full`과 같다). 보내지 않는다.
-- ERP의 reset 시계는 `2027-01-18 09:00:00`, 전체 동기화 시계는 `09:10:00`로 고정한다. 안 그러면 기준정보 행의 원천 변경시각(`changed_at`)과 전체 동기화 건의 만든 시각이
+- ERP의 reset 시계는 `2026-12-18 09:00:00`, 전체 동기화 시계는 `09:10:00`로 고정한다. 안 그러면 기준정보 행의 원천 변경시각(`changed_at`)과 전체 동기화 건의 만든 시각이
   뽑을 때마다(벽시계대로) 달라져 견본이 영영 수렴하지 않는다.
 - 파일은 개행 `\\n`, UTF-8로 쓴다. 비교는 개행 차이(`\\r\\n`)를 무시한다.
 
@@ -63,13 +63,13 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLANT = HERE.parent
 SYSTEMS = ("erp", "pms", "mes", "gw")
-DEMO_TODAY = "2027-01-18"
-RESET_AT = datetime(2027, 1, 18, 9, 0, 0)  # ERP reset 시계
-SYNC_AT = datetime(2027, 1, 18, 9, 10, 0)  # ERP 전체 동기화 시계
+DEMO_TODAY = "2026-12-18"
+RESET_AT = datetime(2026, 12, 18, 9, 0, 0)  # ERP reset 시계
+SYNC_AT = datetime(2026, 12, 18, 9, 10, 0)  # ERP 전체 동기화 시계
 MAX_ROUNDS = 5
 
 # 그룹웨어 seed(`s950_demo_docs.py`)가 손으로 만드는 문서의 결재 문서 ID. 나머지 ERP 완료 문서가 `erp_appr_docs.json`이다.
-HANDMADE_DOCS = ("GW20260309-000001", "GW20261116-000005", "GW20261118-000007", "GW20270115-000003")
+HANDMADE_DOCS = ("GW20260209-000001", "GW20261016-000005", "GW20261018-000007", "GW20261215-000003")
 
 # 대기열에서 뽑는 견본: (파일, 뽑는 시스템, 인터페이스 번호 앞부분들)
 EXPORTS = [

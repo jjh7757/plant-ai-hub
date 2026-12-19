@@ -95,7 +95,7 @@ def get_tag(ctx: PopCtx, code: str = Query(...)):
     s = ctx.session
     text = code.strip()
     t = s.scalars(select(MtIdtag).where(MtIdtag.tag_no == text)).first()
-    if t is None:  # QR이 `…MI202612170005` 처럼 앞뒤 글을 달고 오는 경우
+    if t is None:  # QR이 `…MI202611170005` 처럼 앞뒤 글을 달고 오는 경우
         for part in text.replace(",", " ").replace(";", " ").replace("|", " ").split():
             t = s.scalars(select(MtIdtag).where(MtIdtag.tag_no == part)).first()
             if t is not None:

@@ -7,8 +7,8 @@
 PMS `rp/cost.py` `receive_cost`). 행마다 프로젝트번호·연월·송신 순번을 싣고, 머리의 `erp_pjt_no`·`send_seq`는 같은 값의 기본값이다:
 
 ```
-{"erp_pjt_no": "HRS-260302-001", "send_seq": 7, "ym": "202612", "is_confirmed": true, "sec_grade": 3, "data_origin": 1,
- "rows": [{"pjt_no": "HRS-260302-001", "ym": "202612", "acct_cd": "12", "acct_name": "직접재료비", "acct_sort_no": 1,
+{"erp_pjt_no": "HRS-260202-001", "send_seq": 7, "ym": "202611", "is_confirmed": true, "sec_grade": 3, "data_origin": 1,
+ "rows": [{"pjt_no": "HRS-260202-001", "ym": "202611", "acct_cd": "12", "acct_name": "직접재료비", "acct_sort_no": 1,
            "group_cd": "3", "group_name": "재료비", "send_no": 7, "budget_amt": 1800000000, "budget_degree": "2",
            "appro_amt": 0, "cost_amt": 52880000, "is_confirmed": true}, ...]}
 ```

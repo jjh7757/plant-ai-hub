@@ -2,7 +2,7 @@
 
 - 시연 결재 문서까지 넣은 DB(`run_all(s)`)를 세션에 한 번만 만들어 사본으로 두고, 테스트마다 새 메모리 DB에 복사한다(바탕 DB와 같은 방식).
 - 첨부 폴더도 이 폴더 전용 임시 폴더다(seed가 ERP 사본 파일을 거기에 저장한다).
-- 시각은 시연 기준일 D(2027-01-18 09:00)로 맞춰 읽는다(`D_DAY`). 시험이 시계를 고정하지 않으면 실제 시계로 돈다.
+- 시각은 시연 기준일 D(2026-12-18 09:00)로 맞춰 읽는다(`D_DAY`). 시험이 시계를 고정하지 않으면 실제 시계로 돈다.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from gw.modules.og.seed.s310_people import DEMO_PASSWORD
 from gw.seed import run_all
 from tests.conftest import ADMIN_PASSWORD, _raw, do_login
 
-D_DAY = datetime(2027, 1, 18, 9, 0)  # 시연 사례 D
+D_DAY = datetime(2026, 12, 18, 9, 0)  # 시연 사례 D
 
 _TEMPLATE: dict = {}
 

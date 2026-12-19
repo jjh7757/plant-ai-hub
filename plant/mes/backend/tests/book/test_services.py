@@ -86,7 +86,7 @@ def test_book_of_unit_ignores_void_and_filters_plant(db):  # 06 7.8: 호기 하�
 def test_book_check_implemented(db):  # 06 7.11: 구현됨(점검 본문은 `test_check.py`). 없는 데이터북은 BookReject(not_found)
     with db() as s:
         with pytest.raises(book.BookReject) as e:
-            book.book_check("DB-HRS-260302-001-01", "수동", session=s)
+            book.book_check("DB-HRS-260202-001-01", "수동", session=s)
         assert e.value.code == "not_found"
         b = _book(s, "T-BK-C1")
         c = book.book_check(b.book_no, "수동", session=s)

@@ -2,7 +2,7 @@
 
     cd plant/agents/helpdesk; uv run python integration_check.py
 
-흐름: 시험용 DB(`*_hd.db`) reset(기준일 2027-01-18) → 짝짓기(읽기 계정 erp·pms, 실행 계정 erp·pms) → 기준일 2027-01-19로 서버 셋 기동
+흐름: 시험용 DB(`*_hd.db`) reset(기준일 2026-12-18) → 짝짓기(읽기 계정 erp·pms, 실행 계정 erp·pms) → 기준일 2026-12-19로 서버 셋 기동
 → 사원 동기화 → 직원 둘(김도윤 150012, 서동민 120015) 비밀번호 설정(메일 기록의 설정 링크) → 에이전트 등록·설치(`hub agent setup`, 비밀은 `.env`에만)
 → 에이전트 서버(9520) 기동 → 김도윤이 PMS 비밀번호를 5번 틀려 잠김 → 허브 대화 API로 "PMS 로그인이 안 돼요" → 답과 확인 버튼
 → 버튼 → 메일 인증번호 → 승인 건 → 서동민 2단계 인증 뒤 승인 → `hub executor --once` → `AP.NOTIFY` → PMS 로그인 성공, 대화에 "잠금이 풀렸습니다"
@@ -32,7 +32,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLANT = HERE.parent.parent
 HUB = PLANT / "hub" / "backend"
-PREP_DAY, DAY = "2027-01-18", "2027-01-19"
+PREP_DAY, DAY = "2026-12-18", "2026-12-19"
 HUB_URL, PMS_URL = "http://127.0.0.1:8500", "http://127.0.0.1:8200"
 EMP_PW = "Garam#Hub2027x"
 PROCS: list[subprocess.Popen] = []

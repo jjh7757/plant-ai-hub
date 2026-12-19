@@ -128,5 +128,5 @@ def stamp_pdf(pdf: bytes, seal_png: bytes, *, width_mm: float, height_mm: float,
 
 
 def caption_text(use_no: str, when: datetime, emp_no: str) -> str:
-    """7.10절 `seal_stamp`: "직인사용번호 SEAL-2027-0001 · 출력 {일시} · {사번}"."""
+    """7.10절 `seal_stamp`: "직인사용번호 SEAL-2026-0001 · 출력 {일시} · {사번}"."""
     return f"직인사용번호 {use_no} · 출력 {when:%Y-%m-%d %H:%M} · {emp_no}"

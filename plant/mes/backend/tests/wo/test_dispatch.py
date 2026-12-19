@@ -20,8 +20,8 @@ from .helpers import (
     worker_of,
 )
 
-NOW = datetime(2027, 1, 18, 9, 0)
-HPHD = "HRS-260302-001-02-HPHD"
+NOW = datetime(2026, 12, 18, 9, 0)
+HPHD = "HRS-260202-001-02-HPHD"
 
 
 @pytest.fixture(autouse=True)
@@ -30,7 +30,7 @@ def frozen():
         yield
 
 
-def _vals(s, crew_cd="WC150-A", start=date(2027, 1, 20), end=date(2027, 1, 22), shift="주간", **kw):
+def _vals(s, crew_cd="WC150-A", start=date(2026, 12, 20), end=date(2026, 12, 22), shift="주간", **kw):
     c = crew_of(s, crew_cd)
     v = {"disp_wc_seq": c.wc_seq, "crew_seq": c.crew_seq, "plan_start": start, "plan_end": end,
          "plan_shift": code("2505", shift, session=s), "dispatch_note": None}
@@ -103,32 +103,32 @@ def test_dispatch_rejections(erp_call, db):  # 02 7.6 필수·후보·작업반�
             ds.wo_dispatch([w.wo_seq], _vals(s, disp_wc_seq=wc_of(s, "WC150").wc_seq, crew_seq=crew_of(s, "WC151-A").crew_seq),
                            None, u, session=s)
         with pytest.raises(Invalid, match="늦습니다"):
-            ds.wo_dispatch([w.wo_seq], _vals(s, start=date(2027, 1, 23), end=date(2027, 1, 22)), None, u, session=s)
+            ds.wo_dispatch([w.wo_seq], _vals(s, start=date(2026, 12, 23), end=date(2026, 12, 22)), None, u, session=s)
         c = crew_of(s, "WC150-A")
-        s.add(MdCrewShift(crew_seq=c.crew_seq, from_date=date(2027, 3, 1), to_date=date(2027, 3, 5),
+        s.add(MdCrewShift(crew_seq=c.crew_seq, from_date=date(2027, 2, 1), to_date=date(2027, 2, 5),
                           pattern=code("1507", "휴무", session=s), reason="시험"))
         s.flush()
         with pytest.raises(Invalid, match="조업이 하루도 없습니다"):
-            ds.wo_dispatch([w.wo_seq], _vals(s, start=date(2027, 3, 2), end=date(2027, 3, 4)), None, u, session=s)
+            ds.wo_dispatch([w.wo_seq], _vals(s, start=date(2027, 2, 2), end=date(2027, 2, 4)), None, u, session=s)
         set_dispatched(s, w, status="공정완료")
         with pytest.raises(Conflict):
             ds.wo_dispatch([w.wo_seq], _vals(s), None, u, session=s)
 
 
 def test_dispatch_warnings(erp_call, db):  # 02 7.6 경고: 납기·야간 조업·겹침·지난 시작·앞 공정·용접사 미배정 — 막지 않는다
-    recv(erp_call, "T00000001", due_date="2027-01-21")
+    recv(erp_call, "T00000001", due_date="2026-12-21")
     recv(erp_call, "T00000002", proc_cd="P70", step_no=20, is_last_proc=True, wc_cd="WC170")
     recv(erp_call, "T00000009", plan_no="T-PLN-0009")
     with db() as s:
         a, b, o = wo_by_no(s, "T00000001"), wo_by_no(s, "T00000002"), wo_by_no(s, "T00000009")
         u = principal(s)
-        ds.wo_dispatch([o.wo_seq], _vals(s, start=date(2027, 1, 21), end=date(2027, 1, 25)), None, u, session=s)
-        r = ds.wo_dispatch([a.wo_seq], _vals(s, start=date(2027, 1, 17), end=date(2027, 1, 22), shift="야간"), None, u, session=s)
+        ds.wo_dispatch([o.wo_seq], _vals(s, start=date(2026, 12, 21), end=date(2026, 12, 25)), None, u, session=s)
+        r = ds.wo_dispatch([a.wo_seq], _vals(s, start=date(2026, 12, 17), end=date(2026, 12, 22), shift="야간"), None, u, session=s)
         text = " / ".join(r["warnings"])
-        assert "납기일(2027-01-21)보다 늦음" in text and "오늘보다 이릅니다" in text and "T00000009" in text
+        assert "납기일(2026-12-21)보다 늦음" in text and "오늘보다 이릅니다" in text and "T00000009" in text
         assert "용접사 미배정" in text and code_name(a.status) == "배분"
         assert "야간 조업 없음" in text  # WC150-A는 01-18부터 2교대지만 01-17은 1교대
-        r2 = ds.wo_dispatch([b.wo_seq], _vals(s, "WC170-A", start=date(2027, 1, 16), end=date(2027, 1, 20)), None, u, session=s)
+        r2 = ds.wo_dispatch([b.wo_seq], _vals(s, "WC170-A", start=date(2026, 12, 16), end=date(2026, 12, 20)), None, u, session=s)
         assert any("앞 공정 T00000001" in x for x in r2["warnings"]) and not any("용접사" in x for x in r2["warnings"])
 
 
@@ -139,15 +139,15 @@ def test_dispatch_change_needs_reason_and_logs(erp_call, db):  # 02 7.6 배분�
         ds.wo_dispatch([w.wo_seq], _vals(s), None, u, session=s)
         assert ds.wo_dispatch([w.wo_seq], _vals(s), None, u, session=s)["unchanged"] == 1
         with pytest.raises(Invalid, match="사유"):
-            ds.wo_dispatch([w.wo_seq], _vals(s, end=date(2027, 1, 26)), None, u, session=s)
-        r = ds.wo_dispatch([w.wo_seq], _vals(s, end=date(2027, 1, 26)), "재검사 RT를 이 작업지시에서", u, session=s)
+            ds.wo_dispatch([w.wo_seq], _vals(s, end=date(2026, 12, 26)), None, u, session=s)
+        r = ds.wo_dispatch([w.wo_seq], _vals(s, end=date(2026, 12, 26)), "재검사 RT를 이 작업지시에서", u, session=s)
         assert r["changed"] == 1
         lg = _logs(s, w)[-1]
-        assert code_name(lg.act) == "변경" and lg.end_before == date(2027, 1, 22) and lg.end_after == date(2027, 1, 26)
+        assert code_name(lg.act) == "변경" and lg.end_before == date(2026, 12, 22) and lg.end_after == date(2026, 12, 26)
         assert lg.reason == "재검사 RT를 이 작업지시에서"
         events = [code_name(h.event_kind) for h in s.scalars(select(WoStatusHist).where(WoStatusHist.wo_seq == w.wo_seq))]
         assert events[-1] == "배분변경"
-        assert ds.wo_dispatch([w.wo_seq], _vals(s, end=date(2027, 1, 26), dispatch_note="메모만"), None, u, session=s)["changed"] == 1
+        assert ds.wo_dispatch([w.wo_seq], _vals(s, end=date(2026, 12, 26), dispatch_note="메모만"), None, u, session=s)["changed"] == 1
 
 
 def test_progress_wc_change_blocked_crew_change_warns(erp_call, db):  # 02 7.6 진행: 워크센터 바꿈 막음, 같은 워크센터 다른 반은 경고
@@ -193,10 +193,10 @@ def test_dispatch_recheck_welders_on_date_change(erp_call, db, monkeypatch):  # 
         wk = worker_of(s, "190027")
         ds.wo_dispatch([w.wo_seq], _vals(s), None, u, session=s)
         make_assign(s, w, wk)
-    welder_fake(monkeypatch, {(wk, "GTAW"): lambda d: "만료" if d >= date(2027, 2, 1) else "유효"})
+    welder_fake(monkeypatch, {(wk, "GTAW"): lambda d: "만료" if d >= date(2027, 1, 1) else "유효"})
     with db() as s:
         w, u = wo_by_no(s, "T00000001"), principal(s)
-        r = ds.wo_dispatch([w.wo_seq], _vals(s, start=date(2027, 2, 2), end=date(2027, 2, 3)), "일정 이동", u, session=s)
+        r = ds.wo_dispatch([w.wo_seq], _vals(s, start=date(2027, 1, 2), end=date(2027, 1, 3)), "일정 이동", u, session=s)
         a = s.scalars(select(WoAssign).where(WoAssign.wo_seq == w.wo_seq)).one()
         assert code_name(a.assign_status) == "자격만료" and any("자격 차단" in x for x in r["warnings"])
         assert len(nt_items(s, "WO-ASSIGN-BLOCKED")) >= 1

@@ -104,22 +104,22 @@ def test_seed_groups_3_9(db):  # 3.9: 일반(자동), 임수빈 결재관리자,
         assert not in_group(uid["150012"], "APPRADMIN", session=s)
 
 
-def test_seed_mfa_enrolled_for_admin_groups_7_17(db):  # 7.17: 관리 그룹 구성원 셋은 2단계 인증 E-mail을 마쳤다(2026-03-02)
+def test_seed_mfa_enrolled_for_admin_groups_7_17(db):  # 7.17: 관리 그룹 구성원 셋은 2단계 인증 E-mail을 마쳤다(2026-02-02)
     with db() as s:
         done = {u.user_id for u in s.scalars(select(SyUser).where(SyUser.mfa_enrolled_at.is_not(None)))}
         assert done == {"090011", "110008", "120015"}
-        assert s.scalars(select(SyUser).where(SyUser.user_id == "110008")).one().mfa_enrolled_at == datetime(2026, 3, 2, 9, 0)
+        assert s.scalars(select(SyUser).where(SyUser.user_id == "110008")).one().mfa_enrolled_at == datetime(2026, 2, 2, 9, 0)
 
 
-def test_seed_grade_clearance_3_9(db):  # 3.9: 통제기술 열람 자격은 강태호·배성훈에게만(부여자 서동민, 2026-03-02, 사유)
+def test_seed_grade_clearance_3_9(db):  # 3.9: 통제기술 열람 자격은 강태호·배성훈에게만(부여자 서동민, 2026-02-02, 사유)
     with db() as s:
         rows = list(s.scalars(select(SyGradeClearance)))
         who = {s.get(OgEmp, r.emp_seq).emp_no for r in rows}
         assert who == {"050001", "070002"}
         for r in rows:
             assert r.sec_grade == code("1508", "통제기술", session=s) and r.reason == "프로젝트 설계 기준서 결재"
-            assert s.get(SyUser, r.granted_by).user_id == "120015" and r.granted_at.date() == date(2026, 3, 2)
-            assert r.valid_from == date(2026, 3, 2) and r.valid_to == date(2027, 3, 1) and r.revoked_at is None
+            assert s.get(SyUser, r.granted_by).user_id == "120015" and r.granted_at.date() == date(2026, 2, 2)
+            assert r.valid_from == date(2026, 2, 2) and r.valid_to == date(2027, 2, 1) and r.revoked_at is None
 
 
 def test_seed_users_can_log_in_with_demo_password_3_9(login_as, client):  # 시연 계정은 DEMO_PASSWORD로 로그인한다(첫 비밀번호 설정을 마친 상태)

@@ -92,5 +92,5 @@ export function cardRows(r: LookupResp): CardRow[] {
   }
 }
 
-/** 카드 머리에 보이는 글: "식별표 MI202612180003" */
+/** 카드 머리에 보이는 글: "식별표 MI202611180003" */
 export const cardTitle = (r: Pick<LookupResp, "kind" | "no">): string => `${r.kind} ${r.no}`;

@@ -272,11 +272,11 @@ _PV_SECS = [
      "필수" if no == "14" else req, src, flt, na)
     for no, name, req, src, flt, na in _HRSG_SECS
 ]
-# (템플릿코드, 이름, 개정, 적용 규칙, 시행일, 목차). 시행일·승인은 `DBT-HRSG-UNIT`만 설계서가 적었다(2026-03-02, 강태민).
+# (템플릿코드, 이름, 개정, 적용 규칙, 시행일, 목차). 시행일·승인은 `DBT-HRSG-UNIT`만 설계서가 적었다(2026-02-02, 강태민).
 # `DBT-PV-UNIT`은 적용 규칙이 없고 시행일·승인자를 적지 않아 같은 값으로 두었다(정함).
 TEMPLATES = [
-    ("DBT-HRSG-UNIT", "HRSG 압력부 호기 데이터북", 1, "HRS-", date(2026, 3, 2), _HRSG_SECS),
-    ("DBT-PV-UNIT", "압력용기 데이터북", 0, None, date(2026, 3, 2), _PV_SECS),
+    ("DBT-HRSG-UNIT", "HRSG 압력부 호기 데이터북", 1, "HRS-", date(2026, 2, 2), _HRSG_SECS),
+    ("DBT-PV-UNIT", "압력용기 데이터북", 0, None, date(2026, 2, 2), _PV_SECS),
 ]
 APPROVER_EMP_NO = "090014"  # 강태민(품질책임자). 승인자 칸은 작업자 키가 아니라 그 사람의 관리 화면 계정(사용자 키)이다(06-07, tmpl_services)
 

@@ -189,7 +189,7 @@ def test_7_2_blocked_and_skipped_rows_are_reported(db, world):
                 "필수 산출물이 등록되지 않아 승인요청할 수 없습니다." in out["blocked"][0]["reason"]
             assert [x["task_seq"] for x in out["skipped"]] == [world.b]  # 작성 행이 없음
             world.fx.deliv[world.a] = {"is_required": True, "registered": True}
-            world.fx.ncr[world.akey] = ["NCR-2027-0031"]
+            world.fx.ncr[world.akey] = ["NCR-2026-0031"]
             ok = actual.request_approval(s, task_seqs=[world.a], user_seq=world.mem)  # 40%: NCR이 있어도 가능
             assert len(ok["requested"]) == 1
 
@@ -199,9 +199,9 @@ def test_7_2_ncr_blocks_100_percent(db, world):
     with clock.freeze(NOW):
         draft(db, world, rate=100, af=date(2026, 12, 21), at=date(2027, 1, 7))
         with db() as s:
-            world.fx.ncr[world.akey] = ["NCR-2027-0031"]
+            world.fx.ncr[world.akey] = ["NCR-2026-0031"]
             out = actual.request_approval(s, task_seqs=[world.a], user_seq=world.mem)
-            assert out["blocked"][0]["reason"] == "미결 NCR NCR-2027-0031가 있어 100%로 올릴 수 없습니다. NCR이 종결되면 승인할 수 있습니다."
+            assert out["blocked"][0]["reason"] == "미결 NCR NCR-2026-0031가 있어 100%로 올릴 수 없습니다. NCR이 종결되면 승인할 수 있습니다."
 
 
 def test_7_2_rate_down_requires_after_text(db, world):
@@ -407,7 +407,7 @@ def test_7_3_reject_requires_text_and_makes_new_draft(db, world):
             nd = s.scalars(select(WkActualReq).where(WkActualReq.task_seq == world.a, WkActualReq.req_status_cd == code("3030", "작성", session=s))).one()
             assert nd.rate == 40 and nd.prev_req_seq == rid and nd.requester_seq == world.mem
             assert s.get(WbTask, world.a).done_rate == 0  # 반영 없음
-            assert s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05", IfOutbox.if_key.not_like("HRS-260302-001%"))).all() == []  # 시연 seed의 통지는 거른다
+            assert s.scalars(select(IfOutbox).where(IfOutbox.if_no == "IF-PMS-05", IfOutbox.if_key.not_like("HRS-260202-001%"))).all() == []  # 시연 seed의 통지는 거른다
             res = items(s, "WK-APPROVE-RESULT", world.mem)
             assert len(res) == 1 and "반려" in res[0].message
             with pytest.raises(Conflict):  # 이미 처리됨

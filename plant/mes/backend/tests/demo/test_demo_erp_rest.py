@@ -4,7 +4,7 @@
 그 본문과 다르면 자료가 지워지거나 바뀌고, seed에 없는 기준정보를 기다리는 작업지시·자재출고가 보류된다. 이 시험은
 (1) 시연 seed를 만든 DB에 ERP의 본문 전부를 한 번 더 받는 처리로 넣어 **뜻이 있는 차이(행 추가·값 변경·보류)가 없음**을 보이고,
 (2) 새로 들어간 작업지시(실적이 없는 P2 0005·0006 등)가 화면·집계·예약 작업을 깨뜨리지 않음을 본다.
-1호기(`202611240001`)·P2 `202611260001`~`0004`는 2026-12-11부터 `pp/seed/s897_demo_dec.py`가 받고 실적까지 만든다(그 seed의 머리말).
+1호기(`202610240001`)·P2 `202610260001`~`0004`는 2026-12-11부터 `pp/seed/s897_demo_dec.py`가 받고 실적까지 만든다(그 seed의 머리말).
 """
 
 from __future__ import annotations
@@ -66,8 +66,8 @@ def test_receiving_erp_bodies_again_changes_nothing(demo):  # 두 시스템을 �
     with demo() as s:
         before = snapshot(s)
         try:
-            got = receive_master(s, master, "2027-01-18 15:00")
-            receive_work(s, work, "2027-01-18 15:00")
+            got = receive_master(s, master, "2026-12-18 15:00")
+            receive_work(s, work, "2026-12-18 15:00")
             after = snapshot(s)
         finally:
             unfreeze()
@@ -89,10 +89,10 @@ def test_erp_values_in_demo_master(demo):  # ERP가 보내는 값 그대로: 공
         assert len(ipwc) == 26 and all((x.proc_item_name, x.proc_item_no) == (by_seq[x.item_seq].item_name, by_seq[x.item_seq].item_no) for x in ipwc)
         it = {i.item_no: i for i in s.scalars(select(MdItem))}
         assert len(it) == 45
-        assert it["HRS-260302-001-02-HPSH"].unit_order is None and it["HRS-260302-001-02"].unit_order == 2
+        assert it["HRS-260202-001-02-HPSH"].unit_order is None and it["HRS-260202-001-02"].unit_order == 2
         assert all((i.unit_order is not None) == (i.item_no.count("-") == 3 and i.pjt_item_kind is not None
                                                   and code_name(i.pjt_item_kind, session=s) == "호기품목") for i in it.values())
-        assert it["HRS-260302-001-02-HPHD"].drawing_no == "D-HRS260302-HPHD-001"
+        assert it["HRS-260202-001-02-HPHD"].drawing_no == "D-HRS260202-HPHD-001"
         assert len(list(s.scalars(select(MdWorker)))) == 23 and len(list(s.scalars(select(MdCust)))) == 6  # 작업자 23 = ERP가 IF-MES-01로 보낸 사원(인사 담당 백다은 포함)
         assert s.scalar(select(func.count()).select_from(SyCode).where(SyCode.code_cd == "6012003")) == 1  # 취소
 
@@ -102,16 +102,16 @@ def test_erp_work_orders_and_issues_are_in_demo(demo):  # ERP의 작업지시 15
         wos = {w.erp_wo_no: w for w in s.scalars(select(WoWorkorder))}
         assert len(wos) == 15
         status = {no: code_name(w.status, session=s) for no, w in wos.items()}
-        assert status["202611240001"] == "완료"  # 1호기. ERP는 완료 통지(순번 2)까지 보냈다
-        assert [status[f"20261126000{n}"] for n in range(1, 7)] == ["완료", "완료", "완료", "진행", "접수", "접수"]
-        assert status["202612160001"] == "완료" and status["202612160005"] == "배분"  # 앞선 시연 seed의 상태는 그대로
+        assert status["202610240001"] == "완료"  # 1호기. ERP는 완료 통지(순번 2)까지 보냈다
+        assert [status[f"20261026000{n}"] for n in range(1, 7)] == ["완료", "완료", "완료", "진행", "접수", "접수"]
+        assert status["202611160001"] == "완료" and status["202611160005"] == "배분"  # 앞선 시연 seed의 상태는 그대로
         outs = {(i.erp_out_no, i.erp_out_serl) for i in s.scalars(select(MtIssue))}
-        assert {("202612040001", 1), ("202612040002", 1), ("202612040002", 2), ("202612090001", 1), ("202612170005", 1)} <= outs
+        assert {("202611040001", 1), ("202611040002", 1), ("202611040002", 2), ("202611090001", 1), ("202611170005", 1)} <= outs
         assert len(outs) == 14
         # 1호기·P2 실적은 `s897_demo_dec.py`가 만든다(1호기 8건, P2 0001~0003 각 1건, 0004 11건)
         n = {no: s.scalar(select(func.count()).select_from(PpResult).where(PpResult.wo_seq == wos[no].wo_seq))
-             for no in ("202611240001", "202611260001", "202611260002", "202611260003", "202611260004", "202611260005")}
-        assert n == {"202611240001": 8, "202611260001": 1, "202611260002": 1, "202611260003": 1, "202611260004": 11, "202611260005": 0}
+             for no in ("202610240001", "202610260001", "202610260002", "202610260003", "202610260004", "202610260005")}
+        assert n == {"202610240001": 8, "202610260001": 1, "202610260002": 1, "202610260003": 1, "202610260004": 11, "202610260005": 0}
 
 
 def test_completed_wo_without_result_does_not_break_jobs(demo):  # 실적 없는 완료 작업지시가 진행 집계·일일 집계·검사 점검 단계를 깨뜨리지 않는다
@@ -122,16 +122,16 @@ def test_completed_wo_without_result_does_not_break_jobs(demo):  # 실적 없는
     with demo() as s:
         wos = list(s.scalars(select(WoWorkorder)))
         assert len(wos) == 15
-        for day in (date(2027, 1, 17), date(2027, 1, 18)):  # 02-05 진행 현황 화면의 집계
+        for day in (date(2026, 12, 17), date(2026, 12, 18)):  # 02-05 진행 현황 화면의 집계
             states = states_on(s, wos, day)
             lk = lookups_of(s, wos)
             for basis in GROUP_BASES:
                 rows, total, _members = progress_groups(s, wos, states, basis, day, lk)
                 assert total["n_total"] == len(states) and rows
         ctx = JobContext(session=s, job_seq=0, job_name="RP.DAILY", task_name="RP.DAILY", run_seq=0, run_kind="수동",
-                         now=datetime(2027, 1, 18, 5, 30), base_date=date(2027, 1, 18))
-        with clock.freeze(datetime(2027, 1, 18, 5, 30)):
-            r = step_build(ctx, date(2027, 1, 17))
+                         now=datetime(2026, 12, 18, 5, 30), base_date=date(2026, 12, 18))
+        with clock.freeze(datetime(2026, 12, 18, 5, 30)):
+            r = step_build(ctx, date(2026, 12, 17))
             assert not r.get("errors"), r
             for _order, (name, fn) in sorted(QI_STEPS.items()):
                 out = fn(ctx)

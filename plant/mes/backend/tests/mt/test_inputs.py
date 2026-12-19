@@ -20,7 +20,7 @@ from .util import WELD, receive_tag
 
 pytestmark = pytest.mark.usefixtures("no_hold")
 
-PJT = dict(pjt_no="HRS-260302-001", unit_no="2")
+PJT = dict(pjt_no="HRS-260202-001", unit_no="2")
 
 
 @pytest.fixture()

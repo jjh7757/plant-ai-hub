@@ -68,7 +68,7 @@ class Settings:
     cookie_name: str = "erp_session"
     env: str = "dev"  # dev | prod (ERP_ENV)
     docs: bool = False  # /docs·/redoc·/openapi.json을 열지 (ERP_DOCS)
-    demo_today: str = ""  # `ERP_DEMO_TODAY=2027-01-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
+    demo_today: str = ""  # `ERP_DEMO_TODAY=2026-12-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
 
     @property
     def is_prod(self) -> bool:

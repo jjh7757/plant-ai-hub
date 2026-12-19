@@ -59,13 +59,13 @@ def test_items_grade_lowered_warning(erp_call, db):  # 7.8 등급: 낮아지면 
 
 
 def test_items_grade_raised_lifts_drawing_revs(erp_call, db):  # 7.8 등급: 높아지면 걸린 도면 개정 등급을 같은 등급으로 올림
-    no = "HRS-260302-001-02-HPEV"
+    no = "HRS-260202-001-02-HPEV"
     with db() as s:
         it = s.scalars(select(MdItem).where(MdItem.item_no == no)).one()
         dseqs = list(s.scalars(select(MdDrawingItem.dwg_seq).where(MdDrawingItem.item_seq == it.item_seq)))
         assert dseqs
         before = {r.dwg_rev_seq: r.sec_grade for r in s.scalars(select(MdDrawingRev).where(MdDrawingRev.dwg_seq.in_(dseqs)))}
-    row = _item(no, item_name="[2호기] 고압 증발기 코일", sec_grade=4, drawing_no="D-HRS260302-HPEV-001")
+    row = _item(no, item_name="[2호기] 고압 증발기 코일", sec_grade=4, drawing_no="D-HRS260202-HPEV-001")
     r = send(erp_call, "items", row)
     assert r.status_code == 200 and any(w.startswith("등급 올림") for w in r.json()["warnings"])
     with db() as s:

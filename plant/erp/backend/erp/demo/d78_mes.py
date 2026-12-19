@@ -1,16 +1,16 @@
-"""시연 3가-5. MES가 보낸 12월 작업실적(IF-MES-03)·노무실적(IF-MES-04)·검사(IF-MES-07)를 수신 처리로 받는다 (04 7.5절, MES 03 9.3·9.4절).
+"""시연 3가-5. MES가 보낸 11월 작업실적(IF-MES-03)·노무실적(IF-MES-04)·검사(IF-MES-07)를 수신 처리로 받는다 (04 7.5절, MES 03 9.3·9.4절).
 
-**본문은 모두 MES가 실제로 보낸 것**이다(`peer.py` 견본 `fixture/mes_outbox.json`): 이 단계는 견본에서 12월 작업일의 실적을 MES가 만든 시각 순서로 꺼내
+**본문은 모두 MES가 실제로 보낸 것**이다(`peer.py` 견본 `fixture/mes_outbox.json`): 이 단계는 견본에서 11월 작업일의 실적을 MES가 만든 시각 순서로 꺼내
 받는다(MES 대기열 시각 + 20초). 실적 하나에 IF-MES-03 한 건, 그 실적의 작업자마다 IF-MES-04 한 건(+2초), 같은 실적의 생산입고 대상(IF-MES-05)·
 자재투입(IF-MES-06)을 같이(+4초) 받는다. 1호기·P2의 공정완료 전 자주검사(IF-MES-07)도 그 시각에 받는다(2호기 `QI-2026-01568`은 `d86_jan.py`).
 2026-12-11 반영: 전에는 1호기·P2의 실적(IF-MES-03 22건·IF-MES-04 48건·IF-MES-07 1건)을 이 파일이 지어 받았다. 지금은 MES 시연 seed가 원천이다.
 
 | 작업지시 | 공정·워크센터 | 작업일 | 작업자(MES 시연 seed) |
 |---|---|---|---|
-| `202611240001`(1호기 고압 헤더 조립체 보강 용접) | P50 WC150 | 12-01~12-10 작업일, 08:00~16:15(12-10은 16:09 공정완료, 8분 전 VT 자주검사 `QI-2026-01541`) → 자동 생산입고 → 완료 | 임도현·장하준 (`pp/seed/s897_demo_dec.py`) |
-| `202611260001`~`0003`(P2 헤더 절단·성형·조립) | P10 WC110 / P20 WC120 / P40 WC140 | 12-01 오전·오후, 12-02 (각 공정완료, 자주검사 `QI-2026-01538`~`01540`) | 송지호 / 박서준·송지호 |
-| `202611260004`(P2 헤더 용접) | P50 WC150 | 12-03~12-17 작업일(12-11부터 장하준 합류) | 박서준·송지호(·장하준) |
-| `202612160001`·`0003`(2호기 과열기·증발기) | P50 WC150 | 12-18~12-31 (`wd/seed/s690_demo.py`) | 박서준(·송지호) |
+| `202610240001`(1호기 고압 헤더 조립체 보강 용접) | P50 WC150 | 11-01~12-10 작업일, 08:00~16:15(11-10은 16:09 공정완료, 8분 전 VT 자주검사 `QI-2026-01541`) → 자동 생산입고 → 완료 | 임도현·장하준 (`pp/seed/s897_demo_dec.py`) |
+| `202610260001`~`0003`(P2 헤더 절단·성형·조립) | P10 WC110 / P20 WC120 / P40 WC140 | 11-01 오전·오후, 11-02 (각 공정완료, 자주검사 `QI-2026-01538`~`01540`) | 송지호 / 박서준·송지호 |
+| `202610260004`(P2 헤더 용접) | P50 WC150 | 11-03~12-17 작업일(11-11부터 장하준 합류) | 박서준·송지호(·장하준) |
+| `202611160001`·`0003`(2호기 과열기·증발기) | P50 WC150 | 11-18~12-31 (`wd/seed/s690_demo.py`) | 박서준(·송지호) |
 
 06 7.4절 2단계(용접WC 배부, 기준 프로젝트 공수) 1호기 : 2호기 : P2 = 115.80000 : 77.20000 : 193.00000시간 = 3 : 2 : 5. 모두 MES 공수 그대로다
 (사람마다 정수 분, 시간 = 분 ÷ 60 소수 5자리. 1호기·P2는 행마다 3의 배수 분이라 끝수가 없고, 2호기는 끝수가 서로 지워진다).
@@ -111,10 +111,13 @@ def spread(wo_no: str, slots: list[tuple[str, list[str]]], target: Decimal, *, l
 
 
 def _workdays(first: str, last: str) -> list[str]:
+    """일한 날. 시나리오를 한 달 앞당길 때(2026-12-19, `plant/tools/rebase_dates.py`) 요일은 원래 달력(한 달 뒤 같은 날)을 따른다.
+    새 달력의 평일로 고르면 일한 날 수가 달라져 MES 공수(ERP 원가의 배부 비 3 : 2 : 5)가 바뀐다. 이 범위의 날은 모두 1~25일이라 같은 날이 있다."""
     d, e = date.fromisoformat(first), date.fromisoformat(last)
     out = []
     while d <= e:
-        if d.weekday() < 5:
+        orig = date(d.year + d.month // 12, d.month % 12 + 1, d.day)
+        if orig.weekday() < 5:
             out.append(d.isoformat())
         d += timedelta(days=1)
     return out
@@ -156,8 +159,8 @@ def receive_followups(s, result_no: str, at: datetime) -> None:
                 u.receive(s, if_no, row["payload"], account_id=MES, at=at, path=peer.path_of(row))
 
 
-U1_WO = "202611240001"
-DEC_WOS = {U1_WO, "202611260001", "202611260002", "202611260003", "202611260004"}  # 이 단계가 자주검사(IF-MES-07)도 받는 작업지시
+U1_WO = "202610240001"
+DEC_WOS = {U1_WO, "202610260001", "202610260002", "202610260003", "202610260004"}  # 이 단계가 자주검사(IF-MES-07)도 받는 작업지시
 
 
 def _at(row: dict) -> datetime:
@@ -177,16 +180,16 @@ def receive_result(s, row: dict) -> None:
 
 def _bootstrap(s, dec: list[dict]) -> list[tuple[datetime, int, object]]:
     """견본에 1호기 실적이 없을 때만: 1호기·P2 실적을 2호기 공수(견본)의 1.5배·2.5배로 지어 낸다(옛 방식). [(시각, 순서, Res)]."""
-    u2 = {r["payload"]["result_no"] for r in dec if r["payload"]["wo_no"] in ("202612160001", "202612160003")}
+    u2 = {r["payload"]["result_no"] for r in dec if r["payload"]["wo_no"] in ("202611160001", "202611160003")}
     w2 = sum((Decimal(lb["payload"]["labor_hr"]) for lb in peer.rows("IF-MES-04") if lb["payload"]["result_no"] in u2), Decimal(0))
     print(f"  d78: MES 견본에 1호기 실적이 없어 1호기·P2 실적을 지어 받습니다(견본을 다시 뽑는 첫 바퀴, 2호기 {w2}시간)")
-    days1 = _workdays("2026-12-01", "2026-12-10")
+    days1 = _workdays("2026-11-01", "2026-11-10")
     r1 = spread(U1_WO, [(d, ["160022", "180041"]) for d in days1], w2 * Decimal("1.5"), last_done=True)
-    weld = [(d, ["190027", "X250031"] + (["180041"] if d >= "2026-12-11" else [])) for d in _workdays("2026-12-03", "2026-12-17")]
-    rp = spread("202611260004", weld, w2 * Decimal("2.5"))
-    for wo, a, b, emps in (("202611260001", "2026-12-01 08:00", "2026-12-01 12:00", ["X250031"]),
-                           ("202611260002", "2026-12-01 13:00", "2026-12-01 17:00", ["190027", "X250031"]),
-                           ("202611260003", "2026-12-02 08:00", "2026-12-02 17:00", ["190027", "X250031"])):
+    weld = [(d, ["190027", "X250031"] + (["180041"] if d >= "2026-11-11" else [])) for d in _workdays("2026-11-03", "2026-11-17")]
+    rp = spread("202610260004", weld, w2 * Decimal("2.5"))
+    for wo, a, b, emps in (("202610260001", "2026-11-01 08:00", "2026-11-01 12:00", ["X250031"]),
+                           ("202610260002", "2026-11-01 13:00", "2026-11-01 17:00", ["190027", "X250031"]),
+                           ("202610260003", "2026-11-02 08:00", "2026-11-02 17:00", ["190027", "X250031"])):
         x, y, pp = _people_same(a, b, emps)
         rp.append(Res(wo, x, y, pp, proc_done=True))
     allr = r1 + rp
@@ -211,10 +214,10 @@ def _send_synthetic(s, r: Res) -> None:
 
 
 def run(s) -> None:
-    dec = [r for r in peer.rows("IF-MES-03") if str(r["payload"].get("work_date", "")).startswith("2026-12")]
+    dec = [r for r in peer.rows("IF-MES-03") if str(r["payload"].get("work_date", "")).startswith("2026-11")]
     events: list[tuple[datetime, int, object]] = [(_at(r), 1, r) for r in dec]
     events += [(_at(r), 0, r) for r in peer.rows("IF-MES-07")
-               if r["payload"].get("insp_no") and r["payload"].get("wo_no") in DEC_WOS and r["created_at"][:7] == "2026-12"]
+               if r["payload"].get("insp_no") and r["payload"].get("wo_no") in DEC_WOS and r["created_at"][:7] == "2026-11"]
     if not any(r["payload"]["wo_no"] == U1_WO for r in dec):
         events = [e for e in events if not (e[1] == 0)] + _bootstrap(s, dec)
     for _t, kind, obj in sorted(events, key=lambda e: (e[0], e[1])):

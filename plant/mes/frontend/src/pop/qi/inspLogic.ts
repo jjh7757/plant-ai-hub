@@ -50,7 +50,7 @@ export const progressText = (p: PanelStateBase["progress"]) => (p ? `${p.label} 
 // ---------------------------------------------------------------- 계측기 줄 (자주·순회·비파괴 장비·수압 압력계가 같이 쓴다)
 
 export interface GaugeEntry { gauge_no: string; use_role?: string; info: GaugeValid | null }
-/** 유효 글 "유효 ~2027-03-14" / "무효 — 메시지" / "확인 전" */
+/** 유효 글 "유효 ~2027-02-14" / "무효 — 메시지" / "확인 전" */
 export function gaugeText(g: GaugeEntry): string {
   if (!g.info) return "확인 전";
   if (g.info.valid) return `유효${g.info.due_date ? ` ~${g.info.due_date}` : ""}`;

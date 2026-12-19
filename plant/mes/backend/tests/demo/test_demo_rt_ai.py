@@ -1,4 +1,4 @@
-"""시연 seed — RT 영상 AI 선판독 장면(`qi/seed/s950_demo_rt_ai.py`, AI 09 10절 5단계): 2027-01-18 아침 `QI-2027-00132`(증발기 0004 2차 RT, 이음 031~038).
+"""시연 seed — RT 영상 AI 선판독 장면(`qi/seed/s950_demo_rt_ai.py`, AI 09 10절 5단계): 2026-12-18 아침 `QI-2026-00132`(증발기 0004 2차 RT, 이음 031~038).
 
 묶음·이음 8개·선판독 8줄·분류·무작위 확인(034만)·IF-AI-26 대기열 상태·첨부 해시. 판독·확정은 seed에 없다(시연에서 검사원이 한다).
 """
@@ -23,7 +23,7 @@ WANT = {"HPEV-CW-031": "흔적없음", "HPEV-CW-032": "흔적있음", "HPEV-CW-0
 
 
 def _batch(s) -> QiInsp:
-    return s.scalars(select(QiInsp).where(QiInsp.insp_no == "QI-2027-00132")).one()
+    return s.scalars(select(QiInsp).where(QiInsp.insp_no == "QI-2026-00132")).one()
 
 
 def _by_joint(s, i) -> dict[str, QiNdeAi]:
@@ -35,13 +35,13 @@ def test_batch_and_joints(demo):  # 묶음 번호·요청·이음 8개·촬영 �
     with demo() as s:
         i = _batch(s)
         assert code_name(i.status, session=s) == "작성" and i.confirmed_at is None
-        req = s.scalars(select(QiReq).where(QiReq.req_no == "QR202701160003")).one()
+        req = s.scalars(select(QiReq).where(QiReq.req_no == "QR202612160003")).one()
         assert i.req_seq == req.req_seq
         rows = {r.joint_no: r for r in s.scalars(select(QiNdeJoint).where(QiNdeJoint.insp_seq == i.insp_seq))}
         assert sorted(rows) == sorted(WANT)
         assert all(code_name(r.judge, session=s) == "미판독" and r.media_cnt == 1 and r.attach_group_seq for r in rows.values())
-        assert [str(rows[n].shot_at) for n in sorted(rows)][0] == "2027-01-18 08:55:00"
-        assert str(rows["HPEV-CW-038"].shot_at) == "2027-01-18 09:12:30"
+        assert [str(rows[n].shot_at) for n in sorted(rows)][0] == "2026-12-18 08:55:00"
+        assert str(rows["HPEV-CW-038"].shot_at) == "2026-12-18 09:12:30"
         n = s.scalars(select(QiNde).where(QiNde.insp_seq == i.insp_seq)).one()
         assert n.shoot_result_seq
 
@@ -59,7 +59,7 @@ def test_ai_rows_and_classes(demo):  # qi_nde_ai 8줄, 이음 분류, 판독 서
             r = expect["results"][f"{no}_1.jpg"]
             assert (None if a.film_score is None else float(a.film_score)) == r["film_score"] and len(json.loads(a.marks)) == len(r["marks"])
             assert a.model_cd == expect["model_cd"] and a.threshold_cd == expect["threshold_cd"]
-            assert a.read_at is not None and a.read_at.date().isoformat() == "2027-01-18"
+            assert a.read_at is not None and a.read_at.date().isoformat() == "2026-12-18"
             assert a.read_at > s.get(QiNdeJoint, (i.insp_seq, a.joint_seq, 0)).shot_at
             assert not a.reader_viewed and not a.zoom_viewed and a.mismatch is None  # 판독 전
 

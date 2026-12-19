@@ -17,7 +17,7 @@ from .scr import quiet_panels  # noqa: E402,F401  04·05 패널이 공정완료�
 
 pytestmark = pytest.mark.usefixtures("no_hold", "weld_done", "quiet_panels")
 
-PJT = dict(pjt_no="HRS-260302-001", unit_no="2")  # 시험 출고 통지(mt/util)와 같은 프로젝트·호기
+PJT = dict(pjt_no="HRS-260202-001", unit_no="2")  # 시험 출고 통지(mt/util)와 같은 프로젝트·호기
 
 
 def _prep(db, wo_no, *, last=True):
@@ -56,7 +56,7 @@ def test_payloads_and_merge(db):  # 03 7.18 종료: 03 순번 1, 04 사람마다
                                                                       "result_seq_no"}
     tgt = outbox(db, "IF-MES-05", no)[0]
     assert tgt["body"] == {"result_no": no, "seq_no": 1, "target_kind": "대상", "wo_no": "TPB000001", "item_no": tgt["body"]["item_no"],
-                           "good_qty": "1", "lot_no": "TP-PL-TPB000001-01", "pjt_no": "HRS-260302-001", "unit_no": "2",
+                           "good_qty": "1", "lot_no": "TP-PL-TPB000001-01", "pjt_no": "HRS-260202-001", "unit_no": "2",
                            "proc_done_at": "2027-01-19T10:00:00"}
 
 

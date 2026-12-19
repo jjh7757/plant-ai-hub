@@ -272,7 +272,7 @@ def test_start_cancel_blocked_by_input(db, pop_worker):  # 03 7.8 시작취소: 
 
     fm = worker_seq(db, FOREMAN)
     freeze(at(8))
-    wo, _ = setup_wo(db, "TPE00141", pjt_no="HRS-260302-001", unit_no="2")
+    wo, _ = setup_wo(db, "TPE00141", pjt_no="HRS-260202-001", unit_no="2")
     r = start(db, wo, fm)["result_seq"]
     _i, t, _n = receive_tag(db, "TOE0000141", qty="5", worker=fm)
     with db() as s:

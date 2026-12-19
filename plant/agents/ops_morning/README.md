@@ -35,12 +35,12 @@ uv sync
 uv run ops-morning setup                       # = cd plant/hub/backend; uv run --env-file demo.env hub agent setup … --env-file <이 폴더>/.env
 #   .env 칸: OPS_MORNING_HUB_URL, OPS_MORNING_AGENT_CD, OPS_MORNING_AGENT_SECRET, (시연) OPS_MORNING_DEMO_TODAY=허브와 같은 날짜
 uv run ops-morning serve                       # 9510. 허브 worker가 07:30에 /run을 부른다
-uv run ops-morning run [--since 2027-01-18T00:00:00] [--no-model] [--dry-run]   # 수동 실행(--dry-run은 올리지 않고 본문만)
+uv run ops-morning run [--since 2026-12-18T00:00:00] [--no-model] [--dry-run]   # 수동 실행(--dry-run은 올리지 않고 본문만)
 uv run pytest
 uv run python integration_check.py             # 통합 점검(허브·ERP·PMS 기동, 8100·8200·8500·9510이 비어 있어야 한다)
 ```
 
-허브 쪽 수동 실행: `cd plant/hub/backend; uv run --env-file demo.env hub job run OPS.MORNING --since 2027-01-18T00:00:00`.
+허브 쪽 수동 실행: `cd plant/hub/backend; uv run --env-file demo.env hub job run OPS.MORNING --since 2026-12-18T00:00:00`.
 허브가 시연 날짜(`HUB_DEMO_TODAY`)로 옮겨져 있으면 에이전트도 같은 날짜여야 한다: 허브 서명의 시각을 검증하고 "지금"을 맞추기 위해서다.
 조회와 판정은 옮긴 시각으로 하지만 브리핑 글(제목·기간·표의 시각·항목 문장)은 옮긴 폭을 뺀 **실제 날짜**로 쓴다. 허브 아침 점검 화면도
 `brief_date`·`created_at`을 실제 날짜로 보이고, 모델에게 넘기는 자료의 날짜도 실제 날짜로 바꾼다.

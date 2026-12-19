@@ -25,7 +25,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PLANT = HERE.parent.parent
 HUB = PLANT / "hub" / "backend"
-DAY = "2027-01-18"
+DAY = "2026-12-18"
 PROCS: list[subprocess.Popen] = []
 ok_all = True
 

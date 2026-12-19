@@ -39,7 +39,7 @@ class Settings:
     mail_log: str
     port: int = 8200
     cookie_name: str = "pms_session"
-    demo_today: str = ""  # `PMS_DEMO_TODAY=2027-01-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
+    demo_today: str = ""  # `PMS_DEMO_TODAY=2026-12-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
 
 
 def load_settings() -> Settings:

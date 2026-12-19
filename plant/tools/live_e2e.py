@@ -310,7 +310,7 @@ def flow(n: int, title: str):
     return deco
 
 
-PJT1 = "HRS-260302-001"
+PJT1 = "HRS-260202-001"
 STATE: dict = {}  # 흐름 사이에 넘기는 값(흐름 2는 흐름 1이 만든 작업지시를 쓴다). 파일에 남는다
 RT: dict = {}  # 이번 실행에서만 쓰는 것(POP 단말 세션)
 STATE_FILE = PLANT / ".live" / os.environ.get("PLANT_LIVE_STATE", "e2e_state.json")
@@ -367,11 +367,11 @@ def erp_setup_item(item: dict, routing_seq: int, wc_by_step: dict, wh_seq: int, 
 def flow1():
     # 가: 2호기 고압 증기 드럼(아직 생산계획이 없는 2호기 품목). WBS 4.8은 PMS에서 이미 완료(100%)라 PMS가 IF-PMS-06을 무시한다(정상).
     production_chain("flow1", unit_order=2, item_sfx="HPDR", wbs_order="4.8", routing_cd="HWELD",
-                     drawing=("D-HRS260302-HPDR-001", "고압 증기 드럼 조립도"), title="2호기 고압 증기 드럼")
+                     drawing=("D-HRS260202-HPDR-001", "고압 증기 드럼 조립도"), title="2호기 고압 증기 드럼")
     # 나: 2호기 고압 헤더 조립체의 헤더 취부(WBS 4.5.2 "고압 모듈 조립(헤더 취부)", PMS에서 열린 작업)를 새 생산계획으로 → 승인 요청 → PM 승인 → IF-PMS-05.
     #     (3호기로 하려 했으나 용접재료의 프로젝트 재고가 2호기에만 있고 ERP 1차에는 호기 사이 대체 화면이 없어 MES가 project_mismatch로 막는다)
     production_chain("flow1c", unit_order=2, item_sfx="HPHD", wbs_order="4.5.2", routing_cd="HWELD",
-                     drawing=("D-HRS260302-HPHD-001", "고압 헤더 조립체 조립도"), title="2호기 고압 헤더 취부")
+                     drawing=("D-HRS260202-HPHD-001", "고압 헤더 조립체 조립도"), title="2호기 고압 헤더 취부")
     pms_approve_actual("flow1c")
 
 
@@ -404,7 +404,7 @@ def production_chain(sk: str, *, unit_order: int, item_sfx: str, wbs_order: str,
     if plan is None:
         r = erp.save("pd/FrmWPDPlan", None, {"sheet1": [{
             "_state": "A", "biz_unit_seq": 1, "item_seq": item["item_seq"], "routing_seq": routing["routing_seq"], "plan_qty": 1,
-            "plan_start": "2027-01-19", "plan_end": "2027-01-29", "due_date": "2027-02-05", "prod_dept_seq": proto["prod_dept_seq"],
+            "plan_start": "2026-12-19", "plan_end": "2026-12-29", "due_date": "2027-01-05", "prod_dept_seq": proto["prod_dept_seq"],
             "pjt_seq": pjt_seq, "unit_seq": unit["unit_seq"], "wbs_key": wbs["wbs_key"], "remark": f"실연동 점검(live_e2e {sk})"}]})
         say(f"  저장: {r.get('message')}")
         plan = one("erp", "select * from pd_plan where item_seq=? and pjt_seq=? and wbs_key=? order by plan_seq desc", item["item_seq"], pjt_seq,
@@ -435,7 +435,7 @@ def production_chain(sk: str, *, unit_order: int, item_sfx: str, wbs_order: str,
     if w["status"] == "접수":
         q = mes.query("wo/02-02", {"plant_seq": 1}, key={"wo_seq": w["wo_seq"]})
         head = dict(q["head"] or {})
-        head.update({"_state": "U", "disp_wc_seq": wcm, "crew_seq": crew["crew_seq"], "plan_start": "2027-01-18", "plan_end": "2027-01-22",
+        head.update({"_state": "U", "disp_wc_seq": wcm, "crew_seq": crew["crew_seq"], "plan_start": "2026-12-18", "plan_end": "2026-12-22",
                      "plan_shift": mes_code("2505", "주간"), "dispatch_note": "실연동 점검"})
         r = mes.save("wo/02-02", head, {"assign": [{"_state": "A", "worker_seq": crew["leader_worker_seq"],
                                                      "role": mes_code("2506", "용접사"), "is_lead": True}]})
@@ -647,7 +647,7 @@ def flow3():
 SALES = "220018"  # 1호기 거래명세서를 만든 사람
 
 
-DELIV_UNIT = 2  # 흐름 5가 출고·출고취소해 보는 호기(2호기: 납품예정 2027-03-31, 세금계산서가 없다)
+DELIV_UNIT = 2  # 흐름 5가 출고·출고취소해 보는 호기(2호기: 납품예정 2027-02-28, 세금계산서가 없다)
 
 
 def deliv_candidates() -> list[dict]:
@@ -674,7 +674,7 @@ def show_pms_unit(unit_no: str, label: str) -> None:
 def flow5():
     """2호기 납품품목을 거래명세서로 출고 → IF-PMS-09(출고) → PMS 호기 납품·납기 판정 → 출고취소 →
     IF-PMS-09(출고취소) → PMS 되돌림. 세금계산서는 만들지 않는다(세금계산서가 걸리면 출고취소가 막힌다. 1호기가 그 경우라 5-6에서 막히는 것만 본다).
-    납품품목 `HRS-260302-001`은 재고관리 품목이 아니라(`da_item.is_stock = 0`) 생산 없이 출고한다. 재고관리 품목이고 재고가 모자랄 때만
+    납품품목 `HRS-260202-001`은 재고관리 품목이 아니라(`da_item.is_stock = 0`) 생산 없이 출고한다. 재고관리 품목이고 재고가 모자랄 때만
     흐름 안에서 생산한다. 흐름이 끝나면 2호기는 납품 전으로 돌아가고 출고취소된 거래명세서가 시험용 DB에 남는다."""
     S = STATE.setdefault("flow5", {})
     erp = c("erp", SALES)
@@ -686,14 +686,14 @@ def flow5():
     if d is None and not S.get("inv_no"):
         raise RuntimeError(f"{DELIV_UNIT}호기 납품품목에 잔량이 없습니다(이미 납품했거나 납품품목이 없다).")
     if d is not None and not d["is_stock"]:
-        # 호기 납품품목(프로젝트 완제품 `HRS-260302-001`)은 재고관리 품목이 아니다(`da_item.is_stock = 0`): 거래명세서 출고는 원장에만
+        # 호기 납품품목(프로젝트 완제품 `HRS-260202-001`)은 재고관리 품목이 아니다(`da_item.is_stock = 0`): 거래명세서 출고는 원장에만
         # 남고 현재고를 보지 않는다(1호기 시연 출고와 같다). 창고는 시연 seed `d80_sales.py`처럼 P1 제품창고.
         d["wh_seq"] = one("erp", "select wh_seq from da_wh where wh_cd='P1-FG'")["wh_seq"]
         say(f"  {d['unit_no']} 납품품목 {d['item_no']}은 재고관리 품목이 아니라 생산 없이 출고한다(창고 P1-FG)")
     elif d is not None and d["stock"] < d["rest"] and not S.get("inv_no"):
         step(f"5-2 {d['unit_no']} 납품품목 {d['item_no']}의 재고가 없다({d['stock']}) → 흐름 안에서 생산: 생산계획·작업지시 → MES 실적 → ERP 생산입고")
         production_chain("flow5p", unit_order=DELIV_UNIT, item_sfx="DELIV", item_no=d["item_no"], wbs_order="4.5.2", routing_cd="HWELD",
-                         drawing=("D-HRS260302-U02-001", "2호기 HRSG 납품 조립도"), title=f"{d['unit_no']} 납품품목 생산(흐름 5)")
+                         drawing=("D-HRS260202-U02-001", "2호기 HRSG 납품 조립도"), title=f"{d['unit_no']} 납품품목 생산(흐름 5)")
         d = next(x for x in deliv_candidates() if x["unit_order"] == DELIV_UNIT)
         say(f"  생산 뒤 재고: {d['stock']} (창고 {d['wh_seq']})")
         if d["stock"] < d["rest"]:
@@ -744,7 +744,7 @@ def flow5():
     show_pms_unit(S["unit_no"], "출고취소 뒤")
 
     step("5-6 세금계산서가 걸린 1호기 거래명세서의 출고취소는 막힌다(409)")
-    inv1 = one("erp", "select inv_seq from sl_pjt_invoice where inv_no='202612150001'")
+    inv1 = one("erp", "select inv_seq from sl_pjt_invoice where inv_no='202611150001'")
     st, res = erp.req("POST", erp.prefix("pj/FrmWPJInvoice") + "/actions/ship", {"key": {"inv_seq": inv1["inv_seq"]}}, ok=())
     say(f"  HTTP {st}: {res.get('message') if isinstance(res, dict) else res}")
     if st == 200:  # 막히지 않았으면 바로 다시 출고해 되돌린다
@@ -771,7 +771,7 @@ def pms_project(pjt_no: str) -> dict | None:
 
 @flow(6, "ERP 프로젝트 완료처리 → IF-PMS-03 동기 호출(PMS 거부·수락)")
 def flow6():
-    step("6-1 거부: 게이트가 열린 P1(HRS-260302-001)을 완료처리 → PMS 409(GATE_OPEN·APPROVAL_PENDING) → ERP 화면 응답·보냄 기록")
+    step("6-1 거부: 게이트가 열린 P1(HRS-260202-001)을 완료처리 → PMS 409(GATE_OPEN·APPROVAL_PENDING) → ERP 화면 응답·보냄 기록")
     no = PJT1  # PMS에서 게이트를 가진 프로젝트는 P1뿐이다(나머지는 작업 1개·게이트 없음이라 PMS가 받아들인다)
     e0, p0 = max_log("erp"), max_log("pms")
     st, res = erp_project_action(no, "done", done_note="실연동 점검: 거부 확인", force=True)
@@ -785,8 +785,8 @@ def flow6():
         say(f"  완료취소 HTTP {st}: {res.get('message')}")
         dispatch("erp")
 
-    step("6-2 수락: 이미 끝난 프로젝트(남부발전 HRS-250602-001)를 [완료취소](대기열) → [완료처리](동기) → PMS 종료")
-    no = "HRS-250602-001"
+    step("6-2 수락: 이미 끝난 프로젝트(남부발전 HRS-250502-001)를 [완료취소](대기열) → [완료처리](동기) → PMS 종료")
+    no = "HRS-250502-001"
     e0, p0 = max_log("erp"), max_log("pms")
     say(f"  지금 ERP {one('erp', 'select status_cd from pj_project where pjt_no=?', no)}, PMS {pms_project(no)}")
     st, res = erp_project_action(no, "undo_done")
@@ -974,7 +974,7 @@ def flow9():
     erp = c("erp", SLIP_DRAFTER)
 
     def new_slip(tag: str) -> int:
-        src = one("erp", "select slip_seq from ac_slip where slip_no='20270115-0012'")
+        src = one("erp", "select slip_seq from ac_slip where slip_no='20261215-0012'")
         q = erp.query("ac/FrmWACSlip", {}, key={"slip_seq": src["slip_seq"]})
         r = erp.action("ac/FrmWACSlip", "copy_save", key={"slip_seq": src["slip_seq"]}, head=q["head"])
         seq = (r.get("open") or {}).get("key", {}).get("slip_seq") or one("erp", "select max(slip_seq) m from ac_slip")["m"]
@@ -1088,7 +1088,7 @@ def flow4():
     step("4-3 ERP 부적합조회 → [재작업지시] Jump → [기본공정가져오기] → [재작업지시생성] (IF-MES-08)")
     erp = c("erp", ERP_PLANNER)
     if not one("erp", "select rework_wo_seq from qc_ncr where ncr_no=? and rework_wo_seq is not null", n["ncr_no"]):
-        lst = erp.query("qc/FrmWQCNcrList", {"issue_date_from": "2027-01-01", "open_only": True})["sheets"]["list"]["rows"]
+        lst = erp.query("qc/FrmWQCNcrList", {"issue_date_from": "2026-12-01", "open_only": True})["sheets"]["list"]["rows"]
         row = [x for x in lst if x["ncr_no"] == n["ncr_no"]]
         init = erp.jump("qc/FrmWQCNcrList", "to_rework", row)["init"]
         head = init["head"]

@@ -9,7 +9,7 @@ ERP 시연 DB의 IF-MES-01 대기열 전체를 `plant/tools/export_if_fixture.py
   바뀌지 않게 하려는 것이다. 예: `wd/seed/s650_demo.py`가 용접봉 `CM-E7018-32`를 `item_seq` 15로 만든다. ERP 본문이 같은 키를 가리키면 ERP 값으로 덮고(값이 같아야
   한다), 나머지 행은 뒤에 더해진다.
 - 같은 키가 여러 번 있으면 마지막 본문만 쓴다.
-- 모든 행의 원천 변경시각(`changed_at`)은 `SEED_CHANGED_AT`(2026-01-01)로 바꿔 넣는다. ERP가 본문을 만든 시각(전체 동기화는 ERP를 reset한 시각)을
+- 모든 행의 원천 변경시각(`changed_at`)은 `SEED_CHANGED_AT`(2025-12-01)로 바꿔 넣는다. ERP가 본문을 만든 시각(전체 동기화는 ERP를 reset한 시각)을
   그대로 두면, ERP를 나중에 고쳐 보냈을 때 "MES 것이 더 새롭다"며 건너뛰어질 수 있다.
 - 보류·경고 없이 모두 들어가야 한다(부모가 앞에 오도록 묶음 순서를 `demo_util.MASTER_ORDER`로 맞춘다).
 
@@ -27,7 +27,7 @@ DEMO = True
 
 
 def run(s):
-    out = receive_master(s, load_fixture("erp_master"), "2026-01-02 09:00", latest_only=True, changed_at=SEED_CHANGED_AT.isoformat())
+    out = receive_master(s, load_fixture("erp_master"), "2025-12-02 09:00", latest_only=True, changed_at=SEED_CHANGED_AT.isoformat())
     unfreeze()
     bad = [(b, r.warnings, r.held) for b, rs in out.items() for r in rs if r.warnings or r.held]
     if bad:
