@@ -440,7 +440,7 @@ python ..\redteam\relay_client.py answer --root C:\어딘가\relay --dir a-0001 
 - 시간: 한 차례 600초(`RELAY_TIMEOUT_SEC`, 허브가 이 프로세스 안에서만 `[lg.investigate] timeout_sec`을 올린다), 에이전트의 호출 대기 660초(`INCIDENT_INVESTIGATE_TIMEOUT_SEC`, 에이전트 환경 변수로만),
   조사 기록은 29분까지 기다린다(`WAIT_RELAY_SEC`, 허브는 조사 건을 30분에 닫는다). API 실측은 7분이다.
 - `relay_client.py wait` 종료 코드: 0 요청 있음 · 10 이 조사는 끝남 · 11 STOP · 12 기다림 시간 초과.
-- 결과 파일 이름에 `_relay`가 붙는다(`live_steps_relay_graph-card_hypo-mark.jsonl`, 시험용은 `trial/holdout/results/`). 줄의 `model`은 `relay:<--relay-model>`, `tokens_estimated: true`(토큰은 **글자 수/4 어림**이고 허브 감사에는 `provider=relay`), `relay_folder`는 그 사고의 폴더 번호.
+- 결과 파일 이름에 `_relay`가 붙는다(`live_steps_relay_graph-card_hypo-mark.jsonl`, 시험용은 `trial/holdout/results/`). 기본이 아닌 `--relay-model`은 파일 이름에 `-<이름>`이 붙는다(`live_steps_relay-claude-sonnet-subagent_kb-graph.jsonl`). 줄의 `model`은 `relay:<--relay-model>`, `tokens_estimated: true`(토큰은 **글자 수/4 어림**이고 허브 감사에는 `provider=relay`), `relay_folder`는 그 사고의 폴더 번호.
 - **주의: 이 결과는 API로 부른 모델의 결과가 아니다.** 하위 에이전트는 Claude Code의 지침과 도구 위에서 사람이 읽기 좋게 풀어 쓴 요청 글을 읽고 답한다(생각 블록·tool_choice·출력 한도가 API와 다르다).
   기존 `live_steps_anthropic*.jsonl`·Gemini·Bedrock 결과와 **섞어 집계하지 않는다**. 팔을 견주려면 **같은 중계 조건 안에서만**(같은 답하는 방식, 같은 모델 이름) 견준다. 답하는 쪽은 사고 이름을 모르지만 요청 글의 경보 내용은 본다.
   같은 폴더에는 앞 사고 뒤 복구 수집에서 난 조사가 섞여 들어올 수 있다(`other_records`에 건너뛴 기록으로 남는다).

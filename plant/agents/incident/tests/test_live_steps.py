@@ -265,6 +265,11 @@ def test_relay_결과_파일_이름은_API_결과와_섞이지_않는다():
     assert L.result_file(None, False, "off", "card", relay=True).name == "live_steps_relay_graph-card.jsonl"
     assert L.result_file(None, False, "off", None, False, False, None, "graph", "mark", relay=True).name == "live_steps_relay_kb-graph_hypo-mark.jsonl"
     assert L.result_file(None, False, "off", None, False, True, "A1", relay=True).name == "live_holdout_live_steps_relay_arm-A1.jsonl"
+    # 기본 모델은 이름 그대로, 다른 모델은 `-이름`이 붙는다
+    assert L.result_file(None, False, "off", None, False, False, None, "graph", "mark", relay=True, relay_model=L.RELAY_MODEL).name == "live_steps_relay_kb-graph_hypo-mark.jsonl"
+    assert L.result_file(None, False, "off", None, False, False, None, "graph", "mark", relay=True, relay_model="claude-sonnet-subagent").name == "live_steps_relay-claude-sonnet-subagent_kb-graph_hypo-mark.jsonl"
+    assert L.result_file(None, False, "off", None, False, True, None, "graph", relay=True, relay_model="claude-sonnet-subagent").name == "live_holdout_live_steps_relay-claude-sonnet-subagent_kb-graph.jsonl"
+    assert L.result_file(None, False, "off", None, relay=False, relay_model="claude-sonnet-subagent").name == "live_steps.jsonl"
     assert L.result_file(None, False, "off", None, True).name == "live_steps_anthropic.jsonl"  # API 결과 이름은 그대로
 
 

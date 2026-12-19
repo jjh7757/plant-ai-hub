@@ -48,7 +48,7 @@
 `--relay 뿌리`(요금 없음): 조사 모델 자리를 Claude Code 하위 에이전트가 파일로 대신 답한다(레드팀 `--model relay`와 같은 규칙). 허브는 `hub/backend/tests/relay_hub_serve.py`로 띄워
 공급자 객체만 중계로 바꾸고(임시 `hub.toml`은 `--anthropic`의 medium 사본), 사고마다 `뿌리/a-NNNN` 폴더를 새로 만들어 `CURRENT`가 가리키게 한다(폴더·`CURRENT`·`done.json`에 사고 이름 없음).
 답하는 쪽은 `plant/agents/redteam/relay_client.py wait|answer --root 뿌리`. 한 차례 600초, 에이전트 호출 대기 660초, 기록은 29분까지 기다린다. 끝나면 뿌리에 `STOP`.
-결과는 `live_steps_relay….jsonl`(줄의 `model`은 `relay:<--relay-model>`, 토큰은 글자 수/4 어림). **API로 부른 모델과 조건이 같지 않으므로 API 결과와 섞지 않는다.** `--stub`·`--bedrock`·`--anthropic`·`--thinking`과 함께 쓸 수 없다.
+결과는 `live_steps_relay….jsonl`(줄의 `model`은 `relay:<--relay-model>`, 토큰은 글자 수/4 어림). 기본이 아닌 `--relay-model`은 파일 이름에 `-<이름>`이 붙는다. **API로 부른 모델과 조건이 같지 않으므로 API 결과와 섞지 않는다.** `--stub`·`--bedrock`·`--anthropic`·`--thinking`과 함께 쓸 수 없다.
 `--stub`은 모델 대신 허브의 stub 공급자로 끝까지 돌려 본다(요금·외부 호출 없음). 결과는 임시 폴더에만 쓰고 `trial/results`에 섞지 않는다.
 결과 파일: `--bedrock --graph 조건`이면 `live_steps_bedrock_graph-<조건>.jsonl`(조건 없을 때의 파일은 그대로).
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
@@ -885,8 +885,9 @@ def llm_meta(db: Path, run_id: str) -> dict:
 
 
 def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None,
-                hypo: str | None = None, relay: bool = False) -> Path:
-    base =("live_holdout_" if holdout else "") + ("live_steps_relay" if relay else "live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
+                hypo: str | None = None, relay: bool = False, relay_model: str | None = None) -> Path:
+    relay_tag = f"-{relay_model}" if relay and relay_model not in (None, RELAY_MODEL) else ""  # 기본이 아닌 중계 모델은 결과 파일을 따로 쓴다
+    base =("live_holdout_" if holdout else "") + (f"live_steps_relay{relay_tag}" if relay else "live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
         + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "") + (f"_kb-{kb}" if kb else "") \
         + (f"_hypo-{hypo}" if hypo and hypo != "off" else "")
     if stub_dir is not None:
@@ -982,7 +983,7 @@ def main() -> int:
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo, relay)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo, relay, relay_model)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else " (relay: API 결과와 섞이지 않는다. 토큰은 글자 수/4 어림)" if relay else ""))
     if relay:
