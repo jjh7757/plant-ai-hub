@@ -10,7 +10,7 @@ BL00 저장(2026-02-16, `pj/s900`) 뒤의 일이다. 각 사건은 `demo.at`으�
 - 2026-11-21 ~ 2026-12-18: 가공품 납품예정일 변경 두 번, 착수지연 자동 이슈, 이슈 I-003, ERP 제작 실적, NCR-2026-0031, Over-run 21일,
   Catch-Up CU-001 → 변경계획 BL01, 아침 배치와 집계
 
-**ERP가 보낸 것은 손으로 만들지 않는다.** ERP 시연 DB의 연동 대기열에서 뽑은 실제 본문 전부(`pms/demo_fixture/erp_outbox.json`: IF-PMS-01·02·03·06·07·08·09·10, 89건)를
+**ERP가 보낸 것은 손으로 만들지 않는다.** ERP 시연 DB의 연동 대기열에서 뽑은 실제 본문 전부(`pms/demo_fixture/erp_outbox.json`: IF-PMS-01·02·03·06·07·08·09·10, 94건)를
 ERP가 쌓은 시각(`created_at`)에 수신 처리로 넣는다(`_imports`). 시연 프로젝트의 IF-PMS-02 한 건만 WBS를 만들기 전에 필요해서 `pj/s900`이 먼저 넣는다.
 ERP 시연 seed가 바뀌면 견본만 다시 뽑는다(`plant/docs/시연-자료-대조.md` 4.3절). PMS 쪽 사건(사람이 한 일)은 ERP가 보낸 값과 시각이 맞도록 둔다
 (예: 제작 실적 40% 승인은 ERP가 40%를 보낸 12-08 15:11 뒤, RT 보고서는 ERP가 불합격 검사를 보낸 12-11 11:05 앞).
@@ -316,8 +316,8 @@ def _incident(p, add, st: _State) -> None:
                 s, pjt_seq=pj, user_seq=pm, title="2호기 고압 모듈 가공품 지연·RT 보수 만회",
                 head={"method_cd": "인력·교대 추가", "method_text": "용접 2교대, 가공품 2회 분할 납품, RT 재검사 우선 배정", "deliv_impact_yn": True,
                       "deliv_units": "2호기"},
-                tasks=[{"task_seq": a.task_seq, "new_from": d(2026, 11, 21), "new_to": d(2027, 1, 25), "overrun_seq": st.overrun_seq},  # 03-09 화면이 Over-run을 이어 준다
-                       {"task_seq": rt.task_seq, "new_from": d(2027, 1, 31), "new_to": d(2027, 2, 1)}],
+                tasks=[{"task_seq": a.task_seq, "new_from": d(2026, 11, 20), "new_to": d(2027, 1, 25), "overrun_seq": st.overrun_seq},  # 03-09 화면이 Over-run을 이어 준다
+                       {"task_seq": rt.task_seq, "new_from": d(2027, 1, 28), "new_to": d(2027, 1, 29)}],
                 actions=[{"action_text": "용접 2교대 편성(7일 단축)", "owner_seq": demo.uid(s, SEOHUN), "due_date": d(2026, 12, 18), "cut_days": 7},
                          {"action_text": "가공품 2회 분할 납품 요청(4일)", "owner_seq": demo.uid(s, HANEUL), "due_date": d(2026, 12, 20), "cut_days": 4},
                          {"action_text": "RT 재검사 우선 배정(3일)", "owner_seq": demo.uid(s, YUJIN), "due_date": d(2026, 12, 25), "cut_days": 3}])

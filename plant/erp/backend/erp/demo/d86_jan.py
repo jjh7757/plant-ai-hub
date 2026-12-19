@@ -71,7 +71,7 @@ from .d60_purchase import APPR_KIND, BUYER, PM, TEAM_LEAD
 from .d74_production import PROD
 from .d76_matout import out as matout
 from .d76_matout import tag_check
-from .d78_mes import MES, Res, hours, net_minutes, send
+from .d78_mes import MES, Res, hours, net_minutes, receive_result, send
 
 ORDER = 86
 
@@ -308,6 +308,15 @@ def run(s) -> None:
             u.mark_outbox_sent(s, delay=lag, only=("IF-MES-02",))
             u.mark_outbox_sent(s, delay=timedelta(seconds=30))
         add(r.end + timedelta(seconds=20), do)
+
+    # 위 표에 없는 MES의 12월 실적은 견본 본문 그대로 받는다(실제 연동처럼 MES가 보낸 시각 + 20초). 지금은 D(12-18) 아침 RT 판독 장면의
+    # 촬영 실적 `WR202612180001`(증발기 0004 P70, 구태오 08:50~09:15, MES `qi/seed/s950_demo_rt_ai.py`) 한 건이다.
+    mine = {r.result_no for r in results()}
+    for row in peer.rows("IF-MES-03"):
+        p = row["payload"]
+        if str(p.get("work_date", "")).startswith("2026-12") and p["result_no"] not in mine:
+            add(datetime.fromisoformat(row["created_at"][:19]) + timedelta(seconds=20),
+                lambda row=row: (receive_result(s, row), u.mark_outbox_sent(s, delay=timedelta(seconds=30))))
 
     # 공정완료 직전 자주검사 종물(VT 육안, 박서준): 11-29 0001(QI-2026-01568), 12-16 0003(QI-2026-00131). 2호기 코일의 공정검사 최종판정에 필요하다(04 7.6절)
     add("2026-11-29 16:34", lambda: (inspection(s, "QI-2026-01568", "2026-11-29 16:34", "202611160001", "P50", "합격", "VT", None, inspector=P),

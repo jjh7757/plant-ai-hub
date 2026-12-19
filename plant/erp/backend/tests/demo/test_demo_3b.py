@@ -89,16 +89,16 @@ def test_unit3_plan_and_workorders(demo_db):
 # ================================================================ MES 실적 (12월)
 
 def test_mes_results_and_labor_in_january(demo_db):
-    """MES 시연 seed의 번호·시각대로 받은 12월 실적: 0003 증발기 코일 용접, 0002 과열기 RT 공정완료, 0004 RT 촬영·판독, 노무실적(IF-MES-04)."""
+    """MES 시연 seed의 번호·시각대로 받은 12월 실적: 0003 증발기 코일 용접, 0002 과열기 RT 공정완료, 0004 RT 촬영·판독(12-11, D 12-18 아침 RT 판독 장면의 촬영), 노무실적(IF-MES-04)."""
     with demo_db() as s:
         rs = {r.result_no: r for r in s.scalars(select(PdWorkResult).where(PdWorkResult.work_date >= date(2026, 12, 1)))}
-        assert len(rs) == 24
+        assert len(rs) == 25
         by_wo: dict[str, list[str]] = {}
         for r in rs.values():
             by_wo.setdefault(s.get(PdWorkorder, r.wo_seq).wo_no, []).append(r.result_no)
         assert sorted(by_wo) == ["202611160002", "202611160003", "202611160004"]
         assert by_wo["202611160002"] == ["WR202612080003"] and len(by_wo["202611160003"]) == 21
-        assert sorted(by_wo["202611160004"]) == ["WR202612110002", "WR202612110006"]
+        assert sorted(by_wo["202611160004"]) == ["WR202612110002", "WR202612110006", "WR202612180001"]
         done = rs["WR202612160007"]
         assert (done.start_at, done.end_at, done.good_qty, done.is_proc_done, done.work_min) == (datetime(2026, 12, 16, 13, 0), datetime(2026, 12, 16, 17, 20), 1, True, 260)
         # 박서준·송지호의 노무실적(송지호는 17:00 퇴근)

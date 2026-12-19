@@ -237,7 +237,7 @@ def test_wbs_received_from_pms(demo_db):
         assert by["4.5.2"].wbs_name == "[2호기] 고압 모듈 조립 (헤더 취부)" and by["4.5.3"].wbs_name == "[2호기] 고압 모듈 용접"
         assert by["4.5.3"].parent_key == by["4.5"].wbs_key and by["4.5"].parent_key == by["4"].wbs_key
         assert (by["4.5.2"].plan_from, by["4.5.2"].plan_to) == (date(2026, 12, 4), date(2026, 12, 17))
-        assert by["4.5.3"].plan_from == date(2026, 11, 21) and by["4.5.3"].task_flag == "주요"
+        assert by["4.5.3"].plan_from == date(2026, 11, 20) and by["4.5.3"].task_flag == "주요"
         unit2 = s.scalars(select(PjUnit.unit_seq).where(PjUnit.unit_no == f"{P1}-02")).one()
         assert by["4.5.3"].unit_seq == unit2 and by["4.5.3"].unit_no_recv == f"{P1}-02"
         assert by["1"].wbs_name == "착수" and by["1"].parent_key is None and by["6"].wbs_name == "출하·납품"
@@ -252,14 +252,14 @@ def test_wbs_bl00_then_bl01_change_plan(demo_db):
         assert all(x.erp_result in ("성공", "경고") for x in logs)
         by = {w.wbs_order: w for w in s.scalars(select(PjWbs).where(PjWbs.pjt_seq == _p(s, P1).pjt_seq))}
         assert by["4.5.3"].plan_to == date(2027, 1, 25)       # BL00은 2027-01-15
-        assert (by["4.5.4"].plan_from, by["4.5.4"].plan_to) == (date(2027, 1, 31), date(2027, 2, 1))
-        assert by["6.3"].plan_from == date(2027, 2, 25)      # [2호기] 출하: BL00은 2027-02-15(한 달 앞당긴 달력의 작업일로 PMS가 다시 계산했다. 원래 01-22 → 02-22)
+        assert (by["4.5.4"].plan_from, by["4.5.4"].plan_to) == (date(2027, 1, 28), date(2027, 1, 29))
+        assert by["6.3"].plan_from == date(2027, 2, 19)      # [2호기] 출하: BL00은 2027-02-12
         ch = json.loads(logs[1].body)["tasks"]
         assert len(ch) == 113
         # BL00 본문과 계획일을 대조하면 바뀐 것은 모듈 4.5와 그 하위 용접·RT, 뒤의 수압시험~출하다
         bl00 = {t["wbs_no"]: t for t in json.loads(logs[0].body)["tasks"]}
         changed = [t["wbs_no"] for t in ch if (t["plan_from"], t["plan_to"]) != (bl00[t["wbs_no"]]["plan_from"], bl00[t["wbs_no"]]["plan_to"])]
-        assert changed == ["4.5", "4.5.3", "4.5.4", "5.4", "5.5", "5.6", "6.3", "6.4"]  # 6.4는 한 달 앞당긴 달력의 작업일로 다시 계산되어 같이 바뀐다
+        assert changed == ["4.5", "4.5.3", "4.5.4", "5.4", "5.5", "5.6", "6.3"]
 
 
 # ---------------------------------------------------------------- 실행예산과 결재 문서 A

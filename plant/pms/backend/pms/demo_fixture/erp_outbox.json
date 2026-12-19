@@ -7859,5 +7859,29 @@
    "ym": "202612"
   },
   "seq": 233
+ },
+ {
+  "created_at": "2026-12-18 09:15:20.000000",
+  "if_key": "HRS-260202-001|b5e54e66-62da-56ec-866a-0c0173079199|44",
+  "if_no": "IF-PMS-06",
+  "payload": {
+   "data_origin": 1,
+   "erp_pjt_no": "HRS-260202-001",
+   "rows": [
+    {
+     "act_from": "2026-11-18",
+     "act_to": null,
+     "last_result_at": "2026-12-18T09:15:20",
+     "notice_no": 44,
+     "rate_raw": "0.6",
+     "task_key": "b5e54e66-62da-56ec-866a-0c0173079199",
+     "wo_done": 3,
+     "wo_rework": 1,
+     "wo_total": 5
+    }
+   ],
+   "sec_grade": 3
+  },
+  "seq": 234
  }
 ]

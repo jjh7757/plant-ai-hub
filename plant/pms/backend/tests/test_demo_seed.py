@@ -128,17 +128,17 @@ def test_7_16_change_comparison_and_ship_float(db, w):
         cmp = snapshot.compare_snapshots(s, pjt_seq=w["pjt"], base_snap_seq=b1.snap_seq, compare_snap_seq=b0.snap_seq)
         plan_cols = {"plan_days", "plan_from", "plan_to"}
         ch = {x["wbs_no"] for x in cmp["rows"] if plan_cols & set(x["changed_fields"]) and x["change"] == "변경됨"}
-        assert ch == {"4.5", "4.5.3", "4.5.4", "5.4", "5.5", "5.6", "6.3", "6.4"}  # 6.4는 한 달 앞당긴 달력의 작업일로 다시 계산되어 같이 바뀐다
+        assert ch == {"4.5", "4.5.3", "4.5.4", "5.4", "5.5", "5.6", "6.3"}
         assert cmp["summary"]["added"] == 0 and cmp["summary"]["deleted"] == 0
         two = {x["wbs_no"]: x for x in cmp["rows"]}["4.5.4"]
-        assert (two["base"]["plan_from"], two["base"]["plan_to"], two["base"]["plan_days"]) == (date(2027, 1, 31), date(2027, 2, 1), 2)
+        assert (two["base"]["plan_from"], two["base"]["plan_to"], two["base"]["plan_days"]) == (date(2027, 1, 28), date(2027, 1, 29), 2)
         assert [x["delta_days"] for x in cmp["summary"]["ship"]] == [7]
         rows = {x["unit_seq"]: x for x in pj.unit_forecast(s, pjt_seq=w["pjt"])}
         assert [rows[u]["due_float"] for u in sorted(rows)] == [0, 9, 12, 7]
-        assert [(rows[u]["fc_to"]) for u in sorted(rows)][1:] == [date(2027, 2, 22), date(2027, 5, 18), date(2027, 8, 23)]
+        assert [(rows[u]["fc_to"]) for u in sorted(rows)][1:] == [date(2027, 2, 19), date(2027, 5, 19), date(2027, 8, 24)]
         t = {x.wbs_no: x for x in s.scalars(select(WbTask).where(WbTask.pjt_seq == w["pjt"]))}
         assert (t["4.5.3"].plan_to, t["4.5.3"].fc_to, t["4.5.3"].done_rate) == (date(2027, 1, 25), date(2027, 1, 25), 40)
-        assert (t["4.5.4"].plan_from, t["6.3"].plan_to) == (date(2027, 1, 31), date(2027, 2, 22))
+        assert (t["4.5.4"].plan_from, t["6.3"].plan_to) == (date(2027, 1, 28), date(2027, 2, 19))
         assert float(t["4.5"].done_rate) == pytest.approx(49.4, abs=0.1) and t["4.5.1"].act_to == date(2026, 11, 19)  # 48.8은 BL00 기간 가중(02 12절), BL01은 용접 67일·RT 2일
 
 
@@ -149,7 +149,7 @@ def test_4_6_overrun_catchup_and_delays(db, w):
     """# 03 4.6: Over-run 21일(박서준, 12-12) `계획반영`(BL01), Catch-Up `CU-001`(진행, BL01 반영), 4.5.2 착수지연 14일, A에 ERP 60% 승인 대기."""
     with db() as s, clock.freeze(datetime(2026, 12, 18, 9, 0)):
         o = s.scalars(select(WkOverrun)).one()
-        assert (o.overrun_days, code_name(o.status_cd), o.applied_bl_no, o.reg_by, o.expect_finish) == (21, "계획반영", "BL01", w["emp"]["190027"], date(2027, 2, 5))  # 작업일로 센 예상 완료(원래 2027-02-08 월)는 한 달 앞당긴 달력에서 02-05(금)
+        assert (o.overrun_days, code_name(o.status_cd), o.applied_bl_no, o.reg_by, o.expect_finish) == (21, "계획반영", "BL01", w["emp"]["190027"], date(2027, 2, 5))  # 예상 완료 = BL00 계획완료 01-15 + 21일
         assert o.reg_at.date() == date(2026, 12, 12) and o.alert_yn and o.confirmed_by == w["emp"]["150012"]
         cu = s.scalars(select(WkCatchup)).one()
         assert (cu.catchup_no, code_name(cu.status_cd), cu.applied_bl_no) == ("CU-001", "진행", "BL01")
@@ -294,10 +294,10 @@ def test_4_10_notifications_and_integration_log(db, w):
         assert {"IF-PMS-02", "IF-PMS-06", "IF-PMS-07", "IF-PMS-08", "IF-PMS-09", "IF-PMS-10"} <= logs
         first = s.scalars(select(IfLog).where(IfLog.if_no == "IF-PMS-02", IfLog.if_key == NO)).one()
         assert code_name(first.pms_result_cd) == "성공" and first.created_at.date() == date(2026, 2, 2)
-        # ERP가 보낸 본문 89건이 모두 들어왔다(사건 순서 그대로): 연동 기록에 ERP 시연 대기열의 건수만큼 남는다
+        # ERP가 보낸 본문 94건이 모두 들어왔다(사건 순서 그대로): 연동 기록에 ERP 시연 대기열의 건수만큼 남는다
         got = {n: c for n, c in s.execute(select(IfLog.if_no, func.count()).where(IfLog.direction_cd == code("1202", "받음")).group_by(IfLog.if_no))}
         assert {k: got[k] for k in ("IF-PMS-01", "IF-PMS-02", "IF-PMS-03", "IF-PMS-06", "IF-PMS-07", "IF-PMS-08", "IF-PMS-09", "IF-PMS-10")} == {
-            "IF-PMS-01": 2, "IF-PMS-02": 5, "IF-PMS-03": 1, "IF-PMS-06": 52, "IF-PMS-07": 13, "IF-PMS-08": 16, "IF-PMS-09": 1, "IF-PMS-10": 3}
+            "IF-PMS-01": 2, "IF-PMS-02": 5, "IF-PMS-03": 1, "IF-PMS-06": 53, "IF-PMS-07": 13, "IF-PMS-08": 16, "IF-PMS-09": 1, "IF-PMS-10": 3}
 
 
 # ---------------------------------------------------------------- 화면 API: 시연 로그인

@@ -40,9 +40,9 @@ def _snap(db):
 
 
 def test_replaying_every_erp_body_changes_nothing(db):
-    """ERP 본문 93건을 모두 다시 받는다. 처리하지 못한 줄이 없고(오류 0), 뜻이 있는 차이도 없다."""
+    """ERP 본문 94건을 모두 다시 받는다. 처리하지 못한 줄이 없고(오류 0), 뜻이 있는 차이도 없다."""
     rows = demo.erp_fixture()
-    assert len(rows) == 93
+    assert len(rows) == 94
     before = _snap(db)
     out = _replay(db, rows)
     bad = [(r["seq"], r["if_no"], o.errors) for r, o in out if [e for e in (o.errors or []) if not isinstance(e, dict) or e.get("level", "error") == "error"]]
@@ -106,4 +106,4 @@ def test_demo_state_after_seed_matches_what_erp_sent(db):
         ext = {u.emp_no: u for u in s.scalars(select(SyUser).where(SyUser.emp_no.like("X%")))}
         assert sorted(ext) == ["X250031", "X260001", "X260012"] and ext["X260001"].partner_name == "한결비파괴검사(주)"
         got = {n: c for n, c in s.execute(select(IfLog.if_no, func.count()).group_by(IfLog.if_no))}
-        assert got["IF-PMS-06"] == 52 and got["IF-PMS-08"] == 16
+        assert got["IF-PMS-06"] == 53 and got["IF-PMS-08"] == 16  # 53번째는 D(12-18) 09:15 RT 촬영 실적(MES `WR202612180001`)을 받은 ERP의 통지

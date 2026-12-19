@@ -42,8 +42,9 @@ def _fixture_rows():
 def test_fixture_is_the_peers_queue():
     """견본의 건수: 상대 시연 DB 대기열의 보냄 건(PMS 04·05, MES 03~07, 그룹웨어 03)."""
     by = {if_no: len(peer.rows(if_no)) for if_no in ALL_IFS}
-    # MES: 2026-12-11부터 1호기·P2의 11월 실적 22건·노무 48건·자주검사 4건·식별 확인 3건·생산입고 대상 1건·자재투입 1건이 더해졌다
-    assert by == {"IF-PMS-04": 2, "IF-PMS-05": 45, "IF-MES-03": 64, "IF-MES-04": 95, "IF-MES-05": 10, "IF-MES-06": 3, "IF-MES-07": 11,
+    # MES: 2026-12-11부터 1호기·P2의 11월 실적 22건·노무 48건·자주검사 4건·식별 확인 3건·생산입고 대상 1건·자재투입 1건이 더해졌다.
+    # D(12-18) 아침 RT 판독 장면의 촬영 실적 `WR202612180001`(실적 1건·노무 1건)도 들어 있다(시연 seed `d86_jan.py`가 견본 그대로 받는다)
+    assert by == {"IF-PMS-04": 2, "IF-PMS-05": 45, "IF-MES-03": 65, "IF-MES-04": 96, "IF-MES-05": 10, "IF-MES-06": 3, "IF-MES-07": 11,
                   "IF-GW-03": 96}
 
 

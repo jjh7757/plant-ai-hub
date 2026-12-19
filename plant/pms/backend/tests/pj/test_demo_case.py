@@ -30,22 +30,25 @@ DUE = {11: D(2026, 11, 15), 12: D(2027, 2, 28), 13: D(2027, 5, 31), 14: D(2027, 
 UNITS = [{"unit_seq": 11 + i, "unit_order": i + 1, "erp_unit_no": f"U-0{i + 1}", "due_date": DUE[11 + i]} for i in range(4)]
 OVERRUN = {"on": True}
 
+# 시연 시나리오를 한 달 앞당기며 PM 조정 날짜는 "달만 바꾸기"가 아니라 납품예정일(ERP, 말일)에서 거꾸로 센 달력 간격을 지키도록 옮겼다:
+# 2호기 고압 모듈 줄은 31일(03-31 → 02-28), 3·4호기 후반 공정은 30일(06-30 → 05-31, 09-30 → 08-31). 그래야 기간(용접 57일·수압 5일 등)과
+# 납기 여유(+16 → −5 → +9, 3·4호기 +12·+7)가 원래 이야기대로 나온다.
 BL00_EDITS = {
     "[2호기] 가공품 입고": (D(2026, 11, 30), D(2026, 11, 30)),
-    "[2호기] 고압 튜브 벤딩·핀 가공": (D(2026, 10, 23), D(2026, 11, 20)),
+    "[2호기] 고압 튜브 벤딩·핀 가공": (D(2026, 10, 23), D(2026, 11, 19)),
     "[2호기] 고압 모듈 조립 (헤더 취부)": (D(2026, 12, 4), D(2026, 12, 17)),
-    "[2호기] 고압 모듈 용접": (D(2026, 11, 21), D(2027, 1, 15)),
+    "[2호기] 고압 모듈 용접": (D(2026, 11, 20), D(2027, 1, 15)),
     "[2호기] 고압 모듈 비파괴검사(RT)": (D(2027, 1, 18), D(2027, 1, 22)),
-    "[2호기] 수압시험": (D(2027, 1, 25), D(2027, 2, 1)),
-    "[2호기] 최종검사(발주처 입회)": (D(2027, 2, 2), D(2027, 2, 4)),
-    "[2호기] 도장·포장": (D(2027, 2, 5), D(2027, 2, 14)),
-    "[2호기] 출하": (D(2027, 2, 15), D(2027, 2, 15)),
-    "[2호기] 현장 인도 확인": (D(2027, 2, 25), D(2027, 2, 28)),
+    "[2호기] 수압시험": (D(2027, 1, 25), D(2027, 1, 29)),
+    "[2호기] 최종검사(발주처 입회)": (D(2027, 1, 30), D(2027, 2, 1)),
+    "[2호기] 도장·포장": (D(2027, 2, 2), D(2027, 2, 11)),
+    "[2호기] 출하": (D(2027, 2, 12), D(2027, 2, 12)),
+    "[2호기] 현장 인도 확인": (D(2027, 2, 22), D(2027, 2, 28)),
     "[1호기] 출하": (D(2026, 11, 15), D(2026, 11, 15)),
-    "[3호기] 수압시험": (D(2027, 4, 30), D(2027, 5, 4)), "[3호기] 최종검사(발주처 입회)": (D(2027, 5, 5), D(2027, 5, 7)),
-    "[3호기] 도장·포장": (D(2027, 5, 8), D(2027, 5, 17)), "[3호기] 출하": (D(2027, 5, 18), D(2027, 5, 18)),
-    "[4호기] 수압시험": (D(2027, 7, 30), D(2027, 8, 3)), "[4호기] 최종검사(발주처 입회)": (D(2027, 8, 4), D(2027, 8, 6)),
-    "[4호기] 도장·포장": (D(2027, 8, 7), D(2027, 8, 16)), "[4호기] 출하": (D(2027, 8, 23), D(2027, 8, 23)),
+    "[3호기] 수압시험": (D(2027, 5, 1), D(2027, 5, 5)), "[3호기] 최종검사(발주처 입회)": (D(2027, 5, 6), D(2027, 5, 8)),
+    "[3호기] 도장·포장": (D(2027, 5, 9), D(2027, 5, 18)), "[3호기] 출하": (D(2027, 5, 19), D(2027, 5, 19)),
+    "[4호기] 수압시험": (D(2027, 7, 31), D(2027, 8, 4)), "[4호기] 최종검사(발주처 입회)": (D(2027, 8, 5), D(2027, 8, 7)),
+    "[4호기] 도장·포장": (D(2027, 8, 8), D(2027, 8, 17)), "[4호기] 출하": (D(2027, 8, 24), D(2027, 8, 24)),
     "제작 점검(GR4)": (D(2027, 7, 27), D(2027, 7, 27)),
 }
 
@@ -74,7 +77,7 @@ def case(db, make_user, make_dept, monkeypatch):
     patch(monkeypatch, "mf", list_units=lambda s, pjt_seq: list(UNITS), register_module=lambda s, **kw: {"ok": True})
     ov = {}
     patch(monkeypatch, "wk", wk_open_overruns=lambda s, pjt_seq, effective_only=True: (
-        [{"task_key": ov["key"], "overrun_days": 21, "expect_finish": D(2027, 2, 8)}] if OVERRUN["on"] and "key" in ov else []))
+        [{"task_key": ov["key"], "overrun_days": 21, "expect_finish": D(2027, 2, 5)}] if OVERRUN["on"] and "key" in ov else []))
     OVERRUN["on"] = True
     return pm, pmo, ov
 
@@ -107,7 +110,7 @@ def test_section_7_16_numbers(db, case, monkeypatch):
 
         # ② 2026-12-13
         with clock.freeze(datetime(2026, 12, 13, 9, 0)):
-            for no, a, b, rate in (("4.5.1", D(2026, 10, 23), D(2026, 11, 19), 100), ("4.5.3", D(2026, 11, 21), None, 40)):
+            for no, a, b, rate in (("4.5.1", D(2026, 10, 23), D(2026, 11, 19), 100), ("4.5.3", D(2026, 11, 20), None, 40)):
                 pj.update_task_actual(s, task_key=w[no].task_key, act_from=a, act_to=b, done_rate=rate, status_cd=None, prog_status_cd=None,
                                       source="승인", src_key=int(no.replace(".", "")), by_user_seq=pm)
             pj.recalc_forecast(s, pjt_seq=p.pjt_seq)
@@ -117,18 +120,18 @@ def test_section_7_16_numbers(db, case, monkeypatch):
         assert g("3.6") == (D(2026, 11, 30), D(2026, 11, 30), D(2026, 12, 13), D(2026, 12, 13), 34, False)
         assert w["4.5.1"].total_float is None and not w["4.5.1"].is_critical and (w["4.5.1"].fc_from, w["4.5.1"].fc_to) == (D(2026, 10, 23), D(2026, 11, 19))
         assert g("4.5.2") == (D(2026, 12, 4), D(2026, 12, 17), D(2026, 12, 17), D(2026, 12, 30), 34, False)
-        assert g("4.5.3") == (D(2026, 11, 21), D(2027, 1, 15), D(2026, 11, 21), D(2027, 2, 8), -5, True)       # 예상완료 = Over-run 예상완료
-        assert g("4.5.4") == (D(2027, 1, 18), D(2027, 1, 22), D(2027, 2, 11), D(2027, 2, 15), -5, True)
-        assert g("5.4") == (D(2027, 1, 25), D(2027, 2, 1), D(2027, 2, 18), D(2027, 2, 22), -5, True)
-        assert g("5.5")[2:] == (D(2027, 2, 23), D(2027, 2, 25), -5, True) and g("5.6")[2:] == (D(2027, 2, 26), D(2027, 3, 4), -5, True)
+        assert g("4.5.3") == (D(2026, 11, 20), D(2027, 1, 15), D(2026, 11, 20), D(2027, 2, 5), -5, True)       # 예상완료 = Over-run 예상완료(01-15 + 21일)
+        assert g("4.5.4") == (D(2027, 1, 18), D(2027, 1, 22), D(2027, 2, 8), D(2027, 2, 12), -5, True)
+        assert g("5.4") == (D(2027, 1, 25), D(2027, 1, 29), D(2027, 2, 15), D(2027, 2, 19), -5, True)
+        assert g("5.5")[2:] == (D(2027, 2, 20), D(2027, 2, 22), -5, True) and g("5.6")[2:] == (D(2027, 2, 23), D(2027, 3, 4), -5, True)
         assert g("6.3")[2:] == (D(2027, 3, 5), D(2027, 3, 5), -5, True)
-        m = w["4.5"]   # 모듈: 계획 10-23~02-22(92일), 완료율 48.8, 예상 10-23~03-15
+        m = w["4.5"]   # 모듈: 계획 10-23~01-22(92일), 완료율 48.8, 예상 10-23~02-12
         assert (m.plan_from, m.plan_to, m.plan_days, m.done_rate, m.weight_days) == (D(2026, 10, 23), D(2027, 1, 22), 92, Decimal("48.8"), 104)
-        assert (m.fc_from, m.fc_to, m.total_float) == (D(2026, 10, 23), D(2027, 2, 15), None)
+        assert (m.fc_from, m.fc_to, m.total_float) == (D(2026, 10, 23), D(2027, 2, 12), None)
         assert w["4.5.3"].done_rate == 40 and w["3.6"].done_rate == 0
         u2 = {x["unit_seq"]: x for x in pj.unit_forecast(s, pjt_seq=p.pjt_seq)}[12]
-        assert (u2["plan_to"], u2["fc_to"], u2["due_date"], u2["due_float"]) == (D(2027, 2, 15), D(2027, 3, 5), D(2027, 2, 28), -5)   # 납기 여유 +16 → −5
-        # Over-run을 빼면 +16(= 03-31 − 03-15)
+        assert (u2["plan_to"], u2["fc_to"], u2["due_date"], u2["due_float"]) == (D(2027, 2, 12), D(2027, 3, 5), D(2027, 2, 28), -5)   # 납기 여유 +16 → −5
+        # Over-run을 빼면 +16(= 02-28 − 02-12)
         OVERRUN["on"] = False
         with clock.freeze(datetime(2026, 12, 13, 9, 0)):
             pj.recalc_forecast(s, pjt_seq=p.pjt_seq)
@@ -149,8 +152,8 @@ def test_section_7_16_numbers(db, case, monkeypatch):
         monkeypatch.setattr(acc, "can", lambda s_, u, pjt, a: True)
         with clock.freeze(datetime(2026, 12, 14, 17, 40)):
             op = pj.open_plan_draft(s, pjt_seq=p.pjt_seq, catchup_seq=1, requester_user_seq=pm, rows=[
-                {"task_key": w["4.5.3"].task_key, "plan_from": D(2026, 11, 21), "plan_to": D(2027, 1, 25)},
-                {"task_key": w["4.5.4"].task_key, "plan_from": D(2027, 1, 31), "plan_to": D(2027, 2, 1)}])
+                {"task_key": w["4.5.3"].task_key, "plan_from": D(2026, 11, 20), "plan_to": D(2027, 1, 25)},
+                {"task_key": w["4.5.4"].task_key, "plan_from": D(2027, 1, 28), "plan_to": D(2027, 1, 29)}])
             assert op["ok"] and p.pending_catchup_seq == 1
             rows = tree_rows(s, p)
             idx = {x["task_key"]: x for x in rows}
@@ -159,7 +162,7 @@ def test_section_7_16_numbers(db, case, monkeypatch):
             sv = edit.save_tasks(s, pjt_seq=p.pjt_seq, rows=rows, deps=None, user_seq=pm, session_id=lock.lock_status(s, pjt_seq=p.pjt_seq)["session_id"])
             # 자동일정 `사용`: 수압시험 ~ 출하가 뒤로 밀린다
             w = _w(s, p)
-            assert (w["5.4"].plan_from, w["5.4"].plan_to) == (D(2027, 2, 4), D(2027, 2, 8)) and (w["6.3"].plan_from) == D(2027, 2, 22)
+            assert (w["5.4"].plan_from, w["5.4"].plan_to) == (D(2027, 2, 1), D(2027, 2, 5)) and (w["6.3"].plan_from) == D(2027, 2, 19)
             assert len(sv["schedule"]["moved"]) >= 4
             lock.release_lock(s, pjt_seq=p.pjt_seq, user_seq=pm)
             b1 = baseline.save_baseline(s, pjt_seq=p.pjt_seq, kind="변경", reason_cd=None, reason_text=None, user_seq=pm)
@@ -169,13 +172,13 @@ def test_section_7_16_numbers(db, case, monkeypatch):
         plan_cols = {"plan_days", "plan_from", "plan_to"}
         ch = {x["task_name"]: x for x in cmp["rows"] if plan_cols & set(x["changed_fields"]) and x["change"] == "변경됨"}
         assert {x["wbs_no"] for x in ch.values()} == {"4.5", "4.5.3", "4.5.4", "5.4", "5.5", "5.6", "6.3"}   # 변경 7(말단 6, 모듈 1)
-        expect = {"4.5": ((99, 92), (D(2026, 10, 23), D(2026, 10, 23)), (D(2027, 2, 1), D(2027, 1, 22))),
-                  "4.5.3": ((67, 57), (D(2026, 11, 21), D(2026, 11, 21)), (D(2027, 1, 25), D(2027, 1, 15))),
-                  "4.5.4": ((2, 5), (D(2027, 1, 31), D(2027, 1, 18)), (D(2027, 2, 1), D(2027, 1, 22))),
-                  "5.4": ((5, 5), (D(2027, 2, 4), D(2027, 1, 25)), (D(2027, 2, 8), D(2027, 2, 1))),
-                  "5.5": ((3, 3), (D(2027, 2, 9), D(2027, 2, 2)), (D(2027, 2, 11), D(2027, 2, 4))),
-                  "5.6": ((10, 10), (D(2027, 2, 12), D(2027, 2, 5)), (D(2027, 2, 21), D(2027, 2, 14))),
-                  "6.3": ((0, 0), (D(2027, 2, 22), D(2027, 2, 15)), (D(2027, 2, 22), D(2027, 2, 15)))}
+        expect = {"4.5": ((99, 92), (D(2026, 10, 23), D(2026, 10, 23)), (D(2027, 1, 29), D(2027, 1, 22))),
+                  "4.5.3": ((67, 57), (D(2026, 11, 20), D(2026, 11, 20)), (D(2027, 1, 25), D(2027, 1, 15))),
+                  "4.5.4": ((2, 5), (D(2027, 1, 28), D(2027, 1, 18)), (D(2027, 1, 29), D(2027, 1, 22))),
+                  "5.4": ((5, 5), (D(2027, 2, 1), D(2027, 1, 25)), (D(2027, 2, 5), D(2027, 1, 29))),
+                  "5.5": ((3, 3), (D(2027, 2, 6), D(2027, 1, 30)), (D(2027, 2, 8), D(2027, 2, 1))),
+                  "5.6": ((10, 10), (D(2027, 2, 9), D(2027, 2, 2)), (D(2027, 2, 18), D(2027, 2, 11))),
+                  "6.3": ((0, 0), (D(2027, 2, 19), D(2027, 2, 12)), (D(2027, 2, 19), D(2027, 2, 12)))}
         for x in ch.values():
             days, frm, to = expect[x["wbs_no"]]
             assert ((x["base"]["plan_days"], x["compare"]["plan_days"]), (x["base"]["plan_from"], x["compare"]["plan_from"]),
@@ -184,28 +187,28 @@ def test_section_7_16_numbers(db, case, monkeypatch):
         assert cmp["summary"]["added"] == 0 and cmp["summary"]["deleted"] == 0
         assert [(x["unit_seq"], x["delta_days"]) for x in cmp["summary"]["ship"]] == [(12, 7)]   # 2호기 출하 계획 +7일
         assert cmp["base"]["label"].endswith("변경계획 저장(BL01) · 김도윤") and cmp["compare"]["bl_no"] == "BL00"
-        # BL01 저장 뒤 예상 일정: Over-run은 유효에서 빠졌으므로 용접 예상완료 = 계획완료 02-25, 출하 예상 03-22, 납기 여유 +9
+        # BL01 저장 뒤 예상 일정: Over-run은 유효에서 빠졌으므로 용접 예상완료 = 계획완료 01-25, 출하 예상 02-19, 납기 여유 +9
         w = _w(s, p)
-        assert w["4.5.3"].fc_to == D(2027, 1, 25) and w["6.3"].fc_to == D(2027, 2, 22) and w["6.3"].total_float == 9 and not w["6.3"].is_critical
+        assert w["4.5.3"].fc_to == D(2027, 1, 25) and w["6.3"].fc_to == D(2027, 2, 19) and w["6.3"].total_float == 9 and not w["6.3"].is_critical
         assert {x["unit_seq"]: x for x in pj.unit_forecast(s, pjt_seq=p.pjt_seq)}[12]["due_float"] == 9
-        # Over-run을 빼지 않으면 용접 예상완료가 03-08로 돌아간다. 설계서 7.16 ③은 여유가 "다시 −5"라고 적었지만 BL01에서 RT가 5일 → 2일로 줄었으므로
-        # 계산은 RT 02-11~03-12 → 수압 03-15 → … → 출하 04-02, 납기 여유 −2다(견본이 계산 규칙과 어긋난다. 계산을 따른다).
+        # Over-run을 빼지 않으면 용접 예상완료가 02-05로 돌아간다. 설계서 7.16 ③은 여유가 "다시 −5"라고 적었지만 BL01에서 RT가 5일 → 2일로 줄었으므로
+        # 계산은 RT 02-08~02-09 → 수압 02-12 → … → 출하 03-02, 납기 여유 −2다(견본이 계산 규칙과 어긋난다. 계산을 따른다).
         OVERRUN["on"] = True
         with clock.freeze(datetime(2026, 12, 14, 18, 0)):
             pj.recalc_forecast(s, pjt_seq=p.pjt_seq)
-        assert w["4.5.3"].fc_to == D(2027, 2, 8) and {x["unit_seq"]: x for x in pj.unit_forecast(s, pjt_seq=p.pjt_seq)}[12]["due_float"] == -2
+        assert w["4.5.3"].fc_to == D(2027, 2, 5) and {x["unit_seq"]: x for x in pj.unit_forecast(s, pjt_seq=p.pjt_seq)}[12]["due_float"] == -2
         OVERRUN["on"] = False
         with clock.freeze(datetime(2026, 12, 14, 18, 0)):
             pj.recalc_forecast(s, pjt_seq=p.pjt_seq)
         # 2호기 현장 인도 확인은 BL01에서도 그대로(7.16 변경 7행에 없다)
-        assert (w["6.4"].plan_from, w["6.4"].plan_to) == (D(2027, 2, 25), D(2027, 2, 28))
+        assert (w["6.4"].plan_from, w["6.4"].plan_to) == (D(2027, 2, 22), D(2027, 2, 28))
 
         # ④ 2026-12-18 호기별 출하: 계획(BL01)·예상·납품예정일·납기 여유
         with clock.freeze(datetime(2026, 12, 18, 9, 0)):
             pj.recalc_forecast(s, pjt_seq=p.pjt_seq)
             rows = {x["unit_seq"]: x for x in pj.unit_forecast(s, pjt_seq=p.pjt_seq)}
         assert [(rows[u]["plan_to"], rows[u]["fc_to"], rows[u]["due_date"], rows[u]["due_float"], rows[u]["is_done"]) for u in (11, 12, 13, 14)] == [
-            (D(2026, 11, 15), D(2026, 11, 15), D(2026, 11, 15), 0, True), (D(2027, 2, 22), D(2027, 2, 22), D(2027, 2, 28), 9, False),
-            (D(2027, 5, 18), D(2027, 5, 18), D(2027, 5, 31), 12, False), (D(2027, 8, 23), D(2027, 8, 23), D(2027, 8, 31), 7, False)]
+            (D(2026, 11, 15), D(2026, 11, 15), D(2026, 11, 15), 0, True), (D(2027, 2, 19), D(2027, 2, 19), D(2027, 2, 28), 9, False),
+            (D(2027, 5, 19), D(2027, 5, 19), D(2027, 5, 31), 12, False), (D(2027, 8, 24), D(2027, 8, 24), D(2027, 8, 31), 7, False)]
         # 프로젝트 끝(PROJECT 행)은 4호기 현장 인도·납품 확인 뒤
         assert r.plan_from == D(2026, 2, 2) and r.fc_to is not None
