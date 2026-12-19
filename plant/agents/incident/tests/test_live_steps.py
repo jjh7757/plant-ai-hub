@@ -358,3 +358,39 @@ def test_중계_폴더_이름과_내용에는_사고_이름이_없다(tmp_path):
     L.relay_begin(root)  # 다시 시작하면 지난 CURRENT·STOP을 지운다
     assert not (root / "CURRENT").exists() and not (root / "STOP").exists()
     assert L.relay_attempt(root).name == "a-0004"
+
+
+def test_잇는_길_스위치는_임시_hub_toml에만_쓰고_off는_그대로_둔다(tmp_path):
+    before = HUB_TOML.read_bytes()
+    assert section(HUB_TOML)["link_check"] == "off"  # 허브 저장소 설정은 꺼져 있다
+    for mode in ("mark", "reask"):
+        tmp = tmp_path / f"{mode}.toml"
+        tmp.write_text(HUB_TOML.read_text(encoding="utf-8"), encoding="utf-8")
+        L.with_link(tmp, mode)
+        sec = section(tmp)
+        assert sec["link_check"] == mode and sec["hypotheses"] == section(HUB_TOML)["hypotheses"] and sec["link_window_min"] == 120
+        L.with_link(tmp, "mark" if mode == "reask" else "reask")  # 줄이 이미 있으면 바꾼다(겹치지 않는다)
+        assert tmp.read_text(encoding="utf-8").count("\nlink_check = ") == 1
+    off = tmp_path / "off.toml"
+    off.write_text(HUB_TOML.read_text(encoding="utf-8"), encoding="utf-8")
+    L.with_link(off, "off")
+    assert off.read_bytes() == HUB_TOML.read_bytes() and HUB_TOML.read_bytes() == before
+
+
+def test_결과_파일_이름에_link가_붙고_주지_않으면_그대로다():
+    base = L.result_file(None, False, "off", None, False, True, "A1", "graph", relay=True)
+    assert base.name == "live_holdout_live_steps_relay_arm-A1_kb-graph.jsonl"
+    assert L.result_file(None, False, "off", None, False, True, "A1", "graph", relay=True, link=None) == base
+    assert L.result_file(None, False, "off", None, False, True, "A1", "graph", relay=True, link="reask").name == \
+        "live_holdout_live_steps_relay_arm-A1_kb-graph_link-reask.jsonl"
+    assert L.result_file(None, False, "off", None, False, True, None, "graph", relay=True, link="off").name == \
+        "live_holdout_live_steps_relay_kb-graph_link-off.jsonl"  # off도 붙인다(앞선 B0 실측 파일과 섞지 않는다)
+
+
+def test_결과_줄의_잇는_길_칸():
+    c = {"relations": [{"alert": 7, "verdict": "판단 못함", "refs": [], "why": "x"}, {"alert": 5, "verdict": "이어짐", "refs": ["R1", "R2"], "why": "y"}],
+         "link_gaps": 2, "reasked": True}
+    assert L.link_fields(c) == {"relations": [{"alert": 7, "verdict": "판단 못함", "refs": 0}, {"alert": 5, "verdict": "이어짐", "refs": 2}],
+                                "link_gaps": 2, "link_reasked": True}
+    assert L.link_fields(None) == {"relations": [], "link_gaps": None, "link_reasked": None}
+    assert L.LINK_CONDS == ("off", "mark", "reask")

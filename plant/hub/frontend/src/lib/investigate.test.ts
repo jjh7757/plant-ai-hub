@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argText, toolName, causeNote, lastNature, modelCause, programNote, recordLine, referenceNote, hypothesisNote, checkSummary, stepRows, whole } from "./investigate";
+import { argText, toolName, causeNote, lastNature, modelCause, programNote, recordLine, referenceNote, hypothesisNote, relationNote, checkSummary, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
@@ -133,5 +133,24 @@ describe("가설과 확인", () => {
     expect(hypothesisNote({})).toBeNull();
     expect(hypothesisNote({ hypotheses: [], checklist: [], check_gaps: 0 })).toBeNull();
     expect(hypothesisNote({ hypotheses: [h1], check_gaps: 0 })!.gaps).toBeNull();
+  });
+});
+
+describe("앞 경보와의 관계", () => {
+  const c = { seen: 1, empty: 0, unseen: 1, unseeable: 2, blocked_only: 0 };
+  const r = { alert: 123, verdict: "판단 못함" as const, refs: [], why: "잇는 기록을 찾지 못했습니다.", from: "fw", to: "app", counts: c };
+  const p = { alert: 123, from: "fw", to: "app", paths: [["fw", "web", "app"]], items: [{ host: "web", record: "로그", tool: null, state: "안 봄", refs: [], note: null }] };
+  it("경보마다 길과 항목을 묶고 요약은 가설과 같은 글이다", () => {
+    const n = relationNote({ relations: [r, { ...r, alert: 118, verdict: "이어짐", refs: ["RL1", "RL2"] }], link_paths: [p], link_gaps: 1 })!;
+    expect(n.rows.map((x) => [x.alert, x.verdict, x.refs, x.summary, x.route, x.routes, x.items.length])).toEqual([
+      [123, "판단 못함", "", "봤음 1 · 비어 있음 0 · 안 봄 1 · 볼 수 없음 2", "fw에서 app까지", ["fw → web → app"], 1],
+      [118, "이어짐", "RL1, RL2", "봤음 1 · 비어 있음 0 · 안 봄 1 · 볼 수 없음 2", "fw에서 app까지", [], 0],
+    ]);
+    expect(n.gaps).toBe("앞 경보와의 길에서 보지 않은 기록이 1개 있습니다.");
+  });
+  it("후보가 없거나 칸이 없으면 그리지 않고, 보지 않은 것이 없으면 문장도 없다", () => {
+    expect(relationNote({})).toBeNull();
+    expect(relationNote({ relations: [] })).toBeNull();
+    expect(relationNote({ relations: [r], link_gaps: 0 })!.gaps).toBeNull();
   });
 });

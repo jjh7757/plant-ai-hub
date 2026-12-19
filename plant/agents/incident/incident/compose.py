@@ -82,7 +82,16 @@ def hub_notes(done: dict | None) -> list[str]:
         out.append(f"허브 확인: 채택한 가설의 확인 목록 가운데 보지 않은 것 {done['check_gaps']}개")
     if done.get("no_hypotheses") is True:  # AI 19: 가설을 세우지 않고 낸 결론(허브가 저장한 결론의 값으로 다시 쓴다)
         out.append("허브 확인: 가설을 세우지 않고 낸 결론이다.")
+    if _link_gaps_open(done):  # AI 20: 되물었는데도 판단 못함이고 길에 안 본 기록이 남았다(허브 `op/relations.py`의 head_lines와 같은 조건)
+        out.append(f"허브 확인: 앞 경보와의 길에서 보지 않은 기록 {done['link_gaps']}개")
     return out
+
+
+def _link_gaps_open(done: dict) -> bool:
+    if not done.get("reasked") or not isinstance(done.get("link_gaps"), int) or done["link_gaps"] <= 0:
+        return False
+    unseen = {p["alert"] for p in done.get("link_paths") or [] if any(i.get("state") == "안 봄" for i in p.get("items") or [])}
+    return any(r.get("verdict") == "판단 못함" and r.get("alert") in unseen for r in done.get("relations") or [])
 
 
 def header(c: Case, findings: list[Finding], conclusion: dict | None = None, notes: dict | None = None) -> dict:
@@ -326,6 +335,18 @@ def hypotheses_section(conclusion: dict) -> dict | None:
         lines.append("· 하나도 확인하지 않고 버린 가설: " + ", ".join(conclusion["rejected_unchecked"]))
     lines += [f"· 버린 가설: {_cut(x['name'], 100)}: {_cut(x['why'], 300)}" for x in conclusion["rejected"][:10]]
     return {"title": "[모델 의견] 가설과 확인", "lines": lines, "model": True}
+
+
+def relations_section(conclusion: dict) -> dict | None:
+    """허브가 준 앞 경보와의 관계를 모양만 맞춰 옮긴 구역(AI 20 6절). 표 한 줄: 경보, 판정, 잇는 기록, 길 위의 기록, 까닭. 후보가 없으면 None.
+    에이전트는 판단하지 않는다. 허브가 저장한 결론의 값으로 다시 쓰므로(`op/relations.py`) 이 글은 모델 없이 읽는 메일 초안의 모양이다."""
+    rows = conclusion.get("relations") or []
+    if not rows:
+        return None
+    items = {p["alert"]: p.get("items") or [] for p in conclusion.get("link_paths") or []}
+    return {"title": "[모델 의견] 앞 경보와의 관계", "lines": [], "model": True,
+            "table": {"columns": ["경보", "판정", "잇는 기록", "길 위의 기록", "까닭"],
+                      "rows": [[f"경보 {r['alert']}", r["verdict"], ", ".join(r["refs"]) or "-", check_counts(items.get(r["alert"], [])), _cut(r["why"], 200) or "-"] for r in rows[:10]]}}
 
 
 def rejected_section(conclusion: dict) -> dict | None:

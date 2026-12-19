@@ -1046,7 +1046,9 @@ def status(s: Session) -> dict:
                             "prior_cases": inv.prior_cases, "extra_rules": inv.extra_rules, "approved_work": inv.approved_work,
                             "program_check": inv.program_check,
                             # AI 19 가설 중심 조사 스위치(추가 칸)
-                            "hypotheses": inv.hypotheses, "hypo_min_calls": inv.hypo_min_calls, "hypo_max_rounds": inv.hypo_max_rounds},
+                            "hypotheses": inv.hypotheses, "hypo_min_calls": inv.hypo_min_calls, "hypo_max_rounds": inv.hypo_max_rounds,
+                            # AI 20 잇는 길 확인 스위치(추가 칸)
+                            "link_check": inv.link_check, "link_window_min": inv.link_window_min, "link_max": inv.link_max},
             "calls_24h_by_tier": by_tier,
             "model": {"provider": c.provider, "region": c.region, "model_id": c.model_id,
                       "endpoint": providers.ANTHROPIC_URL if c.provider == "anthropic" else (c.endpoint_url or "공개 엔드포인트"),

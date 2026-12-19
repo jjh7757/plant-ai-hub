@@ -416,6 +416,7 @@ uv run python live_steps.py planted --relay C:\어딘가\relay --hypo mark   # �
 - 머리 구역에는 `check_gaps > 0`이면 "허브 확인: 채택한 가설의 확인 목록 가운데 보지 않은 것 n개", 가설 없이 낸 결론이면 "허브 확인: 가설을 세우지 않고 낸 결론이다." 이 구역과 두 줄은 **허브가 저장된 결론으로 다시 쓴다**. 에이전트가 올린 글은 기록에 남지 않는다.
 - 매니페스트는 그대로다. `hypothesize`는 허브 안에서 처리하는 선언이라 설치 동의가 풀리지 않는다.
 - `live_steps.py --hypo off|mark|reask`: 임시 `hub.toml`의 `hypotheses`를 그 값으로 한다. 결과 파일 이름에 `_hypo-<값>`(off면 없음), 줄마다 `hypotheses`(가설 수)·`check_gaps`·`adopted`·`reasked`·`rejected_unchecked`·`hypo`. `--holdout`과 함께 쓴다.
+- **앞 경보와의 관계(AI 20)도 옮기기뿐이다.** `investigate.py`가 결론의 `relations`·`link_paths`·`link_gaps`를 모양만 맞춰 받고, `compose.py`가 "[모델 의견] 앞 경보와의 관계" 표 구역(가설과 확인 다음)과, 되물었는데도 `판단 못함`이고 `안 봄`이 남았을 때의 머리 줄 "허브 확인: 앞 경보와의 길에서 보지 않은 기록 n개"를 허브와 같은 글로 만든다(허브가 저장한 결론으로 다시 쓴다). 칸이 없으면 지금 글과 같다.
   설계서 8.1절의 팔: B0 `--hypo off --kb graph`, B1 `--hypo mark --kb off`, B2 `--hypo mark --kb graph`, B2r `--hypo reask --kb graph`. **돌려 보지 않았다**(요금이 난다, 승인 뒤에만).
 - 시험용 사고는 새로 만들지 않고 AI 12의 넷(`trial/holdout/`, 모델로 돌린 적 없음)을 쓴다. 지침 해시와 확인 결과는 `trial/holdout/AI19.md`.
 

@@ -1,5 +1,5 @@
 // 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
-import type { CheckItem, HypoCounts, Hypothesis, InvestTurn, KbReference, ProgramCheck } from "../api";
+import type { CheckItem, HypoCounts, Hypothesis, InvestTurn, KbReference, LinkItem, LinkPath, ProgramCheck, Relation } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
@@ -144,3 +144,19 @@ export const lastNature = (turns: InvestTurn[]): string | null => {
   for (let i = turns.length - 1; i >= 0; i--) { const c = turns[i]!.conclusion; if (c) return c.nature ?? null; }
   return null;
 };
+
+/** 앞 경보와의 관계(AI 20 6절)를 화면에 보일 줄. 후보가 없으면 null. 길 위의 기록 요약은 가설과 같은 글이다. 항목은 경보 번호별로 묶는다. */
+export function relationNote(d: { relations?: Relation[] | null; link_paths?: LinkPath[] | null; link_gaps?: number | null }): {
+  rows: { alert: number; verdict: string; refs: string; summary: string; why: string; route: string; routes: string[]; items: LinkItem[] }[]; gaps: string | null;
+} | null {
+  const rs = d.relations ?? [];
+  if (rs.length === 0) return null;
+  const n = d.link_gaps ?? 0;
+  return {
+    rows: rs.map((r) => {
+      const p = (d.link_paths ?? []).find((x) => x.alert === r.alert);
+      return { alert: r.alert, verdict: r.verdict, refs: r.refs.join(", "), summary: checkSummary(r.counts), why: r.why, route: r.from && r.to ? `${r.from}에서 ${r.to}까지` : "", routes: (p?.paths ?? []).map((x) => x.join(" → ")), items: p?.items ?? [] };
+    }),
+    gaps: n > 0 ? `앞 경보와의 길에서 보지 않은 기록이 ${n}개 있습니다.` : null,
+  };
+}

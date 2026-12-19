@@ -98,3 +98,13 @@ def test_arms_filter_and_a1_file_name(tmp_path):
         R.collect(out, results_dir=tmp_path / "res", relay_model="claude-sonnet-subagent", arms=["B0"])
     with pytest.raises(SystemExit):
         R.collect(out, results_dir=tmp_path / "res", relay_model="claude-sonnet-subagent", arms=["A1", "B0"])
+
+
+def test_잇는_길_팔은_arms로만_고르고_기본_출력은_그대로다():
+    default = R.sources()
+    assert all(s[1] not in ("L0", "L1", "L2") for s in default) and len(default) == 5
+    got = {s[1]: s[0] for s in R.sources("claude-sonnet-subagent", arms=["L0", "L1", "L2"])}
+    assert got == {"L0": "holdout/results/live_holdout_live_steps_relay-claude-sonnet-subagent_kb-graph_link-off.jsonl",
+                   "L1": "holdout/results/live_holdout_live_steps_relay-claude-sonnet-subagent_arm-A1_kb-graph_link-off.jsonl",
+                   "L2": "holdout/results/live_holdout_live_steps_relay-claude-sonnet-subagent_arm-A1_kb-graph_link-reask.jsonl"}
+    assert R.sources("claude-sonnet-subagent", arms=["A1"])[0][0].endswith("_arm-A1_kb-graph.jsonl")  # 기존 A1 이름은 그대로

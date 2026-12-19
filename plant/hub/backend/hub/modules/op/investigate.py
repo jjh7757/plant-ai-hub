@@ -201,6 +201,9 @@ def submit(s: Session, auth: ag.AgentAuth, body: dict) -> int:
     from . import hypotheses as hypo
 
     sections = hypo.enforce_section(s, scope_of(v), sections)  # AI 19 6절: "가설과 확인" 구역도 허브가 저장한 결론으로 다시 쓴다(칸이 없으면 지금과 같다)
+    from . import relations as rel
+
+    sections = rel.enforce_section(s, scope_of(v), sections)  # AI 20 6절: "앞 경보와의 관계" 구역도 허브가 저장한 결론으로 다시 쓴다(칸이 없으면 지금과 같다)
     causes = body.get("causes") or []
     if (not isinstance(causes, list) or len(causes) > 10
             or not all(isinstance(c, dict) and c.get("likelihood") in LIKELIHOODS and str(c.get("name") or "").strip() for c in causes)):

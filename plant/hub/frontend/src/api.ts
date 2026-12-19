@@ -146,7 +146,17 @@ export interface InvestigationDetail extends Omit<InvestigationRow, "alerts" | "
   check_gaps?: number;
   /** 하나도 확인하지 않고 버린 가설의 번호 */
   rejected_unchecked?: string[];
+  /** 앞 경보와의 관계(AI 20). 허브가 저장한 결론의 값이다. 후보가 없거나 예전 허브면 빈 목록·없음. */
+  relations?: Relation[];
+  link_paths?: LinkPath[];
+  /** 되물었는데도 판단 못함이고 길에 보지 않은 기록이 남았을 때만 값이 있다(허브가 머리 줄을 쓰는 조건과 같다) */
+  link_gaps?: number;
 }
+
+export interface Relation { alert: number; verdict: "이어짐" | "별개" | "판단 못함"; refs: string[]; why: string; from: string | null; to: string | null; counts: HypoCounts }
+/** `paths`: 길마다 서버 이름(중간에 여러 대면 `a / b`)의 순서. `items[].state`는 CheckItem과 같은 이름 */
+export interface LinkPath { alert: number; from: string | null; to: string | null; paths: string[][]; items: LinkItem[] }
+export interface LinkItem { host: string; record: string; tool: string | null; state: string; refs: string[]; note: string | null }
 
 export interface HypoCounts { seen: number; empty: number; unseen: number; unseeable: number; blocked_only: number }
 export interface Hypothesis {

@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -215,8 +216,9 @@ def _flow_item(g: sg.Graph, f: dict) -> dict:
                  why=f.get("why"), basis=f["basis"])
 
 
-def _chain(g: sg.Graph, src: dict, dst: dict, port: int | None) -> list[dict] | None:
-    """허용 흐름을 이어 붙인 가장 짧은 길(최대 `HOPS`개). 중간 흐름은 포트를 따지지 않고 마지막 흐름만 `port`를 따진다."""
+def _chains(g: sg.Graph, src: dict, dst: dict, port: int | None) -> Iterator[list[dict]]:
+    """허용 흐름을 이어 붙인 길을 짧은 것부터(최대 `HOPS`개). 중간 흐름은 포트를 따지지 않고 마지막 흐름만 `port`를 따진다.
+    `dst`에 닿은 길은 더 잇지 않는다. 첫 값이 `sys.reach`의 길이다(`_chain`). 잇는 길 확인(AI 20, `lg/link.py`)은 둘까지 받는다."""
     frontier: list[tuple[list[dict], list[str]]] = [([], [src["id"]])]
     for _depth in range(HOPS):
         nxt: list[tuple[list[dict], list[str]]] = []
@@ -228,10 +230,15 @@ def _chain(g: sg.Graph, src: dict, dst: dict, port: int | None) -> list[dict] | 
                 if not any(g.covers(f["from"], n) for n in starts):
                     continue
                 if g.covers(f["to"], dst) and (port is None or port in f["ports"]):
-                    return [*path, f]
+                    yield [*path, f]
+                    continue
                 nxt.append(([*path, f], [i for i in f["to"] if i in g.nodes]))
         frontier = nxt[:2000]
-    return None
+
+
+def _chain(g: sg.Graph, src: dict, dst: dict, port: int | None) -> list[dict] | None:
+    """허용 흐름을 이어 붙인 가장 짧은 길(최대 `HOPS`개). 중간 흐름은 포트를 따지지 않고 마지막 흐름만 `port`를 따진다."""
+    return next(_chains(g, src, dst, port), None)
 
 
 def sys_reach(ctx: ToolContext, args: dict) -> dict:

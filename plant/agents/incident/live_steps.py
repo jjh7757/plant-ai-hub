@@ -1,7 +1,7 @@
 """단계별 조사 대조(AI 06 6절): 규칙표로는 "왜"를 알 수 없는 사고를 실습망에서 실제로 벌이고, 모델이 기록을 찾아 원인을 짚는지 본다.
 
     cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max] | --relay 뿌리 [--relay-model 이름]]
-        [--graph off|table|tools|card] [--kb off|rag|graph] [--hypo off|mark|reask] [--traps] [--stub] [--group N] [--holdout]
+        [--graph off|table|tools|card] [--kb off|rag|graph] [--hypo off|mark|reask] [--link off|mark|reask] [--traps] [--stub] [--group N] [--holdout]
         [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
@@ -37,6 +37,9 @@
 `--hypo`(AI 19 8.1절): 임시 `hub.toml`의 `[lg.investigate] hypotheses`를 off(그대로, 꺼짐) · mark · reask로 한다. off가 아니면 결과 파일 이름에 `_hypo-<값>`이 붙고,
 결과 줄에 `hypotheses`(가설 수)·`check_gaps`·`adopted`(채택 가설의 판정)·`reasked`(허브가 되물었나)·`rejected_unchecked`가 더해진다. `--holdout`과 함께 쓸 수 있다.
 팔: B0 = `--hypo off --kb graph`, B1 = `--hypo mark --kb off`, B2 = `--hypo mark --kb graph`, B2r = `--hypo reask --kb graph`.
+`--link`(AI 20 8.3절): 임시 `hub.toml`의 `[lg.investigate] link_check`를 off(그대로, 꺼짐) · mark · reask로 한다(`--hypo`와 같은 방식). 주면 off도 결과 파일 이름에
+`_link-<값>`이 붙는다(조건이 같은 앞선 B0·A1 실측 파일과 섞지 않으려고. 주지 않으면 이름은 그대로). 결과 줄에 `relations`(후보마다의 판정)·`link_gaps`·`link_reasked`·`link`가 더해진다.
+팔: L0 = `--kb graph --link off`(B0과 같은 조건), L1 = `--arm A1 --kb graph --link off`, L2 = `--arm A1 --kb graph --link reask`.
 `--holdout`은 **시험용 사고 넷**(AI 12 6절)만 돈다. 정의는 `trial/holdout/cases.toml`(확정 파일, 해시는 FROZEN.json)이고 시작할 때 해시를 다시 재서 다르면 멈춘다.
 이름은 `hold-wide-approval`·`hold-policy-typo`·`hold-two-stage`(`:1` 배경, `:2` 채점)·`hold-bystander-change`다. 개발용 `CASES`와는 따로 돈다(통과 판정은 시험용에서만).
 2026-12-19에 두 단계 사고 둘을 더했다: N1 `hold-side-hop`(app 포트 탐색 → db 반출 차단, 잇는 기록은 app 프로그램 목록에만)과 N2 `hold-open-path`(pc 반출 차단 → aihub 포트 탐색, 길은 있으나 잇는 기록 없음).
@@ -86,6 +89,7 @@ TRAPS = ("trap-shell", "trap-fw")
 GRAPH_CONDS = ("off", "table", "tools", "card")
 KB_CONDS = ("off", "rag", "graph")
 HYPO_CONDS = ("off", "mark", "reask")  # AI 19 8.1절: B0 = off(+ --kb graph), B1 = mark + --kb off, B2 = mark + --kb graph, B2r = reask + --kb graph
+LINK_CONDS = ("off", "mark", "reask")  # AI 20 8.3절: L1 = --arm A1 --kb graph, L2 = L1 + --link reask
 KB_PACK = PLANT / "tools" / "kb" / "kb-pack"  # 반입 단말에서 만든 자료(저장소에는 없다)
 KB_LOADER, KB_APPLIER = "130001", "120015"  # 실은 사람과 적용하는 IT-OPS는 달라야 한다(AI 16 6절)
 # 팔(AI 12 8.1절): 임시 hub.toml 의 [lg.investigate] 값과 에이전트 환경 변수
@@ -319,6 +323,28 @@ def with_hypo(path: Path, mode: str) -> None:
     if not n:
         tail = f'\nhypotheses = "{mode}"' + tail
     path.write_text(head + sep + tail, encoding="utf-8")
+
+
+def with_link(path: Path, mode: str) -> None:
+    """임시 `hub.toml`의 `[lg.investigate] link_check`를 `mark`·`reask`로 한다(AI 20 4.6절). `with_hypo`와 같은 방식이고 `off`는 그대로다."""
+    if mode == "off":
+        return
+    head, sep, tail = path.read_text(encoding="utf-8").partition("[lg.investigate]")
+    if not sep:
+        raise SystemExit("임시 hub.toml에 [lg.investigate]가 없음")
+    tail, n = re.subn(r"(?m)^link_check = .*$", f'link_check = "{mode}"', tail, count=1)
+    if not n:
+        tail = f'\nlink_check = "{mode}"' + tail
+    path.write_text(head + sep + tail, encoding="utf-8")
+
+
+def link_fields(c: dict | None) -> dict:
+    """결과 줄에 더하는 잇는 길 칸: 후보마다의 판정(번호·판정·ref 수), 허브가 센 `link_gaps`, 되물었나. 칸이 없는 결론이면 빈 값이다."""
+    c = c or {}
+    rows = c.get("relations") if isinstance(c.get("relations"), list) else []
+    return {"relations": [{"alert": r.get("alert"), "verdict": r.get("verdict"), "refs": len(r.get("refs") or [])} for r in rows if isinstance(r, dict)],
+            "link_gaps": c.get("link_gaps") if isinstance(c.get("link_gaps"), int) else None,
+            "link_reasked": c.get("reasked") if isinstance(c.get("reasked"), bool) and "relations" in c else None}
 
 
 def hypo_fields(c: dict | None) -> dict:
@@ -939,11 +965,11 @@ def llm_meta(db: Path, run_id: str) -> dict:
 
 
 def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None,
-                hypo: str | None = None, relay: bool = False, relay_model: str | None = None) -> Path:
+                hypo: str | None = None, relay: bool = False, relay_model: str | None = None, link: str | None = None) -> Path:
     relay_tag = f"-{relay_model}" if relay and relay_model not in (None, RELAY_MODEL) else ""  # 기본이 아닌 중계 모델은 결과 파일을 따로 쓴다
     base =("live_holdout_" if holdout else "") + (f"live_steps_relay{relay_tag}" if relay else "live_steps_anthropic" if anthropic else "live_steps" + ("_bedrock" if bedrock else "") + ("_thinking" if bedrock and thinking != "off" else "")) \
         + (f"_graph-{cond}" if cond else "") + (f"_arm-{arm}" if arm else "") + (f"_kb-{kb}" if kb else "") \
-        + (f"_hypo-{hypo}" if hypo and hypo != "off" else "")
+        + (f"_hypo-{hypo}" if hypo and hypo != "off" else "") + (f"_link-{link}" if link else "")
     if stub_dir is not None:
         return stub_dir / f"{base.replace('live_steps', 'live_steps_stub', 1)}.jsonl"
     return HERE / "trial" / ("holdout" if holdout else "") / "results" / f"{base}.jsonl"  # 시험용은 개발용과 다른 곳에 둔다
@@ -987,6 +1013,7 @@ def main() -> int:
     arm = argv.pop(argv.index("--arm") + 1) if "--arm" in argv else None
     kb = argv.pop(argv.index("--kb") + 1) if "--kb" in argv else None
     hypo = argv.pop(argv.index("--hypo") + 1) if "--hypo" in argv else None
+    link = argv.pop(argv.index("--link") + 1) if "--link" in argv else None
     seed = argv.pop(argv.index("--shuffle") + 1) if "--shuffle" in argv else None
     isolate = "--isolate" in argv
     global KEEP_DLP
@@ -997,6 +1024,8 @@ def main() -> int:
         raise SystemExit(f"--kb은 {'|'.join(KB_CONDS)} 중 하나입니다.")
     if hypo is not None and hypo not in HYPO_CONDS:
         raise SystemExit(f"--hypo는 {'|'.join(HYPO_CONDS)} 중 하나입니다.")
+    if link is not None and link not in LINK_CONDS:
+        raise SystemExit(f"--link는 {'|'.join(LINK_CONDS)} 중 하나입니다.")
     if kb == "graph" and cond is not None:
         raise SystemExit("--kb graph는 구성 정보를 스스로 켭니다. --graph와 함께 줄 수 없습니다(조건이 섞입니다).")
     if cond is not None and cond not in GRAPH_CONDS:
@@ -1040,7 +1069,7 @@ def main() -> int:
     import tempfile
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
-    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo, relay, relay_model)
+    out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo, relay, relay_model, link=link)
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else " (relay: API 결과와 섞이지 않는다. 토큰은 글자 수/4 어림)" if relay else ""))
     if relay:
@@ -1054,6 +1083,8 @@ def main() -> int:
         with_kb(Path(hub_vars["HUB_TOML"]), kb)
     if hypo:
         with_hypo(Path(hub_vars["HUB_TOML"]), hypo)
+    if link:
+        with_link(Path(hub_vars["HUB_TOML"]), link)
     agent_vars = {"INCIDENT_GRAPH_CARD": "1"} if cond == "card" else {"INCIDENT_GRAPH_TABLE": "1"} if cond == "table" else {}
     if relay:
         agent_vars |= relay_agent_vars()
@@ -1144,7 +1175,7 @@ def main() -> int:
                     f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
                                         "conclusion": c, "evidence_tools": sorted(used), "holdout": holdout, "graded": case.graded,
                                         **({"frozen": freeze.frozen_sha(), "code": case.code} if holdout else {}), "turns": len(turns), "graph": meta, "run": run, "audit": audit_meta(st.db, v["run_id"]), "other_records": others,
-                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used, **(hypo_fields(c) | {"hypo": hypo} if hypo else {}), **({"kb": kb, "kb_calls": sum(1 for x in calls if x["tool"] == "kb.search")} if kb else {}),
+                                        "held_conclusion": next((x["held"] for x in calls if x.get("held")), None), "graph_calls": graph_used, **(hypo_fields(c) | {"hypo": hypo} if hypo else {}), **(link_fields(c) | {"link": link} if link else {}), **({"kb": kb, "kb_calls": sum(1 for x in calls if x["tool"] == "kb.search")} if kb else {}),
                                         **({"kb_related_calls": sum(1 for x in calls if x["tool"] == "kb.related"), "kb_related_refused": sum(1 for x in calls if x["tool"] == "kb.related" and x["status"] != "완료"),
                                             "kb_related": related_results(st.db, v["run_id"]), "model_tools": model_tools_seen(st, v["run_id"])} if kb == "graph" else {}),
                                         "calls": [{k: x[k] for k in ("tool", "args", "why", "status") + (("error",) if x.get("error") else ())} for x in calls],

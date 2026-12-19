@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from hub.modules.lg import guidance, investigate
+from hub.modules.lg import guidance, investigate, link, link_guide
 from hub.modules.sg import tools as sgtools
 from hub.modules.tl.registry import INVESTIGATE_TOOLS, TOOLS
 
@@ -85,11 +85,20 @@ def _dump(v: object) -> str:
     return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
 
 
+def link_texts() -> dict[str, str]:
+    """잇는 길 확인(AI 20)의 고정 문구: 지침 한 줄, [앞 경보] 구역 첫 줄과 후보 줄, 되묻기 글, relations 칸 설명. 켜졌을 때 모델에 보이는 모양 그대로다."""
+    own = {f"link_guide.{k}": _dump(v) for k, v in vars(link_guide).items() if k.isupper() and k != "GUIDE_SHA"}
+    spec = link.with_relations(investigate.CONCLUDE_SPEC)
+    return {**own, "link.rules_in": link.rules_in(investigate.build_system(8, 30, False, sys_rules=True), investigate.SYSTEM_TAIL),
+            "conclude(relations)": json.dumps(spec.parameters["properties"]["relations"], ensure_ascii=False)}
+
+
 def guidance_texts() -> dict[str, str]:
     """지침과 되묻기 문구(실습망 값까지 검사하는 대상)."""
     own = {k: _dump(v) for k, v in vars(guidance).items() if k.isupper()}
     return {"SYSTEM_BASE": investigate.SYSTEM_BASE, "SYS_RULES": investigate.SYS_RULES, "SYSTEM_TAIL": investigate.SYSTEM_TAIL,
-            "build_system": investigate.build_system(8, 30, False, sys_rules=True), "build_system(마지막)": investigate.build_system(1, 0, True), **own}
+            "build_system": investigate.build_system(8, 30, False, sys_rules=True), "build_system(마지막)": investigate.build_system(1, 0, True), **own,
+            **link_texts()}
 
 
 def tool_texts() -> dict[str, str]:
@@ -142,6 +151,9 @@ def test_사고_낱말을_넣으면_걸린다():
     # 도구 설명·되묻기 문구에도 같은 검사가 걸린다
     assert leaks(tool_texts()["rec_changes"] + " (hold-policy-typo)") == ["hold-policy-typo"]
     assert leaks(guidance.REASK_TAIL + " quick-transfer") == ["quick-transfer"]
+    # 잇는 길 확인(AI 20)의 고정 문구도 같은 검사에 든다
+    assert {"link_guide.LINK_RULE", "link_guide.SECTION_HEAD", "link_guide.REASK_TAIL", "conclude(relations)"} <= set(guidance_texts())
+    assert leaks(link_guide.REASK_TAIL + " hold-two-stage") == ["hold-two-stage"] and "desktop" in lab_leaks(link_guide.LINK_RULE + " desktop에서")
 
 
 def test_실습망_값을_넣으면_걸린다():

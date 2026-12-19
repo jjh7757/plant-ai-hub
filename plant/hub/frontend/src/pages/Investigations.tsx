@@ -13,7 +13,7 @@ import { did, polite } from "../lib/polite";
 import { label } from "../lib/status";
 import { Evidence, SectionView } from "../parts/Report";
 import { Drill } from "../parts/Drill";
-import { Hypotheses, ModelCause, References, Rejected, Rules, Unknown } from "../parts/Grounds";
+import { Hypotheses, ModelCause, Relations, References, Rejected, Rules, Unknown } from "../parts/Grounds";
 import { Respond } from "../parts/Respond";
 import { SystemMap, sent } from "../parts/SystemMap";
 import { TodoList } from "../parts/Todo";
@@ -83,9 +83,10 @@ function Detail({ seq }: { seq: number }) {
   const [head, ...sections] = normalizeSections(d.shown);
   const isCause = (s: Section) => /^(원인 후보|규칙 판정)/.test(s.title), isTime = (s: Section) => s.title === "시간 순서";
   const is = (name: string) => (s: Section) => s.title === `[모델 의견] ${name}`;
-  const isModelCause = is("원인"), isRejected = is("버린 가설"), isSteps = is("조사 과정"), isUnknown = (s: Section) => s.title === "추가 확인 필요", isRefs = is("참고한 자료"), isHypo = is("가설과 확인");  // 본문의 참고한 자료 구역은 메일용이다. 화면은 허브가 저장한 값(`references`)으로 그린다
+  const isModelCause = is("원인"), isRejected = is("버린 가설"), isSteps = is("조사 과정"), isUnknown = (s: Section) => s.title === "추가 확인 필요", isRefs = is("참고한 자료"), isHypo = is("가설과 확인"), isRel = is("앞 경보와의 관계");  // 본문의 참고한 자료 구역은 메일용이다. 화면은 허브가 저장한 값(`references`)으로 그린다
   const steps = stepRows(d.turns ?? []);
   const found = sections.some(isModelCause);
+  const hasRel = (d.relations?.length ?? 0) > 0;  // 앞 경보와의 관계 구역도 허브가 저장한 값(`relations`)으로 그린다
   const hasHypo = (d.hypotheses?.length ?? 0) > 0;  // 가설과 확인 구역은 허브가 저장한 값으로 그린다. 그 구역 끝의 "버린 가설" 줄은 아래 아닌 원인 표로 간다
   const rejected = [...sections.filter(isRejected).flatMap((s) => s.lines), ...(hasHypo ? sections.filter(isHypo).flatMap((s) => s.lines).filter((l) => l.startsWith("· 버린 가설: ")).map((l) => "· " + l.slice("· 버린 가설: ".length)) : [])];
   const left = d.todo.filter((x) => x.kind !== "조회" && x.acts.length === 0).length;
@@ -114,10 +115,11 @@ function Detail({ seq }: { seq: number }) {
               {sections.filter(isModelCause).map((s, i) => <ModelCause key={i} s={s} items={d.evidence} />)}
               <References refs={d.references} removed={d.kb_ids_removed} />
               <Hypotheses d={d} />
+              <Relations d={d} />
               <Rejected lines={rejected} />
               {sections.filter(isCause).map((s, i) => <Rules key={i} s={s} rule={found} />)}
               <Unknown lines={sections.filter(isUnknown).flatMap((s) => s.lines)} />
-              {sections.filter((s) => !isCause(s) && !isTime(s) && !(s.title === "확인 순서" && d.todo.length > 0) && !isModelCause(s) && !isRejected(s) && !isSteps(s) && !isUnknown(s) && !isRefs(s) && !(hasHypo && isHypo(s))).map((s, i) => <SectionView key={i} s={s} />)}
+              {sections.filter((s) => !isCause(s) && !isTime(s) && !(s.title === "확인 순서" && d.todo.length > 0) && !isModelCause(s) && !isRejected(s) && !isSteps(s) && !isUnknown(s) && !isRefs(s) && !(hasHypo && isHypo(s)) && !(hasRel && isRel(s))).map((s, i) => <SectionView key={i} s={s} />)}
               <Block title="조사한 경보"><Alerts d={d} />{head?.lines[0]?.split(" · ")[2] && <div className="mt-1 text-ink-2">조사 시점 상태: {head.lines[0].split(" · ")[2]}</div>}</Block>
               <Block title="수집 자료"><Evidence items={d.evidence} /></Block>
             </>

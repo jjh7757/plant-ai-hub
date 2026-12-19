@@ -149,10 +149,15 @@ INVESTIGATE_DEFAULTS: dict[str, Any] = {
     "hypotheses": "off",
     "hypo_min_calls": 2,
     "hypo_max_rounds": 2,
+    "link_check": "off",
+    "link_window_min": 120,
+    "link_max": 3,
 }
 CHANGE_CHECKS = ("off", "mark", "reask")
 HYPOTHESES = ("off", "mark", "reask")  # AI 19 4.7절
 HYPO_MIN_CALLS_MAX, HYPO_MAX_ROUNDS_MAX = 10, 2
+LINK_CHECKS = ("off", "mark", "reask")  # AI 20 4.6절
+LINK_WINDOW_MAX, LINK_MAX_MAX = 720, 3
 # bedrock 조사의 생각 수준. off는 끔(THINKING_OFF), 나머지는 adaptive + effort. 출력 토큰(max_tokens)에 생각도 들어간다
 INVESTIGATE_THINKING = ("off", "low", "medium", "high", "xhigh", "max")
 BEDROCK_THINKING = ("off", "low", "medium", "high", "max")  # bedrock(Sonnet 4.6)은 xhigh를 받지 않는다
@@ -192,6 +197,10 @@ class InvestigateConfig:
     hypotheses: str = "off"  # off · mark(목록과 표기, 낮추기) · reask(되묻기까지)
     hypo_min_calls: int = 2  # 첫 가설 전에 끝나야 하는 기록 조회 수
     hypo_max_rounds: int = 2  # 조사 한 건의 hypothesize 횟수
+    # AI 20: 잇는 길 확인(첫 글의 [앞 경보] 구역, 지침 한 줄, 결론의 relations 칸, 허브가 그래프로 센 길 위의 기록). 기본 끔. 끄면 모델에 보이는 글·응답이 이 장치 전과 같다
+    link_check: str = "off"  # off · mark(후보·결론 칸·목록·표기) · reask(되묻기까지)
+    link_window_min: int = 120  # 앞 경보 후보의 시각 창(이번 경보 첫 시각 전 분)
+    link_max: int = 3  # 앞 경보 후보 수
 
 
 @dataclass(frozen=True)
@@ -413,6 +422,12 @@ def check_investigate(raw: Any) -> InvestigateConfig:
         v = r[k]
         if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= hi:
             raise ConfigError(f"[lg.investigate] {k}는 1~{hi} 사이의 정수입니다.")
+    if r["link_check"] not in LINK_CHECKS:
+        raise ConfigError(f"[lg.investigate] link_check는 {'·'.join(LINK_CHECKS)} 중 하나입니다.")
+    for k, hi in (("link_window_min", LINK_WINDOW_MAX), ("link_max", LINK_MAX_MAX)):
+        v = r[k]
+        if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= hi:
+            raise ConfigError(f"[lg.investigate] {k}는 1~{hi} 사이의 정수입니다.")
     win = r["change_window_min"]
     if isinstance(win, bool) or not isinstance(win, int) or not 1 <= win <= 720:
         raise ConfigError("[lg.investigate] change_window_min은 1~720 사이의 정수(분)입니다.")
@@ -455,7 +470,8 @@ def check_investigate(raw: Any) -> InvestigateConfig:
                              change_check=r["change_check"], change_window_min=win, prior_cases=r["prior_cases"],
                              extra_rules=r["extra_rules"], approved_work=r["approved_work"],
                              program_check=r["program_check"], hypotheses=r["hypotheses"], hypo_min_calls=r["hypo_min_calls"],
-                             hypo_max_rounds=r["hypo_max_rounds"], **caps)
+                             hypo_max_rounds=r["hypo_max_rounds"], link_check=r["link_check"], link_window_min=r["link_window_min"],
+                             link_max=r["link_max"], **caps)
 
 
 def parse(raw: dict[str, Any] | None) -> LgConfig:

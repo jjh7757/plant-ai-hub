@@ -2,7 +2,7 @@
 import { useState } from "react";
 import type { EvidenceItem, InvestigationDetail, KbReference } from "../api";
 import { splitCauses, type Section } from "../lib/briefing";
-import { hypothesisNote, modelCause, recordLine, referenceNote } from "../lib/investigate";
+import { hypothesisNote, relationNote, modelCause, recordLine, referenceNote } from "../lib/investigate";
 import { polite } from "../lib/polite";
 import { Block } from "./Parts";
 import { SectionView } from "./Report";
@@ -98,6 +98,44 @@ export function Unknown({ lines }: { lines: string[] }) {
           return <tr key={l}>{b ? <><td className="text-white">{a}</td><td>{polite(b)}</td></> : <td colSpan={2}>{model ? polite(a) : a}{model && <Opinion />}</td>}</tr>;
         })}</tbody>
       </table>
+    </Block>
+  );
+}
+
+/** 앞 경보와의 관계(AI 20 6절). 값은 허브가 저장한 결론의 것이다. 줄을 누르면 앞 경보에서 이번 경보까지의 길과 길 위의 기록 상태가 펼쳐진다. 후보가 없으면 그리지 않는다. */
+export function Relations({ d }: { d: Pick<InvestigationDetail, "relations" | "link_paths" | "link_gaps"> }) {
+  const [open, setOpen] = useState<number | null>(null);
+  const n = relationNote(d);
+  if (!n) return null;
+  return (
+    <Block title={<>앞 경보와의 관계<Opinion /></>}>
+      {n.gaps && <p className="m-0 mb-2" role="note">{n.gaps}</p>}
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>경보</th><th>판정</th><th>잇는 기록</th><th>길 위의 기록</th><th>까닭</th></tr></thead>
+          <tbody>{n.rows.map((r) => [
+            <tr key={r.alert} className={r.items.length ? "click" : undefined} aria-expanded={r.items.length ? open === r.alert : undefined} onClick={r.items.length ? () => setOpen(open === r.alert ? null : r.alert) : undefined}>
+              <td className="whitespace-nowrap">경보 {r.alert}{r.route && <div className="text-[12px] text-ink-2">{r.route}</div>}</td><td className="whitespace-nowrap">{r.verdict}</td>
+              <td className="font-mono text-[12px] break-all">{r.refs || "-"}</td><td className="whitespace-nowrap">{r.summary}</td><td>{r.why ? polite(r.why) : "-"}</td>
+            </tr>,
+            open === r.alert && (
+              <tr key={`${r.alert}-open`}><td colSpan={5}>
+                {r.routes.map((x) => <div key={x} className="mb-1 text-[13px]">길: {x}</div>)}
+                <table className="tbl">
+                  <thead><tr><th>서버</th><th>기록</th><th>상태</th><th>본 기록</th></tr></thead>
+                  <tbody>{r.items.map((x) => (
+                    <tr key={`${x.host}-${x.record}`}>
+                      <td className="whitespace-nowrap">{x.host}</td><td className="whitespace-nowrap">{x.record}</td>
+                      <td className="whitespace-nowrap">{x.state}{x.note && <div className="text-[12px] text-ink-2">{x.note}</div>}</td>
+                      <td className="font-mono text-[12px] break-all">{x.refs.join(", ")}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </td></tr>
+            ),
+          ])}</tbody>
+        </table>
+      </div>
     </Block>
   );
 }

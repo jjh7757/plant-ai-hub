@@ -122,6 +122,13 @@ program_check = true
 hypotheses = "off"
 hypo_min_calls = 2
 hypo_max_rounds = 2
+# 잇는 길 확인(AI 20). off · mark(이번 경보 첫 시각 전 link_window_min분 안에 다른 서버에서 난 상·중 경보 가운데 시스템 그래프에 길이 있는 것을
+# 가까운 순으로 link_max개까지 첫 글의 [앞 경보] 구역에 보이고, 결론의 relations 칸을 받아 길 위의 기록을 봤는지 허브가 센다) · reask(판단 못함인데 길 위에
+# 안 본 기록이나 본 기록이 있으면 한 번 되묻는다. D2·가설 되묻기와 합쳐 조사당 한 번). [sg]가 꺼져 있으면 후보를 고르지 않는다.
+# off면 구역·지침·결론 칸이 모두 없고 이 장치 전과 같다. link_window_min: 1~720(분), link_max: 1~3
+link_check = "off"
+link_window_min = 120
+link_max = 3
 
 # RT 필름 선판독(AI 09 4.2절). 사내 판독 서버(plant/rtread) 하나로만 영상을 보낸다. 외부 모델로 보내는 설정은 없다.
 # 기본은 끔: 꺼져 있으면 IF-AI-26은 받되 결과를 `꺼짐`으로 돌려준다. 켜도 반입 기록(lg_model)에서 model_cd가 `승인`이어야 판독한다

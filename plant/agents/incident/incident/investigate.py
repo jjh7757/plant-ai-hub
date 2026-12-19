@@ -157,6 +157,7 @@ def _hub_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
         n = raw.get("kb_ids_removed")
         out["kb_ids_removed"] = n if isinstance(n, int) and not isinstance(n, bool) else 0
     out.update(_hypo_fields(raw, dicts))
+    out.update(_relation_fields(raw, dicts))
     for key in ("changes_unaddressed", "changes_unseen"):
         if isinstance(raw.get(key), list):
             out[key] = [{"host": _text(x.get("host"), 60), "service": _text(x.get("service"), 60),
@@ -191,6 +192,22 @@ def _hypo_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
     out["rejected_unchecked"] = [_text(x, 20) for x in raw.get("rejected_unchecked") or [] if isinstance(x, str) and _text(x, 20)][:10]
     if raw.get("no_hypotheses") is True:  # 가설을 세우지 않고 낸 결론(허브가 정한 값). 머리 줄은 허브가 저장한 결론으로 다시 쓴다
         out["no_hypotheses"] = True
+    return out
+
+
+def _relation_fields(raw: dict, dicts: Callable[[str], list[dict]]) -> dict:
+    """AI 20의 새 칸: `relations`(앞 경보와의 관계), `link_paths`(길과 길 위의 항목 상태), `link_gaps`. 허브가 정하고 검사한 값이므로 여기서는 모양만 맞춘다.
+    허브 스위치가 꺼져 있거나 후보가 없으면 칸이 없고, 그러면 아무것도 더하지 않는다(글이 지금과 같다)."""
+    if not isinstance(raw.get("relations"), list):
+        return {}
+    num = lambda v: v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None  # noqa: E731
+    out: dict = {"relations": [{"alert": num(x.get("alert")), "verdict": _text(x.get("verdict"), 10), "why": _text(x.get("why"), 200),
+                                "refs": [_text(r, 60) for r in x.get("refs") or [] if isinstance(r, str) and _text(r, 60)][:5]}
+                               for x in dicts("relations") if num(x.get("alert")) is not None and _text(x.get("verdict"), 10)][:10]}
+    out["link_paths"] = [{"alert": num(p.get("alert")), "items": [{"host": _text(i.get("host"), 60), "record": _text(i.get("record"), 20), "state": _text(i.get("state"), 20)}
+                                                                 for i in p.get("items") or [] if isinstance(i, dict) and _text(i.get("state"), 20)][:60]}
+                         for p in dicts("link_paths") if num(p.get("alert")) is not None][:10]
+    out["link_gaps"] = num(raw.get("link_gaps")) or 0
     return out
 
 

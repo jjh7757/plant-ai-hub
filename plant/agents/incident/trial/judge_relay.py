@@ -5,7 +5,8 @@
     python trial/judge_relay.py collect --out <폴더>   # 답을 검사하고 최종 판정, trial/judge_results/relay-<시각>.jsonl 과 요약 표
     --relay-model 이름   (prepare·collect) 기본이 아닌 중계 모델의 결과 파일(live_steps_relay-<이름>_...)을 판정. 결과는 relay-<이름>-<시각>.jsonl. collect 는 대응표 값을 쓰고 다르게 주면 멈춘다
     --only holdout|dev   (prepare·collect) 시험용 또는 개발용 결과 파일만 판정. 기본은 둘 다
-    --arms A1,B0   (prepare·collect) 팔 이름으로 거른다. A1(live_steps --arm A1, 시험용)은 여기서 이름을 골라야만 들어간다. 기본은 기존 다섯 항목. collect 는 다르게 주면 멈춘다
+    --arms A1,B0   (prepare·collect) 팔 이름으로 거른다. A1(live_steps --arm A1, 시험용)과 L0·L1·L2(AI 20, live_steps --link)는 여기서 이름을 골라야만 들어간다.
+                   기본은 기존 다섯 항목. collect 는 다르게 주면 멈춘다
 
 judge.py 의 load_prompt·build_user·validate·check_quotes·long_quotes·final_verdict·frozen_check 를 그대로 쓴다. 판정자·기준표·시험용 파일은 고치지 않는다.
 """
@@ -29,14 +30,19 @@ import judge as J  # noqa: E402
 import live_steps as LS  # noqa: E402
 
 SEED = 20261219
-# 판정할 결과 파일의 조건. (시험용 여부, kb, hypo, 팔). 파일 이름은 live_steps.result_file 이 만든다(이름 규칙이 어긋나지 않게)
+# 판정할 결과 파일의 조건. (시험용 여부, kb, hypo, 팔, live_steps --arm, live_steps --link). 파일 이름은 live_steps.result_file 이 만든다(이름 규칙이 어긋나지 않게)
+# live_arm 이나 link 가 있는 항목은 --arms 로 이름을 골랐을 때만 판정한다(기본 출력은 그대로)
 SPECS = [
-    (True, "graph", None, "B0", None),
-    (True, "off", "mark", "B1", None),
-    (True, "graph", "mark", "B2", None),
-    (False, "graph", None, "B0", None),
-    (False, "graph", "mark", "B2", None),
-    (True, "graph", None, "A1", "A1"),  # 마지막 값은 live_steps --arm. live_arm 이 있는 항목은 --arms 로 이름을 골랐을 때만 판정(기본 출력은 그대로)
+    (True, "graph", None, "B0", None, None),
+    (True, "off", "mark", "B1", None, None),
+    (True, "graph", "mark", "B2", None, None),
+    (False, "graph", None, "B0", None, None),
+    (False, "graph", "mark", "B2", None, None),
+    (True, "graph", None, "A1", "A1", None),
+    # AI 20 8.3절. 조건은 L0 = B0, L1 = A1 과 같지만 --link off 로 돌려 파일 이름에 _link-off 가 붙는다(앞선 B0·A1 실측 줄과 섞지 않는다)
+    (True, "graph", None, "L0", None, "off"),
+    (True, "graph", None, "L1", "A1", "off"),
+    (True, "graph", None, "L2", "A1", "reask"),
 ]
 
 
@@ -50,14 +56,14 @@ def sources(relay_model: str | None = None, only: str | None = None, arms: list[
         if unknown:
             raise SystemExit(f"--arms에 모르는 팔 {unknown}. 가능: {sorted({s[3] for s in SPECS})}")
     out = []
-    for hold, kb, hypo, arm, live_arm in SPECS:
+    for hold, kb, hypo, arm, live_arm, link in SPECS:
         if only and hold != (only == "holdout"):
             continue
-        if arms is None and live_arm is not None:
+        if arms is None and (live_arm is not None or link is not None):
             continue
         if arms is not None and arm not in arms:
             continue
-        p = LS.result_file(None, False, "off", None, holdout=hold, arm=live_arm, kb=kb, hypo=hypo, relay=True, relay_model=relay_model)
+        p = LS.result_file(None, False, "off", None, holdout=hold, arm=live_arm, kb=kb, hypo=hypo, relay=True, relay_model=relay_model, link=link)
         out.append((p.relative_to(HERE).as_posix(), arm, hold))
     return out
 

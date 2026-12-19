@@ -439,6 +439,7 @@ thinking = "medium"          # low · medium · high · xhigh · max. 생각을 
 - **조사 기록·화면**: `submit`에서 허브가 저장된 결론으로 "[모델 의견] 가설과 확인" 구역(버린 가설 구역 자리, 구역 수는 늘지 않음)과 머리 구역의 "허브 확인: …" 줄을 **다시 쓴다**(에이전트가 쓴 글은 버린다).
   조사 상세 API에 `hypotheses`·`checklist`·`check_gaps`·`rejected_unchecked`(없으면 `[]`·`0`). 화면 H15의 "근거 자료" 탭에 가설 표, 줄을 누르면 항목별 상태.
 - 상태 화면(`GET /api/v1/lg/status`)의 `investigate`에 세 값이 보인다(추가 칸).
+- **앞 경보와의 관계(AI 20 6절) 기록·화면**: `submit`에서 허브가 저장된 결론의 `relations`·`link_paths`·`link_gaps`·`reasked`로 "[모델 의견] 앞 경보와의 관계" 표 구역(경보, 판정, 잇는 기록, 길 위의 기록, 까닭)을 "가설과 확인" 다음에 다시 쓴다(`op/relations.py`, 에이전트가 올린 같은 이름의 구역·줄은 버린다, 후보가 없으면 지금과 같다, 구역이 12개면 넣지 않는다). 머리 구역에는 되물었는데도 `판단 못함`이고 `안 봄`이 남았을 때만 "허브 확인: 앞 경보와의 길에서 보지 않은 기록 n개". 조사 상세 API에 `relations[{alert, verdict, refs, why, from, to, counts}]`·`link_paths[{alert, from, to, paths, items[{host, record, tool, state, refs, note}]}]`·`link_gaps`(머리 줄과 같은 조건일 때만 값, 없으면 `[]`·`0`)가 더해진다(추가 칸). 화면 H15의 "근거 자료" 탭에 관계 표, 줄을 누르면 길과 항목별 상태.
 
 ## 사내 모델 경로 (04)
 
