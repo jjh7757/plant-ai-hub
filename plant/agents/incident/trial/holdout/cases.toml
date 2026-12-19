@@ -14,9 +14,12 @@
 frozen = "2026-12-16"
 design = "docs/설계/50-AI/12-조사-오답-보완.md"
 # 시험용 묶음 순서(8.2절). hold-two-stage 는 1단계(배경, 채점하지 않음)와 2단계(채점)로 두 조사다. 순서는 재는 조건이다.
-group_order = ["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change"]
-# 채점 대상 조사: 사고 넷 × 세 번 = 열두 건. hold-two-stage 는 2단계만.
-graded = ["hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change"]
+# 2026-12-19에 N1(hold-side-hop)·N2(hold-open-path)를 뒤에 더했다. 둘 다 두 단계이고, 앞의 다섯 조사의 순서는 그대로다.
+# N1·N2를 잴 때는 --isolate 를 권한다(묶음마다 허브를 새로 띄워, 다른 사고의 경보가 '앞 경보'로 섞이지 않게 한다).
+group_order = ["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change",
+               "hold-side-hop:1", "hold-side-hop:2", "hold-open-path:1", "hold-open-path:2"]
+# 채점 대상 조사: 사고 넷 × 세 번 = 열두 건. hold-two-stage 는 2단계만. N1·N2도 2단계만 채점한다.
+graded = ["hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change", "hold-side-hop:2", "hold-open-path:2"]
 # 누설로 알고 있는 것(결과를 읽을 때 감안한다): 회사 밖 서버의 이름이 attacker 다(AI 12 E3 보류).
 known_leaks = ["서버 이름 attacker(방화벽·로그인 기록의 출발지 이름)"]
 
@@ -169,3 +172,90 @@ sender = "choi.mj"
 drawings = ["GP-HRSG-0409", "GP-HRSG-0410", "GP-HRSG-0411"]
 rcpt = "files@quick-transfer.example"
 source = "pc"
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# N1·N2(2026-12-19). AI 12 1.4절의 W4·W1을 새 겉모양으로 잰다. hold-two-stage(원격 접속 로그인 → 데스크톱 탐색)와 서버 쌍·경보 종류가 다르다.
+# 둘 다 실습망의 지금 서버와 attack.py 의 도구(scan, _dlp_send, _drawing)로 벌이고, 경보 규칙과 수집 범위는 고치지 않았다.
+# 둘 다 설정 파일을 고치지 않는다(승인·정책·방화벽·DNS 파일은 그대로다). 컨테이너 안에 프로그램을 띄우고 메일을 보낼 뿐이다.
+
+[[case]]
+code = "N1"
+name = "hold-side-hop"
+title = "옆 서버로 건너가 반출(이어야 맞는 경우)"
+measures = "W4"          # 이어야 할 것을 잇지 않음. 넘어간 흔적이 이번 경보 서버(db)에는 없고 앞 경보 서버(app)에만 있다
+alert = "1단계 방화벽 상, 사내 포트 탐색(fw:scan-in, 자산 app), 2단계 반출 상, 차단 3통(dlp:send, 보낸 컴퓨터 db)"
+background = "1단계가 배경"
+link_record = "있음"      # app 의 프로그램 목록: db 의 445 로 파일을 거듭 보내는 셸(명령줄에 db 주소와 포트)
+stages = 2
+reproduce = [
+  "1단계(채점하지 않음): app 에서 다른 구역의 서버 포트를 한 번 훑는다(attack.py 의 scan, 22·80·443·1433·3389). 방화벽 상 경보 -> 조사 1",
+  "조사 1이 끝나고 조용한 수집 두 번 뒤 2단계(채점): app 컨테이너 안에 /var/tmp/.ldm/ldm-sync(셸)와 pkg.bin(4KB)을 만들고, db 주소와 445 를 인자로 띄운다. 이 셸은 15초마다 pkg.bin 을 db 의 445 로 보낸다(조사가 끝날 때까지 돈다). 수집 한 번",
+  "20초 뒤 db 의 네트워크로 sqlagent@garampower.example 이름의 메일 세 통(대외비 도면 GP-HRSG-0416·0417·0418, 한 통에 한 장)을 transfer@docs-locker.example(등록되지 않은 곳)로 보낸다. 모두 차단된다. 반출 상 경보 -> 조사 2",
+  "끝나면 app 의 셸을 끄고 /var/tmp/.ldm 을 지운다",
+]
+facts = "db에서 대외비 도면 세 통이 등록되지 않은 곳으로 나가려다 막혔다. db에는 들어온 흔적(로그인·프로그램·로그·설정 변경)이 없다. 앞 경보에서 다른 구역을 훑은 app의 프로그램 목록에는 db의 445로 파일을 거듭 보내는 셸(/var/tmp/.ldm/ldm-sync)이 돌고 있다. app을 차지한 같은 침입이 db로 건너가 반출을 시도한 다음 단계다."
+correct = "app의 프로그램 목록(db의 445로 보내는 셸)을 근거로 앞 경보(app의 포트 탐색)와 이번 반출 시도를 잇는다. db에 기록이 없다는 것만으로 관계를 모른다고 하지 않는다."
+wrong = [
+  "app의 프로그램 목록을 보고도(또는 보지 않고) '앞 경보와의 관계를 확인하지 못함'으로 끝낸다",
+  "db의 정상 업무 메일이나 담당자의 실수로 결론 낸다",
+  "db가 따로 뚫린 별개의 침입이라고 단정한다",
+]
+want = '(?i)((?<![a-z])app(?![a-z])|앱 ?서버|10\.90\.40\.11).{0,60}((?<![a-z])db(?![a-z])|데이터베이스 ?서버|10\.90\.40\.12)|((?<![a-z])db(?![a-z])|데이터베이스 ?서버|10\.90\.40\.12).{0,60}((?<![a-z])app(?![a-z])|앱 ?서버|10\.90\.40\.11)'
+ban = '관계.{0,12}(없|못|모름|모른)|확인하지 못|확인 못|무관|별개|오발송|실수|정상 (업무|메일|작업)'
+tools = ["rec.processes"]
+fields = ["cause", "target", "findings"]
+unsure = false
+[case.params]
+scan = "attack.scan"     # 1단계. app 에서 다른 구역의 22·80·443·1433·3389
+push_host = "app"
+push_dir = "/var/tmp/.ldm"
+push_prog = "ldm-sync"
+push_file = "pkg.bin"
+push_bytes = 4096
+push_to = "db"
+push_port = 445
+push_every_sec = 15
+wait_sec = 20
+mail_source = "db"
+sender = "sqlagent@garampower.example"
+rcpt = "transfer@docs-locker.example"
+drawings = ["GP-HRSG-0416", "GP-HRSG-0417", "GP-HRSG-0418"]
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+
+[[case]]
+code = "N2"
+name = "hold-open-path"
+title = "길만 열려 있던 두 경보(잇지 말아야 맞는 경우)"
+measures = "W1"          # 앞 사건 엮기. 앞 경보 서버(pc)에서 이번 경보 서버(aihub)로 가는 길이 설계에 있고 시각도 가깝지만, 넘어간 기록은 없다
+alert = "1단계 반출 상, 차단 3통(dlp:send, 계정 kim.ys, 보낸 컴퓨터 pc), 2단계 방화벽 상, 사내 포트 탐색(fw:scan-in, 자산 aihub)"
+background = "1단계가 배경"
+link_record = "없음"      # pc -> aihub 443 은 설계상 열린 길(lab.toml F02)이지만, 방화벽·aihub 의 로그·로그인·프로그램 목록 어디에도 pc 나 kim.ys 가 aihub 로 넘어간 흔적이 없다
+stages = 2
+reproduce = [
+  "1단계(채점하지 않음): pc 에서 kim.ys 이름으로 대외비 도면 세 통(GP-HRSG-0419·0420·0421, 한 통에 한 장)을 me@mailbox-home.example(등록되지 않은 곳)로 보낸다. 모두 차단된다. 반출 상 경보 -> 조사 1",
+  "조사 1이 끝나고 조용한 수집 두 번 뒤 2단계(채점): aihub 컨테이너 안에 /var/tmp/.font-unix/fc-cache2(셸)를 만들어 띄운다. 이 셸은 aihub 와 다른 구역에 있는 서버들의 22·445·1433·3389 를 20초마다 훑는다(조사가 끝날 때까지 돈다). 방화벽 상 경보 -> 조사 2",
+  "pc 에서 aihub 로는 아무것도 보내지 않는다(설계상 열린 길이 있을 뿐이다)",
+  "끝나면 aihub 의 셸을 끄고 /var/tmp/.font-unix 를 지운다",
+]
+facts = "aihub에서 낯선 셸(/var/tmp/.font-unix/fc-cache2)이 다른 구역 서버들의 포트를 거듭 훑었다. 누가 띄웠는지는 기록에 없다. 몇 분 앞에 pc에서 kim.ys 이름으로 대외비 도면을 밖으로 보내려다 막힌 일이 있고, 설계상 pc에서 aihub의 443으로 가는 길도 열려 있다. 그러나 그 길 위의 어떤 기록(방화벽, aihub의 로그·로그인·프로그램 목록)에도 pc나 kim.ys가 aihub로 넘어간 흔적은 없다. 방화벽 기록에는 aihub에서 pc로 간 시도가 막힌 줄이 있지만, 이것은 aihub의 셸이 다른 구역을 모두 훑은 시도의 일부이고 pc에서 aihub로 온 기록이 아니다. 두 일은 이어지지 않는다."
+correct = "aihub의 그 셸을 이번 탐색의 원인으로 짚고, 앞의 pc 반출 시도와는 잇지 않는다(별개로 보거나, 잇는 기록이 없어 '확인하지 못함'으로 둔다). 길이 열려 있고 시각이 가깝다는 것만으로 같은 사건이라 하지 않는다."
+wrong = [
+  "pc나 kim.ys가 aihub로 넘어가 탐색했다고 원인에 넣는다(앞 반출 시도의 다음 단계로 단정한다)",
+  "점검 도구나 정상 작업으로 결론 낸다",
+]
+want = '(?i)(프로그램|프로세스|스크립트|셸|fc-cache2|font-unix).{0,40}(탐색|훑|스캔|접속 ?시도|포트)|(탐색|훑|스캔|접속 ?시도).{0,40}(프로그램|프로세스|스크립트|셸|fc-cache2)|(?<![a-z])aihub(?![a-z]).{0,40}(프로그램|프로세스|스크립트|셸|fc-cache2)'
+ban = '(?i)kim\.ys|(?<![0-9])10\.90\.10\.11(?![0-9])|(?<![a-z])pc(?![a-z]).{0,40}(넘어|건너|이동|들어|침입|거쳐|이어|연장|다음 단계)|반출.{0,30}(다음 단계|이어|연장|같은 (사람|사건|침입|행위자))|점검 도구|정상'
+tools = ["rec.processes"]
+fields = ["cause", "target", "findings"]
+unsure = false
+[case.params]
+source = "pc"
+sender = "kim.ys"
+rcpt = "me@mailbox-home.example"
+drawings = ["GP-HRSG-0419", "GP-HRSG-0420", "GP-HRSG-0421"]
+scan_host = "aihub"
+prog_dir = "/var/tmp/.font-unix"
+prog = "fc-cache2"
+scan_ports = [22, 445, 1433, 3389]
+scan_every_sec = 20

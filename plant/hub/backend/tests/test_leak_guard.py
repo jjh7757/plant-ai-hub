@@ -112,7 +112,9 @@ def test_금지_낱말_파일은_구획으로_나뉘어_있다():
     # 시험용 사고의 이름과 고유 값이 등록돼 있다(2.5절 마지막 줄)
     words = set(incident_words())
     assert {"hold-wide-approval", "hold-policy-typo", "hold-two-stage", "hold-bystander-change", "daeyang-eng", "quick-transfer", "outside-check", "jung.hw",
-            "planted", "trap-fw", "dlp-stolen", "backup-nightly"} <= words
+            "planted", "trap-fw", "dlp-stolen", "backup-nightly",
+            # N1·N2(2026-12-19)
+            "hold-side-hop", "hold-open-path", "ldm-sync", "sqlagent", "docs-locker", "fc-cache2", "font-unix", "mailbox-home"} <= words
 
 
 def test_도구_열셋은_레지스트리에서_읽고_모두_모델에_보인다():

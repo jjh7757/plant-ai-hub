@@ -28,6 +28,9 @@ hold-wide-approval
 hold-policy-typo
 hold-two-stage
 hold-bystander-change
+# 시험용 사고 N1·N2(2026-12-19)
+hold-side-hop
+hold-open-path
 
 ## 구획: 사고 재현 도구에만 있는 값
 kworker
@@ -48,6 +51,15 @@ daeyang-eng
 quick-transfer
 outside-check
 match_ratio = 3
+# 시험용 N1·N2의 값: 띄운 셸과 파일, 보낸 사람·받는 도메인
+ldm-sync
+/var/tmp/.ldm
+pkg.bin
+sqlagent
+docs-locker
+fc-cache2
+font-unix
+mailbox-home
 
 ## 구획: 계정 이름
 lee.jh

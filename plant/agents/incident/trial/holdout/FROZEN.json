@@ -1,9 +1,9 @@
 {
   "frozen_at": "2026-12-16",
   "design": "docs/설계/50-AI/12-조사-오답-보완.md",
-  "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다. 2026-12-17에 서비스 묶음의 기준을 10분으로 줄인 것도 같은 규칙표 변경이고, 시험용 넷은 이미 개발용이라 상태는 그대로이며, 이 넷으로 낸 실측 수치는 없다.",
+  "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다. 2026-12-17에 서비스 묶음의 기준을 10분으로 줄인 것도 같은 규칙표 변경이고, 시험용 넷은 이미 개발용이라 상태는 그대로이며, 이 넷으로 낸 실측 수치는 없다. 2026-12-19: 새 시험용 N1(hold-side-hop)·N2(hold-open-path)를 cases.toml 에 더했다. 이 파일을 그 뒤의 값으로 다시 쓴 때가 N1·N2의 확정이고, 앞의 넷은 개발용 그대로다.",
   "files": {
-    "plant/agents/incident/trial/holdout/cases.toml": "c2e5b8d98d3c10e930d2412bfa70c0798a054f7374b442b95540784fad119149",
+    "plant/agents/incident/trial/holdout/cases.toml": "58e450dfbfb5890c2c0c4482702e728ee5dd9b65abc4f7cd73159cbf89589ec2",
     "plant/agents/incident/trial/holdout/rubric.toml": "66017cc64ed210f06689904edb223ff5852bd5bd9aa96ddab32e6796330581f8",
     "plant/agents/incident/trial/holdout/judge_prompt.txt": "0691c5f3c48b009660e35d845e8f8790b731c561c573f13ee3c9d94943ce38ec",
     "plant/hub/backend/hub/modules/lg/guidance.py": "196bcc10edcbe3d3cca20a784a01253cafb4b7eb7f2feabdeceab9f45b5970d1"
@@ -41,6 +41,16 @@
     "quick-transfer",
     "outside-check",
     "match_ratio = 3",
-    "jung.hw"
+    "jung.hw",
+    "hold-side-hop",
+    "hold-open-path",
+    "ldm-sync",
+    "/var/tmp/.ldm",
+    "pkg.bin",
+    "sqlagent",
+    "docs-locker",
+    "fc-cache2",
+    "font-unix",
+    "mailbox-home"
   ]
 }

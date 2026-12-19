@@ -36,7 +36,10 @@ CONTEXT_FILES = {"playbooks": "plant/agents/incident/playbooks.toml", "sysgraph_
 CHECKED = re.compile(r"^\s*checked\s*=")
 # 시험용 때문에 금지 낱말 파일에 더한 낱말. 파일에서 빠지면 누출 검사가 약해지므로 지켜본다
 REGISTERED_WORDS = ["hold-wide-approval", "hold-policy-typo", "hold-two-stage", "hold-bystander-change",
-                    "daeyang-eng", "quick-transfer", "outside-check", "match_ratio = 3", "jung.hw"]
+                    "daeyang-eng", "quick-transfer", "outside-check", "match_ratio = 3", "jung.hw",
+                    # N1·N2(2026-12-19)
+                    "hold-side-hop", "hold-open-path", "ldm-sync", "/var/tmp/.ldm", "pkg.bin", "sqlagent", "docs-locker",
+                    "fc-cache2", "font-unix", "mailbox-home"]
 
 
 def _lf(data: bytes) -> bytes:
@@ -78,7 +81,7 @@ def compute() -> dict:
     return {
         "frozen_at": "2026-12-16",
         "design": DESIGN,
-        "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다. 2026-12-17에 서비스 묶음의 기준을 10분으로 줄인 것도 같은 규칙표 변경이고, 시험용 넷은 이미 개발용이라 상태는 그대로이며, 이 넷으로 낸 실측 수치는 없다.",
+        "note": "시험용 확정. 이 목록의 파일·상수가 바뀌면 시험용 넷은 개발용으로 내려간다(설계 2.3절). 쓰는 법: trial/holdout/freeze.py. 2026-12-17 강등: 규칙표(playbooks.toml)의 dblog에 open_tran 반증을 더해 시험용 넷은 개발용으로 내려갔다. 실측은 한 적이 없다. 다시 판정하려면 새 시험용을 만든다. 2026-12-17에 서비스 묶음의 기준을 10분으로 줄인 것도 같은 규칙표 변경이고, 시험용 넷은 이미 개발용이라 상태는 그대로이며, 이 넷으로 낸 실측 수치는 없다. 2026-12-19: 새 시험용 N1(hold-side-hop)·N2(hold-open-path)를 cases.toml 에 더했다. 이 파일을 그 뒤의 값으로 다시 쓴 때가 N1·N2의 확정이고, 앞의 넷은 개발용 그대로다.",
         "files": {rel: sha_file(rel) for rel in FILES},
         "constants": {k: digest(v) for k, v in sorted(guide.items()) if k.isupper()},
         "context": ctx,

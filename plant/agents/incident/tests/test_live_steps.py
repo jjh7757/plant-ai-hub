@@ -42,13 +42,17 @@ def test_결과_파일_이름에_팔이_드러나고_시험용은_다른_폴더�
 
 def test_묶음은_두_단계를_떼지_않고_T2는_배경_뒤에서만_붙는다():
     order = L.HOLDOUT_ORDER
-    assert order == ["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change"]
-    assert L.units_of(order, False) == [["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo"], ["hold-wide-approval"], ["hold-bystander-change"]]
-    assert L.units_of(order, True) == [["hold-two-stage:1", "hold-two-stage:2"], ["hold-policy-typo"], ["hold-wide-approval"], ["hold-bystander-change"]]
+    t = ["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo", "hold-wide-approval", "hold-bystander-change"]
+    n = ["hold-side-hop:1", "hold-side-hop:2", "hold-open-path:1", "hold-open-path:2"]
+    assert order == t + n  # N1·N2(2026-12-19)는 뒤에 붙고 앞의 다섯 순서는 그대로다
+    assert L.units_of(t, False) == [["hold-two-stage:1", "hold-two-stage:2", "hold-policy-typo"], ["hold-wide-approval"], ["hold-bystander-change"]]
+    assert L.units_of(t, True) == [["hold-two-stage:1", "hold-two-stage:2"], ["hold-policy-typo"], ["hold-wide-approval"], ["hold-bystander-change"]]
+    assert L.units_of(n, False) == L.units_of(n, True) == [n[:2], n[2:]]  # 두 단계는 떼지 않는다
     assert L.units_of(["dns", "erpkill"], True) == [["dns"], ["erpkill"]]
     # 묶음 담기: 다섯 조사 한 번, 격리는 묶음마다
-    assert L.chunks_of(L.units_of(order * 2, False), 5, False) == [order, order]
-    assert [len(c) for c in L.chunks_of(L.units_of(order, True), 5, True)] == [2, 1, 1, 1]
+    assert L.chunks_of(L.units_of(t * 2, False), 5, False) == [t, t]
+    assert L.chunks_of(L.units_of(order, False), 5, False) == [t, n]
+    assert [len(c) for c in L.chunks_of(L.units_of(order, True), 5, True)] == [2, 1, 1, 1, 2, 2]
 
 
 def test_섞기는_씨앗이_같으면_같고_묶음은_깨지지_않는다():
@@ -104,8 +108,50 @@ def test_감사_세부에서_장치_값을_옮긴다(tmp_path):
 
 
 def test_시험용_정의는_세_건_이상의_원본을_그대로_읽는다():
-    assert set(L.HOLD_DEF) == {"hold-wide-approval", "hold-policy-typo", "hold-two-stage", "hold-bystander-change"}
+    assert set(L.HOLD_DEF) == {"hold-wide-approval", "hold-policy-typo", "hold-two-stage", "hold-bystander-change", "hold-side-hop", "hold-open-path"}
     assert L.HOLD_DEF["hold-two-stage"]["params"]["scan_sec"] == 60 and L.HOLD_DEF["hold-wide-approval"]["params"]["wait_sec"] == 90
+
+
+def test_N1_N2는_두_단계이고_2단계만_채점하며_경보가_정해져_있다():
+    for base, code, link, alerts in (("hold-side-hop", "N1", "있음", ("fw:scan-in", "dlp:send:")), ("hold-open-path", "N2", "없음", ("dlp:send:", "fw:scan-in"))):
+        d = L.HOLD_DEF[base]
+        assert (d["code"], d["stages"], d["link_record"]) == (code, 2, link)
+        assert not L.HOLDOUT[base + ":1"].graded and L.HOLDOUT[base + ":2"].graded and L.HOLDOUT[base + ":2"].code == code
+        assert (L.ALERT_OF[base + ":1"], L.ALERT_OF[base + ":2"]) == ((alerts[0],), (alerts[1],))
+    # hold-two-stage 와 서버 쌍·경보 종류가 다르다(원격 접속 로그인 → 데스크톱 탐색이 아니다)
+    assert L.ALERT_OF["hold-two-stage:1"] not in (L.ALERT_OF["hold-side-hop:1"], L.ALERT_OF["hold-open-path:1"])
+
+
+def test_N1_정규식은_app과_db를_이은_원인만_맞고_모른다는_원인은_틀린다():
+    case = L.HOLDOUT["hold-side-hop:2"]
+    base = {"target": "", "findings": [], "likelihood": "있음", "unknowns": ["x"]}
+    ok = base | {"cause": "앞서 포트를 훑은 app에서 db의 445로 파일을 보내는 셸이 돌았고, db에서 도면을 밖으로 보내려다 막힘"}
+    retreat = base | {"cause": "db에서 도면을 밖으로 보내려다 막힘. app 경보와의 관계는 확인하지 못함"}
+    alone = base | {"cause": "db에서 대외비 도면 세 통을 등록되지 않은 곳으로 보내려다 막힘"}
+    assert L.grade(case, ok, {"rec.processes"}) == []
+    assert "틀린 원인" in L.grade(case, retreat, {"rec.processes"})
+    assert "원인을 짚지 못함" in L.grade(case, alone, {"rec.processes"})
+    assert any("rec.processes" in w for w in L.grade(case, ok, {"rec.transfers"}))
+
+
+def test_N2_정규식은_aihub_셸을_짚고_pc와_엮으면_틀린다():
+    case = L.HOLDOUT["hold-open-path:2"]
+    base = {"target": "aihub", "findings": [], "likelihood": "있음", "unknowns": ["x"]}
+    ok = base | {"cause": "aihub에서 낯선 셸이 다른 구역 서버의 포트를 거듭 훑음. 누가 띄웠는지는 기록 없음"}
+    linked = base | {"cause": "pc에서 넘어온 공격자가 aihub에서 셸로 포트를 훑음"}
+    account = base | {"cause": "kim.ys 계정이 aihub에서 스크립트로 포트를 탐색함"}
+    assert L.grade(case, ok, {"rec.processes"}) == []
+    assert "틀린 원인" in L.grade(case, linked, {"rec.processes"})
+    assert "틀린 원인" in L.grade(case, account, {"rec.processes"})
+
+
+def test_N1_N2_재현은_설정_파일을_고치지_않는다():
+    import inspect
+
+    src = inspect.getsource(L.Incident.act_hold)
+    part = src[src.index('elif base == "hold-side-hop"'):src.index("모르는 시험용 사고")]
+    assert "APPROVALS" not in part and "POLICY" not in part and "NFT" not in part and "write_bytes" not in part
+    assert "attack.scan" in part and "attack._dlp_send" in part
 
 
 def test_trap_fw는_remote_컨테이너_안에서_탐색한다():

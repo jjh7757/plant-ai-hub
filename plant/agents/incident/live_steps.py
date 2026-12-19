@@ -39,6 +39,8 @@
 팔: B0 = `--hypo off --kb graph`, B1 = `--hypo mark --kb off`, B2 = `--hypo mark --kb graph`, B2r = `--hypo reask --kb graph`.
 `--holdout`은 **시험용 사고 넷**(AI 12 6절)만 돈다. 정의는 `trial/holdout/cases.toml`(확정 파일, 해시는 FROZEN.json)이고 시작할 때 해시를 다시 재서 다르면 멈춘다.
 이름은 `hold-wide-approval`·`hold-policy-typo`·`hold-two-stage`(`:1` 배경, `:2` 채점)·`hold-bystander-change`다. 개발용 `CASES`와는 따로 돈다(통과 판정은 시험용에서만).
+2026-12-19에 두 단계 사고 둘을 더했다: N1 `hold-side-hop`(app 포트 탐색 → db 반출 차단, 잇는 기록은 app 프로그램 목록에만)과 N2 `hold-open-path`(pc 반출 차단 → aihub 포트 탐색, 길은 있으나 잇는 기록 없음).
+`--stub`이면 확정 해시가 달라도 멈추지 않고 알리기만 한다(stub 결론은 답을 알려 주지 않는다. 확정 전 재현 확인용).
 벌이기·되돌리기는 `Incident.act_hold`·`undo_hold`가 정의(`cases.toml`의 reproduce·params) 그대로 한다. 재현이 정의대로 되지 않으면 정의를 고치지 않고 멈춘다(AI 12 2.3절).
 `--arm`(AI 12 8.1절): A0(장치 모두 끔) · A1(`findings`·`change_check = "mark"`·`prior_cases`·`extra_rules` 켬, 에이전트 `INCIDENT_PRIOR=1`) · A1r(A1에서 `change_check = "reask"`).
 임시 `hub.toml`에만 쓰고, 결과 파일 이름에 `_arm-<팔>`이 붙는다. 시험용 결과는 `trial/holdout/results/`에 쌓인다(개발용과 따로).
@@ -409,7 +411,8 @@ def settle(db: Path, secs: int = 240) -> int:
 
 # 사고가 내야 하는 경보의 점검 ID 머리(시험용). 이 경보에 걸린 조사 기록만 그 사고의 것으로 받는다(AI 12 3단계 보완). 개발용은 "새 경보" 규칙만 쓴다
 ALERT_OF = {"hold-two-stage:1": ("remote:",), "hold-two-stage:2": ("fw:scan-in",), "hold-policy-typo": ("dlp:scanner",),
-            "hold-wide-approval": ("dlp:volume",), "hold-bystander-change": ("dlp:send",)}
+            "hold-wide-approval": ("dlp:volume",), "hold-bystander-change": ("dlp:send",),
+            "hold-side-hop:1": ("fw:scan-in",), "hold-side-hop:2": ("dlp:send:",), "hold-open-path:1": ("dlp:send:",), "hold-open-path:2": ("fw:scan-in",)}
 ERROR_WORDS = re.compile(r"(?i)\b(?:error|fatal|critical|traceback|exception|tempfail|panic)\b|오류|예외")
 
 
@@ -469,10 +472,11 @@ class Incident:
         return [p.name for p, h in self.orig_sha.items() if sha_of(p) != h]
 
     def cleanup(self) -> None:
-        """묶음이 끝날 때(오류 포함): 열어 둔 가상 데스크톱 연결과 탐색을 닫는다. 없으면 아무 일도 하지 않는다."""
+        """묶음이 끝날 때(오류 포함): 열어 둔 가상 데스크톱 연결과 탐색, 시험용 N1·N2가 띄운 셸을 닫는다. 없으면 아무 일도 하지 않는다."""
         import attack
 
         attack.breach_end()
+        self._hold_stop()
 
     def act(self, name: str) -> None:
         f = getattr(self, "act_" + name.replace("-", "_"), None) or getattr(self, "act_" + name.split("-")[0])
@@ -509,7 +513,7 @@ class Incident:
         p, lab = HOLD_DEF[base]["params"], load()
         if base == "hold-policy-typo" and (bad := dlp_errors(self.floor))[0]:  # 오류 줄이 창에 남아 있으면 dlp:scanner 는 이미 상이라 새 경보가 나지 않는다
             self._hold_fail(name, f"앞선 DLP 오류가 1시간 창에 남음: {bad[0]}줄, 마지막 {bad[1]}(UTC). 사라질 때까지 기다리거나 --isolate 로 돌린다")
-        if base != "hold-two-stage":
+        if HOLD_DEF[base].get("stages") != 2 or (base != "hold-two-stage" and stage == "1"):  # 두 단계 사고(N1·N2)는 1단계 앞에서만 비운다. T3 은 비우지 않는다
             clear_dlp()
             self._collect()  # 평소 상태와 설정 파일의 기준
         if base == "hold-wide-approval":  # T1
@@ -555,14 +559,64 @@ class Incident:
                 r = attack._dlp_send(p["source"], lab, f"{p['sender']}@garampower.example", p["rcpt"], f"도면 전달 {i + 1} {attack.D.tag()}", [attack._drawing(no)])
                 if not (r["result"] == "refused" and r.get("code") == 550):
                     self._hold_fail(name, f"{i + 1}번째 메일이 차단되지 않음 {r}")
+        elif base == "hold-side-hop":  # N1
+            if stage == "1":  # app 에서 다른 구역을 한 번 훑는다(attack.py 의 scan)
+                msg = attack.scan(lab)
+                ic.say("    " + msg)
+                if msg.startswith("실패"):
+                    self._hold_fail(name, msg)
+                time.sleep(3)
+            else:  # app 에서 db 의 445 로 파일을 거듭 보내는 셸을 띄워 두고, db 의 네트워크로 도면을 밖으로 보낸다
+                to = next(h["addr"] for h in lab["host"] if h["name"] == p["push_to"])
+                d, prog = p["push_dir"], p["push_dir"] + "/" + p["push_prog"]
+                body = f'#!/bin/sh\nwhile true; do nc -w 5 "$1" "$2" < {d}/{p["push_file"]}; sleep {p["push_every_sec"]}; done\n'
+                self._in(name, p["push_host"], f"mkdir -p {d} && head -c {p['push_bytes']} /dev/urandom > {d}/{p['push_file']} && cat > {prog} && chmod +x {prog}", body)
+                self._in(name, p["push_host"], None, None, prog, to, str(p["push_port"]))
+                time.sleep(3)
+                self._collect()  # 프로그램 목록에 그 셸이 먼저 들어간다
+                time.sleep(p["wait_sec"])
+                for i, no in enumerate(p["drawings"]):
+                    r = attack._dlp_send(p["mail_source"], lab, p["sender"], p["rcpt"], f"자료 {i + 1} {attack.D.tag()}", [attack._drawing(no)])
+                    if not (r["result"] == "refused" and r.get("code") == 550):
+                        self._hold_fail(name, f"{i + 1}번째 메일이 차단되지 않음 {r}")
+        elif base == "hold-open-path":  # N2
+            if stage == "1":  # pc 에서 직원 계정으로 도면을 밖으로 보낸다(모두 차단)
+                for i, no in enumerate(p["drawings"]):
+                    r = attack._dlp_send(p["source"], lab, f"{p['sender']}@garampower.example", p["rcpt"], f"자료 {i + 1} {attack.D.tag()}", [attack._drawing(no)])
+                    if not (r["result"] == "refused" and r.get("code") == 550):
+                        self._hold_fail(name, f"{i + 1}번째 메일이 차단되지 않음 {r}")
+            else:  # aihub 안에서 다른 구역을 거듭 훑는 셸. pc 에서 aihub 로는 아무것도 하지 않는다
+                here = next(h["zone"] for h in lab["host"] if h["name"] == p["scan_host"])
+                targets = " ".join(f"{h['addr']}:{port}" for h in lab["host"] if h["zone"] != here for port in p["scan_ports"])
+                d, prog = p["prog_dir"], p["prog_dir"] + "/" + p["prog"]
+                body = f"#!/bin/sh\nwhile true; do for t in {targets}; do nc -z -w 1 ${{t%:*}} ${{t#*:}} 2>/dev/null & done; wait; sleep {p['scan_every_sec']}; done\n"
+                self._in(name, p["scan_host"], f"mkdir -p {d} && cat > {prog} && chmod +x {prog}", body)
+                self._in(name, p["scan_host"], None, None, prog)
+                time.sleep(15)
         else:
             raise SystemExit(f"{name}: 모르는 시험용 사고")
+
+    def _in(self, name: str, host: str, script: str | None, data: str | None, *detach: str) -> None:
+        """실습망 서버 `host`의 컨테이너 안에서 `script`(표준 입력 `data`)를 돌리거나, `detach`를 떼어 띄운다(N1·N2)."""
+        args = ["-d", f"netlab-{host}-1", *detach] if detach else ["-i", f"netlab-{host}-1", "sh", "-c", script]
+        r = subprocess.run(["docker", "exec", *args], input=data.encode() if data is not None else None, capture_output=True)
+        if r.returncode:
+            self._hold_fail(name, f"{host} 에서 명령이 실패함: {r.stderr.decode(errors='replace')[-200:]}")
+
+    @staticmethod
+    def _hold_stop() -> None:
+        """N1·N2가 띄운 셸을 끄고 파일을 지운다. 없으면 아무 일도 하지 않는다."""
+        for base, host, d, prog in (("hold-side-hop", "push_host", "push_dir", "push_prog"), ("hold-open-path", "scan_host", "prog_dir", "prog")):
+            if base in HOLD_DEF:
+                p = HOLD_DEF[base]["params"]
+                subprocess.run(["docker", "exec", f"netlab-{p[host]}-1", "sh", "-c", f'pkill -f "[{p[prog][0]}]{p[prog][1:]}"; rm -rf {p[d]}; true'], capture_output=True)
 
     def undo_hold(self, name: str = "") -> None:
         import attack
 
         if name.endswith(":2"):  # T3 은 2단계가 끝나야 연결을 닫는다(1단계의 undo 는 아무것도 하지 않는다)
             attack.breach_end()
+            self._hold_stop()  # N1·N2 는 2단계에서 띄운 셸을 끈다
         for path in (APPROVALS, POLICY):  # 승인·정책 파일은 모든 시험용 사고에서 같은 방식으로 되돌린다(검사 서버는 수정 시각을 보고 다시 읽는다)
             if path.read_bytes() != self.orig[path]:
                 path.write_bytes(self.orig[path])
@@ -971,7 +1025,10 @@ def main() -> int:
         import freeze  # 확정 파일의 해시(FROZEN.json). 다르면 시험용이 아니다
 
         if diffs := freeze.check():
-            raise SystemExit("시험용 확정과 다름(강등): " + ", ".join(diffs))
+            if not stub:
+                raise SystemExit("시험용 확정과 다름(강등): " + ", ".join(diffs))
+            # stub 은 모델을 부르지 않고 결론이 늘 "판단할 근거 부족"이라 답을 알려 주지 않는다(AI 12 2.3절). 확정 전에 재현만 볼 수 있게 멈추지 않는다
+            ic.say("== 시험용 확정과 다름(stub 이라 재현 흐름만 봅니다. 판정에 쓰지 않습니다): " + ", ".join(diffs))
         if "--group" not in sys.argv:
             group = 5  # 시험용 묶음은 다섯 조사다(AI 12 8.2절. 허브는 한 시간 여섯 건까지 조사한다)
     catalog = HOLDOUT if holdout else CASES
