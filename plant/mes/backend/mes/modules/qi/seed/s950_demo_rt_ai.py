@@ -1,10 +1,10 @@
-"""RT 영상 AI 선판독 시연 장면 (AI 09 10절 5단계): 2027-01-18(시연 기준일) 아침, 증발기 0004의 2차 RT(`QR202701160003`) 촬영분 8개.
+"""RT 영상 AI 선판독 시연 장면 (AI 09 10절 5단계): 2026-12-18(시연 기준일) 아침, 증발기 0004의 2차 RT(`QR202612160003`) 촬영분 8개.
 `uv run mes reset`에만 들어간다. 시연 거래 자료(`s740_demo_insp.py`·`s745`·`s750`·`s810`·`s890`·`s897`·`s900`)를 모두 넣은 **뒤**, 마지막 설정(`s990`) 앞에서 돌린다.
 
 ## 대본 (진짜 처리를 그 시각으로 얼려 부른다)
 
-- 08:40 최유진이 `QR202701160003`을 접수(`s740`) → 08:50 한결비파괴검사(주) 촬영원 구태오(X260001)가 `POP-P1-009`에서 0004 실적을 시작
-  → 08:52 RT 묶음 `QI-2027-00132`(이음 `HPEV-CW-031`~`038`, 디지털, 요청 `QR202701160003`에 이음) 생성
+- 08:40 최유진이 `QR202612160003`을 접수(`s740`) → 08:50 한결비파괴검사(주) 촬영원 구태오(X260001)가 `POP-P1-009`에서 0004 실적을 시작
+  → 08:52 RT 묶음 `QI-2026-00132`(이음 `HPEV-CW-031`~`038`, 디지털, 요청 `QR202612160003`에 이음) 생성
   → 08:55부터 2.5분에 한 이음씩 촬영 기록을 저장(`nde_services.nde_shots`, 저장은 촬영 30초 뒤). 이음마다 꾸민 필름 그림 한 장(`demo_fixture/rt_films/`, 파일 이름 그대로).
   저장 때 선판독 행(`qi_nde_ai`)과 IF-AI-26 대기열 건이 **진짜 경로**(`nde_ai.enqueue_new_images`)로 생긴다. 09:12 마지막 이음 저장 → 09:15 촬영 실적 종료.
 - 허브가 이음마다 영상을 읽어 IF-AI-27로 결과를 보낸 것으로 친다: 저장 2분 10초 뒤 `nde_ai.rt_results`(엔드포인트의 처리 함수)를 같은 본문 모양으로 부른다.
@@ -19,9 +19,9 @@
 - **무작위 확인(`sample_pick`)**: 실제 처리는 `흔적없음`이 새로 들어올 때 `qi.ai_sample_pct`% 확률로 뽑는다(`nde_ai.rng`). 시연에서 재현되게 이 seed가
   결과를 받는 동안만 `nde_ai.rng`를 바꿔 끼워 `흔적없음`인 031·033·034 가운데 **034만** 뽑히게 한다(칸을 직접 채우지 않고 같은 처리 함수가 뽑게 한다). 끝나면 되돌린다.
   뽑힌 사실은 화면에 알리지 않는다: 시연에서 034의 확대 보기를 열지 않고 저장하면 막힌다.
-- 시각 근거: 접수가 08:40이라 그 뒤다. 희망일(01-19 08:30)보다 하루 이르지만 설계서 10절 5단계가 기준일 아침 장면을 요구하고, 접수 직후 촬영원이 바로 찍은 것으로 본다.
+- 시각 근거: 접수가 08:40이라 그 뒤다. 희망일(12-19 08:30)보다 하루 이르지만 설계서 10절 5단계가 기준일 아침 장면을 요구하고, 접수 직후 촬영원이 바로 찍은 것으로 본다.
   같은 날 앞선 seed 시각(05:30 일일 생성·06:30 추적 색인)과 겹치지 않는다. 이전 촬영(`s740`)은 이음당 2.6분이라 이음당 2.5분으로 비슷하게 했다.
-- 묶음 번호: `s740`·`s745`가 이미 다음 번호를 132로 올려 두었다. 같은 값으로 `set_serial`(force)해 `QI-2027-00132`를 확인한다.
+- 묶음 번호: `s740`·`s745`가 이미 다음 번호를 132로 올려 두었다. 같은 값으로 `set_serial`(force)해 `QI-2026-00132`를 확인한다.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ FILMS_DIR = FIXTURE_DIR / "rt_films"
 SHOOTER = "X260001"  # 한결비파괴검사(주) 촬영원 구태오
 PICKED = "HPEV-CW-034"  # 무작위 확인에 뽑히는 이음(`흔적없음`인 031·033·034 중)
 T_START, T_BATCH, T_SHOT0, STEP_MIN, SAVE_AFTER_S, READ_AFTER_S, T_CLOSE = (
-    "2027-01-18 08:50", "2027-01-18 08:52", "2027-01-18 08:55", 2.5, 30, 130, "2027-01-18 09:15")
+    "2026-12-18 08:50", "2026-12-18 08:52", "2026-12-18 08:55", 2.5, 30, 130, "2026-12-18 09:15")
 
 
 class _Pick:
@@ -73,15 +73,15 @@ def run(s):
     res = ai_results()
     first = joint_seqs(s, "HPEV", 31, 38)
     assert [no for _, no in first] == [f["joint_no"] for f in fl], "films.json의 이음번호가 HPEV-CW-031~038 순서가 아닙니다."
-    req = s.scalars(select(QiReq).where(QiReq.req_no == "QR202701160003")).one()
+    req = s.scalars(select(QiReq).where(QiReq.req_no == "QR202612160003")).one()
 
     # 1) 08:50 촬영 실적 시작 → 08:52 묶음 생성(번호를 s740·s745가 올려 둔 132에 맞춘다)
-    env = rt_env(s, "202612160004", "HPEV")
+    env = rt_env(s, "202611160004", "HPEV")
     shoot_r = start_result(env, at(T_START), [(SHOOTER, "작업자")])
     insp = make_batch(env, SHOOTER, T_BATCH, first, result_seq=shoot_r["result_seq"], req_seq=req.req_seq, serial=132)
     from mes.modules.qi.models import QiInsp
 
-    assert s.get(QiInsp, insp).insp_no == "QI-2027-00132", s.get(QiInsp, insp).insp_no
+    assert s.get(QiInsp, insp).insp_no == "QI-2026-00132", s.get(QiInsp, insp).insp_no
 
     # 2) 선판독을 켠다(이 뒤에 저장하는 영상부터 요청이 생긴다). s990이 한 번 더 켠다.
     s.scalars(select(SyEnv).where(SyEnv.env_key == "qi.ai_rt_enabled")).one().env_value = "1"

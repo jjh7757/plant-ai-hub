@@ -3,7 +3,7 @@
   "drafts": [
     {
       "doc_kind_cd": "ApprovalReqPMS",
-      "erp_doc_no": "PUApproReq202611160002",
+      "erp_doc_no": "PUApproReq202610160002",
       "appr_round": 2,
       "gw_form_cd": "ERP_PJT_PUR",
       "doc_kind_name": "(PMS)구매품의",
@@ -11,9 +11,9 @@
       "drafter_emp_no": "200031",
       "draft_dept_cd": "D500",
       "erp_user_id": "200031",
-      "title": "구매품의_구매팀_PUApproReq202611160002",
+      "title": "구매품의_구매팀_PUApproReq202610160002",
       "amount": 168300000,
-      "pjt_no": "HRS-260302-001",
+      "pjt_no": "HRS-260202-001",
       "pjt_pm_emp_no": "150012",
       "sec_grade": 3,
       "data_origin": 1,
@@ -22,12 +22,12 @@
           {
             "key": "appr_no",
             "label": "품의번호",
-            "value": "PUApproReq202611160002"
+            "value": "PUApproReq202610160002"
           },
           {
             "key": "appr_date",
             "label": "품의일",
-            "value": "2026-11-16"
+            "value": "2026-10-16"
           },
           {
             "key": "appr_dept",
@@ -141,8 +141,8 @@
           "rows": [
             {
               "no": 1,
-              "pjt_no": "HRS-260302-001",
-              "unit_no": "HRS-260302-001-02",
+              "pjt_no": "HRS-260202-001",
+              "unit_no": "HRS-260202-001-02",
               "item_name": "고압 헤더 가공품(HP 헤더 A)",
               "item_no": "PH-HPHDR-A01",
               "spec": "SA-335 P91 가공",
@@ -151,14 +151,14 @@
               "qty": "2",
               "price": "51000000",
               "amount": "102000000",
-              "due_date": "2026-12-28",
+              "due_date": "2026-11-27",
               "vendor": "대성정밀(주)",
               "remark": ""
             },
             {
               "no": 2,
-              "pjt_no": "HRS-260302-001",
-              "unit_no": "HRS-260302-001-02",
+              "pjt_no": "HRS-260202-001",
+              "unit_no": "HRS-260202-001-02",
               "item_name": "고압 헤더 가공품(HP 헤더 B)",
               "item_no": "PH-HPHDR-B01",
               "spec": "SA-335 P91 가공",
@@ -167,7 +167,7 @@
               "qty": "1",
               "price": "66300000",
               "amount": "66300000",
-              "due_date": "2026-12-28",
+              "due_date": "2026-11-27",
               "vendor": "대성정밀(주)",
               "remark": ""
             }
@@ -182,14 +182,14 @@
         {
           "file_name": "견적비교표_대성정밀.pdf",
           "size": 5786,
-          "hash": "0bbe07f8f87e1078781374c6d66d90e30db1e9a72d86e6e2f808e10895fff492",
+          "hash": "5884621b92a4b7902fae469238801e674d3c787d1c2d41490846f87c44119be6",
           "url": "/if/v1/erp/files/1-1"
         }
       ]
     },
     {
       "doc_kind_cd": "PjtBudget",
-      "erp_doc_no": "202603090001",
+      "erp_doc_no": "202602090001",
       "appr_round": 1,
       "gw_form_cd": "ERP_PJT_BGT",
       "doc_kind_name": "프로젝트실행예산",
@@ -197,9 +197,9 @@
       "drafter_emp_no": "150012",
       "draft_dept_cd": "D310",
       "erp_user_id": "150012",
-      "title": "실행예산_PM팀_202603090001",
+      "title": "실행예산_PM팀_202602090001",
       "amount": 3280000000,
-      "pjt_no": "HRS-260302-001",
+      "pjt_no": "HRS-260202-001",
       "pjt_pm_emp_no": "150012",
       "sec_grade": 3,
       "data_origin": 1,
@@ -208,7 +208,7 @@
           {
             "key": "pjt",
             "label": "프로젝트",
-            "value": "청솔복합 2단계 HRSG 제작 (HRS-260302-001)"
+            "value": "청솔복합 2단계 HRSG 제작 (HRS-260202-001)"
           },
           {
             "key": "rev",
@@ -320,7 +320,7 @@
     },
     {
       "doc_kind_cd": "Slip",
-      "erp_doc_no": "20270115-0012",
+      "erp_doc_no": "20261215-0012",
       "appr_round": 1,
       "gw_form_cd": "ERP_SLIP",
       "doc_kind_name": "회계전표",
@@ -328,7 +328,7 @@
       "drafter_emp_no": "220018",
       "draft_dept_cd": "D120",
       "erp_user_id": "220018",
-      "title": "회계전표_일반전표_20270115-0012",
+      "title": "회계전표_일반전표_20261215-0012",
       "amount": 4620000,
       "pjt_no": "",
       "pjt_pm_emp_no": "",
@@ -339,12 +339,12 @@
           {
             "key": "slip_no",
             "label": "전표번호",
-            "value": "20270115-0012"
+            "value": "20261215-0012"
           },
           {
             "key": "acct_date",
             "label": "회계일",
-            "value": "2027-01-15"
+            "value": "2026-12-15"
           },
           {
             "key": "slip_type",

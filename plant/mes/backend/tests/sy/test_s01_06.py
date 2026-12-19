@@ -71,7 +71,7 @@ def test_query_seed_terminals(admin, db):  # 01 3.6·7.16 시연 단말 POP-P1-0
     nos = [r["term_no"] for r in rows]
     assert "POP-P1-001" in nos and "POP-P1-011" in nos
     r = rows[nos.index("POP-P1-001")]
-    assert r["crew_cd"] and r["status_nm"] == "사용" and r["key_expires_at"] == "2027-11-30"
+    assert r["crew_cd"] and r["status_nm"] == "사용" and r["key_expires_at"] == "2027-10-31"
     only = _q(admin, _p1(db), crew_seq=_crew(db, "WC150-A"))
     assert only and all(x["crew_seq"] == _crew(db, "WC150-A") for x in only)
 

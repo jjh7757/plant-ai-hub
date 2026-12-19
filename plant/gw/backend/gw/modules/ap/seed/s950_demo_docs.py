@@ -5,13 +5,13 @@
 
 | 일 | 무엇 |
 |---|---|
-| 2026-03-09~12 | 문서 A 실행예산 품의서: IF-GW-02 받기 → 열기 → 상신 → 승인·협조·승인·승인(완료) → IF-GW-04 확정성공 |
-| 2026-11-16~17 | 문서 B-1 구매품의서 회차 1: 받기 → 상신 → 협조 → 반려 |
-| 2026-11-18~19 | 문서 B-2 회차 2(첨부 사본): 받기 → 상신 → 협조 → 승인 → 배성훈 전결(완료) → IF-GW-04 확정성공 |
-| 2027-01-08 | 임수빈의 부재 설정(01-15~01-19, 대결자 조현우). 01-15 05:10 `AL.DAILY`가 `진행`으로 바꾼다 |
-| 2027-01-14~15 | 문서 D 기안서: 상신 → 정민아 승인 → 배성훈 보류 |
-| 2027-01-15 | 문서 C 회계전표: 받기 → 황지민 상신(결재자 임수빈은 부재라 대결자 조현우 차례) |
-| 2026-06-23~2027-01-13 | **ERP가 그룹웨어 결재를 거쳐 확정했다고 가진 나머지 완료 문서 21건**(구매품의 9·회계전표 12): 아래 "ERP 완료 문서" |
+| 2026-02-09~12 | 문서 A 실행예산 품의서: IF-GW-02 받기 → 열기 → 상신 → 승인·협조·승인·승인(완료) → IF-GW-04 확정성공 |
+| 2026-10-16~17 | 문서 B-1 구매품의서 회차 1: 받기 → 상신 → 협조 → 반려 |
+| 2026-10-18~19 | 문서 B-2 회차 2(첨부 사본): 받기 → 상신 → 협조 → 승인 → 배성훈 전결(완료) → IF-GW-04 확정성공 |
+| 2026-12-08 | 임수빈의 부재 설정(12-15~01-19, 대결자 조현우). 12-15 05:10 `AL.DAILY`가 `진행`으로 바꾼다 |
+| 2026-12-14~15 | 문서 D 기안서: 상신 → 정민아 승인 → 배성훈 보류 |
+| 2026-12-15 | 문서 C 회계전표: 받기 → 황지민 상신(결재자 임수빈은 부재라 대결자 조현우 차례) |
+| 2026-05-23~2026-12-13 | **ERP가 그룹웨어 결재를 거쳐 확정했다고 가진 나머지 완료 문서 21건**(구매품의 9·회계전표 12): 아래 "ERP 완료 문서" |
 
 - **ERP는 없다.** IF-GW-03 송신은 ERP가 받은 것으로 만든다: 대기열 건을 `성공`으로 바꾸고(커밋 뒤 바로 보내기가 걸리지 않게) 연동 기록 한 줄,
   `ex_on_send_result`(이벤트 `성공`·`ex_link` 반영)를 시각을 바꿔 가며 부른다. 시연 첫 실행에 보낼 건이 남지 않는다.
@@ -83,13 +83,13 @@ DEMO_DOCS = True
 
 KANG, BAE, JUNG, LIM, NOH, JO, KIM, LEE, HWANG, YUN = (
     "050001", "070002", "080003", "090011", "100009", "140019", "150012", "200031", "220018", "110008")
-PJT = "HRS-260302-001"
+PJT = "HRS-260202-001"
 ERP_IP = "192.0.2.15"  # 문서 범위의 주소(실제 주소가 아니다)
 T = datetime
 
 # 결재 문서 ID·문서번호의 견본(01 7.17절, 02 7.13절)
-ID_A, ID_B1, ID_B2, ID_C, ID_D = ("GW20260309-000001", "GW20261116-000005", "GW20261118-000007", "GW20270115-000003",
-                                  "GW20270114-000002")
+ID_A, ID_B1, ID_B2, ID_C, ID_D = ("GW20260209-000001", "GW20261016-000005", "GW20261018-000007", "GW20261215-000003",
+                                  "GW20261214-000002")
 NO_A, NO_B2 = "PBG-2026-0004", "PPR-2026-0031"
 
 ATTACH_NAME = "견적비교표_대성정밀.pdf"  # ERP가 IF-GW-02로 보내는 B-2 첨부의 이름(ERP 시연 seed가 정함)
@@ -264,7 +264,7 @@ def _budget() -> dict:
 
 
 def _slip() -> dict:
-    """C 회계전표: ERP가 실제로 보내는 본문(일반전표 `20270115-0012`, 회계일 2027-01-15, 기표부서 재무팀, 기표자 황지민, 차변 합계 4,620,000원, 프로젝트 없음)."""
+    """C 회계전표: ERP가 실제로 보내는 본문(일반전표 `20261215-0012`, 회계일 2026-12-15, 기표부서 재무팀, 기표자 황지민, 차변 합계 4,620,000원, 프로젝트 없음)."""
     return _erp_draft("Slip")
 
 
@@ -276,7 +276,7 @@ def _erp_reply(doc_id: str) -> dict:
 
 
 # 견적비교표의 다른 두 업체 견적: ERP 시연 seed(`erp/demo/d60_purchase.py`의 `QUOTE_OTHERS`)와 같아야 한다(크기·해시 대조)
-QUOTE_OTHERS = [("세진정밀(주)", [53_500_000, 69_000_000], "2027-01-08"), ("동우기계(주)", [55_200_000, 71_500_000], "2027-01-15")]
+QUOTE_OTHERS = [("세진정밀(주)", [53_500_000, 69_000_000], "2026-12-08"), ("동우기계(주)", [55_200_000, 71_500_000], "2026-12-15")]
 
 
 def _quote_pdf(body: dict) -> bytes:
@@ -351,10 +351,10 @@ def run(s: Session) -> None:
     ex_registration.install()
     install_nt_hooks()
 
-    _preload_serial(s, "AP_DOC_ID", date(2026, 11, 16), None, 4)  # B-1 = 000005
-    _preload_serial(s, "AP_DOC_ID", date(2026, 11, 18), None, 6)  # B-2 = 000007
-    _preload_serial(s, "AP_DOC_ID", date(2027, 1, 14), None, 1)  # D = 000002
-    _preload_serial(s, "AP_DOC_ID", date(2027, 1, 15), None, 2)  # C = 000003
+    _preload_serial(s, "AP_DOC_ID", date(2026, 10, 16), None, 4)  # B-1 = 000005
+    _preload_serial(s, "AP_DOC_ID", date(2026, 10, 18), None, 6)  # B-2 = 000007
+    _preload_serial(s, "AP_DOC_ID", date(2026, 12, 14), None, 1)  # D = 000002
+    _preload_serial(s, "AP_DOC_ID", date(2026, 12, 15), None, 2)  # C = 000003
 
     _doc_a(s)
     b1_seq = _doc_b1(s)
@@ -372,22 +372,22 @@ def run(s: Session) -> None:
 
 def _doc_a(s: Session) -> None:
     """실행예산 품의서(연동, 대외비). 03 7.13절 문서 A, 04 7.13절 문서 A."""
-    _preload_serial(s, "AP_DOC_NO", date(2026, 3, 12), "PBG", 3)  # A = PBG-2026-0004
-    folder_at = T(2026, 3, 9, 9, 40)
+    _preload_serial(s, "AP_DOC_NO", date(2026, 2, 12), "PBG", 3)  # A = PBG-2026-0004
+    folder_at = T(2026, 2, 9, 9, 40)
     with _as(s, KIM, folder_at):  # 03-10 개인문서함 묶음: 자동 담기 양식 `실행예산 품의서(연동)`(03 7.13절 개인문서함)
         f = folder_save(_uid(s, KIM), {"name": PJT, "show_progress_yn": True, "show_done_yn": True,
                                        "auto_form_seqs": [form_get("ERP_PJT_BGT", session=s)["form_seq"]]}, session=s)
     s.info["demo_folder_seq"] = f["folder_seq"]
-    r = _receive(s, _budget(), T(2026, 3, 9, 9, 52, 10), [(T(2026, 3, 9, 9, 52, 31), KIM)], doc_name="A")
-    out = _submit(s, r["doc_seq"], KIM, T(2026, 3, 9, 10, 0, 5))
+    r = _receive(s, _budget(), T(2026, 2, 9, 9, 52, 10), [(T(2026, 2, 9, 9, 52, 31), KIM)], doc_name="A")
+    out = _submit(s, r["doc_seq"], KIM, T(2026, 2, 9, 10, 0, 5))
     _expect(out["doc_id"], ID_A, "문서 A의 결재 문서 ID")
-    _act(s, ID_A, "승인", JUNG, T(2026, 3, 10, 9, 30), "해당 기안을 승인합니다.")
-    _act(s, ID_A, "협조", LIM, T(2026, 3, 10, 16, 20), "동의. 예산과목별 금액을 확인하였습니다.", "동의")
-    _act(s, ID_A, "승인", BAE, T(2026, 3, 11, 11, 0), "해당 기안을 승인합니다.")
-    done = _act(s, ID_A, "승인", KANG, T(2026, 3, 12, 14, 0), "승인합니다.")
+    _act(s, ID_A, "승인", JUNG, T(2026, 2, 10, 9, 30), "해당 기안을 승인합니다.")
+    _act(s, ID_A, "협조", LIM, T(2026, 2, 10, 16, 20), "동의. 예산과목별 금액을 확인하였습니다.", "동의")
+    _act(s, ID_A, "승인", BAE, T(2026, 2, 11, 11, 0), "해당 기안을 승인합니다.")
+    done = _act(s, ID_A, "승인", KANG, T(2026, 2, 12, 14, 0), "승인합니다.")
     _expect(done["doc_no"], NO_A, "문서 A의 문서번호")
     # ERP 예산확정 → IF-GW-04 확정성공(회신 1, 14:01, 확정자 강태호). 본문은 ERP가 실제로 보낸 것
-    _reply(s, ID_A, T(2026, 3, 12, 14, 1), _erp_reply(ID_A))
+    _reply(s, ID_A, T(2026, 2, 12, 14, 1), _erp_reply(ID_A))
 
 
 def _reply(s: Session, doc_id: str, at: datetime, body: dict) -> None:
@@ -407,16 +407,16 @@ def _reply(s: Session, doc_id: str, at: datetime, body: dict) -> None:
 
 
 def _doc_b1(s: Session) -> int:
-    r = _receive(s, _purchase(1), T(2026, 11, 16, 9, 31, 8), [(T(2026, 11, 16, 9, 31, 20), LEE)], doc_name="B1")
-    out = _submit(s, r["doc_seq"], LEE, T(2026, 11, 16, 9, 40, 12))
+    r = _receive(s, _purchase(1), T(2026, 10, 16, 9, 31, 8), [(T(2026, 10, 16, 9, 31, 20), LEE)], doc_name="B1")
+    out = _submit(s, r["doc_seq"], LEE, T(2026, 10, 16, 9, 40, 12))
     _expect(out["doc_id"], ID_B1, "문서 B-1의 결재 문서 ID")
-    _act(s, ID_B1, "협조", KIM, T(2026, 11, 16, 14, 10, 5), "동의. 2호기 일정에 맞습니다.", "동의")
-    _act(s, ID_B1, "반려", NOH, T(2026, 11, 17, 10, 20, 30), "견적 비교표가 첨부되지 않음")
+    _act(s, ID_B1, "협조", KIM, T(2026, 10, 16, 14, 10, 5), "동의. 2호기 일정에 맞습니다.", "동의")
+    _act(s, ID_B1, "반려", NOH, T(2026, 10, 17, 10, 20, 30), "견적 비교표가 첨부되지 않음")
     return r["doc_seq"]
 
 
 def _doc_b2(s: Session, b1_seq: int) -> None:
-    _preload_serial(s, "AP_DOC_NO", date(2026, 11, 19), "PPR", 30)  # B-2 = PPR-2026-0031
+    _preload_serial(s, "AP_DOC_NO", date(2026, 10, 19), "PPR", 30)  # B-2 = PPR-2026-0031
     p = _purchase(2)  # ERP가 실제로 보낸 본문: `attachments`에 견적비교표 참조(ERP 파일 키)가 실려 있다
     names = [a["file_name"] for a in p["attachments"]]
     if names not in ([ATTACH_NAME], []):
@@ -424,26 +424,26 @@ def _doc_b2(s: Session, b1_seq: int) -> None:
     # 첨부가 빈 본문은 ERP가 첨부를 올리기 전에 뽑은 옛 견본뿐이다(`refresh_fixtures.py`의 첫 바퀴). 그때는 첨부 없이 만들고 다음 바퀴에서 맞는다
     has_file = bool(names)
     # 09:12:06 로그인 전 주소를 열어 `로그인필요`, 09:13:01 로그인한 뒤 열어 성공(04 7.13절 주소 열기 기록)
-    r = _receive(s, p, T(2026, 11, 18, 9, 12, 4), [(T(2026, 11, 18, 9, 12, 6), None), (T(2026, 11, 18, 9, 13, 1), LEE)], doc_name="B2")
+    r = _receive(s, p, T(2026, 10, 18, 9, 12, 4), [(T(2026, 10, 18, 9, 12, 6), None), (T(2026, 10, 18, 9, 13, 1), LEE)], doc_name="B2")
     if has_file:
-        _fetch_attachment(s, r["draft_seq"], T(2026, 11, 18, 9, 12, 31), _quote_pdf(p["body"]))
-    out = _submit(s, r["doc_seq"], LEE, T(2026, 11, 18, 9, 20, 11))
+        _fetch_attachment(s, r["draft_seq"], T(2026, 10, 18, 9, 12, 31), _quote_pdf(p["body"]))
+    out = _submit(s, r["doc_seq"], LEE, T(2026, 10, 18, 9, 20, 11))
     _expect(out["doc_id"], ID_B2, "문서 B-2의 결재 문서 ID")
-    _view(s, ID_B2, LEE, T(2026, 11, 18, 9, 20, 40), "결재함")  # 03 7.13절 열람 이력(자체 견본)
-    _view(s, ID_B2, KIM, T(2026, 11, 18, 10, 58), "알림")
-    _act(s, ID_B2, "협조", KIM, T(2026, 11, 18, 11, 5, 40), "동의. 견적 비교표 확인했습니다.", "동의")
-    _view(s, ID_B2, NOH, T(2026, 11, 18, 15, 31), "결재함")
+    _view(s, ID_B2, LEE, T(2026, 10, 18, 9, 20, 40), "결재함")  # 03 7.13절 열람 이력(자체 견본)
+    _view(s, ID_B2, KIM, T(2026, 10, 18, 10, 58), "알림")
+    _act(s, ID_B2, "협조", KIM, T(2026, 10, 18, 11, 5, 40), "동의. 견적 비교표 확인했습니다.", "동의")
+    _view(s, ID_B2, NOH, T(2026, 10, 18, 15, 31), "결재함")
     if has_file:
-        _attach_view(s, NOH, T(2026, 11, 18, 15, 33))
-    _act(s, ID_B2, "승인", NOH, T(2026, 11, 18, 15, 40, 2), "해당 기안을 승인합니다.")
-    _view(s, ID_B2, BAE, T(2026, 11, 19, 9, 55), "알림")
+        _attach_view(s, NOH, T(2026, 10, 18, 15, 33))
+    _act(s, ID_B2, "승인", NOH, T(2026, 10, 18, 15, 40, 2), "해당 기안을 승인합니다.")
+    _view(s, ID_B2, BAE, T(2026, 10, 19, 9, 55), "알림")
     if has_file:
-        _attach_view(s, BAE, T(2026, 11, 19, 9, 57))
-    done = _act(s, ID_B2, "전결", BAE, T(2026, 11, 19, 10, 2, 15), "전결합니다.")
+        _attach_view(s, BAE, T(2026, 10, 19, 9, 57))
+    done = _act(s, ID_B2, "전결", BAE, T(2026, 10, 19, 10, 2, 15), "전결합니다.")
     _expect(done["doc_no"], NO_B2, "문서 B-2의 문서번호")
-    _reply(s, ID_B2, T(2026, 11, 19, 10, 2, 41), _erp_reply(ID_B2))  # ERP가 실제로 보낸 확정 회신 본문
-    _view(s, ID_B2, LEE, T(2026, 11, 19, 10, 5), "알림")
-    with _as(s, LEE, T(2026, 11, 19, 10, 30)):  # 결재의견 포함 인쇄(직인 없음: 연동 양식)
+    _reply(s, ID_B2, T(2026, 10, 19, 10, 2, 41), _erp_reply(ID_B2))  # ERP가 실제로 보낸 확정 회신 본문
+    _view(s, ID_B2, LEE, T(2026, 10, 19, 10, 5), "알림")
+    with _as(s, LEE, T(2026, 10, 19, 10, 30)):  # 결재의견 포함 인쇄(직인 없음: 연동 양식)
         res = ap_print(ID_B2, _uid(s, LEE), opinions=True, session=s)
         if not res["ok"]:
             raise RuntimeError("시연 seed: 문서 B-2 인쇄가 거부되었습니다.")
@@ -526,18 +526,18 @@ def _erp_done_docs(s: Session) -> None:
 
 
 def _absence(s: Session) -> None:
-    """임수빈이 2027-01-08에 본인 화면(02-06)에서 설정. 시작일이 미래라 `예정`이고, 01-15 05:10 `AL.DAILY`가 `진행`으로 바꾼다(02 7.13절)."""
-    with _as(s, LIM, T(2027, 1, 8, 10, 0)):
-        absence_save({"from_date": "2027-01-15", "to_date": "2027-01-19", "reason": "휴가", "delegate_emp_no": JO},
+    """임수빈이 2026-12-08에 본인 화면(02-06)에서 설정. 시작일이 미래라 `예정`이고, 12-15 05:10 `AL.DAILY`가 `진행`으로 바꾼다(02 7.13절)."""
+    with _as(s, LIM, T(2026, 12, 8, 10, 0)):
+        absence_save({"from_date": "2026-12-15", "to_date": "2026-12-19", "reason": "휴가", "delegate_emp_no": JO},
                      user=_uid(s, LIM), session=s)
-    _mails(s, T(2027, 1, 8, 10, 0))
+    _mails(s, T(2026, 12, 8, 10, 0))
 
 
 def _doc_d(s: Session) -> None:
     """기안서(일반, 사내). 04의 작성 건·연동 기록이 없다."""
     from ...al.services import line_suggest
 
-    when = T(2027, 1, 14, 13, 30)
+    when = T(2026, 12, 14, 13, 30)
     with _as(s, KIM, when):
         sug = line_suggest("GEN_DRAFT", KIM, None, None, None, {"sec_grade": "사내"}, None, session=s)
         lines = {"approvals": [{"order": x["order"], "line_kind": x["line_kind"], "emp_no": x["emp_no"]} for x in sug["steps"]],
@@ -549,24 +549,24 @@ def _doc_d(s: Session) -> None:
                        session=s)
     out = _submit(s, r["doc_seq"], KIM, when)
     _expect(out["doc_id"], ID_D, "문서 D의 결재 문서 ID")
-    with _as(s, KIM, T(2027, 1, 14, 13, 31)):  # 개인문서함: D는 직접 담는다(03 7.13절)
+    with _as(s, KIM, T(2026, 12, 14, 13, 31)):  # 개인문서함: D는 직접 담는다(03 7.13절)
         folder_add_docs(_uid(s, KIM), s.info["demo_folder_seq"], [ID_D], session=s)
-    _act(s, ID_D, "승인", JUNG, T(2027, 1, 14, 17, 5), "해당 기안을 승인합니다.")
-    _act(s, ID_D, "보류", BAE, T(2027, 1, 15, 16, 40), "야간 안전관리 계획을 붙여 주십시오")
+    _act(s, ID_D, "승인", JUNG, T(2026, 12, 14, 17, 5), "해당 기안을 승인합니다.")
+    _act(s, ID_D, "보류", BAE, T(2026, 12, 15, 16, 40), "야간 안전관리 계획을 붙여 주십시오")
 
 
 def _doc_c(s: Session) -> None:
     """회계전표(연동, 사내). 결재자 임수빈이 부재라 대결자 조현우의 `결재할 문서`에 들어간다."""
-    # 01-15 05:10 `AL.DAILY`: 임수빈의 부재 `예정` → `진행`(03 `ap_on_absence_change` `시작`)
-    with clock.freeze(T(2027, 1, 15, 5, 10)), ctxmod.use(actor_kind="system", actor_label="AL.DAILY"):
-        run_daily(s, today=date(2027, 1, 15))
-    r = _receive(s, _slip(), T(2027, 1, 15, 14, 12, 30), [(T(2027, 1, 15, 14, 12, 44), HWANG)], doc_name="C")
-    out = _submit(s, r["doc_seq"], HWANG, T(2027, 1, 15, 14, 20, 8))
+    # 12-15 05:10 `AL.DAILY`: 임수빈의 부재 `예정` → `진행`(03 `ap_on_absence_change` `시작`)
+    with clock.freeze(T(2026, 12, 15, 5, 10)), ctxmod.use(actor_kind="system", actor_label="AL.DAILY"):
+        run_daily(s, today=date(2026, 12, 15))
+    r = _receive(s, _slip(), T(2026, 12, 15, 14, 12, 30), [(T(2026, 12, 15, 14, 12, 44), HWANG)], doc_name="C")
+    out = _submit(s, r["doc_seq"], HWANG, T(2026, 12, 15, 14, 20, 8))
     _expect(out["doc_id"], ID_C, "문서 C의 결재 문서 ID")
 
 
 def _views_late(s: Session) -> None:
-    """D(2027-01-18) 10:05 윤가영(보안감사)이 문서 B-2의 결재 문서 ID를 주소창에 넣어 열었다가 거부된다(03 7.13절 열람이력)."""
-    out = _view(s, ID_B2, YUN, T(2027, 1, 18, 10, 5), "주소직접")
+    """D(2026-12-18) 10:05 윤가영(보안감사)이 문서 B-2의 결재 문서 ID를 주소창에 넣어 열었다가 거부된다(03 7.13절 열람이력)."""
+    out = _view(s, ID_B2, YUN, T(2026, 12, 18, 10, 5), "주소직접")
     if out["ok"]:
         raise RuntimeError("시연 seed: 관계 없는 보안감사가 문서를 볼 수 있습니다.")

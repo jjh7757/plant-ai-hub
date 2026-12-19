@@ -1,4 +1,4 @@
-"""시연 날짜 기준일: 상시 서비스는 SHOWCASE_TODAY(day.env), 시드만 SHOWCASE_DAY. compose를 부르는 모든 곳이 day.env를 넘긴다.
+"""시연 날짜: 상시 서비스는 SHOWCASE_TODAY(day.env, `날@같은 날` = 옮기는 폭 0이라 실제 날짜), 시드만 SHOWCASE_DAY. compose를 부르는 모든 곳이 day.env를 넘긴다.
 
     cd plant/hub/backend; uv run pytest ../../showcase/tests
 """
@@ -31,13 +31,13 @@ def test_상시_서비스는_모두_SHOWCASE_TODAY를_쓴다():
             "ops-morning", "helpdesk", "incident", "collector"} <= having or len(having) >= 10
     for n in having:
         for line in re.findall(r"_DEMO_TODAY: .*", svc[n]):
-            assert line.endswith("${SHOWCASE_TODAY:-2027-01-19}"), (n, line)
+            assert line.endswith("${SHOWCASE_TODAY:-2026-12-19}"), (n, line)
     assert "_DEMO_TODAY: ${SHOWCASE_DAY" not in COMPOSE
 
 
 def test_시드는_SHOWCASE_DAY_그대로():
     svc = _services()
-    assert "SHOWCASE_DAY: ${SHOWCASE_DAY:-2027-01-19}" in svc["seeder"]
+    assert "SHOWCASE_DAY: ${SHOWCASE_DAY:-2026-12-19}" in svc["seeder"]
     assert "SHOWCASE_TODAY" not in svc["seeder"]
 
 
@@ -75,6 +75,18 @@ tail -1 "$DAY_ENV"
     f.write_text(script, encoding="utf-8", newline="\n")
     out = subprocess.run(["bash", f.as_posix()], capture_output=True, text=True, encoding="utf-8", check=True).stdout
     assert "A: docker compose --env-file r --env-file s\n" in out
-    assert "SHOWCASE_TODAY=2027-01-19@2026-12-16" in out
+    assert "SHOWCASE_TODAY=2026-12-16@2026-12-16" in out  # 옮기는 폭 0: 상시 앱은 실제 날짜로 돈다
     assert f"B: docker compose --env-file r --env-file s --env-file {tmp_path.as_posix()}/day.env" in out
-    assert out.rstrip().endswith("SHOWCASE_TODAY=2027-02-01@2026-12-20")
+    assert out.rstrip().endswith("SHOWCASE_TODAY=2026-12-20@2026-12-20")  # 시드의 SHOWCASE_DAY는 상시 앱 날짜에 쓰지 않는다
+
+
+def test_day_env의_폭은_0이다():
+    """day.env 값을 공용 시계 규칙으로 읽으면 옮기는 폭이 0이다(재시드한 날이 언제든)."""
+    import sys
+    from datetime import date
+
+    sys.path.insert(0, str(SHOW.parents[0] / "common"))
+    from plant_common.clock import demo_offset
+
+    for d in ("2026-12-19", "2027-03-02"):
+        assert demo_offset(f"{d}@{d}", date(2030, 1, 1)).days == 0

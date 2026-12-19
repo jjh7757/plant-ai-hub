@@ -6,9 +6,9 @@
 본문(프로젝트 하나에 대기열 한 건, 연동 키 `MAT:{프로젝트번호}`):
 
 ```
-{"kind": "materials", "batch_id": "PU20261209-17", "pjt_no": "HRS-260302-001",
+{"kind": "materials", "batch_id": "PU20261109-17", "pjt_no": "HRS-260202-001",
  "rows": [행, ...],
- "batch_end": {"batch_id": "PU20261209-17", "row_count": 행 수}}      # 프로젝트별 끝 표시. PMS가 이 배치에 없는 행을 "ERP에서 없어짐"으로 가린다
+ "batch_end": {"batch_id": "PU20261109-17", "row_count": 행 수}}      # 프로젝트별 끝 표시. PMS가 이 배치에 없는 행을 "ERP에서 없어짐"으로 가린다
 ```
 
 행(연동 키 = 프로젝트번호 + `bom_serl` + `unit_no`, 호기 공통 줄은 `unit_no = ""`). 수량은 문자열이다(소수 5자리까지, 뒤 0 없이):

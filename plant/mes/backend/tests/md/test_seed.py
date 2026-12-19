@@ -67,7 +67,7 @@ def test_36_shifts_p1(db):  # 01 3.6 조업구분: 주간 08~17(12~13), 야간 2
         d, n = rows["주간"], rows["야간"]
         assert (d.start_time.hour, d.end_time.hour, d.break1_from.hour, d.break1_to.hour, d.crosses_midnight) == (8, 17, 12, 13, False)
         assert (n.start_time.hour, n.end_time.hour, n.break1_from.hour, n.break1_to.hour, n.crosses_midnight) == (20, 5, 0, 1, True)
-        assert d.valid_from == n.valid_from == date(2026, 1, 1)
+        assert d.valid_from == n.valid_from == date(2025, 12, 1)
 
 
 def test_36_ten_crews_and_eleven_terminals(db):  # 01 3.6 작업반·단말 표
@@ -96,17 +96,17 @@ def test_36_ten_crews_and_eleven_terminals(db):  # 01 3.6 작업반·단말 표
         assert loc["POP-P1-009"] == "판독실"
 
 
-def test_36_wc150_two_shift_pattern(db):  # 01 3.6·7.16: WC150-A는 2027-01-18 ~ 02-28 2교대(CU-001, 등록 오세훈 2027-01-15)
+def test_36_wc150_two_shift_pattern(db):  # 01 3.6·7.16: WC150-A는 2026-12-18 ~ 02-28 2교대(CU-001, 등록 오세훈 2026-12-15)
     with db() as s:
         c = core.crew_get("WC150-A", session=s)
         rows = list(s.scalars(select(MdCrewShift)))
         assert len(rows) == 1  # 다른 작업반은 패턴 행이 없다(기본 1교대)
         r = rows[0]
-        assert r.crew_seq == c.crew_seq and (r.from_date, r.to_date) == (date(2027, 1, 18), date(2027, 2, 28))
+        assert r.crew_seq == c.crew_seq and (r.from_date, r.to_date) == (date(2026, 12, 18), date(2027, 1, 31))
         assert core.code_name(r.pattern, session=s) == "2교대(주간·야간)"
         assert r.reason == "Catch-Up 용접 2교대 편성" and r.ref_text == "CU-001"
         sehun = s.scalars(select(SyUser).where(SyUser.user_id == "170031")).one()
-        assert r.created_by == sehun.user_seq and r.created_at == datetime(2027, 1, 15, 9, 0)
+        assert r.created_by == sehun.user_seq and r.created_at == datetime(2026, 12, 15, 9, 0)
 
 
 def test_36_foreman_and_members(db):  # 01 7.16: 박서준이 WC150-A 반장, 명단
@@ -115,13 +115,13 @@ def test_36_foreman_and_members(db):  # 01 7.16: 박서준이 WC150-A 반장, �
         leader = core.crew_leader(c.crew_seq, session=s)
         seojun = _worker(s, "190027")
         assert leader["worker_seq"] == seojun.worker_seq and leader["user_seq"] is not None
-        names = {m["worker_seq"]: m["is_primary"] for m in core.crew_members(c.crew_seq, date(2027, 1, 18), session=s)}
+        names = {m["worker_seq"]: m["is_primary"] for m in core.crew_members(c.crew_seq, date(2026, 12, 18), session=s)}
         assert names == {seojun.worker_seq: True, _worker(s, "X250031").worker_seq: True}
         c151 = core.crew_get("WC151-A", session=s)
-        assert {m["worker_seq"] for m in core.crew_members(c151.crew_seq, date(2027, 1, 18), session=s)} == {
+        assert {m["worker_seq"] for m in core.crew_members(c151.crew_seq, date(2026, 12, 18), session=s)} == {
             _worker(s, "160022").worker_seq, _worker(s, "180041").worker_seq}
         c170 = core.crew_get("WC170-A", session=s)
-        assert _worker(s, "210044").worker_seq in {m["worker_seq"] for m in core.crew_members(c170.crew_seq, date(2027, 1, 18), session=s)}
+        assert _worker(s, "210044").worker_seq in {m["worker_seq"] for m in core.crew_members(c170.crew_seq, date(2026, 12, 18), session=s)}
         assert [core.crew_leader(core.crew_get(f"WC{n}-A", session=s).crew_seq, session=s)
                 for n in (110, 120, 130, 140, 151, 160, 170, 180, 190)] == [None] * 9  # 문서가 반장을 정하지 않았다
 
@@ -154,19 +154,19 @@ def test_101_people_groups_accounts(db):  # 개요 10.1, 01 7.16 작업자와 �
             assert (u is not None) == account, no
             if u:
                 assert u.worker_seq == w.worker_seq and core.code_name(u.user_status, session=s) == "영구사용"
-            assert md.worker_active(w.worker_seq, date(2027, 1, 18), session=s), no
+            assert md.worker_active(w.worker_seq, date(2026, 12, 18), session=s), no
         assert md.md_plant_of("P1", session=s).plant_seq == _worker(s, "190027").plant_seq
 
 
-def test_101_songjiho_is_external_with_company(db):  # 개요 10.1·7.16: 송지호는 외부직원, 소속업체 한울산업(주), 계약 2025-04-01 ~ 2027-03-31
+def test_101_songjiho_is_external_with_company(db):  # 개요 10.1·7.16: 송지호는 외부직원, 소속업체 한울산업(주), 계약 2025-03-01 ~ 2027-02-28
     with db() as s:
         w = _worker(s, "X250031")
         assert core.code_name(w.emp_kind, session=s) == "외부사원" and core.code_name(w.employ_type, session=s) == "소속외근로자"
         cust = s.get(MdCust, w.cust_seq)
         assert cust.cust_name == "한울산업(주)" and cust.cust_cd == "C00006"
-        assert (w.contract_from, w.contract_to) == (date(2025, 4, 1), date(2027, 3, 31))
-        assert md.worker_active(w.worker_seq, date(2027, 3, 31), session=s)
-        assert not md.worker_active(w.worker_seq, date(2027, 4, 1), session=s)
+        assert (w.contract_from, w.contract_to) == (date(2025, 3, 1), date(2027, 2, 28))
+        assert md.worker_active(w.worker_seq, date(2027, 2, 28), session=s)
+        assert not md.worker_active(w.worker_seq, date(2027, 3, 1), session=s)
         assert [g.group_cd for g in effective_groups(w.worker_seq, session=s)] == ["WORKER"]  # 외부직원 허용 그룹
         assert _worker(s, "190027").cust_seq is None
 
@@ -177,7 +177,7 @@ def test_101_rt_contractor_worker(db):  # 7.16: RT 촬영 협력사 직원은 �
         assert core.code_name(w.emp_kind, session=s) == "외부사원" and s.get(MdCust, w.cust_seq).cust_name == "한결비파괴검사(주)"
         assert _groups(s, "X260001") == {"WORKER"} and w.pop_yn
         c = core.crew_get("WC170-A", session=s)
-        assert w.worker_seq in {m["worker_seq"] for m in core.crew_members(c.crew_seq, date(2027, 1, 18), session=s)}
+        assert w.worker_seq in {m["worker_seq"] for m in core.crew_members(c.crew_seq, date(2026, 12, 18), session=s)}
 
 
 def test_101_demo_login_and_pin(db, login_as):  # 7.16: 관리 화면 계정은 사번이 ID, 시연 비밀번호. PIN은 POP 사용 작업자만
@@ -246,9 +246,9 @@ def test_78_workcenters(db):  # ERP 04 3.5: 워크센터 10개, WC170은 사내�
 def test_78_item_set_routings_and_default_wc(db):  # 01 7.8·7.16: 2호기 품목 셋의 공정흐름과 기본 워크센터
     with db() as s:
         expected = {
-            "HRS-260302-001-02-HPSH": ("CWELD", [(10, "WC150"), (20, "WC170")]),
-            "HRS-260302-001-02-HPEV": ("CWELD", [(10, "WC150"), (20, "WC170")]),
-            "HRS-260302-001-02-HPHD": ("HWELD", [(10, "WC150")]),
+            "HRS-260202-001-02-HPSH": ("CWELD", [(10, "WC150"), (20, "WC170")]),
+            "HRS-260202-001-02-HPEV": ("CWELD", [(10, "WC150"), (20, "WC170")]),
+            "HRS-260202-001-02-HPHD": ("HWELD", [(10, "WC150")]),
         }
         for no, (rcd, flows) in expected.items():
             item = md.md_item(no, session=s)
@@ -266,18 +266,18 @@ def test_71_item_set_attributes(db):  # 개요 10.2·7.16: 2호기 품목 셋의
     with db() as s:
         for tail, name, abbr in (("HPSH", "[2호기] 고압 과열기 코일", "HPSH"), ("HPEV", "[2호기] 고압 증발기 코일", "HPEV"),
                                  ("HPHD", "[2호기] 고압 헤더 조립체", "HPHD")):
-            it = md.md_item(f"HRS-260302-001-02-{tail}", session=s)
-            assert (it.item_name, it.item_abbr, it.erp_pjt_no, it.unit_order) == (name, abbr, "HRS-260302-001", None)
+            it = md.md_item(f"HRS-260202-001-02-{tail}", session=s)
+            assert (it.item_name, it.item_abbr, it.erp_pjt_no, it.unit_order) == (name, abbr, "HRS-260202-001", None)
             assert core.code_name(it.sec_grade, session=s) == "대외비" and core.code_name(it.data_origin, session=s) == "자사"
-        assert md.md_item("HRS-260302-001-02-HPEV", session=s).drawing_no == "D-HRS260302-HPEV-001"
-        assert md.md_item("HRS-260302-001-02-HPHD", session=s).drawing_no == "D-HRS260302-HPHD-001"  # ERP가 보내는 값
-        assert md.md_item("HRS-260302-001-01-HPDR", session=s).drawing_no is None
+        assert md.md_item("HRS-260202-001-02-HPEV", session=s).drawing_no == "D-HRS260202-HPEV-001"
+        assert md.md_item("HRS-260202-001-02-HPHD", session=s).drawing_no == "D-HRS260202-HPHD-001"  # ERP가 보내는 값
+        assert md.md_item("HRS-260202-001-01-HPDR", session=s).drawing_no is None
         # 7.16 약호 문단: 1·3·4호기는 호기를 담는다
-        abbrs = {md.md_item(f"HRS-260302-001-{u:02d}-{t}", session=s).item_abbr for u, t in
+        abbrs = {md.md_item(f"HRS-260202-001-{u:02d}-{t}", session=s).item_abbr for u, t in
                  ((1, "HPEV"), (1, "HPSH"), (1, "HPDR"), (3, "HPEV"), (3, "HPSH"), (4, "HPEV"), (4, "HPSH"))}
         assert abbrs == {"HPEV1", "HPSH1", "HPDR1", "HPEV3", "HPSH3", "HPEV4", "HPSH4"}
         # 도면 견본의 품목: HPEV·HPSH가 호기 1~4마다 있다
-        assert all(md.md_item(f"HRS-260302-001-{u:02d}-{t}", session=s) for u in range(1, 5) for t in ("HPEV", "HPSH"))
+        assert all(md.md_item(f"HRS-260202-001-{u:02d}-{t}", session=s) for u in range(1, 5) for t in ("HPEV", "HPSH"))
         assert md.md_item("RM-TB-210A1-3832", session=s).material == "SA-210 Gr.A1"
         assert md.md_item("RM-TB-213T22-3840", session=s).item_name == "보일러 튜브"
         assert _n(s, MdItem) == 14 and _n(s, MdBom) == 0  # BOM은 표준품만 온다

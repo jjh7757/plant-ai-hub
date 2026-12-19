@@ -83,7 +83,7 @@ def test_7_6_1_same_key_is_ignored(client, key, db, ship):
     r = post_ship(client, key, [ship_row()])
     assert (r.json()["processed"], r.json()["skipped"]) == (0, 1)
     with db() as s:
-        assert len(s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001")).all()) == 1
+        assert len(s.scalars(select(MfShipment).where(MfShipment.inv_no != "202611150001")).all()) == 1
         assert s.get(MfDelivItem, ship["items"][1]).delivered_qty == Decimal(1)
         assert len(hist(s, ship)) == 1
 
@@ -165,7 +165,7 @@ def test_7_6_unit_item_missing_warns_and_keeps_unit(client, key, db, mfw):
     j = r.json()
     assert j["processed"] == 1 and len(j["warnings"]) == 1 and "호기 품목" in j["warnings"][0]
     with db() as s:
-        assert unit(s, mfw).ship_status == "N" and s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001")).first().deliv_seq is None
+        assert unit(s, mfw).ship_status == "N" and s.scalars(select(MfShipment).where(MfShipment.inv_no != "202611150001")).first().deliv_seq is None
 
 
 def test_9_3_bad_rows_do_not_block_others(client, key, db, ship):
@@ -177,7 +177,7 @@ def test_9_3_bad_rows_do_not_block_others(client, key, db, ship):
     assert r.status_code == 200 and j["processed"] == 1 and len(j["errors"]) == 5
     assert {e["key"].split("|")[0] for e in j["errors"]} == {"BAD-1", "BAD-2", "BAD-3", "", "BAD-4"}
     with db() as s:
-        assert [x.inv_no for x in s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001"))] == ["OK-1"]
+        assert [x.inv_no for x in s.scalars(select(MfShipment).where(MfShipment.inv_no != "202611150001"))] == ["OK-1"]
 
 
 def test_7_1_project_missing_holds_for_deliveries(client, key, db, mfw):
@@ -185,7 +185,7 @@ def test_7_1_project_missing_holds_for_deliveries(client, key, db, mfw):
     r = post_ship(client, key, [ship_row()], erp_pjt_no="NOPJT-1")
     assert r.status_code == 200 and r.json()["held"] == 1 and r.json()["processed"] == 0
     with db() as s:
-        assert s.scalars(select(MfShipment).where(MfShipment.inv_no != "202612150001")).first() is None
+        assert s.scalars(select(MfShipment).where(MfShipment.inv_no != "202611150001")).first() is None
 
 
 def test_6_deliveries_signature_and_body(client, key, mfw):

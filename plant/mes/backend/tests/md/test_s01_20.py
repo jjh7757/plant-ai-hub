@@ -34,7 +34,7 @@ def _upload(c, group=None, name="drawing.pdf", pages=6):
 
 def _create(c, codes, items=(), no="TS-D-001", **over):
     g = _upload(c)
-    head = {"_state": "A", "drawing_no": no, "title": "고압 증발기 코일 조립도", "erp_pjt_no": "HRS-260302-001",
+    head = {"_state": "A", "drawing_no": no, "title": "고압 증발기 코일 조립도", "erp_pjt_no": "HRS-260202-001",
             "rev_no": "B", "change_summary": "설계 승인본", "effective_from": "2026-09-15", "sec_grade": codes["secret"],
             "data_origin": codes["origin"], "sheet_count": 6, "attach_group_seq": g, **over}
     rows = [{"_state": "A", "item_seq": i} for i in items]
@@ -70,7 +70,7 @@ def test_create_drawing_with_first_rev_and_items(login_as, users, codes, db):  #
     o = _open(c, dwg_seq)
     h = o["head"]
     assert h["drawing_no"] == "TS-D-001" and h["rev_no"] == "B" and h["rev_status_nm"] == "작성" and h["sheet_count"] == 6
-    assert h["registered_by_nm"] and h["attach_group_seq"] and h["erp_pjt_no"] == "HRS-260302-001"
+    assert h["registered_by_nm"] and h["attach_group_seq"] and h["erp_pjt_no"] == "HRS-260202-001"
     assert sorted(x["item_no"] for x in o["sheets"]["items"]["rows"]) == ["TS-HPEV-01", "TS-HPEV-02"]
     assert o["sheets"]["items"]["rows"][0]["item_nm"].startswith("시험 품목")
     lst = c.post(f"{BASE}/query", json={"cond": {"item_seq": i1}}).json()["sheets"]["dwgs"]["rows"]

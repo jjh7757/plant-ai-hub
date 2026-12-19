@@ -258,7 +258,7 @@ export function welderChoices(welders: readonly WelderRow[], me: { worker_seq: n
   return rows;
 }
 
-/** 용접사의 자격 한 줄: "GTAW 유효(만료 2027-07-16) · SMAW 유효" */
+/** 용접사의 자격 한 줄: "GTAW 유효(만료 2027-06-16) · SMAW 유효" */
 export function qualText(quals: WelderRow["quals"]): string {
   if (quals.length === 0) return "";
   return quals.map((q) => `${q.process ?? ""} ${q.state_name}${q.expire_date && q.state_name !== "자격없음" ? `(만료 ${q.expire_date})` : ""}`).join(" · ");

@@ -38,12 +38,12 @@ def test_seed_templates_readable(db):  # 06 3.3: seed의 두 템플릿이 유효
 def test_tmpl_for_default_and_prefix(db):  # 06 7.8 템플릿 고르기: 적용 규칙에 맞으면 그 템플릿, 없으면 db.default_tmpl
     with db() as s:
         assert ts.tmpl_for(session=s)["tmpl_cd"] == "DBT-HRSG-UNIT"  # 기본
-        assert ts.tmpl_for(pjt_no="HRS-260302-001", session=s)["tmpl_cd"] == "DBT-HRSG-UNIT"
+        assert ts.tmpl_for(pjt_no="HRS-260202-001", session=s)["tmpl_cd"] == "DBT-HRSG-UNIT"
         make_valid_tmpl(s, "DBT-T-PFX", prefix="TSTP-")
         assert ts.tmpl_for(pjt_no="TSTP-1", session=s)["tmpl_cd"] == "DBT-T-PFX"
         assert ts.tmpl_for(pjt_no="ZZZ-1", session=s)["tmpl_cd"] == "DBT-HRSG-UNIT"
-        assert ts.tmpl_for(at=date(2026, 3, 1), session=s) is None  # 시행일(2026-03-02) 전
-        assert ts.tmpl_for("DBT-HRSG-UNIT", date(2026, 3, 2), session=s) is not None
+        assert ts.tmpl_for(at=date(2026, 2, 1), session=s) is None  # 시행일(2026-02-02) 전
+        assert ts.tmpl_for("DBT-HRSG-UNIT", date(2026, 2, 2), session=s) is not None
 
 
 def test_save_new_and_sec_rules(db):  # 06 5.7 규칙 ③, 6.4: 순번 정규화·유일·표지 고정

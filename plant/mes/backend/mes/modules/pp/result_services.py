@@ -86,7 +86,7 @@ def dec(v: Any, what: str = "수량") -> Decimal:
 
 
 def to_dt(v: Any, what: str = "시각") -> datetime | None:
-    """`datetime` 또는 ISO 글(`2027-01-16T17:20:00`, `2027-01-16 17:20`) → 초 단위 `datetime`."""
+    """`datetime` 또는 ISO 글(`2026-12-16T17:20:00`, `2026-12-16 17:20`) → 초 단위 `datetime`."""
     if v is None or v == "":
         return None
     if isinstance(v, datetime):

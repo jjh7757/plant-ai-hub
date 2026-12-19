@@ -8,8 +8,8 @@
 - 용접재료 기준(`wd_consumable`): 04-07 화면의 저장 처리가 화면 틀 안에 있어 seed에서 부르기 어렵다. 값은 7.18절 표.
 - 용접재료 품목 `CM-E7018-32`(ERP 기준정보 수신본 모양): 01 seed가 이 품목을 넣지 않았다(7.18절이 쓴다).
 - 연속성 기록(`wd_welder_log`)의 지난 사슬: 시험일부터 6개월 안에 끊기지 않게 5개월 간격으로 "용접기록(seed)" 줄을 넣는다.
-  설계서가 "마지막 사용"만 적은 사람은 그 날짜까지 이어 붙인다(송지호 GTAW 2026-07-08 등). 줄 수는 설계서에 없다 -> 자체 값.
-  장하준 GTAW 2027-01-09는 수동 기록(승인)으로 넣는다(증빙 사진은 생략, 자체).
+  설계서가 "마지막 사용"만 적은 사람은 그 날짜까지 이어 붙인다(송지호 GTAW 2026-06-08 등). 줄 수는 설계서에 없다 -> 자체 값.
+  장하준 GTAW 2026-12-09는 수동 기록(승인)으로 넣는다(증빙 사진은 생략, 자체).
 - 용접사 `W-15`·`W-23`(야간조, "이름·사번 seed")은 01 seed에 사람이 없어 넣지 않았다.
 - 드럼 WPS `WPS-SA-004`·PQR(1호기 드럼용)과 PWHT 차지 `HT-2026-0042`는 2호기 용접 흐름과 무관해 넣지 않았다(1호기 몫).
 """
@@ -103,14 +103,14 @@ def _chain(s, welder_seq, process, start: date, last: date, *, src="용접기록
 WELDERS = [("190027", "W-07"), ("X250031", "W-19"), ("160022", "W-03"), ("180041", "W-11")]
 ALL_POS = "1G,2G,3G,4G,5G,6G"
 WPQS = {
-    "190027": [("GTAW", "WQ-W07-GT-01", date(2020, 5, 12), "4.0", "38.1", "8.0", "25", "6", date(2026, 11, 30), "용접기록"),
-               ("SMAW", "WQ-W07-SM-01", date(2021, 3, 8), "12", "114.3", "24", "73", "4", date(2026, 11, 20), "용접기록")],
-    "X250031": [("GTAW", "WQ-W19-GT-01", date(2025, 3, 10), "4.0", "38.1", "8.0", "25", "6", date(2026, 7, 8), "용접기록"),
-                ("SMAW", "WQ-W19-SM-01", date(2025, 3, 11), "12", "114.3", "24", "73", "4", date(2026, 12, 22), "용접기록")],
-    "160022": [("GTAW", "WQ-W03-GT-02", date(2023, 6, 14), "8.6", "114.3", "17.2", "73", "6", date(2027, 1, 13), "용접기록"),
-               ("SMAW", "WQ-W03-SM-01", date(2023, 6, 14), "18", "114.3", None, "73", "4", date(2027, 1, 13), "용접기록")],
-    "180041": [("GTAW", "WQ-W11-GT-01", date(2022, 9, 20), "8.6", "114.3", "17.2", "73", "6", date(2027, 1, 9), "수동기록"),
-               ("SMAW", "WQ-W11-SM-01", date(2022, 9, 20), "18", "114.3", None, "73", "4", date(2027, 1, 14), "용접기록")],
+    "190027": [("GTAW", "WQ-W07-GT-01", date(2020, 5, 12), "4.0", "38.1", "8.0", "25", "6", date(2026, 10, 31), "용접기록"),
+               ("SMAW", "WQ-W07-SM-01", date(2021, 3, 8), "12", "114.3", "24", "73", "4", date(2026, 10, 20), "용접기록")],
+    "X250031": [("GTAW", "WQ-W19-GT-01", date(2025, 2, 10), "4.0", "38.1", "8.0", "25", "6", date(2026, 6, 8), "용접기록"),
+                ("SMAW", "WQ-W19-SM-01", date(2025, 2, 11), "12", "114.3", "24", "73", "4", date(2026, 11, 22), "용접기록")],
+    "160022": [("GTAW", "WQ-W03-GT-02", date(2023, 6, 14), "8.6", "114.3", "17.2", "73", "6", date(2026, 12, 13), "용접기록"),
+               ("SMAW", "WQ-W03-SM-01", date(2023, 6, 14), "18", "114.3", None, "73", "4", date(2026, 12, 13), "용접기록")],
+    "180041": [("GTAW", "WQ-W11-GT-01", date(2022, 9, 20), "8.6", "114.3", "17.2", "73", "6", date(2026, 12, 9), "수동기록"),
+               ("SMAW", "WQ-W11-SM-01", date(2022, 9, 20), "18", "114.3", None, "73", "4", date(2026, 12, 14), "용접기록")],
 }
 
 
@@ -143,7 +143,7 @@ def run(s):
     q_b = _pqr(s, "PQR-GT-012B", date(2024, 5, 20), processes="GTAW", base_spec_a="SA-213 T22", base_spec_b="SA-213 T22", p_no_a="5A",
                p_no_b="5A", thk_mm=Decimal("4.0"), od_mm=Decimal("38.1"), filler_class="ER90S-B3", f_no="6", a_no="4", position="6G",
                test_summary="인장·굽힘 합격")
-    q_g = _pqr(s, "PQR-GS-021", date(2025, 11, 10), processes="GTAW+SMAW", base_spec_a="SA-106 Gr.C", base_spec_b="SA-516 Gr.70", p_no_a="1",
+    q_g = _pqr(s, "PQR-GS-021", date(2025, 10, 10), processes="GTAW+SMAW", base_spec_a="SA-106 Gr.C", base_spec_b="SA-516 Gr.70", p_no_a="1",
                p_no_b="1", thk_mm=Decimal("16"), filler_class="ER70S-2 / E7018", f_no="6", position="6G", test_summary="인장·굽힘 합격")
     gt_layers = [{"_state": "A", "layer_kind": k, "process": "GTAW", "filler_form": "솔리드와이어", "filler_dia_text": "2.4",
                   "current_range": "80~130A", "voltage_range": "10~14V", "polarity": "DCEN"} for k in ("가용접", "루트", "필러", "캡")]
@@ -158,11 +158,11 @@ def run(s):
                  "filler_spec": "SFA-5.28", "filler_class": "ER90S-B3", "f_no": "6", "a_no": "4", "preheat_min_c": 150, "interpass_max_c": 300,
                  "pwht_req": False, "pwht_note": "WPS 본문 4.2항의 면제 조건 — 작성자 확인", "pqr_seq": q_b.pqr_seq}]
 
-    # WPS-GT-012: Rev.1(2025-06-01 시행) -> Rev.2(2025-09-01 시행, Rev.1 폐지)
-    w, _r1 = _wps(s, "WPS-GT-012", "튜브 원주 맞대기 GTAW", "1", "2025-05-20", "2025-05-25", date(2025, 6, 1), gt_head, gt_combos(0), gt_layers)
-    _wps(s, "WPS-GT-012", "", "2", "2025-08-20", "2025-08-25", date(2025, 9, 1), gt_head, None, None, wps=w,
+    # WPS-GT-012: Rev.1(2025-05-01 시행) -> Rev.2(2025-08-01 시행, Rev.1 폐지)
+    w, _r1 = _wps(s, "WPS-GT-012", "튜브 원주 맞대기 GTAW", "1", "2025-04-20", "2025-04-25", date(2025, 5, 1), gt_head, gt_combos(0), gt_layers)
+    _wps(s, "WPS-GT-012", "", "2", "2025-07-20", "2025-07-25", date(2025, 8, 1), gt_head, None, None, wps=w,
          changes=[{"_state": "A", "item": "층 표 전류 범위", "before_text": "80~120A", "after_text": "80~130A(설명 보완)", "var_kind": "비필수"}])
-    # WPS-GS-021 Rev.1 (2025-12-15 시행)
+    # WPS-GS-021 Rev.1 (2025-11-15 시행)
     gs_layers = [{"_state": "A", "layer_kind": "루트", "process": "GTAW", "filler_form": "솔리드와이어", "filler_class": "ER70S-2", "f_no": "6",
                   "filler_dia_text": "2.4", "current_range": "80~130A", "polarity": "DCEN"},
                  {"_state": "A", "layer_kind": "필러", "process": "SMAW", "filler_form": "피복봉", "filler_class": "E7018", "f_no": "4",
@@ -172,18 +172,18 @@ def run(s):
     gs_combo = [{"_state": "A", "p_no_a": "1", "p_no_b": "1", "thk_min_mm": "5", "thk_max_mm": "32", "od_min_mm": "73",
                  "filler_spec": "SFA-5.18 / SFA-5.1", "filler_class": "ER70S-2 / E7018", "f_no": "6", "preheat_min_c": 80, "interpass_max_c": 300,
                  "pwht_req": False, "pwht_note": "두께 기준 면제 — WPS 본문 5항", "pqr_seq": q_g.pqr_seq}]
-    _wps(s, "WPS-GS-021", "헤더 맞대기·노즐 GTAW 루트 + SMAW 필러", "1", "2025-12-05", "2025-12-10", date(2025, 12, 15),
+    _wps(s, "WPS-GS-021", "헤더 맞대기·노즐 GTAW 루트 + SMAW 필러", "1", "2025-11-05", "2025-11-10", date(2025, 11, 15),
          {"joint_design": "V형 개선 60°, 루트 간격 2mm", "positions": "1G,2G,3G,4G,5G,6G", "purge_required": False, "sec_grade": "사내"},
          gs_combo, gs_layers)
 
     # ---- 용접재료 기준, 용접사, 자격
-    freeze_at("2026-12-01 09:00")
+    freeze_at("2026-11-01 09:00")
     _consumables(s)
     for emp, stamp in WELDERS:
-        freeze_at("2026-01-05 09:00")
+        freeze_at("2025-12-05 09:00")
         w_ = qs.welder_register({"worker_seq": worker_seq(s, emp), "stamp_no": stamp}, principal(s, "130027"), session=s)
         for proc, no, tested, thk, od, rthk, rod, f, last, last_src in WPQS[emp]:
-            freeze_at(f"{max(tested, date(2026, 1, 5)):%Y-%m-%d} 09:00") if False else freeze_at("2026-01-05 09:30")
+            freeze_at(f"{max(tested, date(2025, 12, 5)):%Y-%m-%d} 09:00") if False else freeze_at("2025-12-05 09:30")
             grp = att.attach_put(None, [(f"{no}.pdf", pdf())], "사내", "자사", "04", None, None, session=s)[0]
             qs.wpq_create(w_.welder_seq, {
                 "wpq_no": no, "process": proc, "test_kind": "최초", "test_date": tested, "cp_p_no": "1" if proc == "GTAW" else "1",

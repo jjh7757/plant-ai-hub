@@ -207,19 +207,19 @@ def test_79_non_crossing_night(db, make_plant):  # 01 7.9: 야간이 자정을 �
     assert _at(db, c, 2027, 3, 3, 1, 0)["shift_kind"] == "조업외"
 
 
-def test_79_seed_demo_example(db):  # 01 7.9 예(7.16절 견본): WC150-A 2027-01-18 20:05 → 야간 5분, 01-19 03:00 → 근무일 01-18, 360분, 01-17 20:05 → 조업외
+def test_79_seed_demo_example(db):  # 01 7.9 예(7.16절 견본): WC150-A 2026-12-18 20:05 → 야간 5분, 12-19 03:00 → 근무일 12-18, 360분, 12-17 20:05 → 조업외
     with db() as s:
         crew = core.crew_get("WC150-A", session=s)
-        r = core.shift_of(crew.crew_seq, datetime(2027, 1, 18, 20, 5), session=s)
-        assert (r["shift_kind"], r["work_date"], r["elapsed_min"]) == ("야간", date(2027, 1, 18), 5)
-        assert r["start_at"] == datetime(2027, 1, 18, 20)
-        r = core.shift_of(crew.crew_seq, datetime(2027, 1, 19, 3, 0), session=s)
-        assert (r["shift_kind"], r["work_date"], r["elapsed_min"]) == ("야간", date(2027, 1, 18), 360)
-        assert core.shift_of(crew.crew_seq, datetime(2027, 1, 17, 20, 5), session=s)["shift_kind"] == "조업외"
-        assert core.shift_of(crew.crew_seq, datetime(2027, 2, 28, 21, 0), session=s)["shift_kind"] == "야간"
-        assert core.shift_of(crew.crew_seq, datetime(2027, 3, 1, 21, 0), session=s)["shift_kind"] == "조업외"
+        r = core.shift_of(crew.crew_seq, datetime(2026, 12, 18, 20, 5), session=s)
+        assert (r["shift_kind"], r["work_date"], r["elapsed_min"]) == ("야간", date(2026, 12, 18), 5)
+        assert r["start_at"] == datetime(2026, 12, 18, 20)
+        r = core.shift_of(crew.crew_seq, datetime(2026, 12, 19, 3, 0), session=s)
+        assert (r["shift_kind"], r["work_date"], r["elapsed_min"]) == ("야간", date(2026, 12, 18), 360)
+        assert core.shift_of(crew.crew_seq, datetime(2026, 12, 17, 20, 5), session=s)["shift_kind"] == "조업외"
+        assert core.shift_of(crew.crew_seq, datetime(2027, 1, 31, 21, 0), session=s)["shift_kind"] == "야간"
+        assert core.shift_of(crew.crew_seq, datetime(2027, 2, 1, 21, 0), session=s)["shift_kind"] == "조업외"
         other = core.crew_get("WC151-A", session=s)  # 패턴 없는 작업반은 1교대
-        assert core.shift_of(other.crew_seq, datetime(2027, 1, 18, 20, 5), session=s)["shift_kind"] == "조업외"
+        assert core.shift_of(other.crew_seq, datetime(2026, 12, 18, 20, 5), session=s)["shift_kind"] == "조업외"
         assert core.shift_of(other.crew_seq, datetime(2027, 1, 18, 9, 0), session=s)["shift_kind"] == "주간"
 
 

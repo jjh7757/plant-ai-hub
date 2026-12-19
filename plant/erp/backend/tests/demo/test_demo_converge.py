@@ -39,7 +39,7 @@ def test_draft_numbers_continue_the_days_count_across_document_kinds(demo_db):
         for day, nos in by_day.items():
             assert sorted(nos) == [f"{day}-{n:04d}" for n in range(1, len(nos) + 1)], (day, nos)  # 번호가 겹치지 않고 1부터 이어진다
         nos = {k.erp_doc_no: k.gw_draft_no for k in links}
-        assert nos["20261231-0001"] == "EX20261231-0001" and nos["20261231-0002"] == "EX20261231-0002"
+        assert nos["20261130-0001"] == "EX20261130-0001" and nos["20261130-0002"] == "EX20261130-0002"
 
 
 def test_every_gw_event_of_the_peer_is_received_in_order(demo_db):
@@ -58,7 +58,7 @@ def test_every_gw_event_of_the_peer_is_received_in_order(demo_db):
             assert [(e.event_serl, e.event_kind, e.actor_emp_no) for e in ev] == [(b["event_serl"], b["event_kind"], b["actor_emp_no"]) for b in bodies], doc_id
             for e, b in zip(ev, bodies):
                 assert e.event_at.isoformat()[:19] == b["event_at"][:19], (doc_id, e.event_serl)
-        for doc_id in ("GW20261218-000001", "GW20261222-000001", "GW20261226-000001"):
+        for doc_id in ("GW20261118-000001", "GW20261122-000001", "GW20261126-000001"):
             second = got[doc_id][1]
             assert (second.event_serl, second.event_kind, second.actor_emp_no, second.line_kind) == (2, "협조", "150012", "협조"), doc_id
         assert Counter(len(v) for v in got.values()) and sum(len(v) for v in got.values()) == 96

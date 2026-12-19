@@ -90,13 +90,12 @@ APPLOG_DEV=$APPLOG_DIR
 APPLOG_OPT=bind
 EOF
 chmod 0644 "$BASE/runtime.env"
-# 시연 날짜 기준일(day.env): 있으면 그대로 둔다(배포해도 날짜가 되돌아가지 않게). 없으면 마지막 시드 날(.seeded의 KST 날짜), 시드한 적이 없으면 오늘(KST).
+# 날짜 파일(day.env): 있으면 그대로 둔다(지금 DB를 시드할 때 쓴 날짜 꼴을 배포가 바꾸지 않게. 새 꼴로는 재시드가 바꾼다).
+# 없으면 오늘(KST)로 `날@같은 날`(옮기는 폭 0, 실제 날짜)을 쓴다.
 # shellcheck disable=SC1091
 . "$APPDIR/server/dayenv.sh"
 if [ ! -f "$DAY_ENV" ]; then
-  seeded_day=""
-  if [ -f "$BASE/.seeded" ]; then seeded_day=$(TZ=Asia/Seoul date -d "$(cat "$BASE/.seeded")" +%F 2>/dev/null || true); fi
-  write_day_env "$BASE/runtime.env" "${seeded_day:-$(kst_today)}"
+  write_day_env "$BASE/runtime.env" "$(kst_today)"
   echo "== day.env 새로 씀: $(cat "$DAY_ENV" | tail -1)"
 fi
 echo "== 조사 체험의 장비: host-guard"

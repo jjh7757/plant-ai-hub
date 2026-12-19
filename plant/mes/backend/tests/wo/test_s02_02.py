@@ -17,7 +17,7 @@ from .helpers import crew_of, joints_fake, nt_items, recv, status_of, wc_of, wel
 
 P = "/api/v1/mes/wo/02-02"
 H = "/api/v1/mes/sy/codehelp/"
-HPHD = "HRS-260302-001-02-HPHD"
+HPHD = "HRS-260202-001-02-HPHD"
 
 
 def _p1(db) -> int:
@@ -160,7 +160,7 @@ def ncr(monkeypatch):
 def test_demo_case_713(admin, erp_call, db, login_as, monkeypatch, ncr, no_hold):  # 시연에서는 ITP가 12-17에 확정돼 있어 H 대기가 없다  # 02 7.13: 5건 접수 → 배분 → 완료 → 재작업 → 배정
     # 2026-12-16 13:42 IF-MES-02 다섯 건(생산계획 셋)
     plans = {"HPSH": "T202612150001", "HPEV": "T202612150002", "HPHD": "T202612150003"}
-    item = {k: f"HRS-260302-001-02-{k}" for k in plans}
+    item = {k: f"HRS-260202-001-02-{k}" for k in plans}
     recv(erp_call, "T202612160001", plan_no=plans["HPSH"], item_no=item["HPSH"], work_date="2026-12-18", due_date="2027-01-08")
     recv(erp_call, "T202612160002", plan_no=plans["HPSH"], item_no=item["HPSH"], proc_cd="P70", step_no=20, is_last_proc=True,
          wc_cd="WC170", work_date="2027-01-08", due_date="2027-01-08")
@@ -168,7 +168,7 @@ def test_demo_case_713(admin, erp_call, db, login_as, monkeypatch, ncr, no_hold)
     recv(erp_call, "T202612160004", plan_no=plans["HPEV"], item_no=item["HPEV"], proc_cd="P70", step_no=20, is_last_proc=True,
          wc_cd="WC170", work_date="2027-01-20", due_date="2027-01-20")
     recv(erp_call, "T202612160005", plan_no=plans["HPHD"], item_no=item["HPHD"], routing_cd="HWELD", is_last_proc=True,
-         work_date="2027-01-04", due_date="2027-01-08", drawing_no="D-HRS260302-HPHD-001")
+         work_date="2027-01-04", due_date="2027-01-08", drawing_no="D-HRS260202-HPHD-001")
     with db() as s:
         nos = [f"T20261216000{i}" for i in range(1, 6)]
         assert all(status_of(s, n) == "접수" for n in nos)

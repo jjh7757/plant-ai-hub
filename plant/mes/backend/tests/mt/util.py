@@ -32,7 +32,7 @@ def wh_cd(db) -> str:
 
 def row(serl: int = 1, seq: int = 1, *, kind: str = "출고", wo_no: str | None = None, item: str = TUBE, lot: str = "TL-LOT-0001",
         heat: str | None = "T-HEAT-A1", cert: str | None = "T-MTC-0001", qty="24.00000", unit: str = "M", wh: str = "P1-WH", grade: int = 2,
-        origin: int = 1, files: list | None = None, pjt: str | None = "HRS-260302-001", unit_no: str | None = "2") -> dict:
+        origin: int = 1, files: list | None = None, pjt: str | None = "HRS-260202-001", unit_no: str | None = "2") -> dict:
     return {"out_serl": serl, "seq_no": seq, "out_kind": kind, "wo_no": wo_no, "pjt_no": pjt, "unit_no": unit_no, "item_no": item, "lot_no": lot,
             "heat_no": heat, "mill_cert_no": cert, "qty": qty, "unit_cd": unit, "wh_cd": wh, "sec_grade": grade, "data_origin": origin,
             "files": files if files is not None else []}
@@ -81,7 +81,7 @@ def receive_tag(db, out_no: str = "TO20260001", *, qty: str = "24", worker: int 
                       unit_cd=unit, out_wh_cd=wh, sec_grade=code("1511", "사내", session=s), data_origin=code("1512", "자사", session=s),
                       attach_group_seq=None, file_count=0, recv_kind=code("3518", "원자재", session=s),
                       recv_status=code("3509", "수령대기", session=s), first_recv_at=NOW, last_recv_at=NOW, if_request_id="TEST",
-                      pjt_no="HRS-260302-001", unit_no="2")
+                      pjt_no="HRS-260202-001", unit_no="2")
         s.add(iss)
         s.flush()
         ts.mt_issue_receive(iss.issue_seq, worker_seq=worker, session=s)

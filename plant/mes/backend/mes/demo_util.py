@@ -20,7 +20,7 @@ from plant_common.context import use
 
 
 def at(text: str) -> datetime:
-    """`"2027-01-16 08:10"` -> datetime. 날짜만 주면 00:00."""
+    """`"2026-12-16 08:10"` -> datetime. 날짜만 주면 00:00."""
     t = text.strip()
     for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
         try:

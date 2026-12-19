@@ -17,7 +17,7 @@ from ..pp.helpers import FOREMAN, at, freeze, outbox, pctx, result, save, setup_
 from ..pp.scr import quiet_panels  # noqa: F401  04·05 패널이 공정완료를 막지 않게
 from .util import receive_tag
 
-PJT = dict(pjt_no="HRS-260302-001", unit_no="2")
+PJT = dict(pjt_no="HRS-260202-001", unit_no="2")
 
 
 @pytest.fixture(autouse=True)

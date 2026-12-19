@@ -100,7 +100,7 @@ def test_retain_only_extends(db):  # 01 7.11 보존: attach_retain은 늘리기�
     with db() as s:
         g, _ = put_file(s, "a.txt", b"x")
         base = s.get(SyAttachGroup, g).retain_until
-        att.attach_retain(g, base + timedelta(days=365), "데이터북 DB-HRS-260302-001-01 수록", session=s)
+        att.attach_retain(g, base + timedelta(days=365), "데이터북 DB-HRS-260202-001-01 수록", session=s)
         grp = s.get(SyAttachGroup, g)
         assert grp.retain_until == base + timedelta(days=365) and "데이터북" in grp.retain_reason
         with pytest.raises(Invalid, match="늘리기만"):
@@ -218,13 +218,13 @@ def _exporter(make_user, db, name="att_exp1"):
 
 def test_export_watermarked_copy(db, make_user):  # 01 7.11 attach_export: 워터마크 사본, 원본 불변, 열람 기록 내려받기
     u = _exporter(make_user, db)
-    ref = {"제출처": "한빛전력", "참조": "DB-HRS-260302-001-01 Rev.0", "기능코드": "TEST.SUBMIT"}
+    ref = {"제출처": "한빛전력", "참조": "DB-HRS-260202-001-01 Rev.0", "기능코드": "TEST.SUBMIT"}
     with db() as s:
         original = pdf()
         g, serl = put_file(s, "cert.pdf", original, "대외비")
         res = att.attach_export(g, serl, u.worker_seq, "발주처 제출", ref, session=s)
         assert res["mode"] == "내려받기" and res["data"].startswith(b"%PDF") and res["file_name"] == "cert.pdf"
-        assert "제출본 DB-HRS-260302-001-01 Rev.0 한빛전력" in res["watermark"]
+        assert "제출본 DB-HRS-260202-001-01 Rev.0 한빛전력" in res["watermark"]
         assert res["data"] != original
         from plant_common import attach as attachmod
 

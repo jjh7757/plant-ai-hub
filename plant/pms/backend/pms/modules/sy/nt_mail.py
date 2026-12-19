@@ -609,7 +609,7 @@ def run_mail_send(s: Session, job_run_seq: int | None = None) -> NtStats:
 # ---------------------------------------------------------------- 미리 보기·시험 발송 (5.9절)
 
 SAMPLES = {
-    "pjt_no": "HRS-260302-001", "pjt_name": "청솔복합 2단계 HRSG 제작", "task_name": "2호기 고압 모듈 조립",
+    "pjt_no": "HRS-260202-001", "pjt_name": "청솔복합 2단계 HRSG 제작", "task_name": "2호기 고압 모듈 조립",
     "user_name": "홍길동", "login_id": "100001", "site_name": "PMS", "delay_text": "착수 1일 지연", "days": 21, "n": 3,
     "task_count": 3, "count": 3, "hours": 26, "if_no": "IF-PMS-01", "if_key": "SAMPLE-KEY", "try_count": 3, "error": "연결 오류",
     "to_addr": "user@example.invalid", "reason": "퇴직", "dept_name": "설계1팀", "hold_reason": "프로젝트 없음", "change": "권한그룹",

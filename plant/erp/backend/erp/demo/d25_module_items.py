@@ -4,13 +4,13 @@
 
 | 일시 | 사람 | 일 |
 |---|---|---|
-| 2026-04-06 09:30 | 오세훈 | 모듈 품목 16개: `HRS-260302-001-0N-{HPSH|HPEV|HPHD|HPDR}` (N = 1~4). 이름·단위·분류는 MES seed(`s210_items`)와 같다 |
-| 2026-04-06 10:30 | 오세훈 | 품목별공정흐름유형등록: HPSH·HPEV → `CWELD`(01차), HPHD → `HWELD`(01차). 기본 |
-| 2026-04-06 11:00 | 오세훈 | 제품별공정별워크센터등록: CWELD 10(P50) WC150, 20(P70) WC170 / HWELD 10(P50) WC150 |
+| 2026-03-06 09:30 | 오세훈 | 모듈 품목 16개: `HRS-260202-001-0N-{HPSH|HPEV|HPHD|HPDR}` (N = 1~4). 이름·단위·분류는 MES seed(`s210_items`)와 같다 |
+| 2026-03-06 10:30 | 오세훈 | 품목별공정흐름유형등록: HPSH·HPEV → `CWELD`(01차), HPHD → `HWELD`(01차). 기본 |
+| 2026-03-06 11:00 | 오세훈 | 제품별공정별워크센터등록: CWELD 10(P50) WC150, 20(P70) WC170 / HWELD 10(P50) WC150 |
 
 `HPDR`(증기 드럼)은 설계서·대조 문서가 공정흐름을 정하지 않아 품목만 만들고 공정흐름은 붙이지 않았다.
-도면번호는 `D-HRS260302-{HPSH|HPEV|HPHD}-001`(대조 문서 3.4절)이다. MES seed는 모듈 품목에 호기순번(`unit_order`)을 넣었지만 ERP 품목 규칙은
-호기순번을 호기 품목(`HRS-260302-001-0N`)만 갖게 하므로 모듈 품목에는 넣지 않았다(호기는 품번 가운데 마디로 안다).
+도면번호는 `D-HRS260202-{HPSH|HPEV|HPHD}-001`(대조 문서 3.4절)이다. MES seed는 모듈 품목에 호기순번(`unit_order`)을 넣었지만 ERP 품목 규칙은
+호기순번을 호기 품목(`HRS-260202-001-0N`)만 갖게 하므로 모듈 품목에는 넣지 않았다(호기는 품번 가운데 마디로 안다).
 """
 
 from __future__ import annotations
@@ -26,9 +26,9 @@ from .d10_master import _require_rw
 
 ORDER = 25
 
-PJT_NO = "HRS-260302-001"
+PJT_NO = "HRS-260202-001"
 KINDS = [("HPSH", "고압 과열기 코일"), ("HPEV", "고압 증발기 코일"), ("HPHD", "고압 헤더 조립체"), ("HPDR", "고압 증기 드럼")]
-DRAWINGS = {"HPSH": "D-HRS260302-HPSH-001", "HPEV": "D-HRS260302-HPEV-001", "HPHD": "D-HRS260302-HPHD-001"}
+DRAWINGS = {"HPSH": "D-HRS260202-HPSH-001", "HPEV": "D-HRS260202-HPEV-001", "HPHD": "D-HRS260202-HPHD-001"}
 ROUTING_OF = {"HPSH": "CWELD", "HPEV": "CWELD", "HPHD": "HWELD"}
 # 흐름별 (순서, 워크센터)
 WC_OF = {"CWELD": [(10, "WC150"), (20, "WC170")], "HWELD": [(10, "WC150")]}
@@ -44,7 +44,7 @@ def run(s) -> None:
     klass = s.scalars(select(DaItemClass).where(DaItemClass.class_level == 3, DaItemClass.class_name == "사내제작 모듈")).one()
     ea = s.scalars(select(DaUnit).where(DaUnit.unit_cd == "EA")).one()
 
-    with u.as_user(s, "170031", "2026-04-06 09:30") as p:
+    with u.as_user(s, "170031", "2026-03-06 09:30") as p:
         _require_rw(s, p, "FrmWDAItem")
         for unit in range(1, 5):
             for tail, name in KINDS:
@@ -61,10 +61,10 @@ def run(s) -> None:
         for tail, _ in KINDS:
             if tail in ROUTING_OF:
                 attach_rows.append((u.item_by_no(s, module_no(unit, tail)), routings[ROUTING_OF[tail]]))
-    with u.as_user(s, "170031", "2026-04-06 10:30") as p:
+    with u.as_user(s, "170031", "2026-03-06 10:30") as p:
         u.screen_save(s, p, "FrmWPDItemRouting", sheets={"sheet1": [
             {"_state": "A", "item_seq": it.item_seq, "routing_seq": r.routing_seq, "is_default": True} for it, r in attach_rows]})
-    with u.as_user(s, "170031", "2026-04-06 11:00") as p:
+    with u.as_user(s, "170031", "2026-03-06 11:00") as p:
         for it, r in attach_rows:
             u.screen_save(s, p, "FrmWPDItemProcWc", head={"item_seq": it.item_seq, "routing_seq": r.routing_seq}, sheets={"sheet1": [
                 {"_state": "A", "step_no": step, "wc_seq": wcs[wc].wc_seq, "is_default": True, "proc_item_name": it.item_name,

@@ -1,16 +1,16 @@
 [
  {
   "erp_link_seq": 2,
-  "appr_doc_id": "GW20260623-000001",
+  "appr_doc_id": "GW20260523-000001",
   "appr_doc_no": "PPR-2026-0012",
-  "requested_at": "2026-06-23 10:20:10.000000",
+  "requested_at": "2026-05-23 10:20:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-06-23 10:28:30.000000",
+    "event_at": "2026-05-23 10:28:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -20,7 +20,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-06-23 15:10:00.000000",
+    "event_at": "2026-05-23 15:10:00.000000",
     "comment": "동의. 강판 소요량을 확인하였습니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -30,7 +30,7 @@
     "event_kind": "승인",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-06-24 09:40:00.000000",
+    "event_at": "2026-05-24 09:40:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -40,7 +40,7 @@
     "event_kind": "승인",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-06-25 11:20:00.000000",
+    "event_at": "2026-05-25 11:20:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 3,
     "line_kind": "결재"
@@ -50,7 +50,7 @@
     "event_kind": "승인",
     "actor_emp_no": "050001",
     "actor_name": "강태호",
-    "event_at": "2026-06-25 16:05:00.000000",
+    "event_at": "2026-05-25 16:05:00.000000",
     "comment": "승인합니다.",
     "line_no": 4,
     "line_kind": "결재"
@@ -60,17 +60,17 @@
     "event_kind": "완료",
     "actor_emp_no": "050001",
     "actor_name": "강태호",
-    "event_at": "2026-06-25 16:05:00.000000",
+    "event_at": "2026-05-25 16:05:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-06-25 16:05:26.000000",
+  "reply_at": "2026-05-25 16:05:26.000000",
   "reply": {
-   "appr_doc_id": "GW20260623-000001",
+   "appr_doc_id": "GW20260523-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202606230001",
+   "erp_doc_no": "PUApproReq202605230001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -78,12 +78,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-06-25T16:05:26",
+   "confirmed_at": "2026-05-25T16:05:26",
    "confirmer_emp_no": "050001",
    "confirmer_name": "강태호",
    "result": {
-    "appro_no": "PUApproReq202606230001",
-    "confirmed_at": "2026-06-25T16:05:26",
+    "appro_no": "PUApproReq202605230001",
+    "confirmed_at": "2026-05-25T16:05:26",
     "confirmed_by": 13
    },
    "slip_no": null,
@@ -91,7 +91,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202606230001",
+   "erp_doc_no": "PUApproReq202605230001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -99,9 +99,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202606230001",
+   "title": "구매품의_구매팀_PUApproReq202605230001",
    "amount": 1236480000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -110,12 +110,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202606230001"
+      "value": "PUApproReq202605230001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-06-23"
+      "value": "2026-05-23"
      },
      {
       "key": "appr_dept",
@@ -229,7 +229,7 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
+       "pjt_no": "HRS-260202-001",
        "unit_no": "",
        "item_name": "강판 SA-516 Gr.70",
        "item_no": "PL-SA516G70-P1",
@@ -239,7 +239,7 @@
        "qty": "768",
        "price": "1610000",
        "amount": "1236480000",
-       "due_date": "2027-01-29",
+       "due_date": "2026-12-29",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -255,16 +255,16 @@
  },
  {
   "erp_link_seq": 3,
-  "appr_doc_id": "GW20260818-000001",
+  "appr_doc_id": "GW20260718-000001",
   "appr_doc_no": "PPR-2026-0016",
-  "requested_at": "2026-08-18 10:15:10.000000",
+  "requested_at": "2026-07-18 10:15:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-08-18 10:23:30.000000",
+    "event_at": "2026-07-18 10:23:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -274,7 +274,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-08-18 15:10:00.000000",
+    "event_at": "2026-07-18 15:10:00.000000",
     "comment": "동의. 검사비 예산(1.5억) 범위의 연간 단가계약입니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -284,7 +284,7 @@
     "event_kind": "승인",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-08-19 10:20:00.000000",
+    "event_at": "2026-07-19 10:20:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -294,7 +294,7 @@
     "event_kind": "전결",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-08-20 09:35:00.000000",
+    "event_at": "2026-07-20 09:35:00.000000",
     "comment": "전결합니다.",
     "line_no": 3,
     "line_kind": "결재"
@@ -304,17 +304,17 @@
     "event_kind": "완료",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-08-20 09:35:00.000000",
+    "event_at": "2026-07-20 09:35:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-08-20 09:35:26.000000",
+  "reply_at": "2026-07-20 09:35:26.000000",
   "reply": {
-   "appr_doc_id": "GW20260818-000001",
+   "appr_doc_id": "GW20260718-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202608180001",
+   "erp_doc_no": "PUApproReq202607180001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -322,12 +322,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-08-20T09:35:26",
+   "confirmed_at": "2026-07-20T09:35:26",
    "confirmer_emp_no": "070002",
    "confirmer_name": "배성훈",
    "result": {
-    "appro_no": "PUApproReq202608180001",
-    "confirmed_at": "2026-08-20T09:35:26",
+    "appro_no": "PUApproReq202607180001",
+    "confirmed_at": "2026-07-20T09:35:26",
     "confirmed_by": 14
    },
    "slip_no": null,
@@ -335,7 +335,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202608180001",
+   "erp_doc_no": "PUApproReq202607180001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -343,9 +343,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202608180001",
+   "title": "구매품의_구매팀_PUApproReq202607180001",
    "amount": 150000000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -354,12 +354,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202608180001"
+      "value": "PUApproReq202607180001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-08-18"
+      "value": "2026-07-18"
      },
      {
       "key": "appr_dept",
@@ -473,7 +473,7 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
+       "pjt_no": "HRS-260202-001",
        "unit_no": "",
        "item_name": "비파괴검사 용역(RT·UT·MT·PT)",
        "item_no": "SV-NDT-01",
@@ -483,7 +483,7 @@
        "qty": "1",
        "price": "150000000",
        "amount": "150000000",
-       "due_date": "2027-03-31",
+       "due_date": "2027-02-28",
        "vendor": "한결비파괴검사(주)",
        "remark": ""
       }
@@ -499,16 +499,16 @@
  },
  {
   "erp_link_seq": 4,
-  "appr_doc_id": "GW20260915-000001",
+  "appr_doc_id": "GW20260815-000001",
   "appr_doc_no": "PPR-2026-0021",
-  "requested_at": "2026-09-15 10:05:10.000000",
+  "requested_at": "2026-08-15 10:05:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-09-15 10:12:30.000000",
+    "event_at": "2026-08-15 10:12:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -518,7 +518,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-09-15 16:20:00.000000",
+    "event_at": "2026-08-15 16:20:00.000000",
     "comment": "동의. 3호기 일정에 맞습니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -528,7 +528,7 @@
     "event_kind": "승인",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-09-16 10:05:00.000000",
+    "event_at": "2026-08-16 10:05:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -538,7 +538,7 @@
     "event_kind": "전결",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-09-17 09:30:00.000000",
+    "event_at": "2026-08-17 09:30:00.000000",
     "comment": "전결합니다.",
     "line_no": 3,
     "line_kind": "결재"
@@ -548,17 +548,17 @@
     "event_kind": "완료",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-09-17 09:30:00.000000",
+    "event_at": "2026-08-17 09:30:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-09-17 09:30:26.000000",
+  "reply_at": "2026-08-17 09:30:26.000000",
   "reply": {
-   "appr_doc_id": "GW20260915-000001",
+   "appr_doc_id": "GW20260815-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202609150001",
+   "erp_doc_no": "PUApproReq202608150001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -566,12 +566,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-09-17T09:30:26",
+   "confirmed_at": "2026-08-17T09:30:26",
    "confirmer_emp_no": "070002",
    "confirmer_name": "배성훈",
    "result": {
-    "appro_no": "PUApproReq202609150001",
-    "confirmed_at": "2026-09-17T09:30:26",
+    "appro_no": "PUApproReq202608150001",
+    "confirmed_at": "2026-08-17T09:30:26",
     "confirmed_by": 14
    },
    "slip_no": null,
@@ -579,7 +579,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202609150001",
+   "erp_doc_no": "PUApproReq202608150001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -587,9 +587,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202609150001",
+   "title": "구매품의_구매팀_PUApproReq202608150001",
    "amount": 70750000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -598,12 +598,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202609150001"
+      "value": "PUApproReq202608150001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-09-15"
+      "value": "2026-08-15"
      },
      {
       "key": "appr_dept",
@@ -717,8 +717,8 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-03",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-03",
        "item_name": "보일러 튜브",
        "item_no": "RM-TB-213T22-3840",
        "spec": "SA-213 T22 Ø38.1×4.0t×12,000L",
@@ -727,14 +727,14 @@
        "qty": "2600",
        "price": "16250",
        "amount": "42250000",
-       "due_date": "2027-03-15",
+       "due_date": "2027-02-15",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 2,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-03",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-03",
        "item_name": "보일러 튜브",
        "item_no": "RM-TB-210A1-3832",
        "spec": "SA-210 Gr.A1 Ø38.1×3.2t×12,000L",
@@ -743,7 +743,7 @@
        "qty": "3000",
        "price": "9500",
        "amount": "28500000",
-       "due_date": "2027-03-15",
+       "due_date": "2027-02-15",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -759,16 +759,16 @@
  },
  {
   "erp_link_seq": 5,
-  "appr_doc_id": "GW20261013-000001",
+  "appr_doc_id": "GW20260913-000001",
   "appr_doc_no": "PPR-2026-0025",
-  "requested_at": "2026-10-13 09:55:10.000000",
+  "requested_at": "2026-09-13 09:55:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-10-13 10:03:30.000000",
+    "event_at": "2026-09-13 10:03:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -778,7 +778,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-10-13 14:30:00.000000",
+    "event_at": "2026-09-13 14:30:00.000000",
     "comment": "동의. 4호기 일정에 맞습니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -788,7 +788,7 @@
     "event_kind": "승인",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-10-14 11:00:00.000000",
+    "event_at": "2026-09-14 11:00:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -798,7 +798,7 @@
     "event_kind": "전결",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-10-15 10:10:00.000000",
+    "event_at": "2026-09-15 10:10:00.000000",
     "comment": "전결합니다.",
     "line_no": 3,
     "line_kind": "결재"
@@ -808,17 +808,17 @@
     "event_kind": "완료",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-10-15 10:10:00.000000",
+    "event_at": "2026-09-15 10:10:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-10-15 10:10:26.000000",
+  "reply_at": "2026-09-15 10:10:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261013-000001",
+   "appr_doc_id": "GW20260913-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202610130001",
+   "erp_doc_no": "PUApproReq202609130001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -826,12 +826,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-10-15T10:10:26",
+   "confirmed_at": "2026-09-15T10:10:26",
    "confirmer_emp_no": "070002",
    "confirmer_name": "배성훈",
    "result": {
-    "appro_no": "PUApproReq202610130001",
-    "confirmed_at": "2026-10-15T10:10:26",
+    "appro_no": "PUApproReq202609130001",
+    "confirmed_at": "2026-09-15T10:10:26",
     "confirmed_by": 14
    },
    "slip_no": null,
@@ -839,7 +839,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202610130001",
+   "erp_doc_no": "PUApproReq202609130001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -847,9 +847,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202610130001",
+   "title": "구매품의_구매팀_PUApproReq202609130001",
    "amount": 70750000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -858,12 +858,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202610130001"
+      "value": "PUApproReq202609130001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-10-13"
+      "value": "2026-09-13"
      },
      {
       "key": "appr_dept",
@@ -977,8 +977,8 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-04",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-04",
        "item_name": "보일러 튜브",
        "item_no": "RM-TB-213T22-3840",
        "spec": "SA-213 T22 Ø38.1×4.0t×12,000L",
@@ -987,14 +987,14 @@
        "qty": "2600",
        "price": "16250",
        "amount": "42250000",
-       "due_date": "2027-05-14",
+       "due_date": "2027-04-14",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 2,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-04",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-04",
        "item_name": "보일러 튜브",
        "item_no": "RM-TB-210A1-3832",
        "spec": "SA-210 Gr.A1 Ø38.1×3.2t×12,000L",
@@ -1003,7 +1003,7 @@
        "qty": "3000",
        "price": "9500",
        "amount": "28500000",
-       "due_date": "2027-05-14",
+       "due_date": "2027-04-14",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -1019,16 +1019,16 @@
  },
  {
   "erp_link_seq": 6,
-  "appr_doc_id": "GW20261020-000001",
+  "appr_doc_id": "GW20260920-000001",
   "appr_doc_no": "PPR-2026-0026",
-  "requested_at": "2026-10-20 10:45:10.000000",
+  "requested_at": "2026-09-20 10:45:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-10-20 10:52:30.000000",
+    "event_at": "2026-09-20 10:52:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -1038,7 +1038,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-10-20 15:30:00.000000",
+    "event_at": "2026-09-20 15:30:00.000000",
     "comment": "동의.",
     "line_no": 1,
     "line_kind": "협조"
@@ -1048,7 +1048,7 @@
     "event_kind": "전결",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-10-21 09:50:00.000000",
+    "event_at": "2026-09-21 09:50:00.000000",
     "comment": "전결합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -1058,17 +1058,17 @@
     "event_kind": "완료",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-10-21 09:50:00.000000",
+    "event_at": "2026-09-21 09:50:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-10-21 09:50:26.000000",
+  "reply_at": "2026-09-21 09:50:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261020-000001",
+   "appr_doc_id": "GW20260920-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202610200001",
+   "erp_doc_no": "PUApproReq202609200001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -1076,12 +1076,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-10-21T09:50:26",
+   "confirmed_at": "2026-09-21T09:50:26",
    "confirmer_emp_no": "100009",
    "confirmer_name": "노은정",
    "result": {
-    "appro_no": "PUApproReq202610200001",
-    "confirmed_at": "2026-10-21T09:50:26",
+    "appro_no": "PUApproReq202609200001",
+    "confirmed_at": "2026-09-21T09:50:26",
     "confirmed_by": 16
    },
    "slip_no": null,
@@ -1089,7 +1089,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202610200001",
+   "erp_doc_no": "PUApproReq202609200001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -1097,9 +1097,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202610200001",
+   "title": "구매품의_구매팀_PUApproReq202609200001",
    "amount": 32000000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -1108,12 +1108,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202610200001"
+      "value": "PUApproReq202609200001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-10-20"
+      "value": "2026-09-20"
      },
      {
       "key": "appr_dept",
@@ -1227,7 +1227,7 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
+       "pjt_no": "HRS-260202-001",
        "unit_no": "",
        "item_name": "배관 서포트",
        "item_no": "SP-PIPE-SUPPORT-01",
@@ -1237,7 +1237,7 @@
        "qty": "160",
        "price": "200000",
        "amount": "32000000",
-       "due_date": "2027-03-31",
+       "due_date": "2027-02-28",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -1253,16 +1253,16 @@
  },
  {
   "erp_link_seq": 7,
-  "appr_doc_id": "GW20261027-000001",
+  "appr_doc_id": "GW20260926-000001",
   "appr_doc_no": "PPR-2026-0027",
-  "requested_at": "2026-10-27 09:50:10.000000",
+  "requested_at": "2026-09-26 09:50:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-10-27 09:58:30.000000",
+    "event_at": "2026-09-26 09:58:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -1272,7 +1272,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-10-27 14:00:00.000000",
+    "event_at": "2026-09-26 14:00:00.000000",
     "comment": "동의.",
     "line_no": 1,
     "line_kind": "협조"
@@ -1282,7 +1282,7 @@
     "event_kind": "전결",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-10-28 10:25:00.000000",
+    "event_at": "2026-09-27 10:25:00.000000",
     "comment": "전결합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -1292,17 +1292,17 @@
     "event_kind": "완료",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-10-28 10:25:00.000000",
+    "event_at": "2026-09-27 10:25:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-10-28 10:25:26.000000",
+  "reply_at": "2026-09-27 10:25:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261027-000001",
+   "appr_doc_id": "GW20260926-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202610270001",
+   "erp_doc_no": "PUApproReq202609260001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -1310,12 +1310,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-10-28T10:25:26",
+   "confirmed_at": "2026-09-27T10:25:26",
    "confirmer_emp_no": "100009",
    "confirmer_name": "노은정",
    "result": {
-    "appro_no": "PUApproReq202610270001",
-    "confirmed_at": "2026-10-28T10:25:26",
+    "appro_no": "PUApproReq202609260001",
+    "confirmed_at": "2026-09-27T10:25:26",
     "confirmed_by": 16
    },
    "slip_no": null,
@@ -1323,7 +1323,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202610270001",
+   "erp_doc_no": "PUApproReq202609260001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -1331,9 +1331,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202610270001",
+   "title": "구매품의_구매팀_PUApproReq202609260001",
    "amount": 10550000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -1342,12 +1342,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202610270001"
+      "value": "PUApproReq202609260001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-10-27"
+      "value": "2026-09-26"
      },
      {
       "key": "appr_dept",
@@ -1461,8 +1461,8 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-03",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-03",
        "item_name": "용접봉 ER90S-B3",
        "item_no": "CM-ER90SB3-24",
        "spec": "ER90S-B3 Ø2.4×1000",
@@ -1471,14 +1471,14 @@
        "qty": "150",
        "price": "38000",
        "amount": "5700000",
-       "due_date": "2027-04-30",
+       "due_date": "2027-03-31",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 2,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-03",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-03",
        "item_name": "용접봉 ER70S-2",
        "item_no": "CM-ER70S2-24",
        "spec": "ER70S-2 Ø2.4×1000",
@@ -1487,14 +1487,14 @@
        "qty": "225",
        "price": "12000",
        "amount": "2700000",
-       "due_date": "2027-04-30",
+       "due_date": "2027-03-31",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 3,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-03",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-03",
        "item_name": "용접봉 E7018",
        "item_no": "CM-E7018-32",
        "spec": "E7018 Ø3.2×350",
@@ -1503,7 +1503,7 @@
        "qty": "500",
        "price": "4300",
        "amount": "2150000",
-       "due_date": "2027-04-30",
+       "due_date": "2027-03-31",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -1519,16 +1519,16 @@
  },
  {
   "erp_link_seq": 8,
-  "appr_doc_id": "GW20261112-000001",
+  "appr_doc_id": "GW20261012-000001",
   "appr_doc_no": "PPR-2026-0029",
-  "requested_at": "2026-11-12 09:44:10.000000",
+  "requested_at": "2026-10-12 09:44:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-11-12 09:52:30.000000",
+    "event_at": "2026-10-12 09:52:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -1538,7 +1538,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-11-12 15:40:00.000000",
+    "event_at": "2026-10-12 15:40:00.000000",
     "comment": "동의. 2호기 일정에 맞습니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -1548,7 +1548,7 @@
     "event_kind": "승인",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-11-13 10:15:00.000000",
+    "event_at": "2026-10-13 10:15:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -1558,7 +1558,7 @@
     "event_kind": "전결",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-11-13 16:05:00.000000",
+    "event_at": "2026-10-13 16:05:00.000000",
     "comment": "전결합니다.",
     "line_no": 3,
     "line_kind": "결재"
@@ -1568,17 +1568,17 @@
     "event_kind": "완료",
     "actor_emp_no": "070002",
     "actor_name": "배성훈",
-    "event_at": "2026-11-13 16:05:00.000000",
+    "event_at": "2026-10-13 16:05:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-11-13 16:05:26.000000",
+  "reply_at": "2026-10-13 16:05:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261112-000001",
+   "appr_doc_id": "GW20261012-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202611120001",
+   "erp_doc_no": "PUApproReq202610120001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -1586,12 +1586,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-11-13T16:05:26",
+   "confirmed_at": "2026-10-13T16:05:26",
    "confirmer_emp_no": "070002",
    "confirmer_name": "배성훈",
    "result": {
-    "appro_no": "PUApproReq202611120001",
-    "confirmed_at": "2026-11-13T16:05:26",
+    "appro_no": "PUApproReq202610120001",
+    "confirmed_at": "2026-10-13T16:05:26",
     "confirmed_by": 14
    },
    "slip_no": null,
@@ -1599,7 +1599,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202611120001",
+   "erp_doc_no": "PUApproReq202610120001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -1607,9 +1607,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202611120001",
+   "title": "구매품의_구매팀_PUApproReq202610120001",
    "amount": 52050000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -1618,12 +1618,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202611120001"
+      "value": "PUApproReq202610120001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-11-12"
+      "value": "2026-10-12"
      },
      {
       "key": "appr_dept",
@@ -1737,8 +1737,8 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-02",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-02",
        "item_name": "보일러 튜브",
        "item_no": "RM-TB-213T22-3840",
        "spec": "SA-213 T22 Ø38.1×4.0t×12,000L",
@@ -1747,14 +1747,14 @@
        "qty": "1800",
        "price": "16250",
        "amount": "29250000",
-       "due_date": "2026-11-30",
+       "due_date": "2026-10-31",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 2,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-02",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-02",
        "item_name": "보일러 튜브",
        "item_no": "RM-TB-210A1-3832",
        "spec": "SA-210 Gr.A1 Ø38.1×3.2t×12,000L",
@@ -1763,7 +1763,7 @@
        "qty": "2400",
        "price": "9500",
        "amount": "22800000",
-       "due_date": "2026-11-30",
+       "due_date": "2026-10-31",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -1779,16 +1779,16 @@
  },
  {
   "erp_link_seq": 9,
-  "appr_doc_id": "GW20261113-000001",
+  "appr_doc_id": "GW20261013-000001",
   "appr_doc_no": "PPR-2026-0030",
-  "requested_at": "2026-11-13 10:25:10.000000",
+  "requested_at": "2026-10-13 10:25:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2026-11-13 10:33:30.000000",
+    "event_at": "2026-10-13 10:33:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -1798,7 +1798,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-11-13 15:00:00.000000",
+    "event_at": "2026-10-13 15:00:00.000000",
     "comment": "동의.",
     "line_no": 1,
     "line_kind": "협조"
@@ -1808,7 +1808,7 @@
     "event_kind": "전결",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-11-16 09:20:00.000000",
+    "event_at": "2026-10-16 09:20:00.000000",
     "comment": "전결합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -1818,17 +1818,17 @@
     "event_kind": "완료",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2026-11-16 09:20:00.000000",
+    "event_at": "2026-10-16 09:20:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-11-16 09:20:26.000000",
+  "reply_at": "2026-10-16 09:20:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261113-000001",
+   "appr_doc_id": "GW20261013-000001",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202611130001",
+   "erp_doc_no": "PUApproReq202610130001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -1836,12 +1836,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2026-11-16T09:20:26",
+   "confirmed_at": "2026-10-16T09:20:26",
    "confirmer_emp_no": "100009",
    "confirmer_name": "노은정",
    "result": {
-    "appro_no": "PUApproReq202611130001",
-    "confirmed_at": "2026-11-16T09:20:26",
+    "appro_no": "PUApproReq202610130001",
+    "confirmed_at": "2026-10-16T09:20:26",
     "confirmed_by": 16
    },
    "slip_no": null,
@@ -1849,7 +1849,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202611130001",
+   "erp_doc_no": "PUApproReq202610130001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -1857,9 +1857,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202611130001",
+   "title": "구매품의_구매팀_PUApproReq202610130001",
    "amount": 9120000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -1868,12 +1868,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202611130001"
+      "value": "PUApproReq202610130001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2026-11-13"
+      "value": "2026-10-13"
      },
      {
       "key": "appr_dept",
@@ -1987,8 +1987,8 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-02",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-02",
        "item_name": "용접봉 ER90S-B3",
        "item_no": "CM-ER90SB3-24",
        "spec": "ER90S-B3 Ø2.4×1000",
@@ -1997,14 +1997,14 @@
        "qty": "100",
        "price": "38000",
        "amount": "3800000",
-       "due_date": "2026-11-27",
+       "due_date": "2026-10-27",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 2,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-02",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-02",
        "item_name": "용접봉 ER70S-2",
        "item_no": "CM-ER70S2-24",
        "spec": "ER70S-2 Ø2.4×1000",
@@ -2013,14 +2013,14 @@
        "qty": "300",
        "price": "12000",
        "amount": "3600000",
-       "due_date": "2026-11-27",
+       "due_date": "2026-10-27",
        "vendor": "한빛강관(주)",
        "remark": ""
       },
       {
        "no": 3,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-02",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-02",
        "item_name": "용접봉 E7018",
        "item_no": "CM-E7018-32",
        "spec": "E7018 Ø3.2×350",
@@ -2029,7 +2029,7 @@
        "qty": "400",
        "price": "4300",
        "amount": "1720000",
-       "due_date": "2026-11-27",
+       "due_date": "2026-10-27",
        "vendor": "한빛강관(주)",
        "remark": ""
       }
@@ -2045,16 +2045,16 @@
  },
  {
   "erp_link_seq": 12,
-  "appr_doc_id": "GW20270104-000001",
-  "appr_doc_no": "SLP-2027-0001",
-  "requested_at": "2027-01-04 10:15:00.000000",
+  "appr_doc_id": "GW20261204-000001",
+  "appr_doc_no": "SLP-2026-0435",
+  "requested_at": "2026-12-04 10:15:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "220018",
     "actor_name": "황지민",
-    "event_at": "2027-01-04 10:23:00.000000",
+    "event_at": "2026-12-04 10:23:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -2064,7 +2064,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-05 09:40:10.000000",
+    "event_at": "2026-12-05 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -2074,17 +2074,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-05 09:40:10.000000",
+    "event_at": "2026-12-05 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-05 09:40:36.000000",
+  "reply_at": "2026-12-05 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20270104-000001",
+   "appr_doc_id": "GW20261204-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270104-0001",
+   "erp_doc_no": "20261204-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -2092,22 +2092,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2027-01-05T09:40:36",
+   "confirmed_at": "2026-12-05T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20270104-0001",
-    "acct_slip_no": "20270104-0001",
+    "slip_no": "20261204-0001",
+    "acct_slip_no": "20261204-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2027-01-05T09:40:36",
+    "confirmed_at": "2026-12-05T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20270104-0001",
-   "acct_slip_no": "20270104-0001"
+   "slip_no": "20261204-0001",
+   "acct_slip_no": "20261204-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270104-0001",
+   "erp_doc_no": "20261204-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -2115,7 +2115,7 @@
    "drafter_emp_no": "220018",
    "draft_dept_cd": "D120",
    "erp_user_id": "220018",
-   "title": "회계전표_일반전표_20270104-0001",
+   "title": "회계전표_일반전표_20261204-0001",
    "amount": 330000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -2126,12 +2126,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20270104-0001"
+      "value": "20261204-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2027-01-04"
+      "value": "2026-12-04"
      },
      {
       "key": "slip_type",
@@ -2216,16 +2216,16 @@
  },
  {
   "erp_link_seq": 13,
-  "appr_doc_id": "GW20270106-000001",
-  "appr_doc_no": "SLP-2027-0002",
-  "requested_at": "2027-01-06 15:43:00.000000",
+  "appr_doc_id": "GW20261206-000001",
+  "appr_doc_no": "SLP-2026-0436",
+  "requested_at": "2026-12-06 15:43:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "140019",
     "actor_name": "조현우",
-    "event_at": "2027-01-06 15:51:00.000000",
+    "event_at": "2026-12-06 15:51:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -2235,7 +2235,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-07 09:40:10.000000",
+    "event_at": "2026-12-07 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -2245,17 +2245,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-07 09:40:10.000000",
+    "event_at": "2026-12-07 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-07 09:40:36.000000",
+  "reply_at": "2026-12-07 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20270106-000001",
+   "appr_doc_id": "GW20261206-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270106-0001",
+   "erp_doc_no": "20261206-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -2263,22 +2263,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2027-01-07T09:40:36",
+   "confirmed_at": "2026-12-07T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20270106-0001",
-    "acct_slip_no": "20270106-0001",
+    "slip_no": "20261206-0001",
+    "acct_slip_no": "20261206-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2027-01-07T09:40:36",
+    "confirmed_at": "2026-12-07T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20270106-0001",
-   "acct_slip_no": "20270106-0001"
+   "slip_no": "20261206-0001",
+   "acct_slip_no": "20261206-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270106-0001",
+   "erp_doc_no": "20261206-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -2286,7 +2286,7 @@
    "drafter_emp_no": "140019",
    "draft_dept_cd": "D120",
    "erp_user_id": "140019",
-   "title": "회계전표_일반전표_20270106-0001",
+   "title": "회계전표_일반전표_20261206-0001",
    "amount": 1150000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -2297,12 +2297,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20270106-0001"
+      "value": "20261206-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2027-01-06"
+      "value": "2026-12-06"
      },
      {
       "key": "slip_type",
@@ -2387,16 +2387,16 @@
  },
  {
   "erp_link_seq": 14,
-  "appr_doc_id": "GW20270108-000001",
-  "appr_doc_no": "SLP-2027-0003",
-  "requested_at": "2027-01-08 11:08:00.000000",
+  "appr_doc_id": "GW20261208-000001",
+  "appr_doc_no": "SLP-2026-0437",
+  "requested_at": "2026-12-08 11:08:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "220018",
     "actor_name": "황지민",
-    "event_at": "2027-01-08 11:16:00.000000",
+    "event_at": "2026-12-08 11:16:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -2406,7 +2406,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-09 09:40:10.000000",
+    "event_at": "2026-12-09 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -2416,17 +2416,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-09 09:40:10.000000",
+    "event_at": "2026-12-09 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-09 09:40:36.000000",
+  "reply_at": "2026-12-09 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20270108-000001",
+   "appr_doc_id": "GW20261208-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270108-0001",
+   "erp_doc_no": "20261208-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -2434,22 +2434,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2027-01-09T09:40:36",
+   "confirmed_at": "2026-12-09T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20270108-0001",
-    "acct_slip_no": "20270108-0001",
+    "slip_no": "20261208-0001",
+    "acct_slip_no": "20261208-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2027-01-09T09:40:36",
+    "confirmed_at": "2026-12-09T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20270108-0001",
-   "acct_slip_no": "20270108-0001"
+   "slip_no": "20261208-0001",
+   "acct_slip_no": "20261208-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270108-0001",
+   "erp_doc_no": "20261208-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -2457,7 +2457,7 @@
    "drafter_emp_no": "220018",
    "draft_dept_cd": "D120",
    "erp_user_id": "220018",
-   "title": "회계전표_일반전표_20270108-0001",
+   "title": "회계전표_일반전표_20261208-0001",
    "amount": 85000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -2468,12 +2468,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20270108-0001"
+      "value": "20261208-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2027-01-08"
+      "value": "2026-12-08"
      },
      {
       "key": "slip_type",
@@ -2558,16 +2558,16 @@
  },
  {
   "erp_link_seq": 15,
-  "appr_doc_id": "GW20270111-000001",
-  "appr_doc_no": "SLP-2027-0004",
-  "requested_at": "2027-01-11 09:51:00.000000",
+  "appr_doc_id": "GW20261211-000001",
+  "appr_doc_no": "SLP-2026-0438",
+  "requested_at": "2026-12-11 09:51:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "140019",
     "actor_name": "조현우",
-    "event_at": "2027-01-11 09:59:00.000000",
+    "event_at": "2026-12-11 09:59:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -2577,7 +2577,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-12 09:40:10.000000",
+    "event_at": "2026-12-12 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -2587,17 +2587,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-12 09:40:10.000000",
+    "event_at": "2026-12-12 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-12 09:40:36.000000",
+  "reply_at": "2026-12-12 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20270111-000001",
+   "appr_doc_id": "GW20261211-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270111-0001",
+   "erp_doc_no": "20261211-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -2605,22 +2605,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2027-01-12T09:40:36",
+   "confirmed_at": "2026-12-12T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20270111-0001",
-    "acct_slip_no": "20270111-0001",
+    "slip_no": "20261211-0001",
+    "acct_slip_no": "20261211-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2027-01-12T09:40:36",
+    "confirmed_at": "2026-12-12T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20270111-0001",
-   "acct_slip_no": "20270111-0001"
+   "slip_no": "20261211-0001",
+   "acct_slip_no": "20261211-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270111-0001",
+   "erp_doc_no": "20261211-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -2628,7 +2628,7 @@
    "drafter_emp_no": "140019",
    "draft_dept_cd": "D120",
    "erp_user_id": "140019",
-   "title": "회계전표_일반전표_20270111-0001",
+   "title": "회계전표_일반전표_20261211-0001",
    "amount": 2480000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -2639,12 +2639,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20270111-0001"
+      "value": "20261211-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2027-01-11"
+      "value": "2026-12-11"
      },
      {
       "key": "slip_type",
@@ -2729,16 +2729,16 @@
  },
  {
   "erp_link_seq": 16,
-  "appr_doc_id": "GW20270112-000001",
-  "appr_doc_no": "SLP-2027-0005",
-  "requested_at": "2027-01-12 16:23:00.000000",
+  "appr_doc_id": "GW20261212-000001",
+  "appr_doc_no": "SLP-2026-0439",
+  "requested_at": "2026-12-12 16:23:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "220018",
     "actor_name": "황지민",
-    "event_at": "2027-01-12 16:31:00.000000",
+    "event_at": "2026-12-12 16:31:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -2748,7 +2748,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-13 09:40:10.000000",
+    "event_at": "2026-12-13 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -2758,17 +2758,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-13 09:40:10.000000",
+    "event_at": "2026-12-13 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-13 09:40:36.000000",
+  "reply_at": "2026-12-13 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20270112-000001",
+   "appr_doc_id": "GW20261212-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270112-0001",
+   "erp_doc_no": "20261212-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -2776,22 +2776,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2027-01-13T09:40:36",
+   "confirmed_at": "2026-12-13T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20270112-0001",
-    "acct_slip_no": "20270112-0001",
+    "slip_no": "20261212-0001",
+    "acct_slip_no": "20261212-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2027-01-13T09:40:36",
+    "confirmed_at": "2026-12-13T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20270112-0001",
-   "acct_slip_no": "20270112-0001"
+   "slip_no": "20261212-0001",
+   "acct_slip_no": "20261212-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270112-0001",
+   "erp_doc_no": "20261212-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -2799,7 +2799,7 @@
    "drafter_emp_no": "220018",
    "draft_dept_cd": "D120",
    "erp_user_id": "220018",
-   "title": "회계전표_일반전표_20270112-0001",
+   "title": "회계전표_일반전표_20261212-0001",
    "amount": 12400000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -2810,12 +2810,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20270112-0001"
+      "value": "20261212-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2027-01-12"
+      "value": "2026-12-12"
      },
      {
       "key": "slip_type",
@@ -2900,16 +2900,16 @@
  },
  {
   "erp_link_seq": 17,
-  "appr_doc_id": "GW20270113-000001",
-  "appr_doc_no": "SLP-2027-0006",
-  "requested_at": "2027-01-13 13:33:00.000000",
+  "appr_doc_id": "GW20261213-000001",
+  "appr_doc_no": "SLP-2026-0440",
+  "requested_at": "2026-12-13 13:33:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "140019",
     "actor_name": "조현우",
-    "event_at": "2027-01-13 13:41:00.000000",
+    "event_at": "2026-12-13 13:41:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -2919,7 +2919,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-14 09:40:10.000000",
+    "event_at": "2026-12-14 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -2929,17 +2929,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2027-01-14 09:40:10.000000",
+    "event_at": "2026-12-14 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-14 09:40:36.000000",
+  "reply_at": "2026-12-14 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20270113-000001",
+   "appr_doc_id": "GW20261213-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270113-0001",
+   "erp_doc_no": "20261213-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -2947,22 +2947,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2027-01-14T09:40:36",
+   "confirmed_at": "2026-12-14T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20270113-0001",
-    "acct_slip_no": "20270113-0001",
+    "slip_no": "20261213-0001",
+    "acct_slip_no": "20261213-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2027-01-14T09:40:36",
+    "confirmed_at": "2026-12-14T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20270113-0001",
-   "acct_slip_no": "20270113-0001"
+   "slip_no": "20261213-0001",
+   "acct_slip_no": "20261213-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20270113-0001",
+   "erp_doc_no": "20261213-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -2970,7 +2970,7 @@
    "drafter_emp_no": "140019",
    "draft_dept_cd": "D120",
    "erp_user_id": "140019",
-   "title": "회계전표_일반전표_20270113-0001",
+   "title": "회계전표_일반전표_20261213-0001",
    "amount": 640000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -2981,12 +2981,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20270113-0001"
+      "value": "20261213-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2027-01-13"
+      "value": "2026-12-13"
      },
      {
       "key": "slip_type",
@@ -3071,16 +3071,16 @@
  },
  {
   "erp_link_seq": 19,
-  "appr_doc_id": "GW20261218-000001",
+  "appr_doc_id": "GW20261118-000001",
   "appr_doc_no": "SLP-2026-0418",
-  "requested_at": "2026-12-18 15:23:00.000000",
+  "requested_at": "2026-11-18 15:23:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "220018",
     "actor_name": "황지민",
-    "event_at": "2026-12-18 15:29:00.000000",
+    "event_at": "2026-11-18 15:29:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -3090,7 +3090,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-12-18 16:40:00.000000",
+    "event_at": "2026-11-18 16:40:00.000000",
     "comment": "동의. 프로젝트 비용으로 처리합니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -3100,7 +3100,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-21 09:40:10.000000",
+    "event_at": "2026-11-21 09:40:10.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -3110,17 +3110,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-21 09:40:10.000000",
+    "event_at": "2026-11-21 09:40:10.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-12-21 09:40:36.000000",
+  "reply_at": "2026-11-21 09:40:36.000000",
   "reply": {
-   "appr_doc_id": "GW20261218-000001",
+   "appr_doc_id": "GW20261118-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261218-0001",
+   "erp_doc_no": "20261118-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -3128,22 +3128,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2026-12-21T09:40:36",
+   "confirmed_at": "2026-11-21T09:40:36",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20261218-0001",
-    "acct_slip_no": "20261218-0001",
+    "slip_no": "20261118-0001",
+    "acct_slip_no": "20261118-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2026-12-21T09:40:36",
+    "confirmed_at": "2026-11-21T09:40:36",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20261218-0001",
-   "acct_slip_no": "20261218-0001"
+   "slip_no": "20261118-0001",
+   "acct_slip_no": "20261118-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261218-0001",
+   "erp_doc_no": "20261118-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -3151,9 +3151,9 @@
    "drafter_emp_no": "220018",
    "draft_dept_cd": "D120",
    "erp_user_id": "220018",
-   "title": "회계전표_일반전표_20261218-0001",
+   "title": "회계전표_일반전표_20261118-0001",
    "amount": 1200000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -3162,12 +3162,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20261218-0001"
+      "value": "20261118-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2026-12-18"
+      "value": "2026-11-18"
      },
      {
       "key": "slip_type",
@@ -3230,7 +3230,7 @@
        "cr_amt": 0,
        "summary": "청솔복합 현장 출장비(1호기 인도 입회)",
        "vendor": "",
-       "pjt_no": "HRS-260302-001"
+       "pjt_no": "HRS-260202-001"
       },
       {
        "acct": "보통예금",
@@ -3252,16 +3252,16 @@
  },
  {
   "erp_link_seq": 20,
-  "appr_doc_id": "GW20261222-000001",
+  "appr_doc_id": "GW20261122-000001",
   "appr_doc_no": "SLP-2026-0421",
-  "requested_at": "2026-12-22 10:08:00.000000",
+  "requested_at": "2026-11-22 10:08:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "220018",
     "actor_name": "황지민",
-    "event_at": "2026-12-22 10:14:00.000000",
+    "event_at": "2026-11-22 10:14:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -3271,7 +3271,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-12-22 11:30:00.000000",
+    "event_at": "2026-11-22 11:30:00.000000",
     "comment": "동의. 프로젝트 비용으로 처리합니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -3281,7 +3281,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-22 16:20:30.000000",
+    "event_at": "2026-11-22 16:20:30.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -3291,17 +3291,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-22 16:20:30.000000",
+    "event_at": "2026-11-22 16:20:30.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-12-22 16:20:56.000000",
+  "reply_at": "2026-11-22 16:20:56.000000",
   "reply": {
-   "appr_doc_id": "GW20261222-000001",
+   "appr_doc_id": "GW20261122-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261222-0001",
+   "erp_doc_no": "20261122-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -3309,22 +3309,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2026-12-22T16:20:56",
+   "confirmed_at": "2026-11-22T16:20:56",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20261222-0001",
-    "acct_slip_no": "20261222-0001",
+    "slip_no": "20261122-0001",
+    "acct_slip_no": "20261122-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2026-12-22T16:20:56",
+    "confirmed_at": "2026-11-22T16:20:56",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20261222-0001",
-   "acct_slip_no": "20261222-0001"
+   "slip_no": "20261122-0001",
+   "acct_slip_no": "20261122-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261222-0001",
+   "erp_doc_no": "20261122-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -3332,9 +3332,9 @@
    "drafter_emp_no": "220018",
    "draft_dept_cd": "D120",
    "erp_user_id": "220018",
-   "title": "회계전표_일반전표_20261222-0001",
+   "title": "회계전표_일반전표_20261122-0001",
    "amount": 55000000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -3343,12 +3343,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20261222-0001"
+      "value": "20261122-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2026-12-22"
+      "value": "2026-11-22"
      },
      {
       "key": "slip_type",
@@ -3409,9 +3409,9 @@
        "acct": "(제)지급수수료",
        "dr_amt": 50000000,
        "cr_amt": 0,
-       "summary": "1호기 비파괴검사(RT) 용역 12월분",
+       "summary": "1호기 비파괴검사(RT) 용역 11월분",
        "vendor": "한결비파괴검사(주)",
-       "pjt_no": "HRS-260302-001"
+       "pjt_no": "HRS-260202-001"
       },
       {
        "acct": "부가세대급금",
@@ -3441,16 +3441,16 @@
  },
  {
   "erp_link_seq": 21,
-  "appr_doc_id": "GW20261224-000001",
+  "appr_doc_id": "GW20261124-000001",
   "appr_doc_no": "SLP-2026-0424",
-  "requested_at": "2026-12-24 09:33:00.000000",
+  "requested_at": "2026-11-24 09:33:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "140019",
     "actor_name": "조현우",
-    "event_at": "2026-12-24 09:39:00.000000",
+    "event_at": "2026-11-24 09:39:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -3460,7 +3460,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-24 11:05:00.000000",
+    "event_at": "2026-11-24 11:05:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -3470,17 +3470,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-24 11:05:00.000000",
+    "event_at": "2026-11-24 11:05:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-12-24 11:05:26.000000",
+  "reply_at": "2026-11-24 11:05:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261224-000001",
+   "appr_doc_id": "GW20261124-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261224-0001",
+   "erp_doc_no": "20261124-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -3488,22 +3488,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2026-12-24T11:05:26",
+   "confirmed_at": "2026-11-24T11:05:26",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20261224-0001",
-    "acct_slip_no": "20261224-0001",
+    "slip_no": "20261124-0001",
+    "acct_slip_no": "20261124-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2026-12-24T11:05:26",
+    "confirmed_at": "2026-11-24T11:05:26",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20261224-0001",
-   "acct_slip_no": "20261224-0001"
+   "slip_no": "20261124-0001",
+   "acct_slip_no": "20261124-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261224-0001",
+   "erp_doc_no": "20261124-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -3511,7 +3511,7 @@
    "drafter_emp_no": "140019",
    "draft_dept_cd": "D120",
    "erp_user_id": "140019",
-   "title": "회계전표_일반전표_20261224-0001",
+   "title": "회계전표_일반전표_20261124-0001",
    "amount": 60000000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -3522,12 +3522,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20261224-0001"
+      "value": "20261124-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2026-12-24"
+      "value": "2026-11-24"
      },
      {
       "key": "slip_type",
@@ -3588,7 +3588,7 @@
        "acct": "(제)급여",
        "dr_amt": 20000000,
        "cr_amt": 0,
-       "summary": "생산관리팀 12월 급여",
+       "summary": "생산관리팀 11월 급여",
        "vendor": "",
        "pjt_no": ""
       },
@@ -3596,7 +3596,7 @@
        "acct": "(제)급여",
        "dr_amt": 40000000,
        "cr_amt": 0,
-       "summary": "용접 1작업장 12월 급여",
+       "summary": "용접 1작업장 11월 급여",
        "vendor": "",
        "pjt_no": ""
       },
@@ -3604,7 +3604,7 @@
        "acct": "보통예금",
        "dr_amt": 0,
        "cr_amt": 60000000,
-       "summary": "12월 급여 이체",
+       "summary": "11월 급여 이체",
        "vendor": "",
        "pjt_no": ""
       }
@@ -3620,16 +3620,16 @@
  },
  {
   "erp_link_seq": 22,
-  "appr_doc_id": "GW20261226-000001",
+  "appr_doc_id": "GW20261126-000001",
   "appr_doc_no": "SLP-2026-0427",
-  "requested_at": "2026-12-26 10:43:00.000000",
+  "requested_at": "2026-11-26 10:43:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "220018",
     "actor_name": "황지민",
-    "event_at": "2026-12-26 10:49:00.000000",
+    "event_at": "2026-11-26 10:49:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -3639,7 +3639,7 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2026-12-26 14:20:00.000000",
+    "event_at": "2026-11-26 14:20:00.000000",
     "comment": "동의. 외주 가공비 내역을 확인하였습니다.",
     "line_no": 1,
     "line_kind": "협조"
@@ -3649,7 +3649,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-28 09:50:20.000000",
+    "event_at": "2026-11-27 09:50:20.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -3659,17 +3659,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-28 09:50:20.000000",
+    "event_at": "2026-11-27 09:50:20.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-12-28 09:50:46.000000",
+  "reply_at": "2026-11-27 09:50:46.000000",
   "reply": {
-   "appr_doc_id": "GW20261226-000001",
+   "appr_doc_id": "GW20261126-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261226-0001",
+   "erp_doc_no": "20261126-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -3677,22 +3677,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2026-12-28T09:50:46",
+   "confirmed_at": "2026-11-27T09:50:46",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20261226-0001",
-    "acct_slip_no": "20261226-0001",
+    "slip_no": "20261126-0001",
+    "acct_slip_no": "20261126-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2026-12-28T09:50:46",
+    "confirmed_at": "2026-11-27T09:50:46",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20261226-0001",
-   "acct_slip_no": "20261226-0001"
+   "slip_no": "20261126-0001",
+   "acct_slip_no": "20261126-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261226-0001",
+   "erp_doc_no": "20261126-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -3700,9 +3700,9 @@
    "drafter_emp_no": "220018",
    "draft_dept_cd": "D120",
    "erp_user_id": "220018",
-   "title": "회계전표_일반전표_20261226-0001",
+   "title": "회계전표_일반전표_20261126-0001",
    "amount": 139700000,
-   "pjt_no": "BLR-260801-002",
+   "pjt_no": "BLR-260701-002",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 2,
    "data_origin": 1,
@@ -3711,12 +3711,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20261226-0001"
+      "value": "20261126-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2026-12-26"
+      "value": "2026-11-26"
      },
      {
       "key": "slip_type",
@@ -3777,9 +3777,9 @@
        "acct": "(제)외주가공비",
        "dr_amt": 127000000,
        "cr_amt": 0,
-       "summary": "BLR-260801-002 보일러 부품 외주 가공",
+       "summary": "BLR-260701-002 보일러 부품 외주 가공",
        "vendor": "대성정밀(주)",
-       "pjt_no": "BLR-260801-002"
+       "pjt_no": "BLR-260701-002"
       },
       {
        "acct": "부가세대급금",
@@ -3809,16 +3809,16 @@
  },
  {
   "erp_link_seq": 23,
-  "appr_doc_id": "GW20261231-000001",
+  "appr_doc_id": "GW20261130-000001",
   "appr_doc_no": "SLP-2026-0433",
-  "requested_at": "2026-12-31 10:13:00.000000",
+  "requested_at": "2026-11-30 10:13:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "140019",
     "actor_name": "조현우",
-    "event_at": "2026-12-31 10:19:00.000000",
+    "event_at": "2026-11-30 10:19:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -3828,7 +3828,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-31 15:30:00.000000",
+    "event_at": "2026-11-30 15:30:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -3838,17 +3838,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-31 15:30:00.000000",
+    "event_at": "2026-11-30 15:30:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-12-31 15:30:26.000000",
+  "reply_at": "2026-11-30 15:30:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261231-000001",
+   "appr_doc_id": "GW20261130-000001",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261231-0001",
+   "erp_doc_no": "20261130-0001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -3856,22 +3856,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2026-12-31T15:30:26",
+   "confirmed_at": "2026-11-30T15:30:26",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20261231-0001",
-    "acct_slip_no": "20261231-0001",
+    "slip_no": "20261130-0001",
+    "acct_slip_no": "20261130-0001",
     "confirmer": "임수빈",
-    "confirmed_at": "2026-12-31T15:30:26",
+    "confirmed_at": "2026-11-30T15:30:26",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20261231-0001",
-   "acct_slip_no": "20261231-0001"
+   "slip_no": "20261130-0001",
+   "acct_slip_no": "20261130-0001"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261231-0001",
+   "erp_doc_no": "20261130-0001",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -3879,7 +3879,7 @@
    "drafter_emp_no": "140019",
    "draft_dept_cd": "D120",
    "erp_user_id": "140019",
-   "title": "회계전표_일반전표_20261231-0001",
+   "title": "회계전표_일반전표_20261130-0001",
    "amount": 8000000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -3890,12 +3890,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20261231-0001"
+      "value": "20261130-0001"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2026-12-31"
+      "value": "2026-11-30"
      },
      {
       "key": "slip_type",
@@ -3956,7 +3956,7 @@
        "acct": "(제)전력비",
        "dr_amt": 8000000,
        "cr_amt": 0,
-       "summary": "용접 1작업장 12월 전력비",
+       "summary": "용접 1작업장 11월 전력비",
        "vendor": "",
        "pjt_no": ""
       },
@@ -3964,7 +3964,7 @@
        "acct": "미지급비용",
        "dr_amt": 0,
        "cr_amt": 8000000,
-       "summary": "12월 전력비 미지급",
+       "summary": "11월 전력비 미지급",
        "vendor": "",
        "pjt_no": ""
       }
@@ -3980,16 +3980,16 @@
  },
  {
   "erp_link_seq": 24,
-  "appr_doc_id": "GW20261231-000002",
+  "appr_doc_id": "GW20261130-000002",
   "appr_doc_no": "SLP-2026-0434",
-  "requested_at": "2026-12-31 10:23:00.000000",
+  "requested_at": "2026-11-30 10:23:00.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "140019",
     "actor_name": "조현우",
-    "event_at": "2026-12-31 10:29:00.000000",
+    "event_at": "2026-11-30 10:29:00.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -3999,7 +3999,7 @@
     "event_kind": "승인",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-31 15:31:00.000000",
+    "event_at": "2026-11-30 15:31:00.000000",
     "comment": "해당 기안을 승인합니다.",
     "line_no": 1,
     "line_kind": "결재"
@@ -4009,17 +4009,17 @@
     "event_kind": "완료",
     "actor_emp_no": "090011",
     "actor_name": "임수빈",
-    "event_at": "2026-12-31 15:31:00.000000",
+    "event_at": "2026-11-30 15:31:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2026-12-31 15:31:26.000000",
+  "reply_at": "2026-11-30 15:31:26.000000",
   "reply": {
-   "appr_doc_id": "GW20261231-000002",
+   "appr_doc_id": "GW20261130-000002",
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261231-0002",
+   "erp_doc_no": "20261130-0002",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -4027,22 +4027,22 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "전표승인",
-   "confirmed_at": "2026-12-31T15:31:26",
+   "confirmed_at": "2026-11-30T15:31:26",
    "confirmer_emp_no": "090011",
    "confirmer_name": "임수빈",
    "result": {
-    "slip_no": "20261231-0002",
-    "acct_slip_no": "20261231-0002",
+    "slip_no": "20261130-0002",
+    "acct_slip_no": "20261130-0002",
     "confirmer": "임수빈",
-    "confirmed_at": "2026-12-31T15:31:26",
+    "confirmed_at": "2026-11-30T15:31:26",
     "erp_status": "전자결재진행완료"
    },
-   "slip_no": "20261231-0002",
-   "acct_slip_no": "20261231-0002"
+   "slip_no": "20261130-0002",
+   "acct_slip_no": "20261130-0002"
   },
   "draft": {
    "doc_kind_cd": "Slip",
-   "erp_doc_no": "20261231-0002",
+   "erp_doc_no": "20261130-0002",
    "appr_round": 1,
    "gw_form_cd": "ERP_SLIP",
    "doc_kind_name": "회계전표",
@@ -4050,7 +4050,7 @@
    "drafter_emp_no": "140019",
    "draft_dept_cd": "D120",
    "erp_user_id": "140019",
-   "title": "회계전표_일반전표_20261231-0002",
+   "title": "회계전표_일반전표_20261130-0002",
    "amount": 6000000,
    "pjt_no": "",
    "pjt_pm_emp_no": "",
@@ -4061,12 +4061,12 @@
      {
       "key": "slip_no",
       "label": "전표번호",
-      "value": "20261231-0002"
+      "value": "20261130-0002"
      },
      {
       "key": "acct_date",
       "label": "회계일",
-      "value": "2026-12-31"
+      "value": "2026-11-30"
      },
      {
       "key": "slip_type",
@@ -4127,7 +4127,7 @@
        "acct": "(제)감가상각비",
        "dr_amt": 6000000,
        "cr_amt": 0,
-       "summary": "용접 1작업장 설비 12월 감가상각",
+       "summary": "용접 1작업장 설비 11월 감가상각",
        "vendor": "",
        "pjt_no": ""
       },
@@ -4135,7 +4135,7 @@
        "acct": "감가상각누계액",
        "dr_amt": 0,
        "cr_amt": 6000000,
-       "summary": "12월 감가상각",
+       "summary": "11월 감가상각",
        "vendor": "",
        "pjt_no": ""
       }
@@ -4151,16 +4151,16 @@
  },
  {
   "erp_link_seq": 25,
-  "appr_doc_id": "GW20270112-000002",
-  "appr_doc_no": "PPR-2027-0001",
-  "requested_at": "2027-01-12 16:26:10.000000",
+  "appr_doc_id": "GW20261212-000002",
+  "appr_doc_no": "PPR-2026-0032",
+  "requested_at": "2026-12-12 16:26:10.000000",
   "events": [
    {
     "event_serl": 1,
     "event_kind": "상신",
     "actor_emp_no": "200031",
     "actor_name": "이하늘",
-    "event_at": "2027-01-12 16:34:30.000000",
+    "event_at": "2026-12-12 16:34:30.000000",
     "comment": "상신합니다. 재가 바랍니다.",
     "line_no": 0,
     "line_kind": "기안"
@@ -4170,8 +4170,8 @@
     "event_kind": "협조",
     "actor_emp_no": "150012",
     "actor_name": "김도윤",
-    "event_at": "2027-01-12 17:05:00.000000",
-    "comment": "동의. 재검사 일정(01-25)에 맞춥니다.",
+    "event_at": "2026-12-12 17:05:00.000000",
+    "comment": "동의. 재검사 일정(12-25)에 맞춥니다.",
     "line_no": 1,
     "line_kind": "협조"
    },
@@ -4180,7 +4180,7 @@
     "event_kind": "전결",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2027-01-12 17:42:00.000000",
+    "event_at": "2026-12-12 17:42:00.000000",
     "comment": "전결합니다.",
     "line_no": 2,
     "line_kind": "결재"
@@ -4190,17 +4190,17 @@
     "event_kind": "완료",
     "actor_emp_no": "100009",
     "actor_name": "노은정",
-    "event_at": "2027-01-12 17:42:00.000000",
+    "event_at": "2026-12-12 17:42:00.000000",
     "comment": null,
     "line_no": null,
     "line_kind": null
    }
   ],
-  "reply_at": "2027-01-12 17:42:26.000000",
+  "reply_at": "2026-12-12 17:42:26.000000",
   "reply": {
-   "appr_doc_id": "GW20270112-000002",
+   "appr_doc_id": "GW20261212-000002",
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202701120001",
+   "erp_doc_no": "PUApproReq202612120001",
    "appr_round": 1,
    "reply_serl": 1,
    "reply_kind": "확정성공",
@@ -4208,12 +4208,12 @@
    "erp_status": "결재완료",
    "erp_user_name": null,
    "confirm_name": "구매품의확정",
-   "confirmed_at": "2027-01-12T17:42:26",
+   "confirmed_at": "2026-12-12T17:42:26",
    "confirmer_emp_no": "100009",
    "confirmer_name": "노은정",
    "result": {
-    "appro_no": "PUApproReq202701120001",
-    "confirmed_at": "2027-01-12T17:42:26",
+    "appro_no": "PUApproReq202612120001",
+    "confirmed_at": "2026-12-12T17:42:26",
     "confirmed_by": 16
    },
    "slip_no": null,
@@ -4221,7 +4221,7 @@
   },
   "draft": {
    "doc_kind_cd": "ApprovalReqPMS",
-   "erp_doc_no": "PUApproReq202701120001",
+   "erp_doc_no": "PUApproReq202612120001",
    "appr_round": 1,
    "gw_form_cd": "ERP_PJT_PUR",
    "doc_kind_name": "(PMS)구매품의",
@@ -4229,9 +4229,9 @@
    "drafter_emp_no": "200031",
    "draft_dept_cd": "D500",
    "erp_user_id": "200031",
-   "title": "구매품의_구매팀_PUApproReq202701120001",
+   "title": "구매품의_구매팀_PUApproReq202612120001",
    "amount": 6000000,
-   "pjt_no": "HRS-260302-001",
+   "pjt_no": "HRS-260202-001",
    "pjt_pm_emp_no": "150012",
    "sec_grade": 3,
    "data_origin": 1,
@@ -4240,12 +4240,12 @@
      {
       "key": "appr_no",
       "label": "품의번호",
-      "value": "PUApproReq202701120001"
+      "value": "PUApproReq202612120001"
      },
      {
       "key": "appr_date",
       "label": "품의일",
-      "value": "2027-01-12"
+      "value": "2026-12-12"
      },
      {
       "key": "appr_dept",
@@ -4280,7 +4280,7 @@
      {
       "key": "remark",
       "label": "특이사항",
-      "value": "2호기 HPEV-CW-017 보수 뒤 RT 재검사(재검사 계획 01-25)"
+      "value": "2호기 HPEV-CW-017 보수 뒤 RT 재검사(재검사 계획 12-25)"
      }
     ],
     "spec": {
@@ -4359,8 +4359,8 @@
      "rows": [
       {
        "no": 1,
-       "pjt_no": "HRS-260302-001",
-       "unit_no": "HRS-260302-001-02",
+       "pjt_no": "HRS-260202-001",
+       "unit_no": "HRS-260202-001-02",
        "item_name": "RT 비파괴검사 용역(재검사)",
        "item_no": "SV-NDT-RT-01",
        "spec": "방사선투과검사 RT 재검사 용역",
@@ -4369,7 +4369,7 @@
        "qty": "1",
        "price": "6000000",
        "amount": "6000000",
-       "due_date": "2027-01-25",
+       "due_date": "2026-12-25",
        "vendor": "한결비파괴검사(주)",
        "remark": ""
       }

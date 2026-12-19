@@ -7,8 +7,8 @@
 
 ```
 {"erp_pjt_no": "HRS-…", "sec_grade": 2, "data_origin": 1,
- "rows": [{"task_key": "<WBS 키>", "notice_no": 3, "act_from": "2027-01-05", "act_to": null,
-           "rate_raw": "0.4", "wo_done": 2, "wo_total": 5, "wo_rework": 1, "last_result_at": "2027-01-08T15:12:00"}]}
+ "rows": [{"task_key": "<WBS 키>", "notice_no": 3, "act_from": "2026-12-05", "act_to": null,
+           "rate_raw": "0.4", "wo_done": 2, "wo_total": 5, "wo_rework": 1, "last_result_at": "2026-12-08T15:12:00"}]}
 ```
 
 - `rate_raw` = 그 작업에 걸린 작업지시 중 `완료`인 수 ÷ 전체 수(재작업 작업지시는 분자·분모에서 뺀다). 0~1 소수 문자열이다(PMS가 ×100해 정수로 내린다).

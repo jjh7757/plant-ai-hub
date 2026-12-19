@@ -4,12 +4,12 @@
   사번·부서·직급·직책·직무·이메일은 ERP seed(`hr/seed/s400_people.py`)와 같다(3.9절 표의 열 + ERP가 정한 나머지 아홉 사람).
   외부직원(송지호 `X250031`·구태오 `X260001`·정민규 `X260012`)은 계정이 없다. 값은 **ERP가 IF-GW-01로 실제 보내는 행과 같다**(원천은 ERP):
   송지호는 부서코드·근무부서 `D630`·이메일 `jiho.song@example.local`, 구태오(한결비파괴검사(주))·정민규(다온비파괴검사(주))는 `D720`(NDE팀).
-  외부직원 행은 ERP의 `changed_at`(구태오 2026-03-30, 정민규 2026-12-24)을 그대로 쓴다. ERP가 같은 행을 다시 보내도 같은 시각은 건너뛴다.
+  외부직원 행은 ERP의 `changed_at`(구태오 2026-02-28, 정민규 2026-11-24)을 그대로 쓴다. ERP가 같은 행을 다시 보내도 같은 시각은 건너뛴다.
 - **개발용 시연 계정이다.** 모든 시연 계정의 비밀번호는 아래 `DEMO_PASSWORD` 한 곳에서 정한다. 실제 비밀이 아니며 운영에서는 쓰지 않는다
   (ERP·MES 시연과 같은 방식). 3.9절대로 첫 비밀번호 설정을 마친 상태(비밀번호유형 `인증`)로 넣는다.
 - 메일은 보내지 않는다. `apply_emp`가 돌려주는 사건(`계정생성` 설정 링크)을 `fire_og_events`에 넘기지 않기 때문이다.
-- 관리 그룹 구성원(임수빈 `결재관리자`, 서동민 `시스템관리자`, 윤가영 `보안감사`)은 2단계 인증 E-mail을 마친 상태(`mfa_enrolled_at` 2026-03-02).
-  통제기술 열람 자격은 강태호·배성훈에게 서동민이 2026-03-02에 준다(사유 "프로젝트 설계 기준서 결재").
+- 관리 그룹 구성원(임수빈 `결재관리자`, 서동민 `시스템관리자`, 윤가영 `보안감사`)은 2단계 인증 E-mail을 마친 상태(`mfa_enrolled_at` 2026-02-02).
+  통제기술 열람 자격은 강태호·배성훈에게 서동민이 2026-02-02에 준다(사유 "프로젝트 설계 기준서 결재").
   `GENERAL`(일반)은 구성원 행이 없다. 계정이 있는 재직 내부사원 모두가 자동으로 든다(3.5절).
 """
 
@@ -35,7 +35,7 @@ ORDER = 310
 
 # 개발용 시연 계정 비밀번호(실제 비밀이 아님). 로그인 정책(9자리 이상, 숫자·소문자·특수문자)을 만족한다.
 DEMO_PASSWORD = "Demo#pass2027"
-ENROLLED_AT = datetime(2026, 3, 2, 9, 0, 0)
+ENROLLED_AT = datetime(2026, 2, 2, 9, 0, 0)
 
 # (사번, 이름, 부서코드, 직급, 직책, 직무, 이메일 머리, 사내전화)
 PEOPLE = [
@@ -65,9 +65,9 @@ PEOPLE = [
 NO_LOGIN = {"120024"}
 # (사번, 이름, 부서코드, 직무, 사내전화, 입사일, 소속 회사, 이메일, ERP changed_at)
 EXT_PEOPLE = [
-    ("X250031", "송지호", "D630", "용접", "1640", date(2025, 4, 1), "한울산업(주)", "jiho.song@example.local", CHANGED_AT),
-    ("X260001", "구태오", "D720", "NDE", None, None, "한결비파괴검사(주)", "taeo.gu@example.local", "2026-03-30T09:30:00"),
-    ("X260012", "정민규", "D720", "NDE", None, None, "다온비파괴검사(주)", "mingyu.jung@example.local", "2026-12-24T09:30:00"),
+    ("X250031", "송지호", "D630", "용접", "1640", date(2025, 3, 1), "한울산업(주)", "jiho.song@example.local", CHANGED_AT),
+    ("X260001", "구태오", "D720", "NDE", None, None, "한결비파괴검사(주)", "taeo.gu@example.local", "2026-02-28T09:30:00"),
+    ("X260012", "정민규", "D720", "NDE", None, None, "다온비파괴검사(주)", "mingyu.jung@example.local", "2026-11-24T09:30:00"),
 ]
 # 3.9절 표: 사번 -> 일반 밖의 권한그룹, 통제기술 등급 자격
 GROUPS = {"090011": "APPRADMIN", "110008": "AUDIT", "120015": "SYSADMIN"}
@@ -128,7 +128,7 @@ def run(s):
         for no in CLEARED:
             emp = s.scalars(select(OgEmp).where(OgEmp.emp_no == no)).one()
             s.add(SyGradeClearance(emp_seq=emp.emp_seq, sec_grade=code("1508", "통제기술", session=s),
-                                   valid_from=date(2026, 3, 2), valid_to=date(2027, 3, 1), reason="프로젝트 설계 기준서 결재",
+                                   valid_from=date(2026, 2, 2), valid_to=date(2027, 2, 1), reason="프로젝트 설계 기준서 결재",
                                    granted_by=admin.user_seq, granted_at=ENROLLED_AT))
             auth_log(s, "추가", "등급자격", target_emp_seq=emp.emp_seq, sec_grade=code("1508", "통제기술", session=s),
-                     detail={"valid_to": "2027-03-01"})
+                     detail={"valid_to": "2027-02-01"})

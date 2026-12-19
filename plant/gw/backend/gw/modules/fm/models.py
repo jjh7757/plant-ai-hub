@@ -200,7 +200,7 @@ class FmSealUseLog(Base, AuditMixin):
         Index("ix_fm_seal_use_log_doc_id", "doc_id"),
     )
     use_seq = pk(BigId, auto=True)
-    use_no = opt(Str(20))  # SEAL-2027-0001
+    use_no = opt(Str(20))  # SEAL-2026-0001
     used_at = req(DT)
     seal_seq = req(Int)
     image_hash = req(Char(64))

@@ -33,7 +33,7 @@ from .models import MfDelivItem, MfMat, MfMatAlert, MfMatLink, MfNcr, MfUnit, Mf
 
 
 def _d(v) -> date | None:
-    """날짜 칸 값을 `date`로. ERP 본문은 `date` 또는 ISO 글(`2026-12-15`)로 온다. 비면 None."""
+    """날짜 칸 값을 `date`로. ERP 본문은 `date` 또는 ISO 글(`2026-11-15`)로 온다. 비면 None."""
     if v is None or v == "":
         return None
     if isinstance(v, datetime):
@@ -195,7 +195,7 @@ def save_units(s: Session, *, pjt_seq: int, rev: str | None, if_no: str, units: 
     gone = 0
     if deliv_items is not None:
         # 호기 품목 행의 품번: 호기번호(ERP 02 3.2절 [호기생성]이 만드는 호기 품목 `프로젝트번호-NN`) 또는 프로젝트 품목의 품번. ERP가 실제로 보내는 납품품목은
-        # 호기마다 한 행(수량 1, 그 호기 `unit_no`)이지만 품번은 프로젝트 품목 그대로라(`HRS-260302-001`), 호기번호와 같은 행만 호기 품목으로 보면 호기를 납품으로 바꾸지 못한다.
+        # 호기마다 한 행(수량 1, 그 호기 `unit_no`)이지만 품번은 프로젝트 품목 그대로라(`HRS-260202-001`), 호기번호와 같은 행만 호기 품목으로 보면 호기를 납품으로 바꾸지 못한다.
         proj_item_no = (_pm_of(s, pjt_seq) or {}).get("pjt_no")
         rows = {r.erp_serl: r for r in s.scalars(select(MfDelivItem).where(MfDelivItem.pjt_seq == pjt_seq))}
         seen: set[int] = set()

@@ -398,7 +398,7 @@ class WkSchedule(Base, AuditMixin):
     start_at: Mapped[datetime] = mapped_column(DT)
     end_at: Mapped[datetime] = mapped_column(DT)
     all_day_yn: Mapped[bool] = mapped_column(Bit, default=False)
-    repeat_rule: Mapped[str | None] = mapped_column(Str(100))  # `W;MO,WE;2027-03-31` 꼴
+    repeat_rule: Mapped[str | None] = mapped_column(Str(100))  # `W;MO,WE;2027-02-28` 꼴
     place: Mapped[str | None] = mapped_column(NStr(200))
     memo: Mapped[str | None] = mapped_column(NStr(2000))
     task_seq: Mapped[int | None] = mapped_column(Int)  # 관련 작업

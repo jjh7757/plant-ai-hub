@@ -51,7 +51,7 @@ def test_create_new_workorder_and_plan(erp_call, db):  # 02 7.1 ⑦⑨⑩, 7.2 �
         assert w.sec_grade == code("1511", "대외비") and w.data_origin == code("1512", "자사") and w.last_seq_no == 1
         p = s.get(WoPlan, w.plan_seq)
         assert p.erp_plan_no == "T-PLN-0001" and p.wbs_no == "4.5.3" and p.unit_due_date == date(2027, 6, 30)
-        assert p.cust_name == "청솔에너지(주)" and p.drawing_no == "D-HRS260302-HPEV-001" and p.sec_grade == w.sec_grade
+        assert p.cust_name == "청솔에너지(주)" and p.drawing_no == "D-HRS260202-HPEV-001" and p.sec_grade == w.sec_grade
         lg = _logs(s, "T00000001")[0]
         assert lg.recv_kinds == "작성" and code_name(lg.result) == "반영" and lg.http_status == 200
         assert "생산계획 T-PLN-0001 새로 만듦" in lg.message and lg.wo_seq == w.wo_seq
@@ -182,7 +182,7 @@ def test_same_values_is_same(erp_call, db):  # 02 7.2 바뀐 칸 없음 → 같�
 
 
 @pytest.mark.parametrize("change,label", [
-    ({"item_no": "HRS-260302-001-02-HPSH"}, "품번"), ({"proc_cd": "P70", "step_no": 20, "is_last_proc": True}, "공정"),
+    ({"item_no": "HRS-260202-001-02-HPSH"}, "품번"), ({"proc_cd": "P70", "step_no": 20, "is_last_proc": True}, "공정"),
     ({"step_no": 20}, "순서"), ({"plan_no": "T-PLN-0999"}, "생산계획번호"), ({"work_kind": "재작업"}, "작업구분"),
 ])
 def test_key_changed_422(erp_call, db, change, label):  # 02 7.2 키 칸이 다르면 422 key_changed

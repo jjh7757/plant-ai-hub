@@ -717,7 +717,7 @@ def _complete_point(i: QiInsp, s: Session, t: datetime, warnings: list[str]) -> 
 
 def _req_covered(i: QiInsp, a: QiItpAct | None, s: Session) -> bool:
     """요청을 `완료`로 둘지(정함): 요청 대상(이음이면 이음 모두)을 이 기록이 덮고, 그 활동에 끝나지 않은 외부 H·W·SW 실행 행이 없을 때.
-    외부 R·A만 남은 요청은 자체 기록 확정으로 끝난다(7.20절 `QR202701080002` 01-11 11:05 완료). H·W·SW가 남으면 입회확인 확정이 `req_refresh`로 끝낸다."""
+    외부 R·A만 남은 요청은 자체 기록 확정으로 끝난다(7.20절 `QR202612080002` 01-11 11:05 완료). H·W·SW가 남으면 입회확인 확정이 `req_refresh`로 끝낸다."""
     from .models import QiReq, QiReqTarget
 
     rq = s.get(QiReq, i.req_seq)

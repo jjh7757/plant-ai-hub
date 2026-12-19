@@ -30,7 +30,7 @@ def test_query_all_and_filters(admin, db):
     assert (r["biz_unit_cd"], r["dept_nm"], r["grade_nm"], r["duty_nm"], r["job_nm"], r["user_id"]) == (
         "P1", "재무팀", "부장", "팀장", "회계", "090011")
     ext = next(x for x in rows if x["emp_no"] == "X250031")
-    assert ext["employ_type_nm"] == "소속외근로자" and ext["contract_to"] == "2027-03-31" and ext["user_id"] == "X250031"
+    assert ext["employ_type_nm"] == "소속외근로자" and ext["contract_to"] == "2027-02-28" and ext["user_id"] == "X250031"
     assert [x["emp_no"] for x in _q(admin, dept_seq=seq_of_dept(db, "D630"))] == ["160022", "180041", "190027", "X250031"]
     assert len(_q(admin, emp_kind=code("2001", "외부사원"))) == 1
     assert len(_q(admin, work_status=code("2003", "휴직"))) == 0

@@ -1,7 +1,7 @@
 """처리 결과 회신 받기 `receive_result`(IF-GW-04)와 문서에 보이는 읽기 `ex_result_of` (그룹웨어 04 7.7절, 4.6절, 개요 G4·G5, 9.3절).
 
 ERP가 보내는 모양(`erp/modules/sy/appr.py`의 `_reply`·`_run_confirm`·`cancel_confirmed`)을 그대로 받는다. 설계서와 다른 점(보고):
-- `confirmed_at`이 날짜 문자열이 아니라 ISO 일시(`2026-11-19T10:02:41`)로 온다 → 날짜만 읽는다(날짜 문자열도 받는다). `canceled_at`은 ISO 일시.
+- `confirmed_at`이 날짜 문자열이 아니라 ISO 일시(`2026-10-19T10:02:41`)로 온다 → 날짜만 읽는다(날짜 문자열도 받는다). `canceled_at`은 ISO 일시.
 - 확정성공의 `confirmer_name`은 ERP가 사원을 못 찾으면 빈 값이다 → `confirmer_emp_no`만 필수로 본다.
 - 문서를 찾는 열쇠: `appr_doc_id`가 있으면 그것, 없으면(ERP는 결재 문서 ID가 없을 때 `문서종류|ERP번호|회차`를 연동 키로 쓴다) 문서 종류·ERP 문서 번호·회차.
 
@@ -47,7 +47,7 @@ def _txt(v: Any) -> str | None:
 
 
 def parse_date(v: Any) -> date | None:
-    """날짜(`2026-11-19`)나 ISO 일시(`2026-11-19T10:02:41`·시간대 포함)의 날짜."""
+    """날짜(`2026-10-19`)나 ISO 일시(`2026-10-19T10:02:41`·시간대 포함)의 날짜."""
     if not v:
         return None
     if isinstance(v, datetime):

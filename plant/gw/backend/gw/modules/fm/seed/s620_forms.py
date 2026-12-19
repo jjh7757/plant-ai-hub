@@ -3,7 +3,7 @@
 - 일반 틀의 칸 키는 설계서가 `exec_date`·`item`·`qty`·`unit_price`·`amount`(7.2절 예시)만 정했다. 나머지는 이 파일이 정했다
   (기안서 `enforce_date`·`pjt_no`·`coop_dept`, 품의서 `pjt_no`·`vendor`·`spec`·`unit`·`remark`). 연동 틀은 조각만 있고 칸이 없다(ERP가 보낸 그대로).
 - 직인(3.8절)은 첨부 저장소가 없어 넣지 않는다. `GEN_DRAFT.seal_seq`는 NULL이다.
-- 번호 머리 이력의 첫 행은 시작일 2026-03-02(시스템 사용 시작, 전결 규정 1판 적용 시작일과 같다)로 넣는다.
+- 번호 머리 이력의 첫 행은 시작일 2026-02-02(시스템 사용 시작, 전결 규정 1판 적용 시작일과 같다)로 넣는다.
 - 사용 범위(`fm_form_scope`)는 설계서가 행을 정하지 않아 모든 양식이 전사(`draft_all` = 1)다.
 """
 
@@ -15,7 +15,7 @@ from ...sy.services import system_user
 from ..services import form_save, tpl_new_rev
 
 ORDER = 620
-SINCE = date(2026, 3, 2)
+SINCE = date(2026, 2, 2)
 
 # 칸 간략 표기: (키, 이름, 형식, 옵션)
 def _f(key, label, typ, **kw):

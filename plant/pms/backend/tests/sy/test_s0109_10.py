@@ -192,8 +192,8 @@ def test_5_9_rule_3_preview_fills_sample_values_without_changing_anything(admin,
     r = admin.post(f"{R}/actions/preview", json={"key": {"rule_seq": seq}, "rows": []})
     assert r.status_code == 200, r.text
     res = r.json()["result"]
-    assert res["title"] == "[PMS] HRS-260302-001" and res["line"] == "2호기 고압 모듈 조립 21일" and res["link"] == "https://pms.example.local/x/1"
-    assert res["blocks"] == [{"title": "표", "columns": ["작업", "일수"]}] and "제목: [PMS] HRS-260302-001" in r.json()["message"]
+    assert res["title"] == "[PMS] HRS-260202-001" and res["line"] == "2호기 고압 모듈 조립 21일" and res["link"] == "https://pms.example.local/x/1"
+    assert res["blocks"] == [{"title": "표", "columns": ["작업", "일수"]}] and "제목: [PMS] HRS-260202-001" in r.json()["message"]
     assert items(db, "T-E6") == [] and audits(db, "T-E6") == []
     assert admin.post(f"{R}/actions/preview", json={"key": None, "rows": []}).status_code == 422
 

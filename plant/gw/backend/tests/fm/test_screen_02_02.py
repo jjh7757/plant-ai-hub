@@ -110,7 +110,7 @@ def test_52_definition(adm):  # 5.2: 탭 넷, 버튼·Jump, 조회조건, 시트
 
 def test_52_query_left_list_and_detail(adm):  # 5.2 왼쪽 시트와 오른쪽 탭: 3.8 SEAL01(찍는 양식 1, 허용 대상 1), 이미지 칸은 해시 앞 12자만
     row = seal_row(adm)
-    assert row["seal_name"] == "대표이사 직인(사용인감)" and row["valid_text"] == "2026-03-02 ~" and row["use_yn"] is True
+    assert row["seal_name"] == "대표이사 직인(사용인감)" and row["valid_text"] == "2026-02-02 ~" and row["use_yn"] is True
     assert (row["form_count"], row["grant_count"], row["last_used_at"]) == (1, 1, None)
     r = q(adm, {"seal_seq": row["seal_seq"]}, frm="seal")
     h = r["head"]

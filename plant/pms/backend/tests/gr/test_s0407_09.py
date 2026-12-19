@@ -219,10 +219,10 @@ def test_5_7_donuts_and_ncr_part(db, world, login_as, monkeypatch):
     assert sheets["ncr"]["rows"] == []  # 05 본문이 아직 @pending이다
     from pms.modules.mf import services as mf
 
-    monkeypatch.setattr(mf, "list_ncr", lambda s, **kw: [{"ncr_seq": 7, "ncr_no": "NCR-2027-0031", "proc_name": "용접", "disp_kind": "보수", "status": "처리중",
+    monkeypatch.setattr(mf, "list_ncr", lambda s, **kw: [{"ncr_seq": 7, "ncr_no": "NCR-2026-0031", "proc_name": "용접", "disp_kind": "보수", "status": "처리중",
                                                          "issue_date": date(2027, 1, 11), "age_days": 7, "content": "RT 불합격", "issue_seq": a, "gr_blocker": True}])
     ncr = q(c, P8, {"pjt_seq": world["pjt"]}).json()["sheets"]["ncr"]["rows"]
-    assert ncr[0]["ncr_no"] == "NCR-2027-0031" and ncr[0]["issue_label"] == "I-001" and ncr[0]["gr_blocker"] is True
+    assert ncr[0]["ncr_no"] == "NCR-2026-0031" and ncr[0]["issue_label"] == "I-001" and ncr[0]["gr_blocker"] is True
     j = c.post(f"{P8}/jump/open_issue_from_ncr", json={"rows": ncr})
     assert j.json() == {"program_id": "04-09", "key": {"issue_seq": a}}
     assert c.post(f"{P8}/jump/open_issue_from_ncr", json={"rows": [{"ncr_seq": 1, "issue_seq": None}]}).status_code == 422
@@ -426,7 +426,7 @@ def test_5_8_origin_text_and_source_cleared_flag(db, world, login_as):
     from pms.modules.mf.models import MfNcr
 
     with db() as s:
-        n = MfNcr(pjt_seq=world["pjt"], ncr_no="NCR-2027-0031", sec_grade=code("1008", "사내", session=s), data_origin=code("1009", "자사", session=s))
+        n = MfNcr(pjt_seq=world["pjt"], ncr_no="NCR-2026-0031", sec_grade=code("1008", "사내", session=s), data_origin=code("1009", "자사", session=s))
         s.add(n)
         s.flush()
         ncr_seq = n.ncr_seq
@@ -434,7 +434,7 @@ def test_5_8_origin_text_and_source_cleared_flag(db, world, login_as):
     m = mk(db, world, title="직접")
     pm = login_as("gspm")
     ha = q(pm, P9, key={"issue_seq": a}).json()["head"]
-    assert ha["src_text"] == "NCR-2027-0031" and ha["src_cd_nm"] == "NCR" and ha["src_cleared"] is False
+    assert ha["src_text"] == "NCR-2026-0031" and ha["src_cd_nm"] == "NCR" and ha["src_cleared"] is False
     assert q(pm, P9, key={"issue_seq": m}).json()["head"]["src_text"] == "직접 등록"
     act(login_as("gsdev"), "done", a, action_text="보수 완료", action_done_on=TODAY.isoformat())
     with db() as s:

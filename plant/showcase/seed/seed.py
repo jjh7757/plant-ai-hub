@@ -229,7 +229,7 @@ def prep() -> None:
 
 
 def reset_and_pair() -> None:
-    D.stage("① 준비(기준일 2027-01-18): 다섯 시스템 reset(나란히)")
+    D.stage("① 준비(기준일 2026-12-18): 다섯 시스템 reset(나란히)")
     procs = {}
     for s in (*D.SYSTEMS, "hub"):
         cmd = D.uv_cmd(D.sysdir(s), env_files(s, D.PREP_DAY, login="owner" if s == "hub" else "app"), (s, "reset"), mssql=True)
@@ -256,7 +256,7 @@ def reset_and_pair() -> None:
 
 
 def day1() -> None:
-    D.stage("① 서버 기동(기준일 2027-01-18)")
+    D.stage("① 서버 기동(기준일 2026-12-18)")
     D.start_systems(D.PREP_DAY)
 
     D.stage("① 새 거래 흐름(live_e2e.py, SQL Server)")
@@ -305,7 +305,7 @@ def day1() -> None:
 
 
 def day2() -> None:
-    D.stage("② 다음 날(2027-01-19): 다섯 서버를 기준일만 바꿔 다시 띄움(DB 그대로)")
+    D.stage("② 다음 날(2026-12-19): 다섯 서버를 기준일만 바꿔 다시 띄움(DB 그대로)")
     D.stop_systems()
     D.start_systems(D.DAY)
 
@@ -336,7 +336,7 @@ def day2() -> None:
     r = D.db("hub", D.DAY, {"v": "select seq, result from au_event where event = N'무결성검사' order by seq"})
     D.check(r["v"] and r["v"][-1]["result"] == "통과", f"AU.VERIFY 무결성 검사 {r['v'][-1]['result'] if r['v'] else '없음'}")
 
-    D.stage("② 수집기 1회(기준일 2027-01-19, 아침 점검 전. 메일 중계 점검은 이 서버에 없음)")
+    D.stage("② 수집기 1회(기준일 2026-12-19, 아침 점검 전. 메일 중계 점검은 이 서버에 없음)")
     state = COLLECT_DATA / "state.json"
     if not state.exists():
         state.write_text(json.dumps({"mail_cursor": D.T_START_KST}, ensure_ascii=False), encoding="utf-8")
@@ -407,7 +407,7 @@ def agents() -> None:
 
 
 def morning() -> dict:
-    D.stage("③ 아침 점검 1회: OPS.MORNING(since 2027-01-18 00:00) → 브리핑 저장 → IT-OPS 메일")
+    D.stage("③ 아침 점검 1회: OPS.MORNING(since 2026-12-18 00:00) → 브리핑 저장 → IT-OPS 메일")
     seo = D.SEO
     _, before = seo.call("GET", "/api/v1/bf/briefings")
     n0 = len(before.get("briefings", []))

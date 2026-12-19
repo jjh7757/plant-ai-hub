@@ -129,7 +129,7 @@ def origin_view(s: Session, origin_kind: str | None, origin_seq: int | None) -> 
     """원천 키가 문서 키 그대로가 아닌 원천의 표시와 Jump: `{"no": 원천번호, "open": {"program_id", "key"}}`. 그런 원천이 아니면 `None`.
 
     - `COCLOSE`(06 결산 전표, 5.14절): `origin_seq // 10`이 결산 실행, 끝자리가 전표처리구분이다. 원천번호는 "원가연월 + 전표유형"
-      (예 `2026-12 프로젝트원가전표`), Jump는 프로젝트원가결산전표처리(`FrmWCOCloseSlip`)를 그 회계단위·원가연월·전표처리구분으로 연다
+      (예 `2026-11 프로젝트원가전표`), Jump는 프로젝트원가결산전표처리(`FrmWCOCloseSlip`)를 그 회계단위·원가연월·전표처리구분으로 연다
       (조회조건만 있는 화면이라 `key`가 조회조건이 된다). 맞는 결산 실행이 없으면 `open`이 `None`이고 번호는 키 그대로다.
     """
     if origin_kind != "COCLOSE" or origin_seq is None:

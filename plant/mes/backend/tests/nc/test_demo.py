@@ -1,4 +1,4 @@
-"""시연 사례 재현(개요 10.3·10.4절, 05 7.20절 `NCR-2027-0031`): 가짜 없이 진짜 처리로 끝까지.
+"""시연 사례 재현(개요 10.3·10.4절, 05 7.20절 `NCR-2026-0031`): 가짜 없이 진짜 처리로 끝까지.
 
 용접(04) → 1차 RT 묶음 확정(05, `…-CW-017` 불합격 융합불량) → 부적합 자동 초안(`qi_insp.ncr_seq`) → 발행(IF-MES-07 순번 1, 처리유형 보수 제안·확정 0)
 → 처리유형 결정 보수 R1(동의대기, 쌓지 않음) → 공인검사원 조건부동의(서명본) → 처리중/재작업지시대기(IF-MES-07 순번 2, 확정 1, R1)
@@ -113,7 +113,7 @@ def test_demo_ncr_2027_0031(db, pop_worker, weld_env, monkeypatch, erp_call):  #
         rep = s.get(WdRepair, t.repair_seq)
         assert rep.repair_rev == 1 and rep.ncr_no == ncr_no and len(outbox_rows(s, ncr_no)) == 2
         assert nc.ncr_repair_allowed(ncr_seq, session=s)["ok"] is True
-        set_dispatched(s, rw, "WC150-A", date(2027, 1, 19), date(2027, 1, 19))
+        set_dispatched(s, rw, "WC150-A", date(2026, 12, 19), date(2026, 12, 19))
         rw_seq, rep_seq = rw.wo_seq, rep.repair_seq
     # 6) 04 보수(진짜): 결함 제거 확인 → 보수 패스 → 보수 완료
     start_weld_result(db, sc, wo_seq=rw_seq, h=13)

@@ -42,7 +42,7 @@ class ApDoc(Base, AuditMixin):
         Index("ix_ap_doc_pjt_no", "pjt_no"),
     )
     doc_seq = pk(Int, auto=True)
-    doc_id = opt(Str(20))  # GW20261118-000007. 상신 때
+    doc_id = opt(Str(20))  # GW20261018-000007. 상신 때
     doc_no = opt(Str(30))  # PPR-2026-0031. 완료 때
     status = req(Code)  # 3501
     badge = opt(Code)  # 3502. 진행일 때만

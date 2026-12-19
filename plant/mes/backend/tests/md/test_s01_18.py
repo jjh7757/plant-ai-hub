@@ -57,7 +57,7 @@ def test_query_seed(admin):  # 시연 자료: 공장 3, 부서 21, 사원 12, �
     w = workers["X250031"]
     assert (w["worker_name"], w["plant_nm"], w["dept_nm"], w["job_nm"], w["employ_type_nm"], w["emp_kind_nm"], w["cust_nm"],
             w["work_status_nm"], w["contract_from"], w["contract_to"]) == (
-        "송지호", "본사·1공장", "용접팀", "용접", "소속외근로자", "외부사원", "한울산업(주)", "재직", "2025-04-01", "2027-03-31")
+        "송지호", "본사·1공장", "용접팀", "용접", "소속외근로자", "외부사원", "한울산업(주)", "재직", "2025-03-01", "2027-02-28")
     assert workers["190027"]["contract_from"] is None and w["erp_changed_at"]
     custs = {r["cust_cd"]: r for r in s["cust"]["rows"]}
     assert set(custs) == {"C00002", "C00004", "C00006"}

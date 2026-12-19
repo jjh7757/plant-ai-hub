@@ -194,9 +194,9 @@ def test_75_reg_for_picks_latest_confirmed_not_after_date(db, ap):  # 7.5 판 �
             reg_confirm(2, user=uid(s, LIM), session=s)
         assert reg_for(date(2027, 1, 31), session=s)["reg_rev"] == 1
         assert reg_for(date(2027, 2, 1), session=s)["reg_rev"] == 2
-        assert reg_for(date(2026, 3, 1), session=s) is None  # 1판 적용 시작일(2026-03-02) 전
-        assert reg_for(date(2026, 3, 2), session=s) == {"reg_rev": 1, "reg_name": "위임전결 규정(결재 금액)",
-                                                         "effective_from": date(2026, 3, 2), "reg_seq": reg_for(date(2026, 3, 2), session=s)["reg_seq"]}
+        assert reg_for(date(2026, 2, 1), session=s) is None  # 1판 적용 시작일(2026-02-02) 전
+        assert reg_for(date(2026, 2, 2), session=s) == {"reg_rev": 1, "reg_name": "위임전결 규정(결재 금액)",
+                                                         "effective_from": date(2026, 2, 2), "reg_seq": reg_for(date(2026, 2, 2), session=s)["reg_seq"]}
 
 
 def test_75_in_progress_doc_uses_filed_rev(db, ap):  # 7.5: 진행 중 문서는 상신 때 03이 저장한 판(reg_rev)으로 판정한다

@@ -1,8 +1,8 @@
 {
- "model_cd": "rt-r50-20261215",
+ "model_cd": "rt-r50-20261115",
  "threshold_cd": "miss_low",
  "threshold": 0.0366,
- "read_on": "2026-12-15",
+ "read_on": "2026-11-15",
  "how": "plant/rtread Reader(실제 판독 모델과 띠 찾기 모델)로 이 폴더의 그림을 읽은 결과를 그대로 적었다. 성능이 아니다(plant/rtread/demo/README.md).",
  "results": {
   "HPEV-CW-031_1.jpg": {

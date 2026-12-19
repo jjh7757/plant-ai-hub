@@ -12,7 +12,7 @@ from ..sy.services import system_user
 # 수신본 행 표시(7.8절 "MES 단독 시험용 seed"): 마지막 수신 요청ID와 원천 변경시각.
 # 원천 변경시각은 아주 이르게 둬서, 시험·시연의 수신(`changed_at`)이 건너뛰어지지 않게 한다.
 SEED_REQUEST_ID = "SEED"
-SEED_CHANGED_AT = datetime(2026, 1, 1, 0, 0, 0)
+SEED_CHANGED_AT = datetime(2025, 12, 1, 0, 0, 0)
 
 
 def received(**values) -> dict:

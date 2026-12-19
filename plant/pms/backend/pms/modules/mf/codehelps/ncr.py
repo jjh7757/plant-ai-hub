@@ -1,7 +1,7 @@
 """코드도움 `ncr`(05-14의 NCR 선택, 설계서 05 5.14절). 03의 Over-run 등록·Catch-Up 창이 `wk_overrun_ref`(구분 `NCR`, 번호 = `ncr_seq`)에 담을 NCR을 고른다.
 
 `ctx`: `pjt_seq`(필수), `task_key`(선택), `scope`(`task` 이 작업 · `module` 같은 모듈 · `unit` 같은 호기 · `project` 프로젝트 전체. 작업이 있으면 기본 `task`, 없으면 `project`),
-`open_only`(기본 참). 칸: `ncr_seq`, `ncr_cd`(부적합번호), `ncr_nm`(표시 문구 `NCR-2027-0031 비파괴검사(RT) 불합격 보수`), 열 `task_label`·`erp_unit_no`·`proc_name`·`insp_judge`·`disp_kind`·`status`·`age_days`.
+`open_only`(기본 참). 칸: `ncr_seq`, `ncr_cd`(부적합번호), `ncr_nm`(표시 문구 `NCR-2026-0031 비파괴검사(RT) 불합격 보수`), 열 `task_label`·`erp_unit_no`·`proc_name`·`insp_judge`·`disp_kind`·`status`·`age_days`.
 보이는 행은 8.2절과 같다(`visible_projects` + 그 프로젝트의 `IS_VIEW`). 저장하지 않는다.
 """
 

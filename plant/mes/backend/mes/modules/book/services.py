@@ -99,7 +99,7 @@ def book_of_unit(unit_no: str, plant_seq: int | None = None, *, session: Session
 def book_flag_changed(book: int | str, note: str, *, source: str, plant_seq: int | None = None, session: Session | None = None) -> dict:
     """발행 뒤 변경 표시(7.13절): 다른 문서(추적조사 `tr`)가 "발행된 데이터북에 영향이 있다"를 알릴 때 부른다. 표시·이력·알림 규칙이 감시와 같은 한 곳이다.
 
-    입력: `book` = `book_seq`(int) 또는 호기번호(str, `plant_seq`를 함께 주면 그 공장). `note` = 변경 내용 한 줄(예 "추적조사 TC-2027-0001").
+    입력: `book` = `book_seq`(int) 또는 호기번호(str, `plant_seq`를 함께 주면 그 공장). `note` = 변경 내용 한 줄(예 "추적조사 TC-2026-0001").
     `source` = 이력에 남는 출처(예 "추적조사"). 상태가 `발행`인 데이터북만 표시한다(조립중·개정중·무효는 건드리지 않는다).
     같은 사유는 한 번만 센다. 이력 `원본변경감지`가 남고 알림 `DB-ISSUED-CHANGED`는 일일 추출(`RP.DAILY`)이 그 이력으로 내보낸다.
     출력 `{flagged: [book_seq…](표시 대상이던 발행 데이터북), new: [book_seq…](새로 켜지거나 새 사유가 더해진 것)}`. 없으면 둘 다 빈 목록.

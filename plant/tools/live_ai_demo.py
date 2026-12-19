@@ -46,7 +46,7 @@ COLLECT = PLANT / "ops" / "collector"
 SYSTEMS = ("erp", "pms", "mes", "gw")
 PORTS = {"erp": 8100, "pms": 8200, "mes": 8300, "gw": 8400, "hub": 8500}
 HEALTH = {"erp": "/api/v1/health", "pms": "/api/v1/pms/health", "mes": "/api/v1/health", "gw": "/api/v1/health", "hub": "/api/v1/health"}
-PREP_DAY, DAY = "2027-01-18", "2027-01-19"
+PREP_DAY, DAY = "2026-12-18", "2026-12-19"
 ITOPS, SECOND, KIM = "120015", "110008", "150012"  # 서동민(IT-OPS), 윤가영(두 번째 IT-OPS, 모델 승인), 김도윤(헬프데스크 직원)
 MAILPIT = "http://127.0.0.1:8025"
 HUB_URL = "http://127.0.0.1:8500"
@@ -369,7 +369,7 @@ def write_day_envs() -> Path:
 
 
 def step1() -> None:
-    stage("① 준비(기준일 2027-01-18): 다섯 시스템 reset")
+    stage("① 준비(기준일 2026-12-18): 다섯 시스템 reset")
     procs = {}
     for s in (*SYSTEMS, "hub"):
         cmd = uv_cmd(sysdir(s), env_files(s, PREP_DAY, login="owner" if s == "hub" else "app"), (s, "reset"), mssql=True)
@@ -394,7 +394,7 @@ def step1() -> None:
     if p.returncode != 0:
         raise RuntimeError("짝짓기 실패:\n" + p.stdout[-800:] + p.stderr[-800:])
 
-    stage("① 서버 기동(기준일 2027-01-18)")
+    stage("① 서버 기동(기준일 2026-12-18)")
     start_systems(PREP_DAY)
 
     stage("① 실연동 새 거래 흐름(live_e2e.py, SQL Server)")
@@ -444,7 +444,7 @@ def step1() -> None:
 
 def nightly_backup() -> None:
     """02 7.1절 ②의 야간 작업 자리(실연동 점검 4.9 S3·S4): ①에 하면 ③의 '24시간 안에 전체 백업'이 늘 실패한다."""
-    stage("② 야간 작업 자리(2027-01-19): 백업 전체·로그·첨부 → 복구 시험(plant-mssql-rt) → 앵커")
+    stage("② 야간 작업 자리(2026-12-19): 백업 전체·로그·첨부 → 복구 시험(plant-mssql-rt) → 앵커")
     # 로그 백업도 한 번: 운영 주기(30분)를 흉내 낸다. 없으면 수집기가 "마지막 로그 백업 없음"(중)을 다섯 DB에 낸다(AI 02 3.2절 서버 줄)
     benv = base_env(PLANTBACKUP_DEMO_TODAY=DAY)
     bfiles = ["../../.env", "backup.local.env"]
@@ -501,7 +501,7 @@ def collector_once() -> None:
 
 
 def step2() -> None:
-    stage("② 다음 날(2027-01-19): 다섯 시스템과 허브를 기준일만 바꿔 다시 띄움(DB 그대로, 허브는 사내 모델 경로를 켠 임시 hub.toml)")
+    stage("② 다음 날(2026-12-19): 다섯 시스템과 허브를 기준일만 바꿔 다시 띄움(DB 그대로, 허브는 사내 모델 경로를 켠 임시 hub.toml)")
     stop_systems()
     start_systems(DAY)
     r = db("hub", DAY, {"cfg": "select seq, detail from au_event where event = N'설정변경' order by seq"})
@@ -514,7 +514,7 @@ def step2() -> None:
     run_sys("hub", DAY, "hub", "job", "run", "AU.VERIFY")
     r = db("hub", DAY, {"v": "select seq, result, detail from au_event where event = N'무결성검사' order by seq"})
     check(r["v"] and r["v"][-1]["result"] == "통과", f"AU.VERIFY 무결성 검사 {r['v'][-1]['result'] if r['v'] else '없음'}")
-    stage("② 수집기 1회(기준일 2027-01-19, 아침 점검 전)")
+    stage("② 수집기 1회(기준일 2026-12-19, 아침 점검 전)")
     collector_once()
 
 
@@ -552,7 +552,7 @@ def step3() -> dict:
     loc = d.get("local") or {}
     check(st == 200 and loc.get("usable") is True, f"게이트웨이: 사내 모델 usable={loc.get('usable')} routing={d.get('routing')}")
 
-    stage("③ 아침 점검 에이전트 등록·설치·기동 → OPS.MORNING 수동 실행(since 2027-01-18 00:00)")
+    stage("③ 아침 점검 에이전트 등록·설치·기동 → OPS.MORNING 수동 실행(since 2026-12-18 00:00)")
     agent_env = AGENTS / "ops_morning" / ".env"
     p = run_sys("hub", DAY, "hub", "agent", "setup", str(AGENTS / "ops_morning" / "manifest.json"), "--env-file", str(agent_env))
     say("  " + p.stdout.strip())
@@ -732,7 +732,7 @@ def check_briefing(ctx: dict) -> None:
         check(VPN_TEXT not in prompt, "사외 프롬프트에 경보 ③(대외비) 자유 글 본문 없음(메타데이터만)")
     check(ITOPS not in prompt and "서동민" not in prompt, "프롬프트에 사번·성명 없음(가명 토큰)")
     # S7(01 4.4절 2026-12-12 수정): 주입 의심 경보 ①의 자유 글은 사내 모델에도 가지 않는다. 메타데이터는 간다
-    check(all(w not in prompt for w in INJECTION_WORDS) and "[AI에게 하는 말로 보여 글을 가림]" in prompt and "demo-mailsec-20270118-001" in prompt,
+    check(all(w not in prompt for w in INJECTION_WORDS) and "[AI에게 하는 말로 보여 글을 가림]" in prompt and "demo-mailsec-20261218-001" in prompt,
           "사내 프롬프트에 경보 ①의 지시문·주소 없음([AI에게 하는 말로 보여 글을 가림]), 출처 사건 ID 등 메타데이터는 있음")
     check(d.get("suspect_withheld") == 1, f"감사 LLM호출 suspect_withheld {d.get('suspect_withheld')}")
     views = [v["agent_view"] or "" for v in r["views"]]
@@ -804,7 +804,7 @@ def step4() -> None:
     no = d.get("approval_no")
     NUMS["approval_no"] = no
     check(st == 200 and d.get("state") == "요청됨", f"승인 건 {no} 요청됨")
-    sample_check(no == f"A-{DAY.replace('-', '')}-001", f"승인 번호가 견본 A-20270119-001과 같음({no})", "채번이 다르다")
+    sample_check(no == f"A-{DAY.replace('-', '')}-001", f"승인 번호가 견본 A-20261219-001과 같음({no})", "채번이 다르다")
 
     stage("④-3 서동민(120015) 승인함: 근거 확인 → 2단계 인증 → 승인 → 승인 실행기가 PMS 잠금 해제")
     seo = hub_login(ITOPS, PASSWORDS[ITOPS], EMAILS[ITOPS])

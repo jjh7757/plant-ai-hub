@@ -86,10 +86,10 @@ def items(s, rule_cd: str, pjt_seq: int | None = None) -> list[NtItem]:
     q = select(NtItem).join(NtRule, NtRule.rule_seq == NtItem.rule_seq).where(NtRule.rule_cd == rule_cd).order_by(NtItem.item_seq)
     if pjt_seq is not None:
         q = q.where(NtItem.pjt_seq == pjt_seq)
-    else:  # 시연 seed(HRS-260302-001)의 알림은 거른다
+    else:  # 시연 seed(HRS-260202-001)의 알림은 거른다
         from pms.modules.pj.models import PjProject
 
-        q = q.where(NtItem.pjt_seq.not_in(select(PjProject.pjt_seq).where(PjProject.erp_pjt_no == "HRS-260302-001")) | NtItem.pjt_seq.is_(None))
+        q = q.where(NtItem.pjt_seq.not_in(select(PjProject.pjt_seq).where(PjProject.erp_pjt_no == "HRS-260202-001")) | NtItem.pjt_seq.is_(None))
     return list(s.scalars(q))
 
 

@@ -160,7 +160,7 @@ from mes.modules.md.models import MdWorker
 
 WO_PATH = "/if/v1/mes/work-orders"
 RW_PATH = "/if/v1/mes/rework-orders"
-ITEM_HPEV = "HRS-260302-001-02-HPEV"
+ITEM_HPEV = "HRS-260202-001-02-HPEV"
 
 
 def erp_body(wo_no: str = "T00000001", seq_no: int = 1, *, plan_no: str = "T-PLN-0001", proc_cd: str = "P50",
@@ -174,10 +174,10 @@ def erp_body(wo_no: str = "T00000001", seq_no: int = 1, *, plan_no: str = "T-PLN
         "proc_cd": proc_cd, "routing_cd": "CWELD", "routing_rev": "01", "step_no": step_no, "is_last_proc": is_last_proc,
         "wc_cd": wc_cd, "wo_qty": wo_qty, "unit_cd": "EA", "wo_date": "2027-01-10", "work_date": work_date,
         "due_date": due_date, "work_kind": code("6011", work_kind), "status": status, "is_stopped": is_stopped,
-        "plan_no": plan_no, "pjt_no": "HRS-260302-001", "pjt_name": "청솔복합 2단계 HRSG 제작", "cust_name": "청솔에너지(주)",
-        "unit_no": "HRS-260302-001-02", "unit_name": "청솔복합 2단계 HRSG 제작 2호기", "unit_due_date": "2027-06-30",
+        "plan_no": plan_no, "pjt_no": "HRS-260202-001", "pjt_name": "청솔복합 2단계 HRSG 제작", "cust_name": "청솔에너지(주)",
+        "unit_no": "HRS-260202-001-02", "unit_name": "청솔복합 2단계 HRSG 제작 2호기", "unit_due_date": "2027-06-30",
         "wbs_key": "00000000-0000-0000-0000-00000000T453", "wbs_no": "4.5.3", "wbs_name": "[2호기] 고압 모듈 용접",
-        "drawing_no": "D-HRS260302-HPEV-001", "sec_grade": sec_grade, "data_origin": 1,
+        "drawing_no": "D-HRS260202-HPEV-001", "sec_grade": sec_grade, "data_origin": 1,
     }
     body.update(kw)
     return body

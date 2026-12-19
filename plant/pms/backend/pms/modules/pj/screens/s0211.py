@@ -9,7 +9,7 @@
 
 | 응답 | 뜻 |
 |---|---|
-| `head` | `{pjt_seq, pjt_name, base{snap_seq, label, …}, compare{…}, summary{added, deleted, changed, project_plan_to_delta, ship[…]}, snapshots[list_snapshots 줄], snapshot_count, notice, no_snapshots}` — 콤보의 줄은 `snapshots[].label`(`2027-01-14 17:40 · 변경계획 저장(BL01) · 김도윤`), 기준일 콤보의 맨 위는 `현재` |
+| `head` | `{pjt_seq, pjt_name, base{snap_seq, label, …}, compare{…}, summary{added, deleted, changed, project_plan_to_delta, ship[…]}, snapshots[list_snapshots 줄], snapshot_count, notice, no_snapshots}` — 콤보의 줄은 `snapshots[].label`(`2026-12-14 17:40 · 변경계획 저장(BL01) · 김도윤`), 기준일 콤보의 맨 위는 `현재` |
 | 시트 `rows` | 열: `change_cd`(변경: 추가됨·삭제됨·변경됨, 코드 2012)·`disp_id`·`task_name_base/_cmp`·`task_type_cd_base/_cmp`·`plan_days_…`·`plan_from_…`·`plan_to_…`·`act_from_…`·`act_to_…`·`done_rate_…`·`assignee_text_…`·`pred_text_…`(`_base` = 기준일, `_cmp` = 비교일). `changed_fields`(숨은 열)에 든 칸을 노란 바탕으로 칠한다(`task_name`·`task_type_cd`·`plan_days`·`plan_from`·`plan_to`·`act_from`·`act_to`·`done_rate`·`assignee_text`·`pred_keys`(= 선행작업 열)·`parent_key`) |
 | 시트 `ship` | 호기 출하 마일스톤 변화 `{unit_seq, erp_unit_no, base_plan_to, compare_plan_to, delta_days}` |
 """

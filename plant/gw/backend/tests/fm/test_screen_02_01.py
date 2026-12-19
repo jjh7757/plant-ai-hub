@@ -184,7 +184,7 @@ def test_51_detail_no_head_tab(adm, db):  # [번호 머리] 탭: 지금 머리, 
     year = clock.today().year
     assert (h["no_head"], h["no_stem"], h["no_last"]) == ("GDR", f"GDR-{year}-", 0)
     [x] = r["sheets"]["hist"]["rows"]
-    assert (x["no_head"], x["valid_from"], x["valid_to"], x["reason"]) == ("GDR", "2026-03-02", None, "양식 만들기")
+    assert (x["no_head"], x["valid_from"], x["valid_to"], x["reason"]) == ("GDR", "2026-02-02", None, "양식 만들기")
     with db() as s:
         assert next_no("AP_DOC_NO", clock.today(), "GDR", session=s).startswith(f"GDR-{year}-0001")
         assert next_no("AP_DOC_NO", clock.today(), "GDR", session=s).endswith("0002")

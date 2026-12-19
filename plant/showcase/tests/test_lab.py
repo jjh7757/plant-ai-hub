@@ -529,7 +529,7 @@ def test_장비의_한_문제가_어떤_오류를_내도_나머지는_되돌린�
 def test_조치_서버에_시연_날짜가_들어온다():
     c = (Path(__file__).resolve().parents[1] / "docker-compose.yml").read_text(encoding="utf-8").replace("\r\n", "\n")
     r = re.split(r"^  respond:\s*$", c, flags=re.M)[1].split("\n  lab-relay:", 1)[0]
-    assert "LAB_DEMO_TODAY: ${SHOWCASE_TODAY:-2027-01-19}" in r
+    assert "LAB_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}" in r
 
 
 def test_장비가_꺼진_서버에서는_장비의_문제를_일으키지_않고_되돌리기만_한다(lab, monkeypatch):

@@ -50,7 +50,7 @@ def test_query_requires_plant_and_filters(erp_call, db, make_user, login_as):  #
     assert len(_q(c, plant, heat_no="S1").json()["sheets"]["issue"]["rows"]) == 1
     assert len(_q(c, plant, item_name="보일러 튜브", erp_out_no="TO20260301").json()["sheets"]["issue"]["rows"]) == 2
     assert _q(c, plant, item_name="없는품명", erp_out_no="TO20260301").json()["sheets"]["issue"]["rows"] == []
-    assert len(_q(c, plant, recv_kind=code("3518", "원자재"), pjt_no="HRS-260302", erp_out_no="TO20260301").json()["sheets"]["issue"]["rows"]) == 2
+    assert len(_q(c, plant, recv_kind=code("3518", "원자재"), pjt_no="HRS-260202", erp_out_no="TO20260301").json()["sheets"]["issue"]["rows"]) == 2
     assert _q(c, plant, out_from="2028-01-01").json()["sheets"]["issue"]["rows"] == []
 
 

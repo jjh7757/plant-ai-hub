@@ -4,7 +4,7 @@
 from pms.modules.sy.services import nt_put, nt_extractor
 
 nt_put("WK-OVERRUN-2W", [pm_user_seq], {"pjt_seq": 7, "ref_table": "wk_overrun", "ref_seq": 3},
-       {"pjt_no": "HRS-260302-001", "task_name": "2호기 고압 모듈 용접"}, dedup_key=task_key)
+       {"pjt_no": "HRS-260202-001", "task_name": "2호기 고압 모듈 용접"}, dedup_key=task_key)
 
 @nt_extractor("WK-DELAY-DAILY")          # 일일·주간 규칙의 대상 추출 처리(NT.DAILY가 부른다)
 def delay_targets(base_date): return [(recipients, target, params, dedup_key, importance, merge_key), ...]
@@ -117,7 +117,7 @@ def nt_put(rule_cd: str, recipients: list[int] | tuple[int, ...], target: dict |
     6. 부르는 쪽의 트랜잭션 안에서 쓴다(커밋하지 않는다). 업무가 되돌려지면 알림도 생기지 않는다.
 
     `target` = `{pjt_seq, ref_table, ref_seq, task_key}`(모두 선택), `params` = 줄·링크 틀에 채울 값.
-    `importance`는 코드값 또는 이름(`"긴급"`), `merge_key`는 합치기 키(`NCR:NCR-2027-0031`, 7.8절).
+    `importance`는 코드값 또는 이름(`"긴급"`), `merge_key`는 합치기 키(`NCR:NCR-2026-0031`, 7.8절).
     `screen_only=True`면 이 호출의 수신자에게는 화면 알림만 넣고 메일은 만들지 않는다(메일 상태 `메일없음`).
     같은 규칙에서 수신자마다 채널이 다를 때 쓴다(03 7.15절: Over-run 2주 이상은 PM에게 메일·화면, PMO에게는 화면만).
     """

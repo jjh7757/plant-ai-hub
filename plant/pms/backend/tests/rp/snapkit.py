@@ -17,7 +17,7 @@ from .test_cost_calc import p1_rows
 D = date(2027, 1, 18)
 RID = "44444444-4444-4444-4444-444444444444"
 NO1 = "SNAP-HRS-001"
-NCR_NO = "NCR-2027-0031"
+NCR_NO = "NCR-2026-0031"
 
 
 def plan_at(d: date) -> float:

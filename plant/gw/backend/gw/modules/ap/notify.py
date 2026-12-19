@@ -39,7 +39,7 @@ def base_params(s: Session, doc: ApDoc, **extra: Any) -> dict[str, Any]:
     p: dict[str, Any] = {k: "" for k in PARAM_DESC}
     p.update(drafter_name=snap_of(s, doc.drafter_emp_no)["name"], drafter_label=doc.drafter_label, doc_title=doc.title,
              form_name=doc.form_name, doc_id=doc.doc_id or "", doc_no=doc.doc_no or "미부여",
-             drafted_at=(doc.submitted_at if doc.submitted_at else ""))  # 견본: 기안일 2027-01-15 14:20
+             drafted_at=(doc.submitted_at if doc.submitted_at else ""))  # 견본: 기안일 2026-12-15 14:20
     p.update(extra)
     return p
 
@@ -143,7 +143,7 @@ def notify_reject(s: Session, doc: ApDoc, lines: list[ApLine], line: ApLine) -> 
     for ln in _handled(s, lines, before=line.line_no):
         rec += _people(s, ln)
     p = base_params(s, doc, actor_label=_name_title(s, line.actor_emp_no or line.emp_no), ended_at=doc.ended_at,
-                    comment=line.comment or "")  # 견본: 반려일 2026-11-17 10:20
+                    comment=line.comment or "")  # 견본: 반려일 2026-10-17 10:20
     return put(s, "AP-REJECT", rec, doc, p, doc_key(doc))
 
 

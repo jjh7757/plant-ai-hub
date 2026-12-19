@@ -28,13 +28,15 @@ from pms.modules.sy.services import config, set_config, user_by_emp_no
 DAY = date(2027, 1, 12)  # 화요일
 NOON = datetime(2027, 1, 12, 9, 0, 0)
 
-# 01 4.10절 김도윤이 받는 2027-01-12 09:00 메일의 본문 (글자까지 같아야 한다)
+# 01 4.10절 김도윤이 받는 메일의 본문 (글자까지 같아야 한다). 시나리오를 한 달 앞당겨(2026-12-19) 2027-01-12 → 2026-12-12다.
+# 설계서(`docs/설계/20-PMS/01-기본관리.md`)의 견본은 아직 옛 날짜라 `test_4_10_sample_in_the_design_doc_is_the_same_text`는 옛 견본과 견준다.
+SAMPLE_DAY, SAMPLE_AT = date(2026, 12, 12), datetime(2026, 12, 12, 9, 0, 0)
 SAMPLE = (
-    "[PMS] 2027-01-12 오늘의 알림" + " " * 27 + "기준 2027-01-12 09:00\n"
+    "[PMS] 2026-12-12 오늘의 알림" + " " * 27 + "기준 2026-12-12 09:00\n"
     "김도윤님, 즉시 확인할 알림이 1건 있습니다.\n"
     "\n"
     "■ 공정 부적합(NCR) 발행 (높음)\n"
-    "  [HRS-260302-001] 청솔복합 2단계 HRSG 제작 · NCR-2027-0031 2호기 고압 모듈\n"
+    "  [HRS-260202-001] 청솔복합 2단계 HRSG 제작 · NCR-2026-0031 2호기 고압 모듈\n"
     "  원주 용접부 RT 불합격(보수) — GR4 제작 점검 블로커\n"
     + " " * 34 + "(함께: 심각도 H 이슈 등록, GR 블로커 지정) [바로가기]\n"
     "\n"
@@ -117,10 +119,10 @@ def _ncr_rules(db):
 
 
 def _put_ncr(db, user):
-    p = dict(pjt_no="HRS-260302-001", pjt_name="청솔복합 2단계 HRSG 제작", ncr_no="NCR-2027-0031",
+    p = dict(pjt_no="HRS-260202-001", pjt_name="청솔복합 2단계 HRSG 제작", ncr_no="NCR-2026-0031",
              title="2호기 고압 모듈 원주 용접부 RT 불합격(보수)")
     for cd in ("T-MF-01", "T-IS-02", "T-IS-05"):
-        put(db, cd, [user], key=f"{cd}:1", base=date(2027, 1, 11), merge="NCR:NCR-2027-0031", **p)
+        put(db, cd, [user], key=f"{cd}:1", base=date(2026, 12, 11), merge="NCR:NCR-2026-0031", **p)
 
 
 def _kim(db) -> int:
@@ -132,14 +134,14 @@ def test_4_10_kim_doyun_daily_mail_matches_the_sample_to_the_letter(app, db):  #
     _ncr_rules(db)
     kim = _kim(db)
     _put_ncr(db, kim)
-    st = daily(db)
-    (m,) = [x for x in mails(db, kim) if x.subject == "[PMS] 2027-01-12 오늘의 알림"]  # 시연 seed가 만든 다른 날의 메일은 거른다
+    st = daily(db, SAMPLE_DAY, SAMPLE_AT)
+    (m,) = [x for x in mails(db, kim) if x.subject == "[PMS] 2026-12-12 오늘의 알림"]  # 시연 seed가 만든 다른 날의 메일은 거른다
     assert mail_text(m.body_html) == SAMPLE
-    assert m.subject == "[PMS] 2027-01-12 오늘의 알림" and code_name(m.mail_group_cd) == "일일 알림 메일"
+    assert m.subject == "[PMS] 2026-12-12 오늘의 알림" and code_name(m.mail_group_cd) == "일일 알림 메일"
     assert m.to_addr == "doyun.kim@example.local" and m.item_count == 3 and code_name(m.status_cd) == "발송"
-    assert 'href="https://pms.example.local/ncr/NCR-2027-0031">[바로가기]</a>' in m.body_html  # 바로가기 = 시스템 주소 + 링크
+    assert 'href="https://pms.example.local/ncr/NCR-2026-0031">[바로가기]</a>' in m.body_html  # 바로가기 = 시스템 주소 + 링크
     assert st.mails >= 1 and st.sent >= 1
-    assert [mm.subject for mm in mailer().sent if mm.to == "doyun.kim@example.local"] == ["[PMS] 2027-01-12 오늘의 알림"]
+    assert [mm.subject for mm in mailer().sent if mm.to == "doyun.kim@example.local"] == ["[PMS] 2026-12-12 오늘의 알림"]
     assert {code_name(i.mail_status_cd) for i in items(db, user_seq=kim) if i.mail_seq == m.mail_seq} == {"발송"}
     assert len([i for i in items(db, user_seq=kim) if i.mail_seq == m.mail_seq]) == 3  # 시연 seed가 쌓은 다른 알림은 거른다
 
@@ -149,8 +151,10 @@ def test_4_10_sample_in_the_design_doc_is_the_same_text():  # 설계서의 견�
     if not doc.exists():
         pytest.skip("설계서 파일이 없다")
     text = doc.read_text(encoding="utf-8")
-    m = re.search(r"김도윤이 받는 2027-01-12 09:00 메일의 본문.*?```\n(.*?)\n```", text, re.S)
-    assert m is not None and m.group(1) == SAMPLE
+    m = re.search(r"김도윤이 받는 (2027-01-12|2026-12-12) 09:00 메일의 본문.*?```\n(.*?)\n```", text, re.S)
+    old = m and m.group(1) == "2027-01-12"  # 설계서를 아직 옮기지 않았으면 옛 날짜·옛 프로젝트 번호로 견준다
+    want = SAMPLE.replace("2026-12-12", "2027-01-12").replace("HRS-260202-001", "HRS-260302-001").replace("NCR-2026-0031", "NCR-2027-0031") if old else SAMPLE
+    assert m is not None and m.group(2) == want
 
 
 # ---------------------------------------------------------------- 묶기
@@ -618,7 +622,7 @@ def test_5_9_preview_fills_templates_with_sample_values_and_test_send_goes_only_
     with db() as s:
         r = s.scalars(select(NtRule).where(NtRule.rule_cd == "T-V1")).one()
         pv = preview(s, r)
-        assert pv["title"] == "[PMS] HRS-260302-001 2호기 고압 모듈 조립" and pv["line"] == "[HRS-260302-001] 2호기 고압 모듈 조립이 〈mystery〉 중"
+        assert pv["title"] == "[PMS] HRS-260202-001 2호기 고압 모듈 조립" and pv["line"] == "[HRS-260202-001] 2호기 고압 모듈 조립이 〈mystery〉 중"
         assert pv["link"] == "https://pms.example.local/p/1"
         m = send_test(s, r, s.get(SyUser, me))
         assert code_name(m.status_cd) == "발송" and m.to_addr == "tester@example.invalid" and m.subject.startswith("[시험] ")

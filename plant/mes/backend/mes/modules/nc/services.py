@@ -123,7 +123,7 @@ def ncr_repair_allowed(ncr_seq: int, *, session: Session | None = None) -> dict:
     출력(dict, 키는 설계서 그대로): `{ok, message, ncr_no, defect_text, disposition, consent_required, consent_at}`.
     `ok` 조건(모두 만족): 상태 `처리중`·처리유형 `보수`·`재작업`·세부 진행 `보수대기`·`보수중` / 공인검사원 회부가 필요하면(`nc.ai_consent_kinds`) 지금 처리유형·차수의
     그 응답이 `동의`·`조건부동의` / 발주처 동의가 필요하면(`nc.owner_approval_kinds`, ITP 보수 활동의 발주처 포인트) 그 응답도 동의.
-    거짓이면 `message`에 빠진 것(예 "공인검사원 동의 대기 — NCR-2027-0031"). 부적합이 없으면 `ok` 거짓, `message` = "부적합 없음".
+    거짓이면 `message`에 빠진 것(예 "공인검사원 동의 대기 — NCR-2026-0031"). 부적합이 없으면 `ok` 거짓, `message` = "부적합 없음".
     """
     from .ncr_services import ncr_repair_allowed as impl
 

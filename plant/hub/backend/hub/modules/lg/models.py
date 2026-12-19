@@ -3,7 +3,7 @@
 - `lg_switch`: 전체 차단 스위치(화면 값). 실제로 켜져 있는지는 `hub.toml`의 `lg.enabled`와 이 값이 **둘 다** 켬일 때다.
   파일에서 끄면 화면에서 켤 수 없다(파일이 더 센 쪽).
 - `lg_breaker`: 회로 차단기(공급자마다 한 줄). 창 통계는 감사 기록 `LLM호출`에서 센다(결과 `성공`·`공급자실패`).
-- `lg_quota`: 한도 사용량. 에이전트는 날짜(`D2027-01-19`), 직원은 시간(`H2027-01-19T07`) 단위로 센다.
+- `lg_quota`: 한도 사용량. 에이전트는 날짜(`D2026-12-19`), 직원은 시간(`H2026-12-19T07`) 단위로 센다.
 - `lg_scope_pin`: 실행 범위의 사내 전용 표시(04 3.3절). `lg_model`: 사내 모델 반입 기록(04 6.3절).
 - `lg_invest_turn`: 단계별 조사의 모델 호출 한 번에 한 줄(06 4절).
 """
@@ -44,7 +44,7 @@ class LgQuota(Base, CompanyMixin):
     __tablename__ = "lg_quota"
     __table_args__ = (UniqueConstraint("period", "subject_kind", "subject"),)
     quota_seq: Mapped[int] = mapped_column(Int, primary_key=True, autoincrement=True)
-    period: Mapped[str] = mapped_column(Str(20))  # D2027-01-19 · H2027-01-19T07
+    period: Mapped[str] = mapped_column(Str(20))  # D2026-12-19 · H2026-12-19T07
     subject_kind: Mapped[str] = mapped_column(Char(1))  # A 에이전트 · E 직원
     subject: Mapped[str] = mapped_column(Str(40))  # 에이전트 코드 · 사번
     calls: Mapped[int] = mapped_column(Int, default=0)

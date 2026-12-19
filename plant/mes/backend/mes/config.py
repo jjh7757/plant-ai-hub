@@ -38,7 +38,7 @@ class Settings:
     secure_cookie: bool
     attach_dir: str
     mail_log: str
-    demo_today: str = ""  # `MES_DEMO_TODAY=2027-01-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
+    demo_today: str = ""  # `MES_DEMO_TODAY=2026-12-18`: 시연 기준일로 "오늘"을 옮긴다(비면 실제 날짜)
     port: int = 8300
     cookie_name: str = "mes_session"
 

@@ -63,7 +63,7 @@ def test_receive_confirm_own_made_goes_identified_with_warning(erp_call, db):  #
         plan = make_plan(s, "TL-PLAN-9401")
         s.add(MtProdLot(lot_no="TL-PLAN-9401-01", plant_seq=plan.plant_seq, plan_seq=plan.plan_seq, item_seq=plan.item_seq, qty=Decimal("1"),
                         is_default=True, status=code("3517", "생산중", session=s)))
-    iss = _new_issue(erp_call, db, "TO20260103", item="HRS-260302-001-02-HPEV", lot="TL-PLAN-9401-01", unit="EA", qty="1", heat=None)
+    iss = _new_issue(erp_call, db, "TO20260103", item="HRS-260202-001-02-HPEV", lot="TL-PLAN-9401-01", unit="EA", qty="1", heat=None)
     with db() as s:
         r = ts.mt_issue_receive(iss, worker_seq=1, session=s)
         assert r["recv_status_name"] == "식별완료" and r["warnings"] and "완성" in r["warnings"][0]
@@ -91,7 +91,7 @@ def test_issue_tag_number_fields_and_split(erp_call, db):  # 03 7.13: 번호 MI+
         assert (t.lot_no, t.heat_no, t.mill_cert_no, t.unit_cd, t.qty, t.remain_qty, t.used_qty) == ("TL-LOT-0001", "T-HEAT-F1", "T-MTC-F1", "M", Decimal("10"),
                                                                                                           Decimal("10"), Decimal("0"))
         assert t.status == code("3511", "발행", session=s) and t.issued_by == 9 and t.issue_term_seq == 2 and t.location == "랙 R-1"
-        assert t.pjt_no == "HRS-260302-001" and t.unit_no == "2" and t.sec_grade == code("1511", "사내", session=s)
+        assert t.pjt_no == "HRS-260202-001" and t.unit_no == "2" and t.sec_grade == code("1511", "사내", session=s)
         i = s.get(MtIssue, iss)
         assert i.tagged_qty == Decimal("18") and i.recv_status == code("3509", "수령", session=s)
         with pytest.raises(ts.MtReject) as e:  # 남은 6 초과

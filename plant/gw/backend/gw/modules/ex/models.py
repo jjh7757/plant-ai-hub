@@ -86,7 +86,7 @@ class ExDraft(Base, AuditMixin):
         Index("ix_ex_draft_kind_no_round", "doc_kind_cd", "erp_doc_no", "appr_round"),
     )
     draft_seq = pk(Int, auto=True)
-    draft_no = req(Str(20), unique=True)  # EX20261118-0001
+    draft_no = req(Str(20), unique=True)  # EX20261018-0001
     map_seq = req(Int)
     doc_kind_cd = req(Str(30))
     erp_doc_no = req(Str(30))

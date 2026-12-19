@@ -35,7 +35,7 @@
 
 ```
 {"tpl_cd": "TPL_APPR", "tpl_rev": 1, "parts": [
-  {"part_no": 1, "kind": "머리표", "src": "입력", "items": [{"key": "exec_date", "label": "집행 예정일", "value": "2027-01-25"}]},
+  {"part_no": 1, "kind": "머리표", "src": "입력", "items": [{"key": "exec_date", "label": "집행 예정일", "value": "2026-12-25"}]},
   {"part_no": 2, "kind": "명세표", "src": "입력", "cols": [{"key": "amount", "label": "금액", "type": "금액", "sum": true}],
    "rows": [{"item": "용접 보호구", "qty": 40, "unit_price": 35000, "amount": 1400000}], "total": {"amount": 1400000}},
   {"part_no": 3, "kind": "자유 본문", "src": "입력", "html": "<p>…</p>"}]}

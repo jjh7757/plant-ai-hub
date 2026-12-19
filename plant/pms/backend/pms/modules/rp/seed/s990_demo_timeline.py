@@ -1,19 +1,19 @@
-"""시연 타임라인: 시연 프로젝트 `HRS-260302-001`의 사건을 날짜 순서대로 모든 모듈의 처리로 흘려 D(2027-01-18)에 이른다.
+"""시연 타임라인: 시연 프로젝트 `HRS-260202-001`의 사건을 날짜 순서대로 모든 모듈의 처리로 흘려 D(2026-12-18)에 이른다.
 
-BL00 저장(2026-03-16, `pj/s900`) 뒤의 일이다. 각 사건은 `demo.at`으로 시각을 고정하고, 사람이 한 일은 그 사람의 실행 문맥으로, ERP가 한 일은 연동 수신 처리로,
+BL00 저장(2026-02-16, `pj/s900`) 뒤의 일이다. 각 사건은 `demo.at`으로 시각을 고정하고, 사람이 한 일은 그 사람의 실행 문맥으로, ERP가 한 일은 연동 수신 처리로,
 날짜가 지나며 도는 것은 아침 배치(`demo.morning`)로 돌린다. 사건 도우미는 `wk/s910`, `gr/s920`, `mf/s930`, `rp/s940`에 있다.
-여러 모듈의 사건이 한 날짜 줄에 섞여 있어(예: 2027-01-12에 NCR 처리중 → Over-run 등록 → 리스크 재평가) 모듈별 seed 파일로 나누지 않고 여기서 한 줄로 흘린다.
+여러 모듈의 사건이 한 날짜 줄에 섞여 있어(예: 2026-12-12에 NCR 처리중 → Over-run 등록 → 리스크 재평가) 모듈별 seed 파일로 나누지 않고 여기서 한 줄로 흘린다.
 
 사건 목록(시나리오 5절, 설계서 02 7.16·03 4.6·04 4.6·05 7.9·06 4.7):
-- 2026-03 ~ 12: 계획완료한 말단의 실적 승인, GR1 통과(03-27), GR2 반려(08-28) → 조건부통과(09-04) → 조건 이행·확인, 리스크 R-001~R-004, 월말 집계,
-  비용·공수 월별 수신, 가공품 발주(11-20)·튜브 입고(11-30), 1호기 납품(12-15)
-- 2026-12-21 ~ 2027-01-18: 가공품 납품예정일 변경 두 번, 착수지연 자동 이슈, 이슈 I-003, ERP 제작 실적, NCR-2027-0031, Over-run 21일,
+- 2026-02 ~ 12: 계획완료한 말단의 실적 승인, GR1 통과(03-27), GR2 반려(07-28) → 조건부통과(08-04) → 조건 이행·확인, 리스크 R-001~R-004, 월말 집계,
+  비용·공수 월별 수신, 가공품 발주(10-20)·튜브 입고(10-31), 1호기 납품(11-15)
+- 2026-11-21 ~ 2026-12-18: 가공품 납품예정일 변경 두 번, 착수지연 자동 이슈, 이슈 I-003, ERP 제작 실적, NCR-2026-0031, Over-run 21일,
   Catch-Up CU-001 → 변경계획 BL01, 아침 배치와 집계
 
 **ERP가 보낸 것은 손으로 만들지 않는다.** ERP 시연 DB의 연동 대기열에서 뽑은 실제 본문 전부(`pms/demo_fixture/erp_outbox.json`: IF-PMS-01·02·03·06·07·08·09·10, 89건)를
 ERP가 쌓은 시각(`created_at`)에 수신 처리로 넣는다(`_imports`). 시연 프로젝트의 IF-PMS-02 한 건만 WBS를 만들기 전에 필요해서 `pj/s900`이 먼저 넣는다.
 ERP 시연 seed가 바뀌면 견본만 다시 뽑는다(`plant/docs/시연-자료-대조.md` 4.3절). PMS 쪽 사건(사람이 한 일)은 ERP가 보낸 값과 시각이 맞도록 둔다
-(예: 제작 실적 40% 승인은 ERP가 40%를 보낸 01-08 15:11 뒤, RT 보고서는 ERP가 불합격 검사를 보낸 01-11 11:05 앞).
+(예: 제작 실적 40% 승인은 ERP가 40%를 보낸 12-08 15:11 뒤, RT 보고서는 ERP가 불합격 검사를 보낸 12-11 11:05 앞).
 """
 
 from __future__ import annotations
@@ -37,8 +37,8 @@ ORDER = 990
 
 PM, PMO = "150012", "080003"
 SEOHUN, SEOJUN, HANEUL, JIWOO, YUJIN = "170031", "190027", "200031", "160021", "210044"
-HISTORY_END = (2026, 12, 20)  # 계획완료가 이 날 이전인 말단은 계획대로 끝났다고 본다(02 7.16 ②의 가정)
-KEEP_OPEN = {"[2호기] 고압 튜브 벤딩·핀 가공"}  # 4.5.1은 12-19에 끝난다(02 7.16 ②)
+HISTORY_END = (2026, 11, 20)  # 계획완료가 이 날 이전인 말단은 계획대로 끝났다고 본다(02 7.16 ②의 가정)
+KEEP_OPEN = {"[2호기] 고압 튜브 벤딩·핀 가공"}  # 4.5.1은 11-19에 끝난다(02 7.16 ②)
 # 필수 산출물을 시연 이름으로 올리는 작업(04 4.6 산출물 표). 이름이 없으면 `{작업명} 결과 문서`
 DELIV_TITLES = {"승인도면 작성·제출": ("HRSG 일반배치도 승인도면", 3, "적합")}
 
@@ -89,7 +89,7 @@ def _owner(s, t: WbTask) -> str | None:
     return s.get(SyUser, a.user_seq).emp_no if a else None
 
 
-# ---------------------------------------------------------------- 2026-03 ~ 12: 계획대로 끝난 일
+# ---------------------------------------------------------------- 2026-02 ~ 12: 계획대로 끝난 일
 
 
 def _history(s, p, add) -> None:
@@ -97,20 +97,20 @@ def _history(s, p, add) -> None:
 
     gate_flag = code("2005", "Key", session=s)
     end = d(*HISTORY_END)
-    unit1_end = d(2026, 12, 18)
+    unit1_end = d(2026, 11, 18)
     for t in W.tasks(s, p.pjt_seq):
         if not t.is_leaf or t.task_flag_cd == gate_flag or t.plan_to is None:
             continue
         name = t.task_name or ""
         unit1 = name.startswith("[1호기]")
         if name in KEEP_OPEN:
-            a, b = t.plan_from, d(2026, 12, 19)
+            a, b = t.plan_from, d(2026, 11, 19)
         elif unit1:
-            a, b = t.plan_from, min(t.plan_to, unit1_end)  # 1호기는 납품했으므로 현장 인도 확인까지 끝났다(2026-12-15 납품)
+            a, b = t.plan_from, min(t.plan_to, unit1_end)  # 1호기는 납품했으므로 현장 인도 확인까지 끝났다(2026-11-15 납품)
         elif t.plan_to <= end:
             a, b = t.plan_from, t.plan_to
         elif name in ("[2호기] 중압 모듈 조립 (헤더 취부)", "[2호기] 저압 모듈 조립 (헤더 취부)"):
-            a, b = d(2027, 1, 4), d(2027, 1, 17)  # 중압·저압의 가공품은 제때 들어왔다(가정): 01-04 착수, 01-17 완료
+            a, b = d(2026, 12, 4), d(2026, 12, 17)  # 중압·저압의 가공품은 제때 들어왔다(가정): 12-04 착수, 12-17 완료
         else:
             continue
         key, owner = t.task_seq, _owner(s, t)
@@ -159,7 +159,7 @@ def _gates(p, add, st: _State) -> None:
         add(req_day, req_hhmm, req)
         add(decide_day, "10:00", dec)
 
-    gate_cycle("GR1", d(2026, 3, 25), "16:00", d(2026, 3, 27), "통과", "착수 요건을 충족했습니다.", "gr1-kickoff-review.pdf", "GR1 착수 검토 심사 보고서 v1")
+    gate_cycle("GR1", d(2026, 2, 25), "16:00", d(2026, 2, 27), "통과", "착수 요건을 충족했습니다.", "gr1-kickoff-review.pdf", "GR1 착수 검토 심사 보고서 v1")
 
     def gr2_v1(s):
         g = G.gate(s, pj, "GR2")
@@ -167,10 +167,10 @@ def _gates(p, add, st: _State) -> None:
         G.all_pass(s, g, PM)
         G.request(s, g, PM, "설계 검토를 요청합니다.")
 
-    add(d(2026, 8, 26), "16:00", gr2_v1)
-    add(d(2026, 8, 28), "10:00", lambda s: G.decide(s, G.gate(s, pj, "GR2"), PMO, "반려",
+    add(d(2026, 7, 26), "16:00", gr2_v1)
+    add(d(2026, 7, 28), "10:00", lambda s: G.decide(s, G.gate(s, pj, "GR2"), PMO, "반려",
                                                   "발주처 도면 승인 회신 2건 미반영, 4호기 덕트 지지대 제작도면 미발행"))
-    for day in (d(2026, 8, 29), d(2026, 9, 4)):  # I-001 게이트 지연 이슈: 지연 다음 날 생기고 판정 날 아침 지연 7일
+    for day in (d(2026, 7, 29), d(2026, 8, 4)):  # I-001 게이트 지연 이슈: 지연 다음 날 생기고 판정 날 아침 지연 7일
         add(day, "06:00", lambda s, day=day: demo.morning(s, day, snapshot=False, only=("gr.daily",)))
 
     def gr2_v2(s):
@@ -178,21 +178,21 @@ def _gates(p, add, st: _State) -> None:
         G.upload_report(s, g, PM, "gr2-design-review.pdf", "GR2 설계 검토 심사 보고서 v2(보완)")
         G.request(s, g, PM, "지적 사항을 보완했습니다. 재심사를 요청합니다.")
 
-    add(d(2026, 9, 2), "16:00", gr2_v2)
+    add(d(2026, 8, 2), "16:00", gr2_v2)
 
     def gr2_decide(s):
         g = G.gate(s, pj, "GR2")
         G.decide(s, g, PMO, "조건부통과", "4호기 덕트 지지대 도면 보완을 조건으로 통과합니다.",
-                 [{"cond_text": "4호기 덕트 지지대 도면 보완", "owner_user_seq": demo.uid(s, JIWOO), "due_date": d(2026, 10, 30)}])
+                 [{"cond_text": "4호기 덕트 지지대 도면 보완", "owner_user_seq": demo.uid(s, JIWOO), "due_date": d(2026, 9, 29)}])
 
-    add(d(2026, 9, 4), "10:00", gr2_decide)
+    add(d(2026, 8, 4), "10:00", gr2_decide)
 
     def fab_drawing_v1(s):
         t = _task(s, "제작도면 발행")
         st.risk["fab_doc"] = G.register_deliverable(s, pj, JIWOO, kind="제작도면", title="4호기 덕트 지지대 제작도면", task_seq=t.task_seq,
                                                     file_name="duct-support-unit4.pdf", text="4호기 덕트 지지대 제작도면 v1")
 
-    add(d(2026, 9, 3), "14:00", fab_drawing_v1)
+    add(d(2026, 8, 3), "14:00", fab_drawing_v1)
 
     def cond_done(s):
         from pms.modules.gr.models import GrCondition
@@ -210,32 +210,32 @@ def _gates(p, add, st: _State) -> None:
         G.cond_report(s, cond.cond_seq, JIWOO, "4호기 덕트 지지대 제작도면 v2 발행")
         G.evaluate_deliverable(s, st.risk["fab_doc"], PM, "적합")
 
-    add(d(2026, 10, 28), "11:00", cond_done)
-    add(d(2026, 10, 29), "10:00", lambda s: G.cond_confirm(s, st.cond_seq, PMO))
+    add(d(2026, 9, 27), "11:00", cond_done)
+    add(d(2026, 9, 28), "10:00", lambda s: G.cond_confirm(s, st.cond_seq, PMO))
 
     # 라이선서 설계 기준서(통제기술)
-    add(d(2026, 4, 6), "11:00", lambda s: G.register_deliverable(s, pj, JIWOO, kind="라이선서 설계 기준서", title="라이선서 HRSG 설계 기준", task_seq=None,
+    add(d(2026, 3, 6), "11:00", lambda s: G.register_deliverable(s, pj, JIWOO, kind="라이선서 설계 기준서", title="라이선서 HRSG 설계 기준", task_seq=None,
                                                                   file_name="licensor-design-basis.pdf", text="라이선서 HRSG 설계 기준 v1", grade="통제기술",
                                                                   origin="라이선서 제공"))
 
-    # 리스크 R-001 ~ R-004 (식별 2026-11-20 ~, R-004는 곧 해결)
+    # 리스크 R-001 ~ R-004 (식별 2026-10-20 ~, R-004는 곧 해결)
     def risks(s):
         stage = P.stage_tasks(s, pj)
         procure, make, insp = stage["조달"], stage["제작"], stage["검사·시험"]
         st.risk["R1"] = G.create_risk(s, pj, PM, class_cd="일정", title="고압 헤더 가공을 협력사 한 곳(대성정밀)에 맡김 — 소재 수급 차질 시 납기 지연",
                                       task_seq=procure.task_seq, prob="중", impact="상", response_cd="완화", owner_user_seq=demo.uid(s, HANEUL),
-                                      due_date=d(2026, 12, 31), response_plan="소재 선발주와 분할 납품을 협의한다")["risk_seq"]
+                                      due_date=d(2026, 11, 30), response_plan="소재 선발주와 분할 납품을 협의한다")["risk_seq"]
         st.risk["R2"] = G.create_risk(s, pj, PM, class_cd="기술", title="2~4호기 고압 모듈 용접 결함 재발 — 재작업으로 제작 일정 압박",
                                       task_seq=make.task_seq, prob="중", impact="중", response_cd="완화", owner_user_seq=demo.uid(s, SEOJUN),
-                                      due_date=d(2027, 2, 26), response_plan="용접사 자격 확인과 선행 시험편 검사")["risk_seq"]
+                                      due_date=d(2027, 1, 26), response_plan="용접사 자격 확인과 선행 시험편 검사")["risk_seq"]
         st.risk["R3"] = G.create_risk(s, pj, PM, class_cd="품질", title="발주처 입회 검사 일정 충돌로 수압시험 지연", task_seq=insp.task_seq,
-                                      prob="중", impact="중", response_cd="회피", owner_user_seq=demo.uid(s, YUJIN), due_date=d(2027, 3, 15),
+                                      prob="중", impact="중", response_cd="회피", owner_user_seq=demo.uid(s, YUJIN), due_date=d(2027, 2, 15),
                                       response_plan="입회 일정을 두 달 전에 확정한다")["risk_seq"]
         st.risk["R4"] = G.create_risk(s, pj, PM, class_cd="원가", title="수입 튜브 환율 상승", task_seq=procure.task_seq, prob="하", impact="중",
-                                      response_cd="수용", owner_user_seq=demo.uid(s, PM), due_date=d(2026, 6, 30))["risk_seq"]
+                                      response_cd="수용", owner_user_seq=demo.uid(s, PM), due_date=d(2026, 5, 31))["risk_seq"]
 
-    add(d(2026, 11, 20), "15:00", risks)
-    add(d(2026, 11, 27), "10:00", lambda s: G.resolve_risk(s, st.risk["R4"], PM, "튜브 발주를 고정 환율로 마쳐 위험이 해소되었다."))
+    add(d(2026, 10, 20), "15:00", risks)
+    add(d(2026, 10, 27), "10:00", lambda s: G.resolve_risk(s, st.risk["R4"], PM, "튜브 발주를 고정 환율로 마쳐 위험이 해소되었다."))
 
 
 # ---------------------------------------------------------------- ERP가 밤마다 보내는 것 (자재·납품·비용·공수)
@@ -259,10 +259,10 @@ def _imports(p, add) -> None:
                 mat.link_mat(s, mat_seq=m.mat_seq, proc_task_key=_task(s, "[2호기] 가공품 입고").task_key,
                              use_task_key=_task(s, "[2호기] 고압 모듈 조립 (헤더 취부)").task_key, user_seq=u)
 
-    add(d(2026, 11, 21), "10:00", link_mat)  # 가공품 발주(ERP 자재 본문 11-20 23:10) 다음 날
+    add(d(2026, 10, 21), "10:00", link_mat)  # 가공품 발주(ERP 자재 본문 10-20 23:10) 다음 날
 
 
-# ---------------------------------------------------------------- 2026-12-21 ~ 2027-01-18: 지연 시연 사례
+# ---------------------------------------------------------------- 2026-11-21 ~ 2026-12-18: 지연 시연 사례
 
 
 def _incident(p, add, st: _State) -> None:
@@ -271,29 +271,29 @@ def _incident(p, add, st: _State) -> None:
     B = "[2호기] 고압 모듈 조립 (헤더 취부)"
     RT = "[2호기] 고압 모듈 비파괴검사(RT)"
 
-    # 비파괴검사 용역 검사원 정민규(`X260012`)의 계정은 ERP가 2026-12-24 09:30에 IF-PMS-01로 보냈다(조직 seed s800이 그 행을 그대로 넣었다). 그 뒤 PM이 P1 팀 구성에 협력업체로 넣는다
+    # 비파괴검사 용역 검사원 정민규(`X260012`)의 계정은 ERP가 2026-11-24 09:30에 IF-PMS-01로 보냈다(조직 seed s800이 그 행을 그대로 넣었다). 그 뒤 PM이 P1 팀 구성에 협력업체로 넣는다
     def partner(s):
         with demo.as_user(s, PM):
             P.add_member(s, P.project(s), "X260012", ["협력업체"], PM)
 
-    add(d(2026, 12, 28), "10:00", partner)
-    add(d(2026, 12, 18), "09:00", lambda s: W.start(s, _task(s, A), SEOJUN))                      # 박서준 `작업시작`(ERP 제작 실적의 첫 통지 12-18 16:55 앞. ERP·MES가 12-18에 착수했다)
-    add(d(2027, 1, 7), "11:00", lambda s: G.register_issue(
+    add(d(2026, 11, 27), "10:00", partner)
+    add(d(2026, 11, 18), "09:00", lambda s: W.start(s, _task(s, A), SEOJUN))                      # 박서준 `작업시작`(ERP 제작 실적의 첫 통지 11-18 16:55 앞. ERP·MES가 11-18에 착수했다)
+    add(d(2026, 12, 7), "11:00", lambda s: G.register_issue(
         s, pj, HANEUL, type_cd="일정 지연", severity_cd="중요", title="고압 헤더 가공품 납품 지연", task_seq=_task(s, B).task_seq,
-        content="대성정밀(주)이 소재 입고 지연으로 가공품 납품예정일을 2027-01-08에서 2027-01-22로 다시 미뤘다.", action_user_seq=demo.uid(s, HANEUL),
-        want_date=d(2027, 1, 22)))
+        content="대성정밀(주)이 소재 입고 지연으로 가공품 납품예정일을 2026-12-08에서 2026-12-22로 다시 미뤘다.", action_user_seq=demo.uid(s, HANEUL),
+        want_date=d(2026, 12, 22)))
 
-    # ERP 제작 실적(IF-PMS-06)은 ERP가 작업지시 완료 때마다 보낸다(`_imports`). 작업지시 5건 중 2건 완료(40%)는 01-08 15:11에 처음 온다. PM은 그 뒤 마지막 40% 통지
+    # ERP 제작 실적(IF-PMS-06)은 ERP가 작업지시 완료 때마다 보낸다(`_imports`). 작업지시 5건 중 2건 완료(40%)는 12-08 15:11에 처음 온다. PM은 그 뒤 마지막 40% 통지
     # (16:55)까지 보고 승인한다(승인 값은 그 시점의 진행중 요청).
-    add(d(2027, 1, 8), "17:30", lambda s: W.approve_request(s, _task(s, A).task_seq, PM, "작업지시 5건 중 2건 완료 확인"))
+    add(d(2026, 12, 8), "17:30", lambda s: W.approve_request(s, _task(s, A).task_seq, PM, "작업지시 5건 중 2건 완료 확인"))
 
     def rt_report(s):
         t = _task(s, RT)
         G.register_deliverable(s, pj, YUJIN, kind="NDE 보고서", title="2호기 고압 모듈 RT 보고서 (불합격 포함)", task_seq=t.task_seq, file_name="rt-0107.pdf",
                                text="2호기 고압 모듈 원주 용접부 RT 불합격")
 
-    add(d(2027, 1, 11), "10:30", rt_report)  # RT 보고서(불합격 포함)를 올린 뒤 ERP가 불합격 검사(11:05)와 NCR 발행(11:20)을 보낸다
-    add(d(2027, 1, 12), "09:20", lambda s: G.reassess_risk(s, st.risk["R2"], SEOJUN, prob="상"))                         # RT 불합격 다음 날 재평가
+    add(d(2026, 12, 11), "10:30", rt_report)  # RT 보고서(불합격 포함)를 올린 뒤 ERP가 불합격 검사(11:05)와 NCR 발행(11:20)을 보낸다
+    add(d(2026, 12, 12), "09:20", lambda s: G.reassess_risk(s, st.risk["R2"], SEOJUN, prob="상"))                         # RT 불합격 다음 날 재평가
 
     def overrun(s):
         from pms.modules.mf.models import MfMat, MfNcr
@@ -301,11 +301,11 @@ def _incident(p, add, st: _State) -> None:
         ncr = s.scalars(select(MfNcr).where(MfNcr.ncr_no == M.NCR_NO)).one()
         mats = list(s.scalars(select(MfMat).where(MfMat.item_name.like(f"{M.HEADER_NAME}%")).order_by(MfMat.erp_bom_serl)))  # 가공품 A01·B01 두 줄
         o = W.register_overrun(s, _task(s, A).task_seq, SEOJUN, days=21, cause="자재 입고 지연",
-                               cause_text="고압 헤더 가공품이 01-22에야 들어와 헤더 취부가 18일 늦음. RT 불합격 보수 3일",
+                               cause_text="고압 헤더 가공품이 12-22에야 들어와 헤더 취부가 18일 늦음. RT 불합격 보수 3일",
                                refs=[{"ref_type": "NCR", "ref_seq": ncr.ncr_seq}] + [{"ref_type": "조달", "ref_seq": m.mat_seq} for m in mats])
         st.overrun_seq = o.overrun_seq
 
-    add(d(2027, 1, 12), "16:20", overrun)
+    add(d(2026, 12, 12), "16:20", overrun)
 
     def catchup_new(s):
         from pms.modules.wk import catchup
@@ -316,16 +316,16 @@ def _incident(p, add, st: _State) -> None:
                 s, pjt_seq=pj, user_seq=pm, title="2호기 고압 모듈 가공품 지연·RT 보수 만회",
                 head={"method_cd": "인력·교대 추가", "method_text": "용접 2교대, 가공품 2회 분할 납품, RT 재검사 우선 배정", "deliv_impact_yn": True,
                       "deliv_units": "2호기"},
-                tasks=[{"task_seq": a.task_seq, "new_from": d(2026, 12, 21), "new_to": d(2027, 2, 25), "overrun_seq": st.overrun_seq},  # 03-09 화면이 Over-run을 이어 준다
-                       {"task_seq": rt.task_seq, "new_from": d(2027, 2, 28), "new_to": d(2027, 3, 1)}],
-                actions=[{"action_text": "용접 2교대 편성(7일 단축)", "owner_seq": demo.uid(s, SEOHUN), "due_date": d(2027, 1, 18), "cut_days": 7},
-                         {"action_text": "가공품 2회 분할 납품 요청(4일)", "owner_seq": demo.uid(s, HANEUL), "due_date": d(2027, 1, 20), "cut_days": 4},
-                         {"action_text": "RT 재검사 우선 배정(3일)", "owner_seq": demo.uid(s, YUJIN), "due_date": d(2027, 1, 25), "cut_days": 3}])
+                tasks=[{"task_seq": a.task_seq, "new_from": d(2026, 11, 21), "new_to": d(2027, 1, 25), "overrun_seq": st.overrun_seq},  # 03-09 화면이 Over-run을 이어 준다
+                       {"task_seq": rt.task_seq, "new_from": d(2027, 1, 31), "new_to": d(2027, 2, 1)}],
+                actions=[{"action_text": "용접 2교대 편성(7일 단축)", "owner_seq": demo.uid(s, SEOHUN), "due_date": d(2026, 12, 18), "cut_days": 7},
+                         {"action_text": "가공품 2회 분할 납품 요청(4일)", "owner_seq": demo.uid(s, HANEUL), "due_date": d(2026, 12, 20), "cut_days": 4},
+                         {"action_text": "RT 재검사 우선 배정(3일)", "owner_seq": demo.uid(s, YUJIN), "due_date": d(2026, 12, 25), "cut_days": 3}])
             st.catchup_seq = c.catchup_seq
             catchup.request_approval(s, catchup_seq=c.catchup_seq, user_seq=pm)
 
-    add(d(2027, 1, 13), "10:00", lambda s: W.confirm_overrun(s, st.overrun_seq, PM, "확인했습니다. 만회 계획을 세우겠습니다."))
-    add(d(2027, 1, 13), "11:00", catchup_new)
+    add(d(2026, 12, 13), "10:00", lambda s: W.confirm_overrun(s, st.overrun_seq, PM, "확인했습니다. 만회 계획을 세우겠습니다."))
+    add(d(2026, 12, 13), "11:00", catchup_new)
 
     def catchup_approve(s):
         from pms.modules.wk import catchup
@@ -333,7 +333,7 @@ def _incident(p, add, st: _State) -> None:
         with demo.as_user(s, PMO) as u:
             catchup.approve(s, catchup_seq=st.catchup_seq, user_seq=u, text="승인합니다. 2교대 편성과 분할 납품을 확인하십시오.")
 
-    add(d(2027, 1, 14), "09:30", catchup_approve)
+    add(d(2026, 12, 14), "09:30", catchup_approve)
 
     def bl01(s):
         """승인된 Catch-Up Plan의 계획 변경안을 열어 02-06에서 저장하고 변경계획 BL01을 저장한다(02 7.16 ③)."""
@@ -349,12 +349,12 @@ def _incident(p, add, st: _State) -> None:
             sid = lock.lock_status(s, pjt_seq=pj)["session_id"]
             edit.save_tasks(s, pjt_seq=pj, rows=rows, deps=None, user_seq=pm, session_id=sid)
             lock.release_lock(s, pjt_seq=pj, user_seq=pm)
-        with demo.at(d(2027, 1, 14), "17:40"), demo.as_user(s, PM) as pm:
+        with demo.at(d(2026, 12, 14), "17:40"), demo.as_user(s, PM) as pm:
             out = baseline.save_baseline(s, pjt_seq=pj, kind="변경", reason_cd=None, reason_text=None, user_seq=pm)
             if out["bl_no"] != "BL01":
                 raise RuntimeError(f"변경계획 번호가 BL01이 아닙니다: {out['bl_no']}")
 
-    add(d(2027, 1, 14), "17:00", bl01)
+    add(d(2026, 12, 14), "17:00", bl01)
 
     def gr3_refresh(s):
         from pms.modules.gr import gate_check
@@ -362,7 +362,7 @@ def _incident(p, add, st: _State) -> None:
         with demo.as_user(s, PM) as pm:
             gate_check.refresh(s, G.gate(s, pj, "GR3"), pm)
 
-    add(d(2027, 1, 18), "07:00", gr3_refresh)
+    add(d(2026, 12, 18), "07:00", gr3_refresh)
 
 
 # ---------------------------------------------------------------- 아침 배치
@@ -371,14 +371,14 @@ def _incident(p, add, st: _State) -> None:
 def _batches(add) -> None:
     from datetime import timedelta
 
-    # 월말 집계(S-Curve·지난달 대비): 집계만 돌린다. 2026-12-31과 2027-01-01도.
-    for day in (d(2026, 3, 31), d(2026, 4, 30), d(2026, 5, 31), d(2026, 6, 30), d(2026, 7, 31), d(2026, 8, 31), d(2026, 9, 30), d(2026, 10, 31), d(2026, 11, 30),
-                d(2026, 12, 31), d(2027, 1, 1)):
+    # 월말 집계(S-Curve·지난달 대비): 집계만 돌린다. 2026-11-30과 2026-12-01도.
+    for day in (d(2026, 2, 28), d(2026, 3, 31), d(2026, 4, 30), d(2026, 5, 31), d(2026, 6, 30), d(2026, 7, 31), d(2026, 8, 31), d(2026, 9, 30), d(2026, 10, 31),
+                d(2026, 11, 30), d(2026, 12, 1)):
         add(day, "06:00", lambda s, day=day: demo.morning(s, day, only=("rp_daily_snapshot",)))
-    full = [d(2026, 12, 22), d(2027, 1, 5), d(2027, 1, 8), d(2027, 1, 12), d(2027, 1, 13), d(2027, 1, 14), d(2027, 1, 15), d(2027, 1, 16), d(2027, 1, 17),
-            d(2027, 1, 18)]
+    full = [d(2026, 11, 22), d(2026, 12, 5), d(2026, 12, 8), d(2026, 12, 12), d(2026, 12, 13), d(2026, 12, 14), d(2026, 12, 15), d(2026, 12, 16), d(2026, 12, 17),
+            d(2026, 12, 18)]
     for day in full:
         add(day, "06:00", lambda s, day=day: demo.morning(s, day))
-    for day in (d(2026, 12, 22), d(2027, 1, 5), d(2027, 1, 8), d(2027, 1, 13), d(2027, 1, 15), d(2027, 1, 18)):
+    for day in (d(2026, 11, 22), d(2026, 12, 5), d(2026, 12, 8), d(2026, 12, 13), d(2026, 12, 15), d(2026, 12, 18)):
         add(day, "09:00", lambda s, day=day: demo.nt_daily(s, day))
     _ = timedelta

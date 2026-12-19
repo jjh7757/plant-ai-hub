@@ -22,7 +22,7 @@ def peer_of_if(if_no: str) -> str:
 def build_system(settings: Settings, database: Database | None = None) -> SystemConfig:
     load_models()
     if getattr(settings, "demo_today", ""):
-        # 시연 기준일(시나리오 1절, 2027-01-18)로 "오늘"을 옮긴다. 시연 seed의 날짜와 화면의 오늘이 맞물린다.
+        # 시연 기준일(시나리오 1절, 2026-12-18)로 "오늘"을 옮긴다. 시연 seed의 날짜와 화면의 오늘이 맞물린다.
         from plant_common import clock
 
         clock.set_demo_today(settings.demo_today)

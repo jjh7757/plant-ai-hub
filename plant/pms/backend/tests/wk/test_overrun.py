@@ -164,9 +164,9 @@ def test_4_4_no_new_registration_while_in_catchup(db, world):
 def test_7_10_two_week_alert_pm_mail_and_screen_pmo_screen_only(db, world):
     """# 03 7.10 추가 필요 기간 ≥ 14일이면 저장 즉시 PM에게 `WK-OVERRUN-2W`(화면 + 단독 메일), PMO에게 화면 알림. `alerted_at`이 남는다."""
     w = world
-    w.fx.ncr_rows.append({"ncr_seq": 7, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031"})
+    w.fx.ncr_rows.append({"ncr_seq": 7, "pjt_seq": w.pjt, "ncr_no": "NCR-2026-0031"})
     with clock.freeze(REG_AT), db() as s:
-        o = reg(s, w, days=21, refs=[{"ref_type": "NCR", "ref_seq": 7, "ref_label": "NCR-2027-0031 RT 불합격 보수"}])
+        o = reg(s, w, days=21, refs=[{"ref_type": "NCR", "ref_seq": 7, "ref_label": "NCR-2026-0031 RT 불합격 보수"}])
         assert o.alerted_at == REG_AT
         pm_items, pmo_items = items(s, "WK-OVERRUN-2W", w.pm), items(s, "WK-OVERRUN-2W", w.pmo)
         assert len(pm_items) == len(pmo_items) == 1 and not items(s, "WK-OVERRUN-2W", w.mem)
@@ -174,7 +174,7 @@ def test_7_10_two_week_alert_pm_mail_and_screen_pmo_screen_only(db, world):
         assert code_name(pm_i.mail_status_cd) == "대기" and pm_i.screen_yn is True
         assert code_name(pmo_i.mail_status_cd) == "메일없음" and pmo_i.screen_yn is True  # PMO는 화면만
         assert pm_i.dedup_key == str(o.overrun_seq) and pm_i.pjt_seq == w.pjt and pm_i.ref_table == "wk_overrun" and pm_i.ref_seq == o.overrun_seq
-        assert "+21일" in pm_i.message and "고압 모듈 용접" in pm_i.message and "NCR-2027-0031" in pm_i.message and "2027-03-08" in pm_i.message
+        assert "+21일" in pm_i.message and "고압 모듈 용접" in pm_i.message and "NCR-2026-0031" in pm_i.message and "2027-03-08" in pm_i.message
         assert pm_i.link_url == f"/projects/{w.pjt}/delay?overrun={o.overrun_seq}"
 
 
@@ -305,23 +305,23 @@ def test_7_16_hold_leaves_overruns_alone(db, world):
 def test_6_5_refs_are_saved_in_order_without_duplicates(db, world):
     """# 03 6.5 `wk_overrun_ref`: 구분(NCR·조달·이슈)·번호·넣은 시점의 문구 사본. 같은 근거는 한 번만."""
     w = world
-    w.fx.ncr_rows.append({"ncr_seq": 1, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031"})
+    w.fx.ncr_rows.append({"ncr_seq": 1, "pjt_seq": w.pjt, "ncr_no": "NCR-2026-0031"})
     w.fx.mat_rows.append({"mat_seq": 2, "pjt_seq": w.pjt, "item_name": "조달 2"})
     with clock.freeze(REG_AT), db() as s:
-        o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 1, "ref_label": "NCR-2027-0031 RT 불합격"}, {"ref_type": "조달", "ref_seq": 2},
+        o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 1, "ref_label": "NCR-2026-0031 RT 불합격"}, {"ref_type": "조달", "ref_seq": 2},
                             {"ref_type": "NCR", "ref_seq": 1}])
         rows = s.scalars(select(WkOverrunRef).where(WkOverrunRef.overrun_seq == o.overrun_seq).order_by(WkOverrunRef.serl)).all()
-        assert [(r.serl, r.ref_type, r.ref_seq, r.ref_label) for r in rows] == [(1, "NCR", 1, "NCR-2027-0031 RT 불합격"), (2, "조달", 2, "조달 2")]
+        assert [(r.serl, r.ref_type, r.ref_seq, r.ref_label) for r in rows] == [(1, "NCR", 1, "NCR-2026-0031 RT 불합격"), (2, "조달", 2, "조달 2")]
 
 
 def test_6_5_ref_label_is_read_from_05_when_missing(db, world):
     """# 03 6.5 문구 사본을 주지 않으면 05 `list_ncr`·`list_mat`에서 읽는다."""
     w = world
-    w.fx.ncr_rows.append({"ncr_seq": 9, "ncr_no": "NCR-2027-0031", "content": "RT 불합격 보수", "pjt_seq": w.pjt})
+    w.fx.ncr_rows.append({"ncr_seq": 9, "ncr_no": "NCR-2026-0031", "content": "RT 불합격 보수", "pjt_seq": w.pjt})
     w.fx.mat_rows.append({"mat_seq": 4, "item_name": "고압 헤더 가공품", "pjt_seq": w.pjt})
     with clock.freeze(REG_AT), db() as s:
         o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 9}, {"ref_type": "조달", "ref_seq": 4}])
-        assert overrun.ref_text(s, o.overrun_seq) == "NCR-2027-0031 RT 불합격 보수, 고압 헤더 가공품"
+        assert overrun.ref_text(s, o.overrun_seq) == "NCR-2026-0031 RT 불합격 보수, 고압 헤더 가공품"
 
 
 def test_6_5_ref_type_and_issue_project_are_checked(db, world):
@@ -340,16 +340,16 @@ def test_5_10_m4_mail_has_the_design_title_and_body(db, world):
     from pms.modules.sy.nt_mail import build_single, site_name
 
     w = world
-    w.fx.ncr_rows.append({"ncr_seq": 1, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031"})
+    w.fx.ncr_rows.append({"ncr_seq": 1, "pjt_seq": w.pjt, "ncr_no": "NCR-2026-0031"})
     with clock.freeze(REG_AT), db() as s:
-        o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 1, "ref_label": "NCR-2027-0031 RT 불합격 보수"}])
+        o = reg(s, w, refs=[{"ref_type": "NCR", "ref_seq": 1, "ref_label": "NCR-2026-0031 RT 불합격 보수"}])
         item = items(s, "WK-OVERRUN-2W", w.pm)[0]
         from pms.modules.sy.models import NtRule
 
         rule = s.get(NtRule, item.rule_seq)
         subject, text, links = build_single(s, s.get(SyUser, w.pm), item, rule)
         assert subject == f"[{site_name(s)}] Over-run 2주 이상: 고압 모듈 용접 +21일"
-        for piece in ("WKOR-001", "시험 WKOR-001", "고압 모듈 용접", "박서준", "2027-02-15", "2027-03-08", "+21일", "자재 입고 지연", "NCR-2027-0031 RT 불합격 보수"):
+        for piece in ("WKOR-001", "시험 WKOR-001", "고압 모듈 용접", "박서준", "2027-02-15", "2027-03-08", "+21일", "자재 입고 지연", "NCR-2026-0031 RT 불합격 보수"):
             assert piece in text, piece
         assert links and links[0].endswith(f"/projects/{w.pjt}/delay?overrun={o.overrun_seq}")
 

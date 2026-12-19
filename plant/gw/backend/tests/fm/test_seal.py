@@ -99,7 +99,7 @@ def test_710_can_use_each_condition(db):  # 7.10 seal_can_use: 조건 하나라�
         assert seal_can_use(plain, uid(s, LIM), session=s) is False  # 양식에 직인 없음
         assert seal_can_use(999999, uid(s, LIM), session=s) is False  # 없는 양식
         with clock.freeze(datetime(2025, 1, 1)):
-            assert seal_can_use(fseq, uid(s, LIM), session=s) is False  # 유효 시작일(2026-03-02) 전
+            assert seal_can_use(fseq, uid(s, LIM), session=s) is False  # 유효 시작일(2026-02-02) 전
         seal.valid_to = D(2026, 12, 31)
         s.flush()
         with clock.freeze(datetime(2027, 1, 5)):
@@ -442,11 +442,11 @@ def test_52_set_forms(db):  # 5.2 [찍는 양식]: 일반 양식을 고르고 �
 
 # ---------------------------------------------------------------- 3.8 seed
 
-def test_38_seal_seed(db):  # 3.8 직인 seed: SEAL01(24×24mm, 문서끝, 관리 담당 임수빈, 2026-03-02~, 허용 권한그룹 APPRADMIN), 기안서에 걸림, 사용 기록 0건
+def test_38_seal_seed(db):  # 3.8 직인 seed: SEAL01(24×24mm, 문서끝, 관리 담당 임수빈, 2026-02-02~, 허용 권한그룹 APPRADMIN), 기안서에 걸림, 사용 기록 0건
     with db() as s:
         seal = s.scalars(select(FmSeal).where(FmSeal.seal_cd == "SEAL01")).one()
         assert (seal.seal_name, float(seal.width_mm), float(seal.height_mm), seal.position, seal.custodian_emp_no, seal.valid_from,
-                seal.valid_to, seal.use_yn) == ("대표이사 직인(사용인감)", 24.0, 24.0, "문서끝", "090011", D(2026, 3, 2), None, True)
+                seal.valid_to, seal.use_yn) == ("대표이사 직인(사용인감)", 24.0, 24.0, "문서끝", "090011", D(2026, 2, 2), None, True)
         assert len(seal.image_hash) == 64
         g = s.get(SyAttachGroup, seal.attach_group_seq)
         assert code_name(g.sec_grade, session=s) == "대외비" and (g.owner_doc, g.src_table) == ("02", "fm_seal")

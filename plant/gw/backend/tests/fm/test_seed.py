@@ -193,7 +193,7 @@ def test_forms_33(db, row):  # 02 3.3: 양식 일곱(일반 둘·연동 다섯, 
         row_db = s.scalars(select(FmForm).where(FmForm.form_cd == cd)).one()
         assert row_db.retain_years == 10  # NULL이 아니라 값으로 둔다(01의 값과 같다)
         first = s.scalars(select(FmNoHeadHist).where(FmNoHeadHist.form_seq == row_db.form_seq)).all()
-        assert [(h.no_head, h.valid_from, h.valid_to) for h in first] == [(head, date(2026, 3, 2), None)]  # 첫 행
+        assert [(h.no_head, h.valid_from, h.valid_to) for h in first] == [(head, date(2026, 2, 2), None)]  # 첫 행
 
 
 def test_form_list_order_and_heads_unique_33(db):  # 02 3.3: 번호 머리는 모든 양식에서 유일(7.1), 정렬은 표 순서

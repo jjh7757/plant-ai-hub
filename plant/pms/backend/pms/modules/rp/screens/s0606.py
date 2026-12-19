@@ -14,7 +14,7 @@
 | 자리 | 뜻 |
 |---|---|
 | `head` | 요약 카드 다섯: `total_budget`(총 예산)·`total_exec`(총 집행액, 집행 기준 누계 합)·`total_other`·`other_label`(아래 줄의 다른 단계 누계와 그 이름)·`total_balance`(총 잔액: 과목별 `예산 − max(품의, 원가)`의 합)·`exec_rate`(총 집행액 ÷ 총 예산, %)·`low_bal_cnt`(잔액 10% 미만 프로젝트 수). `notice`(안내 문구)·`basis`·`ym_from`·`ym_to` |
-| `sheet1` 목록 | 프로젝트마다 한 줄: `pjt_seq`·`pjt_no`·`pjt_name`·`pm_name`·`dept_name`·`status`·`budget_amt`·`budget_degree`(+`degree_text` `차수 02`)·`appro_cum`·`cost_cum`·`balance`·`exec_rate`·`rate`(실적 진척률, 03 `wk_project_delay`)·`low_cnt`·`over_cnt`(+`warn_text`)·`last_confirmed_ym`(+`confirm_text` `2026-12 확정`)·`has_provisional`(+`prov_text`)·`last_recv_at`. 행을 두 번 누르면 06-07 |
+| `sheet1` 목록 | 프로젝트마다 한 줄: `pjt_seq`·`pjt_no`·`pjt_name`·`pm_name`·`dept_name`·`status`·`budget_amt`·`budget_degree`(+`degree_text` `차수 02`)·`appro_cum`·`cost_cum`·`balance`·`exec_rate`·`rate`(실적 진척률, 03 `wk_project_delay`)·`low_cnt`·`over_cnt`(+`warn_text`)·`last_confirmed_ym`(+`confirm_text` `2026-11 확정`)·`has_provisional`(+`prov_text`)·`last_recv_at`. 행을 두 번 누르면 06-07 |
 | `by_project` 차트 | `프로젝트별 예산 vs 집행`: 프로젝트마다 `pjt_seq`·`pjt_name`·`budget_amt`·`appro_cum`·`cost_cum` |
 | `by_month` 차트 | `월별 집행 추이`: 달마다 `ym`·`ym_text`·`amt`(집행 기준 월 집행액)·`cum_amt`(누적)·`is_provisional`(잠정인 달은 빗금) |
 """

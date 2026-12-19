@@ -31,7 +31,7 @@
 | `PLANTCOLLECT_SUMMARY_AT` | `07:00` | 매일 요약을 보내는 시각(한국 표준시) |
 | `PLANTCOLLECT_FIRST_BACK_SEC` | `900` | 읽은 자리(커서)가 없을 때 처음 읽는 폭(초). 기본은 15분. 사고마다 허브를 새로 띄우는 시험(`live_steps.py --isolate`)만 `1`로 줘서 앞 사고의 기록이 들어오지 않게 한다 |
 | `PLANTCOLLECT_IGNORE_BEFORE` | (없음) | ISO 시각. 이 시각 전의 줄·기록은 모든 점검이 보지 않는다(읽는 창의 시작을 이 시각 이후로 민다). 기본 꺼짐. DLP는 늘 최근 1시간을 읽어 앞 사고의 판정이 섞이므로, 사고마다 허브를 새로 띄우는 시험(`live_steps.py --isolate`)이 시작 시각으로 준다 |
-| `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`, 또는 `시연날짜@실제기준일`=`2027-01-19@2026-12-16`이면 실제 하루마다 하루씩 넘어간다). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
+| `PLANTCOLLECT_DEMO_TODAY` | (없음) | 시연 날짜(`YYYY-MM-DD`, 또는 `시연날짜@실제기준일`=`2026-12-19@2026-12-16`이면 실제 하루마다 하루씩 넘어간다). 보내는 사건의 시각·요약 날짜만 이 날로 옮긴다(시각은 실제대로). 점검 주기·메일 중계 읽기 창은 실제 시계를 쓴다(중계 기록이 실제 시각이라서) |
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def _pairs(text: str) -> list[tuple[str, str]]:
 
 
 def _demo(text: str) -> date | timedelta | None:
-    """`PLANTCOLLECT_DEMO_TODAY`: `2027-01-19`는 날짜, `2027-01-19@2026-12-16`은 고정 옮김 폭(공용 시계와 같은 규칙)."""
+    """`PLANTCOLLECT_DEMO_TODAY`: `2026-12-19`는 날짜, `2026-12-19@2026-12-16`은 고정 옮김 폭(공용 시계와 같은 규칙)."""
     if not text:
         return None
     if "@" in text:

@@ -133,17 +133,17 @@ def test_5_8_cause_tab_reads_05_and_marks_linked_overruns(db, world):
     assert sheet(q(w.c["pm"], "03-08", cond(w)), "ncr") == [] and sheet(q(w.c["pm"], "03-08", cond(w)), "mat") == []
     with db() as s:
         akey = task(s, w.a).task_key
-    w.fx.ncr_rows.append({"ncr_seq": 9, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031", "content": "RT 불합격 보수", "task_key": akey, "unit_seq": 2, "proc_name": "RT",
+    w.fx.ncr_rows.append({"ncr_seq": 9, "pjt_seq": w.pjt, "ncr_no": "NCR-2026-0031", "content": "RT 불합격 보수", "task_key": akey, "unit_seq": 2, "proc_name": "RT",
                           "disp_kind": "보수", "status": "접수", "age_days": 1, "action_dept_seq": None})
     w.fx.mat_rows.append({"mat_seq": 4, "pjt_seq": w.pjt, "item_name": "고압 헤더 가공품", "unit_seq": 2, "stage": "발주", "orig_due_date": date(2026, 12, 28),
                           "cur_due_date": date(2027, 1, 22), "erp_delay_days": 25, "last_po_no": "PO-1", "alert_kind": "제작 영향", "use_task_key": akey})
-    reg_db(db, w, refs=[{"ref_type": "NCR", "ref_seq": 9, "ref_label": "NCR-2027-0031 RT 불합격 보수"}, {"ref_type": "조달", "ref_seq": 4}])
+    reg_db(db, w, refs=[{"ref_type": "NCR", "ref_seq": 9, "ref_label": "NCR-2026-0031 RT 불합격 보수"}, {"ref_type": "조달", "ref_seq": 4}])
     r = q(w.c["pm"], "03-08", cond(w))
     ncr, mat = sheet(r, "ncr")[0], sheet(r, "mat")[0]
-    assert (ncr["ncr_no"], ncr["task_name"], ncr["disp_kind"], ncr["overrun_text"]) == ("NCR-2027-0031", "고압 모듈 용접", "보수", "+21일")
+    assert (ncr["ncr_no"], ncr["task_name"], ncr["disp_kind"], ncr["overrun_text"]) == ("NCR-2026-0031", "고압 모듈 용접", "보수", "+21일")
     assert (mat["item_name"], mat["cur_due_date"], mat["alert_kind"], mat["use_task_name"], mat["overrun_text"]) == ("고압 헤더 가공품", "2027-01-22", "제작 영향", "고압 모듈 용접", "+21일")
     ov = sheet(r, "overrun")[0]
-    assert ov["ref_text"] == "NCR-2027-0031 RT 불합격 보수, 고압 헤더 가공품"  # 조달 문구는 05 `list_mat`에서 읽었다
+    assert ov["ref_text"] == "NCR-2026-0031 RT 불합격 보수, 고압 헤더 가공품"  # 조달 문구는 05 `list_mat`에서 읽었다
 
 
 @pytest.mark.parametrize("who", ["partner", "out"])
@@ -204,13 +204,13 @@ def test_5_3_register_errors_403_409_422(db, world):
 def test_5_3_refs_are_found_by_number_in_05_and_04(db, world):
     """# 03 5.3 관련 근거: 05 선택 창(05-14)이 생기기 전까지 NCR 번호·조달 품명·이슈 번호를 글로 받아 서버가 찾는다. 못 찾으면 422."""
     w = world
-    w.fx.ncr_rows.append({"ncr_seq": 9, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031", "content": "RT 불합격 보수"})
+    w.fx.ncr_rows.append({"ncr_seq": 9, "pjt_seq": w.pjt, "ncr_no": "NCR-2026-0031", "content": "RT 불합격 보수"})
     w.fx.mat_rows.append({"mat_seq": 4, "pjt_seq": w.pjt, "item_name": "고압 헤더 가공품", "item_no": "HH-01"})
-    r = act(w.c["mem"], "03-08", "overrun", rows=[{"task_seq": w.a}], params=ov_params(ref_ncr="ncr-2027-0031", ref_mat="HH-01"))
+    r = act(w.c["mem"], "03-08", "overrun", rows=[{"task_seq": w.a}], params=ov_params(ref_ncr="ncr-2026-0031", ref_mat="HH-01"))
     assert r.status_code == 200, r.text
     with db() as s:
         refs = s.scalars(select(WkOverrunRef).join(WkOverrun, WkOverrun.overrun_seq == WkOverrunRef.overrun_seq).where(WkOverrun.pjt_seq == w.pjt).order_by(WkOverrunRef.serl)).all()  # 시연 seed의 근거는 거른다
-        assert [(x.ref_type, x.ref_seq, x.ref_label) for x in refs] == [("NCR", 9, "NCR-2027-0031 RT 불합격 보수"), ("조달", 4, "고압 헤더 가공품")]
+        assert [(x.ref_type, x.ref_seq, x.ref_label) for x in refs] == [("NCR", 9, "NCR-2026-0031 RT 불합격 보수"), ("조달", 4, "고압 헤더 가공품")]
     for field, val in (("ref_ncr", "NCR-없음"), ("ref_mat", "없는 자재"), ("ref_issue", "I-999")):
         r = act(w.c["mem"], "03-08", "overrun", rows=[{"task_seq": w.a}], params=ov_params(**{field: val}))
         assert r.status_code == 422 and r.json()["errors"][0]["field"] == field, field
@@ -437,12 +437,12 @@ def test_4_6_delay_demo_flow_end_to_end(db, world):
     with db() as s:
         akey = task(s, w.a).task_key
         assert task(s, w.ship).fc_to == date(2027, 3, 1)  # 아직 여유 +16
-    w.fx.ncr_rows.append({"ncr_seq": 31, "pjt_seq": w.pjt, "ncr_no": "NCR-2027-0031", "content": "RT 불합격 보수", "task_key": akey, "unit_seq": 2, "proc_name": "RT",
+    w.fx.ncr_rows.append({"ncr_seq": 31, "pjt_seq": w.pjt, "ncr_no": "NCR-2026-0031", "content": "RT 불합격 보수", "task_key": akey, "unit_seq": 2, "proc_name": "RT",
                           "disp_kind": "보수", "status": "접수", "age_days": 1})
     w.fx.mat_rows.append({"mat_seq": 41, "pjt_seq": w.pjt, "item_name": "고압 헤더 가공품", "unit_seq": 2, "stage": "발주", "alert_kind": "제작 영향", "use_task_key": akey,
                           "cur_due_date": date(2027, 1, 22), "orig_due_date": date(2026, 12, 28), "erp_delay_days": 25})
     # 1) 담당자가 Over-run 21일 등록(원인·근거 NCR·조달)
-    r = act(c["mem"], "03-01", "overrun", rows=[{"task_seq": w.a}], params=ov_params(ref_ncr="NCR-2027-0031", ref_mat="고압 헤더 가공품"))
+    r = act(c["mem"], "03-01", "overrun", rows=[{"task_seq": w.a}], params=ov_params(ref_ncr="NCR-2026-0031", ref_mat="고압 헤더 가공품"))
     assert r.status_code == 200, r.text
     oid = r.json()["result"]["overrun_seq"]
     with db() as s:
@@ -452,7 +452,7 @@ def test_4_6_delay_demo_flow_end_to_end(db, world):
         # 3) PM에게 WK-OVERRUN-2W(단독 메일 + 화면), PMO에게는 화면만
         pm_i, pmo_i = items(s, "WK-OVERRUN-2W", w.pm), items(s, "WK-OVERRUN-2W", w.pmo)
         assert len(pm_i) == len(pmo_i) == 1 and code_name(pm_i[0].mail_status_cd) == "대기" and code_name(pmo_i[0].mail_status_cd) == "메일없음"
-        assert "NCR-2027-0031" in pm_i[0].message and "고압 헤더 가공품" in pm_i[0].message
+        assert "NCR-2026-0031" in pm_i[0].message and "고압 헤더 가공품" in pm_i[0].message
     h = q(c["pm"], "03-08", cond(w)).json()["head"]
     assert h["overrun_text"] == "열림 1 (2주 이상 1, 미확인 1)" and "+3일" in h["fc_text"]  # 납기 여유 16 → 3일로 줄었다
     # 4) PM이 Over-run 확인

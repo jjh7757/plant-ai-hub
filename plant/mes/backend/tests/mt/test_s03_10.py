@@ -19,7 +19,7 @@ from ..pp.helpers import FOREMAN, at, freeze, outbox, pctx, save, setup_wo, star
 from .util import p1_seq, receive_tag, user_as
 
 P = "/api/v1/mes/mt/03-10"
-PJT = dict(pjt_no="HRS-260302-001", unit_no="2")
+PJT = dict(pjt_no="HRS-260202-001", unit_no="2")
 
 
 @pytest.fixture(autouse=True)

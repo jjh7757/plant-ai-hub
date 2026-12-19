@@ -86,7 +86,7 @@ def test_line_actors_are_erp_actors(demo_db):  # 처리자는 ERP가 가진 사�
             got = [ln.actor_emp_no for ln in lines]
             assert all(ln.acted_at for ln in lines)
             assert got == erp, d["appr_doc_id"]
-            assert not any(ln.acting_yn for ln in lines)  # 임수빈의 부재(2027-01-15~)보다 앞서 끝난 일이라 대결이 없다
+            assert not any(ln.acting_yn for ln in lines)  # 임수빈의 부재(2026-12-15~)보다 앞서 끝난 일이라 대결이 없다
 
 
 # ---------------------------------------------------------------- IF-GW-03: ERP가 이미 가진 이벤트와 같은가
