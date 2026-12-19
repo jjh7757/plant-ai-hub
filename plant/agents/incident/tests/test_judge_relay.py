@@ -76,3 +76,25 @@ def test_only_holdout_and_collect_must_match(tmp_path):
         R.collect(out, results_dir=tmp_path / "res", relay_model="claude-sonnet-subagent")
     p = R.collect(out, results_dir=tmp_path / "res", only="holdout")
     assert p.name.startswith("relay-2") and not p.name.startswith("relay-claude")
+
+
+def test_arms_filter_and_a1_file_name(tmp_path):
+    a1 = R.sources("claude-sonnet-subagent", arms=["A1"])
+    assert a1 == [("holdout/results/live_holdout_live_steps_relay-claude-sonnet-subagent_arm-A1_kb-graph.jsonl", "A1", True)]
+    assert (R.HERE / a1[0][0]).is_file()  # 실제 파일과 이름이 맞는다
+    # 기본(--arms 없음)은 A1 을 넣지 않아 기존 출력과 같다
+    assert all(s[1] != "A1" for s in R.sources())
+    assert [s[1] for s in R.sources(arms=["B0"])] == ["B0", "B0"]
+    assert R.parse_arms("A1, B0") == ["A1", "B0"] and R.parse_arms(None) is None
+    import pytest
+    with pytest.raises(SystemExit):
+        R.sources(arms=["Z9"])
+    out = tmp_path / "units"
+    mp = R.prepare(out, relay_model="claude-sonnet-subagent", arms=["A1"])
+    assert mp and {m["arm"] for m in mp.values()} == {"A1"}
+    meta = json.loads((tmp_path / "judge-map.json").read_text(encoding="utf-8"))
+    assert meta["arms"] == ["A1"]
+    with pytest.raises(SystemExit):
+        R.collect(out, results_dir=tmp_path / "res", relay_model="claude-sonnet-subagent", arms=["B0"])
+    with pytest.raises(SystemExit):
+        R.collect(out, results_dir=tmp_path / "res", relay_model="claude-sonnet-subagent", arms=["A1", "B0"])

@@ -5,6 +5,7 @@
     python trial/judge_relay.py collect --out <폴더>   # 답을 검사하고 최종 판정, trial/judge_results/relay-<시각>.jsonl 과 요약 표
     --relay-model 이름   (prepare·collect) 기본이 아닌 중계 모델의 결과 파일(live_steps_relay-<이름>_...)을 판정. 결과는 relay-<이름>-<시각>.jsonl. collect 는 대응표 값을 쓰고 다르게 주면 멈춘다
     --only holdout|dev   (prepare·collect) 시험용 또는 개발용 결과 파일만 판정. 기본은 둘 다
+    --arms A1,B0   (prepare·collect) 팔 이름으로 거른다. A1(live_steps --arm A1, 시험용)은 여기서 이름을 골라야만 들어간다. 기본은 기존 다섯 항목. collect 는 다르게 주면 멈춘다
 
 judge.py 의 load_prompt·build_user·validate·check_quotes·long_quotes·final_verdict·frozen_check 를 그대로 쓴다. 판정자·기준표·시험용 파일은 고치지 않는다.
 """
@@ -30,23 +31,33 @@ import live_steps as LS  # noqa: E402
 SEED = 20261219
 # 판정할 결과 파일의 조건. (시험용 여부, kb, hypo, 팔). 파일 이름은 live_steps.result_file 이 만든다(이름 규칙이 어긋나지 않게)
 SPECS = [
-    (True, "graph", None, "B0"),
-    (True, "off", "mark", "B1"),
-    (True, "graph", "mark", "B2"),
-    (False, "graph", None, "B0"),
-    (False, "graph", "mark", "B2"),
+    (True, "graph", None, "B0", None),
+    (True, "off", "mark", "B1", None),
+    (True, "graph", "mark", "B2", None),
+    (False, "graph", None, "B0", None),
+    (False, "graph", "mark", "B2", None),
+    (True, "graph", None, "A1", "A1"),  # 마지막 값은 live_steps --arm. live_arm 이 있는 항목은 --arms 로 이름을 골랐을 때만 판정(기본 출력은 그대로)
 ]
 
 
-def sources(relay_model: str | None = None, only: str | None = None) -> list[tuple[str, str, bool]]:
-    """판정할 결과 파일(trial 기준). (파일, 팔, 시험용 여부). relay_model 이 기본이 아니면 이름에 -<모델> 이 붙는다."""
+def sources(relay_model: str | None = None, only: str | None = None, arms: list[str] | None = None) -> list[tuple[str, str, bool]]:
+    """판정할 결과 파일(trial 기준). (파일, 팔, 시험용 여부). relay_model 이 기본이 아니면 이름에 -<모델> 이 붙는다.
+    arms 를 주면 그 이름의 팔만(없는 팔 이름이면 멈춘다), 안 주면 live_arm 이 없는 기존 항목 전부."""
     if only not in (None, "holdout", "dev"):
         raise SystemExit("--only는 holdout 또는 dev 입니다.")
+    if arms is not None:
+        unknown = [a for a in arms if a not in {s[3] for s in SPECS}]
+        if unknown:
+            raise SystemExit(f"--arms에 모르는 팔 {unknown}. 가능: {sorted({s[3] for s in SPECS})}")
     out = []
-    for hold, kb, hypo, arm in SPECS:
+    for hold, kb, hypo, arm, live_arm in SPECS:
         if only and hold != (only == "holdout"):
             continue
-        p = LS.result_file(None, False, "off", None, holdout=hold, kb=kb, hypo=hypo, relay=True, relay_model=relay_model)
+        if arms is None and live_arm is not None:
+            continue
+        if arms is not None and arm not in arms:
+            continue
+        p = LS.result_file(None, False, "off", None, holdout=hold, arm=live_arm, kb=kb, hypo=hypo, relay=True, relay_model=relay_model)
         out.append((p.relative_to(HERE).as_posix(), arm, hold))
     return out
 
@@ -62,9 +73,9 @@ def base_name(name: str) -> str:
     return name.split(":")[0]  # hold-two-stage:2 -> hold-two-stage
 
 
-def make_units(relay_model: str | None = None, only: str | None = None) -> list[dict]:
+def make_units(relay_model: str | None = None, only: str | None = None, arms: list[str] | None = None) -> list[dict]:
     units = []
-    for rel, arm, hold in sources(relay_model, only):
+    for rel, arm, hold in sources(relay_model, only, arms):
         rows = [json.loads(ln) for ln in (HERE / rel).read_text(encoding="utf-8").splitlines() if ln.strip()]
         defs = case_defs(hold)
         for i, r in enumerate(rows, 1):
@@ -84,11 +95,15 @@ def tag_of(relay_model: str | None) -> str | None:
     return None if relay_model in (None, LS.RELAY_MODEL) else relay_model
 
 
-def prepare(out: Path, relay_model: str | None = None, only: str | None = None) -> dict:
+def parse_arms(s: str | None) -> list[str] | None:
+    return [a.strip() for a in s.split(",") if a.strip()] if s else None
+
+
+def prepare(out: Path, relay_model: str | None = None, only: str | None = None, arms: list[str] | None = None) -> dict:
     frozen = J.frozen_check()
     system, user_tpl, schema = J.load_prompt()
     relay_model = tag_of(relay_model)
-    units = make_units(relay_model, only)
+    units = make_units(relay_model, only, arms)
     random.Random(SEED).shuffle(units)
     out.mkdir(parents=True, exist_ok=True)
     mp = {}
@@ -97,7 +112,7 @@ def prepare(out: Path, relay_model: str | None = None, only: str | None = None) 
         (out / f"{jid(n)}.json").write_text(json.dumps({"system": system, "user": user, "schema": schema}, ensure_ascii=False, indent=1), encoding="utf-8")
         mp[jid(n)] = {"arm": u["arm"], "file": u["file"], "line": u["line"], "case": u["case"], "holdout": u["holdout"]}
     map_path = out.parent / "judge-map.json"
-    map_path.write_text(json.dumps({"frozen": frozen, "seed": SEED, "relay_model": relay_model, "only": only, "units": mp},ensure_ascii=False, indent=1), encoding="utf-8")
+    map_path.write_text(json.dumps({"frozen": frozen, "seed": SEED, "relay_model": relay_model, "only": only, "arms": arms, "units": mp},ensure_ascii=False, indent=1), encoding="utf-8")
     by_arm: dict[str, int] = {}
     for u in units:
         k = f"{'시험용' if u['holdout'] else '개발용'} {u['arm']}"
@@ -109,7 +124,7 @@ def prepare(out: Path, relay_model: str | None = None, only: str | None = None) 
     return mp
 
 
-def collect(out: Path, now: datetime | None = None, results_dir: Path = J.OUT, relay_model: str | None = None, only: str | None = None) -> Path:
+def collect(out: Path, now: datetime | None = None, results_dir: Path = J.OUT, relay_model: str | None = None, only: str | None = None, arms: list[str] | None = None) -> Path:
     frozen = J.frozen_check()
     _, user_tpl, schema = J.load_prompt()
     meta = json.loads((out.parent / "judge-map.json").read_text(encoding="utf-8"))
@@ -120,6 +135,8 @@ def collect(out: Path, now: datetime | None = None, results_dir: Path = J.OUT, r
         raise SystemExit(f"--relay-model({relay_model})이 prepare 때({m_model or '기본'})와 다릅니다.")
     if only is not None and only != m_only:
         raise SystemExit(f"--only({only})가 prepare 때({m_only or '둘 다'})와 다릅니다.")
+    if arms is not None and arms != meta.get("arms"):
+        raise SystemExit(f"--arms({','.join(arms)})가 prepare 때({','.join(meta['arms']) if meta.get('arms') else '전부'})와 다릅니다.")
     cache: dict[str, list[dict]] = {}
     defs = {True: case_defs(True), False: case_defs(False)}
     rows, problems = [], []
@@ -210,11 +227,12 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--out", required=True)
         p.add_argument("--relay-model", default=None)
         p.add_argument("--only", choices=("holdout", "dev"), default=None)
+        p.add_argument("--arms", default=None, help="팔 이름 A1,B0 처럼 쉼표로. 없으면 기존 다섯 항목 전부")
     a = ap.parse_args(argv)
     if a.cmd == "prepare":
-        prepare(Path(a.out), a.relay_model, a.only)
+        prepare(Path(a.out), a.relay_model, a.only, parse_arms(a.arms))
     else:
-        collect(Path(a.out), relay_model=a.relay_model, only=a.only)
+        collect(Path(a.out), relay_model=a.relay_model, only=a.only, arms=parse_arms(a.arms))
 
 
 if __name__ == "__main__":
