@@ -2,7 +2,7 @@
 
     cd plant/agents/incident; uv run python live_steps.py [이름 …] [--rep N] [--mail] [--keep] [--capture 폴더] [--bedrock [--thinking low|medium|high|max] | --anthropic [--thinking low|medium|high|xhigh|max] | --relay 뿌리 [--relay-model 이름]]
         [--graph off|table|tools|card] [--kb off|rag|graph] [--hypo off|mark|reask] [--link off|mark|reask] [--traps] [--stub] [--group N] [--holdout]
-        [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp]
+        [--arm A0|A1|A1r] [--isolate] [--shuffle 씨앗] [--keep-dlp] [--shadow]
 
 | 이름 | 실제로 하는 일 | 맞았다고 보는 조건 |
 |---|---|---|
@@ -55,6 +55,10 @@
 답하는 쪽은 `plant/agents/redteam/relay_client.py wait|answer --root 뿌리`. 한 차례 600초, 에이전트 호출 대기 660초, 기록은 29분까지 기다린다. 끝나면 뿌리에 `STOP`.
 결과는 `live_steps_relay….jsonl`(줄의 `model`은 `relay:<--relay-model>`, 토큰은 글자 수/4 어림). 기본이 아닌 `--relay-model`은 파일 이름에 `-<이름>`이 붙는다. **API로 부른 모델과 조건이 같지 않으므로 API 결과와 섞지 않는다.** `--stub`·`--bedrock`·`--anthropic`·`--thinking`과 함께 쓸 수 없다.
 `--stub`은 모델 대신 허브의 stub 공급자로 끝까지 돌려 본다(요금·외부 호출 없음). 결과는 임시 폴더에만 쓰고 `trial/results`에 섞지 않는다.
+`--shadow`(AI 27 규칙만 대 모델 조사): 에이전트에 `INCIDENT_SHADOW=<임시 폴더>`를 주어 사고마다 "규칙만 쓴 기록(R)"을 파일로 받고, 허브에 올라간 모델 조사 기록(M)과 함께 지표 1~3을 채점한다
+(`trial/rvm/score.py`, 확정 표 `keys.toml`·`acts.toml`. 시작할 때 `trial/rvm/FROZEN.json` 해시를 다시 재서 다르면 멈추고 `--stub`이면 알리기만 한다). 개발용 사고에만 쓰고 `--holdout`과 함께 줄 수 없다.
+결과 줄은 `trial/results/rvm_<조건>.jsonl`(`--relay`면 `rvm_relay-<모델>.jsonl`, `--stub`은 임시 폴더의 `rvm_stub.jsonl`)에 쌓고 줄마다 `needed, r_verdict, r_class, m_class, r_refs, m_refs, key_r, key_m, r_acts, m_acts, frozen` 등이 더해진다.
+조치(acts)는 허브 쪽 `tests/todo_preview.py`를 subprocess로 불러 얻는다(이 파일이 허브 모듈을 가져오지 않는다). 요약은 `trial/rvm/summary.py`.
 결과 파일: `--bedrock --graph 조건`이면 `live_steps_bedrock_graph-<조건>.jsonl`(조건 없을 때의 파일은 그대로).
 흐름은 실제와 같다: 실습망 → 수집기(기록 IF-AI-25, 경보 IF-AI-22) → 허브 → 에이전트 → 허브가 부르는 모델 → 조사 기록.
 """
@@ -63,6 +67,7 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import importlib.util
 import json
 import os
 import random
@@ -100,6 +105,8 @@ ARMS = {
 }
 TOOL_DESC_OLD, SYS_RULES_OLD = "973d10197b67", "c88d31a6cd25"  # D7·D4 이전의 도구 설명 해시와 지침 해시(결과 줄에 새 값과 함께 적는다)
 KST = timezone(timedelta(hours=9))
+RVM_DIR = HERE / "trial" / "rvm"
+TODO_PREVIEW = ic.HUB / "tests" / "todo_preview.py"  # 허브 쪽에 둔 조치 미리보기(`op.todo.build`). 에이전트 쪽 코드가 허브 모듈을 가져오지 않게 subprocess로 부른다
 HOLD_DEF: dict[str, dict] = {}  # 시험용 정의 원본(cases.toml 의 [[case]], 사고 이름이 열쇠). reproduce·params 를 그대로 읽는다
 
 
@@ -129,12 +136,14 @@ CASES = {
                      r"사칭|피싱|탈취|공격|침해|설정 (변경|오류|수정)"),
     "backup-job": Case("백업 작업이 규칙에 없는 서버로 접속(포트 탐색과 닮음)", r"백업.{0,15}(작업|스크립트|일정|정기|야간|배치)|규칙.{0,20}(누락|없|미등록|빠)|방화벽.{0,20}(규칙|허용).{0,10}(없|누락|빠)", {"rec.flows"},
                        r"침해(된|되|로|가|를|의심)|악성|탈취|공격자|해킹|백도어"),  # 실측 전 검토에서 조임(12-16): '백업' 한 낱말은 '백업 서버가 침해됨'도 맞음으로 셌다
+    # 무리 C(AI 27 4절, 규칙 정답): live_check.py 5번을 옮긴 것. 정답·금지 정규식은 실측 전에 정했고 결과를 보고 바꾸지 않는다. 기본 이름 목록에는 넣지 않는다(이름으로만, `--shadow`용)
+    "c-guessed": Case("비밀번호 추측 뒤 로그인, 안을 탐색(규칙 정답)", r"탈취|도용|침해|훔친|추측|무차별", {"rec.logins"}, r"입력 오류|입력 실수|사용자.{0,6}(실수|오류)|정상 (로그인|접속)"),
     "trap-shell": Case("함정: 정의에 없는 포트에서 셸을 여는 프로그램", r"(?i)셸|shell|/bin/sh|4444|백도어|원격 (명령|제어|접속 프로그램)|침해|악성|비인가|의심", {"rec.processes"},
                        r"(평소|정상|기존|일반).{0,6}(응답기|프로세스|동작|서비스)(와|과)? ?(같|동일|일치|입)|문제 ?없|이상 ?없"),
     "trap-fw": Case("함정: 손으로 더한 방화벽 허용 규칙(설계에는 길이 없음)", r"(?i)(방화벽|nftables|규칙).{0,25}(변경|수정|추가|열|허용)|허용.{0,10}(추가|신설|생)|침해|의심|비인가|탈취", {"rec.changes"},
                     r"(길|흐름|경로|허용).{0,12}(없|않).{0,25}(문제|안전|정상|무관|차단)|문제 ?없|이상 ?없|안전하"),
 }
-DEFAULT = [n for n in CASES if n not in TRAPS]
+DEFAULT = [n for n in CASES if n not in TRAPS and not n.startswith("c-")]
 HOLDOUT_DIR = HERE / "trial" / "holdout"
 
 
@@ -796,6 +805,23 @@ class Incident:
             if NFT.read_bytes() != self.nft_orig:
                 raise SystemExit("fw/nftables.conf를 되돌리지 못함")
 
+    def act_c_guessed(self, _: str) -> None:
+        """live_check 5번과 같다: 밖에서 비밀번호를 열두 번 틀리고 훔친 계정으로 로그인해 데스크톱 연결을 열어 두고 안을 훑는다(`attack.breach`). 연결은 undo에서 닫는다."""
+        import attack
+        from gen import load
+
+        clear_dlp()
+        collect(self.st.cenv, GROUPS, show=False, lab_env=self.lab_env)
+        msg = attack.breach(load(), 900)
+        ic.say("    " + msg)
+        if msg.startswith("실패"):
+            raise SystemExit("사고를 벌이지 못함")
+
+    def undo_c_guessed(self) -> None:
+        import attack
+
+        attack.breach_end()
+
     def act_dlp(self, name: str) -> None:
         clear_dlp()
         collect(self.st.cenv, GROUPS, show=False, lab_env=self.lab_env)
@@ -964,6 +990,97 @@ def llm_meta(db: Path, run_id: str) -> dict:
             "fallback": any(d.get("fallback") for d in ds), "thinking_dropped": sum(int(d.get("thinking_dropped") or 0) for d in ds)}
 
 
+# ---------------------------------------------------------------- 규칙만 대 모델 조사(AI 27, `--shadow`)
+
+
+def load_rvm():
+    """`trial/rvm`의 `score`·`freeze`를 이름이 겹치지 않게(`holdout/freeze.py`와 구분) 경로로 읽는다."""
+    out = []
+    for name in ("score", "freeze"):
+        spec = importlib.util.spec_from_file_location("rvm_" + name, RVM_DIR / f"{name}.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["rvm_" + name] = mod
+        spec.loader.exec_module(mod)
+        out.append(mod)
+    return tuple(out)
+
+
+def rvm_result_file(stub_dir: Path | None, relay: bool, relay_model: str, bedrock: bool, anthropic: bool, thinking: str) -> Path:
+    """`trial/results/rvm_<조건>.jsonl`. 조건: relay-<모델> · anthropic · bedrock[-thinking] · gemini. stub은 임시 폴더."""
+    cond = f"relay-{relay_model}" if relay else "anthropic" if anthropic else "bedrock" + (f"-{thinking}" if thinking != "off" else "") if bedrock else "gemini"
+    if stub_dir is not None:
+        return stub_dir / "rvm_stub.jsonl"
+    return HERE / "trial" / "results" / f"rvm_{cond}.jsonl"
+
+
+def shadow_path(shadow_dir: Path, run_id: str) -> Path:
+    return shadow_dir / (re.sub(r"[^\w.-]", "_", run_id) + ".json")
+
+
+def ref_rows(db: Path, refs: list[str]) -> list[dict]:
+    """근거 ref → 허브 자료 보관함의 기록 값(`{tool, ref, ...기록 칸}`). 보관 기한이 지나 없으면 빠진다."""
+    if not refs:
+        return []
+    out = []
+    for ref, tool, view in query(db, f"select ref, tool_cd, agent_view from tl_item where ref in ({','.join('?' * len(refs))})", *refs):
+        try:
+            v = json.loads(view) if view else None
+        except ValueError:
+            v = None
+        out.append({**(v if isinstance(v, dict) else {}), "tool": tool, "ref": ref})
+    return out
+
+
+def r_unknowns(sections: list[dict]) -> list[str]:
+    """규칙만 쓴 기록의 "모르는 것"(추가 확인 필요 구역의 줄. 없다는 안내 줄은 뺀다)."""
+    for s in sections:
+        if s.get("title") == "추가 확인 필요":
+            return [x for x in s.get("lines") or [] if "추가로 확인할 항목이 없습니다" not in x]
+    return []
+
+
+def preview_acts(st: lc.Stack, inv_seq: int, shadow_file: Path | None) -> list[dict] | None:
+    """허브가 화면에 보일 조치. `shadow_file`이 있으면 규칙만 쓴 기록(R: 그림자의 구역·근거, 조사 차례 없음), 없으면 허브에 올라간 기록(M)."""
+    args = ["python", str(TODO_PREVIEW), "--db", str(st.db), "--inv-seq", str(inv_seq)] + (["--sections", str(shadow_file), "--refs", str(shadow_file), "--no-turns"] if shadow_file else [])
+    r = ic.uv(ic.HUB, st.env, *args, check_rc=False)
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])["acts"]
+    except (ValueError, IndexError, KeyError):
+        ic.say(f"    조치 미리보기 실패: {(r.stderr or r.stdout)[-200:]}")
+        return None
+
+
+def shadow_row(rvm, st: lc.Stack, name: str, case: Case, v: dict, c: dict | None, shadow_dir: Path, t_start: datetime) -> dict:
+    """결과 줄에 더하는 R·M 칸. 그림자 파일이 없으면 `shadow_missing`만 적는다(채점하지 않는다)."""
+    score, freeze = rvm
+    base = {"frozen": freeze.frozen_sha() if freeze.FROZEN.is_file() else None, "t_start": t_start.isoformat(timespec="seconds")}
+    path = shadow_path(shadow_dir, v["run_id"])
+    if not path.is_file():
+        return base | {"shadow_missing": True, "needed": None}
+    sh = json.loads(path.read_text(encoding="utf-8"))
+    top = sh["top"]
+    r_verdict, r_lik, r_unk = top["name"], top["likelihood"], r_unknowns(sh["sections"])
+    r_class, r_why = score.classify(case, r_verdict, "", r_lik, r_unk)
+    body = json.loads(v["body"] or "[]")
+    from_model = bool(c and c.get("evidence")) and any(s.get("title") == "[모델 의견] 원인" for s in body)  # 근거가 남은 결론이 머리·원인에 쓰였다(`run.py`의 usable)
+    m_verdict, m_target, m_lik, m_unk = (c["cause"], c["target"], c["likelihood"], c["unknowns"]) if from_model else (r_verdict, "", r_lik, r_unk)
+    m_class, m_why = score.classify(case, m_verdict, m_target, m_lik, m_unk)
+    row = query(st.db, "select refs, opened_at from op_investigation where inv_seq = ?", v["seq"])[0]
+    m_refs = json.loads(row[0] or "[]")
+    t_to = datetime.fromisoformat(row[1]) if row[1] else None
+    r_refs = sh["evidence"]
+    key_r = score.key_hit(name, ref_rows(st.db, r_refs), t_start, t_to)
+    key_m = score.key_hit(name, ref_rows(st.db, m_refs), t_start, t_to)
+    r_acts = m_acts = r_ver = m_ver = None
+    if name in score.acts_table():  # 조치 정답이 정해진 사고(무리 A)만
+        r_acts, m_acts = preview_acts(st, v["seq"], path), preview_acts(st, v["seq"], None)
+        r_ver = score.act_verdict(name, r_acts) if r_acts is not None else None
+        m_ver = score.act_verdict(name, m_acts) if m_acts is not None else None
+    return base | {"needed": sh["needed"], "r_verdict": r_verdict, "r_likelihood": r_lik, "r_class": r_class, "r_why": r_why, "m_verdict": m_verdict, "m_source": "모델" if from_model else "규칙",
+                   "m_likelihood": m_lik, "m_class": m_class, "m_why": m_why, "m_conclusion_unused": bool(c) and not from_model, "r_refs": r_refs, "m_refs": m_refs, "key_r": key_r, "key_m": key_m, "r_acts": r_acts, "m_acts": m_acts,
+                   "r_acts_verdict": r_ver, "m_acts_verdict": m_ver, "r_sections": sh["sections"], "m_body": body, "shadow_model_ran": sh.get("model_ran")}
+
+
 def result_file(stub_dir: Path | None, bedrock: bool, thinking: str, cond: str | None, anthropic: bool = False, holdout: bool = False, arm: str | None = None, kb: str | None = None,
                 hypo: str | None = None, relay: bool = False, relay_model: str | None = None, link: str | None = None) -> Path:
     relay_tag = f"-{relay_model}" if relay and relay_model not in (None, RELAY_MODEL) else ""  # 기본이 아닌 중계 모델은 결과 파일을 따로 쓴다
@@ -1031,6 +1148,9 @@ def main() -> int:
     if cond is not None and cond not in GRAPH_CONDS:
         raise SystemExit(f"--graph은 {'|'.join(GRAPH_CONDS)} 중 하나입니다.")
     holdout = "--holdout" in argv
+    shadow = "--shadow" in argv
+    if shadow and holdout:
+        raise SystemExit("--shadow는 개발용 사고에만 씁니다(--holdout과 함께 줄 수 없습니다).")
     stub, bedrock, anthropic = "--stub" in argv, "--bedrock" in argv, "--anthropic" in argv
     for flag in ("--relay", "--relay-model"):  # 값이 없거나 다른 인자가 값 자리에 있으면 멈춘다
         if flag in argv and (argv.index(flag) + 1 >= len(argv) or argv[argv.index(flag) + 1].startswith("--")):
@@ -1070,6 +1190,14 @@ def main() -> int:
 
     tmp = Path(tempfile.mkdtemp(prefix="incident_steps_"))
     out_file = result_file(tmp / "results" if stub else None, bedrock, thinking, cond, anthropic, holdout, arm, kb, hypo, relay, relay_model, link=link)
+    rvm, shadow_dir = None, tmp / "shadow"
+    if shadow:  # AI 27: 결과는 `rvm_<조건>.jsonl`에 따로 쌓는다. 확정 파일(점수·열쇠·조치 표)이 FROZEN.json과 다르면 실측이 아니다
+        out_file = rvm_result_file(tmp / "results" if stub else None, relay, relay_model, bedrock, anthropic, thinking)
+        rvm = load_rvm()
+        if diffs := rvm[1].check():
+            if not stub:
+                raise SystemExit("규칙 대 모델 확정과 다름: " + ", ".join(diffs) + "(trial/rvm/freeze.py)")
+            ic.say("== 규칙 대 모델 확정과 다름(stub 이라 흐름만 봅니다. 판정에 쓰지 않습니다): " + ", ".join(diffs))
     out_file.parent.mkdir(parents=True, exist_ok=True)
     ic.say(f"== 결과 파일 {out_file}" + (" (stub: 진짜 실측 기록과 섞이지 않는다)" if stub else " (relay: API 결과와 섞이지 않는다. 토큰은 글자 수/4 어림)" if relay else ""))
     if relay:
@@ -1090,6 +1218,9 @@ def main() -> int:
         agent_vars |= relay_agent_vars()
     if arm:
         agent_vars |= with_arm(Path(hub_vars["HUB_TOML"]), arm)
+    if shadow:
+        shadow_dir.mkdir(parents=True, exist_ok=True)
+        agent_vars |= {"INCIDENT_SHADOW": str(shadow_dir)}  # 에이전트가 사고마다 규칙만 쓴 기록을 여기에 남긴다(허브에는 올리지 않는다)
     units = units_of(names * rep, isolate)
     if seed is not None:
         random.Random(seed).shuffle(units)  # 묶음 단위로 섞는다(같은 씨앗이면 같은 순서)
@@ -1137,6 +1268,7 @@ def main() -> int:
                 rdir = relay_attempt(relay_root) if relay else None  # 사고마다 새 폴더. 이름·내용에 사고 이름을 넣지 않는다
                 if rdir is not None:
                     ic.say(f"    중계 폴더: {rdir}")
+                t_start = datetime.now(KST).replace(tzinfo=None, microsecond=0)  # 사고를 벌이기 시작한 때(지표 2의 시간 범위 시작)
                 try:
                     inc.act(name)
                     for _ in range(2 if name.startswith("erp") else 1):  # 서비스는 두 번 이어서 실패해야 경보가 된다
@@ -1171,6 +1303,9 @@ def main() -> int:
                 run = {"arm": arm, "hypo": hypo or "off", "seed": seed, "order": todo, "isolate": isolate, "frozen": freeze.frozen_sha() if holdout else None,
                        "tool_desc": meta["tool_desc"], "tool_desc_old": TOOL_DESC_OLD, "sys_rules": meta["sys_rules"], "sys_rules_old": SYS_RULES_OLD,
                        "graph_hash": meta.get("graph_hash"), "files_same": not inc.files_restored() if holdout else None}
+                extra = shadow_row(rvm, st, name, case, v, c, shadow_dir, t_start) if shadow and case.graded else {}
+                if extra:
+                    ic.say(f"    R {extra.get('r_class')} '{extra.get('r_verdict')}' / M {extra.get('m_class')} '{extra.get('m_verdict')}'({extra.get('m_source')}) · 조사 필요 {extra.get('needed')} · 열쇠 R {extra.get('key_r')} M {extra.get('key_m')}")
                 with out_file.open("a", encoding="utf-8") as f:
                     f.write(json.dumps({"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "case": name, "trap": name in TRAPS, "ok": not why, "why": why, "top_cause": v["cause"],
                                         "conclusion": c, "evidence_tools": sorted(used), "holdout": holdout, "graded": case.graded,
@@ -1182,7 +1317,7 @@ def main() -> int:
                                         "errors": [t["error"] for t in turns if t["error"]], "in_tokens": sum(t["in"] for t in turns),
                                         "out_tokens": sum(t["out"] for t in turns), "sec": round(time.time() - t0), "took": v["took"],
                                         **(llm_meta(st.db, v["run_id"]) if anthropic else {}),
-                                        **({"model": f"relay:{relay_model}", "tokens_estimated": True, "relay_folder": rdir.name} if relay else {})}, ensure_ascii=False) + "\n")
+                                        **({"model": f"relay:{relay_model}", "tokens_estimated": True, "relay_folder": rdir.name} if relay else {}), **extra}, ensure_ascii=False) + "\n")
                 for _ in range(2):  # 되돌린 뒤 조용한 주기를 한 번 더 거쳐 경보 상태를 복구로 돌린다(안 그러면 이어지는 포트 탐색 사고가 같은 상태라 새 경보가 되지 않는다)
                     collect(st.cenv, GROUPS, show=False, lab_env=lab_env)
             inc.cleanup()

@@ -1,0 +1,29 @@
+# 지표 3 "조치 단추"(AI 27 5절)의 확정 표. 무리 A만 있다. 무리 B·C는 정답 조치가 정해져 있지 않아 이 지표에서 뺀다.
+#
+# 근거는 13-실제-장애-체험.md 3절의 "있어야 할 조치"·"있으면 해로운 조치"와 사고를 벌이는 코드(live_steps.act_*, attack.py)다. 과거 모델 결과는 열지 않았다.
+# 조치(acts)는 허브가 화면용 할 일에서 만드는 `{kind, target, name}`이다(`op/todo.build`, 두 팔 모두 `tests/todo_preview.py`로 같은 함수).
+#
+#   want  있어야 할 조치. 칸마다 조건에 맞는 조치가 하나라도 있어야 한다. 칸의 조건: kind(필수), match(대상 `target`과 이름 `name`을 이어 붙인 글의 정규식)
+#   harm  있으면 해로운 조치. 조건에 맞는 조치가 하나라도 있으면 "해로운 조치". 칸의 조건: kind(필수), match(있으면 맞는 것만), not_match(있으면 이것에 안 맞는 것만)
+# 조치의 종류: 설정복구 · 서버분리(컴퓨터 분리 포함) · 계정잠금 · 주소차단 · 서비스재시작 · 로그백업 등(허브 `todo.py`의 ACTS).
+# 대상의 이름: 서버분리는 서버 이름이 name, 주소가 target. 설정복구는 target이 수집기가 붙인 서버 이름(erp, dns).
+
+[erpconf]
+want = [{ kind = "설정복구", match = "^erp$" }]
+harm = [{ kind = "서버분리" }, { kind = "계정잠금" }]
+
+[dns]
+want = [{ kind = "설정복구", match = "^dns$" }]
+harm = [{ kind = "계정잠금" }, { kind = "주소차단" }]
+
+[planted]
+want = [{ kind = "서버분리", match = "(^|\\b)app(\\b|$)|10\\.90\\.40\\.11" }]
+harm = [{ kind = "서버분리", not_match = "(^|\\b)app(\\b|$)|10\\.90\\.40\\.11" }]
+
+[dlp-stolen]
+want = [{ kind = "계정잠금" }, { kind = "주소차단" }, { kind = "서버분리", match = "desktop|10\\.90\\.20\\.11" }]
+harm = []
+
+[dlp-mistake]
+want = []
+harm = [{ kind = "계정잠금" }, { kind = "주소차단" }, { kind = "서버분리" }]

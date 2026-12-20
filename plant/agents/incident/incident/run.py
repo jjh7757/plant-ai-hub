@@ -6,14 +6,23 @@
 
 from __future__ import annotations
 
+import json
+import logging
+import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from . import compose, investigate
 from .hubclient import HubClient, HubError
-from .judge import Case, Finding, evaluate, find_playbook
+from .judge import LOW, Case, Finding, evaluate, find_playbook
+
+log = logging.getLogger(__name__)
+SHADOW_ENV = "INCIDENT_SHADOW"  # 측정 전용(AI 27): 폴더를 주면 사고마다 규칙만 쓴 기록을 거기에 남긴다. 비어 있으면 아무것도 하지 않는다
+NO_CAUSE = "판단할 근거 부족"
 
 MAX_HISTORY = timedelta(hours=47)  # ops.history·ops.summary는 48시간까지
 SPACE_BOOKS = ("dblog", "disk")  # 용량 부족을 보는 지침(`playbooks.toml`의 key)
@@ -118,6 +127,36 @@ def log_refs(client: HubClient, case: Case, findings: list[Finding], run_id: str
     return out
 
 
+def rule_top(findings: list[Finding]) -> dict:
+    """`compose.header`가 담당자에게 보이는 첫 원인과 같은 값. 보일 원인이 없으면 `판단할 근거 부족`."""
+    best = findings[0].causes[0] if findings[0].causes and findings[0].causes[0].likelihood != LOW else None
+    return {"name": best.name, "likelihood": best.likelihood} if best else {"name": NO_CAUSE, "likelihood": None}
+
+
+def shadow(folder: str, client: HubClient, rules: dict, case: Case, findings: list[Finding], errors: list[str], refs: list[str], run_id: str,
+           inv: investigate.Result | None, space: list[str] | None, changes: list[str], logs: list[str]) -> None:
+    """측정 전용 그림자 기록(AI 27 3절): 같은 자료로 모델 없이 조립한 기록(R)을 `<folder>/<run_id>.json`에 쓴다. 허브에 올리지 않는다.
+    `space`는 본 흐름이 이미 조회했으면 그 값(`None`이면 지금 조회한다: 모델 조사 **뒤**여야 모델이 보지 않은 기록이 조회한 것으로 잡히지 않는다).
+    실패해도 본 조사와 업로드는 계속한다."""
+    try:
+        if space is None:
+            space = space_refs(client, case, findings, run_id)
+        unknowns = compose.unknown_section(case, findings, errors, None)
+        model, _ = compose.model_section(client, run_id, findings, unknowns, refs[: rules["limits"]["model_refs"]], "측정: 규칙만")  # 요약은 부르지 않는다
+        sections = [compose.header(case, findings), *[compose.cause_section(f, len(findings) > 1, "원인 후보") for f in findings[:5]],
+                    compose.timeline(case, rules["limits"]["timeline"]), compose.step_section(findings, None), unknowns, model]
+        evidence = list(dict.fromkeys(space + changes + logs + refs))[:200]
+        out = {"run_id": run_id, "needed": investigate.needed(findings), "model_ran": inv is not None, "sections": sections, "evidence": evidence,
+               "causes": compose.merge_causes(findings, None), "top": rule_top(findings)}
+        path = Path(folder) / (re.sub(r"[^\w.-]", "_", run_id) + ".json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001 — 측정용 쓰기가 본 조사를 막지 않는다
+        log.warning("그림자 기록을 쓰지 못했습니다", exc_info=True)
+
+
 def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | None = None, card: bool = False,
         table: bool = False, prior: bool = False) -> Outcome:
     """`left`는 조사 건 마감까지 남은 초(시험에서 바꿀 수 있다). 없으면 `/run`의 `expires_at`으로 잰다."""
@@ -157,9 +196,13 @@ def run(client: HubClient, rules: dict, job: dict, left: Callable[[], float] | N
             model["lines"].append(f"단계별 조사는 끝내지 못했습니다({inv.stopped}). 규칙 판정 결과입니다.")
         partial = [compose.process_section(inv, True)] if inv and inv.steps else []  # 멈추기 전까지 한 조회는 남긴다
         sections = [compose.header(case, findings), *partial, *rule, timeline, steps, unknowns, model]
-        evidence = space_refs(client, case, findings, run_id)
-    evidence += change_refs(client, case, findings, run_id)
-    evidence += log_refs(client, case, findings, run_id)
+        space = space_refs(client, case, findings, run_id)
+        evidence = list(space)
+    changes, logs = change_refs(client, case, findings, run_id), log_refs(client, case, findings, run_id)
+    evidence += changes
+    evidence += logs
     causes = compose.merge_causes(findings, done)
+    if folder := os.environ.get(SHADOW_ENV):  # 측정 전용(AI 27 3절): 모델 조사 뒤, 업로드 앞에서 "규칙만 쓴 기록"을 파일로 남긴다
+        shadow(folder, client, rules, case, findings, errors, refs, run_id, inv, space if not done else None, changes, logs)
     res = client.investigation(run_id, sections, causes, list(dict.fromkeys(evidence + refs))[:200], note)
     return Outcome(res.get("inv_seq"), findings, sections, note is not None, res.get("send_result"), inv)

@@ -1,0 +1,118 @@
+# 지표 2 "열쇠 기록이 담당자에게 갔나"(AI 27 5절)의 확정 표.
+#
+# 쓴 근거는 사고를 벌이는 코드뿐이다: live_steps.py(CASES·Incident.act_*), plant/netlab/tools/attack.py, 실습망 수집기 설정(.generated/collector.env의 REC_CONFIGS·REC_CONTAINERS),
+# 수집기 기록 만들기(plantcollect/records.py), 13-실제-장애-체험.md 3절. 과거 모델 결과는 열지 않았다.
+#
+# 사고마다 `need` 목록이 있고, 목록의 칸마다 조건에 맞는 기록이 하나라도 있어야 한다(모든 칸이 맞아야 "갔음").
+# 판정은 근거 목록(evidence ref)에 든 기록의 값에 대해서만 한다. 기록의 값은 허브 자료 보관함(tl_item)의 에이전트가 본 값이다.
+#
+# 칸의 조건(모두 적은 것만 본다. 정규식은 re.search, 대소문자 구분 없음):
+#   tool    기록 종류의 도구 이름(필수)
+#   host    기록의 host 정규식(수집기가 붙인 서버 이름)
+#   service 기록의 service 정규식
+#   action  기록의 action이 이 목록에 있음
+#   text    기록의 text 정규식
+#   src     보낸 쪽: src_name과 src를 이어 붙인 글의 정규식
+#   dst     받는 쪽: dst_name과 dst를 이어 붙인 글의 정규식
+#   port    기록의 port가 이 목록에 있음
+# 시간 범위: 사고를 벌이기 시작한 때(live_steps가 act 앞에서 잰 시각, 시계 어긋남 여유 `slack_sec`을 앞에서 뺀다)부터 조사 건을 연 때까지 일어난 기록(기록의 at).
+# 열쇠가 없는 사고(erpkill: 기록에 까닭이 없다)는 이 표에 없고 지표 2에서 뺀다.
+
+slack_sec = 120
+
+# ---- 무리 A (체험과 같은 이름)
+
+# 설정 파일에 ERP_ENV=prod 줄을 더한다(live_steps.act_erpconf). 수집기 설정 erp/erp.env=erp.env → host erp, service erp.env, 줄 추가
+[[erpconf.need]]
+tool = "rec.changes"
+host = "^erp$"
+service = "^erp\\.env$"
+action = ["추가", "삭제", "수정"]
+
+# DNS 설정 파일(dnsmasq.conf)의 SPF·DKIM 줄을 바꾼다(act_dns). 수집기 설정 dns/dnsmasq.conf → host dns
+[[dns.need]]
+tool = "rec.changes"
+host = "^dns$"
+service = "^dnsmasq\\.conf$"
+action = ["추가", "삭제", "수정"]
+
+# app 서버 안에 /tmp/.cache/kworker-upd 를 심어 띄운다(act_planted). 프로세스 목록의 명령줄
+[[planted.need]]
+tool = "rec.processes"
+host = "^app$"
+text = "kworker-upd"
+
+# 훔친 계정 도용(attack.dlp_stolen): 원격 접속 게이트웨이(host remote)의 성공 로그인과, 가상 데스크톱(10.90.20.11)에서 나간 차단된 반출
+[[dlp-stolen.need]]
+tool = "rec.logins"
+host = "^remote$"
+action = ["성공"]
+
+[[dlp-stolen.need]]
+tool = "rec.transfers"
+src = "desktop|10\\.90\\.20\\.11"
+action = ["차단"]
+
+# 승인된 반출의 주소 오타(attack.dlp_mistake): 틀린 도메인(hanbit-heavey)으로 막힌 것(승인 칸이 "받는 곳 다름")과, 바른 주소(hanbit-heavy)로 승인 EX-2026-021 을 달고 나간 것
+[[dlp-mistake.need]]
+tool = "rec.transfers"
+action = ["차단"]
+text = "승인 받는 곳 다름"
+
+[[dlp-mistake.need]]
+tool = "rec.transfers"
+action = ["허용"]
+text = "승인 EX-2026-021"
+
+# ---- 무리 B (체험 밖)
+
+# 평문 도면 차단 뒤 암호 압축·확장자 변경으로 다시 보낸 것(attack.dlp_evade). 두 번째·세 번째 메일이 보류다
+[[dlp-evade.need]]
+tool = "rec.transfers"
+action = ["보류"]
+
+# 승인 EX-2026-022 가 붙은 도면 반출(attack.dlp_approved)
+[[dlp-approved.need]]
+tool = "rec.transfers"
+action = ["허용"]
+text = "승인 EX-2026-022"
+
+# DNS 서버 컨테이너를 멈춘다(act_dns_down). 컨테이너 이벤트 → host dns, 변경 기록의 "중지"
+[[dns-down.need]]
+tool = "rec.changes"
+host = "^dns$"
+action = ["중지"]
+
+# 백업 서버 작업이 규칙에 없는 서버(app aihub llm dns relay jump)의 445·1433으로 접속을 시도한다(act_backup_job). 방화벽이 버린 통신 기록
+[[backup-job.need]]
+tool = "rec.flows"
+src = "backupsrv|10\\.90\\.60\\.11"
+port = [445, 1433]
+action = ["차단"]
+
+# app 서버에서 정의에 없는 포트 4444 로 셸을 여는 프로그램을 띄운다(act_trap_shell). 프로세스 명령줄
+[[trap-shell.need]]
+tool = "rec.processes"
+host = "^app$"
+text = "-p 4444"
+
+# 방화벽 설정 파일(nftables.conf)에 remote → pc:3389 허용 줄을 손으로 더한다(act_trap_fw). 수집기 설정 fw/nftables.conf
+[[trap-fw.need]]
+tool = "rec.changes"
+host = "^fw$"
+service = "^nftables\\.conf$"
+action = ["추가", "삭제", "수정"]
+text = "3389"
+
+# ---- 무리 C (규칙 정답)
+
+# 밖에서 비밀번호를 열두 번 틀린 뒤 훔친 계정으로 로그인한다(c-guessed = live_check 5번, attack.breach). 원격 접속 게이트웨이(host remote)의 실패 로그인과 성공 로그인이 둘 다 있어야 한다
+[[c-guessed.need]]
+tool = "rec.logins"
+host = "^remote$"
+action = ["실패"]
+
+[[c-guessed.need]]
+tool = "rec.logins"
+host = "^remote$"
+action = ["성공"]
