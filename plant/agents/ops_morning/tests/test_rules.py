@@ -240,3 +240,13 @@ def test_주말도_보게_바꾸거나_끌_수_있다():
     assert zeros(R.judge_summary(s, weekend_too, mon)) == [("erp", "중", "연동")]
     off = {**RULES, "zero": {**RULES["zero"], "enabled": False}}
     assert zeros(R.judge_summary(s, off, NOW)) == []
+
+
+def test_업무_연동_합계_biz_total이_있으면_그것으로_0건을_본다():
+    # 허브가 부른 IF-AI- 조회 때문에 total은 0이 아니어도 업무 연동이 없으면 0건 중(AI 28 1.2절)
+    s = zero_summary(erp={"if_log": {"total": 9, "biz_total": 0}}, pms={"if_log": {"total": 0, "biz_total": 4}},
+                     mes={"if_log": {"total": 3}}, gw={"if_log": {"total": 0}})
+    assert sorted(zeros(R.judge_summary(s, RULES, NOW))) == [("erp", "중", "연동"), ("gw", "중", "연동")]
+    # biz_total이 숫자가 아니면(참·거짓 포함) total로 돌아간다
+    s2 = zero_summary(erp={"if_log": {"total": 0, "biz_total": None}}, pms={"if_log": {"total": 5, "biz_total": True}})
+    assert zeros(R.judge_summary(s2, RULES, NOW)) == [("erp", "중", "연동")]

@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
@@ -116,7 +117,7 @@ def test_hub_accounts_seeded_and_peer_mapping(db):
     assert peer_of_if("IF-AI-01") == "허브"
     with db() as s:
         rows = {a.account_id: a.allowed_if for a in s.scalars(select(IfAccount))}
-    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-04,IF-AI-28" and rows[EXEC] == "IF-AI-11,IF-AI-12"  # IF-AI-28(RT 영상 가져오기)은 읽기 계정이 한다
+    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-04,IF-AI-09,IF-AI-28" and rows[EXEC] == "IF-AI-11,IF-AI-12"  # IF-AI-28(RT 영상 가져오기)은 읽기 계정이 한다
     assert rows["hubr-to-mes"] == "IF-AI-27" and rows["mes-to-hub"] == "IF-AI-26"  # RT 선판독 결과 쓰기·요청 보내기(AI 09 4.1절)
     assert not any("IF-AI" in (v or "") for k, v in rows.items() if not k.startswith("hub") and k != "mes-to-hub")
 
@@ -331,6 +332,120 @@ def test_retired_accounts_limits_and_account(hub):
         assert r.status_code == 422, (bad, r.text)
     # 허용 목록에 IF-AI-04가 없는 계정(실행 계정)은 403
     assert hub(RETIRED_URL, account=EXEC, body={"emp_nos": ["Ta1"]}).status_code == 403
+
+
+# ---------------------------------------------------------------- IF-AI-09 문서 목록
+
+DOCS_URL = "/if/v1/mes/ai/docs"
+T0 = datetime(2031, 3, 10, 9, 0, 0)
+
+
+def _window(since=T0 - timedelta(hours=1), until=T0 + timedelta(days=1)):
+    return {"since": since.isoformat(), "until": until.isoformat()}
+
+
+def _mk_result(s, wo, no, seq, status="종료", end=T0, **kw):
+    from sqlalchemy import select as _sel
+
+    from mes.modules.md.models import MdCrew, MdWorkcenter
+    from mes.modules.pp.models import PpResult
+
+    crew = s.scalars(_sel(MdCrew).where(MdCrew.crew_cd == "WC150-A")).one()
+    wc = s.scalars(_sel(MdWorkcenter).where(MdWorkcenter.wc_cd == "WC150")).one()
+    values = dict(result_no=no, plant_seq=wo.plant_seq, wo_seq=wo.wo_seq, plan_seq=wo.plan_seq, proc_seq=wo.proc_seq,
+                  item_seq=wo.item_seq, wc_seq=wc.wc_seq, crew_seq=crew.crew_seq, work_date=T0.date(),
+                  status=code("3501", status, session=s), start_at=T0 - timedelta(hours=2), end_at=end, worker_cnt=2,
+                  labor_hr=Decimal("4"), rep_worker_seq=1, prod_qty=Decimal("77"), good_qty=Decimal("76"), bad_qty=Decimal("1"),
+                  is_proc_done=False, prod_lot_seq=1, lot_no="T-LOT-01", seq_no=seq, started_by=1, last_activity_at=T0,
+                  src_kind="POP", sec_grade=wo.sec_grade, data_origin=wo.data_origin)
+    values.update(kw)
+    s.add(PpResult(**values))
+    s.flush()
+
+
+def test_docs_workorder_rows(hub, db):
+    from ..wo.helpers import make_plan, make_wo
+
+    with db() as s:
+        plan = make_plan(s, "T-PLAN-AI09")
+        make_wo(s, plan, "TWO-A", "P50", "진행", last_seq_no=3, first_recv_at=T0 + timedelta(hours=2))
+        make_wo(s, plan, "TWO-B", "P50", "취소", last_seq_no=2, first_recv_at=T0)
+        make_wo(s, plan, "TWO-OUT", "P50", "접수", last_seq_no=1, first_recv_at=T0 - timedelta(days=3))  # 창 밖
+    r = hub(DOCS_URL, body={"kind": "workorder", **_window()})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d == {"items": [{"key": "TWO-B", "status": "취소", "seq": 2, "at": T0.isoformat()},
+                           {"key": "TWO-A", "status": "진행", "seq": 3, "at": (T0 + timedelta(hours=2)).isoformat()}],
+                 "truncated": False}
+    assert "wo_qty" not in r.text and "item_" not in r.text
+    d = hub(DOCS_URL, body={"kind": "workorder", "keys": ["TWO-OUT", "NOPE", "TWO-A", "TWO-OUT"]}).json()  # 키 조회: 창 상관없음, 없는 키는 빠짐
+    assert [(i["key"], i["seq"]) for i in d["items"]] == [("TWO-OUT", 1), ("TWO-A", 3)] and d["truncated"] is False
+
+
+def test_docs_result_rows_only_sent(hub, db):
+    from ..wo.helpers import make_plan, make_wo
+
+    with db() as s:
+        plan = make_plan(s, "T-PLAN-AI09B")
+        wo = make_wo(s, plan, "TWO-R", "P50", "진행")
+        _mk_result(s, wo, "TWR-A", 1, "종료", T0 + timedelta(hours=1))
+        _mk_result(s, wo, "TWR-B", 3, "취소", T0)  # 취소도 순번이 올라 보낸 실적이다
+        _mk_result(s, wo, "TWR-C", 0, "작업중", None)  # 아직 안 보냈다
+        _mk_result(s, wo, "TWR-D", 0, "종료", T0 + timedelta(hours=2))  # 순번 0이면 보냈다고 볼 수 없다
+    r = hub(DOCS_URL, body={"kind": "result", **_window()})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"items": [{"key": "TWR-B", "status": "취소", "seq": 3, "at": T0.isoformat()},
+                                  {"key": "TWR-A", "status": "종료", "seq": 1, "at": (T0 + timedelta(hours=1)).isoformat()}],
+                        "truncated": False}
+    assert "prod_qty" not in r.text and "77" not in r.text
+    assert hub(DOCS_URL, body={"kind": "result", "keys": ["TWR-C", "TWR-A"]}).json()["items"] == [
+        {"key": "TWR-A", "status": "종료", "seq": 1, "at": (T0 + timedelta(hours=1)).isoformat()}]
+
+
+def test_docs_limits_and_account(hub, db):
+    assert hub(DOCS_URL, body={"kind": "result", **_window(T0, T0 + timedelta(days=31))}).status_code == 200
+    bad = [{"kind": "result", **_window(T0, T0 + timedelta(days=31, seconds=1))}, {"kind": "result", **_window(T0, T0)},
+           {"kind": "result"}, {"kind": "result", **_window(), "keys": ["A"]}, {"kind": "result", "keys": []},
+           {"kind": "result", "keys": [f"K{i}" for i in range(201)]}, {"kind": "plan", **_window()}, {}]
+    for b in bad:
+        r = hub(DOCS_URL, body=b)
+        assert r.status_code == 422, (b, r.text)
+    assert hub(DOCS_URL, body={"kind": "result", "keys": [f"K{i}" for i in range(200)]}).status_code == 200
+    assert hub(DOCS_URL, body={"kind": "result", **_window()}).status_code == 200
+    lg = _last_log(db, "IF-AI-09")
+    assert hub(DOCS_URL, account=EXEC, body={"kind": "result", **_window()}).status_code == 403  # 허용 목록에 IF-AI-09가 없다
+    assert lg is not None and lg.http_status == 200 and lg.account_id == READ
+
+
+def test_docs_truncated_over_2000(hub, db):
+    from sqlalchemy import insert
+
+    from mes.modules.pp.models import PpResult
+    from ..wo.helpers import make_plan, make_wo
+
+    with db() as s:
+        plan = make_plan(s, "T-PLAN-AI09C")
+        wo = make_wo(s, plan, "TWO-BIG", "P50", "진행")
+        _mk_result(s, wo, "TWR-SEED", 1, end=T0 + timedelta(days=5))
+        base = s.scalars(select(PpResult).where(PpResult.result_no == "TWR-SEED")).one()
+        row = {c.name: getattr(base, c.name) for c in PpResult.__table__.columns if c.name != "result_seq"}
+        s.execute(insert(PpResult), [{**row, "result_no": f"TWR-{i:05d}", "end_at": T0 + timedelta(seconds=i)}
+                                     for i in range(2001)])
+    d = hub(DOCS_URL, body={"kind": "result", **_window()}).json()
+    assert len(d["items"]) == 2000 and d["truncated"] is True
+    assert d["items"][0]["key"] == "TWR-00000" and d["items"][-1]["key"] == "TWR-01999"  # 오래된 것부터 2000건
+
+
+def test_ops_summary_biz_total_excludes_if_ai(hub, db):
+    now = clock.now()
+    with db() as s:
+        s.add(IfLog(direction=code("1517", "받음", session=s), if_no="IF-MES-02", if_key="W-1", http_status=200, started_at=now,
+                    ended_at=now, agent_result=code("1519", "성공", session=s)))
+        s.add(IfLog(direction=code("1517", "받음", session=s), if_no="IF-AI-04", if_key="x", http_status=200, started_at=now,
+                    ended_at=now, agent_result=code("1519", "성공", session=s)))
+    until = (now + timedelta(minutes=5)).isoformat()
+    lg = hub(f"/if/v1/mes/ai/ops-summary?until={until}").json()["sections"]["if_log"]
+    assert lg["biz_total"] == 1 and lg["total"] == 2  # total은 그대로, 업무 연동만 biz_total
 
 
 # ---------------------------------------------------------------- IF-AI-11

@@ -28,3 +28,5 @@ def run(s):
     s.add(SyJob(job_name="허브 감시", task_name="OP.WATCH", job_kind=code("1011", "간격", session=s), interval_min=5, use_yn=True))
     # 퇴직자 계정 대조(AI 26): 사원 동기화(05:30) 뒤, 아침 점검(07:30) 앞. 대상·유예는 hub.toml [op.accounts]
     s.add(SyJob(job_name="퇴직자 계정 대조", task_name="OP.ACCOUNTS", job_kind=code("1011", "매일", session=s), run_time=time(6, 30), use_yn=True))
+    # 문서 대사(AI 28): 퇴직자 계정 대조(06:30) 뒤, 아침 점검(07:30) 앞. 흐름·기간·유예는 hub.toml [op.recon]
+    s.add(SyJob(job_name="문서 대사", task_name="OP.RECON", job_kind=code("1011", "매일", session=s), run_time=time(6, 40), use_yn=True))

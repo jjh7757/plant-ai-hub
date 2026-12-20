@@ -169,7 +169,7 @@ def _window_mid(summary: dict, sys_: str, rules: dict, now: datetime) -> datetim
 
 
 def _zero(sys_, label, summary, rules, now) -> list[Finding]:
-    """오류 없는 0건(AI 22): 시스템이 응답했고 칸이 있는데 연동 기록 합계(`if_log.total`)나 작업 실행 수(`jobs.runs`)가 0이면 중.
+    """오류 없는 0건(AI 22): 시스템이 응답했고 칸이 있는데 업무 연동 기록 합계(`if_log.biz_total`, 없으면 `if_log.total`)나 작업 실행 수(`jobs.runs`)가 0이면 중.
     칸이 없거나 숫자가 아니면(응답하지 않았거나 모르는 값) 0건으로 세지 않는다. 토·일은 설정(`zero_weekdays_only`)이 정한다."""
     z = rules.get("zero") or {}
     if not z.get("enabled", False):
@@ -178,7 +178,10 @@ def _zero(sys_, label, summary, rules, now) -> list[Finding]:
         return []
     out = []
     for section, key, text, area in (("if_log", "total", "zero_if_log", "연동"), ("jobs", "runs", "zero_jobs", "작업")):
-        v = section_counts(summary, sys_, section).get(key)
+        c = section_counts(summary, sys_, section)
+        v = c.get(key)
+        if section == "if_log" and isinstance(c.get("biz_total"), int) and not isinstance(c.get("biz_total"), bool):
+            v = c["biz_total"]  # 허브가 부른 IF-AI- 행을 뺀 업무 연동 수(AI 28 1.2절). 없으면 total
         if isinstance(v, int) and not isinstance(v, bool) and v == 0:
             out.append(Finding(MID, area, _fmt(rules, text, system=label), sys_, []))
     return out

@@ -251,6 +251,19 @@ def test_retired_accounts_limits_and_account(hub):
     assert hub(RETIRED_URL, account=EXEC, body={"emp_nos": ["a1"]}).status_code == 403
 
 
+# ---------------- IF-AI-01 biz_total ----------------
+
+def test_ops_summary_biz_total_excludes_if_ai(hub, db):
+    now = clock.now()
+    with db() as s:
+        for no in ("IF-PMS-05", "IF-AI-04"):
+            s.add(IfLog(direction_cd=code("1202", "받음", session=s), if_no=no, if_key="x", http_status=200, started_at=now,
+                        ended_at=now, elapsed_ms=1, created_at=now))
+    until = (now + timedelta(minutes=5)).isoformat()
+    lg = hub(f"/if/v1/pms/ai/ops-summary?until={until}").json()["sections"]["if_log"]
+    assert lg["biz_total"] == 1 and lg["total"] == 2  # total은 그대로, 업무 연동만 biz_total
+
+
 # ---------------- IF-AI-11 ----------------
 
 def test_unlock(hub, db, make_user):

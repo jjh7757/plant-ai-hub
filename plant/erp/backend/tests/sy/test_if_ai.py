@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -61,7 +61,7 @@ def test_hub_accounts_seeded_and_peer_mapping(db):
     assert peer_of_if("IF-AI-01") == "허브"
     with db() as s:
         rows = {a.account_id: a.allowed_if for a in s.scalars(select(IfAccount))}
-    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-03,IF-AI-04" and rows[EXEC] == "IF-AI-11,IF-AI-12"
+    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-03,IF-AI-04,IF-AI-09" and rows[EXEC] == "IF-AI-11,IF-AI-12"
     # 기존 시스템 사이 계정에는 IF-AI가 없다
     assert not any("IF-AI" in (v or "") for k, v in rows.items() if not k.startswith("hub"))
 
@@ -230,6 +230,135 @@ def test_retired_accounts_limits_and_account(hub):
         assert r.status_code == 422, (bad, r.text)
     # 허용 목록에 IF-AI-04가 없는 계정(실행 계정)은 403
     assert hub(RETIRED_URL, account=EXEC, body={"emp_nos": ["Ea1"]}).status_code == 403
+
+
+# ---------------- IF-AI-09 문서 목록 ----------------
+
+DOCS_URL = "/if/v1/erp/ai/docs"
+T0 = datetime(2031, 3, 10, 9, 0, 0)
+
+
+def _mk_wo(s, no, seq, status="작성", created=T0):
+    from sqlalchemy import update
+
+    from erp.modules.pd.models import PdWorkorder
+
+    s.add(PdWorkorder(wo_no=no, item_seq=1, wo_qty=3, status=code("6012", status, session=s), mes_notice_seq=seq))
+    s.flush()
+    s.execute(update(PdWorkorder).where(PdWorkorder.wo_no == no).values(created_at=created))  # 만든 시각은 감사 칸이 정하므로 직접 맞춘다
+
+
+def _mk_result(s, no, seq, *, source="MES", recv=T0, canceled=False):
+    from erp.modules.pd.models import PdWorkResult
+
+    s.add(PdWorkResult(result_no=no, source=code("6013", source, session=s), work_date=T0.date(), wo_seq=1, item_seq=1,
+                       prod_qty=99, good_qty=98, bad_qty=1, mes_seq_no=seq, mes_recv_at=recv, is_canceled=canceled))
+
+
+def _window(since=T0 - timedelta(hours=1), until=T0 + timedelta(days=1)):
+    return {"since": since.isoformat(), "until": until.isoformat()}
+
+
+def test_docs_workorder_rows_only_those_notified_to_mes(hub, db):
+    with db() as s:
+        _mk_wo(s, "TWO-A", 1, "작성", T0 + timedelta(hours=2))
+        _mk_wo(s, "TWO-B", 3, "완료", T0)
+        _mk_wo(s, "TWO-C", 0, "작성", T0 + timedelta(hours=1))  # MES로 통지한 적 없다(순번 0)
+        _mk_wo(s, "TWO-D", 2, "취소", T0 + timedelta(hours=3))
+    r = hub(DOCS_URL, body={"kind": "workorder", **_window()})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["truncated"] is False
+    assert d["items"] == [  # 만든 시각 오름차순, 통지하지 않은 TWO-C는 없다
+        {"key": "TWO-B", "status": "완료", "seq": 3, "at": T0.isoformat()},
+        {"key": "TWO-A", "status": "작성", "seq": 1, "at": (T0 + timedelta(hours=2)).isoformat()},
+        {"key": "TWO-D", "status": "취소", "seq": 2, "at": (T0 + timedelta(hours=3)).isoformat()}]
+    assert all(set(i) == {"key", "status", "seq", "at"} for i in d["items"])
+    assert "wo_qty" not in r.text and "item_" not in r.text  # 품목·수량은 싣지 않는다
+
+
+def test_docs_result_rows_only_mes_source(hub, db):
+    with db() as s:
+        _mk_result(s, "TWR-A", 1, recv=T0 + timedelta(hours=1))
+        _mk_result(s, "TWR-B", 2, recv=T0, canceled=True)
+        _mk_result(s, "TWR-C", None, source="ERP", recv=None)  # ERP에서 직접 낸 실적은 대사 대상이 아니다
+    r = hub(DOCS_URL, body={"kind": "result", **_window()})
+    assert r.status_code == 200, r.text
+    assert r.json()["items"] == [{"key": "TWR-B", "status": "취소", "seq": 2, "at": T0.isoformat()},
+                                 {"key": "TWR-A", "status": "정상", "seq": 1, "at": (T0 + timedelta(hours=1)).isoformat()}]
+    assert "prod_qty" not in r.text and "98" not in r.text
+
+
+def test_docs_keys_query_missing_keys_dropped_and_order(hub, db):
+    with db() as s:
+        _mk_wo(s, "TWO-K1", 1)
+        _mk_wo(s, "TWO-K2", 2, created=T0 - timedelta(days=90))  # 키 조회는 기간과 상관없다
+    d = hub(DOCS_URL, body={"kind": "workorder", "keys": ["TWO-K2", "NOPE", "TWO-K1", "TWO-K2"]}).json()
+    assert [i["key"] for i in d["items"]] == ["TWO-K2", "TWO-K1"] and d["truncated"] is False  # 없는 키는 빠지고 요청 순서
+    assert hub(DOCS_URL, body={"kind": "result", "keys": ["NOPE"]}).json() == {"items": [], "truncated": False}
+
+
+def test_docs_window_and_key_limits_and_kind(hub):
+    ok = {"kind": "workorder", **_window(T0, T0 + timedelta(days=31))}
+    assert hub(DOCS_URL, body=ok).status_code == 200
+    bad = [
+        {"kind": "workorder", **_window(T0, T0 + timedelta(days=31, seconds=1))},  # 31일 초과
+        {"kind": "workorder", **_window(T0, T0)},  # until이 since보다 늦지 않다
+        {"kind": "workorder", "since": T0.isoformat()},  # until 없음
+        {"kind": "workorder"},  # 기간도 키도 없다
+        {"kind": "workorder", **_window(), "keys": ["A"]},  # 둘 다 왔다
+        {"kind": "workorder", "keys": []},
+        {"kind": "workorder", "keys": [f"K{i}" for i in range(201)]},  # 200개 초과
+        {"kind": "workorder", "keys": [None]},
+        {"kind": "item", **_window()},  # 그 시스템에 없는 kind
+        {"kind": None, **_window()},
+        {},
+    ]
+    for b in bad:
+        r = hub(DOCS_URL, body=b)
+        assert r.status_code == 422, (b, r.text)
+    # 200개는 되고, 중복은 세기 전에 한 번만 센다(200 초과 판정은 받은 수 기준)
+    assert hub(DOCS_URL, body={"kind": "workorder", "keys": [f"K{i}" for i in range(200)]}).status_code == 200
+
+
+def test_docs_truncated_over_2000(hub, db):
+    from erp.modules.pd.models import PdWorkResult
+    from sqlalchemy import insert
+
+    mes = None
+    with db() as s:
+        mes = code("6013", "MES", session=s)
+        s.execute(insert(PdWorkResult), [dict(result_no=f"TWR-{i:05d}", source=mes, work_date=T0.date(), wo_seq=1, item_seq=1,
+                                              mes_seq_no=1, mes_recv_at=T0 + timedelta(seconds=i), is_canceled=False)
+                                         for i in range(2001)])
+    d = hub(DOCS_URL, body={"kind": "result", **_window()}).json()
+    assert len(d["items"]) == 2000 and d["truncated"] is True
+    assert d["items"][0]["key"] == "TWR-00000" and d["items"][-1]["key"] == "TWR-01999"  # 오래된 것부터 2000건
+    with db() as s:
+        s.execute(PdWorkResult.__table__.delete().where(PdWorkResult.result_no == "TWR-02000"))
+    d = hub(DOCS_URL, body={"kind": "result", **_window()}).json()
+    assert len(d["items"]) == 2000 and d["truncated"] is False  # 딱 2000건이면 넘치지 않은 것
+
+
+def test_docs_account_and_log(hub, db):
+    # 허용 목록에 IF-AI-09가 없는 계정(실행 계정)은 403
+    assert hub(DOCS_URL, account=EXEC, body={"kind": "workorder", **_window()}).status_code == 403
+    assert hub(DOCS_URL, body={"kind": "workorder", **_window()}).status_code == 200
+    with db() as s:
+        log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-AI-09", IfLog.http_status == 200)
+                        .order_by(IfLog.log_seq.desc())).first()
+        assert log is not None and log.account_id == READ and log.if_key.startswith("workorder:")
+
+
+def test_ops_summary_biz_total_excludes_if_ai(hub, db):
+    now = clock.now()
+    with db() as s:
+        s.add(IfLog(direction=code("1025", "받음", session=s), if_no="IF-MES-03", if_key="R-1", http_status=200, started_at=now))
+        s.add(IfLog(direction=code("1025", "받음", session=s), if_no="IF-AI-04", if_key="x", http_status=200, started_at=now))
+    until = (now + timedelta(minutes=5)).isoformat()
+    lg = hub(f"/if/v1/erp/ai/ops-summary?until={until}").json()["sections"]["if_log"]
+    assert lg["biz_total"] == 1  # 업무 연동만 센다
+    assert lg["total"] == 2  # total은 그대로: IF-AI 행도 센다
 
 
 # ---------------- IF-AI-11 ----------------

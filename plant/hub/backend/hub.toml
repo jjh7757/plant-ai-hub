@@ -210,6 +210,15 @@ systems = ["erp", "pms", "mes", "gw"]
 retired_grace_hours = 30
 retired_lookback_days = 365
 
+# 시스템 간 문서 대사(AI 28): 예약 작업 OP.RECON(매일 06:40)이 제조 연동 두 흐름(wo = 작업지시 ERP → MES, result = 생산실적 MES → ERP)의 보낸 쪽·받은 쪽 문서 목록을
+# IF-AI-09로 받아 견주고, 받은 쪽에 없는 것·순번이 뒤진 것·보낸 쪽에 없는데 남은 것이 있으면 중 경보(복구는 정보)를 만든다. 최근 grace_min분 안의 문서는 보지 않고,
+# 지금부터 lookback_days일 전까지 본다. flows는 비울 수 없다(끄려면 enabled = false). 허브는 알리기만 한다. 파일로만 바꾼다
+[op.recon]
+enabled = true
+flows = ["wo", "result"]
+lookback_days = 7
+grace_min = 120
+
 [op.notify]
 # 아무도 읽지 않은 긴급경보 알림을 renotify_min분 뒤에 다시 알린다(원래 알림당 renotify_max번까지, 0이면 끔)
 renotify = true

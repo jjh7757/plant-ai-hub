@@ -6,6 +6,7 @@
 | IF-AI-02 계정 상태 | `GET /if/v1/erp/ai/accounts/{emp_no}?req_emp_no=` | `hub-to-erp` |
 | IF-AI-03 사원 목록 | `GET /if/v1/erp/ai/employees?changed_since=&page=` | `hub-to-erp` |
 | IF-AI-04 퇴직자 계정 상태 | `POST /if/v1/erp/ai/accounts/retired` (본문 `{"emp_nos": [...]}` 1~200개) | `hub-to-erp` |
+| IF-AI-09 문서 목록 | `POST /if/v1/erp/ai/docs` (본문 `{"kind", "since", "until"}` 또는 `{"kind", "keys"}`) | `hub-to-erp` |
 | IF-AI-11 잠금 해제 | `POST /if/v1/erp/ai/accounts/{emp_no}/unlock` | `hubx-to-erp` |
 | IF-AI-12 비밀번호 재설정 | `POST /if/v1/erp/ai/accounts/{emp_no}/password-reset` | `hubx-to-erp` |
 
@@ -34,6 +35,7 @@ from ....db import Base
 from ...da.models import DaDept
 from ...hr.models import HrEmp
 from ...ifm.models import IfAccount, IfLog, IfOutbox
+from ...pd.models import PdWorkorder, PdWorkResult
 from ..auth_services import (
     delivery_address, is_admin_member, issue_temp_password, send_temp_password, unlock_account, unlocked_status_name,
 )
@@ -101,9 +103,11 @@ def _if_queue(s: Session, w: ai.Window) -> ai.Section:
 def _if_log(s: Session, w: ai.Window) -> ai.Section:
     sec = ai.Section(LOG_FIELDS)
     by_result = {"성공": 0, "4xx": 0, "401": 0, "5xx": 0, "기타": 0}  # 4xx는 401을 뺀 것, 기타는 상태 없음(연결 오류 등)
+    biz = 0  # 업무 연동 수: IF-AI(허브가 부르는 조회) 행을 뺀 것. 허브의 0건 점검이 조회 호출에 가려지지 않게 한다
     rows = s.scalars(select(IfLog).where(IfLog.started_at >= w.since, IfLog.started_at <= w.until))
     for r in rows:
         h = r.http_status
+        biz += not (r.if_no or "").startswith("IF-AI-")
         k = ("성공" if h and 200 <= h < 300 else "401" if h == 401 else "4xx" if h and 400 <= h < 500
              else "5xx" if h and h >= 500 else "기타")
         by_result[k] += 1
@@ -117,6 +121,7 @@ def _if_log(s: Session, w: ai.Window) -> ai.Section:
                     at=r.started_at)
     sec.set("by_result", by_result)
     sec.set("total", sum(by_result.values()))
+    sec.set("biz_total", biz)
     return sec
 
 
@@ -293,6 +298,45 @@ def retired_accounts(req: InboundRequest) -> InboundResult:
                                      raw_status=code_name(u.login_status) if u is not None and u.login_status else None,
                                      last_login_at=u.last_login_at if u is not None else None))
     return InboundResult(processed=len(items), if_key=f"{len(items)}명", data={"items": items})
+
+
+# ================================================================ IF-AI-09 문서 목록
+
+DOC_KINDS = ("workorder", "result")
+
+
+@if_endpoint("IF-AI-09", "/erp/ai/docs")
+def docs(req: InboundRequest) -> InboundResult:
+    """시스템 간 문서 대사용 목록(AI 28 1.1절). 문서 번호·상태·순번·기준 시각만 싣는다.
+
+    - `workorder`: MES로 통지한 작업지시. IF-MES-02·08은 `enqueue_workorder`·`enqueue_rework`가 통지 순번(`mes_notice_seq`)을
+      1 올리며 쌓으므로 `mes_notice_seq >= 1`이면 MES로 가는 작업지시다. key = 작업지시번호, at = 만든 시각.
+    - `result`: MES에서 받은 실적(`source` MES). key = 실적번호, seq = MES 통지 순번, at = 받은 시각, 상태는 취소 여부.
+    """
+    q = ai.parse_doc_query(req.payload, DOC_KINDS)
+    s = req.session
+    if q.kind == "workorder":
+        t, key_c, at_c = PdWorkorder, PdWorkorder.wo_no, PdWorkorder.created_at
+        sel = select(PdWorkorder.wo_no, PdWorkorder.status, PdWorkorder.mes_notice_seq, PdWorkorder.created_at).where(
+            PdWorkorder.mes_notice_seq >= 1)
+        shape = lambda r: (r[0], code_name(r[1]) if r[1] else None, r[2], r[3])  # noqa: E731
+    else:
+        t, key_c, at_c = PdWorkResult, PdWorkResult.result_no, PdWorkResult.mes_recv_at
+        sel = select(PdWorkResult.result_no, PdWorkResult.is_canceled, PdWorkResult.mes_seq_no, PdWorkResult.mes_recv_at).where(
+            PdWorkResult.source == code("6013", "MES", session=s))
+        shape = lambda r: (r[0], "취소" if r[1] else "정상", r[2], r[3])  # noqa: E731
+    if q.keys is not None:
+        rows = [shape(r) for r in s.execute(sel.where(key_c.in_(q.keys)))]
+        order = {k: i for i, k in enumerate(q.keys)}
+        rows.sort(key=lambda r: order[r[0]])
+        truncated = False
+    else:
+        got = [shape(r) for r in s.execute(sel.where(at_c >= q.since, at_c <= q.until).order_by(at_c, key_c)
+                                           .limit(ai.DOCS_MAX_ITEMS + 1))]
+        truncated = len(got) > ai.DOCS_MAX_ITEMS
+        rows = got[: ai.DOCS_MAX_ITEMS]
+    return InboundResult(processed=len(rows), if_key=f"{q.kind}:{'키 ' + str(len(q.keys)) if q.keys is not None else ai.iso(q.since) + '~' + ai.iso(q.until)}",
+                         data=ai.doc_response(rows, truncated=truncated))
 
 
 # ================================================================ IF-AI-03 사원 목록

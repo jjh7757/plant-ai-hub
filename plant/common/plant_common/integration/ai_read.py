@@ -376,7 +376,67 @@ def retired_item(emp_no: str, *, exists: bool, raw_status: str | None = None, la
             "last_login_at": iso(last_login_at)}
 
 
+# ---------------------------------------------------------------- IF-AI-09 문서 목록(시스템 간 문서 대사)
+
+DOCS_MAX_ITEMS = 2000  # 기간 조회가 한 번에 돌려주는 건수의 상한(넘으면 `truncated`)
+DOCS_MAX_KEYS = 200  # 키 조회가 한 번에 받는 키 수의 상한
+DOCS_MAX_WINDOW = timedelta(days=31)
+
+
+@dataclass(frozen=True)
+class DocQuery:
+    """IF-AI-09 요청: 기간(`since`·`until`)이나 키(`keys`) 중 하나만 채워진다."""
+    kind: str
+    since: datetime | None
+    until: datetime | None
+    keys: list[str] | None
+
+
+def parse_doc_query(payload: Any, kinds_allowed: Iterable[str]) -> DocQuery:
+    """IF-AI-09 본문을 읽는다. `kind`는 그 시스템이 가진 값(`kinds_allowed`)이어야 하고, 기간(`since`·`until`)과 `keys`는
+    정확히 하나만 와야 한다. 기간은 until > since이고 31일 이하, 키는 1~200개(중복은 처음 것만, 요청 순서). 어긋나면 422 `invalid`."""
+    allowed = tuple(kinds_allowed)
+    if not isinstance(payload, dict):
+        raise Invalid('본문은 {"kind": ..., "since": ..., "until": ...} 또는 {"kind": ..., "keys": [...]} 꼴이어야 합니다.')
+    kind = payload.get("kind")
+    if kind not in allowed:
+        raise Invalid(f"kind는 {', '.join(allowed)} 중 하나여야 합니다.")
+    has_window = payload.get("since") is not None or payload.get("until") is not None
+    has_keys = payload.get("keys") is not None
+    if has_window == has_keys:
+        raise Invalid("기간(since·until)과 keys 중 하나만 보내야 합니다.")
+    if has_keys:
+        raw = payload["keys"]
+        if not isinstance(raw, list) or not raw:
+            raise Invalid("keys는 비어 있지 않은 목록이어야 합니다.")
+        if len(raw) > DOCS_MAX_KEYS:
+            raise Invalid(f"keys는 한 번에 {DOCS_MAX_KEYS}개까지입니다(받은 수 {len(raw)}).")
+        keys: list[str] = []
+        for v in raw:
+            if isinstance(v, bool) or not isinstance(v, (str, int)) or not str(v).strip() or len(str(v)) > 60:
+                raise Invalid("keys의 값은 비어 있지 않은 문서 번호 글이어야 합니다.")
+            k = str(v).strip()
+            if k not in keys:
+                keys.append(k)
+        return DocQuery(kind, None, None, keys)
+    since, until = parse_time(payload.get("since"), "since"), parse_time(payload.get("until"), "until")
+    if since is None or until is None:
+        raise Invalid("기간 조회는 since와 until을 모두 보내야 합니다.")
+    if until <= since:
+        raise Invalid("until은 since보다 늦어야 합니다.")
+    if until - since > DOCS_MAX_WINDOW:
+        raise Invalid(f"조회 기간은 {DOCS_MAX_WINDOW.days}일을 넘을 수 없습니다.")
+    return DocQuery(kind, since, until, None)
+
+
+def doc_response(rows: Iterable[tuple[str, str | None, int | None, datetime | None]], *, truncated: bool = False) -> dict:
+    """IF-AI-09 응답 `{"items": [{key, status, seq, at}], "truncated": bool}`. 문서 번호·상태·순번·기준 시각만 싣는다(품목·수량·사람·금액은 없다)."""
+    return {"items": [{"key": k, "status": st, "seq": None if q is None else int(q), "at": iso(at)} for k, st, q, at in rows],
+            "truncated": bool(truncated)}
+
+
 __all__ = [
+    "DOCS_MAX_ITEMS", "DOCS_MAX_KEYS", "DOCS_MAX_WINDOW", "DocQuery", "parse_doc_query", "doc_response",
     "GRADE_PUBLIC", "GRADE_INTERNAL", "GRADE_SECRET", "GRADE_CONTROLLED", "ORIGIN_OWN", "ORIGIN_CLIENT", "ORIGIN_LICENSOR",
     "KIND_IDENT", "KIND_PARTNER", "KIND_FREE", "KIND_OPS", "FIELD_KINDS", "MAX_ITEMS", "PAGE_SIZE",
     "STATUS_ACTIVE", "STATUS_LOCKED", "STATUS_STOPPED", "STATUS_DORMANT", "STATUS_NONE", "COMMON_STATUSES",

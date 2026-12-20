@@ -23,7 +23,7 @@ ACCOUNTS = [  # (방향, 계정ID, 허용 인터페이스, 상대 주소[, 상�
     ("받음", "erp-to-mes", "IF-MES-01,IF-MES-02,IF-MES-08,IF-MES-09", None),
     ("보냄", "mes-to-erp", "IF-MES-03,IF-MES-04,IF-MES-05,IF-MES-06,IF-MES-07,IF-MES-09", "http://127.0.0.1:8100"),
     # AI 허브(AI 02 1절): 읽기(운영 요약·계정 상태)와 실행(승인된 잠금 해제·비밀번호 재설정)을 계정으로 나눈다. 허브는 계정 ID로 고른다.
-    ("받음", "hub-to-mes", "IF-AI-01,IF-AI-02,IF-AI-04,IF-AI-28", None, "허브"),
+    ("받음", "hub-to-mes", "IF-AI-01,IF-AI-02,IF-AI-04,IF-AI-09,IF-AI-28", None, "허브"),
     ("받음", "hubx-to-mes", "IF-AI-11,IF-AI-12", None, "허브"),
     # RT 선판독(AI 09 4.1절): 허브가 결과를 쓰는 계정은 `qi_nde_ai` 말고는 아무 표도 못 바꾸는 IF-AI-27 하나만 허용한다. MES가 요청을 보내는 `mes-to-hub`의
     # 상대 주소는 허브 개발 서버(8500). 영상 가져오기(IF-AI-28)는 읽기 계정 `hub-to-mes`가 한다(허용 목록에 더했다).

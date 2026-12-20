@@ -5,6 +5,7 @@
 | IF-AI-01 운영 요약 | `GET /if/v1/mes/ai/ops-summary?since=&until=` | `hub-to-mes` |
 | IF-AI-02 계정 상태 | `GET /if/v1/mes/ai/accounts/{emp_no}?req_emp_no=` | `hub-to-mes` |
 | IF-AI-04 퇴직자 계정 상태 | `POST /if/v1/mes/ai/accounts/retired` (본문 `{"emp_nos": [...]}` 1~200개) | `hub-to-mes` |
+| IF-AI-09 문서 목록 | `POST /if/v1/mes/ai/docs` (본문 `{"kind", "since", "until"}` 또는 `{"kind", "keys"}`) | `hub-to-mes` |
 | IF-AI-11 잠금 해제 | `POST /if/v1/mes/ai/accounts/{emp_no}/unlock` | `hubx-to-mes` |
 | IF-AI-12 비밀번호 재설정 | `POST /if/v1/mes/ai/accounts/{emp_no}/password-reset` | `hubx-to-mes` |
 | IF-AI-28 RT 영상 가져오기 | `GET /if/v1/mes/ai/nde-media/{attach_seq}` | `hub-to-mes` |
@@ -41,6 +42,8 @@ from ...ifm.models import IfAccount, IfLog, IfOutbox
 from ...ifm.services import InboundData, InboundRequest, if_endpoint
 from ...md.models import MdWorker
 from ...nt.models import NtMail
+from ...pp.models import PpResult
+from ...wo.models import WoWorkorder
 from ..admin_services import deliver_temp_password, is_retired, issue_temp_password
 from ..models import (
     SyAccountChangeLog, SyAttachGroup, SyDocViewLog, SyJob, SyJobRun, SyLoginLog, SyPopLoginLog, SyUser, SyUserGroup,
@@ -128,12 +131,14 @@ def _if_queue(s: Session, w: ai.Window) -> ai.Section:
 def _if_log(s: Session, w: ai.Window) -> ai.Section:
     sec = ai.Section(LOG_FIELDS)
     by_result = {"성공": 0, "4xx": 0, "401": 0, "5xx": 0, "기타": 0}  # 4xx는 401을 뺀 것, 기타는 상태 없음(연결 오류 등)
+    biz = 0
     rows = s.scalars(select(IfLog).where(IfLog.started_at >= w.since, IfLog.started_at <= w.until))
     for r in rows:
         h = r.http_status
         k = ("성공" if h and 200 <= h < 300 else "401" if h == 401 else "4xx" if h and 400 <= h < 500
              else "5xx" if h and h >= 500 else "기타")
         by_result[k] += 1
+        biz += not (r.if_no or "").startswith("IF-AI-")  # 업무 연동 수: IF-AI 행(허브 조회)을 뺀다
         if k in ("401", "5xx"):
             sec.add({"log_seq": r.log_seq, "direction": code_name(r.direction), "if_no": r.if_no,
                      "account_id": r.account_id, "if_key": r.if_key, "http_status": h,
@@ -143,6 +148,7 @@ def _if_log(s: Session, w: ai.Window) -> ai.Section:
                     at=r.started_at)
     sec.set("by_result", by_result)
     sec.set("total", sum(by_result.values()))
+    sec.set("biz_total", biz)
     return sec
 
 
@@ -393,6 +399,43 @@ def retired_accounts(req: InboundRequest) -> InboundData:
                                      raw_status=code_name(u.user_status) if u is not None and u.user_status else None,
                                      last_login_at=u.last_login_at if u is not None else None))
     return InboundData({"items": items}, if_key=f"{len(items)}명")
+
+
+# ================================================================ IF-AI-09 문서 목록
+
+DOC_KINDS = ("workorder", "result")
+
+
+@if_endpoint("IF-AI-09", "/mes/ai/docs")
+def docs(req: InboundRequest) -> InboundData:
+    """시스템 간 문서 대사용 목록(AI 28 1.1절). 문서 번호·상태·순번·기준 시각만 싣는다.
+
+    - `workorder`: 받은 작업지시(`wo_workorder`). key = ERP 작업지시번호, seq = 마지막으로 받은 통지 순번, at = 처음 받은 시각.
+    - `result`: ERP로 보낸 실적. 종료·자동·강제·추가는 `_send_close`가 IF-MES-03을 쌓으며 `pp_result.seq_no`를 1 이상으로 만들고
+      (`outbound.enqueue_result`), 정정·취소는 순번만 올린다. 그래서 `seq_no >= 1`이면 보낸 실적이다(`seq_no` 0은 아직 안 보냄·작업중).
+      key = 실적번호, at = 종료 시각.
+    """
+    q = ai.parse_doc_query(req.payload, DOC_KINDS)
+    s = req.session
+    if q.kind == "workorder":
+        key_c, at_c = WoWorkorder.erp_wo_no, WoWorkorder.first_recv_at
+        sel = select(WoWorkorder.erp_wo_no, WoWorkorder.status, WoWorkorder.last_seq_no, WoWorkorder.first_recv_at)
+    else:
+        key_c, at_c = PpResult.result_no, PpResult.end_at
+        sel = select(PpResult.result_no, PpResult.status, PpResult.seq_no, PpResult.end_at).where(PpResult.seq_no >= 1)
+    shape = lambda r: (r[0], code_name(r[1]) if r[1] else None, r[2], r[3])  # noqa: E731
+    if q.keys is not None:
+        rows = [shape(r) for r in s.execute(sel.where(key_c.in_(q.keys)))]
+        order = {k: i for i, k in enumerate(q.keys)}
+        rows.sort(key=lambda r: order[r[0]])
+        truncated = False
+    else:
+        got = [shape(r) for r in s.execute(sel.where(at_c >= q.since, at_c <= q.until).order_by(at_c, key_c)
+                                           .limit(ai.DOCS_MAX_ITEMS + 1))]
+        truncated = len(got) > ai.DOCS_MAX_ITEMS
+        rows = got[: ai.DOCS_MAX_ITEMS]
+    return InboundData(ai.doc_response(rows, truncated=truncated),
+                       if_key=f"{q.kind}:{'키 ' + str(len(q.keys)) if q.keys is not None else ai.iso(q.since) + '~' + ai.iso(q.until)}")
 
 
 # ================================================================ IF-AI-11 잠금 해제, IF-AI-12 비밀번호 재설정

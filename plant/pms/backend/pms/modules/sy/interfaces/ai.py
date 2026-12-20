@@ -126,11 +126,13 @@ def _if_queue(s: Session, w: ai.Window) -> ai.Section:
 def _if_log(s: Session, w: ai.Window) -> ai.Section:
     sec = ai.Section(LOG_FIELDS)
     by_result = {"성공": 0, "4xx": 0, "401": 0, "5xx": 0, "기타": 0}  # 4xx는 401을 뺀 것, 기타는 상태 없음
+    biz = 0
     for r in s.scalars(select(IfLog).where(IfLog.started_at >= w.since, IfLog.started_at <= w.until)):
         h = r.http_status
         k = ("성공" if h and 200 <= h < 300 else "401" if h == 401 else "4xx" if h and 400 <= h < 500
              else "5xx" if h and h >= 500 else "기타")
         by_result[k] += 1
+        biz += not (r.if_no or "").startswith("IF-AI-")  # 업무 연동 수: IF-AI 행(허브 조회)을 뺀다
         if k in ("401", "5xx"):
             sec.add({"log_seq": r.log_seq, "direction": code_name(r.direction_cd), "if_no": r.if_no,
                      "peer_system": _peer_of(r.if_no), "account_id": r.account_id, "if_key": r.if_key, "http_status": h,
@@ -140,6 +142,7 @@ def _if_log(s: Session, w: ai.Window) -> ai.Section:
                     at=r.started_at)
     sec.set("by_result", by_result)
     sec.set("total", sum(by_result.values()))
+    sec.set("biz_total", biz)
     return sec
 
 

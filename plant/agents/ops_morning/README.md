@@ -57,7 +57,7 @@ uv run python integration_check.py             # 통합 점검(허브·ERP·PMS 
 - 허브가 준 가명 토큰(P001·C001)은 그대로 올린다. 사람에게 보일 때 허브가 그 실행 범위의 대응표로만 되돌린다(24시간 안).
 - 조회가 일부 실패하면(시스템 응답 없음 등) 나머지로 브리핑을 만들고 "조회 오류" 구역에 적는다.
 
-- **오류 없는 0건**(AI 22, `rules.toml [zero]`): 네 시스템 각각에서 어제 창의 연동 기록 합계(`if_log.total`)나 작업 실행 수(`jobs.runs`)가 0이면 `중`. 창의 가운데가 토·일이면 `zero_weekdays_only = true`(기본)가 보지 않게 한다. 시스템이 응답하지 않아 요약이 없거나 숫자가 아닌 값이면 0건으로 세지 않는다. 문구는 `[text] zero_if_log`·`zero_jobs`.
+- **오류 없는 0건**(AI 22, `rules.toml [zero]`): 네 시스템 각각에서 어제 창의 업무 연동 기록 합계(`if_log.biz_total`, 허브 조회 IF-AI-를 뺀 수. 이 칸이 없는 응답은 `if_log.total`)나 작업 실행 수(`jobs.runs`)가 0이면 `중`. 창의 가운데가 토·일이면 `zero_weekdays_only = true`(기본)가 보지 않게 한다. 시스템이 응답하지 않아 요약이 없거나 숫자가 아닌 값이면 0건으로 세지 않는다. 문구는 `[text] zero_if_log`·`zero_jobs`.
 
 ## 알려진 한계
 

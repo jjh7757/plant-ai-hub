@@ -686,6 +686,6 @@ def test_seed_defaults_and_accounts(db):
         assert s.get(SyCodeMajor, "5532") is not None and s.get(SyCodeMajor, "5533") is not None
         rows = {a.account_id: (code_name(a.direction, session=s), a.allowed_if, a.base_url, code_name(a.peer_system, session=s))
                 for a in s.scalars(select(IfAccount))}
-        assert rows["hub-to-mes"][1] == "IF-AI-01,IF-AI-02,IF-AI-04,IF-AI-28"
+        assert rows["hub-to-mes"][1] == "IF-AI-01,IF-AI-02,IF-AI-04,IF-AI-09,IF-AI-28"
         assert rows["hubr-to-mes"] == ("받음", "IF-AI-27", None, "허브")
         assert rows["mes-to-hub"] == ("보냄", "IF-AI-26", "http://127.0.0.1:8500", "허브")
