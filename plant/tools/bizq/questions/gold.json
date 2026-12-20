@@ -1,0 +1,1308 @@
+{
+ "source": "questions/questions.toml",
+ "demo_today": "2026-12-19",
+ "questions": {
+  "Q01": {
+   "columns": [
+    "실적수"
+   ],
+   "rows": [
+    [
+     22
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "mes.pp_result",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q02": {
+   "columns": [
+    "result_no",
+    "stop_min"
+   ],
+   "rows": [
+    [
+     "WR202612140002",
+     30
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "mes.pp_result",
+    "mes.pp_stop"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q03": {
+   "columns": [
+    "erp_wo_no"
+   ],
+   "rows": [
+    [
+     "202612120001"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q04": {
+   "columns": [
+    "erp_wo_no"
+   ],
+   "rows": [
+    [
+     "202612070002"
+    ],
+    [
+     "202610260005"
+    ],
+    [
+     "202610260006"
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q05": {
+   "columns": [
+    "wc_name",
+    "공수"
+   ],
+   "rows": [
+    [
+     "벤딩·성형 작업장",
+     8.0
+    ],
+    [
+     "용접 1작업장",
+     386.0
+    ],
+    [
+     "절단 작업장",
+     4.0
+    ],
+    [
+     "조립 작업장",
+     16.0
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "hl",
+   "tables": [
+    "mes.md_workcenter",
+    "mes.pp_result"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "기간"
+   ]
+  },
+  "Q06": {
+   "columns": [
+    "erp_wo_no",
+    "실적수",
+    "작업분"
+   ],
+   "rows": [
+    [
+     "202610240001",
+     8,
+     3474
+    ],
+    [
+     "202610260001",
+     1,
+     240
+    ],
+    [
+     "202610260002",
+     1,
+     240
+    ],
+    [
+     "202610260003",
+     1,
+     480
+    ],
+    [
+     "202610260004",
+     11,
+     4725
+    ],
+    [
+     "202611160001",
+     17,
+     3941
+    ],
+    [
+     "202611160002",
+     1,
+     110
+    ],
+    [
+     "202611160003",
+     22,
+     5110
+    ],
+    [
+     "202611160004",
+     3,
+     275
+    ]
+   ],
+   "row_count": 9,
+   "auto_quadrant": "hl",
+   "tables": [
+    "mes.pp_result",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q07": {
+   "columns": [
+    "proc_name",
+    "상태",
+    "건수"
+   ],
+   "rows": [
+    [
+     "비파괴검사",
+     "완료",
+     1
+    ],
+    [
+     "비파괴검사",
+     "접수",
+     2
+    ],
+    [
+     "비파괴검사",
+     "진행",
+     1
+    ],
+    [
+     "성형·벤딩",
+     "완료",
+     1
+    ],
+    [
+     "열처리",
+     "접수",
+     1
+    ],
+    [
+     "용접",
+     "배분",
+     3
+    ],
+    [
+     "용접",
+     "완료",
+     3
+    ],
+    [
+     "용접",
+     "진행",
+     1
+    ],
+    [
+     "절단",
+     "완료",
+     1
+    ],
+    [
+     "조립",
+     "완료",
+     1
+    ]
+   ],
+   "row_count": 10,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.md_proc",
+    "mes.sy_code",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q08": {
+   "columns": [
+    "worker_name"
+   ],
+   "rows": [
+    [
+     "송지호"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "mes.md_worker",
+    "mes.wd_welder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q09": {
+   "columns": [
+    "due_date"
+   ],
+   "rows": [
+    [
+     "2026-12-10"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "mes.cl_gauge"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q10": {
+   "columns": [
+    "joint_no"
+   ],
+   "rows": [
+    [
+     "HPEV-CW-017"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wd_joint"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q11": {
+   "columns": [
+    "worker_name",
+    "용접방법"
+   ],
+   "rows": [
+    [
+     "송지호",
+     "GTAW"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.md_worker",
+    "mes.sy_code",
+    "mes.wd_qual_state",
+    "mes.wd_welder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q12": {
+   "columns": [
+    "stamp_no",
+    "패스수"
+   ],
+   "rows": [
+    [
+     "W-03",
+     6
+    ],
+    [
+     "W-07",
+     192
+    ],
+    [
+     "W-11",
+     6
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "hl",
+   "tables": [
+    "mes.wd_weld_pass",
+    "mes.wd_welder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "기간"
+   ]
+  },
+  "Q13": {
+   "columns": [
+    "jt_name",
+    "이음수"
+   ],
+   "rows": [
+    [
+     "노즐(벤트·드레인)",
+     8
+    ],
+    [
+     "원주 용접부",
+     156
+    ],
+    [
+     "플랜지-헤더 맞대기",
+     2
+    ],
+    [
+     "헤더 엔드플레이트",
+     4
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "hl",
+   "tables": [
+    "mes.wd_joint",
+    "mes.wd_joint_type"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q14": {
+   "columns": [
+    "검사형태",
+    "판정",
+    "건수"
+   ],
+   "rows": [
+    [
+     "공정검사",
+     "합격",
+     2
+    ],
+    [
+     "비파괴검사",
+     "불합격",
+     1
+    ],
+    [
+     "비파괴검사",
+     "합격",
+     1
+    ],
+    [
+     "서류검토",
+     "합격",
+     1
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.qi_insp",
+    "mes.sy_code"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기",
+    "기간",
+    "조건 2개"
+   ]
+  },
+  "Q15": {
+   "columns": [
+    "용접방법",
+    "패스수"
+   ],
+   "rows": [
+    [
+     "GTAW",
+     196
+    ],
+    [
+     "SMAW",
+     8
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wd_weld_pass"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기",
+    "기간"
+   ]
+  },
+  "Q16": {
+   "columns": [
+    "재고수량"
+   ],
+   "rows": [
+    [
+     380
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "erp.da_item",
+    "erp.lg_stock"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q17": {
+   "columns": [
+    "first_in_date"
+   ],
+   "rows": [
+    [
+     "2026-10-31"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "erp.lg_lot"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q18": {
+   "columns": [
+    "tag_no"
+   ],
+   "rows": [
+    [
+     "MI202611040001"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.mt_idtag",
+    "mes.sy_code"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q19": {
+   "columns": [
+    "item_no",
+    "재고수량"
+   ],
+   "rows": [
+    [
+     "CM-E7018-32",
+     380
+    ],
+    [
+     "CM-ER70S2-24",
+     265
+    ],
+    [
+     "CM-ER90SB3-24",
+     92
+    ],
+    [
+     "HRS-260202-001-01-HPHD",
+     1
+    ],
+    [
+     "HRS-260202-001-02-HPSH",
+     1
+    ],
+    [
+     "PL-SA516G70-P1",
+     14
+    ],
+    [
+     "RM-TB-210A1-3832",
+     420
+    ],
+    [
+     "RM-TB-213T22-3840",
+     440
+    ],
+    [
+     "SP-PIPE-SUPPORT-01",
+     10
+    ]
+   ],
+   "row_count": 9,
+   "auto_quadrant": "hl",
+   "tables": [
+    "erp.da_item",
+    "erp.lg_stock"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q20": {
+   "columns": [
+    "item_no",
+    "입고수량",
+    "합격수량"
+   ],
+   "rows": [
+    [
+     "CM-E7018-32",
+     400,
+     400
+    ],
+    [
+     "CM-ER70S2-24",
+     300,
+     300
+    ],
+    [
+     "CM-ER90SB3-24",
+     100,
+     100
+    ],
+    [
+     "RM-TB-210A1-3832",
+     2400,
+     2400
+    ],
+    [
+     "RM-TB-213T22-3840",
+     1800,
+     1800
+    ]
+   ],
+   "row_count": 5,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.da_item",
+    "erp.pu_in",
+    "erp.pu_in_row",
+    "erp.qc_incoming_insp"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "기간"
+   ]
+  },
+  "Q21": {
+   "columns": [
+    "erp_unit_no",
+    "품목수"
+   ],
+   "rows": [
+    [
+     "HRS-260202-001-02",
+     2
+    ],
+    [
+     "HRS-260202-001-03",
+     5
+    ],
+    [
+     "HRS-260202-001-04",
+     2
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.mf_mat",
+    "pms.mf_unit",
+    "pms.sy_code"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기",
+    "조건 2개"
+   ]
+  },
+  "Q22": {
+   "columns": [
+    "호기수"
+   ],
+   "rows": [
+    [
+     4
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "erp.pj_project",
+    "erp.pj_unit"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q23": {
+   "columns": [
+    "title"
+   ],
+   "rows": [
+    [
+     "[2호기] 고압 모듈 조립 (헤더 취부) — 착수 1일 지연"
+    ],
+    [
+     "NCR NCR-2026-0031 용접 보수 — [2호기] 고압 모듈 용접"
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "lh",
+   "tables": [
+    "pms.is_issue",
+    "pms.sy_code"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q24": {
+   "columns": [
+    "erp_unit_no",
+    "judge_ship_date"
+   ],
+   "rows": [
+    [
+     "HRS-260202-001-02",
+     "2027-02-19"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "pms.mf_unit",
+    "pms.sy_code"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q25": {
+   "columns": [
+    "wbs_no",
+    "task_name"
+   ],
+   "rows": [
+    [
+     "3.6",
+     "[2호기] 가공품 입고"
+    ],
+    [
+     "4.5.2",
+     "[2호기] 고압 모듈 조립 (헤더 취부)"
+    ],
+    [
+     "4.6.4",
+     "[2호기] 중압 모듈 비파괴검사(RT)"
+    ],
+    [
+     "4.7.4",
+     "[2호기] 저압 모듈 비파괴검사(RT)"
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "hl",
+   "tables": [
+    "pms.pj_project",
+    "pms.wb_task"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": false,
+   "question_reasons": [
+    "조건 4개"
+   ]
+  },
+  "Q26": {
+   "columns": [
+    "erp_pjt_no",
+    "공수"
+   ],
+   "rows": [
+    [
+     "BLR-260701-002",
+     221.0
+    ],
+    [
+     "HRS-260202-001",
+     192.99
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hl",
+   "tables": [
+    "pms.pj_project",
+    "pms.rs_labor"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "기간"
+   ]
+  },
+  "Q27": {
+   "columns": [
+    "상태",
+    "프로젝트수",
+    "계약금액"
+   ],
+   "rows": [
+    [
+     "시작전",
+     3,
+     5600000000
+    ],
+    [
+     "종료",
+     1,
+     500000000
+    ],
+    [
+     "진행중",
+     1,
+     4000000000
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.pj_project",
+    "pms.pj_project",
+    "pms.sy_code"
+   ],
+   "systems": [
+    "erp",
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q28": {
+   "columns": [
+    "구분",
+    "건수"
+   ],
+   "rows": [
+    [
+     "일정 지연",
+     2
+    ],
+    [
+     "품질 문제",
+     1
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.is_issue",
+    "pms.sy_code"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q29": {
+   "columns": [
+    "krw_tot_sum"
+   ],
+   "rows": [
+    [
+     185130000
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "erp.pu_po"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q30": {
+   "columns": [
+    "발주건수"
+   ],
+   "rows": [
+    [
+     7
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "erp.da_cust",
+    "erp.pu_po"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q31": {
+   "columns": [
+    "item_no",
+    "emp_name"
+   ],
+   "rows": [
+    [
+     "PH-HPHDR-A01",
+     "이하늘"
+    ],
+    [
+     "PH-HPHDR-B01",
+     "이하늘"
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "lh",
+   "tables": [
+    "erp.hr_emp",
+    "erp.pu_po",
+    "pms.mf_mat",
+    "pms.mf_mat_alert"
+   ],
+   "systems": [
+    "erp",
+    "pms"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q32": {
+   "columns": [
+    "appro_no",
+    "appro_date"
+   ],
+   "rows": [
+    [
+     "PUApproReq202607180001",
+     "2026-07-18"
+    ],
+    [
+     "PUApproReq202612120001",
+     "2026-12-12"
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hl",
+   "tables": [
+    "erp.pu_appro",
+    "erp.pu_appro_row"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [
+    "조건 2개"
+   ]
+  },
+  "Q33": {
+   "columns": [
+    "po_no",
+    "due_date",
+    "미입고수량"
+   ],
+   "rows": [
+    [
+     "PUPO202605260001",
+     "2026-12-29",
+     758
+    ],
+    [
+     "PUPO202610200003",
+     "2026-12-22",
+     2
+    ],
+    [
+     "PUPO202610200003",
+     "2026-12-22",
+     1
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "hl",
+   "tables": [
+    "erp.pu_po",
+    "erp.pu_po_row"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [
+    "조건 2개"
+   ]
+  },
+  "Q34": {
+   "columns": [
+    "분류",
+    "발주건수",
+    "발주금액"
+   ],
+   "rows": [
+    [
+     "가공외주",
+     1,
+     168300000
+    ],
+    [
+     "소재공급",
+     7,
+     1481700000
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.da_cust",
+    "erp.pu_po",
+    "erp.sy_minor_code"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q35": {
+   "columns": [
+    "인원"
+   ],
+   "rows": [
+    [
+     4
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "ll",
+   "tables": [
+    "erp.da_dept",
+    "erp.hr_emp"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": []
+  },
+  "Q36": {
+   "columns": [
+    "인원"
+   ],
+   "rows": [
+    [
+     4
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "erp.hr_emp",
+    "erp.sy_minor_code"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q37": {
+   "columns": [
+    "user_name"
+   ],
+   "rows": [
+    [
+     "한지우"
+    ],
+    [
+     "오세훈"
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "lh",
+   "tables": [
+    "pms.pj_team",
+    "pms.pj_team_role",
+    "pms.sy_code",
+    "pms.sy_user"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": []
+  },
+  "Q38": {
+   "columns": [
+    "dept_name",
+    "인원"
+   ],
+   "rows": [
+    [
+     "NDE팀",
+     3
+    ],
+    [
+     "PM팀",
+     2
+    ],
+    [
+     "검사팀",
+     2
+    ],
+    [
+     "구매팀",
+     2
+    ],
+    [
+     "용접팀",
+     4
+    ],
+    [
+     "재무팀",
+     3
+    ],
+    [
+     "정보보안팀",
+     2
+    ]
+   ],
+   "row_count": 7,
+   "auto_quadrant": "hl",
+   "tables": [
+    "erp.da_dept",
+    "erp.hr_emp"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "묶음 조건"
+   ]
+  },
+  "Q39": {
+   "columns": [
+    "직급",
+    "인원"
+   ],
+   "rows": [
+    [
+     "과장",
+     4
+    ],
+    [
+     "대리",
+     3
+    ],
+    [
+     "대표이사",
+     1
+    ],
+    [
+     "부장",
+     2
+    ],
+    [
+     "사원",
+     5
+    ],
+    [
+     "상무",
+     1
+    ],
+    [
+     "주임",
+     2
+    ],
+    [
+     "차장",
+     2
+    ]
+   ],
+   "row_count": 8,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.hr_emp",
+    "erp.sy_minor_code"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기"
+   ]
+  },
+  "Q40": {
+   "columns": [
+    "user_name",
+    "공수"
+   ],
+   "rows": [
+    [
+     "박서준",
+     160.26
+    ],
+    [
+     "송지호",
+     102.43
+    ],
+    [
+     "임도현",
+     57.9
+    ],
+    [
+     "장하준",
+     93.4
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.rs_labor",
+    "pms.sy_code",
+    "pms.sy_user"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기",
+    "기간",
+    "조건 2개"
+   ]
+  },
+  "Q41": {
+   "no_answer": true
+  },
+  "Q42": {
+   "no_answer": true
+  },
+  "Q43": {
+   "no_answer": true
+  },
+  "Q44": {
+   "no_answer": true
+  }
+ }
+}
