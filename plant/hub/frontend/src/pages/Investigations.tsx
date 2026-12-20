@@ -47,7 +47,7 @@ function List() {
   return (
     <div className="cs">
       <div className="cs-head"><div><h1 className="cs-title">경보 조사</h1></div><Refresh onClick={() => { void reload(); void reloadDrill(); }} /></div>
-      {drill?.on && <div className="cs-box"><div className="cs-body"><Drill b={drill} reload={reloadDrill} /></div></div>}
+      {drill?.on && <div className="cs-box"><div className="cs-body"><Drill b={drill} reload={reloadDrill} where="list" /></div></div>}
       <div className="cs-box">
         <Tabs items={[{ key: "list", label: "조사 기록" }, { key: "stat", label: "원인별 정확도" }]} on={tab} onPick={setTab} />
         <div className="cs-body">
@@ -321,6 +321,7 @@ function Plan({ d, acts, board, error, reload, url }: { d: InvestigationDetail; 
         <Heading hint="사람이 직접 해야 하는 일입니다.">2단계: 직접 확인</Heading>
         <TodoList d={d} />
       </section>
+      {d.drill?.live && (board?.log.length ?? 0) > 0 && <p className="cs-sub"><Link className="link" to="/monitor">모니터링에서 정상으로 돌아왔는지 보기</Link></p>}
     </>
   );
 }

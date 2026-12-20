@@ -249,6 +249,13 @@ export interface MonitorCheck {
 
 export interface MonitorArea { key: string; label: string; level: string; fact: string; stale: number; checks: MonitorCheck[] }
 
+/** 시스템 구성 탭(AI 30): 점검을 구성 그림의 상자에 이은 결과. 점검이 이어지지 않은 상자는 `nodes`에 없다. */
+export interface MonitorMap {
+  rows: IncidentPath["rows"];
+  nodes: { id: string; level: "정상" | "주의" | "이상" | "수집 끊김"; note: string; checks: string[] }[];
+  loose: string[]; checks: MonitorCheck[]; every_sec: number | null;
+}
+
 export interface MonitorData {
   as_of: string;
   collector: { state: string; received_at: string | null; silent_min: number | null };
@@ -256,6 +263,7 @@ export interface MonitorData {
   recent: { alert_seq: number; severity: string; source: string; title: string | null; occurred_at: string | null; sample: boolean;
     recovered: boolean; suspect: boolean }[];
   hours: number;
+  map?: MonitorMap;  // 예전 허브는 보내지 않는다
   history: {
     start: string; end_sec: number; rows: { key: string; area: string; label: string; spans: [number, number, string][] }[];
     charts: Record<string, { bucket_sec: number; lines: { name: string; points: [number, number][] }[] }>;

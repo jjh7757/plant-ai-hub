@@ -1,34 +1,74 @@
 // H14 모니터링(IT-OPS): 숫자, 시간대별 상태, 시계열, 진행 중인 이상, 최근 변화, 점검 목록(02 4.6절). `GET /api/v1/op/monitor` 하나로 받는다.
-// 1분마다 스스로 갱신한다. 이 갱신(auto=1)은 로그인 시간을 늘리지 않고, 화면이 가려져 있으면 쉰다.
+// 평소에는 1분마다, 조사 체험이 돌거나 체험 띠가 남아 있으면 5초마다 스스로 갱신한다(AI 02 9.9.1절). 이 갱신(auto=1)은 로그인 시간을 늘리지 않고, 화면이 가려져 있으면 쉰다.
+// 탭과 판 아래에 조사 체험 구역이 있다(체험이 켜졌을 때만, 단계 띠는 맨 위): 사고를 일으키면 운영 수집기가 경보를 내고 경보 조사 에이전트가 조사하는 한 바퀴를 이 화면에서 본다.
 // 제목에는 밖에서 온 글이 섞일 수 있다: 글로만 그리고 주입 의심 표시를 붙인다(01 4.4절).
 import { get } from "@plant/ui";
-import { useCallback, useEffect, useState } from "react";
-import type { MonitorData } from "../api";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import type { DrillBoard, InvestigationDetail, MonitorData } from "../api";
+import { KEY, markEnded, readStored, refreshLabel, refreshMs, secondsSince, stageOf, stageText, startStored, ENDED, type Mine, type Stored } from "../lib/drillFlow";
 import { brief, dt } from "../lib/format";
+import { liveText } from "../lib/live";
 import { addSeries, elapsed, RANGES, STALE, type Point } from "../lib/monitor";
+import { boxView, checksOf, footnote, looseBad } from "../lib/sysmap";
+import { ConfigMap } from "../parts/ConfigMap";
+import { Drill } from "../parts/Drill";
 import { Panel, SharedHover, Stat, State, Timeline, TimeSeries } from "../parts/Graf";
 import { PageTitle, Tabs, errText } from "../parts/Parts";
 
-const EVERY_MS = 60_000;
 const sum = (p: Point[]) => p.reduce((a, x) => a + x[1], 0);
 const ko = (n: number) => n.toLocaleString("ko-KR");
 const Suspect = () => <span className="badge badge-bad ml-1">주입 의심</span>;
+const saved = (s: Stored | null) => { try { if (s) sessionStorage.setItem(KEY, JSON.stringify(s)); else sessionStorage.removeItem(KEY); } catch { /* 저장소를 못 쓰면 띠만 남지 않는다 */ } };
+const readSaved = (): Stored | null => { try { return readStored(sessionStorage.getItem(KEY), Date.now()); } catch { return null; } };
+type Seen = Mine & { case: string | null; opened_at: string };
 
 export default function Monitor() {
   const [hours, setHours] = useState(24);
   const [d, setD] = useState<MonitorData | null>(null);
   const [error, setError] = useState("");
+  const [drill, setDrill] = useState<DrillBoard | null>(null);
+  const [stored, setStored] = useState<Stored | null>(readSaved);  // 이 브라우저가 시작한 조사(세션 저장소)
+  const [mine, setMine] = useState<Seen | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const keep = useRef(stored);
+  const change = useCallback((s: Stored | null) => { keep.current = s; saved(s); setStored(s); }, []);
+  const running = drill?.on ? drill.running : null;
+  const ms = refreshMs(running, stored);
 
   const load = useCallback(async (auto: boolean) => {
     try { setD(await get<MonitorData>(`op/monitor?hours=${hours}${auto ? "&auto=1" : ""}`)); setError(""); } catch (e) { setError(errText(e)); }
-  }, [hours]);
+    try { setDrill(await get<DrillBoard>("op/drills")); } catch { setDrill(null); }  // 체험이 꺼진 서버는 구역이 없다
+    const s = readSaved();  // 끝난 지 10분이 지난 띠는 여기서 지워진다
+    if (!s) { if (keep.current) change(null); setMine(null); return; }
+    try {
+      const i = await get<InvestigationDetail>(`op/investigations/${s.seq}`);
+      setMine({ status: i.status, alerts: i.alerts.length, case: i.drill?.case ?? null, opened_at: i.opened_at });
+    } catch { change(null); setMine(null); }
+    setNow(Date.now());
+  }, [hours, change]);
   useEffect(() => {
     void load(false);
     const tick = () => { if (!document.hidden) void load(true); };
-    const t = setInterval(tick, EVERY_MS);
+    const t = setInterval(tick, ms);
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
-  }, [load]);
+  }, [load, ms]);
+  useEffect(() => {  // 경보 기다림의 지난 초를 센다
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const stage = stageOf({ running, seq: stored?.seq ?? null, mine, open: d ? d.open.length : null });
+  useEffect(() => {  // 끝난 때를 처음 본 시각부터 10분 동안 띠를 남긴다
+    if (stored && ENDED.includes(stage)) { const n = markEnded(stored, stage, Date.now()); if (n !== stored) change(n); }
+  }, [stage, stored, change]);
+  const started = useCallback((seq: number) => { setMine(null); change(startStored(seq)); void load(true); }, [change, load]);
+  const reloadDrill = useCallback(async () => { try { setDrill(await get<DrillBoard>("op/drills")); } catch { setDrill(null); } }, []);
+
+  // 체험 구역(문제 목록)은 탭과 판 아래에 둔다: 구성도가 첫 화면에 보이게 한다. 단계 띠만 맨 위다.
+  const tryout = drill?.on && !["wait", "working", "other"].includes(stage)
+    ? <div className="mt-8"><Drill b={drill} reload={reloadDrill} where="monitor" onStarted={started} /></div> : null;
 
   return (
     <div>
@@ -37,21 +77,49 @@ export default function Monitor() {
         <select className="inp w-auto!" aria-label="기간" value={hours} onChange={(e) => setHours(Number(e.target.value))}>
           {RANGES.map(([h, label]) => <option key={h} value={h}>{label}</option>)}
         </select>
-        <button className="btn" title="지금 갱신(1분마다 자동)" onClick={() => void load(false)}>
+        <button className="btn" title={`지금 갱신(${refreshLabel(ms)}마다 자동)`} onClick={() => void load(false)}>
           <svg width="14" height="14" viewBox="0 0 16 16" className="mr-1.5 inline-block align-[-2px]" aria-hidden="true">
             <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 1.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          </svg>갱신 1분
+          </svg>갱신 {refreshLabel(ms)}
         </button>
       </PageTitle>
+      {drill?.on && (
+        <>
+          <Flow stage={stage} seq={stored?.seq ?? null} running={running} mine={mine} now={now} />
+        </>
+      )}
       {error && <div className="gf-down" role="alert">{error}{d && ` ${dt(d.as_of, true)}에 수집한 화면입니다.`}</div>}
-      {d && <Board d={d} />}
+      {d ? <Board d={d} below={tryout} /> : tryout}
     </div>
   );
 }
 
-function Board({ d }: { d: MonitorData }) {
+/** 체험의 단계 띠(AI 02 9.9.1절 3). 감지는 운영 수집기가, 조사는 경보 조사 에이전트가 한다고 쓴다. */
+function Flow({ stage, seq, running, mine, now }: { stage: ReturnType<typeof stageOf>; seq: number | null; running: number | null; mine: Seen | null; now: number }) {
+  if (stage === "none") return null;
+  const live = liveText(mine?.case);
+  if (stage === "failed") {
+    return (
+      <div className="gf-flow bad" role="alert"><div><b>조사에 실패했습니다.</b>{" "}
+        {mine && mine.alerts === 0 ? `운영 수집기의 경보가 오지 않아 조사를 시작하지 못했습니다. ${live?.back ?? ""}` : "경보를 직접 확인해 주세요."}</div>
+        {seq != null && <Link className="btn" to={`/investigations/${seq}`}>조사 보기</Link>}</div>
+    );
+  }
+  const t = stageText(stage, live?.did, secondsSince(mine?.opened_at, now));
+  if (!t) return null;
+  const to = stage === "other" ? running : seq;
+  const link = stage === "working" || stage === "other" ? "조사 보기" : stage === "done" ? "조사 결과 보기" : null;
+  return (
+    <div className={`gf-flow${stage === "done" || stage === "back" ? " ok" : ""}`} role="status"><div><b>{t.title}</b>{" "}{t.body}</div>
+      {link && to != null && <Link className="btn" to={`/investigations/${to}`}>{link}</Link>}</div>
+  );
+}
+
+function Board({ d, below }: { d: MonitorData; below: ReactNode }) {
   const { start, end_sec: end, charts } = d.history;
-  const [tab, setTab] = useState<"now" | "all">("now");
+  const [tab0, setTab] = useState<"map" | "now" | "all">("map");
+  const [pick, setPick] = useState<string | null>(null);
+  const tab = tab0 === "map" && !d.map ? "now" : tab0;  // 예전 허브는 구성 자료를 보내지 않는다
   const area = (k: string) => d.areas.find((a) => a.key === k);
   const lv = (k: string) => area(k)?.level ?? "점검 없음";
   const line = (k: string, i = 0): Point[] => charts[k]?.lines[i]?.points ?? [];
@@ -69,14 +137,15 @@ function Board({ d }: { d: MonitorData }) {
   );
 
   return (
+    <>
     <SharedHover>
       {silent && (
         <div className="gf-down" role="alert">
           {d.collector.state === "끊김" ? `${d.collector.silent_min}분 동안 수집기가 응답하지 않았습니다. 마지막 수집 ${dt(d.collector.received_at)}` : "수집기가 연결되지 않았습니다."}
         </div>
       )}
-      <Tabs items={[{ key: "now", label: "현황" }, { key: "all", label: "전체 지표" }]} on={tab} onPick={setTab} />
-      {tab === "now" ? (
+      <Tabs items={[...(d.map ? [{ key: "map" as const, label: "시스템 구성" }] : []), { key: "now" as const, label: "현황" }, { key: "all" as const, label: "전체 지표" }]} on={tab} onPick={setTab} />
+      {tab === "map" && d.map ? <MapTab m={d.map} d={d} pick={pick} onPick={setPick} /> : tab === "now" ? (
         <div className="gf-grid">
           <Stat title="진행 중인 이상" level={d.open[0]?.level ?? (silent ? STALE : "정상")} value={silent && !d.open.length ? "–" : String(d.open.length)} />
           <Stat title="정상 서비스" level={lv("services")} value={svc.length ? String(svc.filter((c) => c.level === "정상" && !c.stale).length) : "–"} unit={svc.length ? `/ ${svc.length}` : undefined} />
@@ -129,5 +198,33 @@ function Board({ d }: { d: MonitorData }) {
         </div>
       )}
     </SharedHover>
+    {below}
+    </>
+  );
+}
+
+/** 시스템 구성 탭(AI 30): 점검을 구성 그림의 상자에 이어 색으로 보인다. 감지는 운영 수집기가 하고 여기서는 그 결과만 그린다. */
+function MapTab({ m, d, pick, onPick }: { m: NonNullable<MonitorData["map"]>; d: MonitorData; pick: string | null; onPick: (id: string) => void }) {
+  const name = m.rows.flatMap((r) => r.nodes).find((n) => n.id === pick)?.name;
+  const list = pick ? checksOf(m, pick) : [];
+  const loose = looseBad(m);
+  return (
+    <div className="gf-grid">
+      <Panel title="시스템 구성" w={14}>
+        <ConfigMap m={m} pick={pick} onPick={onPick} />
+        <div className="mt-2 text-[12px] text-ink-2">{footnote(m.every_sec, d.collector.received_at)}</div>
+        <div className="mt-1 text-[12px] text-ink-2">
+          구성도에 자리가 없는 점검: {loose.length === 0 ? "모두 정상입니다" : loose.map((c, i) => <span key={c.check_id}>{i > 0 && ", "}{c.title}(<State level={c.stale && c.level === "정상" ? STALE : c.level} />)</span>)}
+        </div>
+      </Panel>
+      <Panel title={name ? `${name}의 점검` : "점검 목록"} w={10} scroll>
+        {!pick ? <div className="gf-none">상자를 고르면 이어진 점검이 보입니다</div>
+          : list.length === 0 ? <div className="gf-none">{name}에는 이어진 점검이 없습니다 ({boxView(m, pick).state})</div> : (
+            <table className="tbl"><tbody>{list.map((c) => (
+              <tr key={c.check_id}><td className="w-[110px]"><State level={c.stale && c.level === "정상" ? STALE : c.level} /></td><td>{c.title}{c.suspect && <Suspect />}</td><td className="t n">{dt(c.checked_at, true).slice(5)}</td></tr>
+            ))}</tbody></table>
+          )}
+      </Panel>
+    </div>
   );
 }

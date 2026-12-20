@@ -231,3 +231,70 @@ def test_자동_갱신은_로그인_시간을_늘리지_않는다(db, itops):  #
             assert last() == t + timedelta(minutes=10)
     with clock.freeze(t + timedelta(minutes=41)):  # 사람이 쓴 지 31분: 자동 갱신이 있었어도 끝난다
         assert itops.get("/api/v1/op/monitor?auto=1").status_code == 401
+
+
+# ---------------------------------------------------------------- 시스템 구성 탭(AI 30)
+from hub.modules.op.monitor_map import box_level, build_map, place  # noqa: E402
+from hub.modules.op.path import ROWS  # noqa: E402
+
+BOXES = {nid for _, row in ROWS for nid, _, _ in row}
+
+
+def mc(cid, level="정상", asset=None, stale=False, title=None):
+    return {"check_id": cid, "level": level, "asset": asset, "stale": stale, "title": title or cid, "source": "서버점검", "category": None,
+            "since": None, "checked_at": None, "metrics": {}, "suspect": False}
+
+
+# 시연 서버 수집기 설정(showcase/docker-compose.yml PLANTCOLLECT_*)에서 나오는 점검 이름과 가야 할 곳
+SHOWCASE = [
+    ("svc:erp", None, "erp"), ("svc:pms", None, "pms"), ("svc:mes", None, "mes"), ("svc:gw", None, "gw"),
+    ("svc:erp-db", None, "db"), ("svc:pms-db", None, "db"), ("svc:mes-db", None, "db"), ("svc:gw-db", None, "db"), ("svc:hub-db", None, "db"),
+    ("svc:hub", None, "aihub"), ("svc:incident", None, "aihub"), ("svc:ops-morning", None, "aihub"), ("svc:helpdesk", None, "aihub"),
+    ("svc:mail-relay", "mail-relay", "relay"), ("sql:conn", "mssql", "db"), ("sql:ERP:logused", "ERP", "db"), ("sql:ERP:logbackup", "ERP", "db"),
+    ("disk:app", "app", "app"), ("disk:작업볼륨", "작업볼륨", None),
+    ("fw:scan-in", "app(10.90.40.11)", "app"), ("fw:scan-out", "db(10.90.40.12)", "db"), ("fw:scan-in", "낯선서버(1.2.3.4)", None),
+    ("fw:repeat", None, None), ("fw:spoof", None, None), ("fw:read", None, None),
+    ("mail:bounce", "mail-relay", "relay"), ("mail:queue", "mail-relay", "relay"), ("mail:read", "mail-relay", "relay"),
+    ("mailauth:own", "mail-relay", "relay"), ("mailauth:spoof", "mx", "mx"), ("mailauth:read", "mx", "mx"),
+    ("remote:fail", None, "remote"), ("remote:guessed", None, "remote"), ("remote:offhours", None, "remote"), ("remote:read", "remote", "remote"),
+    ("dlp:scanner", "dlp", None), ("dlp:send:pc", None, None), ("dlp:volume:pc", None, None),
+    ("cert:mx:days", "mx", "mx"), ("cert:remote:days", "remote", "remote"), ("cert:partner:read", "partner", "partner"), ("cert:caddy:days", "caddy", None),
+    ("host:showcase:cpu", "showcase", None), ("host:showcase:mem", "showcase", None), ("host:app:cpu", "app", "app"),
+    ("backup:restore", None, "backupsrv"), ("backup:erp:full", "erp", "backupsrv"), ("backup:hub:로그", "hub", "backupsrv"),
+]
+
+
+@pytest.mark.parametrize("cid,asset,want", SHOWCASE)
+def test_점검은_상자나_자리없음으로_간다(cid, asset, want):
+    got = place(mc(cid, asset=asset))
+    assert got == want and (got is None or got in BOXES)
+
+
+def test_상자_상태는_가장_나쁜_점검이다():
+    assert box_level([mc("svc:erp"), mc("svc:erp-db")]) == ("정상", "점검 2개 정상")
+    assert box_level([mc("a"), mc("b", "하", title="느림")]) == ("주의", "느림")
+    assert box_level([mc("a", "중", title="디스크 부족"), mc("b", "하", title="느림")]) == ("주의", "디스크 부족")
+    assert box_level([mc("a", "중"), mc("b", "상", title="ERP 응답 없음")]) == ("이상", "ERP 응답 없음")
+
+
+def test_오래된_점검은_정상으로_세지_않는다():
+    assert box_level([mc("a", stale=True), mc("b", stale=True)])[0] == "수집 끊김"
+    assert box_level([mc("a", stale=True), mc("b")]) == ("정상", "점검 1개 정상")  # 새 점검만 센다
+    assert box_level([mc("a", "상", stale=True, title="응답 없음"), mc("b", stale=True)]) == ("이상", "응답 없음")  # 마지막으로 안 이상은 이어 둔다
+
+
+def test_점검이_없는_상자는_nodes에_없다():
+    m = build_map([mc("svc:erp"), mc("fw:repeat"), mc("dlp:scanner", asset="dlp")], 10)
+    assert [n["id"] for n in m["nodes"]] == ["erp"] and m["loose"] == ["fw:repeat", "dlp:scanner"] and m["every_sec"] == 10
+    assert {n["id"] for r in m["rows"] for n in r["nodes"]} == BOXES and len(m["checks"]) == 3  # 점검 없는 상자도 그림에는 있다
+    assert build_map([], None)["nodes"] == []
+
+
+def test_모니터링_응답에_map이_있다(send, itops):  # noqa: F811
+    d = itops.get("/api/v1/op/monitor").json()
+    assert d["map"]["nodes"] == [] and d["map"]["every_sec"] is None and d["map"]["rows"]  # 보고가 없으면 모든 상자가 점검 없음
+    send(chk(), chk("svc:mes", level="상", title="MES 응답 없음"), chk("fw:repeat", asset=None))
+    m = itops.get("/api/v1/op/monitor").json()["map"]
+    by = {n["id"]: n for n in m["nodes"]}
+    assert by["erp"]["level"] == "정상" and by["mes"]["level"] == "이상" and by["mes"]["note"] == "MES 응답 없음"
+    assert m["loose"] == ["fw:repeat"] and m["every_sec"] == 300 and {c["check_id"] for c in m["checks"]} >= {"svc:erp", "fw:repeat"}

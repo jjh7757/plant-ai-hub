@@ -273,14 +273,18 @@ def _name(asset: str) -> str:
 
 # ---------------------------------------------------------------- 화면 하나
 def monitor_data(s: Session, hours: int) -> dict:
+    from .monitor_map import build_map  # monitor_map이 이 모듈을 쓰므로 늦게 가져온다
+
     now = clock.now()
     reports = list(s.scalars(select(OpCheckReport)))
     got = max((r.received_at for r in reports), default=None)
     silent = int((now - got).total_seconds() // 60) if got else None
     lost = silent_accounts(reports, now)
-    checks = [check_json(c, now, c.account_id in lost) for c in s.scalars(select(OpCheck))]
+    rows = list(s.scalars(select(OpCheck)))
+    checks = [check_json(c, now, c.account_id in lost) for c in rows]
     areas = [_area(k, label, [c for c in checks if mine(c["check_id"])]) for k, label, mine in AREAS]
-    areas.append(_area("backup", "백업", backup_checks(s, now)))
+    backup = backup_checks(s, now)
+    areas.append(_area("backup", "백업", backup))
     opened = [{**c, "area": a["label"]} for a in areas for c in a["checks"] if c["level"] != OK]
     opened.sort(key=lambda c: c["since"] or "")
     opened.sort(key=lambda c: -RANK[c["level"]])
@@ -293,6 +297,7 @@ def monitor_data(s: Session, hours: int) -> dict:
     return {"as_of": _iso(now),
             "collector": {"state": "보고 없음" if got is None else "끊김" if is_silent(got, now) else "정상", "received_at": _iso(got),
                           "silent_min": silent},
-            "areas": areas, "open": opened, "recent": recent, "hours": hours, "history": history(s, hours, now, got + timedelta(minutes=SILENT_MIN) if got else None)}
+            "areas": areas, "open": opened, "recent": recent, "hours": hours, "history": history(s, hours, now, got + timedelta(minutes=SILENT_MIN) if got else None),
+            "map": build_map(checks + backup, min((c.every_sec for c in rows), default=None))}
 
 

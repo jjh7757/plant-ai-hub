@@ -64,3 +64,9 @@ body { font-size: 14px; line-height: 1.5715; }
 .gf-tip .h { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--color-line-soft); color: var(--color-ink-2); }
 .gf-tip .r { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .gf-tip b { color: var(--gf-max); font-weight: 500; }
+
+/* 조사 체험의 단계 띠(AI 02 9.9.1절). 경보 기다림·조사 중은 파랑, 조사 끝·정상은 초록, 실패는 빨강 */
+.gf-flow { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 8px 16px; border: 1px solid #5794F2; border-radius: 6px; background: rgba(87, 148, 242, 0.15); color: var(--gf-max); }
+.gf-flow > div { min-width: 0; flex: 1; }
+.gf-flow.ok { border-color: #73BF69; background: rgba(115, 191, 105, 0.15); }
+.gf-flow.bad { border-color: #F2495C; background: rgba(242, 73, 92, 0.15); }
