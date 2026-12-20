@@ -255,6 +255,38 @@ def test_켜질_때_전체가_신선하면_하지_않는다(svc):
     assert calls(svc)[0].startswith("full")
 
 
+def test_재시드_표시가_있으면_목록이_신선해도_체인을_돌고_표시를_지운다(svc):
+    m = svc.t / "data" / "store" / "mssql" / "manifests"
+    m.mkdir(parents=True)
+    (m / "erp-전체-20270119T005000-ab12.json").write_text("{}")  # 시드가 방금 만든 전체(기록은 시나리오 시각)
+    mark = svc.t / "data" / bd.RESEED_MARK
+    mark.write_text("2026-12-20T17:16:00+09:00\n")
+    svc.startup_catchup()
+    assert [c.split("|")[0] for c in calls(svc)] == ["full", "log", "files", "prune --days 14"]
+    assert not mark.exists()
+    assert "daily-20270119" in svc.fired  # 같은 날 01:00 칸은 이 체인이 채운 것으로 친다
+    svc.tick()  # 01:00: 매일 체인을 다시 하지 않는다
+    assert len(calls(svc)) == 4
+    svc.startup_catchup()  # 표시가 지워졌으므로 다시 켜져도 목록 나이로만 본다(신선해서 하지 않는다)
+    assert len(calls(svc)) == 4
+
+
+def test_체인_도중_멈추면_재시드_표시를_남긴다(svc, monkeypatch):
+    mark = svc.t / "data" / bd.RESEED_MARK
+    mark.write_text("x\n")
+    real = svc.run_pb
+
+    def stop_after(args, *a, **k):
+        r = real(args, *a, **k)
+        svc.stop.set()  # 전체 백업 중 SIGTERM
+        return r
+
+    monkeypatch.setattr(svc, "run_pb", stop_after)
+    svc.startup_catchup()
+    assert [c.split("|")[0] for c in calls(svc)] == ["full"]
+    assert mark.exists()
+
+
 # ---- compose·reseed 글 ----
 
 COMPOSE = (SHOW / "docker-compose.yml").read_text(encoding="utf-8")

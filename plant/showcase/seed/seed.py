@@ -708,6 +708,17 @@ def settle_alerts() -> None:
             f"시드가 만든 상 경보 {settled}건을 시드처리로 표시, 통지 대기 {pending}건")
 
 
+def mark_reseed_chain() -> None:
+    """백업 서비스(backupd)에 "켜지면 실제 시각으로 체인을 한 번 돌라"는 표시를 남긴다(성공·실패 모두).
+    시드의 백업 기록은 허브 시계를 시나리오 날짜로 옮긴 채 남으므로, 그대로 두면 상시 앱이 실제 날짜로 뜬 뒤 허브 감시가
+    "전체 백업 24시간 초과"를 낸다. 시드가 중간에 멈췄어도 상시 앱은 다시 뜨므로 표시는 늘 남긴다(backupd.py 머리 주석)."""
+    try:
+        (BACKUP_DATA / ".reseed-chain").write_text(datetime.now(timezone(timedelta(hours=9))).isoformat(timespec="seconds") + "\n",
+                                                  encoding="utf-8")
+    except OSError as e:
+        D.say(f"  재시드 표시를 남기지 못함: {type(e).__name__}")
+
+
 def finalize() -> None:
     D.stage("끝: 시연 비밀번호(서버마다), 공개 서버 한도, 메일함 정리")
     D.run_sys("hub", D.DAY, "hub", "job", "run", "AU.ANCHOR")
@@ -754,6 +765,7 @@ def main() -> int:
     finally:
         for name in list(D.PROCS):
             stop(name)
+        mark_reseed_chain()
     # 메일 중계(Postfix)가 없는 서버라 그 줄을 보는 견본 대조는 해당 없음
     for i, (mark, msg) in enumerate(D.RESULTS):
         if mark == "실패" and "메일 중계" in msg:

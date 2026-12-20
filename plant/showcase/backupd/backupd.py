@@ -17,7 +17,13 @@
   체인 직후에는 그 칸의 정기 로그를 다시 하지 않는다(체인의 로그가 그 칸을 채운 것으로 친다).
   조사 체험은 erp 로그를 채운 뒤 15초 안에 경보가 나므로 정기 로그 백업과 겹치는 일은 드물고, 겹치면 정상 백업이 로그를 비운 것이라 사실과 맞다.
 - 켜질 때: 저장소의 마지막 전체 백업 목록 파일이 24시간(실제 시계)보다 오래되었으면 바로 체인을 한 번 돈다. 목록 파일의 수정 시각으로 판단하므로
-  허브나 DB에 묻지 않는다. 재시드 직후에는 시드가 방금 전체를 만들어 두었으므로 하지 않는다.
+  허브나 DB에 묻지 않는다.
+- 켜질 때 재시드 표시(`<data_dir>/.reseed-chain`, 시드가 끝날 때 seeder가 쓴다)가 있으면 목록 파일의 나이와 상관없이 체인을 한 번 돌고 표시를 지운다.
+  시드의 백업은 허브 시계를 시나리오 날짜(2026-12-19)로 옮긴 채 하므로 허브의 백업 기록(`op_backup_run`)이 시나리오 시각이다. 상시 앱은 실제 날짜로
+  돌아(폭 0) 2026-12-19 뒤에 재시드하면 허브 감시(`OP.WATCH`)가 다섯 대상 모두 "전체 백업 24시간 초과"(상, 즉시 메일)를 내는데, 목록 파일은 방금 만들어져
+  위 나이 판단으로는 체인을 돌지 않고 다음 01:00까지 경보가 남았다(2026-12-20 로컬 재시드). 이 체인이 실제 시각의 전체·로그·첨부 기록을 남긴다.
+  `server/reseed.sh`는 표시가 지워질 때까지 기다린 뒤 허브 작업자(감시를 돌린다)를 띄운다. 체인 도중 멈추면(SIGTERM) 표시를 남겨 다음에 다시 돈다.
+  수집기의 `sql:<DB>:logbackup`(1시간)은 SQL Server의 실제 시계로 재므로 이 문제가 없고, 앵커는 허브의 `AU.ANCHOR`가 실제 시각으로 만든다.
 
 요청 받기(1초마다): `/run/backup-ask/want`(읽기 전용 마운트) 한 줄이 정확히 `<소문자 16진 8~32자> log erp`일 때만
 `plantbackup log --only erp`를 `PLANTBACKUP_LOCK_WAIT_SEC=50`으로 돌리고 결과를 `/run/backup-out/ack`에 한 줄로 쓴다(`<id> ok` 또는
@@ -51,6 +57,7 @@ LOG_LOCK_WAIT = "5"
 DAILY_CHAIN = (("full",), ("log",), ("files",), ("prune", "--days", "14"))
 REQ_LOCK_WAIT = "50"
 FRESH_FULL_SEC = 24 * 3600
+RESEED_MARK = ".reseed-chain"  # 시드가 끝날 때 쓰는 표시(seed/seed.py mark_reseed_chain)
 
 
 def log(msg: str) -> None:
@@ -189,8 +196,17 @@ class Service:
             self.fired = set(sorted(self.fired)[-100:])
 
     def startup_catchup(self) -> None:
-        age = last_full_age_sec(self.data_dir)
         now = self.clock()
+        mark = self.data_dir / RESEED_MARK
+        if mark.exists():
+            log("재시드 표시가 있음: 시드의 백업 기록은 시나리오 시각이라 실제 시각으로 체인을 한 번 돈다")
+            self.fired.add(f"daily-{now:%Y%m%d}")
+            self.run_daily()
+            if not self.stop.is_set():  # 도중에 멈췄으면 표시를 남겨 다음에 다시 돈다
+                mark.unlink(missing_ok=True)
+                log("재시드 표시를 지움")
+            return
+        age = last_full_age_sec(self.data_dir)
         if age is not None and age < 12 * 3600:  # 방금 만든 전체(재시드 직후 등)가 있으면 오늘 몫으로 친다
             self.fired.add(f"daily-{now:%Y%m%d}")
         if age is None or age > FRESH_FULL_SEC:

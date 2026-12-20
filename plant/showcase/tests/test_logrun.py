@@ -92,6 +92,8 @@ def test_node_exporter는_바깥_포트가_없고_판_번호가_고정이다():
     assert "ports:" not in b and "network_mode" not in b
     assert re.search(r"image: prom/node-exporter:v\d+\.\d+\.\d+@sha256:", b)
     assert "--path.rootfs=/host/root" in b and "/:/host/root:ro" in b and "/proc:/host/proc:ro" in b and "/sys:/host/sys:ro" in b
+    # rslave는 호스트 /가 shared가 아니면(Docker Desktop) 컨테이너가 뜨지 않는다. 파일 시스템 지표를 끈 채라 빼도 잃는 것이 없다
+    assert "rslave" not in b and "--collector.disable-defaults" in b and "--collector.filesystem" not in b
     assert "PLANTCOLLECT_HOSTS: showcase=http://node-exporter:9100/metrics" in COMPOSE
 
 

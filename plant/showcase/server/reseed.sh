@@ -9,6 +9,9 @@
 #    예전 꼴(`2027-01-19@…`)의 day.env도 여기서 덮어쓴다.
 #    시드가 실패했으면 기존 day.env를 그대로 둔다(없을 때만 오늘로 만든다). 실패한 시드의 DB는 믿을 수 없어 어느 날짜에 맞춰도 뜻이 없고,
 #    다시 시드하면 그때 새로 쓰이므로, 돌고 있는 시계를 괜히 옮기지 않는다.
+#    허브 작업자(hub-worker, 허브 감시 OP.WATCH를 돌린다)만 빼고 띄운 뒤, 시드가 시나리오 시각으로 남긴 기록을 실제 시각으로 잇고 나서 작업자를 띄운다:
+#    백업 서비스가 재시드 표시(.reseed-chain)를 보고 체인을 한 번 도는 것을 기다리고(backupd.py 머리 주석), 허브 예약 작업 가운데 감시가 늦음으로 볼 것을
+#    실제로 한 번 돌린다(boot/catch_up_jobs.py, 그 전에 수집기 보고가 실제 시각으로 들어올 때까지 최대 7분 기다린다). 그래야 재시드한 날·시각과 상관없이 첫 감시가 시드 탓 경보(전체 백업 24시간 초과, 작업 늦음)를 내지 않는다.
 # 로컬 확인은 SHOWCASE_APPDIR·SHOWCASE_RUNTIME_ENV·SHOWCASE_SECRETS_ENV·SHOWCASE_BASE로 경로를 바꾼다.
 set -euo pipefail
 # 전체 출력은 서버 로그 파일에 남기고, 끝날 때 잡음(이미지 받기 진행) 줄을 뺀 끝부분만 내보낸다.
@@ -65,7 +68,21 @@ echo "  $(tail -1 "$DAY_ENV")"
 set_compose "$RUNTIME" "$SECRETS_ENV"  # day.env가 새로 생겼으면 이 명령부터 읽는다
 "${C[@]}" --profile reseed rm -sf mssql-rt mssql-rt-init >/dev/null 2>&1 || true
 if [ "$(id -u)" = 0 ] && [ -z "${SHOWCASE_APPDIR:-}" ]; then bash "$APPDIR/gear/guard-env.sh" "$RUNTIME"; set_compose "$RUNTIME" "$SECRETS_ENV"; fi  # 장비를 켜기 전에 막기를 다시 본다(서버만)
-"${C[@]}" up -d --remove-orphans
+"${C[@]}" up -d --remove-orphans --scale hub-worker=0
+echo "== 5-1. 백업 서비스의 재시드 체인(실제 시각) 기다림"
+MARK=/var/lib/plant/backup/.reseed-chain
+t2=$(date +%s); state=wait
+while [ $(( $(date +%s) - t2 )) -lt 1800 ]; do
+  # 표시가 없으면 done. 백업 서비스가 아직 안 떴으면(exec 실패) 빈 값이라 계속 기다린다
+  state=$("${C[@]}" exec -T backup sh -c "if [ -e $MARK ]; then echo wait; else echo done; fi" 2>/dev/null | tr -d '\r' || true)
+  [ "$state" = done ] && break
+  sleep 10
+done
+if [ "$state" = done ]; then echo "  체인 끝($(( $(date +%s) - t2 ))초)"; else echo "  체인이 30분 안에 끝나지 않았습니다(재시드는 계속합니다)"; fi
+"${C[@]}" logs --no-log-prefix --tail 8 backup 2>/dev/null || true
+echo "== 5-2. 허브 예약 작업 따라잡기(실제 시각)"
+"${C[@]}" exec -T hub python3 /app/plant/showcase/boot/wait_up.py --timeout 180 --url http://127.0.0.1:8100/api/v1/health --url http://127.0.0.1:8200/api/v1/pms/health --url http://127.0.0.1:8300/api/v1/health --url http://127.0.0.1:8400/api/v1/health --url http://127.0.0.1:8500/api/v1/health -- /app/plant/hub/backend/.venv/bin/python /app/plant/showcase/boot/catch_up_jobs.py || echo "  따라잡기 실패(재시드는 계속합니다)"
+"${C[@]}" up -d --remove-orphans  # 허브 작업자까지
 bash "$APPDIR/server/health.sh" || rc=1
 echo "재시드 $(( ($(date +%s) - t0) / 60 ))분, 종료 코드 $rc"
 if [ $rc = 0 ]; then date -Is > "$BASE/.seeded" 2>/dev/null || true; fi
