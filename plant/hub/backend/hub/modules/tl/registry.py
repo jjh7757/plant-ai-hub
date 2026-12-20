@@ -39,7 +39,7 @@ _TIME = {"type": "string", "format": "date-time"}
 _SPAN = {"since": _TIME, "until": _TIME}
 _NAME = {"type": "string", "description": "서버·서비스의 이름이나 주소"}
 # 단계별 조사에서 모델이 고를 수 있는 도구(설치 때 허용한 것만 보인다)
-INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "ops.alerts", "ops.history",
+INVESTIGATE_TOOLS = ("rec.sources", "rec.flows", "rec.logins", "rec.logs", "rec.changes", "rec.processes", "rec.transfers", "rec.space", "ops.alerts", "ops.history", "ops.backups",
                      "sys.map", "sys.host", "sys.reach", "sys.where", "kb.search", "kb.related")
 
 TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
@@ -47,7 +47,7 @@ TOOLS: dict[str, Tool] = {t.tool_cd: t for t in [
          _obj({"system": _SYS, "since": _TIME, "until": _TIME}), False, "IF-AI-01", "항목마다"),
     Tool("account.status", "요청자 본인의 그 시스템 계정 상태(대상은 허브가 위임 토큰의 사번으로 채운다)",
          _obj({"system": _SYS}, ("system",)), True, "IF-AI-02", "사내"),
-    Tool("ops.backups", "백업·복구 시험 결과(기본 24시간 + 마지막 복구 시험)",
+    Tool("ops.backups", "백업·복구 시험 결과(기본 24시간 + 마지막 복구 시험). 줄마다 대상 시스템(target)·종류(전체·로그 등)·결과(성공·경고·실패)·끝난 시각·크기. 그 기간에 줄이 없는 대상은 백업 보고가 오지 않았다는 뜻이지 성공했다는 뜻이 아니다",
          _obj({"since": _TIME}), False, "허브 op_backup_run", "사내"),
     Tool("ops.alerts", "운영 경보·점검(min_severity 기본 중)",
          _obj({"since": _TIME, "min_severity": {"type": "string", "enum": list(SEVERITIES)}}), False, "허브 op_alert", "항목마다"),

@@ -154,6 +154,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `RT.PREREAD` | 1분마다 | RT 선판독: 대기 영상 최대 10장을 판독(IF-AI-28 → 판독 서버)하고 끝난 요청의 결과를 IF-AI-27로 보낸다. 아래 "RT 선판독(09)" |
 | `SG.GRAPH.PURGE` | 매일 00:50 | `[sg] keep_days_past`(90)일 지난 `지난` 시스템 그래프 판을 지운다. 대기·적용 판은 지우지 않는다 |
 | `OP.CHECK.PURGE` | 매일 00:40 | `OP_CHECK_LOG_DAYS`(14)일 지난 점검 이력 `op_check_log`를 지운다 |
+| `OP.WATCH` | 5분마다 | 허브 감시(AI 22): 수집기 보고가 15분 넘게 없는 것, 허브 예약 작업이 주기의 3배(+여유 5분) 넘게 정상 실행되지 않은 것(꺼 둔 작업 제외), 백업 실패·전체 백업 24시간 초과를 점검 ID `hub:…`의 `상` 경보로 만든다. 상태가 바뀔 때만 만들고(복구는 `정보` 한 건), `OP.ALERT.NOTIFY`가 IT-OPS에게 바로 알리며 조사 건은 열지 않는다. 판정은 화면(`op/monitor.py`)과 같은 함수를 쓴다. 허브나 작업 실행기 전체가 멈추면 이 작업도 멈춘다. 설정은 `hub.toml [op.watch]`(`enabled`·`collector`·`jobs`·`backups`·`job_late_factor`·`job_grace_min`, 파일로만, 어기면 허브가 뜨지 않는다). 이미 만든 DB에는 `hub reset` 또는 작업 행 추가가 필요하다 |
 | `AP.EXPIRE` | 5분마다 | 2시간 지난 `요청됨`을 `만료`(감사 `만료`), 30분 지난 대기를 IT-OPS에게 한 번 다시 알림 |
 | `AP.NOTIFY` | 1분마다 | 끝난 승인 건의 결과를 요청자 화면 알림·메일, 대화의 허브 턴, 에이전트 `POST {call_url}/event`로 알린다(한 번) |
 

@@ -74,6 +74,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.kb.config import startup_check as kb_startup_check
 
     kb_startup_check(settings)  # hub.toml [kb] 검사: 모르는 키·만들지 않은 검색 방식(mode)이면 여기서 멈춘다
+    from .modules.op.watch import startup_check as watch_startup_check
+
+    watch_startup_check(settings)  # hub.toml [op.watch] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router

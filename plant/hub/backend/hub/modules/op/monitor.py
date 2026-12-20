@@ -108,8 +108,19 @@ def _area(key: str, label: str, checks: list[dict]) -> dict:
             "checks": order}
 
 
-def _backup_checks(s: Session, now: datetime) -> list[dict]:
-    """마지막 백업 결과에서 만든 점검 줄. 백업 보고가 한 번도 없으면 빈 목록(점검 없음)."""
+def is_silent(received_at: datetime, now: datetime) -> bool:
+    """수집기 보고가 `SILENT_MIN`분 넘게 없으면 소식이 끊긴 것이다. 모니터링 화면과 허브 감시 작업(`OP.WATCH`)이 같이 쓴다."""
+    return (now - received_at).total_seconds() >= SILENT_MIN * 60
+
+
+def silent_accounts(reports: list, now: datetime) -> set[str]:
+    """소식이 끊긴 수집기 계정."""
+    return {r.account_id for r in reports if is_silent(r.received_at, now)}
+
+
+def backup_checks(s: Session, now: datetime) -> list[dict]:
+    """마지막 백업 결과에서 만든 점검 줄. 백업 보고가 한 번도 없으면 빈 목록(점검 없음).
+    모니터링 화면과 허브 감시 작업(`OP.WATCH`)이 같이 쓴다(단계 `상`이 실패·기한 초과다)."""
     rows = list(s.scalars(select(OpBackupRun).where(OpBackupRun.ended_at >= now - timedelta(days=35))
                           .order_by(OpBackupRun.ended_at.desc(), OpBackupRun.run_seq.desc()).limit(3000)))
     if not rows:
@@ -266,10 +277,10 @@ def monitor_data(s: Session, hours: int) -> dict:
     reports = list(s.scalars(select(OpCheckReport)))
     got = max((r.received_at for r in reports), default=None)
     silent = int((now - got).total_seconds() // 60) if got else None
-    lost = {r.account_id for r in reports if (now - r.received_at).total_seconds() >= SILENT_MIN * 60}
+    lost = silent_accounts(reports, now)
     checks = [check_json(c, now, c.account_id in lost) for c in s.scalars(select(OpCheck))]
     areas = [_area(k, label, [c for c in checks if mine(c["check_id"])]) for k, label, mine in AREAS]
-    areas.append(_area("backup", "백업", _backup_checks(s, now)))
+    areas.append(_area("backup", "백업", backup_checks(s, now)))
     opened = [{**c, "area": a["label"]} for a in areas for c in a["checks"] if c["level"] != OK]
     opened.sort(key=lambda c: c["since"] or "")
     opened.sort(key=lambda c: -RANK[c["level"]])
@@ -280,7 +291,7 @@ def monitor_data(s: Session, hours: int) -> dict:
                                                        OpAlert.occurred_at >= now - timedelta(hours=24), real(OpAlert))
                                  .order_by(OpAlert.occurred_at.desc(), OpAlert.alert_seq.desc()).limit(30))]
     return {"as_of": _iso(now),
-            "collector": {"state": "보고 없음" if got is None else "끊김" if silent >= SILENT_MIN else "정상", "received_at": _iso(got),
+            "collector": {"state": "보고 없음" if got is None else "끊김" if is_silent(got, now) else "정상", "received_at": _iso(got),
                           "silent_min": silent},
             "areas": areas, "open": opened, "recent": recent, "hours": hours, "history": history(s, hours, now, got + timedelta(minutes=SILENT_MIN) if got else None)}
 

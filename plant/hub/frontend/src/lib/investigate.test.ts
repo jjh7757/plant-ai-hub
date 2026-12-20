@@ -32,6 +32,7 @@ describe("단계별 조사", () => {
     expect(recordLine("rec.transfers", { at, user: "kim", src_name: "pc", dst: "a.example", dst_name: "협력사", action: "허용", text: "첨부 a.pdf", values: "{잘림" })!.text)
       .toBe("kim pc → a.example 허용 첨부 a.pdf"); // 받는 곳은 도메인 그대로: 오타가 보여야 한다
     expect(recordLine("ops.history", { asset: "relay", check_id: "mail:auth", level_first: "정상", level_last: "상", last_at: at })!.text).toBe("relay mail:auth 정상 → 상");
+    expect(recordLine("ops.backups", { target: "pms", kind: "로그", result: "실패", ended_at: at })!.text).toBe("pms 로그 실패"); // AI 22: 조사 도구 ops.backups
     expect(recordLine("rec.space", { at, host: "erp", service: "db-log", text: "로그 1024MB 중 92% 사용" })).toEqual({ at: at.slice(11, 19), text: "erp 로그 1024MB 중 92% 사용" });
     expect(recordLine("erp.x", { a: 1 })).toBeNull();
     expect(recordLine("rec.logs", "글")).toBeNull();

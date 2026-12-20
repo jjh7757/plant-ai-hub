@@ -1,4 +1,4 @@
-"""상 경보 즉시 알림(AI 02 4.5절), 점검 이력 보관(4.6절), 경보 조사(9절), 수집 기록 보관(AI 06 2절)의 환경설정과 예약 작업."""
+"""상 경보 즉시 알림(AI 02 4.5절), 점검 이력 보관(4.6절), 경보 조사(9절), 수집 기록 보관(AI 06 2절), 허브 감시(AI 22)의 환경설정과 예약 작업."""
 
 from __future__ import annotations
 
@@ -24,3 +24,5 @@ def run(s):
     s.add(SyJob(job_name="점검 이력 정리", task_name="OP.CHECK.PURGE", job_kind=code("1011", "매일", session=s), run_time=time(0, 40), use_yn=True))
     # 수집기 기록은 48시간만 둔다(AI 06 2절)
     s.add(SyJob(job_name="수집 기록 정리", task_name="OP.RECORD.PURGE", job_kind=code("1011", "간격", session=s), interval_min=60, use_yn=True))
+    # 허브 감시(AI 22): 수집기 침묵·허브 예약 작업 미실행·백업 실패를 5분마다 본다. 임계값과 켜고 끄기는 hub.toml [op.watch]
+    s.add(SyJob(job_name="허브 감시", task_name="OP.WATCH", job_kind=code("1011", "간격", session=s), interval_min=5, use_yn=True))

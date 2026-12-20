@@ -3,7 +3,7 @@ import type { CheckItem, HypoCounts, Hypothesis, InvestTurn, KbReference, LinkIt
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
-  "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "rec.space": "용량 기록", "ops.alerts": "경보", "ops.history": "점검 이력",
+  "rec.transfers": "반출 기록", "rec.sources": "수집 현황", "rec.space": "용량 기록", "ops.alerts": "경보", "ops.history": "점검 이력", "ops.backups": "백업 결과",
   "kb.search": "지식 검색", "kb.related": "기록 확인 방법",
 };
 // 이름이 빈 것은 값 자체가 뜻을 말한다(차단·실패·오류)
@@ -63,6 +63,7 @@ export function recordLine(tool: string, v: unknown): { at: string; text: string
     "rec.space": [s("host"), s("text")],
     "rec.sources": [s("host"), s("kind"), `${s("count")}건`],
     "ops.alerts": [s("severity"), s("title")],
+    "ops.backups": [s("target"), s("kind"), s("result")],
     "ops.history": [s("asset"), s("check_id"), s("level_first") === s("level_last") ? s("level_last") : `${s("level_first")} → ${s("level_last")}`],
   };
   const text = parts[tool]?.filter(Boolean).join(" ");

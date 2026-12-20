@@ -16,7 +16,7 @@ import secrets
 from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, not_, or_, select
 from sqlalchemy.orm import Session
 
 from plant_common import clock, mail
@@ -47,6 +47,7 @@ MAX_ALERTS = 50
 MAX_SECTIONS, MAX_LINES, MAX_LINE = 12, 200, 600
 # 심각도 `중`이어도 조사하는 경보(AI 11 4절): 출처 사건 ID는 `점검ID|단계|시각`이다. LIKE의 `%`만 쓰고(`_`·`[`는 쓰지 않는다) 단계 `중`까지 적어 복구(`정보`)는 잡지 않는다
 EARLY_MID_IDS = ("sql:%:logused|중|%", "disk:%|중|%")
+HUB_WATCH = "hub:"  # 허브 감시(`op/watch.py`)가 만든 경보의 점검 ID 앞부분. 규칙과 사람으로 충분한 칸이라 조사하지 않는다
 
 
 def scope_of(v: OpInvestigation) -> str:
@@ -66,7 +67,8 @@ def _pending(s: Session, now, hold: set[int] = frozenset()) -> list[OpAlert]:
         select(OpAlert).outerjoin(OpInvestigationAlert, OpInvestigationAlert.alert_seq == OpAlert.alert_seq)
         .where(or_(OpAlert.severity == code("1040", "상", session=s),
                    and_(OpAlert.severity == code("1040", "중", session=s), or_(*(OpAlert.source_event_id.like(p) for p in EARLY_MID_IDS)))),
-               OpAlert.sample.is_(False), OpAlert.received_at >= now - WITHIN, OpInvestigationAlert.alert_seq.is_(None), OpAlert.alert_seq.not_in(hold))
+               OpAlert.sample.is_(False), OpAlert.received_at >= now - WITHIN, OpInvestigationAlert.alert_seq.is_(None), OpAlert.alert_seq.not_in(hold),
+               not_(OpAlert.source_event_id.like(f"{HUB_WATCH}%")))  # AI 22: 허브 감시 경보는 조사 건을 열지 않는다
         .order_by(OpAlert.received_at, OpAlert.alert_seq).limit(MAX_ALERTS)))
 
 

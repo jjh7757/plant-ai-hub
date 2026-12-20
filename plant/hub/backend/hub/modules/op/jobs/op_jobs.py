@@ -4,6 +4,7 @@
 - `OP.ALERT.INVESTIGATE` 1분마다(9절): 상 경보의 조사 건을 열어 조사 에이전트를 부르고, 기한이 지난 건을 닫는다.
 - `OP.CHECK.PURGE` 매일(4.6절): 보관 기간이 지난 점검 이력을 지운다.
 - `OP.RECORD.PURGE` 매시간(AI 06 2절): 48시간 지난 수집 기록을 지운다.
+- `OP.WATCH` 5분마다(AI 22): 수집기 침묵·허브 예약 작업 미실행·백업 실패를 허브가 스스로 판정해 경보를 만든다(상태가 바뀔 때만).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from plant_common.system import cfg
 from ...bf.services import SEND_FAIL, SEND_NONE
 from .. import investigate as inv
 from .. import services as op
+from .. import watch
 from ..models import RECORD_KEEP_HOURS, OpCheckLog, OpRecord
 from ..monitor import keep_days
 
@@ -53,3 +55,12 @@ def purge(ctx: JobContext) -> JobResult:
 def purge_records(ctx: JobContext) -> JobResult:
     n = ctx.session.execute(delete(OpRecord).where(OpRecord.at < clock.now() - timedelta(hours=RECORD_KEEP_HOURS))).rowcount or 0
     return JobResult(processed=n, detail=f"{RECORD_KEEP_HOURS}시간 지난 수집 기록 {n}건 삭제")
+
+
+@job("OP.WATCH")
+def watch_hub(ctx: JobContext) -> JobResult:
+    r = watch.run(ctx.session)
+    if r["skipped"]:
+        return JobResult(processed=0, detail="허브 감시 꺼짐([op.watch] enabled = false)")
+    return JobResult(processed=r["opened"] + r["recovered"],
+                     detail=f"점검 {r['checked']}건, 새 경보 {r['opened']}건, 복구 {r['recovered']}건")

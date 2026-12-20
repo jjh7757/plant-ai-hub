@@ -25,6 +25,10 @@ high_days = 3
 mid_days = 14
 low_days = 30
 
+[zero]                       # 오류 없는 0건(AI 22): 시스템이 응답했는데 하루 동안 아무 기록·실행도 없으면 이상(조용히 멈춘 것)이다
+enabled = true
+zero_weekdays_only = true    # 창의 가운데가 토·일이면 0건이 정상일 수 있어 보지 않는다. false면 매일 본다. 응답하지 않은 시스템(요약 없음)은 0건으로 세지 않는다
+
 [backup]
 targets = ["erp", "pms", "mes", "gw", "hub"]
 full_within_hours = 24       # 이 안에 전체 백업 성공이 없으면 상
@@ -43,6 +47,8 @@ if_401 = "{system} 연동 계정 {account}에서 401 {n}건 (키 불일치 또�
 if_5xx = "{system} 연동 5xx 응답 {n}건"
 job_failed = "{system} 예약 작업 실패 {n}건 ({jobs})"
 job_warned = "{system} 예약 작업 경고 {n}건 ({jobs})"
+zero_if_log = "{system} 연동 기록이 하루 동안 한 건도 없습니다(시스템은 응답했으나 연동이 멈춘 것일 수 있습니다)"
+zero_jobs = "{system} 예약 작업이 하루 동안 한 번도 실행되지 않았습니다(작업 실행기가 멈춘 것일 수 있습니다)"
 login_fail = "{system} {user} 로그인 실패 {n}회"
 login_admin_off = "{system} 업무시간({start:02d}~{end:02d}시) 외 관리자 로그인: {user} {at}"
 login_mfa_fail = "{system} 관리자 2단계 인증 실패: {user} {at}"

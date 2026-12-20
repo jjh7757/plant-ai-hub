@@ -190,3 +190,53 @@ def test_전체_백업이_정말_없으면_로그가_많아도_경보():
     items = [r for r in _many_backups() if r["kind"] == "로그"]
     f = R.judge_backups({"items": items}, RULES, NOW)
     assert len([x for x in f if "전체 백업이 없" in x.text]) == len(RULES["backup"]["targets"])
+
+
+# ---------------------------------------------------------------- 오류 없는 0건(AI 22)
+def zero_summary(window=None, **secs):
+    s = summary([], **{k: v for k, v in secs.items()})
+    if window:
+        for sysd in s["counts"]["systems"].values():
+            sysd["window"] = window
+    return s
+
+
+def zeros(found):
+    return [(f.system, f.severity, f.area) for f in found if "한 건도 없습니다" in f.text or "한 번도 실행되지" in f.text]
+
+
+def test_하루_동안_연동_기록도_작업_실행도_0건이면_중이다():
+    s = zero_summary(erp={"if_log": {"total": 0}, "jobs": {"runs": 0}}, pms={"if_log": {"total": 7}, "jobs": {"runs": 3}},
+                     mes={"if_log": {"total": 0}, "jobs": {"runs": 12}}, gw={"if_log": {"total": 5}, "jobs": {"runs": 0}})
+    f = R.judge_summary(s, RULES, NOW)  # NOW는 화요일 아침이라 창(월요일)은 평일
+    assert sorted(zeros(f)) == sorted([("erp", "중", "연동"), ("erp", "중", "작업"), ("mes", "중", "연동"), ("gw", "중", "작업")])
+    assert any(x.text == "ERP 연동 기록이 하루 동안 한 건도 없습니다(시스템은 응답했으나 연동이 멈춘 것일 수 있습니다)" for x in f)
+
+
+def test_빈_값과_0을_가른다():
+    # 응답하지 않아 요약이 없거나, 칸·숫자가 없으면 0건으로 세지 않는다
+    assert zeros(R.judge_summary(zero_summary(erp={}), RULES, NOW)) == []
+    assert zeros(R.judge_summary(zero_summary(erp={"if_log": {"total": None}, "jobs": {"runs": "0"}}), RULES, NOW)) == []
+    assert zeros(R.judge_summary(zero_summary(erp={"if_log": {"by_result": {"5xx": 0}}}), RULES, NOW)) == []
+    assert zeros(R.judge_summary({"items": [], "counts": {"systems": {}, "errors": {"erp": {"code": "peer_unavailable"}}}}, RULES, NOW)) == []
+    assert zeros(R.judge_summary(None, RULES, NOW)) == []
+    assert zeros(R.judge_summary(zero_summary(erp={"if_log": {"total": False}}), RULES, NOW)) == []  # 참·거짓은 숫자가 아니다
+
+
+def test_주말이_창의_가운데면_기본은_보지_않는다():
+    mon = datetime(2027, 1, 18, 7, 30)  # 월요일 아침: 창(일요일 아침~월요일 아침)의 가운데는 일요일
+    s = zero_summary(window={"since": "2027-01-17T07:30:00", "until": "2027-01-18T07:30:00"}, erp={"if_log": {"total": 0}, "jobs": {"runs": 0}})
+    assert zeros(R.judge_summary(s, RULES, mon)) == []
+    sat = datetime(2027, 1, 23, 7, 30)  # 토요일 아침: 창의 가운데는 금요일이라 본다
+    s2 = zero_summary(window={"since": "2027-01-22T07:30:00", "until": "2027-01-23T07:30:00"}, erp={"if_log": {"total": 0}})
+    assert zeros(R.judge_summary(s2, RULES, sat)) == [("erp", "중", "연동")]
+    assert zeros(R.judge_summary(zero_summary(erp={"if_log": {"total": 0}}), RULES, mon)) == []  # 창이 없으면 지금에서 기본 기간만큼 거슬러 올라가 본다(일요일)
+
+
+def test_주말도_보게_바꾸거나_끌_수_있다():
+    mon = datetime(2027, 1, 18, 7, 30)
+    s = zero_summary(erp={"if_log": {"total": 0}})
+    weekend_too = {**RULES, "zero": {**RULES["zero"], "zero_weekdays_only": False}}
+    assert zeros(R.judge_summary(s, weekend_too, mon)) == [("erp", "중", "연동")]
+    off = {**RULES, "zero": {**RULES["zero"], "enabled": False}}
+    assert zeros(R.judge_summary(s, off, NOW)) == []

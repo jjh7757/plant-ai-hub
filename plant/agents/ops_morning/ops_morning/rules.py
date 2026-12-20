@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from plant_common import clock
@@ -89,6 +89,7 @@ def judge_summary(summary: dict | None, rules: dict, now: datetime) -> list[Find
         out += _queue(sys_, label, items, summary, rules, now)
         out += _if_log(sys_, label, items, summary, rules)
         out += _jobs(sys_, label, items, summary, rules)
+        out += _zero(sys_, label, summary, rules, now)
         out += _logins(sys_, label, items, summary, rules)
         out += _access(sys_, label, items, summary, rules)
         out += _mail(sys_, label, items, summary, rules)
@@ -150,6 +151,36 @@ def _jobs(sys_, label, items, summary, rules) -> list[Finding]:
         n = max(_num(cnt.get(ckey)), len(sel))
         if n:
             out.append(Finding(sev, "작업", _fmt(rules, key, system=label, n=n, jobs=_join([r.get("job_code") for r in sel])), sys_, _refs(sel)))
+    return out
+
+
+def _window_mid(summary: dict, sys_: str, rules: dict, now: datetime) -> datetime:
+    """조회 창의 가운데 시각. 허브가 준 시스템의 창(`window.since·until`)을 쓰고, 없으면 `now`에서 기본 기간만큼 거슬러 올라간 창이다.
+    아침에 도는 점검의 창은 어제 아침부터 오늘 아침까지라 가운데가 어제 저녁이다. 그날이 무슨 요일인지를 이것으로 본다."""
+    try:
+        w = summary["counts"]["systems"][sys_]["window"]
+        since, until = parse_time(w.get("since")), parse_time(w.get("until"))
+    except (KeyError, TypeError, AttributeError):
+        since = until = None
+    if since is None or until is None or until < since:
+        until = now
+        since = now - timedelta(hours=rules["window"]["default_since_hours"])
+    return since + (until - since) / 2
+
+
+def _zero(sys_, label, summary, rules, now) -> list[Finding]:
+    """오류 없는 0건(AI 22): 시스템이 응답했고 칸이 있는데 연동 기록 합계(`if_log.total`)나 작업 실행 수(`jobs.runs`)가 0이면 중.
+    칸이 없거나 숫자가 아니면(응답하지 않았거나 모르는 값) 0건으로 세지 않는다. 토·일은 설정(`zero_weekdays_only`)이 정한다."""
+    z = rules.get("zero") or {}
+    if not z.get("enabled", False):
+        return []
+    if z.get("zero_weekdays_only", True) and _window_mid(summary, sys_, rules, now).weekday() >= 5:
+        return []
+    out = []
+    for section, key, text, area in (("if_log", "total", "zero_if_log", "연동"), ("jobs", "runs", "zero_jobs", "작업")):
+        v = section_counts(summary, sys_, section).get(key)
+        if isinstance(v, int) and not isinstance(v, bool) and v == 0:
+            out.append(Finding(MID, area, _fmt(rules, text, system=label), sys_, []))
     return out
 
 
