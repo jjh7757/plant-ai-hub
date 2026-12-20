@@ -1,0 +1,1318 @@
+# 취약점·지원 종료 대조의 짝 표: 시연 서버 이미지 -> 제품과 실제 버전(설계 docs/설계/50-AI/32-취약점-지원종료-대조.md 7절 0단계).
+# 이 표는 조건 B(온톨로지)가 받는 정의다. 정답은 이 표와 다른 길(스캐너와 사람 확인)로 따로 만든다. 맞지 않는 곳은 고치지 않고 그대로 둔다.
+#
+# 규칙
+# - 이 표는 compose·Dockerfile·이미지 안의 버전 정보만 보고 적었다. 취약점 스캐너와 취약점 자료(NVD CVE·OSV)는 열어 보지 않았다(CPE 이름 사전만 열었다).
+# - 2026-12-20에 시연 서버(plant-showcase-app 인스턴스)의 컨테이너에서 패키지 판을 읽기 전용으로 다시 확인했다. 줄마다 server_check에 적었다. scope 는 점검 대상 여부다.
+# - 줄마다 근거 파일(source, 저장소 뿌리 기준 경로)과 그 파일의 SHA-256(checked, 줄 끝을 \n 으로 맞춘 값)을 적는다. lines는 근거 행 번호다.
+#   근거 파일이 바뀌면 이 표를 다시 확인해야 한다(plant/netlab/sysgraph.toml 과 같은 규칙).
+# - image 는 이름@digest 다. 우리가 빌드하는 이미지(plant-gear:*, plant-showcase-app)는 기반 이미지를 괄호에 적고,
+#   그 안에 apt·apk로 깐 제품은 2026-12-20에 시연 서버 컨테이너 안에서 읽은 판이다(한 곳, gear-init은 종료된 컨테이너라 읽지 못해 로컬 빌드 값). apt·apk 판은 Dockerfile에서 고정하지 않으므로(dlp만 고정) 다시 빌드하면 판이 달라질 수 있다.
+# - cpe_vendor / cpe_product 는 처음에는 공식 문서와 제품 이름만 보고 적었고, 2026-12-20에 NVD CPE 사전(이름 목록)으로 확인해 고쳤다.
+#   CPE 이름은 NVD CPE 사전으로 확인했다(취약점 자료는 보지 않음). 확인한 날짜는 2026-12-20이다. CVE API(/cves/2.0)와 OSV는 열지 않았다.
+#   cpe_status: "사전 확인"(사전에 이름이 있음) / "사전에 없음"(사전에 그 이름이 없음, 이것도 결과다) / "해당 없음". 이름이 사전과 다르면 사전의 이름으로 고쳤다(rspamd -> rspamd_project).
+#   cpe_version_in_dict 는 표의 판(상류 판으로 줄인 값)이 사전에 있는지다. cpe_alt 는 같은 제품의 다른 사전 이름이고, cpe_note 는 확인 메모다. 사전 응답은 scratchpad cpe 폴더에 남겼다.
+# - role: 제품(그 이미지가 돌리려는 것) / 기반 OS / apk·apt 패키지.
+# - host 는 어디에서 도는지(showcase:<compose 서비스>, gear:<lab.toml 서버>, dev-pc:<서비스>), exposed_hint 는 같은 순서의 노출 단서다.
+#   expose_source / expose_lines 는 노출 단서의 근거 파일과 행(SHA-256 은 expose_checked)이다.
+#   노출 단서는 힌트일 뿐 판정이 아니다. 실제 노출 길 계산은 vuln.exposure 의 몫이다.
+# - 버전을 알 수 없는 것은 version = "알 수 없음(태그가 움직임)" 으로 둔다. 값을 짐작하지 않는다.
+# - 2차 범위: 우리 앱의 파이썬·npm 의존성은 이 표에 넣지 않는다([[second_scope]]).
+
+[[asset]]
+id = "caddy-showcase"
+image = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+role = "제품"
+scope = "대상"
+product = "Caddy"
+version = "2.11.9"
+cpe_vendor = "caddyserver"
+cpe_product = "caddy"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에 caddy 이름은 있으나 2.11.9는 없다(가장 높은 판은 확인하지 않음)"
+how = "라벨 org.opencontainers.image.version=v2.11.9, 환경변수 CADDY_VERSION=v2.11.9, `docker run --entrypoint caddy ... version` -> v2.11.9"
+server_check = "plant-showcase-caddy-1: caddy v2.11.9, 이미지 digest 짝 표와 같음, Alpine 3.24.4"
+source = "plant/showcase/docker-compose.yml"
+lines = [47]
+checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+host = ["showcase:caddy"]
+exposed_hint = ["인터넷:Caddy 80/443 뒤"]
+expose_source = "plant/showcase/caddy/Caddyfile"
+expose_lines = [48]
+expose_checked = "ccfca4d056c7d8a8f05675890c7c9a62e6514152ba887c8887033ca46d8f55e7"
+
+[[asset]]
+id = "caddy-gear-tls"
+image = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+role = "제품"
+scope = "대상"
+product = "Caddy"
+version = "2.11.9"
+cpe_vendor = "caddyserver"
+cpe_product = "caddy"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "위와 같은 이미지(같은 digest)"
+server_check = "plant-showcase-gear-remote-tls-1: caddy v2.11.9, 이미지 digest 짝 표와 같음"
+source = "plant/showcase/gear/compose.yaml"
+lines = [318]
+checked = "278c65031574d602e8bac55ff1549fd430c0eedcad63de363da8b193cc1b620a"
+host = ["gear:remote"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "gear-remote-tls는 원격 접속 게이트웨이(remote, dmz) 앞의 TLS 종단. 장비 망 안이고 시연 서버 호스트 포트로는 열리지 않는다"
+
+[[asset]]
+id = "caddy-os"
+image = "caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+role = "기반 OS"
+scope = "대상"
+product = "Alpine Linux(기반 OS)"
+version = "3.24.4"
+cpe_vendor = "alpinelinux"
+cpe_product = "alpine_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "`docker run --entrypoint cat ... /etc/os-release` VERSION_ID=3.24.4 (태그 이름 2.11.9-alpine에는 Alpine 판이 없다)"
+server_check = "plant-showcase-caddy-1·plant-showcase-pod-1: Alpine 3.24.4; gear-remote-tls-1의 Alpine 판은 읽지 않음"
+source = "plant/showcase/docker-compose.yml"
+lines = [47]
+checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+host = ["showcase:caddy", "showcase:pod", "showcase:volumes-init", "gear:remote"]
+exposed_hint = ["인터넷:Caddy 80/443 뒤", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/showcase/caddy/Caddyfile"
+expose_lines = [48]
+expose_checked = "ccfca4d056c7d8a8f05675890c7c9a62e6514152ba887c8887033ca46d8f55e7"
+note = "pod·volumes-init는 같은 이미지를 잠자는 용도로만 쓴다(Caddy가 돌지 않음). 그 컨테이너의 Alpine 패키지만 해당"
+
+[[asset]]
+id = "mssql"
+image = "mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff"
+role = "제품"
+scope = "대상"
+product = "Microsoft SQL Server 2022"
+version = "16.0.4335.5"
+cpe_vendor = "microsoft"
+cpe_product = "sql_server_2022"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_alt = ["microsoft:sql_server(판 2022, 일부 deprecated)"]
+cpe_note = "사전에 빌드 번호 16.0.4335.5가 그대로 있다(x64 항목)"
+how = "라벨 com.microsoft.version=16.0.4335.5, com.microsoft.product=Microsoft SQL Server (태그 2022-latest는 움직이므로 digest로 읽음). `sqlservr -version`은 지원하지 않아 쓰지 못함"
+server_check = "plant-showcase-mssql-1: 이미지 digest 짝 표와 같음(빌드 번호는 서버에서 다시 읽지 않고 digest가 같음으로 대신함)"
+source = "plant/showcase/docker-compose.yml"
+lines = [107, 134, 172, 199]
+checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+host = ["showcase:mssql", "showcase:mssql-init", "showcase:mssql-rt", "showcase:mssql-rt-init"]
+exposed_hint = ["파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [857]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+note = "누적 업데이트(CU) 번호는 빌드 번호 16.0.4335.5에서 읽을 수 있으나 공식 표와 대조하지 않았다(NVD는 빌드 번호 범위로 적는 경우가 많아 빌드 번호를 그대로 둔다)"
+
+[[asset]]
+id = "mssql-os"
+image = "mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff"
+role = "기반 OS"
+scope = "대상"
+product = "Ubuntu(기반 OS)"
+version = "22.04.5"
+cpe_vendor = "canonical"
+cpe_product = "ubuntu_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에는 22.04(lts)까지만 있고 22.04.5는 없다"
+how = "라벨 org.opencontainers.image.version=22.04, `/etc/os-release` PRETTY_NAME=Ubuntu 22.04.5 LTS"
+server_check = "plant-showcase-mssql-1: Ubuntu 22.04.5 LTS"
+source = "plant/showcase/docker-compose.yml"
+lines = [107, 134, 172, 199]
+checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+host = ["showcase:mssql", "showcase:mssql-init", "showcase:mssql-rt", "showcase:mssql-rt-init"]
+exposed_hint = ["파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [857]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "mailpit-showcase"
+image = "axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec"
+role = "제품"
+scope = "대상"
+product = "Mailpit"
+version = "1.35.0"
+cpe_vendor = "axllent"
+cpe_product = "mailpit"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에 1.28.1까지 확인, 1.35.0은 없다"
+how = "`/mailpit version` -> v1.35.0 (태그 v1.35.0과 같음)"
+server_check = "plant-showcase-mailpit-1: /mailpit v1.35.0, 이미지 digest 짝 표와 같음"
+source = "plant/showcase/docker-compose.yml"
+lines = [248]
+checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+host = ["showcase:mailpit"]
+exposed_hint = ["인터넷:Caddy 80/443 뒤(mail.<도메인>, 화면 8025)"]
+expose_source = "plant/showcase/caddy/Caddyfile"
+expose_lines = [92]
+expose_checked = "ccfca4d056c7d8a8f05675890c7c9a62e6514152ba887c8887033ca46d8f55e7"
+note = "이미지에 셸·OS 패키지가 없는 단일 실행 파일 이미지"
+
+[[asset]]
+id = "mailpit-gear"
+image = "axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec"
+role = "제품"
+scope = "대상"
+product = "Mailpit"
+version = "1.35.0"
+cpe_vendor = "axllent"
+cpe_product = "mailpit"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "위와 같은 digest(gear/mailpit/Dockerfile은 이 이미지에서 시작)"
+server_check = "plant-showcase-gear-mailbox-1, plant-showcase-gear-partner-1: /mailpit v1.35.0(서버 ECR에서 빌드한 gear-mailpit 이미지라 digest는 다르고 비교하지 않음)"
+source = "plant/showcase/gear/mailpit/Dockerfile"
+lines = [2]
+checked = "2939ac1e0562294a58884d129cff4ce4b86cd71f54a689871ea71eea488b0575"
+host = ["gear:mx(메일함)", "gear:partner"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음", "실습망:바깥 구역에 있는 역할(공격자·협력사 자리)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [136, 142]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "gear-mailbox는 mx의 이름공간에서 돌고(받은 메일 보관), gear-partner는 바깥 구역의 협력사 메일 서버 자리"
+
+[[asset]]
+id = "node-exporter"
+image = "prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe"
+role = "제품"
+scope = "대상"
+product = "Prometheus node_exporter"
+version = "1.13.1"
+cpe_vendor = "prometheus"
+cpe_product = "node_exporter"
+cpe_status = "사전에 없음"
+cpe_version_in_dict = false
+cpe_note = "vendor prometheus·키워드 node_exporter 모두 0건"
+how = "`/bin/node_exporter --version` -> 1.13.1, 라벨 variant=busybox"
+server_check = "plant-showcase-node-exporter-1: node_exporter 1.13.1, 이미지 digest 짝 표와 같음"
+source = "plant/showcase/docker-compose.yml"
+lines = [666]
+checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+host = ["showcase:node-exporter", "dev-pc:node-exporter", "dev-pc:monitoring/node-exporter"]
+exposed_hint = ["파드 내부망:호스트 포트 없음", "개발 PC:127.0.0.1 또는 컨테이너 망만", "개발 PC:127.0.0.1 또는 컨테이너 망만"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [857]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+note = "개발 PC compose(plant/docker-compose.yml, ops/monitoring/compose.yaml)에도 같은 digest가 있다"
+
+[[asset]]
+id = "alpine-3.22"
+image = "alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f"
+role = "기반 OS"
+scope = "대상"
+product = "Alpine Linux(기반 OS)"
+version = "3.22.8"
+cpe_vendor = "alpinelinux"
+cpe_product = "alpine_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "`docker run --entrypoint cat ... /etc/alpine-release` -> 3.22.8"
+server_check = "plant-showcase-gear-ns-1: Alpine 3.22.8, 이미지 digest 짝 표와 같음"
+source = "plant/showcase/gear/compose.yaml"
+lines = [24]
+checked = "278c65031574d602e8bac55ff1549fd430c0eedcad63de363da8b193cc1b620a"
+host = ["gear:gear-ns(방화벽 이름공간 자리)", "gear:*-net(구역별 이름공간 자리)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)", "실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [7]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "gear-ns와 *-net 컨테이너는 잠만 자는 자리지기라 패키지가 없다. 이 digest는 아래 장비 이미지의 기반이기도 하다"
+
+[[asset]]
+id = "fw-nftables"
+image = "plant-gear:fw (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "nftables"
+version = "1.1.3-r0"
+cpe_vendor = "netfilter"
+cpe_product = "nftables"
+cpe_status = "사전에 없음"
+cpe_version_in_dict = false
+cpe_alt = ["google:nftables(Go 라이브러리, 다른 제품)"]
+cpe_note = "netfilter:nftables 0건. 키워드 nftables는 google:nftables 3건뿐이고 이는 다른 제품이다"
+how = "시연 서버 컨테이너 plant-showcase-gear-fw-1의 `apk list -I`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-fw-1: nftables-1.1.3-r0, libpcap-1.10.7-r0, tcpdump-4.99.5-r1, busybox-1.37.0-r20, Alpine 3.22.8"
+source = "plant/showcase/gear/fw/Dockerfile"
+lines = [4]
+checked = "4b5d4002890f2cbd397653f72e7b22fd7bd49403260d5a6a26895a1ecaba81d6"
+host = ["gear:fw"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)(구역 사이 방화벽, 호스트 포트 없음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [3]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "방화벽은 구역마다 .254. 바깥 구역에서 닿는 길이 아니라 길을 막는 쪽"
+
+[[asset]]
+id = "fw-tcpdump"
+image = "plant-gear:fw (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "tcpdump"
+version = "4.99.5-r1"
+cpe_vendor = "tcpdump"
+cpe_product = "tcpdump"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_alt = ["tcpdump:libpcap(함께 깔리는 libpcap 1.10.7-r0, 사전에 있으나 1.10.7은 없음)"]
+how = "시연 서버 컨테이너 plant-showcase-gear-fw-1의 `apk list -I`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-fw-1: tcpdump-4.99.5-r1"
+source = "plant/showcase/gear/fw/Dockerfile"
+lines = [4]
+checked = "4b5d4002890f2cbd397653f72e7b22fd7bd49403260d5a6a26895a1ecaba81d6"
+host = ["gear:fw"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [3]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "libpcap 1.10.7-r0이 함께 들어간다(tcpdump:libpcap 후보는 tcpdump.org/libpcap)"
+
+[[asset]]
+id = "dns-dnsmasq"
+image = "plant-gear:dns (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "dnsmasq"
+version = "2.91-r1"
+cpe_vendor = "thekelleys"
+cpe_product = "dnsmasq"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "시연 서버 컨테이너 plant-showcase-gear-dns-1의 `apk list -I`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-dns-1: dnsmasq-2.91-r1, dnsmasq-common-2.91-r1, Alpine 3.22.8"
+source = "plant/showcase/gear/dns/Dockerfile"
+lines = [3]
+checked = "2baa279d5051e46f8cc66adf00be951196807586aca2e3cbbe5e6ab1c8586307"
+host = ["gear:dns"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [160]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "app-busybox"
+image = "plant-gear:app (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "BusyBox(busybox-extras의 httpd)"
+version = "1.37.0-r23"
+cpe_vendor = "busybox"
+cpe_product = "busybox"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "판은 상류 판 1.37.0으로 확인(apk 판 -r23은 사전과 무관)"
+how = "시연 서버 컨테이너 plant-showcase-gear-app-1의 `apk list -I`(2026-12-20 확인). busybox-extras 1.37.0-r23, 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-app-1: busybox-1.37.0-r23, busybox-extras-1.37.0-r23, Alpine 3.22.8(fw 컨테이너의 busybox는 1.37.0-r20)"
+source = "plant/showcase/gear/app/Dockerfile"
+lines = [4]
+checked = "b91a681961b5ad3e16f9a30af4896da9efcd61cd33e5c15266c56c06c596821e"
+host = ["gear:app"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [39]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "client-python"
+image = "plant-gear:client (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "Python(Alpine apk)"
+version = "3.12.16-r0"
+cpe_vendor = "python"
+cpe_product = "python"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "상류 판 3.12.16으로 확인"
+how = "시연 서버 컨테이너 plant-showcase-gear-pc-1의 `apk list -I`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-pc-1: python3-3.12.16-r0, libssl3·libcrypto3 3.5.9-r0(로컬 init 이미지의 3.5.10과 다름), Alpine 3.22.8"
+source = "plant/showcase/gear/client/Dockerfile"
+lines = [3]
+checked = "26a0757d17b01e2fba851d8f410fbea01f295d61d254e3558ad76447e12fd022"
+host = ["gear:pc"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [29]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "init-openssl"
+image = "plant-gear:init (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "OpenSSL"
+version = "3.5.10-r0"
+cpe_vendor = "openssl"
+cpe_product = "openssl"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에 openssl:openssl은 있으나 3.5.10은 없다"
+how = "서버에서 확인 못 함: 일회성 컨테이너 plant-showcase-gear-init-1이 종료(Exited 0)되어 읽기 전용 명령으로 패키지 목록을 읽을 수 없었다. 값은 이 PC의 로컬 빌드 plant-gear:init-local에서 읽은 것을 그대로 둔다"
+server_check = "서버 확인 못 함(컨테이너 종료). 같은 Alpine 3.22 계열인 plant-showcase-gear-pc-1의 openssl은 3.5.9-r0이라 서버의 init 이미지도 3.5.10이 아닐 수 있다(추정)"
+source = "plant/showcase/gear/init/Dockerfile"
+lines = [7]
+checked = "6cdac27e28413d8c9411b6cd040954f17f13dc2260ff537ffc77d2879020dde3"
+host = ["gear:gear-init(일회성, 네트워크 없음)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)(network_mode: none)"]
+expose_source = "plant/showcase/gear/compose.yaml"
+expose_lines = [53]
+expose_checked = "278c65031574d602e8bac55ff1549fd430c0eedcad63de363da8b193cc1b620a"
+
+[[asset]]
+id = "init-python"
+image = "plant-gear:init (FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f)"
+role = "apk 패키지"
+scope = "대상"
+product = "Python(Alpine apk)"
+version = "3.12.16-r0"
+cpe_vendor = "python"
+cpe_product = "python"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "서버에서 확인 못 함: init-openssl과 같은 이유. 값은 로컬 빌드 값 그대로"
+server_check = "서버 확인 못 함(컨테이너 종료). 같은 계열인 gear-pc-1의 python3는 3.12.16-r0으로 같다"
+source = "plant/showcase/gear/init/Dockerfile"
+lines = [7]
+checked = "6cdac27e28413d8c9411b6cd040954f17f13dc2260ff537ffc77d2879020dde3"
+host = ["gear:gear-init(일회성, 네트워크 없음)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/showcase/gear/compose.yaml"
+expose_lines = [53]
+expose_checked = "278c65031574d602e8bac55ff1549fd430c0eedcad63de363da8b193cc1b620a"
+
+[[asset]]
+id = "guacd"
+image = "guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f"
+role = "제품"
+scope = "대상"
+product = "Apache Guacamole 서버(guacd)"
+version = "1.6.0"
+cpe_vendor = "apache"
+cpe_product = "guacamole_server"
+cpe_status = "사전에 없음"
+cpe_version_in_dict = false
+cpe_alt = ["apache:guacamole(사전에 1.6.0, 1.6.0:rc1, 1.6.0:rc2가 있음)", "guac-dev:guacamole(구 이름)"]
+cpe_note = "apache:guacamole_server와 키워드 guacd 모두 0건. guacd도 사전에서는 apache:guacamole 안에 있을 가능성이 있다(추정)"
+how = "`guacd -v` -> Guacamole proxy daemon (guacd) version 1.6.0 (이미지에 라벨이 없다)"
+server_check = "plant-showcase-gear-guacd-1: guacd 1.6.0(/opt/guacamole/sbin/guacd -v), 이미지 digest 짝 표와 같음"
+source = "plant/showcase/gear/compose.yaml"
+lines = [285]
+checked = "278c65031574d602e8bac55ff1549fd430c0eedcad63de363da8b193cc1b620a"
+host = ["gear:remote(guacd)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)(remote 이름공간 안, 포트 4822)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "NVD가 guacd와 웹앱을 apache:guacamole 하나로 묶는지 따로 두는지 모른다"
+
+[[asset]]
+id = "guacd-os"
+image = "guacamole/guacd:1.6.0@sha256:8974eaa9ba32f713daf311e7cc8cd7e4cdfba1edea39eed75524e78ef4b08f4f"
+role = "기반 OS"
+scope = "대상"
+product = "Alpine Linux(기반 OS)"
+version = "3.18.12"
+cpe_vendor = "alpinelinux"
+cpe_product = "alpine_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "3.18.12 항목이 사전에 있다"
+how = "`/etc/os-release` VERSION_ID=3.18.12 (3.18은 지원 종료 판일 가능성이 있어 endoflife 단계에서 확인)"
+server_check = "plant-showcase-gear-guacd-1: Alpine 3.18.12"
+source = "plant/showcase/gear/compose.yaml"
+lines = [285]
+checked = "278c65031574d602e8bac55ff1549fd430c0eedcad63de363da8b193cc1b620a"
+host = ["gear:remote(guacd)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "guacamole"
+image = "guacamole/guacamole:1.6.0@sha256:f344085e618bb05e22b964b0208dbd06d3468275bac70206f93805245e067b40"
+role = "제품"
+scope = "대상"
+product = "Apache Guacamole 웹앱"
+version = "1.6.0"
+cpe_vendor = "apache"
+cpe_product = "guacamole"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_alt = ["guac-dev:guacamole(구 이름)"]
+cpe_note = "1.6.0:-, 1.6.0:rc1, 1.6.0:rc2 모두 있음"
+how = "WEB-INF/lib의 guacamole-common-1.6.0.jar·guacamole-ext-1.6.0.jar(`jar xf guacamole.war`), 태그 1.6.0"
+server_check = "plant-showcase-gear-remote-1: 이미지는 서버 ECR에서 빌드(gear-guacamole-fa437d9a6674)라 digest가 다르며 비교하지 않음. 웹앱 jar는 서버에서 풀어 읽지 않음"
+source = "plant/showcase/gear/remote/Dockerfile.guacamole"
+lines = [3]
+checked = "253541397d923e0420e6f0d4ebfb4cb341a62805eb5ae057d44607ccf6567b3e"
+host = ["gear:remote"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "gear/init/Dockerfile도 같은 digest를 스키마 추출 단계(AS schema)에서만 쓴다(실행 이미지에 남지 않음)"
+
+[[asset]]
+id = "guacamole-tomcat"
+image = "guacamole/guacamole:1.6.0@sha256:f344085e618bb05e22b964b0208dbd06d3468275bac70206f93805245e067b40"
+role = "제품"
+scope = "대상"
+product = "Apache Tomcat"
+version = "9.0.106"
+cpe_vendor = "apache"
+cpe_product = "tomcat"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "환경변수 TOMCAT_VERSION=9.0.106, `catalina version.sh` Server number 9.0.106.0"
+server_check = "plant-showcase-gear-remote-1: TOMCAT_VERSION=9.0.106"
+source = "plant/showcase/gear/remote/Dockerfile.guacamole"
+lines = [3]
+checked = "253541397d923e0420e6f0d4ebfb4cb341a62805eb5ae057d44607ccf6567b3e"
+host = ["gear:remote"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "guacamole-java"
+image = "guacamole/guacamole:1.6.0@sha256:f344085e618bb05e22b964b0208dbd06d3468275bac70206f93805245e067b40"
+role = "제품"
+scope = "대상"
+product = "Eclipse Temurin OpenJDK"
+version = "21.0.7+6"
+cpe_vendor = "eclipse"
+cpe_product = "temurin"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "사전에는 21.0.7까지(빌드 +6 없음). NVD가 oracle:jdk·openjdk 쪽으로 적을 수도 있으나 이 사전 확인 범위에서는 확인하지 않음"
+how = "환경변수 JAVA_VERSION=jdk-21.0.7+6, `java -version` -> Temurin-21.0.7+6-LTS (NVD는 oracle:jdk 또는 openjdk 쪽 이름으로 적기도 한다)"
+server_check = "plant-showcase-gear-remote-1: JAVA_VERSION=jdk-21.0.7+6, Temurin-21.0.7+6-LTS"
+source = "plant/showcase/gear/remote/Dockerfile.guacamole"
+lines = [3]
+checked = "253541397d923e0420e6f0d4ebfb4cb341a62805eb5ae057d44607ccf6567b3e"
+host = ["gear:remote"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "guacamole-os"
+image = "guacamole/guacamole:1.6.0@sha256:f344085e618bb05e22b964b0208dbd06d3468275bac70206f93805245e067b40"
+role = "기반 OS"
+scope = "대상"
+product = "Ubuntu(기반 OS)"
+version = "24.04.2"
+cpe_vendor = "canonical"
+cpe_product = "ubuntu_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에는 24.04(lts)까지만 있고 24.04.2는 없다"
+how = "라벨 org.opencontainers.image.version=24.04, `/etc/os-release` PRETTY_NAME=Ubuntu 24.04.2 LTS"
+server_check = "plant-showcase-gear-remote-1: Ubuntu 24.04.2 LTS"
+source = "plant/showcase/gear/remote/Dockerfile.guacamole"
+lines = [3]
+checked = "253541397d923e0420e6f0d4ebfb4cb341a62805eb5ae057d44607ccf6567b3e"
+host = ["gear:remote"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "desktop-os"
+image = "debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e"
+role = "기반 OS"
+scope = "대상"
+product = "Debian(기반 OS)"
+version = "12.15"
+cpe_vendor = "debian"
+cpe_product = "debian_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에는 12.0, 13.0처럼 큰 판만 확인했고 12.15는 없다"
+how = "`docker run --entrypoint cat ... /etc/debian_version` -> 12.15"
+server_check = "plant-showcase-gear-desktop-1: Debian 12.15"
+source = "plant/showcase/gear/desktop/Dockerfile"
+lines = [4]
+checked = "b584214cd0efcddb9a72bd52f79ad7e9fc4cd4a816983d08fe2e2fb38d0be244"
+host = ["gear:desktop"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)(vdi 구역)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [193]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "desktop-xrdp"
+image = "plant-gear:desktop (FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e)"
+role = "apt 패키지"
+scope = "대상"
+product = "xrdp"
+version = "0.9.21.1-1+deb12u3"
+cpe_vendor = "neutrinolabs"
+cpe_product = "xrdp"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_alt = ["xrdp:xrdp(구 업체 이름, 0.9.21.1은 없음)"]
+how = "시연 서버 컨테이너 plant-showcase-gear-desktop-1의 `dpkg -l`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-desktop-1: xrdp 0.9.21.1-1+deb12u3, xorgxrdp 1:0.9.19-1, python3 3.11.2-1+b1, Debian 12.15"
+source = "plant/showcase/gear/desktop/Dockerfile"
+lines = [9]
+checked = "b584214cd0efcddb9a72bd52f79ad7e9fc4cd4a816983d08fe2e2fb38d0be244"
+host = ["gear:desktop"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [193]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "desktop-xorgxrdp"
+image = "plant-gear:desktop (FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e)"
+role = "apt 패키지"
+scope = "대상"
+product = "xorgxrdp"
+version = "1:0.9.19-1"
+cpe_vendor = "neutrinolabs"
+cpe_product = "xorgxrdp"
+cpe_status = "사전에 없음"
+cpe_version_in_dict = false
+cpe_note = "neutrinolabs:xorgxrdp, xrdp:xorgxrdp, 키워드 xorgxrdp 모두 0건"
+how = "시연 서버 컨테이너 plant-showcase-gear-desktop-1의 `dpkg -l`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-gear-desktop-1: xorgxrdp 1:0.9.19-1"
+source = "plant/showcase/gear/desktop/Dockerfile"
+lines = [9]
+checked = "b584214cd0efcddb9a72bd52f79ad7e9fc4cd4a816983d08fe2e2fb38d0be244"
+host = ["gear:desktop"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [193]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "desktop-python"
+image = "plant-gear:desktop (FROM debian:12-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e)"
+role = "apt 패키지"
+scope = "대상"
+product = "Python(Debian)"
+version = "3.11.2-1+b1"
+cpe_vendor = "python"
+cpe_product = "python"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "3.11.2 항목이 사전에 있다(Debian 덧붙임 판은 사전과 무관)"
+how = "시연 서버 컨테이너 plant-showcase-gear-desktop-1의 `dpkg -l python3`(2026-12-20 확인). 로컬 빌드와 같은 값. Debian은 보안 수정을 상류 판 번호를 올리지 않고 덧붙이므로 NVD 판 범위로 바로 견주면 틀릴 수 있다"
+server_check = "plant-showcase-gear-desktop-1: python3 3.11.2-1+b1"
+source = "plant/showcase/gear/desktop/Dockerfile"
+lines = [9]
+checked = "b584214cd0efcddb9a72bd52f79ad7e9fc4cd4a816983d08fe2e2fb38d0be244"
+host = ["gear:desktop"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [193]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "dlp-os"
+image = "debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0"
+role = "기반 OS"
+scope = "대상"
+product = "Debian(기반 OS)"
+version = "13.8"
+cpe_vendor = "debian"
+cpe_product = "debian_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "`/etc/debian_version` -> 13.8"
+server_check = "plant-showcase-gear-dlp-1: Debian 13.8"
+source = "plant/showcase/gear/dlp/Dockerfile"
+lines = [2]
+checked = "eaa0372f5e2f3ce1a2aa888772a682b1cc159edef1e23ad3f17d2b59ecff52ab"
+host = ["gear:relay(dlp는 relay 이름공간에서 127.0.0.1만 듣는다)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [279]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "dlp-python"
+image = "plant-gear:dlp (FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0)"
+role = "apt 패키지(Dockerfile이 판을 고정함)"
+scope = "대상"
+product = "Python(Debian)"
+version = "3.13.5-1"
+cpe_vendor = "python"
+cpe_product = "python"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "Dockerfile의 `python3=3.13.5-1`, 시연 서버 컨테이너 plant-showcase-gear-dlp-1의 `dpkg -l`(2026-12-20 확인)"
+server_check = "plant-showcase-gear-dlp-1: python3 3.13.5-1, python3-milter 1.0.6-3, python3-pypdf 5.4.0-1, Debian 13.8"
+source = "plant/showcase/gear/dlp/Dockerfile"
+lines = [5]
+checked = "eaa0372f5e2f3ce1a2aa888772a682b1cc159edef1e23ad3f17d2b59ecff52ab"
+host = ["gear:relay"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [279]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "dlp-milter"
+image = "plant-gear:dlp (FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0)"
+role = "apt 패키지(판 고정)"
+scope = "대상"
+product = "pymilter(python3-milter)"
+version = "1.0.6-3"
+cpe_vendor = "pymilter_project"
+cpe_product = "pymilter"
+cpe_status = "사전에 없음"
+cpe_version_in_dict = false
+cpe_note = "pymilter_project:pymilter, 키워드 pymilter·milter 모두 0건"
+how = "Dockerfile의 `python3-milter=1.0.6-3`, 시연 서버 컨테이너 plant-showcase-gear-dlp-1의 `dpkg -l`(2026-12-20 확인)"
+server_check = "plant-showcase-gear-dlp-1: python3-milter 1.0.6-3"
+source = "plant/showcase/gear/dlp/Dockerfile"
+lines = [5]
+checked = "eaa0372f5e2f3ce1a2aa888772a682b1cc159edef1e23ad3f17d2b59ecff52ab"
+host = ["gear:relay"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [279]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "CPE에 올라 있는지 모른다"
+
+[[asset]]
+id = "dlp-pypdf"
+image = "plant-gear:dlp (FROM debian:13.8-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0)"
+role = "apt 패키지(판 고정)"
+scope = "대상"
+product = "pypdf(python3-pypdf)"
+version = "5.4.0-1"
+cpe_vendor = "pypdf_project"
+cpe_product = "pypdf"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_alt = ["pypdf2_project:pypdf2(옛 이름)"]
+cpe_note = "5.4.0 항목은 있으나 deprecated 표시가 붙은 항목이다"
+how = "Dockerfile의 `python3-pypdf=5.4.0-1`, 시연 서버 컨테이너 plant-showcase-gear-dlp-1의 `dpkg -l`(2026-12-20 확인)"
+server_check = "plant-showcase-gear-dlp-1: python3-pypdf 5.4.0-1"
+source = "plant/showcase/gear/dlp/Dockerfile"
+lines = [5]
+checked = "eaa0372f5e2f3ce1a2aa888772a682b1cc159edef1e23ad3f17d2b59ecff52ab"
+host = ["gear:relay"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [279]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "업체 이름 후보: pypdf_project / py-pdf"
+
+[[asset]]
+id = "postfix"
+image = "boky/postfix:v5.2.1@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361"
+role = "제품"
+scope = "대상"
+product = "Postfix"
+version = "3.10.13"
+cpe_vendor = "postfix"
+cpe_product = "postfix"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에 postfix 이름은 있으나 3.10.13은 없다"
+how = "`postconf -d mail_version` -> 3.10.13, `dpkg -l postfix` 3.10.13-0+deb13u1(Debian 보안 덧붙임 판)"
+server_check = "plant-showcase-gear-relay-1·gear-mx-1: postconf mail_version 3.10.13, dpkg postfix 3.10.13-0+deb13u1"
+source = "plant/showcase/gear/postfix/Dockerfile"
+lines = [2]
+checked = "7ec12e7264ca5a8eb6d9dc52db8b37332aa92ae66f2e847be6f6f4b619b66069"
+host = ["gear:relay", "gear:mx"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)(587, 사내 구역에서만)", "실습망:바깥 구역에서 방화벽을 지나 닿음(25, 외부 메일 수신)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [136, 142]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+note = "relay와 mx가 같은 이미지(plant-gear:postfix)를 쓴다"
+
+[[asset]]
+id = "postfix-opendkim"
+image = "boky/postfix:v5.2.1@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361"
+role = "제품"
+scope = "대상"
+product = "OpenDKIM"
+version = "2.11.0~beta2-9.1+b1"
+cpe_vendor = "opendkim"
+cpe_product = "opendkim"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "2.11.0:beta0, beta1, beta2가 있다"
+how = "`dpkg -l opendkim`"
+server_check = "plant-showcase-gear-relay-1·gear-mx-1: opendkim 2.11.0~beta2-9.1+b1"
+source = "plant/showcase/gear/postfix/Dockerfile"
+lines = [2]
+checked = "7ec12e7264ca5a8eb6d9dc52db8b37332aa92ae66f2e847be6f6f4b619b66069"
+host = ["gear:relay", "gear:mx"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)", "실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [136, 142]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "postfix-os"
+image = "boky/postfix:v5.2.1@sha256:0632783c64183446c4edeae9092a2e015fdc0c4e8a3976bdf8878a7fc2146361"
+role = "기반 OS"
+scope = "대상"
+product = "Debian(기반 OS)"
+version = "13(trixie)"
+cpe_vendor = "debian"
+cpe_product = "debian_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "`/etc/os-release` VERSION_ID=13 (소수 판 번호는 읽지 않음)"
+server_check = "plant-showcase-gear-relay-1: Debian 13(trixie), /etc/debian_version 13.7(표의 13(trixie)와 어긋나지 않으나 소수 판은 13.7)"
+source = "plant/showcase/gear/postfix/Dockerfile"
+lines = [2]
+checked = "7ec12e7264ca5a8eb6d9dc52db8b37332aa92ae66f2e847be6f6f4b619b66069"
+host = ["gear:relay", "gear:mx"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)", "실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [136, 142]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "rspamd"
+image = "rspamd/rspamd:4.3.3@sha256:03afc1fc363b96d4bfa54dabed7af312428dc1ceaf04761859f07ad047d07581"
+role = "제품"
+scope = "대상"
+product = "Rspamd"
+version = "4.3.3"
+cpe_vendor = "rspamd_project"
+cpe_product = "rspamd"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_alt = ["rspamd:rspamd(0건)"]
+cpe_note = "업체 이름이 rspamd가 아니라 rspamd_project였다. 4.3.3은 사전에 없다"
+how = "라벨 org.opencontainers.image.version=4.3.3, com.rspamd.pkg-tag=pkg-4.3.3-0-amd64 (`rspamd --version`은 4.3.3-dev로 나와 라벨을 따름)"
+server_check = "plant-showcase-gear-rspamd-1: 라벨 pkg-4.3.3-0-amd64, rspamd --version 4.3.3-dev"
+source = "plant/showcase/gear/rspamd/Dockerfile"
+lines = [2]
+checked = "c0c5c5ce215e95597b55c4dbbc4fe286778492af67c5cdd49a51d8e973329ab4"
+host = ["gear:mx(rspamd)"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음(mx 이름공간 안, 외부 메일 검사)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [136, 142]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "rspamd-os"
+image = "rspamd/rspamd:4.3.3@sha256:03afc1fc363b96d4bfa54dabed7af312428dc1ceaf04761859f07ad047d07581"
+role = "기반 OS"
+scope = "대상"
+product = "Debian(기반 OS)"
+version = "13(trixie)"
+cpe_vendor = "debian"
+cpe_product = "debian_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "`/etc/os-release` VERSION_ID=13"
+server_check = "plant-showcase-gear-rspamd-1: Debian 13(trixie), /etc/debian_version 13.8"
+source = "plant/showcase/gear/rspamd/Dockerfile"
+lines = [2]
+checked = "c0c5c5ce215e95597b55c4dbbc4fe286778492af67c5cdd49a51d8e973329ab4"
+host = ["gear:mx(rspamd)"]
+exposed_hint = ["실습망:바깥 구역에서 방화벽을 지나 닿음"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [136, 142]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "attacker-python"
+image = "python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56"
+role = "제품"
+scope = "대상"
+product = "Python"
+version = "3.13.18"
+cpe_vendor = "python"
+cpe_product = "python"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "환경변수 PYTHON_VERSION=3.13.18, `python --version`"
+server_check = "plant-showcase-gear-attacker-1: Python 3.13.18"
+source = "plant/showcase/gear/remote/Dockerfile.attacker"
+lines = [3]
+checked = "47bd973b64bb691836d33fe1b600926421403fb748bf7040a01c68795ea1c799"
+host = ["gear:attacker"]
+exposed_hint = ["실습망:바깥 구역에 있는 역할(공격자·협력사 자리)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [23]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "attacker-os"
+image = "python:3.13-alpine@sha256:8451adc2cf05f2fb0c76ef80e3a9f9b6866b1d20137f6d39e9dc955c41cb7f56"
+role = "기반 OS"
+scope = "대상"
+product = "Alpine Linux(기반 OS)"
+version = "3.25.1"
+cpe_vendor = "alpinelinux"
+cpe_product = "alpine_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "3.25.1은 사전에 없다"
+how = "`/etc/alpine-release` -> 3.25.1"
+server_check = "plant-showcase-gear-attacker-1: Alpine 3.25.1"
+source = "plant/showcase/gear/remote/Dockerfile.attacker"
+lines = [3]
+checked = "47bd973b64bb691836d33fe1b600926421403fb748bf7040a01c68795ea1c799"
+host = ["gear:attacker"]
+exposed_hint = ["실습망:바깥 구역에 있는 역할(공격자·협력사 자리)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [23]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "guacdb-postgres"
+image = "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+role = "제품"
+scope = "대상"
+product = "PostgreSQL"
+version = "16.16"
+cpe_vendor = "postgresql"
+cpe_product = "postgresql"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "16.16은 사전에 없다(16.9는 있음)"
+how = "환경변수 PG_VERSION=16.16, `postgres --version`"
+server_check = "plant-showcase-gear-guac-db-1: PostgreSQL 16.16"
+source = "plant/showcase/gear/remote/Dockerfile.db"
+lines = [3]
+checked = "781d0c223ada1a1736d7ab8c7e5685454a9e0ae8ff0240ab9943b7594f53ae53"
+host = ["gear:remote(guac-db)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)(remote 이름공간 안, 5432)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "guacdb-os"
+image = "postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d"
+role = "기반 OS"
+scope = "대상"
+product = "Alpine Linux(기반 OS)"
+version = "3.24.4"
+cpe_vendor = "alpinelinux"
+cpe_product = "alpine_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "`/etc/alpine-release` -> 3.24.4"
+server_check = "plant-showcase-gear-guac-db-1: Alpine 3.24.4"
+source = "plant/showcase/gear/remote/Dockerfile.db"
+lines = [3]
+checked = "781d0c223ada1a1736d7ab8c7e5685454a9e0ae8ff0240ab9943b7594f53ae53"
+host = ["gear:remote(guac-db)"]
+exposed_hint = ["실습망:안쪽 구역만(바깥에서 직접 안 닿음)"]
+expose_source = "plant/netlab/lab.toml"
+expose_lines = [148]
+expose_checked = "3280d90aebb8928994f7778464d7eb97ec237b4ad4c3d96008f75e77765ca860"
+
+[[asset]]
+id = "app-python"
+image = "python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
+role = "제품"
+scope = "대상"
+product = "Python"
+version = "3.13.18"
+cpe_vendor = "python"
+cpe_product = "python"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "환경변수 PYTHON_VERSION=3.13.18, `python --version`(앱 이미지 plant-showcase-app:dev 안에서도 3.13.18)"
+server_check = "plant-showcase-erp-1: Python 3.13.18(앱 이미지 plant-showcase:app-af9ca6db84ce)"
+source = "plant/showcase/Dockerfile"
+lines = [7]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["showcase:erp", "showcase:pms", "showcase:mes", "showcase:gw", "showcase:hub", "showcase:respond", "showcase:collector", "showcase:backup", "showcase:bedrock-proxy"]
+exposed_hint = ["인터넷:Caddy 80/443 뒤(erp·pms·mes·gw·hub 화면과 API)", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음", "파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/caddy/Caddyfile"
+expose_lines = [48]
+expose_checked = "ccfca4d056c7d8a8f05675890c7c9a62e6514152ba887c8887033ca46d8f55e7"
+note = "앱 이미지를 쓰는 서비스는 docker-compose.yml의 APP_IMAGE 행(19, 472, 548, 720, 806행 등). 모두 같은 이미지"
+
+[[asset]]
+id = "app-os"
+image = "python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3"
+role = "기반 OS"
+scope = "대상"
+product = "Debian(기반 OS)"
+version = "12.15"
+cpe_vendor = "debian"
+cpe_product = "debian_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "`/etc/debian_version` -> 12.15"
+server_check = "plant-showcase-erp-1: Debian 12.15"
+source = "plant/showcase/Dockerfile"
+lines = [7]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["showcase:erp(및 같은 앱 이미지)"]
+exposed_hint = ["인터넷:Caddy 80/443 뒤"]
+expose_source = "plant/showcase/caddy/Caddyfile"
+expose_lines = [48]
+expose_checked = "ccfca4d056c7d8a8f05675890c7c9a62e6514152ba887c8887033ca46d8f55e7"
+
+[[asset]]
+id = "app-nftables"
+image = "plant-showcase-app (FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3)"
+role = "apt 패키지"
+scope = "대상"
+product = "nftables"
+version = "1.0.6-2+deb12u2"
+cpe_vendor = "netfilter"
+cpe_product = "nftables"
+cpe_status = "사전에 없음"
+cpe_version_in_dict = false
+cpe_alt = ["google:nftables(Go 라이브러리, 다른 제품)"]
+cpe_note = "fw-nftables와 같다"
+how = "시연 서버 컨테이너 plant-showcase-respond-1(방화벽 조치 서버)과 plant-showcase-erp-1의 `dpkg -l`(2026-12-20 확인, 앱 컨테이너는 모두 같은 이미지). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-respond-1·plant-showcase-erp-1: nftables 1.0.6-2+deb12u2(앱 이미지 plant-showcase:app-af9ca6db84ce, 커밋 af9ca6db)"
+source = "plant/showcase/Dockerfile"
+lines = [45]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["showcase:respond(방화벽 조치 서버)"]
+exposed_hint = ["파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [475]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "app-psql"
+image = "plant-showcase-app (FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3)"
+role = "apt 패키지"
+scope = "대상"
+product = "PostgreSQL 클라이언트"
+version = "15.20-0+deb12u1"
+cpe_vendor = "postgresql"
+cpe_product = "postgresql"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "15.20은 사전에 없다"
+how = "시연 서버 컨테이너 plant-showcase-erp-1의 `dpkg -l postgresql-client-15`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-erp-1: postgresql-client-15 15.20-0+deb12u1"
+source = "plant/showcase/Dockerfile"
+lines = [45]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["showcase:앱 이미지 전체"]
+exposed_hint = ["파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [857]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "app-dnsmasq"
+image = "plant-showcase-app (FROM python:3.13-slim-bookworm@sha256:f0fa218d5b06f9b9235024fa061cde2cb141f726de52134471053d2d9b5324a3)"
+role = "apt 패키지"
+scope = "대상"
+product = "dnsmasq-base"
+version = "2.90-4~deb12u2"
+cpe_vendor = "thekelleys"
+cpe_product = "dnsmasq"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+cpe_note = "dnsmasq-base 2.90, 상류 판 2.90 항목이 있다"
+how = "시연 서버 컨테이너 plant-showcase-erp-1의 `dpkg -l dnsmasq-base`(2026-12-20 확인). 로컬 빌드와 같은 값"
+server_check = "plant-showcase-erp-1: dnsmasq-base 2.90-4~deb12u2"
+source = "plant/showcase/Dockerfile"
+lines = [45]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["showcase:앱 이미지 전체"]
+exposed_hint = ["파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [857]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "app-uv"
+image = "ghcr.io/astral-sh/uv:0.12.17@sha256:10787c682e4184e4f290de1171fd4703dc63de99221f10fe1c99002ce7fa9acc"
+role = "제품"
+scope = "대상"
+product = "uv"
+version = "0.12.17"
+cpe_vendor = "astral"
+cpe_product = "uv"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "사전에 0.9.6 등 있으나 0.12.17은 없다(대상 SW python 항목)"
+how = "라벨 org.opencontainers.image.version=0.12.17, `/uv --version`. 앱 이미지에 /usr/local/bin/uv로 복사되어 들어간다"
+server_check = "plant-showcase-erp-1: uv 0.12.17"
+source = "plant/showcase/Dockerfile"
+lines = [9]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["showcase:앱 이미지 전체"]
+exposed_hint = ["파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [857]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "web-node"
+image = "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+role = "제품"
+scope = "대상"
+product = "Node.js"
+version = "22.24.0"
+cpe_vendor = "nodejs"
+cpe_product = "node.js"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "22.24.0은 사전에 없다"
+how = "환경변수 NODE_VERSION=22.24.0, `node --version`. 화면 빌드 단계(AS web)에서만 쓰고 실행 이미지에는 node가 없음(앱 이미지 안 `which node` 결과 없음)"
+server_check = "서버 실행 이미지에는 node가 없다(빌드 단계만)"
+source = "plant/showcase/Dockerfile"
+lines = [8]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["(빌드 단계)"]
+exposed_hint = ["빌드 단계만(실행 이미지에 없음)"]
+expose_source = "plant/showcase/Dockerfile"
+expose_lines = [14]
+expose_checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+
+[[asset]]
+id = "web-node-os"
+image = "node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+role = "기반 OS"
+scope = "대상"
+product = "Debian(기반 OS)"
+version = "12.15"
+cpe_vendor = "debian"
+cpe_product = "debian_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "`/etc/debian_version` -> 12.15"
+source = "plant/showcase/Dockerfile"
+lines = [8]
+checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+host = ["(빌드 단계)"]
+exposed_hint = ["빌드 단계만(실행 이미지에 없음)"]
+expose_source = "plant/showcase/Dockerfile"
+expose_lines = [14]
+expose_checked = "3507993975f89abc08fb308e70455502d82544a349ee49917271586aee91a5e5"
+
+[[asset]]
+id = "llama-cpp"
+image = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 + 소스 b13171"
+role = "제품"
+scope = "대상"
+product = "llama.cpp(llama-server)"
+version = "b13171"
+cpe_vendor = "ggml"
+cpe_product = "llama.cpp"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_alt = ["ggerganov, ggml-org는 확인하지 않음"]
+cpe_note = "ggml:llama.cpp는 사전에 있고 b8146 같은 빌드 태그는 있으나 b13171은 없다"
+how = "Dockerfile의 ARG LLAMA_TAG=b13171을 sha256(87436fb8...)로 대조해 빌드. 로컬 빌드 이미지의 `llama-server --version`은 'version: 1.1.1-dev (build 0, commit unknown)'만 내서 태그를 따름. 업체 이름 후보: ggml / ggerganov / ggml-org"
+server_check = "plant-showcase-llama-1이 돌고 있다. llama-server 판은 서버에서 읽지 않았다(Dockerfile 태그 b13171을 그대로 둠)"
+source = "plant/showcase/llama/Dockerfile"
+lines = [12]
+checked = "55aca4d4defccb322cb3efc5a869bb9f4efdf95c740af68450f5723274b11c5f"
+host = ["showcase:llama"]
+exposed_hint = ["파드 내부망:호스트 포트 없음(127.0.0.1:8600, 허브만 닿음)"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [274]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "llama-os"
+image = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+role = "기반 OS"
+scope = "대상"
+product = "Ubuntu(기반 OS)"
+version = "24.04.5"
+cpe_vendor = "canonical"
+cpe_product = "ubuntu_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+how = "`/etc/os-release` PRETTY_NAME=Ubuntu 24.04.5 LTS (이미지 하나는 apt로 libgomp1 14.2.0-4ubuntu2~24.04.2도 깖)"
+server_check = "plant-showcase-llama-1: Ubuntu 24.04.5 LTS"
+source = "plant/showcase/llama/Dockerfile"
+lines = [9]
+checked = "55aca4d4defccb322cb3efc5a869bb9f4efdf95c740af68450f5723274b11c5f"
+host = ["showcase:llama"]
+exposed_hint = ["파드 내부망:호스트 포트 없음"]
+expose_source = "plant/showcase/docker-compose.yml"
+expose_lines = [274]
+expose_checked = "8f180fbe393431e812189f9f1d27f1d9bee7c547d6266c435293ab8c84719c87"
+
+[[asset]]
+id = "prometheus"
+image = "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
+role = "제품"
+scope = "대상 아님(개발 PC)"
+product = "Prometheus"
+version = "3.17.0"
+cpe_vendor = "prometheus"
+cpe_product = "prometheus"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "3.17.0은 사전에 없다"
+how = "`/bin/prometheus --version` -> 3.17.0"
+source = "plant/ops/monitoring/compose.yaml"
+lines = [6]
+checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+host = ["dev-pc:monitoring/prometheus"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만(127.0.0.1:9090)"]
+expose_source = "plant/ops/monitoring/compose.yaml"
+expose_lines = [21]
+expose_checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+note = "시연 서버가 아니라 개발 PC의 감시 묶음"
+
+[[asset]]
+id = "grafana"
+image = "grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2"
+role = "제품"
+scope = "대상 아님(개발 PC)"
+product = "Grafana"
+version = "13.4.0"
+cpe_vendor = "grafana"
+cpe_product = "grafana"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "13.4.0은 사전에 없다"
+how = "`grafana --version` -> 13.4.0 (이 이미지에는 버전 라벨이 없다)"
+source = "plant/ops/monitoring/compose.yaml"
+lines = [28]
+checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+host = ["dev-pc:monitoring/grafana"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만(127.0.0.1:3000)"]
+expose_source = "plant/ops/monitoring/compose.yaml"
+expose_lines = [50]
+expose_checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+note = "시연 서버가 아니라 개발 PC의 감시 묶음"
+
+[[asset]]
+id = "grafana-os"
+image = "grafana/grafana:13.4.0@sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2"
+role = "기반 OS"
+scope = "대상 아님(개발 PC)"
+product = "Alpine Linux(기반 OS)"
+version = "3.24.4"
+cpe_vendor = "alpinelinux"
+cpe_product = "alpine_linux"
+cpe_status = "사전 확인"
+cpe_version_in_dict = true
+how = "`/etc/os-release` VERSION_ID=3.24.4"
+source = "plant/ops/monitoring/compose.yaml"
+lines = [28]
+checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+host = ["dev-pc:monitoring/grafana"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만"]
+expose_source = "plant/ops/monitoring/compose.yaml"
+expose_lines = [50]
+expose_checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+
+[[asset]]
+id = "prometheus-os"
+image = "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c"
+role = "기반 OS"
+scope = "대상 아님(개발 PC)"
+product = "(busybox 변형: OS 패키지 없음)"
+version = "알 수 없음"
+cpe_vendor = ""
+cpe_product = ""
+cpe_status = "해당 없음"
+cpe_version_in_dict = false
+cpe_note = "OS 패키지가 없는 이미지라 확인할 이름이 없다"
+how = "라벨 variant=busybox, 셸이 없어 `os-release`를 읽지 못함"
+source = "plant/ops/monitoring/compose.yaml"
+lines = [6]
+checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+host = ["dev-pc:monitoring/prometheus"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만"]
+expose_source = "plant/ops/monitoring/compose.yaml"
+expose_lines = [21]
+expose_checked = "41e4d732b76cc6d39be00ac40de98c7a603c01676a2181377c08eeb6342b8f56"
+
+[[asset]]
+id = "unknown-microsoft"
+image = "mcr.microsoft.com/mssql/server:2022-latest"
+role = "제품"
+scope = "대상 아님(개발 PC)"
+product = "Microsoft SQL Server 2022"
+version = "알 수 없음(태그가 움직임)"
+cpe_vendor = "microsoft"
+cpe_product = "sql_server_2022"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "판을 알 수 없어 판 확인 불가"
+how = "digest 없이 태그만 있어 어느 판인지 정할 수 없다(pull하지 않음). 그 자체가 결과로 둔다(설계서 2절)"
+source = "plant/docker-compose.yml"
+lines = [20, 44, 54, 75, 97]
+checked = "159141eb9b7c306d2a7d73d68eb5ebcdecbfdd3cc97bcb6e1afd41ccc6f88b97"
+host = ["dev-pc:mssql", "dev-pc:mssql-rt", "dev-pc:mssql-rt-init", "dev-pc:mssql-init", "dev-pc:backup-vol-init"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만", "개발 PC:127.0.0.1 또는 컨테이너 망만", "개발 PC:127.0.0.1 또는 컨테이너 망만", "개발 PC:127.0.0.1 또는 컨테이너 망만", "개발 PC:127.0.0.1 또는 컨테이너 망만"]
+expose_source = "plant/docker-compose.yml"
+expose_lines = [20, 44, 54, 75, 97]
+expose_checked = "159141eb9b7c306d2a7d73d68eb5ebcdecbfdd3cc97bcb6e1afd41ccc6f88b97"
+note = "개발 PC 전용. 시연 서버 compose에는 이 태그가 없다"
+
+[[asset]]
+id = "unknown-postfix"
+image = "boky/postfix:latest"
+role = "제품"
+scope = "대상 아님(개발 PC)"
+product = "Postfix"
+version = "알 수 없음(태그가 움직임)"
+cpe_vendor = "postfix"
+cpe_product = "postfix"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "판을 알 수 없어 판 확인 불가"
+how = "digest 없이 태그만 있어 어느 판인지 정할 수 없다(pull하지 않음). 그 자체가 결과로 둔다(설계서 2절)"
+source = "plant/docker-compose.yml"
+lines = [132]
+checked = "159141eb9b7c306d2a7d73d68eb5ebcdecbfdd3cc97bcb6e1afd41ccc6f88b97"
+host = ["dev-pc:mail-relay"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만"]
+expose_source = "plant/docker-compose.yml"
+expose_lines = [132]
+expose_checked = "159141eb9b7c306d2a7d73d68eb5ebcdecbfdd3cc97bcb6e1afd41ccc6f88b97"
+note = "개발 PC 전용. 시연 서버 compose에는 이 태그가 없다"
+
+[[asset]]
+id = "unknown-mailpit"
+image = "axllent/mailpit:latest"
+role = "제품"
+scope = "대상 아님(개발 PC)"
+product = "Mailpit"
+version = "알 수 없음(태그가 움직임)"
+cpe_vendor = "axllent"
+cpe_product = "mailpit"
+cpe_status = "사전 확인"
+cpe_version_in_dict = false
+cpe_note = "판을 알 수 없어 판 확인 불가"
+how = "digest 없이 태그만 있어 어느 판인지 정할 수 없다(pull하지 않음). 그 자체가 결과로 둔다(설계서 2절)"
+source = "plant/docker-compose.yml"
+lines = [155]
+checked = "159141eb9b7c306d2a7d73d68eb5ebcdecbfdd3cc97bcb6e1afd41ccc6f88b97"
+host = ["dev-pc:mail-system"]
+exposed_hint = ["개발 PC:127.0.0.1 또는 컨테이너 망만"]
+expose_source = "plant/docker-compose.yml"
+expose_lines = [155]
+expose_checked = "159141eb9b7c306d2a7d73d68eb5ebcdecbfdd3cc97bcb6e1afd41ccc6f88b97"
+note = "개발 PC 전용. 시연 서버 compose에는 이 태그가 없다"
+
+[[second_scope]]
+item = "파이썬 의존성(uv.lock): plant/agents/*, plant/common, plant/erp·gw·hub·mes/backend, plant/netlab/dlp"
+status = "2차 범위"
+
+[[second_scope]]
+item = "화면 의존성(package-lock.json): plant/package-lock.json"
+status = "2차 범위"
