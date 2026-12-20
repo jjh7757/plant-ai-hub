@@ -1,4 +1,4 @@
-// 경보 조사의 할 일(AI 02 9.8절). 그 일을 하는 데 필요한 것만 칸으로 보인다: 물어볼 사람은 연락처, 나머지는 이름과 값(op/todo.py).
+// 경보 조사 조치 계획의 2단계(직접 확인)(AI 02 9.8절). 그 일을 하는 데 필요한 것만 칸으로 보인다: 물어볼 사람은 연락처, 나머지는 이름과 값(op/todo.py).
 import { useState } from "react";
 import type { EvidenceItem, InvestigationDetail, TodoItem, TodoPerson } from "../api";
 import { brief } from "../lib/format";
@@ -8,30 +8,32 @@ import { Block } from "./Parts";
 
 export function TodoList({ d }: { d: InvestigationDetail }) {
   const items = new Map([...d.evidence, ...d.turn_items].map((e) => [e.ref, e]));
-  const mine = d.todo.filter((x) => x.acts.length === 0);  // 바로 실행하는 것은 첫 쪽에 있다
+  const mine = d.todo.filter((x) => x.acts.length === 0);  // 바로 실행하는 것은 1단계에 있다
   const asks = [...new Map(d.todo.flatMap((x) => x.asks).map((a) => [a.text, a])).values()];
-  const group = (title: string, xs: TodoItem[]) => xs.length > 0 && (
-    <Block title={title}><ul className="todo">{xs.map((x) => <Row key={x.key} x={x} items={items} />)}</ul></Block>
+  const todo = mine.filter((x) => x.kind !== "조회"), seen = mine.filter((x) => x.kind === "조회");
+  const group = (title: string, xs: TodoItem[], from: number) => xs.length > 0 && (  // 번호 2.1, 2.2 …는 두 묶음에 걸쳐 이어진다
+    <Block title={title}><ul className="todo">{xs.map((x, i) => <Row key={x.key} x={x} items={items} no={`2.${from + i + 1}`} />)}</ul></Block>
   );
   return (
     <>
-      {group("직접 할 일", mine.filter((x) => x.kind !== "조회"))}
-      {group("이미 확인한 내용", mine.filter((x) => x.kind === "조회"))}
+      {mine.length === 0 && <p className="cs-sub">직접 확인할 일은 없습니다.</p>}
+      {group("직접 할 일", todo, 0)}
+      {group("이미 확인한 내용", seen, todo.length)}
       {asks.length > 0 && (
         <details className="todo-raw"><summary>에이전트가 제안한 원문 {asks.length}줄 보기</summary>
-          <ul>{asks.map((a) => <li key={a.text}>{a.model && "(모델 의견) "}{a.text}</li>)}</ul>
+          <ul>{asks.map((a) => <li key={a.text}>{a.text}</li>)}</ul>
         </details>
       )}
     </>
   );
 }
 
-function Row({ x, items }: { x: TodoItem; items: Map<string, EvidenceItem> }) {
+function Row({ x, items, no }: { x: TodoItem; items: Map<string, EvidenceItem>; no: string }) {
   const [open, setOpen] = useState(false);
   const refs = [...new Set([...x.people, ...x.facts].flatMap((f) => f.refs))];
   return (
     <li>
-      <div className="todo-title">{please(x.title)}{x.model && <span className="badge ml-2">모델 의견</span>}</div>
+      <div className="todo-title"><span className="cs-no">{no}</span>{please(x.title)}</div>
       {x.people.map((p) => <Person key={p.id} p={p} />)}
       {x.facts.length > 0 && <dl className="pairs">{x.facts.map((f, i) => <div key={i}><dt>{f.label}</dt><dd>{f.text}</dd></div>)}</dl>}
       {x.notes.map((t) => <div key={t} className="todo-note">{please(t)}</div>)}

@@ -112,6 +112,7 @@ npm run test:hub         # vitest(화면 계산 함수)
 | `/notices` | 알림함 | 전원 | `sy/notices…` |
 
 - 모양은 모든 화면이 같다. 색·치수·구성은 Grafana에서 옮겼고(`frontend/THIRD_PARTY.md`) `src/grafana-theme.css`·`src/index.css`가 공용 틀의 색 이름을 허브에서만 덮어쓴다.
+  경보 조사 화면(`/investigations`)만 예외로 범위 클래스 `.cs` 아래 Cloudscape 라이트 값(`src/cloudscape-theme.css`, `src/cloudscape.css`)으로 그린다(설계 29번). 토큰 CSS는 `node tools/cloudscape-tokens.mjs <index-visual-refresh.json>`로 다시 만든다.
   목록을 누르면 상세 화면으로 들어가고 위쪽 이동 경로로 돌아온다. 대시보드와 모니터링만 패널을 쓰고, 나머지는 상자 없이 제목과 표로 나눈다.
   상태는 점과 글로 쓴다. 화면 번호(H02 등)와 설계서 절 번호는 화면에 내지 않는다.
 - 첫 화면에는 판단에 필요한 것만 두고 나머지는 탭·펼침에 넣는다. 화면과 메일의 글은 제목은 명사로, 문장은 "~합니다"로 쓴다.

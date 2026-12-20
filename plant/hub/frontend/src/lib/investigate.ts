@@ -1,5 +1,5 @@
 // 단계별 조사(AI 06)의 차례와 결론을 화면에 맞게 바꾼다.
-import type { CheckItem, HypoCounts, Hypothesis, InvestTurn, KbReference, LinkItem, LinkPath, ProgramCheck, Relation } from "../api";
+import type { CheckItem, HypoCounts, Hypothesis, InvestTurn, KbReference, LinkItem, LinkPath, ProgramCheck, Relation, WorkClaim } from "../api";
 
 const TOOL: Record<string, string> = {
   "rec.flows": "통신 기록", "rec.logins": "로그인 기록", "rec.logs": "로그", "rec.changes": "변경 기록", "rec.processes": "프로세스 목록",
@@ -110,7 +110,7 @@ export function referenceNote(refs: KbReference[] | null | undefined, removed?: 
     key: `${r.id}-${i}`, head: `${r.id} ${r.title}`, from: [r.source, r.version].filter(Boolean).join(" "),
     why: r.why?.trim() || null, url: r.url && /^https:\/\//.test(r.url) ? r.url : null,
   }));
-  return { items, removed: n > 0 ? `AI가 결론에 적은 기법 번호 ${n}개는 조사에서 본 자료에 없어 허브가 지웠습니다.` : null };
+  return { items, removed: n > 0 ? `결론에 적은 기법 번호 ${n}개는 조사에서 본 자료에 없어 허브가 지웠습니다.` : null };
 }
 
 /** 가설 하나의 확인 요약: `봤음 n · 비어 있음 n · 안 봄 n · 볼 수 없음 n`(볼 수 없음 = 수집 안 함 + 모름). 차단만은 있을 때만 덧붙인다. 허브가 조사 기록에 쓰는 글과 같다. */
@@ -128,16 +128,6 @@ export function hypothesisNote(d: { hypotheses?: Hypothesis[] | null; checklist?
     rows: hs.map((h) => ({ id: h.id, nature: h.nature ?? "-", name: h.name, cardText: h.card ? `카드 ${h.card}` : null, verdict: h.verdict, summary: checkSummary(h.counts), why: h.why, items: (d.checklist ?? []).filter((x) => x.hypothesis === h.id).map((x) => ({ ...x, record: x.record ?? "우리 기록 없음" })), unchecked: none.has(h.id) })),
     gaps: n > 0 ? `채택한 가설의 확인 목록에 아직 보지 않은 항목이 ${n}개 있습니다.` : null,
   };
-}
-
-// 결론의 성격(AI 17 `nature`) → 원인 옆 글의 앞부분. 옛 기록(칸 없음)과 모르는 값은 빈 글이라 지금과 같다
-const NATURE: Record<string, string> = {
-  침해: "침해로 보았고", "장애·실수": "장애나 실수로 보았고", "승인된 작업": "승인된 작업으로 보았고", 오탐: "오탐으로 보았고", 모름: "성격은 정하지 못했고",
-};
-/** 원인 옆 글: "AI 의견이며 침해로 보았고 가능성이 낮습니다". `nature`가 없으면 "AI 의견이며 가능성이 낮습니다". */
-export function causeNote(likely: string, nature?: string | null): string {
-  const n = nature ? NATURE[nature] : undefined;
-  return n ? `AI 의견이며 ${n} ${likely}` : `AI 의견이며 ${likely}`;
 }
 
 /** 마지막 결론의 성격(허브가 저장한 값). 없으면 null. */
@@ -160,4 +150,17 @@ export function relationNote(d: { relations?: Relation[] | null; link_paths?: Li
     }),
     gaps: n > 0 ? `앞 경보와의 길에서 보지 않은 기록이 ${n}개 있습니다.` : null,
   };
+}
+
+/** 허브가 결론을 목록·시스템 구성과 맞춘 결과(AI 17·18). 글은 허브가 쓴 것이다. 허브가 가능성을 낮췄거나 확인되지 않은 것은 `warns`(근거 원인 탭 원인 바로 아래 경고), 나머지는 `infos`(근거 자료 탭). */
+export function hubChecks(d: { work_claim?: WorkClaim | null; program_check?: ProgramCheck | null }): { warns: string[]; infos: string[] } {
+  const warns: string[] = [], infos: string[] = [];
+  const w = d.work_claim;
+  if (w) (w.state === "확인" ? infos : warns).push(w.message);
+  const n = programNote(d.program_check);
+  if (n) {
+    if (n.alert) warns.push(n.alert);
+    if (n.lines.length > 0) infos.push(`허브가 시스템 구성과 견준 결과입니다. ${n.lines.join(" ")}`);
+  }
+  return { warns, infos };
 }

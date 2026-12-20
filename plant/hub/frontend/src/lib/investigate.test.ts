@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { argText, toolName, causeNote, lastNature, modelCause, programNote, recordLine, referenceNote, hypothesisNote, relationNote, checkSummary, stepRows, whole } from "./investigate";
+import { argText, toolName, hubChecks, lastNature, modelCause, programNote, recordLine, referenceNote, hypothesisNote, relationNote, checkSummary, stepRows, whole } from "./investigate";
 
 describe("단계별 조사", () => {
   it("조회 조건을 사람 말로 바꾼다", () => {
@@ -56,13 +56,6 @@ describe("단계별 조사", () => {
 });
 
 describe("결론의 성격", () => {
-  it("원인 옆 글에 성격을 문장으로 넣고, 옛 기록은 지금과 같다", () => {
-    expect(causeNote("가능성이 낮습니다", "침해")).toBe("AI 의견이며 침해로 보았고 가능성이 낮습니다");
-    expect(causeNote("가능성이 높습니다", "승인된 작업")).toBe("AI 의견이며 승인된 작업으로 보았고 가능성이 높습니다");
-    expect(causeNote("가능성이 있습니다", "장애·실수")).toBe("AI 의견이며 장애나 실수로 보았고 가능성이 있습니다");
-    expect(causeNote("가능성이 낮습니다", null)).toBe("AI 의견이며 가능성이 낮습니다");
-    expect(causeNote("가능성이 낮습니다", "모르는 값")).toBe("AI 의견이며 가능성이 낮습니다");
-  });
   it("마지막 결론의 성격을 고른다", () => {
     const t = (nature?: string) => ({ turn: 1, status: "완료", at: "", provider: "", model: "", error: null, usage: { input_tokens: 0, output_tokens: 0 }, calls: [],
       conclusion: { cause: "x", target: "-", likelihood: "낮음", summary: "", evidence_dropped: 0, likelihood_lowered: false, ...(nature ? { nature } : {}) } });
@@ -98,7 +91,7 @@ describe("참고한 자료", () => {
   it("https가 아닌 주소는 링크로 쓰지 않고, 지운 번호가 있으면 한 문장으로 알린다", () => {
     const n = referenceNote([{ ...ref, url: "javascript:alert(1)", why: null, version: null }], 2)!;
     expect(n.items[0]).toMatchObject({ url: null, why: null, from: "MITRE ATT&CK Enterprise" });
-    expect(n.removed).toBe("AI가 결론에 적은 기법 번호 2개는 조사에서 본 자료에 없어 허브가 지웠습니다.");
+    expect(n.removed).toBe("결론에 적은 기법 번호 2개는 조사에서 본 자료에 없어 허브가 지웠습니다.");
   });
   it("참고한 글이 없으면 칸을 그리지 않는다", () => {
     expect(referenceNote([], 0)).toBeNull();
@@ -106,7 +99,7 @@ describe("참고한 자료", () => {
     expect(referenceNote(null, 0)).toBeNull();
   });
   it("참고한 글이 없어도 지운 번호가 있으면 그 문장만 준다", () => {
-    expect(referenceNote([], 3)).toEqual({ items: [], removed: "AI가 결론에 적은 기법 번호 3개는 조사에서 본 자료에 없어 허브가 지웠습니다." });
+    expect(referenceNote([], 3)).toEqual({ items: [], removed: "결론에 적은 기법 번호 3개는 조사에서 본 자료에 없어 허브가 지웠습니다." });
     expect(referenceNote(undefined, 1)?.items).toEqual([]);
   });
 });
@@ -153,5 +146,23 @@ describe("앞 경보와의 관계", () => {
     expect(relationNote({})).toBeNull();
     expect(relationNote({ relations: [] })).toBeNull();
     expect(relationNote({ relations: [r], link_gaps: 0 })!.gaps).toBeNull();
+  });
+});
+
+describe("허브 확인 결과 가르기", () => {
+  const claim = (state: "확인" | "일부만" | "미등록") => ({ state, works: [], uncovered: [], message: `작업 ${state}` });
+  const host = (state: "밖 있음" | "모두 구성에 있음", name = "app") => ({ host: name, state, outside: [], count: 0 });
+  it("확인된 승인 작업은 정보, 일부만·미등록은 경고", () => {
+    expect(hubChecks({ work_claim: claim("확인") })).toEqual({ warns: [], infos: ["작업 확인"] });
+    expect(hubChecks({ work_claim: claim("일부만") })).toEqual({ warns: ["작업 일부만"], infos: [] });
+    expect(hubChecks({ work_claim: claim("미등록") })).toEqual({ warns: ["작업 미등록"], infos: [] });
+  });
+  it("프로그램 대조는 낮췄으면 까닭이 경고, 서버별 결과는 정보", () => {
+    const low = { hosts: [host("밖 있음"), host("모두 구성에 있음", "db")], lowered: true, lines: ["a", "b"], message: "낮춤" };
+    expect(hubChecks({ program_check: low })).toEqual({ warns: ["낮춤"], infos: ["허브가 시스템 구성과 견준 결과입니다. b"] });
+    expect(hubChecks({ program_check: { hosts: [host("모두 구성에 있음")], lowered: false, lines: ["x"], message: null } })).toEqual({ warns: [], infos: ["허브가 시스템 구성과 견준 결과입니다. x"] });
+  });
+  it("자료가 없으면 둘 다 비어 있다", () => {
+    expect(hubChecks({})).toEqual({ warns: [], infos: [] });
   });
 });

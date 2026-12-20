@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "../../../ui/src/styles.css";
 @import "./grafana-theme.css";
+@import "./cloudscape-theme.css";
+@import "./cloudscape.css";
 /* 공용 화면 틀의 클래스를 Tailwind가 훑게 한다 (패키지가 이 폴더 밖에 있다) */
 @source "../../../ui/src";
 

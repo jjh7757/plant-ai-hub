@@ -11,7 +11,6 @@ const MODEL = /^\(모델 의견\) /;
 const bare = (l: string) => l.replace(/^[-·] /, "");
 /** `이름: 설명`을 둘로. 시각이나 주소의 쌍점은 나누지 않는다. */
 const pair = (l: string): [string, string] => { const m = /^([^:]{1,60}): ([\s\S]+)$/.exec(l); return m ? [m[1]!, m[2]!] : [l, ""]; };
-const Opinion = () => <span className="badge ml-2 font-normal">모델 의견</span>;
 
 /** 단계별 조사의 결론과 근거(모델 의견). 근거에는 그 기록의 시각을 붙인다. */
 export function ModelCause({ s, items }: { s: Section; items: EvidenceItem[] }) {
@@ -20,7 +19,7 @@ export function ModelCause({ s, items }: { s: Section; items: EvidenceItem[] }) 
   const at = new Map(items.map((e) => [e.ref, e.available ? recordLine(e.tool_cd ?? "", e.value)?.at ?? "" : ""]));
   return (
     <>
-      <Block title={<>유력한 원인<Opinion /></>}>
+      <Block title="유력한 원인">
         <dl className="pairs wide">
           <div><dt>원인</dt><dd className="text-white">{polite(c.name)}</dd></div>
           <div><dt>가능성</dt><dd>{c.likelihood}</dd></div>
@@ -64,7 +63,7 @@ export function References({ refs, removed }: { refs: KbReference[] | undefined;
 export function Rejected({ lines }: { lines: string[] }) {
   if (lines.length === 0) return null;
   return (
-    <Block title={<>검토했지만 아닌 원인<Opinion /></>}>
+    <Block title={<>검토했지만 아닌 원인</>}>
       <table className="tbl"><thead><tr><th className="w-[34%]">원인</th><th>아니라고 본 이유</th></tr></thead>
         <tbody>{lines.map((l) => { const [a, b] = pair(bare(l)); return <tr key={l}><td className="text-white">{a}</td><td>{b && polite(b)}</td></tr>; })}</tbody>
       </table>
@@ -95,7 +94,7 @@ export function Unknown({ lines }: { lines: string[] }) {
       <table className="tbl"><thead><tr><th className="w-[34%]">항목</th><th>이유</th></tr></thead>
         <tbody>{lines.map((l) => {
           const t = bare(l), model = MODEL.test(t), [a, b] = model ? [t.replace(MODEL, ""), ""] : pair(t);
-          return <tr key={l}>{b ? <><td className="text-white">{a}</td><td>{polite(b)}</td></> : <td colSpan={2}>{model ? polite(a) : a}{model && <Opinion />}</td>}</tr>;
+          return <tr key={l}>{b ? <><td className="text-white">{a}</td><td>{polite(b)}</td></> : <td colSpan={2}>{model ? polite(a) : a}</td>}</tr>;
         })}</tbody>
       </table>
     </Block>
@@ -108,7 +107,7 @@ export function Relations({ d }: { d: Pick<InvestigationDetail, "relations" | "l
   const n = relationNote(d);
   if (!n) return null;
   return (
-    <Block title={<>앞 경보와의 관계<Opinion /></>}>
+    <Block title={<>앞 경보와의 관계</>}>
       {n.gaps && <p className="m-0 mb-2" role="note">{n.gaps}</p>}
       <div className="overflow-x-auto">
         <table className="tbl">
@@ -146,7 +145,7 @@ export function Hypotheses({ d }: { d: Pick<InvestigationDetail, "hypotheses" | 
   const n = hypothesisNote(d);
   if (!n) return null;
   return (
-    <Block title={<>가설과 확인<Opinion /></>}>
+    <Block title={<>가설과 확인</>}>
       {n.gaps && <p className="m-0 mb-2" role="note">{n.gaps}</p>}
       <div className="overflow-x-auto">
         <table className="tbl">

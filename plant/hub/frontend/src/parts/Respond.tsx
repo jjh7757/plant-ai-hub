@@ -1,9 +1,10 @@
-// 조사 화면 첫 쪽의 조치: 고른 것을 한 번에 실행하고 결과를 그 자리에 적는다(op/actions.py). 대상은 저장된 기록에서 허브가 채운다.
+// 조사 화면 조치 계획의 1단계(바로 실행): 고른 것을 한 번에 실행하고 결과를 그 자리에 적는다(op/actions.py). 대상은 저장된 기록에서 허브가 채운다.
 import { get, post, useDialogs } from "@plant/ui";
 import { useState } from "react";
 import { Link } from "react-router";
 import type { ActionBoard, ActionKind, ActionRow, TodoAct } from "../api";
 import { KIND, actionState, capacity, left, runAction, serviceUp, settled, startOff } from "../lib/actions";
+import { actionNote } from "../lib/actionNotes";
 import { please } from "../lib/polite";
 import { Block, errText } from "./Parts";
 
@@ -56,16 +57,16 @@ export function Respond({ acts, personal, url, board, error, reload }: { acts: A
     await Promise.all(xs.map((x) => run(x.a, op))); await reload(); };
   const working = busy.size > 0, done = acts.filter((a) => settled(a, board)).length;
   return (
-    <Block title="조치">
+    <Block>
       {error && <div className="mb-2 text-danger" role="alert">{error}</div>}
       {done === acts.length ? <p className="acts-all" role="status">조치를 모두 마쳤습니다.</p> : done > 0 && <p className="acts-some" role="status">조치 {acts.length}개 가운데 {done}개를 마쳤습니다.</p>}
-      <ul className="acts">{rows.map(({ a, k, now, up, no, cap, last, other }) => {
-        const w = WORD[a.kind], free = !now && !up && !no && !cap?.wait;
+      <ul className="acts">{rows.map(({ a, k, now, up, no, cap, last, other }, i) => {
+        const w = WORD[a.kind], free = !now && !up && !no && !cap?.wait, note = actionNote(a.kind);
         return (
           <li key={k}>
             <label>
               {free && <input type="checkbox" checked={!off.has(k)} disabled={working} onChange={() => setOff((s) => { const n = new Set(s); if (!n.delete(k)) n.add(k); return n; })} />}
-              <span><b>{w.name}</b> <span className="font-mono">{a.target}</span>{a.name && <span className="text-ink-2"> {a.name}</span>}</span>
+              <span><span className="cs-no">1.{i + 1}</span><b>{w.name}</b> <span className="font-mono">{a.target}</span>{a.name && <span className="text-ink-2"> {a.name}</span>}</span>
             </label>
             {now && !busy.has(k) && <button className="btn btn-sm" disabled={working} onClick={() => void go([{ a }], "해제")}>해제</button>}
             <div className="acts-sub">
@@ -74,6 +75,12 @@ export function Respond({ acts, personal, url, board, error, reload }: { acts: A
                 : up ? <span className="text-ok">{cap?.normal || "정상으로 응답하고 있습니다."}</span> : no || cap?.wait || [cap?.effect ?? (a.kind === "서버분리" && personal.has(a.name) ? "이 컴퓨터의 접속을 모두 막습니다. 쓰는 사람의 업무도 멈춥니다." : w.effect), cap?.now, ...a.notes.map(please)].filter(Boolean).join(" ")}
               {fail.has(k) ? <div className="text-danger" role="alert">{fail.get(k)}</div> : !busy.has(k) && (last ? <div>{actionState(last)}</div> : other && <div>{actionState(other)} <Link className="link" to={`/investigations/${other.inv_seq}`}>{other.inv_seq}번 조사</Link>에서 처리했습니다.</div>)}
             </div>
+            {note && (
+              <div className="cs-notes">
+                <div className="cs-note"><b>참고</b>{note.ref}</div>
+                <div className="cs-note risk"><b>위험</b>{note.risk}</div>
+              </div>
+            )}
           </li>
         );
       })}</ul>

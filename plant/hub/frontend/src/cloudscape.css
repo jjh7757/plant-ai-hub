@@ -1,0 +1,196 @@
+/* 경보 조사 화면(목록과 상세)의 모양. 범위 클래스 `.cs` 안에서만 먹는다(설계 29번).
+   바탕·상자·테두리·본문 글자는 허브의 어두운 변수(grafana-theme.css의 --color-*)를 그대로 써서 다른 화면과 같은 색으로 보인다.
+   링크·상태 색과 글자 크기·줄 높이·모서리·간격은 cloudscape-theme.css의 변수(--cs-…, Cloudscape 토큰의 어두운 값)에서 온다(Copyright Amazon.com, Inc. or its affiliates, Apache-2.0, LICENSE-cloudscape.txt).
+   모양과 짜임은 우리가 그렸다. Cloudscape의 CSS 파일과 부품, 아이콘은 쓰지 않았다. */
+
+/* 1) 바탕·상자·테두리·글자는 허브의 어두운 변수로 다시 잇는다(공용 부품은 --color-*를 그대로 쓰므로 따로 매기지 않는다) */
+.cs {
+  color-scheme: dark;
+  --cs-color-background-cell-shaded: var(--color-ground);
+  --cs-color-background-container-content: var(--color-panel);
+  --cs-color-background-container-header: var(--color-panel);
+  --cs-color-background-input-default: var(--color-ground);
+  --cs-color-background-input-disabled: var(--color-head);
+  --cs-color-background-dropdown-item-hover: var(--gf-hover);
+  --cs-color-background-button-normal-default: var(--gf-second);
+  --cs-color-background-button-normal-hover: var(--gf-second-hover);
+  --cs-color-border-divider-default: var(--color-line);
+  --cs-color-border-divider-secondary: var(--color-line-soft);
+  --cs-color-text-body-default: var(--color-ink);
+  --cs-color-text-form-default: var(--color-ink);
+  --cs-color-text-body-secondary: var(--color-ink-2);
+  --cs-color-text-form-secondary: var(--color-ink-2);
+  --cs-color-text-button-normal-default: var(--color-ink);
+  --font-sans: "Open Sans", "Malgun Gothic", "맑은 고딕", "Helvetica Neue", Roboto, Arial, sans-serif;
+
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+}
+.cs { padding: var(--cs-space-scaled-xs) 0 var(--cs-space-scaled-l); font-size: var(--cs-font-size-body-m); line-height: var(--cs-line-height-body-m); }
+.cs .text-ok { color: var(--cs-color-text-status-success); }
+.cs .font-mono, .cs code, .cs .pre { font-family: var(--cs-font-family-monospace); }
+
+/* 2) 제목과 만든 때: 제목 아래 한 줄, 오른쪽 위에 회색 테두리 알약 단추 */
+.cs-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--cs-space-scaled-xs); margin-bottom: var(--cs-space-scaled-l); }
+.cs-head > div:first-child { flex: 1; min-width: 0; }
+.cs-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cs-space-scaled-xxs) var(--cs-space-scaled-xs); }
+.cs-title { margin: 0; font-size: var(--cs-font-size-heading-xl); line-height: var(--cs-line-height-heading-xl); font-weight: var(--cs-font-weight-heading-xl); color: var(--cs-color-text-heading-default); overflow-wrap: anywhere; }
+.cs-titlerow .badge { font-size: var(--cs-font-size-body-s); line-height: var(--cs-line-height-body-s); }
+.cs-meta { margin-top: var(--cs-space-scaled-xs); color: var(--cs-color-text-body-secondary); font-size: var(--cs-font-size-body-m); }
+.cs .btn.cs-pill { height: 36px; padding: 0 var(--cs-space-scaled-l); border: 2px solid var(--cs-color-border-divider-default); border-radius: 999px; background: var(--cs-color-background-container-content); color: var(--cs-color-text-body-secondary); }
+.cs .btn.cs-pill:hover:not(:disabled) { border-color: var(--cs-color-text-body-secondary); background: var(--cs-color-background-container-content); color: var(--cs-color-text-heading-default); }
+
+/* 3) 알림 상자와 상태 띠: 연한 바탕, 같은 색 테두리, 모서리 12px */
+.cs-flash { display: flex; align-items: flex-start; gap: var(--cs-space-scaled-xs); margin-bottom: var(--cs-space-scaled-m); padding: var(--cs-space-scaled-s) var(--cs-space-scaled-m); border: 2px solid var(--cs-color-border-status-info); border-radius: var(--cs-border-radius-alert); background: var(--cs-color-background-status-info); color: var(--cs-color-text-body-default); }
+.cs-flash > div { flex: 1; }
+.cs-flash p { margin: 0; }
+.cs-flash p + p { margin-top: var(--cs-space-scaled-xxs); }
+.cs-flash .cs-ico { flex: none; margin-top: 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--cs-color-text-status-info); }
+.cs-flash.success { border-color: var(--cs-color-border-status-success); background: var(--cs-color-background-status-success); }
+.cs-flash.success .cs-ico { color: var(--cs-color-text-status-success); }
+.cs-flash.warning { border-color: var(--cs-color-border-status-warning); background: var(--cs-color-background-status-warning); }
+.cs-flash.warning .cs-ico { color: var(--cs-color-text-status-warning); }
+.cs-flash.error { border-color: var(--cs-color-border-status-error); background: var(--cs-color-background-status-error); }
+.cs-flash.error .cs-ico { color: var(--cs-color-text-status-error); }
+.cs-flash .live { margin: 5px 0 0; background: var(--cs-color-text-status-info); flex: none; }
+.cs-flash b { font-weight: var(--cs-font-weight-bold); }
+
+/* 상태 띠: 어두운 바탕에 맞춘 낮은 채도·낮은 밝기의 색이 가로로 번지는 띠(글자는 밝은 색, 대비 4.5:1 이상). 색은 우리가 정했다(완료는 붉은 갈색에서 보라·남색을 지나 청록, 조사 중은 남색, 실패는 어두운 빨강) */
+.cs-band { display: flex; align-items: center; gap: var(--cs-space-scaled-xs); margin-bottom: var(--cs-space-scaled-l); padding: var(--cs-space-scaled-s) var(--cs-space-scaled-xl); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--cs-border-radius-alert); color: var(--cs-color-text-heading-default); font-size: 16px; line-height: 24px; font-weight: var(--cs-font-weight-normal); background: linear-gradient(90deg, #4d3036 0%, #3b3455 30%, #26405e 62%, #25483e 100%); }
+.cs-band.info { background: linear-gradient(90deg, #23405f 0%, #2a4766 45%, #24445a 100%); }
+.cs-band.error { background: linear-gradient(90deg, #5b2b31 0%, #4f2b36 50%, #5a2c3e 100%); }
+.cs-band > div { min-width: 0; flex: 1; }
+.cs-band p { margin: var(--cs-space-scaled-xxs) 0 0; }
+.cs-band b { font-weight: var(--cs-font-weight-bold); }
+.cs-band .live { flex: none; margin: 0; background: var(--cs-color-text-status-info); }
+
+/* 4) 흰 상자와 탭 */
+.cs-box { margin-bottom: var(--cs-space-scaled-m); border-radius: var(--cs-border-radius-container); background: var(--cs-color-background-container-content); box-shadow: var(--cs-shadow-container-active); overflow: hidden; }
+.cs-box > .tab-strip { margin: 0; padding: 0 var(--cs-space-scaled-l); border-bottom: 1px solid var(--cs-color-border-divider-secondary); background: none; }
+.cs-body { padding: var(--cs-space-scaled-l) var(--cs-space-scaled-l) var(--cs-space-scaled-xl); }
+.cs .tab { padding: var(--cs-space-scaled-s) var(--cs-space-scaled-m); color: var(--cs-color-text-interactive-default); font-size: 16px; font-weight: var(--cs-font-weight-normal); line-height: 24px; }
+.cs .tab:hover { color: var(--cs-color-text-heading-default); }
+.cs .tab.on { color: var(--cs-color-text-heading-default); font-weight: var(--cs-font-weight-bold); }
+.cs .tab.on::after { left: var(--cs-space-scaled-m); right: var(--cs-space-scaled-m); bottom: -1px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, #f0a43a 0%, #e8613c 50%, #4a82e3 100%); }
+
+/* 5) 탭 안의 제목, 원인, 접는 칸 */
+.cs-heading { margin: 0 0 var(--cs-space-scaled-s); }
+.cs-heading h2 { display: flex; align-items: center; margin: 0; font-size: 28px; line-height: 36px; font-weight: var(--cs-font-weight-bold); color: var(--cs-color-text-heading-default); }
+.cs-heading p { margin: var(--cs-space-scaled-xxs) 0 0; color: var(--cs-color-text-body-secondary); }
+.cs-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-left: var(--cs-space-scaled-xs); padding: 0 var(--cs-space-scaled-xxs); border: 1px solid var(--cs-color-border-divider-default); border-radius: 999px; background: var(--cs-color-background-container-content); color: var(--cs-color-text-body-default); font-size: var(--cs-font-size-body-m); line-height: 1; font-weight: var(--cs-font-weight-normal); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.cs-section + .cs-section { margin-top: var(--cs-space-scaled-xxl); padding-top: var(--cs-space-scaled-xl); border-top: 1px solid var(--cs-color-border-divider-secondary); }
+.cs-cause { margin: var(--cs-space-scaled-m) 0 var(--cs-space-scaled-s); font-size: 16px; line-height: 24px; font-weight: var(--cs-font-weight-bold); color: var(--cs-color-text-heading-default); }
+.cs-cause .no { margin-right: var(--cs-space-scaled-xxs); color: var(--cs-color-text-body-secondary); }
+.cs-cause .cs-chip { margin-left: var(--cs-space-scaled-xs); }
+.cs-more { margin: 0 0 var(--cs-space-scaled-s); }
+.cs-text { max-width: 1000px; margin: 0 0 var(--cs-space-scaled-m); font-size: 16px; line-height: 1.65; }
+.cs-fine { margin: var(--cs-space-scaled-l) 0 0; color: var(--cs-color-text-body-secondary); font-size: var(--cs-font-size-body-s); line-height: var(--cs-line-height-body-s); }
+.cs-inner { padding: var(--cs-space-scaled-l); border: 1px solid var(--cs-color-border-divider-secondary); border-radius: var(--cs-border-radius-container); background: var(--cs-color-background-container-content); background-image: radial-gradient(circle, var(--cs-color-border-divider-default) 1px, transparent 1px); background-size: 20px 20px; }
+.cs .src-tag { display: none; }
+.cs-sub { margin: 0 0 var(--cs-space-scaled-s); color: var(--cs-color-text-body-secondary); }
+.cs-chip { display: inline-block; padding: 0 var(--cs-space-scaled-xs); border-radius: var(--cs-border-radius-badge); background: var(--cs-color-background-notification-blue); color: var(--cs-color-text-notification-default); font-size: var(--cs-font-size-body-s); line-height: var(--cs-line-height-body-s); font-weight: var(--cs-font-weight-normal); vertical-align: middle; }
+.cs-chip.grey { background: var(--cs-color-background-notification-grey); }
+.cs-chip.red { background: var(--cs-color-background-notification-red); }
+.cs-expand { margin: var(--cs-space-scaled-s) 0; border-top: 1px solid var(--cs-color-border-divider-secondary); }
+.cs-expand > summary { display: flex; align-items: center; gap: var(--cs-space-scaled-xs); width: 100%; padding: var(--cs-space-scaled-s) 0; list-style: none; color: var(--cs-color-text-heading-default); font-weight: var(--cs-font-weight-bold); cursor: pointer; }
+.cs-expand > summary::-webkit-details-marker { display: none; }
+.cs-expand > summary::before { content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid var(--cs-color-text-interactive-default); border-bottom: 2px solid var(--cs-color-text-interactive-default); transform: rotate(-45deg); transition: transform 0.15s; }
+.cs-expand[open] > summary::before { transform: rotate(45deg); }
+.cs-expand .cs-count { margin-left: 0; }
+.cs-expand-body { padding: 0 0 var(--cs-space-scaled-m) var(--cs-space-scaled-m); }
+.cs-expand-body .blk + .blk { margin-top: var(--cs-space-scaled-m); }
+@media (prefers-reduced-motion: reduce) { .cs-expand > summary::before { transition: none; } }
+
+/* 6) 조치 계획: 번호 붙은 조치와 참고(파랑)·위험(주황) 칸 */
+.cs-plan-head { display: flex; align-items: baseline; gap: var(--cs-space-scaled-xs); }
+.cs .acts li { padding: var(--cs-space-scaled-s) 0; border-top: 1px solid var(--cs-color-border-divider-secondary); }
+.cs .acts li:first-child { border-top: 0; }
+.cs .acts b { color: var(--cs-color-text-heading-default); font-weight: var(--cs-font-weight-bold); }
+.cs .acts-sub .text-ok, .cs .acts-all { color: var(--cs-color-text-status-success); }
+.cs .acts-sub { color: var(--cs-color-text-body-secondary); }
+.cs-no { display: inline-block; min-width: 2.2em; margin-right: var(--cs-space-scaled-xxs); color: var(--cs-color-text-body-secondary); font-weight: var(--cs-font-weight-bold); font-variant-numeric: tabular-nums; }
+.cs-notes { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cs-space-scaled-xs); margin-top: var(--cs-space-scaled-xs); }
+@media (min-width: 900px) { .cs-notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.cs-note { padding: var(--cs-space-scaled-xs) var(--cs-space-scaled-s); border-left: 4px solid var(--cs-color-border-status-info); border-radius: var(--cs-border-radius-badge); background: var(--cs-color-background-status-info); color: var(--cs-color-text-body-default); font-size: var(--cs-font-size-body-s); line-height: var(--cs-line-height-body-m); }
+.cs-note.risk { border-left-color: #eb6f07; background: #2a1d10; }
+.cs-note > b { display: block; font-weight: var(--cs-font-weight-bold); color: var(--cs-color-text-heading-default); }
+.cs .todo > li { padding: var(--cs-space-scaled-s) 0; border-top: 1px solid var(--cs-color-border-divider-secondary); }
+.cs .todo > li:first-child { border-top: 0; }
+.cs .todo-title { color: var(--cs-color-text-heading-default); font-size: var(--cs-font-size-body-m); font-weight: var(--cs-font-weight-bold); }
+.cs .todo-note, .cs .todo-more, .cs .todo-raw, .cs .pairs dt { color: var(--cs-color-text-body-secondary); }
+.cs .cause { color: var(--cs-color-text-heading-default); }
+
+/* 7) 공용 부품의 값: 단추, 입력, 배지, 표, 링크 */
+.cs .btn { height: 32px; padding: 0 var(--cs-space-scaled-m); border: 2px solid var(--cs-color-border-button-normal-default); border-radius: var(--cs-border-radius-button); background: var(--cs-color-background-button-normal-default); color: var(--cs-color-text-button-normal-default); font-weight: var(--cs-font-weight-button); }
+.cs .btn:hover:not(:disabled) { border-color: var(--cs-color-border-button-normal-hover); background: var(--cs-color-background-button-normal-hover); color: var(--cs-color-text-button-normal-hover); }
+.cs .btn:active:not(:disabled) { background: var(--cs-color-background-button-normal-active); }
+.cs .btn:disabled { border-color: var(--cs-color-border-button-normal-disabled); background: var(--cs-color-background-button-normal-disabled); color: var(--cs-color-text-button-normal-disabled); }
+.cs .btn-primary { border-color: var(--cs-color-border-button-primary-default); background: var(--cs-color-background-button-primary-default); color: var(--cs-color-text-button-primary-default); }
+.cs .btn-primary:hover:not(:disabled) { border-color: var(--cs-color-border-button-primary-hover); background: var(--cs-color-background-button-primary-hover); color: var(--cs-color-text-button-primary-default); }
+.cs .btn-primary:disabled { border-color: var(--cs-color-border-button-primary-disabled); background: var(--cs-color-background-button-primary-disabled); color: var(--cs-color-text-button-primary-disabled); }
+.cs .btn-sm { height: 24px; padding: 0 var(--cs-space-scaled-xs); }
+.cs .inp { border: 1px solid var(--cs-color-border-input-default); border-radius: var(--cs-border-radius-input); background: var(--cs-color-background-input-default); color: var(--cs-color-text-form-default); }
+.cs .inp:hover { border-color: var(--cs-color-border-input-default); }
+.cs .inp::placeholder { color: var(--cs-color-text-form-secondary); }
+.cs .inp[readonly], .cs .inp:disabled { background: var(--cs-color-background-input-disabled); color: var(--cs-color-text-button-normal-disabled); }
+.cs .btn:focus-visible, .cs .inp:focus, .cs .inp:focus-visible, .cs .tab:focus-visible, .cs a:focus-visible, .cs summary:focus-visible { outline: 2px solid var(--cs-color-border-item-focused); outline-offset: 2px; }
+.cs .link, .cs summary { color: var(--cs-color-text-link-default); }
+.cs .cs-expand > summary { color: var(--cs-color-text-heading-default); }
+.cs .link:hover { color: var(--cs-color-text-link-hover); }
+.cs .badge { background: var(--cs-color-background-input-disabled); color: var(--cs-color-text-body-secondary); border-radius: var(--cs-border-radius-badge); }
+.cs .badge-ok { color: var(--cs-color-text-status-success); }
+.cs .badge-warn { color: var(--cs-color-text-status-warning); }
+.cs .badge-bad { color: var(--cs-color-text-status-error); background: var(--cs-color-background-status-error); }
+.cs .badge-info { color: var(--cs-color-text-status-info); }
+.cs .tbl { font-size: var(--cs-font-size-body-m); line-height: var(--cs-line-height-body-m); }
+.cs .tbl th { padding: var(--cs-space-scaled-xs); color: var(--cs-color-text-body-secondary); font-size: var(--cs-font-size-body-m); font-weight: var(--cs-font-weight-bold); border-bottom: 1px solid var(--cs-color-border-divider-default); }
+.cs .tbl td { padding: var(--cs-space-scaled-xs); border-top: 1px solid var(--cs-color-border-divider-secondary); }
+.cs .tbl th:first-child, .cs .tbl td:first-child { padding-left: var(--cs-space-scaled-xs); }
+.cs .tbl tbody tr:hover > td { background: var(--cs-color-background-dropdown-item-hover); }
+.cs .tbl tr.exp > td, .cs .tbl tbody tr.exp:hover > td { background: none; }
+.cs .tbl .t { color: var(--cs-color-text-body-secondary); }
+.cs .kv > div > dt, .cs .info dt { color: var(--cs-color-text-body-secondary); }
+.cs .pre { background: var(--cs-color-background-cell-shaded); }
+.cs .blk-head h2 { color: var(--cs-color-text-heading-default); font-size: var(--cs-font-size-heading-m); line-height: var(--cs-line-height-heading-m); font-weight: var(--cs-font-weight-bold); }
+.cs .blk + .blk, .cs .tbl + .blk { margin-top: var(--cs-space-scaled-xl); }
+.cs .live { background: var(--cs-color-text-status-info); }
+.cs .gf-down { margin-bottom: var(--cs-space-scaled-m); padding: var(--cs-space-scaled-s) var(--cs-space-scaled-m); border: 2px solid var(--cs-color-border-status-error); border-radius: var(--cs-border-radius-alert); background: var(--cs-color-background-status-error); color: var(--cs-color-text-body-default); }
+.cs .drills h3 { color: var(--cs-color-text-body-secondary); }
+.cs-list-box { padding: var(--cs-space-scaled-l); }
+
+/* 8) 구성 그림과 지나간 길: 어두운 바탕에 맞춘 색 */
+.cs .topo-zone { fill: var(--cs-color-text-status-inactive); }
+.cs .topo-rule { stroke: var(--cs-color-border-divider-secondary); }
+.cs .topo-node rect { fill: var(--color-panel); stroke: var(--cs-color-border-control-default); }
+.cs .topo-node text { fill: var(--cs-color-text-body-default); }
+.cs .topo-node.dim text { fill: var(--cs-color-text-status-inactive); }
+.cs .topo-node.dim rect { fill: var(--cs-color-background-cell-shaded); stroke: var(--cs-color-border-divider-default); }
+.cs .topo-node.on rect { stroke: var(--cs-color-text-body-secondary); }
+.cs .topo-node.bad rect { fill: var(--cs-color-background-status-error); stroke: var(--cs-color-border-status-error); }
+.cs .topo-node.bad text { fill: var(--cs-color-text-heading-default); }
+.cs .topo-node.warn rect { stroke: var(--cs-color-border-status-warning); }
+.cs .topo-node.warn .sub { fill: var(--cs-color-text-status-warning); }
+.cs .topo-node.ok rect { fill: var(--cs-color-background-status-success); stroke: var(--cs-color-border-status-success); }
+.cs .topo-node.ok .sub { fill: var(--cs-color-text-status-success); }
+.cs .topo-line { stroke: var(--cs-color-border-status-error); }
+.cs .topo-line.sent { stroke: var(--cs-color-text-status-inactive); }
+.cs .topo-line.over { stroke: var(--cs-color-border-button-normal-disabled); }
+.cs .topo-head { fill: var(--cs-color-border-status-error); }
+.cs .topo-head.sent, .cs .topo-tag.sent circle { fill: var(--cs-color-text-status-inactive); }
+.cs .topo-head.over, .cs .topo-tag.over circle { fill: var(--cs-color-border-button-normal-disabled); }
+.cs .topo-cross { stroke: var(--cs-color-border-status-error); }
+.cs .topo-cross.over { stroke: var(--cs-color-border-button-normal-disabled); }
+.cs .topo-tag circle { fill: var(--cs-color-border-status-error); stroke: var(--cs-color-background-container-content); }
+.cs .topo-tag text, .cs .topo-tag.over text { fill: var(--cs-color-text-notification-default); }
+.cs .hops i { background: var(--cs-color-border-status-error); color: var(--cs-color-text-notification-default); }
+.cs .hops i.sent { background: var(--cs-color-text-status-inactive); }
+.cs .topo-node .sub { font-size: 10px; }
+
+/* 9) 이 원인이 맞았나요?: 한 줄 메모 칸 아래에 글자 크기의 작은 알약 단추 셋을 왼쪽부터 나란히. 고른 것만 Cloudscape 기본 파랑으로 채운다 */
+.cs .cs-note-inp { display: block; width: 100%; max-width: 520px; height: 32px; margin-bottom: var(--cs-space-scaled-xs); }
+.cs-judge { display: flex; flex-wrap: wrap; gap: var(--cs-space-scaled-xs); }
+.cs .cs-vbtn { height: 24px; padding: 0 var(--cs-space-scaled-s); border: 1px solid var(--cs-color-border-divider-default); border-radius: 999px; background: transparent; color: var(--cs-color-text-body-secondary); font-size: var(--cs-font-size-body-m); line-height: 1; cursor: pointer; }
+.cs .cs-vbtn:hover:not(:disabled) { border-color: var(--cs-color-text-body-secondary); color: var(--cs-color-text-heading-default); }
+.cs .cs-vbtn.on { border-color: var(--cs-color-background-button-primary-default); background: var(--cs-color-background-button-primary-default); color: var(--cs-color-text-button-primary-default); }
+.cs .cs-vbtn:disabled { opacity: 0.6; cursor: default; }
+.cs .cs-vbtn:focus-visible { outline: 2px solid var(--cs-color-border-item-focused); outline-offset: 2px; }

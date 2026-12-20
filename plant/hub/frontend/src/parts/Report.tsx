@@ -22,7 +22,7 @@ const cell = (c: string) => {
 export function SectionView({ s }: { s: Section }) {
   const num = s.columns.map((_, j) => s.rows.length > 0 && s.rows.every((r) => /^(-|[\d,.]+)$/.test(r[j] ?? "")));
   return (
-    <Block title={(s.title || s.model) && <>{plainTitle(s.title)}{s.model && <span className="badge ml-2 font-normal">모델 의견</span>}</>}>
+    <Block title={(s.title || s.model) && <>{plainTitle(s.title)}{s.model && <span className="badge src-tag ml-2 font-normal">모델 의견</span>}</>}>
       <div className="doc"><Lines lines={s.lines} /></div>
       {s.columns.length > 0 && (
         <div className="mt-1 overflow-x-auto">
