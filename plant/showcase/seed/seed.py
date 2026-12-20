@@ -396,7 +396,7 @@ def agents() -> None:
                       "--prefix", prefix)
         D.check(AGENT_ENV[cd].is_file(), "  " + p.stdout.strip())
         AGENT_ENV[cd].chmod(0o600)
-    start("ops_morning", D.uv_cmd(D.AGENTS / "ops_morning", [], ("ops-morning", "serve"), mssql=False), base_env(OPS_MORNING_DEMO_TODAY=D.DAY, OPS_MORNING_HUB_TIMEOUT_SEC="600"))
+    start("ops_morning", D.uv_cmd(D.AGENTS / "ops_morning", [], ("ops-morning", "serve"), mssql=False), base_env(OPS_MORNING_DEMO_TODAY=f"{D.DAY}@{D.DAY}",OPS_MORNING_HUB_TIMEOUT_SEC="600"))
     start("helpdesk", D.uv_cmd(D.AGENTS / "helpdesk", [], ("helpdesk", "serve"), mssql=False), base_env(HELPDESK_DEMO_TODAY=D.DAY, HELPDESK_HUB_TIMEOUT_SEC="600"))
     # 경보 조사: 설치할 때 매니페스트의 도구(ops.*·rec.*·llm.converse·llm.investigate)를 모두 허용한다(hub agent setup).
     # 허브 [lg.investigate]는 꺼져 있어(이 서버는 인터넷으로 나가지 않는다) 단계별 조사는 503으로 물러나고 규칙 판정 + 요약 한 번으로 돈다

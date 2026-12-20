@@ -557,7 +557,7 @@ def step3() -> dict:
     p = run_sys("hub", DAY, "hub", "agent", "setup", str(AGENTS / "ops_morning" / "manifest.json"), "--env-file", str(agent_env))
     say("  " + p.stdout.strip())
     with agent_env.open("a", encoding="utf-8") as f:
-        f.write(f"OPS_MORNING_DEMO_TODAY={DAY}\n")
+        f.write(f"OPS_MORNING_DEMO_TODAY={DAY}@{DAY}\n")  # 폭 0: 브리핑 글은 허브의 as_of 날짜(시나리오 날짜) 그대로
     start("ops_morning", uv_cmd(AGENTS / "ops_morning", [], ("ops-morning", "serve"), mssql=False), base_env())
     wait_port(9510, "아침 점검 에이전트")
     _, before = seo.call("GET", "/api/v1/bf/briefings")

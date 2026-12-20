@@ -198,3 +198,22 @@ def test_shown_dates_are_real_when_clock_is_shifted(monkeypatch):
     assert not any("전체 백업" in f.text and f.severity == "상" for f in out.findings)
     # 허브에 넘기는 조회 기간도 시연 시각 그대로
     assert [b for p, b in hub.calls if p.endswith("ops.summary")][0]["args"]["since"] == "2027-01-18T00:00:00"
+
+
+def test_seed_width_zero_keeps_scenario_date_on_another_real_day(monkeypatch):
+    """시드는 `OPS_MORNING_DEMO_TODAY=<날>@<날>`(폭 0)로 띄운다: 시연일(12-19)과 다른 실제 날(12-20)에 돌려도 글의 날짜는 허브 시각 그대로다."""
+    from plant_common import clock
+
+    from ops_morning import compose
+
+    monkeypatch.setattr(clock, "_real_ms", lambda: datetime(2026, 12, 20, 7, 30, 0))
+    clock.set_demo_today("2026-12-19@2026-12-19")
+    try:
+        assert clock.shifted_days() == 0
+        head = compose.header(datetime(2026, 12, 19, 7, 30), datetime(2026, 12, 18), {"상": 0, "중": 0, "하": 0}, "-")
+        assert head["title"] == "[IT 운영 아침 점검] 2026-12-19 (토)"
+        assert head["lines"][0] == "기간 12-18 00:00 ~ 12-19 07:30"
+        assert compose.shown_time("2026-12-19T01:00:00") == "2026-12-19 01:00"
+        assert clock.epoch_seconds() == int(datetime(2026, 12, 20, 7, 30).replace(tzinfo=clock.KST).timestamp())  # 서명 시각은 원래 옮기지 않는다
+    finally:
+        clock.set_today(None)

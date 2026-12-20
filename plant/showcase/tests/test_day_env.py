@@ -90,3 +90,11 @@ def test_day_env의_폭은_0이다():
 
     for d in ("2026-12-19", "2027-03-02"):
         assert demo_offset(f"{d}@{d}", date(2030, 1, 1)).days == 0
+
+
+def test_시드가_아침_점검을_폭_0으로_띄운다():
+    """시드 중 아침 점검 글이 시나리오 날짜 그대로 써지게(실제 날짜로 바꿔 쓰지 않게) `날@같은 날`을 준다."""
+    seed = (SHOW / "seed" / "seed.py").read_text(encoding="utf-8")
+    assert 'OPS_MORNING_DEMO_TODAY=f"{D.DAY}@{D.DAY}"' in seed
+    live = (SHOW.parent / "tools" / "live_ai_demo.py").read_text(encoding="utf-8")
+    assert 'OPS_MORNING_DEMO_TODAY={DAY}@{DAY}' in live

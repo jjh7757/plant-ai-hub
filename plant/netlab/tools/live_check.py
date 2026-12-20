@@ -110,7 +110,7 @@ def main() -> int:
         ic.say("== 다음 아침 점검")
         ic.uv(ic.HUB, env, "hub", "agent", "setup", str(AGENT / "manifest.json"), "--env-file", str(agent_env))
         with agent_env.open("a", encoding="utf-8") as f:
-            f.write(f"OPS_MORNING_DEMO_TODAY={ic.DAY}\n")
+            f.write(f"OPS_MORNING_DEMO_TODAY={ic.DAY}@{ic.DAY}\n")  # 폭 0: 글은 시나리오 날짜 그대로
         ic.start(AGENT, env, "ops-morning", "serve", log=work / "agent.log")
         ic.wait_port(9510, "에이전트")
         ic.uv(ic.HUB, env, "hub", "job", "run", "OPS.MORNING", "--since", f"{ic.DAY}T00:00:00")
@@ -132,8 +132,8 @@ def main() -> int:
             hit = any(s["title"].startswith(sev) and any(f"[{src}] {text}" in x for x in s.get("lines") or []) for s in sections)
             ic.check(hit, f"브리핑 {sev} 구역: [{src}] {text}…")
         body = "\n".join(x for s in sections for x in s.get("lines") or [])
-        # 수집기는 시연 날짜(ic.DAY)로 "…이후"를 쓰지만 아침 점검 글은 실제 날짜로 바꿔 싣는다(에이전트 compose.py)
-        real_day = datetime.now().strftime("%Y-%m-%d")
+        # 수집기도 아침 점검 글도 시연 날짜(ic.DAY) 그대로다(아침 점검은 옮기는 폭 0으로 띄운다)
+        real_day = ic.DAY
         ic.check(all(f"[{src}] {real_day}" in body for src in ("방화벽", "메일보안", "VPN")), "숫자 요약 세 줄(방화벽·메일보안·VPN)")
         ic.check("(견본)" not in body, "견본 표시 없음(실제 기록)")
     finally:

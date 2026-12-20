@@ -143,7 +143,7 @@ def main() -> int:
         say("== 에이전트 등록·설치")
         say(uv(HUB, env, "hub", "agent", "setup", str(HERE / "manifest.json"), "--env-file", str(agent_env)).stdout.strip())
         with agent_env.open("a", encoding="utf-8") as f:
-            f.write(f"OPS_MORNING_DEMO_TODAY={DAY}\n")
+            f.write(f"OPS_MORNING_DEMO_TODAY={DAY}@{DAY}\n")  # 폭 0: 브리핑 글은 허브의 as_of 날짜 그대로
         start(HERE, env, "ops-morning", "serve", log=work / "agent.log")
         wait_port(9510, "에이전트")
         check(http_json("http://127.0.0.1:9510/health")["status"] == "ok", "에이전트 /health")
