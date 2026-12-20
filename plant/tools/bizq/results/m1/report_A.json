@@ -1,0 +1,296 @@
+{
+ "total": 44,
+ "correct": 41,
+ "accuracy": 0.9318,
+ "verdicts": {
+  "correct": 37,
+  "correct_no_answer": 4,
+  "wrong_result": 3,
+  "sql_error": 0,
+  "truncated": 0,
+  "no_answer_on_answerable": 0,
+  "fabricated": 0,
+  "missing": 0
+ },
+ "fabricated": 0,
+ "sql_errors": 0,
+ "final_sql_schema_hallucination": 0,
+ "by_quadrant": {
+  "ll": {
+   "total": 10,
+   "correct": 10
+  },
+  "lh": {
+   "total": 10,
+   "correct": 10
+  },
+  "hl": {
+   "total": 10,
+   "correct": 8
+  },
+  "hh": {
+   "total": 10,
+   "correct": 9
+  },
+  "none": {
+   "total": 4,
+   "correct": 4
+  }
+ },
+ "by_area": {
+  "생산": {
+   "total": 7,
+   "correct": 7
+  },
+  "용접·검사·부적합": {
+   "total": 9,
+   "correct": 8
+  },
+  "자재": {
+   "total": 6,
+   "correct": 4
+  },
+  "사업": {
+   "total": 8,
+   "correct": 8
+  },
+  "구매": {
+   "total": 7,
+   "correct": 7
+  },
+  "사람": {
+   "total": 7,
+   "correct": 7
+  }
+ },
+ "duplicates": [],
+ "unknown_ids": [],
+ "results": [
+  {
+   "id": "Q01",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q02",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q03",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q04",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q05",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q06",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q07",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q08",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q09",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q10",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q11",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q12",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q13",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 4, 모델 9)."
+  },
+  {
+   "id": "Q14",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q15",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q16",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q17",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q18",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q19",
+   "verdict": "wrong_result",
+   "detail": "값 모음이 맞는 컬럼이 없습니다: ['item_no']"
+  },
+  {
+   "id": "Q20",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q21",
+   "verdict": "wrong_result",
+   "detail": "값 모음이 맞는 컬럼이 없습니다: ['erp_unit_no']"
+  },
+  {
+   "id": "Q22",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q23",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q24",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q25",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q26",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q27",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q28",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q29",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q30",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q31",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q32",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q33",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q34",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q35",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q36",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q37",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q38",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q39",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q40",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "Q41",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "Q42",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "Q43",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "Q44",
+   "verdict": "correct_no_answer"
+  }
+ ],
+ "query_log": {
+  "queries": 147,
+  "errors": 25,
+  "no_such_table": 0,
+  "no_such_column": 24,
+  "schema_hallucination": 24
+ },
+ "avg_sql_per_pair": 2.43,
+ "pairs_run": 44,
+ "answers_given": 44
+}

@@ -1,0 +1,44 @@
+{"id": "Q34", "final_sql": "select m.minor_name as 분류, count(*) as 발주건수, sum(p.krw_amt_sum) as 금액합계 from erp.pu_po p join erp.da_cust c on c.cust_seq=p.cust_seq join erp.sy_minor_code m on m.minor_cd=c.cust_class group by m.minor_name"}
+{"id": "Q14", "final_sql": "SELECT f.code_name AS 검사형태, j.code_name AS 판정, COUNT(*) AS 건수 FROM mes.qi_insp i JOIN mes.sy_code f ON f.code_cd = i.insp_form AND f.major_cd='5512' JOIN mes.sy_code j ON j.code_cd = i.judge AND j.major_cd='6034' WHERE i.status='5509002' AND i.insp_date >= '2026-12-01' AND i.insp_date < '2027-01-01' GROUP BY f.code_name, j.code_name"}
+{"id": "Q11", "final_sql": "select w.worker_name, c.code_name from mes.wd_qual_state q join mes.wd_welder d on d.welder_seq=q.welder_seq join mes.md_worker w on w.worker_seq=d.worker_seq join mes.sy_code c on c.code_cd=q.process where q.qual_state='4503003'"}
+{"id": "Q10", "final_sql": "SELECT j.joint_no FROM mes.wd_joint j WHERE j.status = '4504006' AND j.is_void = 0"}
+{"id": "Q44", "no_answer": true, "reason": "ERP·MES·PMS 어디에도 고객 만족도 점수를 담는 테이블이나 컬럼이 없어 답할 수 없습니다."}
+{"id": "Q32", "final_sql": "select distinct a.appro_no, a.appro_date from pu_appro a join pu_appro_row r on r.appro_seq=a.appro_seq where a.is_confirmed=1 and r.progress='5006001' order by 1"}
+{"id": "Q37", "final_sql": "select distinct u.user_name from pms.pj_team t join pms.pj_team_role r on r.team_seq=t.team_seq join pms.sy_user u on u.user_seq=t.user_seq where r.role_cd='1010002'"}
+{"id": "Q23", "final_sql": "select title from pms.is_issue where severity_cd='4013001'"}
+{"id": "Q16", "final_sql": "select sum(s.qty) as qty from erp.lg_stock s join erp.da_item i on i.item_seq=s.item_seq where i.item_no='CM-E7018-32'"}
+{"id": "Q03", "final_sql": "select wo_no from erp.pd_workorder where work_kind='6011002'"}
+{"id": "Q29", "final_sql": "select krw_tot_sum from erp.pu_po where po_no='PUPO202610200003'"}
+{"id": "Q31", "final_sql": "SELECT DISTINCT m.item_no, e.emp_name FROM pms.mf_mat_alert a JOIN pms.mf_mat m ON m.mat_seq=a.mat_seq JOIN erp.pu_po p ON p.po_no=m.last_po_no JOIN erp.hr_emp e ON e.emp_seq=p.emp_seq WHERE a.closed_at IS NULL"}
+{"id": "Q01", "final_sql": "select count(*) from erp.pd_work_result r join erp.pd_workorder w on w.wo_seq=r.wo_seq where w.wo_no='202611160003'"}
+{"id": "Q21", "final_sql": "select erp_unit_no as 호기번호, count(*) as 품목수 from pms.mf_mat where stage_cd='5005004' and is_gone=0 group by erp_unit_no order by erp_unit_no"}
+{"id": "Q24", "final_sql": "select erp_unit_no, judge_ship_date from pms.mf_unit where due_judge_cd='5008002'"}
+{"id": "Q41", "no_answer": true, "reason": "휴가·연차 관련 테이블이나 컬럼이 없어(hr_emp에도 연차 잔여/사용 정보 없음) 연차 잔여일을 알 수 없다"}
+{"id": "Q22", "final_sql": "select count(*) from erp.pj_unit u join erp.pj_project p on p.pjt_seq=u.pjt_seq where p.is_current=1 and p.pjt_name='청솔복합 2단계 HRSG 제작'"}
+{"id": "Q35", "final_sql": "select count(*) from erp.hr_emp e join erp.da_dept d on d.dept_seq=e.dept_seq where d.dept_name='용접팀'"}
+{"id": "Q05", "final_sql": "select w.wc_name, sum(r.labor_hr) as labor_hr from erp.pd_work_result r join erp.pd_workcenter w on w.wc_seq=r.wc_seq where r.work_date>='2026-11-01' and r.work_date<'2026-12-01' and r.is_canceled=0 group by w.wc_seq, w.wc_name"}
+{"id": "Q19", "final_sql": "SELECT item_seq, SUM(qty) AS total_qty FROM erp.lg_stock WHERE qty > 0 GROUP BY item_seq"}
+{"id": "Q25", "final_sql": "select t.wbs_no, t.task_name from pms.wb_task t join pms.pj_project p on p.pjt_seq=t.pjt_seq where p.pjt_name='청솔복합 2단계 HRSG 제작' and t.is_leaf=1 and t.plan_to<='2026-12-31' and t.done_rate<100 order by t.sort_no"}
+{"id": "Q26", "final_sql": "select p.erp_pjt_no, sum(l.mh) as mh_sum from pms.rs_labor l join pms.pj_project p on p.pjt_seq=l.pjt_seq where l.work_date >= '2026-11-01' and l.work_date < '2026-12-01' group by p.erp_pjt_no"}
+{"id": "Q27", "final_sql": "select c.code_name as 상태, count(*) as 프로젝트수, sum(e.pjt_amt) as 계약금액합계 from pms.pj_project p join erp.pj_project e on e.pjt_no=p.erp_pjt_no and e.is_current=1 join pms.sy_code c on c.code_cd=p.status_cd group by c.code_name"}
+{"id": "Q04", "final_sql": "select erp_wo_no from mes.wo_workorder where status = '2501001'"}
+{"id": "Q36", "final_sql": "SELECT count(*) FROM erp.hr_emp WHERE grade='2004004'"}
+{"id": "Q06", "final_sql": "select w.erp_wo_no, count(*) as 실적건수, sum(r.work_min) as 작업시간합계 from mes.pp_result r join mes.wo_workorder w on w.wo_seq=r.wo_seq group by w.wo_seq, w.erp_wo_no order by w.erp_wo_no"}
+{"id": "Q38", "final_sql": "select d.dept_name, count(*) as cnt from erp.hr_emp e join erp.da_dept d on d.dept_seq=e.dept_seq group by e.dept_seq, d.dept_name having count(*)>=2"}
+{"id": "Q13", "final_sql": "select t.jt_name, count(*) n from mes.wd_joint j join mes.wd_joint_type t on j.jt_seq=t.jt_seq where j.is_void=0 group by t.jt_seq, t.jt_name"}
+{"id": "Q33", "final_sql": "select p.po_no, r.due_date, r.po_qty - r.in_qty as remaining_qty from erp.pu_po_row r join erp.pu_po p using(po_seq) where r.due_date < '2027-01-01' and r.in_qty < r.po_qty"}
+{"id": "Q40", "final_sql": "select u.user_name, sum(l.mh) as mh_sum from pms.rs_labor l left join pms.sy_user u on u.emp_no=l.emp_no where l.src_cd='6011002' and l.work_date>='2026-11-01' and l.work_date<'2026-12-01' group by l.emp_no, u.user_name"}
+{"id": "Q17", "final_sql": "select first_in_date from erp.lg_lot where lot_no='HB2611-T22-0391'"}
+{"id": "Q09", "final_sql": "select due_date from mes.cl_gauge where gauge_no='PG-009'"}
+{"id": "Q28", "final_sql": "select t.code_name as 이슈구분, count(*) as 건수 from pms.is_issue i join pms.sy_code t on t.code_cd=i.type_cd where i.status_cd not in ('4011004','4011005') group by t.code_name"}
+{"id": "Q15", "final_sql": "select case process when '4501001' then 'GTAW' when '4501002' then 'SMAW' when '4501003' then 'GMAW' when '4501004' then 'FCAW' when '4501005' then 'SAW' end as 용접방법, count(*) as 패스수 from mes.wd_weld_pass where start_at >= '2026-11-01' and start_at < '2026-12-01' group by process"}
+{"id": "Q02", "final_sql": "select r.result_no, s.stop_min from mes.pp_stop s join mes.pp_result r on r.result_seq=s.result_seq"}
+{"id": "Q39", "final_sql": "select m.minor_name as grade_name, count(*) as cnt from erp.hr_emp e join erp.sy_minor_code m on m.minor_cd=e.grade where e.emp_kind='2001001' group by m.minor_cd, m.minor_name"}
+{"id": "Q42", "no_answer": true, "reason": "용접 작업장 습도를 기록하는 테이블·컬럼이 없습니다(wd_weld, wd_weld_pass, wd_fitup 등에는 예열·층간 온도만 있고 습도는 없음)."}
+{"id": "Q18", "final_sql": "select tag_no from mes.mt_idtag where status='3511004'"}
+{"id": "Q30", "final_sql": "select count(*) from pu_po p join da_cust c on c.cust_seq=p.cust_seq where c.cust_name='한빛강관(주)'"}
+{"id": "Q12", "final_sql": "select w.stamp_no, count(*) as pass_count from mes.wd_weld_pass p join mes.wd_welder w on w.welder_seq=p.welder_seq where p.start_at >= '2026-11-01' and p.start_at < '2026-12-01' group by w.stamp_no order by w.stamp_no"}
+{"id": "Q43", "no_answer": true, "reason": "발주·납품 테이블(pu_po, pu_po_row, pu_delv, pu_delv_row)과 다른 시스템에도 운송 회사나 운송장 번호를 담은 칸이 없어 답할 수 없습니다."}
+{"id": "Q20", "final_sql": "select it.item_no, sum(r.in_qty) as in_qty, sum(q.pass_qty) as pass_qty from erp.pu_in i join erp.pu_in_row r on r.in_seq=i.in_seq join erp.da_item it on it.item_seq=r.item_seq left join erp.qc_incoming_insp q on q.pu_in_ref = r.in_seq||':'||r.serl where i.in_date >= '2026-10-01' and i.in_date < '2026-11-01' group by it.item_no"}
+{"id": "Q08", "final_sql": "SELECT w.worker_name FROM mes.wd_welder d JOIN mes.md_worker w ON w.worker_seq=d.worker_seq WHERE d.stamp_no='W-19'"}
+{"id": "Q07", "final_sql": "select p.proc_name, c.code_name as status, count(*) as cnt from mes.wo_workorder w join mes.md_proc p on p.proc_seq=w.proc_seq join mes.sy_code c on c.code_cd=w.status group by p.proc_name, c.code_name order by p.proc_name, c.code_name"}
