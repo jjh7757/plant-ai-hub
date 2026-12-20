@@ -221,7 +221,7 @@ def test_ERP_문제는_기록을_넣지_않고_운영_경보를_기다려_조사
     d = itops.get(f"/api/v1/op/investigations/{seq}").json()
     assert d["status"] == "대기" and d["alerts"] == [] and d["drill"]["live"] and d["drill"]["captured_at"] is None
     assert start(itops, "planted").json()["code"] == "drill_running"
-    live[0](sleep=lambda _: down(db))  # 한 바퀴 기다리는 사이에 수집기가 경보를 보냈다
+    live[0](sleep=once(lambda: down(db)))  # 한 바퀴 기다리는 사이에 수집기가 경보를 보냈다(DB 생존 확인 경보는 끝내 오지 않았다)
     assert agent.calls[-1][1]["alert_seqs"] == [2]
     with db() as s:
         assert s.scalar(select(func.count()).select_from(OpRecord)) == 1 and not s.scalar(select(func.count()).select_from(OpCheckLog))
@@ -259,6 +259,17 @@ def test_DB_로그와_로그_볼륨도_자기_경보만_묶는다(live, app, db,
         got = [a.source_event_id for a in s.scalars(select(OpAlert).join(OpInvestigationAlert, OpInvestigationAlert.alert_seq == OpAlert.alert_seq)
                                                    .where(OpInvestigationAlert.inv_seq == seq))]
     assert got == [sid] and agent.calls
+
+
+def test_ERP를_멈추면_DB_생존_확인_경보도_같은_조사에_묶어_조사가_하나만_열린다(live, app, db, itops, agent, monkeypatch):
+    monkeypatch.setattr(drill.inv, "SETTLE", timedelta(0))
+    seq = start(itops, "erpconf").json()["inv_seq"]
+    down(db)
+    down(db, sid="svc:erp-db|상|1800000000", asset="erp-db")  # ERP 웹을 거쳐 DB를 묻는 생존 확인도 같은 때 실패한다
+    assert go(app)["opened"] == 0  # 체험이 기다리는 동안 예약 작업은 둘 중 어느 것으로도 조사를 열지 않는다
+    live[0](sleep=lambda _: None)
+    assert alerts_of(db, seq) == ["svc:erp", "svc:erp-db"] and len(agent.calls[-1][1]["alert_seqs"]) == 2
+    assert go(app)["opened"] == 0
 
 
 def test_실패_사유는_일으킨_일에_맞는다(live, app, db, itops, agent, monkeypatch):

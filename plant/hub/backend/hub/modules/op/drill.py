@@ -67,7 +67,10 @@ LIVE_ASSET = {"planted": "app"}
 # 한 문제가 여러 경보를 내는 경우: 주 경보를 본 뒤, 함께 올 (앞부분, 자산) 경보가 **종류마다 하나씩 다 올 때까지 길어도 이만큼(초)** 기다렸다가 한꺼번에 묶고 에이전트를 부른다(설계 13 3절).
 # 다 오면 바로 시작한다. 그 밖의 경보는 묶지 않는다. dlp-stolen: 접속 실패·로그인은 주 경보(메일)보다 먼저 오고, 데스크톱의 탐색(fw:scan-in)은 주 경보보다 늦게 온다
 # (gear 실측 10초 안팎, 실서버 실측 16초: 15초로는 모자랐다) → 45초
-LIVE_ALSO = {"dlp-stolen": ((("remote:guessed|상|", None), ("remote:fail|중|", None), ("fw:scan-in|상|", "desktop")), 45)}
+# erpconf: ERP가 멈추면 ERP 웹을 거쳐 DB를 묻는 생존 확인(`svc:erp-db`)도 같은 때 실패한다. 묶지 않으면 예약 작업이 그 경보로 조사를 하나 더 연다
+# (2026-12-20 실서버: 체험 한 번에 erp·erp-db 조사 두 건). 수집기는 erp를 먼저 점검해 주 경보의 번호가 앞선다(조사 제목은 번호가 앞선 경보)
+LIVE_ALSO = {"dlp-stolen": ((("remote:guessed|상|", None), ("remote:fail|중|", None), ("fw:scan-in|상|", "desktop")), 45),
+             "erpconf": ((("svc:erp-db|상|", None),), 30)}
 # 조사 건이 경보를 받은 뒤에도 늦게 이어서 오는 경보: 탐색뿐이다(분리해도 프로그램이 도는 동안, 세션이 남은 동안 이어진다). 새 조사 건을 열지 않고 그 조사 건에 묶는다.
 # 그 밖의 문제는 되돌린 뒤 같은 경보가 다시 오면 진짜 새 일이므로 묶지 않는다(예: 체험으로 ERP를 되돌린 뒤 ERP가 정말 멈춘 경우)
 LIVE_LATE = {"planted": (("fw:scan-in|상|", "app"),), "dlp-stolen": (("fw:scan-in|상|", "desktop"),)}

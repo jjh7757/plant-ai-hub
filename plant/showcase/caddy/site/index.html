@@ -91,7 +91,7 @@
   <div class="intro">
     <div>
       <h1>문제를 고르면<br>AI가 원인을 찾습니다</h1>
-      <p class="lead">단추를 누르면 그 문제가 이 서버에서 실제로 생기고 모니터링 화면이 열립니다. 운영 수집기가 이상을 잡으면 구성도에서 문제가 난 곳이 빨개지고, 경보 조사 에이전트가 원인을 조사합니다. 조치하면 정상으로 돌아오는 것까지 볼 수 있고, 경보가 뜨고 조사가 끝나기까지 1~2분쯤 걸립니다.</p>
+      <p class="lead">단추를 누르면 그 문제가 이 서버에서 실제로 생기고 모니터링 화면이 열립니다. 운영 수집기가 이상을 잡으면 그 화면에서 문제가 난 곳이 빨개지고, 경보 조사 에이전트가 원인을 조사합니다. 조치하면 정상으로 돌아오는 것까지 볼 수 있고, 경보가 뜨고 조사가 끝나기까지 1~2분쯤 걸립니다.</p>
       <ul class="picks">
         <li><div><b>훔친 계정으로 도면을 빼내려고 합니다.</b><span>외부에서 비밀번호를 계속 넣어 본 끝에 원격 접속으로 들어와 대외비 도면을 밖으로 보내려고 합니다. 이 서버에 따로 둔 원격 접속과 가상 데스크톱을 써서 업무 화면에는 영향이 없습니다.</span></div><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/monitor%3Fstart%3Ddlp-stolen"><button class="main" aria-label="도면 빼내기 시작">도면 빼내기 시작</button></form></li>
         <li><div><b>ERP가 멈춥니다.</b><span>이 서버의 ERP를 실제로 멈춥니다. 조치하면 ERP가 다시 열립니다.</span></div><form method="post" target="plant-hub" action="{{$s}}://hub.{{$d}}/api/v1/auth/demo?user=120015&amp;next=/monitor%3Fstart%3Derpconf"><button class="main" aria-label="ERP 멈추기">ERP 멈추기</button></form></li>
