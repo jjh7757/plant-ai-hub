@@ -10,7 +10,7 @@ import { Block, errText } from "./Parts";
 
 const GROUPS = [["운영", "평소 운영에서 생기는 문제"], ["보안", "보안 사고"]] as const;
 
-export function Drill({ b, reload, where, onStarted }: { b: DrillBoard & { on: true }; reload: () => Promise<void>; where: "monitor" | "list"; onStarted?: (seq: number) => void }) {
+export function Drill({ b, reload, where, onStarted }: { b: DrillBoard & { on: true }; reload: () => Promise<void>; where: "monitor" | "list"; onStarted?: (seq: number, group: string) => void }) {
   const navigate = useNavigate();
   const { notify } = useDialogs();
   const [busy, setBusy] = useState("");
@@ -20,10 +20,10 @@ export function Drill({ b, reload, where, onStarted }: { b: DrillBoard & { on: t
   const shown = b.cases.filter((c) => inMonitor || !c.live);
   async function start(c: string, replace = false) {
     setBusy(c);
-    const live = !!b.cases.find((x) => x.case === c)?.live;
+    const found = b.cases.find((x) => x.case === c), live = !!found?.live;
     try {
       const seq = (await post<{ inv_seq: number }>("op/drills", { case: c })).inv_seq;
-      if (inMonitor && live) { onStarted?.(seq); setBusy(""); await reload(); return; }  // 모니터링 화면에 머문다
+      if (inMonitor && live) { onStarted?.(seq, found?.group ?? ""); setBusy(""); await reload(); return; }  // 모니터링 화면에 머문다
       navigate(`/investigations/${seq}`, { replace });
     } catch (e) {
       if (inMonitor && live) { notify(errText(e), "error"); setBusy(""); await reload(); return; }

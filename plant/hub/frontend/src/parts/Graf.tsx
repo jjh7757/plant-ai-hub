@@ -24,7 +24,7 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-export const Panel = ({ title, to, w, h, half, scroll, children }: { title: string; to?: string; w: number; h?: number; half?: boolean; scroll?: boolean; children: ReactNode }) => (
+export const Panel = ({ title, to, w, h, half, scroll, children }: { title: ReactNode; to?: string; w: number; h?: number; half?: boolean; scroll?: boolean; children: ReactNode }) => (
   <section className={`gf-panel ${half ? "gf-half" : ""}`} style={{ "--w": w, height: h } as CSSProperties}>
     <h2>{to ? <Link to={to}>{title}</Link> : title}</h2>
     <div className={`gf-body ${scroll ? "gf-scroll" : ""}`}>{children}</div>

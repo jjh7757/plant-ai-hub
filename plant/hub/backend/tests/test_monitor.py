@@ -312,3 +312,88 @@ def test_모니터링_응답에_map이_있다(send, itops):  # noqa: F811
     by = {n["id"]: n for n in m["nodes"]}
     assert by["erp"]["level"] == "정상" and by["mes"]["level"] == "이상" and by["mes"]["note"] == "MES 응답 없음"
     assert m["loose"] == ["fw:repeat"] and m["every_sec"] == 300 and {c["check_id"] for c in m["checks"]} >= {"svc:erp", "fw:repeat"}
+
+
+# ---------------------------------------------------------------- 보안 점검 탭 (AI 31)
+from hub.modules.op import accounts, watch  # noqa: E402
+from hub.modules.op.models import OpAlert  # noqa: E402
+
+
+@pytest.fixture()
+def conf():
+    yield
+    watch.set_override(None)
+    accounts.set_override(None)
+
+
+def alert(db, sid, level="상", title="경보", account_id=None, ago=timedelta(minutes=5), metrics=None):
+    with db() as s:
+        at = clock.now() - ago
+        s.add(OpAlert(source=code("1041", "기타", session=s), source_event_id=sid, severity=code("1040", "상", session=s), category="허브 감시", title=title,
+                      occurred_at=at, metrics=json.dumps(metrics if metrics is not None else {"level": level}), grade=2, sample=False, account_id=account_id,
+                      received_at=at))
+
+
+def sec(itops):
+    d = itops.get("/api/v1/op/monitor").json()
+    assert "security" in d
+    return {g["key"]: g for g in d["security"]["groups"]}, d["security"]
+
+
+def test_보안_점검은_점검_이름을_제_묶음으로_보낸다(send, itops):  # noqa: F811
+    send(chk("fw:repeat", "방화벽", "중", title="반복 차단"), chk("fw:read"), chk("remote:guessed", "VPN", "상", title="실패 뒤 성공"),
+         chk("mailauth:spoof", "메일보안", "하", title="사칭"), chk("dlp:send:a", "DLP", "상", title="반출 차단"), chk("dlp:scanner", "DLP"),
+         chk("cert:mx:days", "서버점검", "하", title="인증서 만료 임박"), chk("svc:erp"))
+    g, body = sec(itops)
+    assert list(g) == ["fw", "remote", "mail", "dlp", "account", "change"]
+    ids = {k: [r["id"] for r in v["rows"] if r["kind"] == "check" and not r.get("off")] for k, v in g.items()}
+    assert ids["fw"] == ["fw:repeat", "fw:read"] and ids["remote"] == ["remote:guessed"] and ids["mail"] == ["mailauth:spoof"]
+    assert ids["dlp"] == ["dlp:send:a", "dlp:scanner"] and ids["change"] == ["cert:mx:days"]
+    assert [g[k]["level"] for k in ("fw", "remote", "mail", "dlp")] == ["중", "상", "하", "상"]
+    assert "svc:erp" not in sum(ids.values(), [])  # 보안이 아닌 점검은 들지 않는다
+    assert [a["label"] for a in body["absent"]][0] == "EDR·백신"
+
+
+def test_점검이_없거나_설정이_비면_설정되지_않음이다(itops, conf):  # noqa: F811
+    watch.set_override(watch.parse({}))
+    accounts.set_override(accounts.parse({"enabled": False}))
+    g, _ = sec(itops)
+    assert all(v["level"] == "설정되지 않음" for k, v in g.items() if k in ("fw", "mail", "dlp", "account"))
+    assert [r["id"] for r in g["remote"]["rows"] if r.get("off")] == ["remote", "hub:remote"]  # 수집기 점검과 허브 판정 둘 다
+    assert g["change"]["level"] == "설정되지 않음" and g["account"]["rows"][0]["off"] is True
+    watch.set_override(watch.parse({"remote_accounts": ["vendor1"], "change_hosts": ["db01"]}))
+    accounts.set_override(accounts.parse({}))
+    g, _ = sec(itops)
+    assert not any(r.get("off") for r in g["account"]["rows"]) and [r["id"] for r in g["remote"]["rows"] if r.get("off")] == ["remote"]
+    assert g["account"]["level"] == "점검 없음"  # 판정은 켜졌지만 한 번도 돈 적이 없다: 정상이라고 하지 않는다
+
+
+def test_사건형은_묶음_상태에_들지_않고_건수만_센다(send, db, itops, conf):  # noqa: F811
+    watch.set_override(watch.parse({"remote_accounts": ["vendor1"]}))
+    send(chk("remote:fail", "VPN", "정상", title="실패 없음"))
+    alert(db, "hub:remote:vendor1|상|100", title="승인된 작업 없이 외부 업체 계정이 원격 접속했습니다", metrics={"account": "vendor1"})
+    alert(db, "hub:remote:vendor1|상|90", ago=timedelta(hours=30), metrics={})  # 24시간 밖
+    g, _ = sec(itops)
+    r = g["remote"]
+    assert r["level"] == "정상" and r["recent_24h"] == 1
+    assert [x["id"] for x in r["rows"] if x["id"].startswith("hub:remote:")] == ["hub:remote:vendor1|상|100"]
+
+
+def test_상태형_허브_경보는_점검마다_가장_나중_단계로_본다(db, itops, conf):  # noqa: F811
+    accounts.set_override(accounts.parse({}))
+    alert(db, "hub:retired:erp:E1|상|10", title="퇴직자 계정이 ERP에 아직 사용 가능합니다", ago=timedelta(hours=3))
+    alert(db, "hub:retired:gw:E2|상|11", title="퇴직자 계정이 그룹웨어에 아직 사용 가능합니다", ago=timedelta(hours=3))
+    alert(db, "hub:retired:gw:E2|정상|12", level="정상", title="멈췄습니다 (복구)", ago=timedelta(hours=1))
+    g, _ = sec(itops)
+    a = g["account"]
+    assert a["level"] == "상" and [r["id"] for r in a["rows"] if r["id"].startswith("hub:retired:")] == ["hub:retired:erp:E1"]
+    alert(db, "hub:retired:erp:E1|정상|13", level="정상", title="멈췄습니다 (복구)")
+    assert sec(itops)[0]["account"]["level"] != "상"
+
+
+def test_체험_자료의_경보는_보안_점검에_들지_않는다(db, itops, conf):  # noqa: F811
+    watch.set_override(watch.parse({"change_hosts": ["db01"]}))
+    alert(db, "hub:change:db01/a.conf|상|1", account_id="drill", metrics={})
+    alert(db, "hub:change:db01/b.conf|상|2", metrics={})
+    g, _ = sec(itops)
+    assert g["change"]["recent_24h"] == 1 and [r["id"] for r in g["change"]["rows"] if r["id"].startswith("hub:change:")] == ["hub:change:db01/b.conf|상|2"]

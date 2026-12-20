@@ -256,6 +256,11 @@ export interface MonitorMap {
   loose: string[]; checks: MonitorCheck[]; every_sec: number | null;
 }
 
+/** 보안 점검 탭(AI 31): 점검과 허브 경보를 보안 묶음으로 모은 것. `level`이 "설정되지 않음"이면 그 묶음의 점검이 없거나 허브 설정이 비어 있다. */
+export interface SecurityRow { kind: "check" | "alert"; id: string; level: string; title: string; at: string | null; stale?: boolean; inv_seq?: number; off?: boolean }
+export interface SecurityGroup { key: string; label: string; level: string; recent_24h: number; rows: SecurityRow[] }
+export interface MonitorSecurity { groups: SecurityGroup[]; absent: { label: string; why: string }[] }
+
 export interface MonitorData {
   as_of: string;
   collector: { state: string; received_at: string | null; silent_min: number | null };
@@ -264,6 +269,7 @@ export interface MonitorData {
     recovered: boolean; suspect: boolean }[];
   hours: number;
   map?: MonitorMap;  // 예전 허브는 보내지 않는다
+  security?: MonitorSecurity;  // 예전 허브는 보내지 않는다
   history: {
     start: string; end_sec: number; rows: { key: string; area: string; label: string; spans: [number, number, string][] }[];
     charts: Record<string, { bucket_sec: number; lines: { name: string; points: [number, number][] }[] }>;

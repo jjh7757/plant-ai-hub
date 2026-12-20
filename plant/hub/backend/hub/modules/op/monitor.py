@@ -274,6 +274,7 @@ def _name(asset: str) -> str:
 # ---------------------------------------------------------------- 화면 하나
 def monitor_data(s: Session, hours: int) -> dict:
     from .monitor_map import build_map  # monitor_map이 이 모듈을 쓰므로 늦게 가져온다
+    from .monitor_security import security_data
 
     now = clock.now()
     reports = list(s.scalars(select(OpCheckReport)))
@@ -298,6 +299,7 @@ def monitor_data(s: Session, hours: int) -> dict:
             "collector": {"state": "보고 없음" if got is None else "끊김" if is_silent(got, now) else "정상", "received_at": _iso(got),
                           "silent_min": silent},
             "areas": areas, "open": opened, "recent": recent, "hours": hours, "history": history(s, hours, now, got + timedelta(minutes=SILENT_MIN) if got else None),
-            "map": build_map(checks + backup, min((c.every_sec for c in rows), default=None))}
+            "map": build_map(checks + backup, min((c.every_sec for c in rows), default=None)),
+            "security": security_data(s, checks, now)}
 
 
