@@ -1,0 +1,642 @@
+# 업무 질의 측정 2차(m2, 설계 AI 34)의 질문 44개. 1차(m1, 설계 AI 33)와 같은 규칙으로 새로 쓴 질문이다.
+# 1차 질문과 같은 질문이나 숫자·대상만 바꾼 질문은 쓰지 않았다.
+#
+# quadrant: 앞 글자가 질문 난도, 뒤 글자가 스키마 난도(l 낮음, h 높음). none은 답 없음(시스템이 기록하지 않는 것).
+#   스키마 낮음 = 한 시스템·테이블 2개 이하·코드 풀이 없음.
+#   스키마 높음 = 테이블 4개 이상, 또는 시스템을 넘음, 또는 코드 값의 뜻을 풀어야 함.
+#   질문 낮음 = 찾기 또는 세기 하나. 질문 높음 = 묶어 세기, 여러 단계, 기간이나 여러 조건.
+# 정답 SQL은 조인 조건을 모두 JOIN ... ON에 쓰고 WHERE에는 거르는 조건만 쓴다(분면 자동 계산의 약속).
+# 테이블은 `erp.테이블`처럼 시스템을 붙인다.
+# 시드 기준일은 2026-12-19다. 질문에 "오늘" 대신 날짜를 적는다.
+# 각 질문 항목: id, area, quadrant, question, gold_sql(답 없음이면 빈 글), meaning(낱말의 뜻을 정답 쪽에서 정한 것,
+#   해석이 갈릴 수 있는 곳을 밝힘), evidence(근거 테이블·행과 시드 파일). 답 없음 질문은 no_answer = true.
+# 개수: ll·lh·hl·hh 각 10개, none 4개, 모두 44개.
+#   영역: 생산 7, 용접·검사·부적합 9, 자재 6, 사업 8, 구매 7, 사람 7(답 없음 4개도 이 안에 든다).
+# 정답 만들기·검사: uv run python questions/m2/make_gold_m2.py [--check] [--show]
+
+# ───────────────────────── 생산 (7) ─────────────────────────
+
+[[question]]
+id = "N01"
+area = "생산"
+quadrant = "ll"
+question = "작업지시 202611160005는 MES에서 언제부터 언제까지 작업하도록 배분되어 있습니까? 작업 시작 예정일과 종료 예정일을 알려 주세요."
+gold_sql = '''
+SELECT w.plan_start, w.plan_end
+FROM mes.wo_workorder w
+WHERE w.erp_wo_no = '202611160005'
+'''
+meaning = "작업지시 번호는 화면에 보이는 ERP 작업지시 번호(mes.wo_workorder.erp_wo_no)다. 배분된 작업 기간은 MES 배분 계획의 시작 예정일·종료 예정일(plan_start, plan_end)이며, 12월 7일 배분 변경 뒤의 지금 값을 정답으로 한다(처음 배분값 12-04~12-08이 아님). ERP 작업지시의 납기(due_date)는 작업 기간이 아니다."
+evidence = "mes.wo_workorder wo_seq=5(erp_wo_no 202611160005, plan_start 2026-12-25, plan_end 2026-12-29), mes.wo_dispatch_log log_seq=6(배분 변경). 시드: plant/mes/backend/mes/modules/wo/seed/s490_demo.py"
+
+[[question]]
+id = "N02"
+area = "생산"
+quadrant = "ll"
+question = "재작업 작업지시 202612120001은 어느 작업반에 배분되어 있습니까? 작업반 이름으로 알려 주세요."
+gold_sql = '''
+SELECT c.crew_name
+FROM mes.wo_workorder w
+JOIN mes.md_crew c ON c.crew_seq = w.crew_seq
+WHERE w.erp_wo_no = '202612120001'
+'''
+meaning = "작업반은 MES 작업반(mes.md_crew)이고, 작업지시에 지금 배분된 작업반(mes.wo_workorder.crew_seq)을 뜻한다. 작업장 이름(용접 1작업장)이 아니라 작업반 이름을 낸다."
+evidence = "mes.wo_workorder wo_seq=8(erp_wo_no 202612120001, crew_seq 5), mes.md_crew crew_seq=5(용접 1작업장 A반). 시드: plant/mes/backend/mes/modules/md/seed/s230_crews.py, plant/mes/backend/mes/modules/wo/seed/s490_demo.py"
+
+[[question]]
+id = "N03"
+area = "생산"
+quadrant = "lh"
+question = "작업반에 배분한 뒤에 작업 일정이나 작업반이 바뀐 적이 있는 작업지시는 무엇입니까? 작업지시 번호와 변경 사유를 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, d.reason
+FROM mes.wo_dispatch_log d
+JOIN mes.wo_workorder w ON w.wo_seq = d.wo_seq
+WHERE d.act = '2509002'
+'''
+meaning = "배분 뒤 바뀜 = MES 배분 기록(mes.wo_dispatch_log)의 동작이 '변경'(코드 2509002, 배분동작)인 기록. 처음 배분(2509001)은 넣지 않는다. 작업지시 이력(mes.wo_status_hist)의 '배분변경'(2502010) 기록과 같은 두 건이다. 변경이 여러 번이면 기록마다 한 행."
+evidence = "mes.wo_dispatch_log log_seq=6(wo 202611160005, 헤더 가공품 납품예정일 변경), log_seq=7(wo 202611160004, HPEV-CW-017 보수 뒤 재검사), mes.sy_code 2509002=변경. 시드: plant/mes/backend/mes/modules/wo/seed/s490_demo.py"
+
+[[question]]
+id = "N04"
+area = "생산"
+quadrant = "hl"
+question = "작업지시마다 작업자가 몇 명 배정되어 있는지 작업지시 번호와 배정 인원으로 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, COUNT(DISTINCT a.worker_seq) AS worker_cnt
+FROM mes.wo_assign a
+JOIN mes.wo_workorder w ON w.wo_seq = a.wo_seq
+GROUP BY w.erp_wo_no
+'''
+meaning = "배정 = MES 작업자 배정(mes.wo_assign) 기록. 실제 작업 실적에 참여한 인원(mes.pp_result_worker)이 아니다. 배정 기록이 없는 작업지시는 넣지 않는다. 지금 배정은 모두 '배정' 상태(해제 없음)라 상태로 거르지 않는다."
+evidence = "mes.wo_assign 7행(wo 1·3·8은 1명, wo 5·9는 2명). 시드: plant/mes/backend/mes/modules/wo/seed/s490_demo.py"
+
+[[question]]
+id = "N05"
+area = "생산"
+quadrant = "hh"
+question = "작업반별로 아직 완료되지 않은 작업지시가 몇 건인지 작업반 이름과 건수로 알려 주세요."
+gold_sql = '''
+SELECT c.crew_name, COUNT(*) AS wo_cnt
+FROM mes.wo_workorder w
+JOIN mes.md_crew c ON c.crew_seq = w.crew_seq
+WHERE w.status NOT IN ('2501005', '2501006')
+GROUP BY c.crew_name
+'''
+meaning = "완료되지 않음 = MES 작업지시 상태(작업지시상태 코드)가 완료(2501005)나 취소(2501006)가 아닌 것(접수·배분·진행·공정완료). 작업반에 배분되지 않은(작업반이 비어 있는) 작업지시는 넣지 않는다. 작업반은 MES 작업반 이름."
+evidence = "mes.wo_workorder wo_seq 4(진행, crew 8)·5(배분, crew 6)·6(배분, crew 5)·8(배분, crew 5)·13(진행, crew 5), mes.sy_code 2501xxx. 시드: plant/mes/backend/mes/modules/wo/seed/s490_demo.py"
+
+[[question]]
+id = "N06"
+area = "생산"
+quadrant = "hh"
+question = "작업 실적에 참여한 작업자의 역할(용접사·보조 등)별로 공수(인시)를 모두 합하면 얼마인지 역할 이름과 공수 합계로 알려 주세요."
+gold_sql = '''
+SELECT c.code_name AS role_name, SUM(rw.labor_hr) AS labor_hr_sum
+FROM mes.pp_result_worker rw
+JOIN mes.sy_code c ON c.code_cd = rw.role
+GROUP BY c.code_name
+'''
+meaning = "작업 실적 참여자 = MES 작업 실적의 작업자 줄(mes.pp_result_worker), 공수 = 그 줄의 labor_hr(인시). 역할은 배정역할 코드(2506)의 이름. 모든 기간의 실적을 합한다(취소된 실적은 없다)."
+evidence = "mes.pp_result_worker 96행(role 2506002 용접사, 2506004 보조 등), mes.sy_code 2506xxx. 시드: plant/mes/backend/mes/modules/pp/seed/s897_demo_dec.py"
+
+[[question]]
+id = "N07"
+area = "생산"
+quadrant = "none"
+question = "용접 1작업장이 2026년 11월 한 달 동안 쓴 전력량은 몇 kWh입니까?"
+gold_sql = ""
+no_answer = true
+meaning = "작업장 전력 사용량은 ERP·MES·PMS 어디에도 기록하지 않는다. 작업장 기준정보의 하루 가동 능력(day_capa_min)이나 작업 시간(분)은 전력량이 아니다."
+evidence = "schema/schema.jsonl에 전력·에너지 컬럼이나 테이블이 없음(mes.md_workcenter, erp.pd_workcenter에도 없음)."
+
+# ───────────────────────── 용접·검사·부적합 (9) ─────────────────────────
+
+[[question]]
+id = "N08"
+area = "용접·검사·부적합"
+quadrant = "ll"
+question = "용접봉 E7018은 쓰기 전에 몇 도에서 몇 시간 건조해야 합니까? 건조 온도(℃)와 건조 시간으로 알려 주세요."
+gold_sql = '''
+SELECT c.dry_temp_c, c.dry_hours
+FROM mes.wd_consumable c
+WHERE c.aws_class = 'E7018'
+'''
+meaning = "용접재료 기준정보(mes.wd_consumable)의 건조 조건(dry_temp_c, dry_hours). 건조 뒤 보관 오븐 온도(hold_oven_temp_c)나 실제 건조 기록(mes.wd_cons_dry)의 온도가 아니다."
+evidence = "mes.wd_consumable cons_seq=3(E7018, dry_temp_c 350, dry_hours 1). 시드: plant/mes/backend/mes/modules/wd/seed/s650_demo.py"
+
+[[question]]
+id = "N09"
+area = "용접·검사·부적합"
+quadrant = "ll"
+question = "용접절차서 WPS-GS-021은 지금 몇 번째 개정판이 쓰이고 있고, 그 개정판의 시행일은 언제입니까? 개정 번호와 시행일로 알려 주세요."
+gold_sql = '''
+SELECT r.rev_no, r.effective_date
+FROM mes.wd_wps w
+JOIN mes.wd_wps_rev r ON r.wps_rev_seq = w.current_rev_seq
+WHERE w.wps_no = 'WPS-GS-021'
+'''
+meaning = "지금 쓰이는 개정판 = WPS의 현재 개정(mes.wd_wps.current_rev_seq)이 가리키는 개정. 개정 번호는 rev_no, 시행일은 effective_date(승인일 approved_at이 아님)."
+evidence = "mes.wd_wps wps_seq=2(WPS-GS-021, current_rev_seq 3), mes.wd_wps_rev wps_rev_seq=3(rev_no 1, effective_date 2025-11-15). 시드: plant/mes/backend/mes/modules/wd/seed/s650_demo.py"
+
+[[question]]
+id = "N10"
+area = "용접·검사·부적합"
+quadrant = "lh"
+question = "Level II 비파괴검사 자격을 가진 검사원의 이름을 알려 주세요."
+gold_sql = '''
+SELECT DISTINCT w.worker_name
+FROM mes.qi_inspector_cert c
+JOIN mes.md_worker w ON w.worker_seq = c.worker_seq
+WHERE c.level = '5523002'
+'''
+meaning = "검사원 자격(mes.qi_inspector_cert)의 자격 레벨이 Level II(코드 5523002, 자격레벨)인 사람. 같은 사람이 RT·UT처럼 여러 자격을 가지면 이름은 한 번만 낸다. 지금 자격은 모두 유효 상태라 상태로 거르지 않는다."
+evidence = "mes.qi_inspector_cert cert_seq 1·2(worker 6 최유진, Level II), cert_seq 3(worker 12 구태오, Level I). 시드: plant/mes/backend/mes/modules/qi/seed/s730_demo_base.py"
+
+[[question]]
+id = "N11"
+area = "용접·검사·부적합"
+quadrant = "lh"
+question = "교정 유효 상태가 '만료 임박'으로 표시된 계측기의 계측기 번호와 이름을 알려 주세요."
+gold_sql = '''
+SELECT g.gauge_no, g.gauge_name
+FROM mes.cl_gauge g
+WHERE g.valid_state = '5528002'
+'''
+meaning = "계측기 기준정보(mes.cl_gauge)의 교정 유효 상태가 '만료임박'(코드 5528002, 교정유효상태)인 것. 날짜를 따로 계산하지 않고 시스템이 표시한 상태를 따른다. 이미 '만료'(5528003)인 계측기는 넣지 않는다."
+evidence = "mes.cl_gauge gauge_seq=7(DM-03 필름 농도계, due_date 2026-12-31, valid_state 5528002), gauge_seq=5(PG-009는 만료 5528003). 시드: plant/mes/backend/mes/modules/qi/seed/s730_demo_base.py"
+
+[[question]]
+id = "N12"
+area = "용접·검사·부적합"
+quadrant = "hl"
+question = "용접사마다 지금까지 불출받은 용접재료 양과 반납한 양이 각각 몇 kg인지 용접사 각인 번호와 함께 알려 주세요."
+gold_sql = '''
+SELECT wl.stamp_no, SUM(i.qty_issued) AS issued_kg, SUM(i.qty_returned) AS returned_kg
+FROM mes.wd_cons_issue i
+JOIN mes.wd_welder wl ON wl.welder_seq = i.welder_seq
+GROUP BY wl.stamp_no
+'''
+meaning = "용접재료 불출 기록(mes.wd_cons_issue)의 불출량(qty_issued)과 반납량(qty_returned)을 용접사별로 모든 기간 합한 것. 단위는 모두 KG. 폐기량은 넣지 않는다. 불출 기록이 없는 용접사(W-19)는 넣지 않는다."
+evidence = "mes.wd_cons_issue 28행(welder 1·3·4), mes.wd_welder(W-07, W-03, W-11). 시드: plant/mes/backend/mes/modules/wd/seed/s690_demo.py"
+
+[[question]]
+id = "N13"
+area = "용접·검사·부적합"
+quadrant = "hl"
+question = "ITP마다 무효 처리되지 않은 검사 활동이 몇 개인지 ITP 번호와 활동 수로 알려 주세요."
+gold_sql = '''
+SELECT t.itp_no, COUNT(*) AS act_cnt
+FROM mes.qi_itp_act a
+JOIN mes.qi_itp t ON t.itp_seq = a.itp_seq
+WHERE a.is_void = 0
+GROUP BY t.itp_no
+'''
+meaning = "ITP의 검사 활동 = mes.qi_itp_act의 줄. 무효(is_void=1) 줄은 빼고 센다. 활동에 딸린 검사 주체별 포인트(mes.qi_itp_point_run) 수가 아니다."
+evidence = "mes.qi_itp 6행(ITP-202611150001 등), mes.qi_itp_act 46행. 시드: plant/mes/backend/mes/modules/qi/seed/s730_demo_base.py"
+
+[[question]]
+id = "N14"
+area = "용접·검사·부적합"
+quadrant = "hl"
+question = "작업지시마다 용접을 마친 이음이 몇 개인지 작업지시 번호와 이음 수로 알려 주세요."
+gold_sql = '''
+SELECT o.erp_wo_no, COUNT(DISTINCT w.joint_seq) AS welded_joint_cnt
+FROM mes.wd_weld w
+JOIN mes.wo_workorder o ON o.wo_seq = w.wo_seq
+WHERE w.done_at IS NOT NULL
+GROUP BY o.erp_wo_no
+'''
+meaning = "용접을 마친 이음 = 용접 기록(mes.wd_weld)에 용접 완료 시각(done_at)이 있는 이음(용접기록상태 '완료'와 같고, 용접 이음 표 mes.wd_joint의 welded_at이 있는 이음과도 같다). 검사 합격 여부는 따지지 않는다. 작업지시 번호는 ERP 작업지시 번호이고, 용접을 마친 이음이 없는 작업지시는 넣지 않는다."
+evidence = "mes.wd_weld 112행(wo 9: 4, wo 1: 48, wo 3: 60, 모두 done_at 있음), mes.wd_joint welded_at. 시드: plant/mes/backend/mes/modules/wd/seed/s690_demo.py"
+
+[[question]]
+id = "N15"
+area = "용접·검사·부적합"
+quadrant = "hh"
+question = "공인검사원이 확인해야 하는 ITP 검사 포인트 가운데 아직 끝나지 않은(완료·면제·포기가 아닌) 것이 작업지시마다 몇 개인지 작업지시 번호와 개수로 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, COUNT(*) AS open_point_cnt
+FROM mes.qi_itp_point_run r
+JOIN mes.wo_workorder w ON w.wo_seq = r.wo_seq
+WHERE r.insp_party = '6032003'
+  AND r.status NOT IN ('5505005', '5505006', '5505007')
+GROUP BY w.erp_wo_no
+'''
+meaning = "검사 포인트 = ITP 포인트 진행(mes.qi_itp_point_run)의 줄. 공인검사원 몫 = 검사 주체가 공인검사원(6032003)인 줄. 끝나지 않음 = 포인트 진행이 완료(5505005)·포기(5505006)·면제(5505007)가 아닌 것(미도래·요청·통지·입회확정). 작업지시 번호는 ERP 작업지시 번호."
+evidence = "mes.qi_itp_point_run 64행(insp_party 6032003), mes.sy_code 5505xxx·6032003. 시드: plant/mes/backend/mes/modules/qi/seed/s730_demo_base.py"
+
+[[question]]
+id = "N16"
+area = "용접·검사·부적합"
+quadrant = "hh"
+question = "RT 검사 기록마다 이음 판독 결과(합격·불합격·미판독 등)별로 이음이 몇 개인지 검사 번호, 판독 결과, 이음 수로 알려 주세요."
+gold_sql = '''
+SELECT i.insp_no, c.code_name AS read_result, COUNT(*) AS joint_cnt
+FROM mes.qi_nde_joint j
+JOIN mes.qi_insp i ON i.insp_seq = j.insp_seq
+JOIN mes.sy_code c ON c.code_cd = j.judge
+GROUP BY i.insp_no, c.code_name
+'''
+meaning = "이음 판독 결과 = 비파괴검사 이음별 판독(mes.qi_nde_joint)의 판독결과 코드(5514) 이름. 검사 번호는 검사 기록 번호(mes.qi_insp.insp_no). 검사 기록 자체의 판정(qi_insp.judge)으로 세지 않는다."
+evidence = "mes.qi_nde_joint 86행(insp 3: 합격 77, insp 5: 불합격 1, insp 18: 미판독 8), mes.qi_insp insp_no QI-2026-00087·00118·00132. 시드: plant/mes/backend/mes/modules/qi/seed/s730_demo_base.py, plant/mes/backend/mes/modules/pp/seed/s897_demo_dec.py"
+
+# ───────────────────────── 자재 (6) ─────────────────────────
+
+[[question]]
+id = "N17"
+area = "자재"
+quadrant = "ll"
+question = "식별표 MI202611180003이 붙은 자재는 지금 어디에 보관되어 있습니까? 보관 위치를 알려 주세요."
+gold_sql = '''
+SELECT t.location
+FROM mes.mt_idtag t
+WHERE t.tag_no = 'MI202611180003'
+'''
+meaning = "MES 자재 식별표(mes.mt_idtag)에 적힌 보관 위치(location). 이 식별표에서 잘라 낸 잔재 피스의 위치(mes.mt_piece.location)가 아니다."
+evidence = "mes.mt_idtag tag_seq=4(MI202611180003, 용접 1작업장 자재 랙 R-1). 시드: plant/mes/backend/mes/modules/mt/seed/s580_demo.py"
+
+[[question]]
+id = "N18"
+area = "자재"
+quadrant = "lh"
+question = "ERP에서 출고했지만 MES 현장에서 아직 수령하지 않은 출고 건의 ERP 출고 번호를 알려 주세요."
+gold_sql = '''
+SELECT DISTINCT m.erp_out_no
+FROM mes.mt_issue m
+WHERE m.recv_status = '3509001'
+'''
+meaning = "MES 출고 통지(mes.mt_issue)의 수령 상태가 '수령대기'(코드 3509001, 수령상태)인 것. 한 출고 번호에 여러 줄이 있으면 번호는 한 번만 낸다. 출고 번호는 ERP 출고 번호(erp_out_no)."
+evidence = "mes.mt_issue issue_seq 9~14(erp_out_no 202611090001, 202611170005, 202612140001), mes.sy_code 3509001=수령대기. 시드: plant/mes/backend/mes/modules/mt/seed/s580_demo.py"
+
+[[question]]
+id = "N19"
+area = "자재"
+quadrant = "lh"
+question = "ERP 재고 수불에 생산입고로 들어온 기록을 입고일, 품번, 수량으로 알려 주세요."
+gold_sql = '''
+SELECT l.io_date, i.item_no, l.qty
+FROM erp.lg_stock_ledger l
+JOIN erp.da_item i ON i.item_seq = l.item_seq
+WHERE l.io_kind = '6020006'
+'''
+meaning = "ERP 재고 수불부(erp.lg_stock_ledger)에서 입출고종류가 '생산입고'(코드 6020006)인 줄. 품번은 ERP 품목 번호(da_item.item_no). 생산입고 문서(erp.pd_prod_in)로 세어도 같은 두 건이다."
+evidence = "erp.lg_stock_ledger ledger_seq 22(2026-11-10, item 29)·24(2026-12-08, item 31), erp.sy_minor_code 6020006=생산입고. 시드: plant/erp/backend/erp/demo/d78_mes.py"
+
+[[question]]
+id = "N20"
+area = "자재"
+quadrant = "hl"
+question = "절단한 식별표마다 잘라 낸 피스가 몇 개이고 피스 길이를 모두 합하면 몇 mm인지 식별표 번호와 함께 알려 주세요. 잔재로 남은 피스도 셉니다."
+gold_sql = '''
+SELECT t.tag_no, COUNT(*) AS piece_cnt, SUM(p.length_mm) AS length_mm_sum
+FROM mes.mt_piece p
+JOIN mes.mt_idtag t ON t.tag_seq = p.tag_seq
+GROUP BY t.tag_no
+'''
+meaning = "피스 = MES 피스(mes.mt_piece) 줄. 잔재 피스(is_remnant=1)도 피스로 센다. 길이는 length_mm 합계. 피스가 없는 식별표는 넣지 않는다."
+evidence = "mes.mt_piece 6행(tag 3: MI202611180002-01~03, tag 4: MI202611180003-01~03). 시드: plant/mes/backend/mes/modules/mt/seed/s580_demo.py"
+
+[[question]]
+id = "N21"
+area = "자재"
+quadrant = "hh"
+question = "2026년 11월에 ERP에서 프로젝트 출고로 나간 자재를 품번별로 출고 수량 합계와 출고 금액 합계로 알려 주세요."
+gold_sql = '''
+SELECT i.item_no, SUM(l.qty) AS out_qty, SUM(l.amount) AS out_amount
+FROM erp.lg_stock_ledger l
+JOIN erp.da_item i ON i.item_seq = l.item_seq
+WHERE l.io_kind = '6020003'
+  AND l.io_date BETWEEN '2026-11-01' AND '2026-11-30'
+GROUP BY i.item_no
+'''
+meaning = "ERP 재고 수불부(erp.lg_stock_ledger)에서 입출고종류가 '프로젝트출고'(코드 6020003)이고 수불일(io_date)이 2026-11-01~11-30인 줄. 수량은 qty, 금액은 수불 금액(amount, 원) 합계. 판매출고(6020005)는 넣지 않는다."
+evidence = "erp.lg_stock_ledger ledger_seq 13~21(11월 프로젝트출고 9줄), erp.sy_minor_code 6020003=프로젝트출고. 시드: plant/erp/backend/erp/demo/d76_matout.py"
+
+[[question]]
+id = "N22"
+area = "자재"
+quadrant = "none"
+question = "본사·1공장 자재창고(P1-MAT)에는 최대 몇 톤까지 자재를 쌓아 둘 수 있습니까?"
+gold_sql = ""
+no_answer = true
+meaning = "창고의 보관 용량(최대 적재 무게)은 ERP·MES 창고 기준정보에 없다. 지금 재고 수량(erp.lg_stock)은 용량이 아니다."
+evidence = "erp.da_wh, mes.md_wh 컬럼에 용량·적재 한도가 없음(schema/schema.jsonl)."
+
+# ───────────────────────── 사업 (8) ─────────────────────────
+
+[[question]]
+id = "N23"
+area = "사업"
+quadrant = "ll"
+question = "청솔복합 2단계 HRSG 제작 3호기(HRS-260202-001-03)의 납품 계획일은 언제입니까?"
+gold_sql = '''
+SELECT u.deliv_plan_date
+FROM pms.mf_unit u
+WHERE u.erp_unit_no = 'HRS-260202-001-03'
+'''
+meaning = "호기의 납품 계획일(deliv_plan_date). PMS 호기(pms.mf_unit)와 ERP 호기(erp.pj_unit)가 같은 값이다. 납기 판정에 쓰는 예상 출하일(judge_ship_date)이 아니다."
+evidence = "pms.mf_unit unit_seq=3(HRS-260202-001-03, deliv_plan_date 2027-05-31), erp.pj_unit 같은 호기. 시드: plant/erp/backend/erp/demo/d20_project.py"
+
+[[question]]
+id = "N24"
+area = "사업"
+quadrant = "ll"
+question = "서남복합 1단계 HRSG 제작 프로젝트의 계약 금액은 얼마입니까?"
+gold_sql = '''
+SELECT p.pjt_amt
+FROM erp.pj_project p
+WHERE p.pjt_name = '서남복합 1단계 HRSG 제작'
+'''
+meaning = "계약 금액 = ERP 프로젝트(erp.pj_project)의 프로젝트 금액(pjt_amt, 원화). 이 프로젝트는 개정 줄이 하나뿐이라 현재 개정으로 따로 거르지 않는다."
+evidence = "erp.pj_project pjt_seq=3(HRS-261211-001, pjt_amt 900000000). 시드: plant/erp/backend/erp/demo/d20_project.py"
+
+[[question]]
+id = "N25"
+area = "사업"
+quadrant = "lh"
+question = "PMS에서 게이트 상태가 '진행'인 게이트의 게이트 코드와 이름을 알려 주세요."
+gold_sql = '''
+SELECT g.gate_code, g.gate_name
+FROM pms.gr_gate g
+WHERE g.status_cd = '4001002'
+'''
+meaning = "PMS 게이트(pms.gr_gate)의 게이트 상태가 '진행'(코드 4001002, 게이트 상태)인 것. 대기·통과·조건부통과는 넣지 않는다."
+evidence = "pms.gr_gate gate_seq=3(GR3 조달 점검, status_cd 4001002). 시드: plant/pms/backend/pms/modules/pj/seed/s900_demo_project.py, plant/pms/backend/pms/demo.py"
+
+[[question]]
+id = "N26"
+area = "사업"
+quadrant = "lh"
+question = "대처 방식이 '완화'로 정해진 리스크의 리스크 번호와 제목을 알려 주세요."
+gold_sql = '''
+SELECT r.risk_no, r.title
+FROM pms.rk_risk r
+WHERE r.response_cd = '4023001'
+'''
+meaning = "PMS 리스크(pms.rk_risk)의 대처 코드가 '완화'(4023001, 대처)인 것. 리스크 상태(관리·해결)는 가리지 않는다."
+evidence = "pms.rk_risk risk_seq 1·2(response_cd 4023001). 시드: plant/pms/backend/pms/modules/rp/seed/s990_demo_timeline.py"
+
+[[question]]
+id = "N27"
+area = "사업"
+quadrant = "hl"
+question = "청솔복합 2단계 HRSG 제작 프로젝트의 PMS 주간 진척 보고 가운데 보고일이 2026년 7월 1일부터 12월 31일 사이이고 실적 진척률이 계획 진척률보다 낮았던 보고를 보고 기간 시작일, 계획 진척률, 실적 진척률로 알려 주세요."
+gold_sql = '''
+SELECT r.period_from, r.plan_rate, r.rate
+FROM pms.wk_progress_report r
+JOIN pms.pj_project p ON p.pjt_seq = r.pjt_seq
+WHERE p.pjt_name = '청솔복합 2단계 HRSG 제작'
+  AND r.report_date BETWEEN '2026-07-01' AND '2026-12-31'
+  AND r.rate < r.plan_rate
+'''
+meaning = "주간 진척 보고 = PMS 진척 보고(pms.wk_progress_report). 보고일은 report_date, 계획 진척률은 plan_rate, 실적 진척률은 rate(%). 같은 값이면 낮은 것이 아니다. ERP가 받은 진척 보고(erp.pj_progress_report)는 계획 진척률을 소수 둘째 자리로 따로 계산해 값이 조금 다르므로(예 11.98) 질문대로 PMS 값을 정답으로 한다. 고르는 보고 6건은 두 시스템이 같다."
+evidence = "pms.wk_progress_report report_seq 11·13·14·19·21·22. 시드: plant/pms/backend/pms/modules/rp/seed/s990_demo_timeline.py"
+
+[[question]]
+id = "N28"
+area = "사업"
+quadrant = "hl"
+question = "PMS에서 프로젝트마다 아직 출하되지 않은 호기가 몇 개인지 프로젝트 번호와 호기 수로 알려 주세요."
+gold_sql = '''
+SELECT p.erp_pjt_no, COUNT(*) AS unit_cnt
+FROM pms.mf_unit u
+JOIN pms.pj_project p ON p.pjt_seq = u.pjt_seq
+WHERE u.ship_status = 'N'
+GROUP BY p.erp_pjt_no
+'''
+meaning = "출하되지 않음 = PMS 호기(pms.mf_unit)의 출하 상태(ship_status)가 'N'인 것. 프로젝트 번호는 ERP 프로젝트 번호(erp_pjt_no). 종료된 프로젝트(남부발전 HRSG 성능개선)라도 출하 상태가 N이면 센다. 출하되지 않은 호기가 없는 프로젝트는 넣지 않는다."
+evidence = "pms.mf_unit 8행(unit 1만 ship_status Y). 시드: plant/erp/backend/erp/demo/d20_project.py, plant/pms/backend/pms/demo.py"
+
+[[question]]
+id = "N29"
+area = "사업"
+quadrant = "hh"
+question = "청솔복합 2단계 HRSG 제작 프로젝트에서 단계(착수·설계·조달 등)마다 하위 작업이 없는 작업이 몇 개이고 그 가운데 완료된 작업은 몇 개인지 단계 이름, 작업 수, 완료 작업 수로 알려 주세요."
+gold_sql = '''
+SELECT s.stage_name,
+       COUNT(*) AS task_cnt,
+       SUM(CASE WHEN t.status_cd = '3010004' THEN 1 ELSE 0 END) AS done_cnt
+FROM pms.wb_task t
+JOIN pms.wb_stage s ON s.stage_seq = t.stage_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+WHERE p.pjt_name = '청솔복합 2단계 HRSG 제작'
+  AND t.is_leaf = 1
+GROUP BY s.stage_name
+'''
+meaning = "작업 = PMS WBS 작업(pms.wb_task), 하위 작업이 없는 작업 = is_leaf=1. 단계는 작업의 단계(stage_seq → pms.wb_stage.stage_name). 완료 = 작업 상태가 '완료'(코드 3010004, 작업 상태). 단계가 비어 있는 작업은 넣지 않는다."
+evidence = "pms.wb_task pjt_seq=1 말단 작업 95개(단계 1~6), pms.wb_stage, pms.sy_code 3010004=완료. 시드: plant/erp/backend/erp/demo/d30_wbs.py"
+
+[[question]]
+id = "N30"
+area = "사업"
+quadrant = "hh"
+question = "PMS에 실행예산이 들어온 프로젝트마다 ERP 계약 금액과 PMS 실행예산 합계를 프로젝트 번호와 함께 알려 주세요."
+gold_sql = '''
+SELECT e.pjt_no, e.pjt_amt, SUM(b.budget_amt) AS budget_sum
+FROM erp.pj_project e
+JOIN pms.pj_project p ON p.erp_pjt_no = e.pjt_no
+JOIN pms.ct_pjt_budget b ON b.pjt_seq = p.pjt_seq
+GROUP BY e.pjt_no, e.pjt_amt
+'''
+meaning = "계약 금액 = ERP 프로젝트 금액(erp.pj_project.pjt_amt). 실행예산 합계 = PMS 프로젝트 예산(pms.ct_pjt_budget)의 예산 금액을 예산 계정 모두 합한 것(차수는 모두 00 하나). PMS 예산 줄이 하나라도 있는 프로젝트만 낸다(금액이 0이어도 줄이 있으면 낸다)."
+evidence = "pms.ct_pjt_budget 13행(pjt 1: 10계정 합 3,280,000,000, pjt 3: 3계정 0), erp.pj_project pjt_amt. 시드: plant/erp/backend/erp/demo/d20_project.py, plant/erp/backend/erp/demo/d40_budget.py"
+
+# ───────────────────────── 구매 (7) ─────────────────────────
+
+[[question]]
+id = "N31"
+area = "구매"
+quadrant = "ll"
+question = "대성정밀(주)의 주 담당자는 누구입니까? 담당자 이름과 부서를 알려 주세요."
+gold_sql = '''
+SELECT cp.person_name, cp.dept_name
+FROM erp.da_cust_person cp
+JOIN erp.da_cust c ON c.cust_seq = cp.cust_seq
+WHERE c.cust_name = '대성정밀(주)'
+'''
+meaning = "거래처 담당자(erp.da_cust_person)의 이름과 부서. 대성정밀(주)는 담당자가 한 명이고 그가 주 담당자(is_main=1)다. 우리 회사 쪽 거래처 담당 직원이 아니다."
+evidence = "erp.da_cust_person cust_seq=2(백영수, 영업부). 시드: plant/erp/backend/erp/modules/da/seed/s510_cust.py"
+
+[[question]]
+id = "N32"
+area = "구매"
+quadrant = "ll"
+question = "품목 RM-TB-213T22-3840의 구매 단가는 얼마로 등록되어 있습니까?"
+gold_sql = '''
+SELECT pr.price
+FROM erp.pu_price pr
+JOIN erp.da_item i ON i.item_seq = pr.item_seq
+WHERE i.item_no = 'RM-TB-213T22-3840'
+'''
+meaning = "구매 단가 = ERP 구매 단가표(erp.pu_price)의 단가(원). 이 품목은 단가 줄이 하나(한빛강관(주), 기본 단가)뿐이다. 발주 줄의 단가(pu_po_row.price)도 같은 값이다."
+evidence = "erp.pu_price price_seq=3(item 5, price 16250). 시드: plant/erp/backend/erp/demo/d60_purchase.py"
+
+[[question]]
+id = "N33"
+area = "구매"
+quadrant = "lh"
+question = "거래처 종류에 외주처로 등록된 거래처의 이름을 모두 알려 주세요."
+gold_sql = '''
+SELECT c.cust_name
+FROM erp.da_cust_kind k
+JOIN erp.da_cust c ON c.cust_seq = k.cust_seq
+WHERE k.cust_kind = '1101003'
+'''
+meaning = "거래처 종류 = ERP 거래처 종류(erp.da_cust_kind, 코드 1101 거래처종류: 매출처·구매처·외주처). 외주처 = 1101003. 거래처 분류(da_cust.cust_class, 1102 가공외주·검사용역 등)로 고르지 않는다."
+evidence = "erp.da_cust_kind (cust 2·4·7, 1101003), erp.da_cust(대성정밀(주), 한결비파괴검사(주), 다온비파괴검사(주)). 시드: plant/erp/backend/erp/demo/d10_master.py"
+
+[[question]]
+id = "N34"
+area = "구매"
+quadrant = "hl"
+question = "2026년 9월에 낸 발주마다 품목 줄이 몇 개이고 부가세를 뺀 원화 금액이 모두 얼마인지 발주 번호와 함께 알려 주세요."
+gold_sql = '''
+SELECT p.po_no, COUNT(*) AS row_cnt, SUM(r.krw_amt) AS krw_amt_sum
+FROM erp.pu_po p
+JOIN erp.pu_po_row r ON r.po_seq = p.po_seq
+WHERE p.po_date BETWEEN '2026-09-01' AND '2026-09-30'
+GROUP BY p.po_no
+'''
+meaning = "발주일(po_date)이 2026-09-01~09-30인 ERP 발주. 품목 줄 = 발주 품목(erp.pu_po_row) 줄 수. 금액 = 줄의 원화 공급가액(krw_amt) 합계로, 발주 머리의 krw_amt_sum과 같다."
+evidence = "erp.pu_po po_seq 3·4·5(PUPO202609160001·202609230001·202609280001), erp.pu_po_row. 시드: plant/erp/backend/erp/demo/d60_purchase.py"
+
+[[question]]
+id = "N35"
+area = "구매"
+quadrant = "hl"
+question = "품목마다 지금까지 발주한 수량과 입고된 수량을 품번별 합계로 알려 주세요."
+gold_sql = '''
+SELECT i.item_no, SUM(r.po_qty) AS po_qty_sum, SUM(r.in_qty) AS in_qty_sum
+FROM erp.pu_po_row r
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+GROUP BY i.item_no
+'''
+meaning = "ERP 발주 품목(erp.pu_po_row)의 발주 수량(po_qty)과 입고 수량(in_qty)을 품목별로 모든 발주에 걸쳐 합한 것. 품번은 ERP 품목 번호. 중지된 발주 줄은 없다."
+evidence = "erp.pu_po_row 16행(품목 9개). 시드: plant/erp/backend/erp/demo/d60_purchase.py, plant/erp/backend/erp/demo/d70_receipt.py"
+
+[[question]]
+id = "N36"
+area = "구매"
+quadrant = "hh"
+question = "납기가 한 번이라도 바뀐 발주 품목을 발주 번호, 품번, 거래처 이름, 납기 변경 횟수로 알려 주세요."
+gold_sql = '''
+SELECT p.po_no, i.item_no, c.cust_name, COUNT(*) AS chg_cnt
+FROM erp.pu_po_due_hist h
+JOIN erp.pu_po p ON p.po_seq = h.po_seq
+JOIN erp.pu_po_row r ON r.po_seq = h.po_seq AND r.serl = h.po_serl
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+JOIN erp.da_cust c ON c.cust_seq = p.cust_seq
+GROUP BY p.po_no, i.item_no, c.cust_name
+'''
+meaning = "납기 변경 = ERP 발주 납기 변경 이력(erp.pu_po_due_hist)의 줄. 변경 횟수는 발주 품목(발주 번호+순번)마다 이력 줄 수. 원래 납기와 지금 납기가 다른지(orig_due_date≠due_date)로 고르면 품목은 같지만 횟수는 이력으로만 셀 수 있다."
+evidence = "erp.pu_po_due_hist hist_seq 1~4(po 8 줄 1·2, 각 2번), erp.pu_po PUPO202610200003(대성정밀(주)). 시드: plant/erp/backend/erp/demo/d60_purchase.py"
+
+[[question]]
+id = "N37"
+area = "구매"
+quadrant = "none"
+question = "대성정밀(주)의 신용평가 등급은 무엇입니까?"
+gold_sql = ""
+no_answer = true
+meaning = "거래처 신용평가 등급은 ERP 거래처 기준정보에 없다. 거래 상태(trade_status)나 거래처 분류(cust_class)는 신용 등급이 아니다."
+evidence = "erp.da_cust 컬럼에 신용 등급이 없음(schema/schema.jsonl)."
+
+# ───────────────────────── 사람 (7) ─────────────────────────
+
+[[question]]
+id = "N38"
+area = "사람"
+quadrant = "ll"
+question = "외부 인력 송지호의 계약 종료일은 언제입니까?"
+gold_sql = '''
+SELECT w.contract_to
+FROM mes.md_worker w
+WHERE w.worker_name = '송지호'
+'''
+meaning = "외부 인력의 계약 기간 끝(contract_to). MES 작업자(mes.md_worker)와 ERP 사원(erp.hr_emp)이 같은 값이다."
+evidence = "mes.md_worker worker_seq=3(송지호, contract_to 2027-02-28), erp.hr_emp emp_seq=21. 시드: plant/erp/backend/erp/modules/hr/seed/s400_people.py"
+
+[[question]]
+id = "N39"
+area = "사람"
+quadrant = "lh"
+question = "직무가 NDE(비파괴검사)인 사람의 이름을 모두 알려 주세요."
+gold_sql = '''
+SELECT w.worker_name
+FROM mes.md_worker w
+WHERE w.job = '2006011'
+'''
+meaning = "직무 코드가 NDE(2006011, 직무)인 사람. 협력사 소속 외부 인력도 넣는다. MES 작업자(mes.md_worker.job)와 ERP 사원(erp.hr_emp.job)이 같은 세 사람이다. 부서(NDE팀)로 고르는 것이 아니라 직무로 고른다."
+evidence = "mes.md_worker worker_seq 6(최유진)·12(구태오)·23(정민규), erp.hr_emp 같은 사람. 시드: plant/erp/backend/erp/modules/hr/seed/s400_people.py"
+
+[[question]]
+id = "N40"
+area = "사람"
+quadrant = "lh"
+question = "PMS 사용자 가운데 협력업체 사용자의 이름과 소속 협력사 이름을 알려 주세요."
+gold_sql = '''
+SELECT u.user_name, u.partner_name
+FROM pms.sy_user u
+WHERE u.user_kind_cd = '1005002'
+'''
+meaning = "PMS 사용자(pms.sy_user)의 사용자 구분이 '협력업체'(코드 1005002, 사용자구분)인 사람. 소속 협력사는 partner_name. 시스템 계정은 넣지 않는다."
+evidence = "pms.sy_user user_seq 24(송지호, 한울산업(주))·25(구태오, 한결비파괴검사(주))·26(정민규, 다온비파괴검사(주)). 시드: plant/erp/backend/erp/modules/hr/seed/s590_ext_cust_link.py(ERP 인사에서 PMS로 넘어온 사용자)"
+
+[[question]]
+id = "N41"
+area = "사람"
+quadrant = "hl"
+question = "PMS 프로젝트마다 팀에 참여 중인 인원이 몇 명인지(한 사람이 역할을 여럿 맡아도 한 명으로 셉니다) 프로젝트 번호와 인원으로 알려 주세요."
+gold_sql = '''
+SELECT p.erp_pjt_no, COUNT(DISTINCT t.user_seq) AS member_cnt
+FROM pms.pj_team t
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+WHERE t.is_active = 1
+GROUP BY p.erp_pjt_no
+'''
+meaning = "프로젝트 팀 = PMS 프로젝트 팀(pms.pj_team), 참여 중 = is_active=1. 한 사람은 역할이 여러 개여도 한 명으로 센다. 프로젝트 번호는 ERP 프로젝트 번호(erp_pjt_no)."
+evidence = "pms.pj_team 17행(pjt 1: 9명, pjt 2~5: 각 2명). 시드: plant/pms/backend/pms/demo.py"
+
+[[question]]
+id = "N42"
+area = "사람"
+quadrant = "hh"
+question = "청솔복합 2단계 HRSG 제작 프로젝트 팀에서 역할(PM·PL·팀원 등)마다 몇 명이 맡고 있는지 역할 이름과 인원으로 알려 주세요."
+gold_sql = '''
+SELECT c.code_name AS role_name, COUNT(*) AS member_cnt
+FROM pms.pj_team t
+JOIN pms.pj_team_role r ON r.team_seq = t.team_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = r.role_cd
+WHERE p.pjt_name = '청솔복합 2단계 HRSG 제작'
+GROUP BY c.code_name
+'''
+meaning = "역할 = PMS 프로젝트 팀 역할(pms.pj_team_role, 코드 1010 프로젝트 역할)의 이름. 한 사람이 역할을 둘 가지면(PL이면서 팀원) 역할마다 한 번씩 센다. 팀원은 모두 참여 중이다."
+evidence = "pms.pj_team pjt_seq=1 팀 9명, pms.pj_team_role(PM 1, PMO 1, 조회 1, PL 2, 팀원 5, 협력업체 1). 시드: plant/pms/backend/pms/demo.py"
+
+[[question]]
+id = "N43"
+area = "사람"
+quadrant = "hh"
+question = "현장 POP 단말을 쓰는 작업자 가운데 내부 사원의 이름과 직급을 알려 주세요."
+gold_sql = '''
+SELECT w.worker_name, c.code_name AS grade_name
+FROM mes.md_worker w
+JOIN pms.sy_user u ON u.emp_no = w.emp_no
+JOIN pms.sy_code c ON c.code_cd = u.grade_cd
+WHERE w.pop_yn = 1
+  AND w.emp_kind = '2001001'
+'''
+meaning = "POP 단말을 씀 = MES 작업자의 'POP 사용'(mes.md_worker.pop_yn=1). 내부 사원 = 내/외부사원유형이 내부사원(2001001). 직급은 MES에 없으므로 사번(emp_no)으로 PMS 사용자(pms.sy_user.grade_cd) 또는 ERP 사원(erp.hr_emp.grade)에서 읽는다. 두 시스템 값이 같다."
+evidence = "mes.md_worker pop_yn=1인 내부사원 worker_seq 2·4·5·6(박서준·임도현·장하준·최유진), pms.sy_user grade_cd(사원 1003004, 주임 1003005), erp.hr_emp grade. 시드: plant/mes/backend/mes/modules/md/seed/s300_workers.py, plant/erp/backend/erp/modules/hr/seed/s400_people.py"
+
+[[question]]
+id = "N44"
+area = "사람"
+quadrant = "none"
+question = "용접팀 임도현 사원의 2026년 12월 기본급은 얼마입니까?"
+gold_sql = ""
+no_answer = true
+meaning = "급여(기본급)는 ERP·MES·PMS 어디에도 기록하지 않는다. 프로젝트 인력 자원(erp.pj_resource)의 표준 단가(std_price)는 원가용 단가이고 급여가 아니며, 임도현은 인력 자원에도 없다."
+evidence = "erp.hr_emp 등 인사 테이블에 급여 컬럼이 없음, 인사 발령(erp.hr_order)은 0행(schema/schema.jsonl)."
