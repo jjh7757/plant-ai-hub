@@ -1,0 +1,3280 @@
+@prefix bq: <https://plant.example/bizq#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+# 업무 질의 온톨로지(설계 docs/설계/50-AI/33-업무-질의와-온톨로지.md 4절).
+# 클래스와 속성의 뜻만 담습니다. 테이블·컬럼 대응은 mapping.toml, 코드 값은 codes.toml, 업무 정의는 definitions.toml에 있습니다.
+# 모든 항목에 근거(bq:source 저장소 뿌리 기준 경로, bq:lines 줄, bq:checked 줄 끝을 \n으로 맞춘 파일 SHA-256)를 답니다. check_ontology.py가 확인합니다.
+
+<https://plant.example/bizq> a owl:Ontology ;
+    rdfs:label "ERP·MES·PMS 업무 질의 온톨로지"@ko ;
+    rdfs:comment "발전 설비 제작사의 ERP·MES·PMS 업무(생산, 용접·검사·부적합, 자재, 사업, 구매, 사람)의 핵심 개념과 관계를 정의합니다. 질문을 보기 전에 스키마·코드·설계서만 보고 썼습니다."@ko .
+
+bq:source a owl:AnnotationProperty ; rdfs:label "근거 파일"@ko ; rdfs:comment "저장소 뿌리 기준 경로입니다."@ko .
+bq:lines a owl:AnnotationProperty ; rdfs:label "근거 줄"@ko ; rdfs:comment "근거 파일의 줄 번호(시작-끝)입니다."@ko .
+bq:checked a owl:AnnotationProperty ; rdfs:label "근거 확인 해시"@ko ; rdfs:comment "근거를 확인했을 때 파일의 SHA-256(줄 끝을 \n으로 맞춘 값)입니다."@ko .
+bq:group a owl:AnnotationProperty ; rdfs:label "업무 묶음"@ko .
+
+bq:Project a owl:Class ;
+    rdfs:label "프로젝트"@ko ;
+    rdfs:comment "수주 한 건입니다. 계약·예산·원가의 단위이고 원천은 ERP입니다. ERP는 차수(rev)마다 행이 있어 지금 차수(is_current = 1)만 보아야 한 프로젝트가 한 행이 됩니다. PMS는 ERP 프로젝트번호(erp_pjt_no)로 같은 프로젝트를 가리킵니다."@ko ;
+    bq:group "사업"@ko ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1161" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:Unit a owl:Class ;
+    rdfs:label "호기"@ko ;
+    rdfs:comment "같은 프로젝트 안에서 따로 납품되는 설비 한 기입니다. 호기번호는 `프로젝트번호-2자리`이고 호기 품목의 품번과 같습니다. 납기(납품예정일)와 PMS의 납기 판정이 호기에 붙습니다."@ko ;
+    bq:group "사업"@ko ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1255" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:WbsTask a owl:Class ;
+    rdfs:label "WBS 작업"@ko ;
+    rdfs:comment "PMS가 만드는 작업 계층(과제 > 단계 > 모듈 > 작업)의 한 줄입니다. 시스템 사이에서는 작업 키(GUID, PMS `task_key` = ERP `wbs_key` = MES `wbs_key`)로 가리킵니다. 작업 상태·지연 판정은 PMS가 매일 계산해 `wk_task_state`에 둡니다."@ko ;
+    bq:group "사업"@ko ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "999" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:Department a owl:Class ;
+    rdfs:label "부서"@ko ;
+    rdfs:comment "회사 조직의 부서입니다. 원천은 ERP이고 MES·PMS는 부서코드(dept_cd)로 같은 부서를 받습니다."@ko ;
+    bq:group "사람"@ko ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "73-88" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:Employee a owl:Class ;
+    rdfs:label "직원"@ko ;
+    rdfs:comment "사원과 외부직원(사번 머리 `X`)입니다. 원천은 ERP 인사(hr_emp)이고, MES는 작업자(md_worker), PMS는 사용자(sy_user)로 같은 사람을 사번(emp_no)으로 받습니다. 용접사·검사자·PM이 모두 직원입니다."@ko ;
+    bq:group "사람"@ko ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "16-44" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:BusinessPartner a owl:Class ;
+    rdfs:label "거래처"@ko ;
+    rdfs:comment "매출처(발주처)·소재 공급사·가공 외주·검사 용역 같은 거래 상대입니다. 원천은 ERP이고 MES는 거래처코드(cust_cd)로 받습니다. 거래처분류 코드로 종류를 가릅니다."@ko ;
+    bq:group "구매"@ko ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "94-123" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:Item a owl:Class ;
+    rdfs:label "품목"@ko ;
+    rdfs:comment "품번(item_no)으로 부르는 품목입니다. 제품·반제품(모듈)·원자재(튜브·강판)·용접재료가 모두 품목이고, 호기도 호기 품목으로 표현됩니다. 원천은 ERP이고 MES는 품번으로 같은 품목을 받습니다. `item_seq`는 시스템마다 다르므로 시스템을 넘을 때는 품번으로 잇습니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "200-245" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:Lot a owl:Class ;
+    rdfs:label "로트"@ko ;
+    rdfs:comment "입고한 자재의 Lot입니다. 압력부 자재는 Lot마다 용해번호(히트)와 밀시트 번호가 붙습니다. Lot 대장은 ERP에만 있고, MES는 Lot 번호(lot_no) 글자로 출고·식별표·투입에 싣습니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1446" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:Heat a owl:Class ;
+    rdfs:label "히트(용해번호)"@ko ;
+    rdfs:comment "제강 용해 단위 번호(Heat No.)입니다. 따로 대장 테이블이 없고 Lot·출고·식별표·피스·이음 모재 칸의 글자 값으로 나옵니다. 같은 히트는 같은 글자 값입니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1446" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:MillCertificate a owl:Class ;
+    rdfs:label "밀시트(재료 성적서)"@ko ;
+    rdfs:comment "제강사가 발행한 재료 성적서(MTC)입니다. 성적서 번호(mill_cert_no)가 Lot과 MES 출고·식별표에 실립니다. 성적서에 적힌 용해번호와 실물 각인 용해번호를 대조하는 일이 식별표에서 일어납니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1446" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:PurchaseOrderLine a owl:Class ;
+    rdfs:label "발주(발주 품목)"@ko ;
+    rdfs:comment "구매발주의 품목 한 줄입니다. 발주번호·발주일·거래처는 머리(pu_po)에, 품목·수량·납품예정일은 명세(pu_po_row)에 있습니다. 한 발주번호에 여러 줄이 있을 수 있습니다."@ko ;
+    bq:group "구매"@ko ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "655" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:SupplierDelivery a owl:Class ;
+    rdfs:label "납품(구매 납품)"@ko ;
+    rdfs:comment "공급사가 발주 품목을 가져온 납품 한 줄입니다. 납품 줄은 발주 줄을 원천(from_kind = 'PUPO', from_seq, from_serl)으로 가리킵니다."@ko ;
+    bq:group "구매"@ko ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "703" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:GoodsReceipt a owl:Class ;
+    rdfs:label "입고(구매 입고)"@ko ;
+    rdfs:comment "납품을 받아 창고에 넣은 입고 한 줄입니다. 입고 줄은 납품 줄(delv_seq, delv_serl)과 Lot(lot_seq)을 가리킵니다."@ko ;
+    bq:group "구매"@ko ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "738" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:MaterialIssue a owl:Class ;
+    rdfs:label "출고(프로젝트 자재출고)"@ko ;
+    rdfs:comment "ERP 프로젝트자재출고로 자재를 호기·작업지시에 내준 한 줄입니다. ERP가 출고하면 MES에 출고 통지(mt_issue)가 한 줄씩 갑니다. 같은 출고는 출고번호와 행번호(MES erp_out_no·erp_out_serl = ERP out_no·serl)로 잇습니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "873" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:IdTag a owl:Class ;
+    rdfs:label "식별표"@ko ;
+    rdfs:comment "MES가 받은 출고 자재마다 붙이는 자재식별표입니다. 실물 각인 용해번호(heat_no)를 성적서 용해번호(cert_heat_no)와 대조한 결과를 남깁니다. 대조가 끝나야 자르거나 투입할 수 있습니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "926" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:Piece a owl:Class ;
+    rdfs:label "피스"@ko ;
+    rdfs:comment "식별표 자재(튜브 등)를 잘라 만든 조각입니다. 잘라도 용해번호를 옮겨 적어(이기) 추적이 끊기지 않게 합니다. 이음의 모재가 피스를 가리킵니다."@ko ;
+    bq:group "자재"@ko ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "983" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:ProductionPlan a owl:Class ;
+    rdfs:label "생산계획"@ko ;
+    rdfs:comment "확정된 생산계획 한 행입니다. ERP가 생산계획의 공정마다 작업지시를 만들어 MES에 내려보내므로, 같은 품목의 용접·열처리·검사 작업지시는 같은 생산계획(plan_seq)으로 묶입니다."@ko ;
+    bq:group "생산"@ko ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "450" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:WorkOrder a owl:Class ;
+    rdfs:label "작업지시"@ko ;
+    rdfs:comment "품목 × 공정 하나에 대한 작업지시입니다. 원천은 ERP이고 MES가 받아 워크센터에 배분하고 진행합니다. 용접과 비파괴검사는 서로 다른 작업지시(공정이 다름)이고, 재작업지시는 작업구분이 `재작업`입니다. 시스템 사이에서는 작업지시번호(MES erp_wo_no = ERP wo_no)로 잇습니다."@ko ;
+    bq:group "생산"@ko ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "478" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:Process a owl:Class ;
+    rdfs:label "공정"@ko ;
+    rdfs:comment "절단·성형·조립·용접·열처리·비파괴검사 같은 공정입니다. 공정코드(proc_cd, P10~P90)로 시스템 사이를 잇습니다."@ko ;
+    bq:group "생산"@ko ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1325" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:WorkResult a owl:Class ;
+    rdfs:label "생산실적"@ko ;
+    rdfs:comment "POP에서 작업지시 하나를 한 번 시작해 종료한 공정실적입니다. 실적번호(`WR`+작업일+4자리)는 MES가 붙이고 ERP 생산실적에 같은 번호로 갑니다. 양품·불량 수량, 작업시간·공수가 있습니다."@ko ;
+    bq:group "생산"@ko ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "709" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:WeldJoint a owl:Class ;
+    rdfs:label "용접부(이음)"@ko ;
+    rdfs:comment "이음 일람표에 등록된 용접 이음 하나입니다. 상태(미착수·취부·용접·검사대기·합격·불합격·보수)는 MES 용접관리가 정합니다. 처음 용접은 차수 R0이고 보수할 때마다 차수(repair_rev)가 늘어납니다. 잘못 등록했거나 잘라 낸 이음은 상태가 아니라 무효 표시(is_void)로 남습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1000" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:WeldRecord a owl:Class ;
+    rdfs:label "용접 기록"@ko ;
+    rdfs:comment "이음 × 차수 하나의 용접 기록입니다. 첫 패스에서 시작하고 용접 완료(육안 자주검사 합격) 때 완료됩니다. 취소된 기록은 상태가 `취소`입니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1061" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:WeldPass a owl:Class ;
+    rdfs:label "용접 패스"@ko ;
+    rdfs:comment "용접 기록의 패스(가용접·루트·필러·캡) 한 줄입니다. 패스마다 용접한 용접사, 프로세스, WPS 개정, 예열·층간 온도가 남습니다. 어느 용접사가 어느 이음을 용접했는지는 패스로 압니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1080" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:Welder a owl:Class ;
+    rdfs:label "용접사"@ko ;
+    rdfs:comment "스탬프 번호를 받은 용접사입니다. 사람 정보는 MES 작업자(worker_seq)에 있습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "845" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:WPS a owl:Class ;
+    rdfs:label "WPS(용접절차서) 개정"@ko ;
+    rdfs:comment "용접절차서의 개정 하나입니다. WPS 번호는 머리(wd_wps)에, 개정 번호·상태·유효일은 개정(wd_wps_rev)에 있습니다. 이음과 패스는 개정을 가리킵니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "790" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:InspectionItem a owl:Class ;
+    rdfs:label "검사항목"@ko ;
+    rdfs:comment "RT·UT·PT·MT 같은 비파괴검사와 치수·외관 같은 검사의 항목입니다. 검사항목코드(insp_item_cd)로 ERP와 MES를 잇습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1364" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:InspectionRequirement a owl:Class ;
+    rdfs:label "검사 요구"@ko ;
+    rdfs:comment "이음 × 차수 × 검사항목 × 검사시점마다 해야 할 검사 한 줄입니다. 이음유형의 비파괴검사 요구에서 생기고, 검사가 확정되면 그 판정(합격·불합격·보류·면제)이 여기에 반영됩니다. `대기`·`보류`가 남아 있으면 아직 그 검사를 마치지 않은 것입니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1038" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:Inspection a owl:Class ;
+    rdfs:label "검사"@ko ;
+    rdfs:comment "검사 기록 하나(검사주체 하나)입니다. 공정검사·비파괴검사·서류검토 같은 검사형태가 있고, 작성 → 확정 순서로 갑니다. 판정은 확정된 기록만 다른 시스템(ERP·PMS)으로 갑니다. 같은 검사는 검사번호(insp_no)로 잇습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "946" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:NdeJointResult a owl:Class ;
+    rdfs:label "검사 이음(이음별 판독)"@ko ;
+    rdfs:comment "비파괴검사 기록 하나 안의 이음별 결과입니다. 필름·디지털 매체 번호, 판독 결과(미판독·합격·불합격), 결함 종류와 위치·크기가 있습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1018" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:Judgement a owl:Class ;
+    rdfs:label "판정"@ko ;
+    rdfs:comment "검사·판독의 결과 값입니다. 따로 테이블이 없고 코드표의 값입니다(검사 판정 6034, 이음별 판독결과 5514, 검사 요구 상태 4509, PMS 검사 판정 5002). 값은 codes.toml에 있습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1108" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:DefectType a owl:Class ;
+    rdfs:label "결함 종류(불량유형)"@ko ;
+    rdfs:comment "균열·기공·융합불량 같은 결함(불량) 유형입니다. 원천은 ERP이고 MES는 같은 불량유형코드로 받습니다. 판독 결과·부적합·불량 실적이 가리킵니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1381" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:NonConformance a owl:Class ;
+    rdfs:label "부적합(NCR)"@ko ;
+    rdfs:comment "검사 불합격 등으로 발행하는 부적합 보고서입니다. 주인은 MES이고 ERP·PMS는 부적합번호(ncr_no)로 받습니다. 처리유형(재작업·보수·특채·폐기)을 정하고 처리 뒤 종결합니다. MES 초안은 번호와 상태가 아직 없습니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1088" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:Repair a owl:Class ;
+    rdfs:label "보수"@ko ;
+    rdfs:comment "불합격 이음을 고치는 보수 한 차수(R1, R2 …)입니다. 부적합과 재작업지시에 이어지고, 보수 용접은 그 차수의 용접 기록이 됩니다."@ko ;
+    bq:group "용접·검사·부적합"@ko ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1111" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:projectNo a owl:DatatypeProperty ;
+    rdfs:label "프로젝트번호"@ko ;
+    rdfs:comment "시스템 사이에서 프로젝트를 가리키는 번호입니다. MES는 `pjt_no` 칸에 싣습니다."@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1169" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:projectName a owl:DatatypeProperty ;
+    rdfs:label "프로젝트명"@ko ;
+    rdfs:comment "화면 항목명 '프로젝트명'. 현재 차수 안에서 유일"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1170" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:projectRev a owl:DatatypeProperty ;
+    rdfs:label "프로젝트 차수"@ko ;
+    rdfs:comment "화면 항목명 '차수'. `00`부터"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1166" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:isCurrentRev a owl:DatatypeProperty ;
+    rdfs:label "지금 차수 여부"@ko ;
+    rdfs:comment "ERP 프로젝트는 차수마다 행이 있습니다. 1인 행이 지금 차수입니다."@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1167" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:projectErpStatus a owl:DatatypeProperty ;
+    rdfs:label "프로젝트 진행구분(ERP)"@ko ;
+    rdfs:comment "화면 항목명 '상태'. (7003)"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1190" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:projectPmsStatus a owl:DatatypeProperty ;
+    rdfs:label "프로젝트 상태(PMS 판정)"@ko ;
+    rdfs:comment "화면 항목명 '상태'. (2001) 판정 상태. 7.10절 판정 결과"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "805" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:projectMgmtStatus a owl:DatatypeProperty ;
+    rdfs:label "관리 상태(PMS)"@ko ;
+    rdfs:comment "화면 항목명 '(관리 상태)'. (2002)"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "804" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:contractFrom a owl:DatatypeProperty ;
+    rdfs:label "계약 시작일"@ko ;
+    rdfs:comment "화면 항목명 '계약기간'"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1177" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:contractTo a owl:DatatypeProperty ;
+    rdfs:label "계약 종료일"@ko ;
+    rdfs:comment "화면 항목명 '계약기간'"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1177" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:planFrom a owl:DatatypeProperty ;
+    rdfs:label "계획 시작일"@ko ;
+    rdfs:comment "화면 항목명 '계획기간'"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1176" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:planTo a owl:DatatypeProperty ;
+    rdfs:label "계획 종료일"@ko ;
+    rdfs:comment "화면 항목명 '계획기간'"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1176" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:projectAmount a owl:DatatypeProperty ;
+    rdfs:label "프로젝트 금액"@ko ;
+    rdfs:comment "화면 항목명 '프로젝트금액'. 계약품목 계약금액 합계"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1184" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:forecastFinish a owl:DatatypeProperty ;
+    rdfs:label "예측 완료일(PMS)"@ko ;
+    rdfs:comment "화면 항목명 '(예상 완료일)'. 마지막 `recalc_forecast`의 PROJECT 행 예상완료"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "809" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:unitNo a owl:DatatypeProperty ;
+    rdfs:label "호기번호"@ko ;
+    rdfs:comment "MES는 `unit_no` 칸에 싣습니다."@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1263" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:unitName a owl:DatatypeProperty ;
+    rdfs:label "호기명"@ko ;
+    rdfs:comment "화면 항목명 '호기품명'. \"프로젝트명 N호기\""@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1264" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:unitOrder a owl:DatatypeProperty ;
+    rdfs:label "호기 순번"@ko ;
+    rdfs:comment "화면 항목명 '순번'. 1부터"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1261" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:delivPlanDate a owl:DatatypeProperty ;
+    rdfs:label "납품예정일(납기)"@ko ;
+    rdfs:comment "호기의 지금 납기입니다."@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1266" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:origDelivDate a owl:DatatypeProperty ;
+    rdfs:label "최초 납품예정일"@ko ;
+    rdfs:comment "화면 항목명 '최초 납품예정일'. 처음 받은 납품예정일. 다시 바뀌지 않는다"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/05-제조확장.md" ;
+    bq:lines "424" ;
+    bq:checked "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e" .
+
+bq:baseDueDate a owl:DatatypeProperty ;
+    rdfs:label "기준 납기"@ko ;
+    rdfs:comment "화면 항목명 '기준 납기'. 준수율 계산 기준. 설정 `MF_OTD_BASE`에 따라 현재/최초 중 하나. 납품 때 고정(7.7절)"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/05-제조확장.md" ;
+    bq:lines "429" ;
+    bq:checked "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e" .
+
+bq:isDelivered a owl:DatatypeProperty ;
+    rdfs:label "납품 여부"@ko ;
+    rdfs:comment "화면 항목명 '납품여부'"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1267" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:delivDate a owl:DatatypeProperty ;
+    rdfs:label "납품일"@ko ;
+    rdfs:comment "화면 항목명 '납품일'"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1268" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:dueJudge a owl:DatatypeProperty ;
+    rdfs:label "납기 판정"@ko ;
+    rdfs:comment "화면 항목명 '납기 판정'. 5008"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/05-제조확장.md" ;
+    bq:lines "433" ;
+    bq:checked "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e" .
+
+bq:shipFloatDays a owl:DatatypeProperty ;
+    rdfs:label "출하 여유일"@ko ;
+    rdfs:comment "화면 항목명 '판정 때 출하 여유'. 판정한 때 읽은 `unit_forecast`의 납기 여유(현재 납품예정일 − 예상 출하일). 음수면 늦음"@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/20-PMS/05-제조확장.md" ;
+    bq:lines "432" ;
+    bq:checked "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e" .
+
+bq:taskKey a owl:DatatypeProperty ;
+    rdfs:label "작업 키"@ko ;
+    rdfs:comment "다른 시스템과 주고받는 키(개요 5.2절). 만들 때 한 번 정하고 바꾸지 않는다. 유일"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1004" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:wbsNo a owl:DatatypeProperty ;
+    rdfs:label "WBS 번호"@ko ;
+    rdfs:comment "화면에 보이는 작업순서(예: 4.5.3)입니다."@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1010" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskName a owl:DatatypeProperty ;
+    rdfs:label "작업명"@ko ;
+    rdfs:comment "화면 항목명 '작업명'. STAGE 행은 비우고 `wb_stage.stage_name`을 보인다"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1011" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskType a owl:DatatypeProperty ;
+    rdfs:label "작업유형"@ko ;
+    rdfs:comment "화면 항목명 '작업유형'. (2004)"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1012" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskProcKind a owl:DatatypeProperty ;
+    rdfs:label "공정 구분"@ko ;
+    rdfs:comment "화면 항목명 '종류'. (2006)"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1015" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:isLeafTask a owl:DatatypeProperty ;
+    rdfs:label "말단 작업 여부"@ko ;
+    rdfs:comment "하위가 없음"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1019" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskPlanFrom a owl:DatatypeProperty ;
+    rdfs:label "계획 시작일"@ko ;
+    rdfs:comment "화면 항목명 '계획시작, 계획완료'"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1020" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskPlanTo a owl:DatatypeProperty ;
+    rdfs:label "계획 종료일"@ko ;
+    rdfs:comment "화면 항목명 '계획시작, 계획완료'"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1020" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskActFrom a owl:DatatypeProperty ;
+    rdfs:label "실적 시작일"@ko ;
+    rdfs:comment "화면 항목명 '실적시작, 실적완료'. 말단은 03이 준 승인된 값. 요약은 7.3절로 02가 계산"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1027" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskActTo a owl:DatatypeProperty ;
+    rdfs:label "실적 종료일"@ko ;
+    rdfs:comment "화면 항목명 '실적시작, 실적완료'. 말단은 03이 준 승인된 값. 요약은 7.3절로 02가 계산"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1027" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:doneRate a owl:DatatypeProperty ;
+    rdfs:label "진척률(%)"@ko ;
+    rdfs:comment "화면 항목명 '완료율'. 같다. 말단은 정수 값만 들어온다"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1028" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:isCritical a owl:DatatypeProperty ;
+    rdfs:label "주공정 여부"@ko ;
+    rdfs:comment "화면 항목명 '(크리티컬)'"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1026" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:taskStatus a owl:DatatypeProperty ;
+    rdfs:label "작업 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. 3010"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/03-실적과지연.md" ;
+    bq:lines "707" ;
+    bq:checked "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff" .
+
+bq:taskWorkStatus a owl:DatatypeProperty ;
+    rdfs:label "작업 진행"@ko ;
+    rdfs:comment "화면 항목명 '작업상태'. 3020"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/03-실적과지연.md" ;
+    bq:lines "708" ;
+    bq:checked "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff" .
+
+bq:delayType a owl:DatatypeProperty ;
+    rdfs:label "지연 구분"@ko ;
+    rdfs:comment "화면 항목명 '지연 구분'. 3050. 지연이 아니면 비움"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/20-PMS/03-실적과지연.md" ;
+    bq:lines "709" ;
+    bq:checked "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff" .
+
+bq:delayDays a owl:DatatypeProperty ;
+    rdfs:label "지연일수"@ko ;
+    rdfs:comment "화면 항목명 '지연일수'. 지연이 아니면 0"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/20-PMS/03-실적과지연.md" ;
+    bq:lines "710" ;
+    bq:checked "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff" .
+
+bq:judgedOn a owl:DatatypeProperty ;
+    rdfs:label "판정 기준일"@ko ;
+    rdfs:comment "판정 기준일"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/20-PMS/03-실적과지연.md" ;
+    bq:lines "722" ;
+    bq:checked "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff" .
+
+bq:deptCode a owl:DatatypeProperty ;
+    rdfs:label "부서코드"@ko ;
+    rdfs:domain bq:Department ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "78" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:deptName a owl:DatatypeProperty ;
+    rdfs:label "부서명"@ko ;
+    rdfs:domain bq:Department ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "79" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:empNo a owl:DatatypeProperty ;
+    rdfs:label "사번"@ko ;
+    rdfs:comment "외부직원은 `X`로 시작합니다."@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "24" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:empName a owl:DatatypeProperty ;
+    rdfs:label "이름"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "25" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:empGrade a owl:DatatypeProperty ;
+    rdfs:label "직급"@ko ;
+    rdfs:comment "2004"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "34" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:empDuty a owl:DatatypeProperty ;
+    rdfs:label "직책"@ko ;
+    rdfs:comment "2005"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "35" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:empJob a owl:DatatypeProperty ;
+    rdfs:label "직무"@ko ;
+    rdfs:comment "2006"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "36" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:empKind a owl:DatatypeProperty ;
+    rdfs:label "내/외부 사원 구분"@ko ;
+    rdfs:comment "2001"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "27" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:workStatus a owl:DatatypeProperty ;
+    rdfs:label "재직구분"@ko ;
+    rdfs:comment "2003"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "29" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:joinDate a owl:DatatypeProperty ;
+    rdfs:label "입사일"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range xsd:date ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "30" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:custCode a owl:DatatypeProperty ;
+    rdfs:label "거래처코드"@ko ;
+    rdfs:domain bq:BusinessPartner ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "99" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:custName a owl:DatatypeProperty ;
+    rdfs:label "거래처명"@ko ;
+    rdfs:domain bq:BusinessPartner ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "100" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:custClass a owl:DatatypeProperty ;
+    rdfs:label "거래처분류"@ko ;
+    rdfs:comment "1102"@ko ;
+    rdfs:domain bq:BusinessPartner ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "111" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:bizRegNo a owl:DatatypeProperty ;
+    rdfs:label "사업자등록번호"@ko ;
+    rdfs:domain bq:BusinessPartner ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "103" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:itemNo a owl:DatatypeProperty ;
+    rdfs:label "품번"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "210" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:itemName a owl:DatatypeProperty ;
+    rdfs:label "품명"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "211" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:itemSpec a owl:DatatypeProperty ;
+    rdfs:label "규격"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "212" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:material a owl:DatatypeProperty ;
+    rdfs:label "재질"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "234" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:procType a owl:DatatypeProperty ;
+    rdfs:label "조달구분"@ko ;
+    rdfs:comment "1107"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "225" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:pjtItemKind a owl:DatatypeProperty ;
+    rdfs:label "프로젝트품목구분"@ko ;
+    rdfs:comment "1114"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "238" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:drawingNo a owl:DatatypeProperty ;
+    rdfs:label "도면번호"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:string ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "235" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:isLotItem a owl:DatatypeProperty ;
+    rdfs:label "Lot 관리 여부"@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range xsd:boolean ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "227" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:lotNo a owl:DatatypeProperty ;
+    rdfs:label "Lot 번호"@ko ;
+    rdfs:comment "화면 항목명 'LotNo'"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1452" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:makerName a owl:DatatypeProperty ;
+    rdfs:label "제조사"@ko ;
+    rdfs:comment "화면 항목명 '제조사'. 구매납품 행의 제조사"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1456" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:firstInDate a owl:DatatypeProperty ;
+    rdfs:label "최초 입고일"@ko ;
+    rdfs:comment "화면 항목명 '입고일'"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1458" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:isHold a owl:DatatypeProperty ;
+    rdfs:label "보류 여부"@ko ;
+    rdfs:comment "화면 항목명 '보류'. 미결 부적합이 걸린 Lot. 출고·대체 불가"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1468" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:mesVerifyResult a owl:DatatypeProperty ;
+    rdfs:label "MES 용해번호 대조결과"@ko ;
+    rdfs:comment "화면 항목명 'MES대조결과, 성적서 용해번호'. IF-MES-05의 대조결과와 MES가 본 성적서 용해번호(마지막 값)"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1465" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:heatNo a owl:DatatypeProperty ;
+    rdfs:label "용해번호(Heat No.)"@ko ;
+    rdfs:comment "식별표·피스의 heat_no는 실물에 각인된 값입니다. 이음 모재의 용해번호는 `wd_joint.base_a_heat`·`base_b_heat`에 있습니다."@ko ;
+    rdfs:domain bq:Heat ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1453" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:millCertNo a owl:DatatypeProperty ;
+    rdfs:label "밀시트(성적서) 번호"@ko ;
+    rdfs:comment "화면 항목명 '자재성적서번호'. 제조사 시험성적서 번호"@ko ;
+    rdfs:domain bq:MillCertificate ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1454" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:poNo a owl:DatatypeProperty ;
+    rdfs:label "발주번호"@ko ;
+    rdfs:comment "화면 항목명 '발주번호'. `PUPO…`"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "641" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poDate a owl:DatatypeProperty ;
+    rdfs:label "발주일"@ko ;
+    rdfs:comment "화면 항목명 '발주일'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "643" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poLineNo a owl:DatatypeProperty ;
+    rdfs:label "발주 행번호"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "659" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poQty a owl:DatatypeProperty ;
+    rdfs:label "발주수량"@ko ;
+    rdfs:comment "화면 항목명 '발주수량'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "664" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poDueDate a owl:DatatypeProperty ;
+    rdfs:label "납품예정일(현재)"@ko ;
+    rdfs:comment "화면 항목명 '납품예정일'. 현재 값. 06의 구매납기준수율이 입고일과 비교한다"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "662" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poOrigDueDate a owl:DatatypeProperty ;
+    rdfs:label "최초 납품예정일"@ko ;
+    rdfs:comment "화면 항목명 '최초납품예정일'. 첫 저장 값. 바뀌지 않는다"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "663" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poDelvQty a owl:DatatypeProperty ;
+    rdfs:label "납품수량"@ko ;
+    rdfs:comment "화면 항목명 '납품수량, 입고수량'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "669" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poInQty a owl:DatatypeProperty ;
+    rdfs:label "입고수량"@ko ;
+    rdfs:comment "화면 항목명 '납품수량, 입고수량'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "669" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poDelvProgress a owl:DatatypeProperty ;
+    rdfs:label "납품 진행"@ko ;
+    rdfs:comment "화면 항목명 '납품진행상태, 입고진행상태'. 미완료 / 완료"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "670" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poInProgress a owl:DatatypeProperty ;
+    rdfs:label "입고 진행"@ko ;
+    rdfs:comment "화면 항목명 '납품진행상태, 입고진행상태'. 미완료 / 완료"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "670" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poPrice a owl:DatatypeProperty ;
+    rdfs:label "단가"@ko ;
+    rdfs:comment "화면 항목명 '단가 … 금액계'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "665" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poAmount a owl:DatatypeProperty ;
+    rdfs:label "금액"@ko ;
+    rdfs:comment "화면 항목명 '단가 … 금액계'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "665" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poIsStopped a owl:DatatypeProperty ;
+    rdfs:label "중단 여부"@ko ;
+    rdfs:comment "화면 항목명 '중단'"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "672" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvNo a owl:DatatypeProperty ;
+    rdfs:label "납품번호"@ko ;
+    rdfs:comment "화면 항목명 '납품번호'. `PUDelv…`"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "695" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvDate a owl:DatatypeProperty ;
+    rdfs:label "납품일"@ko ;
+    rdfs:comment "화면 항목명 '납품일'"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "697" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvQty a owl:DatatypeProperty ;
+    rdfs:label "납품수량"@ko ;
+    rdfs:comment "화면 항목명 '납품수량'"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "711" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvPassQty a owl:DatatypeProperty ;
+    rdfs:label "합격수량"@ko ;
+    rdfs:comment "화면 항목명 '검사결과'. 03의 구매입고 생성 처리가 채운다(7.6). 04가 수입검사 확정 때 그 처리를 부른다"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "719" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvFailQty a owl:DatatypeProperty ;
+    rdfs:label "불합격수량"@ko ;
+    rdfs:comment "화면 항목명 '검사결과'. 03의 구매입고 생성 처리가 채운다(7.6). 04가 수입검사 확정 때 그 처리를 부른다"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "719" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvInspKind a owl:DatatypeProperty ;
+    rdfs:label "검사구분"@ko ;
+    rdfs:comment "화면 항목명 '검사구분'. 무검사 / 미검사. 기본값은 품목의 수입검사여부 `da_item.in_insp_yn`"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "717" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:delvInProgress a owl:DatatypeProperty ;
+    rdfs:label "입고 진행"@ko ;
+    rdfs:comment "화면 항목명 '입고진행상태'. 미입고 / 입고완료"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "721" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:inNo a owl:DatatypeProperty ;
+    rdfs:label "입고번호"@ko ;
+    rdfs:comment "화면 항목명 '입고번호'. `PUIn…`"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "730" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:inDate a owl:DatatypeProperty ;
+    rdfs:label "입고일"@ko ;
+    rdfs:comment "화면 항목명 '입고일'"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "732" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:inKind a owl:DatatypeProperty ;
+    rdfs:label "입고구분"@ko ;
+    rdfs:comment "화면 항목명 '입고구분'. 일반 / 납품자동 / 검사자동"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "735" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:inQty a owl:DatatypeProperty ;
+    rdfs:label "입고수량"@ko ;
+    rdfs:comment "화면 항목명 '입고수량'"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "745" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:inAmount a owl:DatatypeProperty ;
+    rdfs:label "입고금액"@ko ;
+    rdfs:comment "화면 항목명 '입고단가, 입고금액, 부가세, 금액계'"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "746" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:settleStatus a owl:DatatypeProperty ;
+    rdfs:label "정산 여부"@ko ;
+    rdfs:comment "화면 항목명 '정산여부'. 미정산 / 정산"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "750" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:outNo a owl:DatatypeProperty ;
+    rdfs:label "출고번호"@ko ;
+    rdfs:comment "화면 항목명 '출고번호'. ERP `pj_mat_out.out_no`"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "881" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:outLineNo a owl:DatatypeProperty ;
+    rdfs:label "출고 행번호"@ko ;
+    rdfs:comment "화면 항목명 '행'. ERP `pj_mat_out_row.serl`"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "882" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:outDate a owl:DatatypeProperty ;
+    rdfs:label "출고일"@ko ;
+    rdfs:comment "화면 항목명 '출고일'"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "885" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:outQty a owl:DatatypeProperty ;
+    rdfs:label "출고수량"@ko ;
+    rdfs:comment "화면 항목명 '수량'. 기준단위 수량(개요 C1)"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "893" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:outLotNo a owl:DatatypeProperty ;
+    rdfs:label "Lot 번호"@ko ;
+    rdfs:comment "화면 항목명 'LotNo'. ERP Lot(ERP 04 `lg_lot.lot_no`)"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "890" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:recvStatus a owl:DatatypeProperty ;
+    rdfs:label "MES 수령상태"@ko ;
+    rdfs:comment "화면 항목명 '수령상태'. `3509`"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "901" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:tagNo a owl:DatatypeProperty ;
+    rdfs:label "식별표 번호"@ko ;
+    rdfs:comment "화면 항목명 '식별표 번호'. `MI` + 발행일 YYYYMMDD + 4(01 `next_no('MT_IDTAG', 발행일)`)"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "931" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:tagLotNo a owl:DatatypeProperty ;
+    rdfs:label "Lot 번호"@ko ;
+    rdfs:comment "화면 항목명 'LotNo'. 출고 통지의 값"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "935" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:certHeatNo a owl:DatatypeProperty ;
+    rdfs:label "성적서 용해번호"@ko ;
+    rdfs:comment "화면 항목명 '성적서의 용해번호'. 사람이 성적서를 보고 넣은 값"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "951" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:verifyResult a owl:DatatypeProperty ;
+    rdfs:label "용해번호 대조결과"@ko ;
+    rdfs:comment "화면 항목명 '대조결과'. `3512`"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "952" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:tagStatus a owl:DatatypeProperty ;
+    rdfs:label "식별표 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. `3511`"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "942" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:tagQty a owl:DatatypeProperty ;
+    rdfs:label "수량"@ko ;
+    rdfs:comment "화면 항목명 '수량'. 발행 수량(출고 행의 미식별 수량 이하)"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "938" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:tagRemainQty a owl:DatatypeProperty ;
+    rdfs:label "남은 수량"@ko ;
+    rdfs:comment "화면 항목명 '남은 수량'. qty − used_qty"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "941" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:verifiedAt a owl:DatatypeProperty ;
+    rdfs:label "대조일시"@ko ;
+    rdfs:comment "화면 항목명 '대조한 사람, 대조일시'. `worker_seq`"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "953" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:pieceNo a owl:DatatypeProperty ;
+    rdfs:label "피스 번호"@ko ;
+    rdfs:comment "화면 항목명 '피스 번호'. 식별표 번호 + `-` + 2자리(01 `next_no('MT_PIECE', 부모 = 식별표 번호)`)"@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "988" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:pieceLengthMm a owl:DatatypeProperty ;
+    rdfs:label "길이(mm)"@ko ;
+    rdfs:comment "화면 항목명 '길이(mm)'"@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "998" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:pieceStatus a owl:DatatypeProperty ;
+    rdfs:label "피스 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. `3514`"@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "1001" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:isRemnant a owl:DatatypeProperty ;
+    rdfs:label "잔재 여부"@ko ;
+    rdfs:comment "화면 항목명 '잔재'. 남은 자재"@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "1000" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:planNo a owl:DatatypeProperty ;
+    rdfs:label "생산계획번호"@ko ;
+    rdfs:comment "화면 항목명 '생산계획번호'. ERP 키(ERP 04 `pd_plan.plan_no`). 개요 C2"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "458" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:planQty a owl:DatatypeProperty ;
+    rdfs:label "계획수량"@ko ;
+    rdfs:comment "화면 항목명 '계획수량'. 그 계획 작업지시의 지시수량(공정마다 같다, ERP 04 7.4절)"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "461" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:planStart a owl:DatatypeProperty ;
+    rdfs:label "계획 시작일"@ko ;
+    rdfs:comment "화면 항목명 '생산계획시작일'"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1064" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:planEnd a owl:DatatypeProperty ;
+    rdfs:label "계획 종료일"@ko ;
+    rdfs:comment "화면 항목명 '생산계획완료일'"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1065" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:planDueDate a owl:DatatypeProperty ;
+    rdfs:label "납기일"@ko ;
+    rdfs:comment "화면 항목명 '납기일'"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1066" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:planUnitDueDate a owl:DatatypeProperty ;
+    rdfs:label "호기 납품예정일"@ko ;
+    rdfs:comment "화면 항목명 '호기 납품예정일'. 개요 C2(맞추며 더함). 06 데이터북의 납품예정일 기본값과 `DB-DUE-UNISSUED`가 읽는다. 받을 때마다 바꾼다"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "467" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:planDrawingNo a owl:DatatypeProperty ;
+    rdfs:label "도면번호"@ko ;
+    rdfs:comment "화면 항목명 '도면번호'. 개요 C2. 01 `md_drawing`과 잇는 값"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "471" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woNo a owl:DatatypeProperty ;
+    rdfs:label "작업지시번호"@ko ;
+    rdfs:comment "화면 항목명 '작업지시번호'. ERP 키. YYYYMMDD + 4"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "486" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woDate a owl:DatatypeProperty ;
+    rdfs:label "작업지시일"@ko ;
+    rdfs:comment "화면 항목명 '작업지시일'"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "499" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woQty a owl:DatatypeProperty ;
+    rdfs:label "지시수량"@ko ;
+    rdfs:comment "화면 항목명 '지시수량'"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "497" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woDueDate a owl:DatatypeProperty ;
+    rdfs:label "납기일"@ko ;
+    rdfs:comment "화면 항목명 '납기일'"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "501" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woWorkKind a owl:DatatypeProperty ;
+    rdfs:label "작업구분"@ko ;
+    rdfs:comment "화면 항목명 '작업구분'. ERP 6011 생산계획·재작업"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "496" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woStatusMes a owl:DatatypeProperty ;
+    rdfs:label "작업지시 상태(MES)"@ko ;
+    rdfs:comment "화면 항목명 'MES 상태'. 2501 (4.2절)"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "505" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woStatusErp a owl:DatatypeProperty ;
+    rdfs:label "작업지시 진행상태(ERP)"@ko ;
+    rdfs:comment "화면 항목명 '진행상태'. 작성·완료·취소. `취소`는 취소된 실적·공수가 붙어 지우지 못한 작업지시다(7.2절)"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1095" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:woStepNo a owl:DatatypeProperty ;
+    rdfs:label "공정 순서"@ko ;
+    rdfs:comment "화면 항목명 '순서'. 공정흐름의 순서(10, 20 …). 재작업지시는 NULL(ERP 재작업지시의 순서는 이 칸에 넣지 않고 `rework_step`)"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "488" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woIsLastProc a owl:DatatypeProperty ;
+    rdfs:label "최종공정 여부"@ko ;
+    rdfs:comment "화면 항목명 '최종공정'. 개요 C2"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "490" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woIsStopped a owl:DatatypeProperty ;
+    rdfs:label "중단 여부"@ko ;
+    rdfs:comment "화면 항목명 '중단'. ERP 중단 여부"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "503" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woPlanStart a owl:DatatypeProperty ;
+    rdfs:label "예정 시작일(배분)"@ko ;
+    rdfs:comment "화면 항목명 '예정 시작, 예정 종료'"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "517" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woPlanEnd a owl:DatatypeProperty ;
+    rdfs:label "예정 종료일(배분)"@ko ;
+    rdfs:comment "화면 항목명 '예정 시작, 예정 종료'"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "517" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woStartedAt a owl:DatatypeProperty ;
+    rdfs:label "시작일시"@ko ;
+    rdfs:comment "화면 항목명 '실제 시작'. 첫 `시작` 전이 시각"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "522" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woDoneAt a owl:DatatypeProperty ;
+    rdfs:label "완료일시"@ko ;
+    rdfs:comment "화면 항목명 '완료 수신일시'"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "524" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woGoodQtySum a owl:DatatypeProperty ;
+    rdfs:label "양품수량 합계(ERP)"@ko ;
+    rdfs:comment "화면 항목명 '실적수량'. 양품 누계(실적 저장 때 갱신)"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1097" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:procCode a owl:DatatypeProperty ;
+    rdfs:label "공정코드"@ko ;
+    rdfs:comment "화면 항목명 '공정코드'. P10~P90 (ERP 04 3.3절)"@ko ;
+    rdfs:domain bq:Process ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1330" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:procName a owl:DatatypeProperty ;
+    rdfs:label "공정명"@ko ;
+    rdfs:comment "화면 항목명 '공정명'"@ko ;
+    rdfs:domain bq:Process ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1331" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:isProcInsp a owl:DatatypeProperty ;
+    rdfs:label "공정검사 여부"@ko ;
+    rdfs:comment "화면 항목명 '공정검사여부'"@ko ;
+    rdfs:domain bq:Process ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1333" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:resultNo a owl:DatatypeProperty ;
+    rdfs:label "실적번호"@ko ;
+    rdfs:comment "화면 항목명 '실적번호'. `WR` + 작업일 YYYYMMDD + 4(01 `next_no('PP_RESULT', 작업일)`). 시작 때 채번, 바뀌지 않는다"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "714" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:workDate a owl:DatatypeProperty ;
+    rdfs:label "작업일"@ko ;
+    rdfs:comment "화면 항목명 '작업일'. 시작 시각의 근무일(01 `shift_of`). 야간은 시작한 날"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "723" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:prodQty a owl:DatatypeProperty ;
+    rdfs:label "생산수량"@ko ;
+    rdfs:comment "화면 항목명 '생산수량'. 양품 + 불량"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "737" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:goodQty a owl:DatatypeProperty ;
+    rdfs:label "양품수량"@ko ;
+    rdfs:comment "화면 항목명 '양품수량'"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "738" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:badQty a owl:DatatypeProperty ;
+    rdfs:label "불량수량"@ko ;
+    rdfs:comment "화면 항목명 '불량수량'. 폐기된 단품만(개요 4.3절)"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "739" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:workMin a owl:DatatypeProperty ;
+    rdfs:label "작업시간(분)"@ko ;
+    rdfs:comment "화면 항목명 '작업시간(분)'. 종료 − 시작 − 휴게 − 정지"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "733" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:laborHr a owl:DatatypeProperty ;
+    rdfs:label "작업공수(시간)"@ko ;
+    rdfs:comment "화면 항목명 '작업공수'. 사람별 작업시간 합 ÷ 60 (시간)"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "735" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:workerCnt a owl:DatatypeProperty ;
+    rdfs:label "작업인원"@ko ;
+    rdfs:comment "화면 항목명 '작업인원'. 작업자 행의 서로 다른 사람 수"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "734" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:resultStatus a owl:DatatypeProperty ;
+    rdfs:label "실적상태"@ko ;
+    rdfs:comment "화면 항목명 '실적상태'. `3501` 작업중·종료·취소"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "726" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:isProcDone a owl:DatatypeProperty ;
+    rdfs:label "공정완료 여부"@ko ;
+    rdfs:comment "화면 항목명 '공정완료'. 7.6절"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "741" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:resultLotNo a owl:DatatypeProperty ;
+    rdfs:label "생산 Lot 번호"@ko ;
+    rdfs:comment "화면 항목명 'LotNo'. 생산 LotNo(복사, IF-MES-03)"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "743" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:jointNo a owl:DatatypeProperty ;
+    rdfs:label "이음번호"@ko ;
+    rdfs:comment "화면 항목명 '이음번호'. 01 `next_no('WD_JOINT', parent = 품목 약호 + \"-\" + 이음유형 약호)`"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1005" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointStatus a owl:DatatypeProperty ;
+    rdfs:label "이음 상태"@ko ;
+    rdfs:comment "화면 항목명 '이음상태'. `4504`"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1025" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairRev a owl:DatatypeProperty ;
+    rdfs:label "보수 차수(지금 차수)"@ko ;
+    rdfs:comment "0이면 처음 용접(R0)이고 보수할 때마다 1씩 늘어납니다."@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1026" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:isVoid a owl:DatatypeProperty ;
+    rdfs:label "무효 여부"@ko ;
+    rdfs:comment "화면 항목명 '무효'"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1030" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointLocation a owl:DatatypeProperty ;
+    rdfs:label "위치"@ko ;
+    rdfs:comment "화면 항목명 '위치'. 도면·weld map의 위치 번호"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1012" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldPosition a owl:DatatypeProperty ;
+    rdfs:label "용접 자세"@ko ;
+    rdfs:comment "화면 항목명 '자세'. 예 `5G`"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1013" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:thicknessMm a owl:DatatypeProperty ;
+    rdfs:label "두께(mm)"@ko ;
+    rdfs:comment "화면 항목명 '외경, 두께'"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1014" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:outerDiaMm a owl:DatatypeProperty ;
+    rdfs:label "외경(mm)"@ko ;
+    rdfs:comment "화면 항목명 '외경, 두께'"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1014" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointDrawingNo a owl:DatatypeProperty ;
+    rdfs:label "도면번호"@ko ;
+    rdfs:comment "화면 항목명 '도면번호, 시트'"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1011" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:fitupAt a owl:DatatypeProperty ;
+    rdfs:label "취부일시"@ko ;
+    rdfs:comment "화면 항목명 '취부일시, 용접 완료일시'. 현재 차수"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1028" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldedAt a owl:DatatypeProperty ;
+    rdfs:label "용접 완료일시"@ko ;
+    rdfs:comment "화면 항목명 '취부일시, 용접 완료일시'. 현재 차수"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1028" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:pwhtRequired a owl:DatatypeProperty ;
+    rdfs:label "PWHT 필요 여부"@ko ;
+    rdfs:comment "화면 항목명 'PWHT 요구'. 조합에서, 용접관리가 고칠 수 있음"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1022" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:pwhtDoneAt a owl:DatatypeProperty ;
+    rdfs:label "PWHT 완료일시"@ko ;
+    rdfs:comment "화면 항목명 'PWHT 반영일시'. 보수로 풀리면 NULL"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1024" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:baseAHeat a owl:DatatypeProperty ;
+    rdfs:label "모재 A 용해번호"@ko ;
+    rdfs:comment "화면 항목명 '용해번호 A·B'. 복사"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1018" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:baseBHeat a owl:DatatypeProperty ;
+    rdfs:label "모재 B 용해번호"@ko ;
+    rdfs:comment "화면 항목명 '용해번호 A·B'. 복사"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1018" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:baseAKind a owl:DatatypeProperty ;
+    rdfs:label "모재 A 구분"@ko ;
+    rdfs:comment "화면 항목명 '모재 A·B 구분'. 03 `3515` 피스·식별표·생산Lot"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1015" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:baseANo a owl:DatatypeProperty ;
+    rdfs:label "모재 A 번호"@ko ;
+    rdfs:comment "화면 항목명 '모재 A·B 번호'. 피스 번호 등 복사"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1017" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:baseBNo a owl:DatatypeProperty ;
+    rdfs:label "모재 B 번호"@ko ;
+    rdfs:comment "화면 항목명 '모재 A·B 번호'. 피스 번호 등 복사"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1017" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:lastInspNo a owl:DatatypeProperty ;
+    rdfs:label "마지막 검사번호"@ko ;
+    rdfs:comment "화면 항목명 '최근 검사번호'. 05"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1029" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldRepairRev a owl:DatatypeProperty ;
+    rdfs:label "차수"@ko ;
+    rdfs:comment "화면 항목명 '차수'"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1067" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldStatus a owl:DatatypeProperty ;
+    rdfs:label "용접기록 상태"@ko ;
+    rdfs:comment "화면 항목명 '용접기록상태'. `4522` 진행·완료·취소"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1070" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldStartedAt a owl:DatatypeProperty ;
+    rdfs:label "시작일시"@ko ;
+    rdfs:comment "화면 항목명 '시작'. 첫 패스(가용접 포함)"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1071" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldDoneAt a owl:DatatypeProperty ;
+    rdfs:label "완료일시"@ko ;
+    rdfs:comment "화면 항목명 '완료일시, 완료한 사람'. P04-04"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1072" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:vtJudge a owl:DatatypeProperty ;
+    rdfs:label "육안 판정"@ko ;
+    rdfs:comment "화면 항목명 '육안 판정'. ERP `6034`"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1073" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passNo a owl:DatatypeProperty ;
+    rdfs:label "패스 번호"@ko ;
+    rdfs:comment "화면 항목명 '패스 번호'. 이음·차수 안에서 0(가용접)부터"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1086" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:layerKind a owl:DatatypeProperty ;
+    rdfs:label "층구분"@ko ;
+    rdfs:comment "화면 항목명 '층'. `4505`"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1087" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldProcess a owl:DatatypeProperty ;
+    rdfs:label "용접 프로세스"@ko ;
+    rdfs:comment "화면 항목명 '프로세스'. WPS 층의 값"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1089" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:preheatC a owl:DatatypeProperty ;
+    rdfs:label "예열 온도(°C)"@ko ;
+    rdfs:comment "화면 항목명 '예열, 층간'. 측정값"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1095" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:interpassC a owl:DatatypeProperty ;
+    rdfs:label "층간 온도(°C)"@ko ;
+    rdfs:comment "화면 항목명 '예열, 층간'. 측정값"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1095" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passStartAt a owl:DatatypeProperty ;
+    rdfs:label "시작일시"@ko ;
+    rdfs:comment "화면 항목명 '시작, 끝'"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1098" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passEndAt a owl:DatatypeProperty ;
+    rdfs:label "종료일시"@ko ;
+    rdfs:comment "화면 항목명 '시작, 끝'"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1098" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passStatus a owl:DatatypeProperty ;
+    rdfs:label "패스 상태"@ko ;
+    rdfs:comment "화면 항목명 '패스상태'. `4523`"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1099" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:stampNo a owl:DatatypeProperty ;
+    rdfs:label "스탬프 번호"@ko ;
+    rdfs:comment "화면 항목명 '스탬프'. 예 `W-07`. 이음 옆 각인·표시(B-2-3)"@ko ;
+    rdfs:domain bq:Welder ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "851" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:welderStatus a owl:DatatypeProperty ;
+    rdfs:label "용접사 상태"@ko ;
+    rdfs:comment "화면 항목명 '용접사상태'. `4517` 사용·정지"@ko ;
+    rdfs:domain bq:Welder ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "852" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:welderRegisteredAt a owl:DatatypeProperty ;
+    rdfs:label "등록일"@ko ;
+    rdfs:comment "화면 항목명 '등록일'"@ko ;
+    rdfs:domain bq:Welder ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "853" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:wpsNo a owl:DatatypeProperty ;
+    rdfs:label "WPS 번호"@ko ;
+    rdfs:domain bq:WPS ;
+    rdfs:range xsd:string ;
+    bq:source "plant/mes/backend/mes/modules/wd/models.py" ;
+    bq:lines "89" ;
+    bq:checked "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859" .
+
+bq:wpsTitle a owl:DatatypeProperty ;
+    rdfs:label "WPS 제목"@ko ;
+    rdfs:domain bq:WPS ;
+    rdfs:range xsd:string ;
+    bq:source "plant/mes/backend/mes/modules/wd/models.py" ;
+    bq:lines "90" ;
+    bq:checked "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859" .
+
+bq:wpsRevNo a owl:DatatypeProperty ;
+    rdfs:label "개정 번호"@ko ;
+    rdfs:comment "화면 항목명 'Rev'. 예 `2`"@ko ;
+    rdfs:domain bq:WPS ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "796" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:wpsRevStatus a owl:DatatypeProperty ;
+    rdfs:label "개정 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. 01 `1510`"@ko ;
+    rdfs:domain bq:WPS ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "797" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:wpsEffectiveDate a owl:DatatypeProperty ;
+    rdfs:label "유효일"@ko ;
+    rdfs:comment "화면 항목명 '시행일'"@ko ;
+    rdfs:domain bq:WPS ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "798" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:wpsProcesses a owl:DatatypeProperty ;
+    rdfs:label "용접 프로세스"@ko ;
+    rdfs:comment "화면 항목명 '프로세스'. 층에서 모음"@ko ;
+    rdfs:domain bq:WPS ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "800" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:inspItemCode a owl:DatatypeProperty ;
+    rdfs:label "검사항목코드"@ko ;
+    rdfs:comment "RT·UT·PT·MT 같은 값입니다."@ko ;
+    rdfs:domain bq:InspectionItem ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1369" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:inspItemName a owl:DatatypeProperty ;
+    rdfs:label "검사항목명"@ko ;
+    rdfs:comment "화면 항목명 '검사항목명'"@ko ;
+    rdfs:domain bq:InspectionItem ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1370" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:inspMethod a owl:DatatypeProperty ;
+    rdfs:label "검사방법"@ko ;
+    rdfs:comment "화면 항목명 '검사방법'. VT, PT, MT, RT, UT, 치수 등"@ko ;
+    rdfs:domain bq:InspectionItem ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1372" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:reqRepairRev a owl:DatatypeProperty ;
+    rdfs:label "차수"@ko ;
+    rdfs:comment "화면 항목명 '차수'. 차수마다 따로"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1044" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:extentPct a owl:DatatypeProperty ;
+    rdfs:label "검사 범위(%)"@ko ;
+    rdfs:comment "화면 항목명 '범위(%)'. 100 = 전수"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1046" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqStage a owl:DatatypeProperty ;
+    rdfs:label "검사시점"@ko ;
+    rdfs:comment "화면 항목명 '시점'. `4508` 용접뒤·PWHT뒤"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1047" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqStatus a owl:DatatypeProperty ;
+    rdfs:label "검사 요구 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. `4509`"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1048" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqJudgedAt a owl:DatatypeProperty ;
+    rdfs:label "판정 반영일시"@ko ;
+    rdfs:comment "화면 항목명 '반영일시'"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1051" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqInspNo a owl:DatatypeProperty ;
+    rdfs:label "반영한 검사번호"@ko ;
+    rdfs:comment "화면 항목명 '검사번호'. 예 `QI-2026-00118`"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1050" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:isExtra a owl:DatatypeProperty ;
+    rdfs:label "추가 요구 여부"@ko ;
+    rdfs:comment "화면 항목명 '추가 검사'. 요구에 없던 방법을 05가 검사해 생긴 행"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1052" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqSrcNote a owl:DatatypeProperty ;
+    rdfs:label "생긴 곳"@ko ;
+    rdfs:comment "화면 항목명 '생긴 곳'. 일람표, 보수 복사, 추가"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1053" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:inspNo a owl:DatatypeProperty ;
+    rdfs:label "검사번호"@ko ;
+    rdfs:comment "화면 항목명 '검사번호'. `QI-2026-00118`"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "951" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspDate a owl:DatatypeProperty ;
+    rdfs:label "검사일"@ko ;
+    rdfs:comment "화면 항목명 '검사일'"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "953" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspForm a owl:DatatypeProperty ;
+    rdfs:label "검사형태"@ko ;
+    rdfs:comment "화면 항목명 '검사형태'. `5512`"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "954" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspMode a owl:DatatypeProperty ;
+    rdfs:label "검사방식"@ko ;
+    rdfs:comment "화면 항목명 '검사방식'. `5511`"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "955" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspStage a owl:DatatypeProperty ;
+    rdfs:label "검사시점(초물·중물·종물)"@ko ;
+    rdfs:comment "화면 항목명 '검사시점'. `5510`"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "956" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspJudge a owl:DatatypeProperty ;
+    rdfs:label "검사 판정"@ko ;
+    rdfs:comment "화면 항목명 '판정'. ERP `6034`. 항목 판정에서 계산(하나라도 불합격 → 불합격, 아니고 보류 → 보류, 모두 합격 → 합격)"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "973" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspStatus a owl:DatatypeProperty ;
+    rdfs:label "검사기록 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. `5509`"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "974" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspConfirmedAt a owl:DatatypeProperty ;
+    rdfs:label "확정일시"@ko ;
+    rdfs:comment "화면 항목명 '확정자, 확정일시'"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "975" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspReportNo a owl:DatatypeProperty ;
+    rdfs:label "성적서번호"@ko ;
+    rdfs:comment "화면 항목명 '성적서번호'. 기본 검사번호"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "971" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspRepairRev a owl:DatatypeProperty ;
+    rdfs:label "보수 차수"@ko ;
+    rdfs:comment "화면 항목명 '보수 차수'. 대상 이음 차수의 최댓값. 이음이 없으면 0"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "972" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspParty a owl:DatatypeProperty ;
+    rdfs:label "검사주체"@ko ;
+    rdfs:comment "화면 항목명 '검사주체'. ERP `6032`. 기록 하나에 주체 하나(C4)"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "963" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:witnessKind a owl:DatatypeProperty ;
+    rdfs:label "입회구분"@ko ;
+    rdfs:comment "화면 항목명 '입회구분'. ERP `6033`(포인트구분의 추가 열에서)"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "964" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:erpInspKind a owl:DatatypeProperty ;
+    rdfs:label "검사종류(ERP)"@ko ;
+    rdfs:comment "화면 항목명 '검사종류'. IF-MES-07의 검사종류(6031). MES는 `공정검사`로 보낸다"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1301" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:erpItemJudge a owl:DatatypeProperty ;
+    rdfs:label "항목 판정(ERP)"@ko ;
+    rdfs:comment "화면 항목명 '항목판정'. 합격·불합격·보류"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1304" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:ndeJointNo a owl:DatatypeProperty ;
+    rdfs:label "이음번호"@ko ;
+    rdfs:comment "화면 항목명 '이음번호'. 그때의 값(글)"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1024" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeRepairRev a owl:DatatypeProperty ;
+    rdfs:label "차수"@ko ;
+    rdfs:comment "화면 항목명 '차수'"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1025" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeStage a owl:DatatypeProperty ;
+    rdfs:label "검사시점"@ko ;
+    rdfs:comment "화면 항목명 '시점'. 04 `4508`"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1026" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeJudge a owl:DatatypeProperty ;
+    rdfs:label "판독결과"@ko ;
+    rdfs:comment "화면 항목명 '판독결과'. `5514`"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1031" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:mediaNo a owl:DatatypeProperty ;
+    rdfs:label "필름·매체 번호"@ko ;
+    rdfs:comment "화면 항목명 '필름·영상 번호'. 예 `017-1,017-2`"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1027" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:shotAt a owl:DatatypeProperty ;
+    rdfs:label "촬영일시"@ko ;
+    rdfs:comment "화면 항목명 '촬영 일시'"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1029" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:readAt a owl:DatatypeProperty ;
+    rdfs:label "판독일시"@ko ;
+    rdfs:comment "화면 항목명 '판독일시'"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1037" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:indLocation a owl:DatatypeProperty ;
+    rdfs:label "지시 위치"@ko ;
+    rdfs:comment "화면 항목명 '지시 위치'"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1033" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:indSizeMm a owl:DatatypeProperty ;
+    rdfs:label "지시 크기(mm)"@ko ;
+    rdfs:comment "화면 항목명 '크기(mm)'"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1034" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:judgementName a owl:DatatypeProperty ;
+    rdfs:label "판정 이름"@ko ;
+    rdfs:comment "화면 항목명 '소분류명'. 코드가 이름으로 찾는다(`code(major, name)`)"@ko ;
+    rdfs:domain bq:Judgement ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/01-기본관리.md" ;
+    bq:lines "1114" ;
+    bq:checked "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6" .
+
+bq:defectTypeCode a owl:DatatypeProperty ;
+    rdfs:label "불량유형코드"@ko ;
+    rdfs:domain bq:DefectType ;
+    rdfs:range xsd:string ;
+    bq:source "plant/mes/backend/mes/modules/md/models.py" ;
+    bq:lines "241" ;
+    bq:checked "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef" .
+
+bq:defectTypeName a owl:DatatypeProperty ;
+    rdfs:label "불량유형명"@ko ;
+    rdfs:domain bq:DefectType ;
+    rdfs:range xsd:string ;
+    bq:source "plant/mes/backend/mes/modules/md/models.py" ;
+    bq:lines "242" ;
+    bq:checked "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef" .
+
+bq:ncrNo a owl:DatatypeProperty ;
+    rdfs:label "부적합번호"@ko ;
+    rdfs:comment "화면 항목명 '부적합번호'. 초안은 NULL"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1093" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrIssueDate a owl:DatatypeProperty ;
+    rdfs:label "발행일"@ko ;
+    rdfs:comment "화면 항목명 '발행일'"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1097" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrStatus a owl:DatatypeProperty ;
+    rdfs:label "부적합 상태"@ko ;
+    rdfs:comment "화면 항목명 '상태'. ERP `6036`. 초안은 NULL"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1095" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrDetailStep a owl:DatatypeProperty ;
+    rdfs:label "세부 진행"@ko ;
+    rdfs:comment "화면 항목명 '세부 진행'. `5515`"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1096" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrDispKind a owl:DatatypeProperty ;
+    rdfs:label "처리유형"@ko ;
+    rdfs:comment "화면 항목명 '처리유형'. ERP `6035`. 품질책임자 결정"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1110" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrFoundVia a owl:DatatypeProperty ;
+    rdfs:label "발견경로"@ko ;
+    rdfs:comment "화면 항목명 '발견경로'. `5517`"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1104" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrContent a owl:DatatypeProperty ;
+    rdfs:label "부적합 내용"@ko ;
+    rdfs:comment "화면 항목명 '부적합 내용'"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1106" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrTargetText a owl:DatatypeProperty ;
+    rdfs:label "대상"@ko ;
+    rdfs:comment "화면 항목명 '대상'. 대상 행에서 만든 글(예 \"원주 용접부 HPEV-CW-017\"). ERP `qc_ncr.target_desc`"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1105" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrQty a owl:DatatypeProperty ;
+    rdfs:label "수량"@ko ;
+    rdfs:comment "화면 항목명 '대상수량'"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:decimal ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1115" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrRepairRev a owl:DatatypeProperty ;
+    rdfs:label "결함 차수"@ko ;
+    rdfs:comment "화면 항목명 '보수 차수'. 보수·재작업일 때"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1113" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrClosedDate a owl:DatatypeProperty ;
+    rdfs:label "종결일"@ko ;
+    rdfs:comment "화면 항목명 '종결일'"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:date ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1119" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrIsOpen a owl:DatatypeProperty ;
+    rdfs:label "미결 여부(PMS)"@ko ;
+    rdfs:comment "미결 여부. 5004 플래그로 채운다. 모르는 상태값이면 미결로 둔다"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/20-PMS/05-제조확장.md" ;
+    bq:lines "549" ;
+    bq:checked "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e" .
+
+bq:repairRepairRev a owl:DatatypeProperty ;
+    rdfs:label "보수 차수"@ko ;
+    rdfs:comment "화면 항목명 '차수'. 1, 2, …"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range xsd:integer ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1117" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairStatus a owl:DatatypeProperty ;
+    rdfs:label "보수 상태"@ko ;
+    rdfs:comment "화면 항목명 '보수상태'. `4510`"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range xsd:string ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1122" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairOpenedAt a owl:DatatypeProperty ;
+    rdfs:label "보수 시작일시"@ko ;
+    rdfs:comment "화면 항목명 '열린 일시'. `joint_start_repair`"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1123" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairClosedAt a owl:DatatypeProperty ;
+    rdfs:label "보수 종료일시"@ko ;
+    rdfs:comment "화면 항목명 '닫은 일시'. 합격·불합격·취소"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range xsd:dateTime ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1136" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairOverLimit a owl:DatatypeProperty ;
+    rdfs:label "보수 한도 초과 여부"@ko ;
+    rdfs:comment "화면 항목명 '한도 초과'. 차수 > `wd.repair_max`"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range xsd:boolean ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1124" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:projectCustomer a owl:ObjectProperty ;
+    rdfs:label "매출처"@ko ;
+    rdfs:comment "프로젝트를 발주한 매출처입니다."@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range bq:BusinessPartner ;
+    bq:source "plant/erp/backend/erp/modules/pj/models.py" ;
+    bq:lines "307" ;
+    bq:checked "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10" .
+
+bq:projectPM a owl:ObjectProperty ;
+    rdfs:label "PM"@ko ;
+    rdfs:comment "프로젝트 관리자(PM)입니다."@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range bq:Employee ;
+    bq:source "plant/erp/backend/erp/modules/pj/models.py" ;
+    bq:lines "317" ;
+    bq:checked "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10" .
+
+bq:projectRespDept a owl:ObjectProperty ;
+    rdfs:label "책임부서"@ko ;
+    rdfs:domain bq:Project ;
+    rdfs:range bq:Department ;
+    bq:source "plant/erp/backend/erp/modules/pj/models.py" ;
+    bq:lines "316" ;
+    bq:checked "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10" .
+
+bq:unitOfProject a owl:ObjectProperty ;
+    rdfs:label "호기의 프로젝트"@ko ;
+    rdfs:comment "호기가 속한 프로젝트입니다. ERP는 프로젝트 차수마다 행이 있으므로 지금 차수만 잇습니다."@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1260" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:taskOfProject a owl:ObjectProperty ;
+    rdfs:label "작업의 프로젝트"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range bq:Project ;
+    bq:source "plant/pms/backend/pms/modules/pj/models.py" ;
+    bq:lines "281" ;
+    bq:checked "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20" .
+
+bq:parentTask a owl:ObjectProperty ;
+    rdfs:label "상위 작업"@ko ;
+    rdfs:comment "작업 계층(과제 > 단계 > 모듈 > 작업)의 바로 위 작업입니다."@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range bq:WbsTask ;
+    bq:source "plant/pms/backend/pms/modules/pj/models.py" ;
+    bq:lines "282" ;
+    bq:checked "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20" .
+
+bq:taskUnit a owl:ObjectProperty ;
+    rdfs:label "작업의 호기"@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range bq:Unit ;
+    bq:source "plant/pms/backend/pms/modules/pj/models.py" ;
+    bq:lines "292" ;
+    bq:checked "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20" .
+
+bq:taskState a owl:ObjectProperty ;
+    rdfs:label "작업 판정 행"@ko ;
+    rdfs:comment "PMS 작업 행과 그 작업의 판정 결과 행(같은 작업)을 잇습니다."@ko ;
+    rdfs:domain bq:WbsTask ;
+    rdfs:range bq:WbsTask ;
+    bq:source "docs/설계/20-PMS/02-프로젝트와일정.md" ;
+    bq:lines "1003" ;
+    bq:checked "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e" .
+
+bq:parentDept a owl:ObjectProperty ;
+    rdfs:label "상위부서"@ko ;
+    rdfs:domain bq:Department ;
+    rdfs:range bq:Department ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "81" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:empDept a owl:ObjectProperty ;
+    rdfs:label "소속 부서"@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range bq:Department ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "32" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:empPartner a owl:ObjectProperty ;
+    rdfs:label "외부직원의 소속 회사"@ko ;
+    rdfs:comment "외부직원(소속외근로자)이 소속된 거래처입니다."@ko ;
+    rdfs:domain bq:Employee ;
+    rdfs:range bq:BusinessPartner ;
+    bq:source "plant/erp/backend/erp/modules/hr/models.py" ;
+    bq:lines "42" ;
+    bq:checked "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1" .
+
+bq:itemProject a owl:ObjectProperty ;
+    rdfs:label "품목의 프로젝트"@ko ;
+    rdfs:comment "프로젝트 품목·호기 품목·재료자원 품목이 속한 프로젝트입니다."@ko ;
+    rdfs:domain bq:Item ;
+    rdfs:range bq:Project ;
+    bq:source "plant/erp/backend/erp/modules/da/models.py" ;
+    bq:lines "237" ;
+    bq:checked "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f" .
+
+bq:unitItem a owl:ObjectProperty ;
+    rdfs:label "호기 품목"@ko ;
+    rdfs:comment "호기를 표현하는 품목입니다(품번 = 호기번호)."@ko ;
+    rdfs:domain bq:Unit ;
+    rdfs:range bq:Item ;
+    bq:source "plant/erp/backend/erp/modules/pj/models.py" ;
+    bq:lines "430" ;
+    bq:checked "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10" .
+
+bq:lotItem a owl:ObjectProperty ;
+    rdfs:label "Lot의 품목"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range bq:Item ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1451" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:lotSupplier a owl:ObjectProperty ;
+    rdfs:label "Lot 공급 거래처"@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range bq:BusinessPartner ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1457" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:lotHeat a owl:ObjectProperty ;
+    rdfs:label "Lot의 용해번호"@ko ;
+    rdfs:comment "같은 행의 heat_no 값입니다(히트는 따로 테이블이 없습니다)."@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range bq:Heat ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1446" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:lotMillCert a owl:ObjectProperty ;
+    rdfs:label "Lot의 밀시트"@ko ;
+    rdfs:comment "같은 행의 mill_cert_no 값입니다."@ko ;
+    rdfs:domain bq:Lot ;
+    rdfs:range bq:MillCertificate ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1446" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:poVendor a owl:ObjectProperty ;
+    rdfs:label "발주 거래처"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range bq:BusinessPartner ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "646" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poItem a owl:ObjectProperty ;
+    rdfs:label "발주 품목"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range bq:Item ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "661" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poProject a owl:ObjectProperty ;
+    rdfs:label "발주 프로젝트"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "660" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poUnit a owl:ObjectProperty ;
+    rdfs:label "발주 호기"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "660" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:poBuyer a owl:ObjectProperty ;
+    rdfs:label "발주 담당자"@ko ;
+    rdfs:domain bq:PurchaseOrderLine ;
+    rdfs:range bq:Employee ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "644" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:deliveryOfPoLine a owl:ObjectProperty ;
+    rdfs:label "납품의 발주 줄"@ko ;
+    rdfs:comment "납품 줄의 원천(from_kind = 'PUPO')이 발주 줄입니다."@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range bq:PurchaseOrderLine ;
+    bq:source "plant/erp/backend/erp/modules/pu/po_services.py" ;
+    bq:lines "81-83" ;
+    bq:checked "c55566c081a107ec8bcb81e0d34bb80b47b6cf7db6cad8f49e486edc1598e076" .
+
+bq:deliveryLot a owl:ObjectProperty ;
+    rdfs:label "납품 Lot"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range bq:Lot ;
+    bq:source "plant/erp/backend/erp/modules/pu/models.py" ;
+    bq:lines "294" ;
+    bq:checked "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db" .
+
+bq:deliveryVendor a owl:ObjectProperty ;
+    rdfs:label "납품 거래처"@ko ;
+    rdfs:domain bq:SupplierDelivery ;
+    rdfs:range bq:BusinessPartner ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "699" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:receiptOfDelivery a owl:ObjectProperty ;
+    rdfs:label "입고의 납품 줄"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range bq:SupplierDelivery ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "753" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:receiptLot a owl:ObjectProperty ;
+    rdfs:label "입고 Lot"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range bq:Lot ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "749" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:receiptItem a owl:ObjectProperty ;
+    rdfs:label "입고 품목"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range bq:Item ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "744" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:receiptProject a owl:ObjectProperty ;
+    rdfs:label "입고 프로젝트"@ko ;
+    rdfs:domain bq:GoodsReceipt ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/10-ERP/03-구매외주.md" ;
+    bq:lines "743" ;
+    bq:checked "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4" .
+
+bq:issueItem a owl:ObjectProperty ;
+    rdfs:label "출고 품목"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range bq:Item ;
+    bq:source "plant/mes/backend/mes/modules/mt/models.py" ;
+    bq:lines "36" ;
+    bq:checked "5d5e0d224e38ee353d69237a1b00e596018a1abe70bc952af6f42f60a2390d27" .
+
+bq:issueLot a owl:ObjectProperty ;
+    rdfs:label "출고 Lot"@ko ;
+    rdfs:comment "MES는 Lot 번호 글자만 가지므로 ERP Lot 대장과는 품목과 Lot 번호로 잇습니다."@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range bq:Lot ;
+    bq:source "plant/erp/backend/erp/modules/pj/models.py" ;
+    bq:lines "765" ;
+    bq:checked "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10" .
+
+bq:issueWorkOrder a owl:ObjectProperty ;
+    rdfs:label "출고 작업지시"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "plant/mes/backend/mes/modules/mt/models.py" ;
+    bq:lines "32" ;
+    bq:checked "5d5e0d224e38ee353d69237a1b00e596018a1abe70bc952af6f42f60a2390d27" .
+
+bq:issueProject a owl:ObjectProperty ;
+    rdfs:label "출고 프로젝트"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1521" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:issueUnit a owl:ObjectProperty ;
+    rdfs:label "출고 호기"@ko ;
+    rdfs:domain bq:MaterialIssue ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/10-ERP/02-프로젝트.md" ;
+    bq:lines "1521" ;
+    bq:checked "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1" .
+
+bq:tagOfIssue a owl:ObjectProperty ;
+    rdfs:label "식별표의 출고"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range bq:MaterialIssue ;
+    bq:source "plant/mes/backend/mes/modules/mt/models.py" ;
+    bq:lines "87" ;
+    bq:checked "5d5e0d224e38ee353d69237a1b00e596018a1abe70bc952af6f42f60a2390d27" .
+
+bq:tagItem a owl:ObjectProperty ;
+    rdfs:label "식별표 품목"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range bq:Item ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "934" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:tagWorkOrder a owl:ObjectProperty ;
+    rdfs:label "식별표 작업지시"@ko ;
+    rdfs:domain bq:IdTag ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "943" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:pieceFromTag a owl:ObjectProperty ;
+    rdfs:label "피스의 식별표"@ko ;
+    rdfs:comment "피스를 잘라 낸 식별표 자재입니다."@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range bq:IdTag ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "990" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:parentPiece a owl:ObjectProperty ;
+    rdfs:label "원 피스"@ko ;
+    rdfs:comment "피스를 다시 잘라 만든 경우의 원래 피스입니다."@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range bq:Piece ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "992" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:pieceItem a owl:ObjectProperty ;
+    rdfs:label "피스 품목"@ko ;
+    rdfs:domain bq:Piece ;
+    rdfs:range bq:Item ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "993" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:planItem a owl:ObjectProperty ;
+    rdfs:label "생산계획 품목"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range bq:Item ;
+    bq:source "plant/mes/backend/mes/modules/wo/models.py" ;
+    bq:lines "31" ;
+    bq:checked "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e" .
+
+bq:planProject a owl:ObjectProperty ;
+    rdfs:label "생산계획 프로젝트"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1072" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:planUnit a owl:ObjectProperty ;
+    rdfs:label "생산계획 호기"@ko ;
+    rdfs:domain bq:ProductionPlan ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1072" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:woPlan a owl:ObjectProperty ;
+    rdfs:label "작업지시의 생산계획"@ko ;
+    rdfs:comment "같은 생산계획의 작업지시들은 같은 품목의 공정들입니다(용접 작업지시와 검사 작업지시를 잇는 길)."@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:ProductionPlan ;
+    bq:source "plant/mes/backend/mes/modules/wo/models.py" ;
+    bq:lines "66" ;
+    bq:checked "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e" .
+
+bq:woProcess a owl:ObjectProperty ;
+    rdfs:label "작업지시 공정"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:Process ;
+    bq:source "plant/mes/backend/mes/modules/wo/models.py" ;
+    bq:lines "70" ;
+    bq:checked "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e" .
+
+bq:woItem a owl:ObjectProperty ;
+    rdfs:label "작업지시 품목"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:Item ;
+    bq:source "plant/mes/backend/mes/modules/wo/models.py" ;
+    bq:lines "72" ;
+    bq:checked "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e" .
+
+bq:woProject a owl:ObjectProperty ;
+    rdfs:label "작업지시 프로젝트"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1102" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:woUnit a owl:ObjectProperty ;
+    rdfs:label "작업지시 호기"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1102" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:woTask a owl:ObjectProperty ;
+    rdfs:label "작업지시 WBS 작업"@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:WbsTask ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "315" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:reworkOf a owl:ObjectProperty ;
+    rdfs:label "원 작업지시"@ko ;
+    rdfs:comment "재작업지시가 가리키는 원래 작업지시입니다."@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "507" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:woNcr a owl:ObjectProperty ;
+    rdfs:label "재작업지시의 부적합"@ko ;
+    rdfs:comment "부적합 처리로 만든 재작업지시가 가리키는 부적합입니다."@ko ;
+    rdfs:domain bq:WorkOrder ;
+    rdfs:range bq:NonConformance ;
+    bq:source "docs/설계/30-MES/02-작업지시.md" ;
+    bq:lines "509" ;
+    bq:checked "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" .
+
+bq:resultOfWo a owl:ObjectProperty ;
+    rdfs:label "실적의 작업지시"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "plant/mes/backend/mes/modules/pp/models.py" ;
+    bq:lines "32" ;
+    bq:checked "b159259cf6a01b9fe4ab7970683be94847dc8c40f2de512c8c3081978b631b46" .
+
+bq:resultRepWorker a owl:ObjectProperty ;
+    rdfs:label "대표 작업자"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range bq:Employee ;
+    bq:source "docs/설계/30-MES/03-POP실적과자재.md" ;
+    bq:lines "736" ;
+    bq:checked "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd" .
+
+bq:resultDefectType a owl:ObjectProperty ;
+    rdfs:label "불량유형"@ko ;
+    rdfs:domain bq:WorkResult ;
+    rdfs:range bq:DefectType ;
+    bq:source "plant/mes/backend/mes/modules/pp/models.py" ;
+    bq:lines "56" ;
+    bq:checked "b159259cf6a01b9fe4ab7970683be94847dc8c40f2de512c8c3081978b631b46" .
+
+bq:jointWorkOrder a owl:ObjectProperty ;
+    rdfs:label "이음의 용접 작업지시"@ko ;
+    rdfs:comment "처음 용접(R0)의 작업지시입니다. 보수 용접의 작업지시는 보수(wd_repair.rework_wo_seq)에 있습니다."@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1009" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointItem a owl:ObjectProperty ;
+    rdfs:label "이음의 품목"@ko ;
+    rdfs:comment "이음이 있는 제작 품목(모듈)입니다."@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:Item ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1008" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointWps a owl:ObjectProperty ;
+    rdfs:label "이음의 WPS 개정"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:WPS ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1020" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointProject a owl:ObjectProperty ;
+    rdfs:label "이음의 프로젝트"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "325" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:jointUnit a owl:ObjectProperty ;
+    rdfs:label "이음의 호기"@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "325" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:jointBasePiece a owl:ObjectProperty ;
+    rdfs:label "모재 피스"@ko ;
+    rdfs:comment "모재 A·B 중 구분이 `피스`인 쪽이 가리키는 피스입니다."@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:Piece ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1016" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointBaseTag a owl:ObjectProperty ;
+    rdfs:label "모재 식별표"@ko ;
+    rdfs:comment "모재 A·B 중 구분이 `식별표`인 쪽이 가리키는 식별표입니다."@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:IdTag ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1016" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:jointOpenRepair a owl:ObjectProperty ;
+    rdfs:label "열린 보수"@ko ;
+    rdfs:comment "지금 열려 있는 보수 차수입니다. 보수 차수의 판정이 닫히면 비워집니다."@ko ;
+    rdfs:domain bq:WeldJoint ;
+    rdfs:range bq:Repair ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1027" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldOfJoint a owl:ObjectProperty ;
+    rdfs:label "용접 기록의 이음"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range bq:WeldJoint ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1066" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:weldWorkOrder a owl:ObjectProperty ;
+    rdfs:label "용접 기록의 작업지시"@ko ;
+    rdfs:domain bq:WeldRecord ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1068" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passOfWeld a owl:ObjectProperty ;
+    rdfs:label "패스의 용접 기록"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range bq:WeldRecord ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1085" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passWelder a owl:ObjectProperty ;
+    rdfs:label "패스 용접사"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range bq:Welder ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1088" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passWps a owl:ObjectProperty ;
+    rdfs:label "패스의 WPS 개정"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range bq:WPS ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1090" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:passResult a owl:ObjectProperty ;
+    rdfs:label "패스의 생산실적"@ko ;
+    rdfs:domain bq:WeldPass ;
+    rdfs:range bq:WorkResult ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1097" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:welderPerson a owl:ObjectProperty ;
+    rdfs:label "용접사인 직원"@ko ;
+    rdfs:domain bq:Welder ;
+    rdfs:range bq:Employee ;
+    bq:source "plant/mes/backend/mes/modules/wd/models.py" ;
+    bq:lines "201" ;
+    bq:checked "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859" .
+
+bq:reqOfJoint a owl:ObjectProperty ;
+    rdfs:label "검사 요구의 이음"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range bq:WeldJoint ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1043" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqInspItem a owl:ObjectProperty ;
+    rdfs:label "검사 요구의 검사항목"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range bq:InspectionItem ;
+    bq:source "plant/mes/backend/mes/modules/wd/models.py" ;
+    bq:lines "509" ;
+    bq:checked "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859" .
+
+bq:reqInspection a owl:ObjectProperty ;
+    rdfs:label "판정을 반영한 검사"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range bq:Inspection ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1049" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:reqJudgement a owl:ObjectProperty ;
+    rdfs:label "검사 요구 상태 값"@ko ;
+    rdfs:domain bq:InspectionRequirement ;
+    rdfs:range bq:Judgement ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1048" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:inspWorkOrder a owl:ObjectProperty ;
+    rdfs:label "검사한 작업지시"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "957" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspPlan a owl:ObjectProperty ;
+    rdfs:label "검사의 생산계획"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:ProductionPlan ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "958" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspProcess a owl:ObjectProperty ;
+    rdfs:label "검사 공정"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:Process ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "959" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspInspector a owl:ObjectProperty ;
+    rdfs:label "검사자"@ko ;
+    rdfs:comment "검사주체가 `자체`일 때의 검사자(MES 작업자)입니다."@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:Employee ;
+    bq:source "plant/mes/backend/mes/modules/qi/outbound.py" ;
+    bq:lines "72-75" ;
+    bq:checked "44a1f57136272ab01a4d4b9c6de0f8456037cc8164acadd2e6f26e12bf7ec390" .
+
+bq:inspFirstNcr a owl:ObjectProperty ;
+    rdfs:label "검사에서 발행한 첫 부적합"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:NonConformance ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "978" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspJudgement a owl:ObjectProperty ;
+    rdfs:label "검사 판정 값"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:Judgement ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "973" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:inspInspItem a owl:ObjectProperty ;
+    rdfs:label "검사항목(ERP 검사 줄)"@ko ;
+    rdfs:comment "ERP 공정검사는 검사항목마다 한 줄입니다."@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:InspectionItem ;
+    bq:source "docs/설계/10-ERP/04-생산품질물류.md" ;
+    bq:lines "1302" ;
+    bq:checked "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9" .
+
+bq:inspProject a owl:ObjectProperty ;
+    rdfs:label "검사 프로젝트"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "325" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:inspUnit a owl:ObjectProperty ;
+    rdfs:label "검사 호기"@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "325" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:ndeOfInspection a owl:ObjectProperty ;
+    rdfs:label "판독 결과의 검사"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range bq:Inspection ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1022" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeJoint a owl:ObjectProperty ;
+    rdfs:label "판독한 이음"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range bq:WeldJoint ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1023" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeDefectType a owl:ObjectProperty ;
+    rdfs:label "판독 결함 종류"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range bq:DefectType ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1032" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeJudgement a owl:ObjectProperty ;
+    rdfs:label "판독결과 값"@ko ;
+    rdfs:domain bq:NdeJointResult ;
+    rdfs:range bq:Judgement ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1031" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ndeInspItem a owl:ObjectProperty ;
+    rdfs:label "비파괴검사의 검사항목"@ko ;
+    rdfs:comment "비파괴검사 기록의 검사항목(RT·UT 등)입니다. 비파괴검사 머리(qi_nde)를 거칩니다."@ko ;
+    rdfs:domain bq:Inspection ;
+    rdfs:range bq:InspectionItem ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "950" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:defectInspItem a owl:ObjectProperty ;
+    rdfs:label "불량유형의 검사항목"@ko ;
+    rdfs:domain bq:DefectType ;
+    rdfs:range bq:InspectionItem ;
+    bq:source "plant/mes/backend/mes/modules/md/models.py" ;
+    bq:lines "243" ;
+    bq:checked "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef" .
+
+bq:ncrFoundInspection a owl:ObjectProperty ;
+    rdfs:label "발견 검사"@ko ;
+    rdfs:comment "부적합을 발견한 검사입니다."@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:Inspection ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1103" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrDefectType a owl:ObjectProperty ;
+    rdfs:label "부적합 불량유형"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:DefectType ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1107" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrWorkOrder a owl:ObjectProperty ;
+    rdfs:label "결함 작업지시"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1100" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrReworkWo a owl:ObjectProperty ;
+    rdfs:label "재작업지시"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1116" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrTargetJoint a owl:ObjectProperty ;
+    rdfs:label "부적합 대상 이음"@ko ;
+    rdfs:comment "부적합 대상(nc_ncr_target) 중 구분이 `이음`인 줄의 이음입니다."@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:WeldJoint ;
+    bq:source "docs/설계/30-MES/05-검사와부적합.md" ;
+    bq:lines "1092" ;
+    bq:checked "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689" .
+
+bq:ncrProject a owl:ObjectProperty ;
+    rdfs:label "부적합 프로젝트"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:Project ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "325" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:ncrUnit a owl:ObjectProperty ;
+    rdfs:label "부적합 호기"@ko ;
+    rdfs:domain bq:NonConformance ;
+    rdfs:range bq:Unit ;
+    bq:source "docs/설계/30-MES/00-개요.md" ;
+    bq:lines "325" ;
+    bq:checked "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86" .
+
+bq:repairOfJoint a owl:ObjectProperty ;
+    rdfs:label "보수의 이음"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range bq:WeldJoint ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1116" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairNcr a owl:ObjectProperty ;
+    rdfs:label "보수의 부적합"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range bq:NonConformance ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1118" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairReworkWo a owl:ObjectProperty ;
+    rdfs:label "보수 작업지시"@ko ;
+    rdfs:comment "보수 용접을 하는 재작업지시입니다."@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range bq:WorkOrder ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1120" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .
+
+bq:repairWeld a owl:ObjectProperty ;
+    rdfs:label "보수 용접 기록"@ko ;
+    rdfs:domain bq:Repair ;
+    rdfs:range bq:WeldRecord ;
+    bq:source "docs/설계/30-MES/04-용접관리.md" ;
+    bq:lines "1134" ;
+    bq:checked "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" .

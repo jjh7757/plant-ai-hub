@@ -1,0 +1,3 @@
+# 시드로 만든 sqlite 파일과 만드는 중의 부산물(첨부·메일 기록·로그)은 커밋하지 않는다. 다시 만드는 법은 build_db.py, 해시는 MANIFEST.toml
+db/
+.venv/

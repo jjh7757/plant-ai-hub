@@ -1,0 +1,1070 @@
+# 코드 컬럼과 코드 값(업무 질의 온톨로지). 판정·상태·구분 같은 값은 7자리 코드(대분류 4자리 + 순번 3자리)로 저장됩니다.
+# 대분류 번호는 시스템마다 뜻이 다릅니다(예: ERP 2003 = 재직구분, PMS 2003 = 프로젝트 구분). 반드시 시스템과 함께 봅니다.
+#
+# [[code_table]]   시스템의 코드표. 코드값 컬럼, 묶음(대분류) 컬럼, 이름 컬럼.
+# [[code_column]]  코드 컬럼 하나가 어느 묶음인지와 그 묶음의 값 전체(코드값 = 이름). meaning은 업무에 중요한 값의 뜻입니다.
+#                  source는 그 컬럼이 이 묶음이라는 근거, also는 묶음을 정의한 seed와 뜻의 근거입니다.
+
+
+[[code_table]]
+system = "erp"
+table = "sy_minor_code"
+code_column = "minor_cd"
+group_column = "major_cd"
+name_column = "minor_name"
+group_table = "sy_major_code"
+group_name_column = "major_name"
+source = "plant/erp/backend/erp/modules/sy/models.py"
+lines = "359-373"
+checked = "8ff7e4da6a5222d36fd30b063b624754e7d8f3ed8fe1044f89181541307241c9"
+
+[[code_table]]
+system = "mes"
+table = "sy_code"
+code_column = "code_cd"
+group_column = "major_cd"
+name_column = "code_name"
+group_table = "sy_code_major"
+group_name_column = "major_name"
+source = "plant/mes/backend/mes/modules/sy/models.py"
+lines = "303-320"
+checked = "86bbbf888216bc0cb5056d8bbd1d701918e919a576c4cf68f5fea25d7b98fe7d"
+
+[[code_table]]
+system = "pms"
+table = "sy_code"
+code_column = "code_cd"
+group_column = "major_cd"
+name_column = "code_name"
+group_table = "sy_code_major"
+group_name_column = "major_name"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "44-54"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[code_column]]
+system = "erp"
+table = "pj_project"
+column = "status_cd"
+property = "bq:projectErpStatus"
+group = "7003"
+group_name = "프로젝트진행구분"
+values = ["7003001 = 작성", "7003002 = 확정", "7003003 = 완료", "7003004 = 중단"]
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1190"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+also = [{ source = "plant/erp/backend/erp/modules/pj/seed/s600_pj_codes.py", lines = "20", checked = "821feced00f8d9c407a2236689ce33af0482b7c67bad6c0185b551f73b2da6d4" }]
+
+[[code_column]]
+system = "pms"
+table = "pj_project"
+column = "status_cd"
+property = "bq:projectPmsStatus"
+group = "2001"
+group_name = "프로젝트 상태 (판정 상태)"
+values = ["2001001 = 시작전", "2001002 = 진행중", "2001003 = 지연", "2001004 = 종료", "2001005 = 홀드"]
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "805"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+also = [{ source = "plant/pms/backend/pms/modules/pj/seed/s200_codes.py", lines = "20", checked = "4a7f9b4e278be755688512047bc621e8d7618099c01ad0299c253477f446d996" }]
+
+[[code_column]]
+system = "pms"
+table = "pj_project"
+column = "mgmt_status_cd"
+property = "bq:projectMgmtStatus"
+group = "2002"
+group_name = "관리 상태"
+values = ["2002001 = 진행", "2002002 = 홀드", "2002003 = 종료"]
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "804"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+also = [{ source = "plant/pms/backend/pms/modules/pj/seed/s200_codes.py", lines = "21", checked = "4a7f9b4e278be755688512047bc621e8d7618099c01ad0299c253477f446d996" }]
+
+[[code_column]]
+system = "pms"
+table = "mf_unit"
+column = "due_judge_cd"
+property = "bq:dueJudge"
+group = "5008"
+group_name = "납기 판정"
+values = ["5008001 = 예정", "5008002 = 주의", "5008003 = 위험", "5008004 = 지연", "5008005 = 준수", "5008006 = 지연납품"]
+meaning = ["예정: 그 밖의 미납품 호기입니다.", "주의: 출하 여유가 경고 기준보다 작고 납품예정일이 가깝습니다.", "위험: 출하 여유가 0보다 작습니다.", "지연: 기준일이 현재 납품예정일을 지났고 아직 납품하지 않았습니다.", "준수: 납품일이 기준 납기 이내였습니다.", "지연납품: 기준 납기를 넘겨 납품했습니다."]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "433"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+also = [{ source = "plant/pms/backend/pms/modules/mf/seed/s500_codes.py", lines = "40", checked = "122a663682c84316cdeecc6b8b9e11954842787cc0f04fb52e9acba4cd3b6f96" }, { source = "plant/pms/backend/pms/modules/mf/due.py", lines = "6-7", checked = "af002e5f67b42ee4d88df705f68a1898044dcb22893d6bb1ee7a2841608cbb13" }]
+
+[[code_column]]
+system = "pms"
+table = "wb_task"
+column = "task_type_cd"
+property = "bq:taskType"
+group = "2004"
+group_name = "작업유형"
+values = ["2004001 = PROJECT", "2004002 = STAGE", "2004003 = 모듈", "2004004 = TASK"]
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1012"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+also = [{ source = "plant/pms/backend/pms/modules/pj/seed/s200_codes.py", lines = "23", checked = "4a7f9b4e278be755688512047bc621e8d7618099c01ad0299c253477f446d996" }]
+
+[[code_column]]
+system = "pms"
+table = "wb_task"
+column = "proc_cd"
+property = "bq:taskProcKind"
+group = "2006"
+group_name = "공정 구분"
+values = ["2006001 = 설계", "2006002 = 구매", "2006003 = 조립", "2006004 = 용접", "2006005 = 검사", "2006006 = 출하", "2006007 = 기타"]
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1015"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+also = [{ source = "plant/pms/backend/pms/modules/pj/seed/s200_codes.py", lines = "25", checked = "4a7f9b4e278be755688512047bc621e8d7618099c01ad0299c253477f446d996" }]
+
+[[code_column]]
+system = "pms"
+table = "wk_task_state"
+column = "status_cd"
+property = "bq:taskStatus"
+group = "3010"
+group_name = "작업 상태"
+values = ["3010001 = 시작전", "3010002 = 진행중", "3010003 = 지연", "3010004 = 완료"]
+meaning = ["지연: 판정 기준일에 계획 시작일이 지났는데 실적 시작이 없거나(착수지연), 계획 종료일이 지났는데 완료되지 않았습니다(완료지연).", "완료: 진척률이 100%입니다."]
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "707"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+also = [{ source = "plant/pms/backend/pms/modules/wk/seed/s300_codes.py", lines = "23", checked = "370c4f24c486e25924feb2c063abf5e39d681167c9f532a9753bf65edf4bef83" }, { source = "plant/pms/backend/pms/modules/wk/judge.py", lines = "34-52", checked = "90b9973bb2e2da3db709819bcfb6f6c7aa8c3b6583c69a4ec6359e1c6d74f28e" }]
+
+[[code_column]]
+system = "pms"
+table = "wb_task"
+column = "status_cd"
+property = "bq:taskStatus"
+group = "3010"
+group_name = "작업 상태"
+values = ["3010001 = 시작전", "3010002 = 진행중", "3010003 = 지연", "3010004 = 완료"]
+meaning = ["지연: 판정 기준일에 계획 시작일이 지났는데 실적 시작이 없거나(착수지연), 계획 종료일이 지났는데 완료되지 않았습니다(완료지연).", "완료: 진척률이 100%입니다."]
+source = "plant/pms/backend/pms/modules/wk/seed/s300_codes.py"
+lines = "23"
+checked = "370c4f24c486e25924feb2c063abf5e39d681167c9f532a9753bf65edf4bef83"
+also = [{ source = "plant/pms/backend/pms/modules/wk/judge.py", lines = "34-52", checked = "90b9973bb2e2da3db709819bcfb6f6c7aa8c3b6583c69a4ec6359e1c6d74f28e" }]
+
+[[code_column]]
+system = "pms"
+table = "wk_task_state"
+column = "work_status_cd"
+property = "bq:taskWorkStatus"
+group = "3020"
+group_name = "작업 진행"
+values = ["3020001 = 시작전", "3020002 = 정상진행", "3020003 = 지연진행", "3020004 = 완료"]
+meaning = ["지연진행: 시작한 작업의 진척률이 계획 진척률보다 낮거나 계획 종료일이 지났습니다."]
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "708"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+also = [{ source = "plant/pms/backend/pms/modules/wk/seed/s300_codes.py", lines = "24", checked = "370c4f24c486e25924feb2c063abf5e39d681167c9f532a9753bf65edf4bef83" }, { source = "plant/pms/backend/pms/modules/wk/judge.py", lines = "34-52", checked = "90b9973bb2e2da3db709819bcfb6f6c7aa8c3b6583c69a4ec6359e1c6d74f28e" }]
+
+[[code_column]]
+system = "pms"
+table = "wb_task"
+column = "prog_status_cd"
+property = "bq:taskWorkStatus"
+group = "3020"
+group_name = "작업 진행"
+values = ["3020001 = 시작전", "3020002 = 정상진행", "3020003 = 지연진행", "3020004 = 완료"]
+meaning = ["지연진행: 시작한 작업의 진척률이 계획 진척률보다 낮거나 계획 종료일이 지났습니다."]
+source = "plant/pms/backend/pms/modules/wk/seed/s300_codes.py"
+lines = "24"
+checked = "370c4f24c486e25924feb2c063abf5e39d681167c9f532a9753bf65edf4bef83"
+also = [{ source = "plant/pms/backend/pms/modules/wk/judge.py", lines = "34-52", checked = "90b9973bb2e2da3db709819bcfb6f6c7aa8c3b6583c69a4ec6359e1c6d74f28e" }]
+
+[[code_column]]
+system = "pms"
+table = "wk_task_state"
+column = "delay_type_cd"
+property = "bq:delayType"
+group = "3050"
+group_name = "지연 구분"
+values = ["3050001 = 착수지연", "3050002 = 완료지연"]
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "709"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+also = [{ source = "plant/pms/backend/pms/modules/wk/seed/s300_codes.py", lines = "27", checked = "370c4f24c486e25924feb2c063abf5e39d681167c9f532a9753bf65edf4bef83" }]
+
+[[code_column]]
+system = "erp"
+table = "hr_emp"
+column = "grade"
+property = "bq:empGrade"
+group = "2004"
+group_name = "직급"
+values = ["2004001 = 사원", "2004002 = 주임", "2004003 = 대리", "2004004 = 과장", "2004005 = 차장", "2004006 = 부장", "2004007 = 이사", "2004008 = 상무", "2004009 = 전무", "2004010 = 대표이사"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "34"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+also = [{ source = "plant/erp/backend/erp/modules/sy/seed/s100_codes.py", lines = "60", checked = "e1d1b4eeb55da66754c6a943815f1c581a7c83879d7ddbc00c598a6b3c4b8eb7" }]
+
+[[code_column]]
+system = "pms"
+table = "sy_user"
+column = "grade_cd"
+property = "bq:empGrade"
+group = "1003"
+group_name = "직급"
+values = ["1003001 = 대리", "1003002 = 부장", "1003003 = 과장", "1003004 = 사원", "1003005 = 주임", "1003006 = 대표이사", "1003007 = 상무", "1003008 = 차장"]
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "130"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+also = [{ source = "plant/pms/backend/pms/modules/sy/seed/s100_codes.py", lines = "91", checked = "66f8e7264c62269a8555512a58cb074a720fbf2bec3ead8a0204173e8d11691f" }]
+
+[[code_column]]
+system = "erp"
+table = "hr_emp"
+column = "duty"
+property = "bq:empDuty"
+group = "2005"
+group_name = "직책"
+values = ["2005001 = 팀원", "2005002 = 파트장", "2005003 = 팀장", "2005004 = 공장장", "2005005 = 본부장", "2005006 = 대표"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "35"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+also = [{ source = "plant/erp/backend/erp/modules/sy/seed/s100_codes.py", lines = "61", checked = "e1d1b4eeb55da66754c6a943815f1c581a7c83879d7ddbc00c598a6b3c4b8eb7" }]
+
+[[code_column]]
+system = "pms"
+table = "sy_user"
+column = "duty_cd"
+property = "bq:empDuty"
+group = "1004"
+group_name = "직책"
+values = ["1004001 = 팀원", "1004002 = 팀장", "1004003 = 대표", "1004004 = 본부장", "1004005 = 파트장"]
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "131"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+also = [{ source = "plant/pms/backend/pms/modules/sy/seed/s100_codes.py", lines = "93", checked = "66f8e7264c62269a8555512a58cb074a720fbf2bec3ead8a0204173e8d11691f" }]
+
+[[code_column]]
+system = "erp"
+table = "hr_emp"
+column = "job"
+property = "bq:empJob"
+group = "2006"
+group_name = "직무"
+values = ["2006001 = 영업", "2006002 = PM", "2006003 = 기계설계", "2006004 = 전기설계", "2006005 = 구매", "2006006 = 생산관리", "2006007 = 제관", "2006008 = 용접", "2006009 = 조립", "2006010 = 품질검사", "2006011 = NDE", "2006012 = 회계", "2006013 = 인사", "2006014 = 정보보안"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "36"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+also = [{ source = "plant/erp/backend/erp/modules/sy/seed/s100_codes.py", lines = "62", checked = "e1d1b4eeb55da66754c6a943815f1c581a7c83879d7ddbc00c598a6b3c4b8eb7" }]
+
+[[code_column]]
+system = "mes"
+table = "md_worker"
+column = "job"
+property = "bq:empJob"
+group = "2006"
+group_name = "직무"
+values = ["2006001 = 영업", "2006002 = PM", "2006003 = 기계설계", "2006004 = 전기설계", "2006005 = 구매", "2006006 = 생산관리", "2006007 = 제관", "2006008 = 용접", "2006009 = 조립", "2006010 = 품질검사", "2006011 = NDE", "2006012 = 회계", "2006013 = 인사", "2006014 = 정보보안"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1288"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "71", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "erp"
+table = "hr_emp"
+column = "emp_kind"
+property = "bq:empKind"
+group = "2001"
+group_name = "내/외부사원유형"
+values = ["2001001 = 내부사원", "2001002 = 외부사원"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "27"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+also = [{ source = "plant/erp/backend/erp/modules/hr/seed/s400_people.py", lines = "100", checked = "4d05a63fb045032a7639b1333cd64953c90611713ed378839faea9d57d7c17da" }]
+
+[[code_column]]
+system = "mes"
+table = "md_worker"
+column = "emp_kind"
+property = "bq:empKind"
+group = "2001"
+group_name = "내/외부사원유형"
+values = ["2001001 = 내부사원", "2001002 = 외부사원"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1290"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+also = [{ source = "plant/mes/backend/mes/modules/md/seed/s300_workers.py", lines = "69", checked = "04f429109211fcd60ed99407d71b86fc188c4d2d3a3df5960b509650c442e022" }]
+
+[[code_column]]
+system = "erp"
+table = "hr_emp"
+column = "work_status"
+property = "bq:workStatus"
+group = "2003"
+group_name = "재직구분"
+values = ["2003001 = 재직", "2003002 = 휴직", "2003003 = 퇴직"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "29"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+also = [{ source = "plant/erp/backend/erp/modules/hr/seed/s400_people.py", lines = "106", checked = "4d05a63fb045032a7639b1333cd64953c90611713ed378839faea9d57d7c17da" }]
+
+[[code_column]]
+system = "mes"
+table = "md_worker"
+column = "work_status"
+property = "bq:workStatus"
+group = "2003"
+group_name = "재직구분"
+values = ["2003001 = 재직", "2003002 = 휴직", "2003003 = 퇴직"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1292"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+also = [{ source = "plant/mes/backend/mes/modules/md/seed/s300_workers.py", lines = "70", checked = "04f429109211fcd60ed99407d71b86fc188c4d2d3a3df5960b509650c442e022" }]
+
+[[code_column]]
+system = "erp"
+table = "da_cust"
+column = "cust_class"
+property = "bq:custClass"
+group = "1102"
+group_name = "거래처분류"
+values = ["1102001 = 발전사", "1102002 = EPC", "1102003 = 소재공급", "1102004 = 가공외주", "1102005 = 검사용역", "1102006 = 사내협력사"]
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "111"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+also = [{ source = "plant/erp/backend/erp/modules/da/seed/s520_wh.py", lines = "30", checked = "c8bc98a4257dfba5b034348b0305391fae9a8f7d85b11fe64212da05069e401b" }]
+
+[[code_column]]
+system = "mes"
+table = "md_cust"
+column = "cust_class"
+property = "bq:custClass"
+group = "1102"
+group_name = "거래처분류"
+values = ["1102001 = 발전사", "1102002 = EPC", "1102003 = 소재공급", "1102004 = 가공외주", "1102005 = 검사용역", "1102006 = 사내협력사"]
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "72"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "74", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "erp"
+table = "da_item"
+column = "proc_type"
+property = "bq:procType"
+group = "1107"
+group_name = "품목조달구분"
+values = ["1107001 = 사내제작", "1107002 = 구매", "1107003 = 외주제작"]
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "225"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+also = [{ source = "plant/erp/backend/erp/modules/sy/seed/s100_codes.py", lines = "47", checked = "e1d1b4eeb55da66754c6a943815f1c581a7c83879d7ddbc00c598a6b3c4b8eb7" }]
+
+[[code_column]]
+system = "mes"
+table = "md_item"
+column = "proc_type"
+property = "bq:procType"
+group = "1107"
+group_name = "품목조달구분"
+values = ["1107001 = 사내제작", "1107002 = 구매", "1107003 = 외주제작"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1311"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+also = [{ source = "plant/mes/backend/mes/modules/md/seed/s210_items.py", lines = "56", checked = "f6bee702ad7bcdebda0de86f6e8c9141c037d4aafbdcc72e3487ecaf5de57954" }]
+
+[[code_column]]
+system = "erp"
+table = "da_item"
+column = "pjt_item_kind"
+property = "bq:pjtItemKind"
+group = "1114"
+group_name = "프로젝트품목구분"
+values = ["1114001 = 프로젝트품목", "1114002 = 호기품목", "1114003 = 재료자원품목", "1114004 = 유형품목"]
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "238"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+also = [{ source = "plant/erp/backend/erp/modules/sy/seed/s100_codes.py", lines = "54", checked = "e1d1b4eeb55da66754c6a943815f1c581a7c83879d7ddbc00c598a6b3c4b8eb7" }]
+
+[[code_column]]
+system = "mes"
+table = "md_item"
+column = "pjt_item_kind"
+property = "bq:pjtItemKind"
+group = "1114"
+group_name = "프로젝트품목구분"
+values = ["1114001 = 프로젝트품목", "1114002 = 호기품목", "1114003 = 재료자원품목", "1114004 = 유형품목"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1318"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+also = [{ source = "plant/mes/backend/mes/modules/md/seed/s210_items.py", lines = "58", checked = "f6bee702ad7bcdebda0de86f6e8c9141c037d4aafbdcc72e3487ecaf5de57954" }]
+
+[[code_column]]
+system = "erp"
+table = "pu_po_row"
+column = "delv_progress"
+property = "bq:poDelvProgress"
+group = "5006"
+group_name = "진행상태(품의·발주)"
+values = ["5006001 = 미완료", "5006002 = 완료"]
+source = "plant/erp/backend/erp/modules/pu/models.py"
+lines = "239"
+checked = "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db"
+also = [{ source = "plant/erp/backend/erp/modules/pu/seed/s630_pu_codes.py", lines = "20", checked = "c47d0e19d6dc6b05214b012900bba74401a427b88912319f6342b7ece3dfc44c" }]
+
+[[code_column]]
+system = "erp"
+table = "pu_po_row"
+column = "in_progress"
+property = "bq:poInProgress"
+group = "5006"
+group_name = "진행상태(품의·발주)"
+values = ["5006001 = 미완료", "5006002 = 완료"]
+source = "plant/erp/backend/erp/modules/pu/models.py"
+lines = "240"
+checked = "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db"
+also = [{ source = "plant/erp/backend/erp/modules/pu/seed/s630_pu_codes.py", lines = "20", checked = "c47d0e19d6dc6b05214b012900bba74401a427b88912319f6342b7ece3dfc44c" }]
+
+[[code_column]]
+system = "erp"
+table = "pu_delv_row"
+column = "insp_kind"
+property = "bq:delvInspKind"
+group = "6030"
+group_name = "검사구분"
+values = ["6030001 = 무검사", "6030002 = 미검사", "6030003 = 합격", "6030004 = 불합격"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "717"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "11", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "erp"
+table = "pu_delv_row"
+column = "in_progress"
+property = "bq:delvInProgress"
+group = "5007"
+group_name = "입고진행상태(납품)"
+values = ["5007001 = 미입고", "5007002 = 입고완료"]
+source = "plant/erp/backend/erp/modules/pu/models.py"
+lines = "301"
+checked = "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db"
+also = [{ source = "plant/erp/backend/erp/modules/pu/seed/s630_pu_codes.py", lines = "21", checked = "c47d0e19d6dc6b05214b012900bba74401a427b88912319f6342b7ece3dfc44c" }]
+
+[[code_column]]
+system = "erp"
+table = "pu_in"
+column = "in_kind"
+property = "bq:inKind"
+group = "5012"
+group_name = "입고구분"
+values = ["5012001 = 일반", "5012002 = 납품자동", "5012003 = 검사자동"]
+source = "plant/erp/backend/erp/modules/pu/models.py"
+lines = "321"
+checked = "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db"
+also = [{ source = "plant/erp/backend/erp/modules/pu/seed/s630_pu_codes.py", lines = "26", checked = "c47d0e19d6dc6b05214b012900bba74401a427b88912319f6342b7ece3dfc44c" }]
+
+[[code_column]]
+system = "erp"
+table = "pu_in_row"
+column = "settle_status"
+property = "bq:settleStatus"
+group = "5008"
+group_name = "정산여부(입고·지급예정)"
+values = ["5008001 = 미정산", "5008002 = 정산"]
+source = "plant/erp/backend/erp/modules/pu/models.py"
+lines = "347"
+checked = "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db"
+also = [{ source = "plant/erp/backend/erp/modules/pu/seed/s630_pu_codes.py", lines = "22", checked = "c47d0e19d6dc6b05214b012900bba74401a427b88912319f6342b7ece3dfc44c" }]
+
+[[code_column]]
+system = "mes"
+table = "mt_issue"
+column = "recv_status"
+property = "bq:recvStatus"
+group = "3509"
+group_name = "수령상태"
+values = ["3509001 = 수령대기", "3509002 = 수령", "3509003 = 식별완료", "3509004 = 출고취소"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "901"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+also = [{ source = "plant/mes/backend/mes/modules/pp/seed/s500_base.py", lines = "45", checked = "1682d3efb3786ed7fc6ae1c62439fa6d6246d3b4998820c44c4431283befefc9" }]
+
+[[code_column]]
+system = "mes"
+table = "mt_idtag"
+column = "verify_result"
+property = "bq:verifyResult"
+group = "3512"
+group_name = "대조결과"
+values = ["3512001 = 일치", "3512002 = 불일치"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "952"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+also = [{ source = "plant/mes/backend/mes/modules/pp/seed/s500_base.py", lines = "48", checked = "1682d3efb3786ed7fc6ae1c62439fa6d6246d3b4998820c44c4431283befefc9" }]
+
+[[code_column]]
+system = "mes"
+table = "mt_idtag"
+column = "status"
+property = "bq:tagStatus"
+group = "3511"
+group_name = "식별표상태"
+values = ["3511001 = 발행", "3511002 = 대조완료", "3511003 = 불일치", "3511004 = 사용완료", "3511005 = 무효"]
+meaning = ["발행: 용해번호 대조 전이라 쓸 수 없습니다.", "대조완료: 용해번호 대조를 마쳐 자르거나 투입할 수 있습니다.", "불일치: 용해번호가 성적서와 달라 쓸 수 없습니다.", "사용완료: 남은 수량이 없습니다.", "무효: 무효 처리했습니다."]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "942"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+also = [{ source = "plant/mes/backend/mes/modules/pp/seed/s500_base.py", lines = "47", checked = "1682d3efb3786ed7fc6ae1c62439fa6d6246d3b4998820c44c4431283befefc9" }, { source = "plant/mes/backend/mes/modules/mt/tag_services.py", lines = "158-168", checked = "d363122e0676d770213706b2e10da807a702f1db17055e4150cd57b6e81aae52" }]
+
+[[code_column]]
+system = "mes"
+table = "mt_piece"
+column = "status"
+property = "bq:pieceStatus"
+group = "3514"
+group_name = "피스상태"
+values = ["3514001 = 이기대기", "3514002 = 사용가능", "3514003 = 투입", "3514004 = 분할", "3514005 = 보류", "3514006 = 폐기"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "1001"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+also = [{ source = "plant/mes/backend/mes/modules/pp/seed/s500_base.py", lines = "50", checked = "1682d3efb3786ed7fc6ae1c62439fa6d6246d3b4998820c44c4431283befefc9" }]
+
+[[code_column]]
+system = "mes"
+table = "wo_workorder"
+column = "work_kind"
+property = "bq:woWorkKind"
+group = "6011"
+group_name = "작업구분"
+values = ["6011001 = 생산계획", "6011002 = 재작업"]
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "496"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+also = [{ source = "plant/mes/backend/mes/modules/nc/seed/s750_demo_ncr.py", lines = "82", checked = "4c0c00de63d1821f6409ddbc1949490727ba7b6a26dfb64868fe4cd1d7153740" }]
+
+[[code_column]]
+system = "erp"
+table = "pd_workorder"
+column = "work_kind"
+property = "bq:woWorkKind"
+group = "6011"
+group_name = "작업구분"
+values = ["6011001 = 생산계획", "6011002 = 재작업"]
+source = "plant/erp/backend/erp/modules/pd/models.py"
+lines = "263"
+checked = "a1891f9e3b8a3e16542b50d99778cd1c4fba00d30a67a33c52ad96574ff0e6ed"
+also = [{ source = "plant/erp/backend/erp/modules/pd/seed/s640_pd_codes.py", lines = "14", checked = "85097cbeb5b5952a6eaa8cd06d993598a427144948b60dc53751a710fd05515a" }]
+
+[[code_column]]
+system = "mes"
+table = "wo_workorder"
+column = "status"
+property = "bq:woStatusMes"
+group = "2501"
+group_name = "작업지시상태"
+values = ["2501001 = 접수", "2501002 = 배분", "2501003 = 진행", "2501004 = 공정완료", "2501005 = 완료", "2501006 = 취소"]
+meaning = ["접수: 받았고 아직 배분하지 않았습니다.", "배분: 워크센터·작업반·예정일이 정해졌습니다.", "진행: 첫 실적이 시작되었습니다.", "공정완료: 공정 완료 실적을 보냈고 ERP의 완료를 기다립니다.", "완료: ERP가 완료로 바꿨습니다.", "취소: ERP 작업지시취소를 받았습니다."]
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "505"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+also = [{ source = "plant/mes/backend/mes/modules/wo/seed/s400_base.py", lines = "31", checked = "85dca15193d302174165e848e657ae84c8740dbde03920de3416e8f82e722731" }, { source = "docs/설계/30-MES/02-작업지시.md", lines = "213-218", checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c" }]
+
+[[code_column]]
+system = "erp"
+table = "pd_workorder"
+column = "status"
+property = "bq:woStatusErp"
+group = "6012"
+group_name = "작업지시진행상태"
+values = ["6012001 = 작성", "6012002 = 완료", "6012003 = 취소"]
+source = "plant/erp/backend/erp/modules/pd/models.py"
+lines = "268"
+checked = "a1891f9e3b8a3e16542b50d99778cd1c4fba00d30a67a33c52ad96574ff0e6ed"
+also = [{ source = "plant/erp/backend/erp/modules/pd/seed/s640_pd_codes.py", lines = "4", checked = "85097cbeb5b5952a6eaa8cd06d993598a427144948b60dc53751a710fd05515a" }]
+
+[[code_column]]
+system = "mes"
+table = "wo_workorder"
+column = "erp_status"
+property = "bq:woStatusErp"
+group = "6012"
+group_name = "작업지시진행상태"
+values = ["6012001 = 작성", "6012002 = 완료", "6012003 = 취소"]
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "502"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "82", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "mes"
+table = "pp_result"
+column = "status"
+property = "bq:resultStatus"
+group = "3501"
+group_name = "실적상태"
+values = ["3501001 = 작업중", "3501002 = 종료", "3501003 = 취소"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "726"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+also = [{ source = "plant/mes/backend/mes/modules/pp/seed/s500_base.py", lines = "33", checked = "1682d3efb3786ed7fc6ae1c62439fa6d6246d3b4998820c44c4431283befefc9" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_joint"
+column = "status"
+property = "bq:jointStatus"
+group = "4504"
+group_name = "이음상태"
+values = ["4504001 = 미착수", "4504002 = 취부", "4504003 = 용접", "4504004 = 검사대기", "4504005 = 합격", "4504006 = 불합격", "4504007 = 보수"]
+meaning = ["미착수: 이음 일람표에 저장했고 아직 취부하지 않았습니다.", "취부: 합격 취부 기록을 저장했습니다. 패스가 쌓여도 용접 완료 전까지 이 상태입니다.", "용접: 용접 완료(육안 자주검사 합격)를 저장했고 그 차수의 검사 요구가 없습니다.", "검사대기: 용접은 끝났고 그 차수의 검사 요구 중 `대기`·`보류`가 남았습니다.", "합격: 그 차수의 검사 요구가 모두 `합격`·`면제`입니다.", "불합격: 그 차수의 검사 요구 중 하나라도 `불합격`입니다. 보수 차수가 열려도 첫 보수 기록 전까지는 이 상태입니다.", "보수: 열린 보수 차수에서 결함 제거 확인이나 첫 보수 패스를 저장했습니다(보수 용접 중)."]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1025"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "42", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }, { source = "docs/설계/30-MES/04-용접관리.md", lines = "315-323", checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_joint"
+column = "base_a_kind"
+property = "bq:baseAKind"
+group = "3515"
+group_name = "투입구분"
+values = ["3515001 = 피스", "3515002 = 식별표", "3515003 = 생산Lot"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1015"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/pp/seed/s500_base.py", lines = "51", checked = "1682d3efb3786ed7fc6ae1c62439fa6d6246d3b4998820c44c4431283befefc9" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_weld"
+column = "status"
+property = "bq:weldStatus"
+group = "4522"
+group_name = "용접기록상태"
+values = ["4522001 = 진행", "4522002 = 완료", "4522003 = 취소"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1070"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "61", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_weld"
+column = "vt_judge"
+property = "bq:vtJudge"
+group = "6034"
+group_name = "판정"
+values = ["6034001 = 합격", "6034002 = 불합격", "6034003 = 보류"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1073"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "86", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_weld_pass"
+column = "layer_kind"
+property = "bq:layerKind"
+group = "4505"
+group_name = "층구분"
+values = ["4505001 = 가용접", "4505002 = 루트", "4505003 = 필러", "4505004 = 캡", "4505005 = 이면"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1087"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "43", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_weld_pass"
+column = "process"
+property = "bq:weldProcess"
+group = "4501"
+group_name = "용접프로세스"
+values = ["4501001 = GTAW", "4501002 = SMAW", "4501003 = GMAW", "4501004 = FCAW", "4501005 = SAW"]
+source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py"
+lines = "39"
+checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef"
+
+[[code_column]]
+system = "mes"
+table = "wd_weld_pass"
+column = "status"
+property = "bq:passStatus"
+group = "4523"
+group_name = "패스상태"
+values = ["4523001 = 진행", "4523002 = 완료", "4523003 = 미완", "4523004 = 취소"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1099"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "62", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_welder"
+column = "status"
+property = "bq:welderStatus"
+group = "4517"
+group_name = "용접사상태"
+values = ["4517001 = 사용", "4517002 = 정지"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "852"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "55", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_wps_rev"
+column = "status"
+property = "bq:wpsRevStatus"
+group = "1510"
+group_name = "개정상태"
+values = ["1510001 = 작성", "1510002 = 검토", "1510003 = 승인", "1510004 = 유효", "1510005 = 폐지"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "797"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/md/seed/s330_docs.py", lines = "62", checked = "1f82fd6a2db4524e1ecb3a2b7faeaaa753595c285458da86d8b5f7f3a974ed8b" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_joint_nde"
+column = "stage"
+property = "bq:reqStage"
+group = "4508"
+group_name = "검사시점"
+values = ["4508001 = 용접뒤", "4508002 = PWHT뒤"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1047"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "46", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_joint_nde"
+column = "req_status"
+property = "bq:reqStatus"
+group = "4509"
+group_name = "검사요구상태"
+values = ["4509001 = 대기", "4509002 = 합격", "4509003 = 불합격", "4509004 = 보류", "4509005 = 면제"]
+meaning = ["대기: 아직 판정이 없습니다(검사 전).", "합격: 검사 확정으로 합격이 반영되었습니다.", "불합격: 검사 확정으로 불합격이 반영되었습니다.", "보류: 판정이 보류되었습니다. `대기`와 함께 아직 끝나지 않은 요구로 셉니다.", "면제: 검사를 면제했습니다. 합격과 같이 끝난 요구로 셉니다."]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1048"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "47", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }, { source = "plant/mes/backend/mes/modules/wd/insp_services.py", lines = "126-134", checked = "dd9170e84f418c0c4c1d9e2810667b6c749a236ba35a310d0810f46fc1791ae7" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "insp_form"
+property = "bq:inspForm"
+group = "5512"
+group_name = "검사형태"
+values = ["5512001 = 공정검사", "5512002 = 비파괴검사", "5512003 = 수압시험", "5512004 = 서류검토"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "954"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "47", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "mode"
+property = "bq:inspMode"
+group = "5511"
+group_name = "검사방식"
+values = ["5511001 = 자주", "5511002 = 순회", "5511003 = 검사원", "5511004 = 입회확인"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "955"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "46", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "stage"
+property = "bq:inspStage"
+group = "5510"
+group_name = "검사시점"
+values = ["5510001 = 초물", "5510002 = 중물", "5510003 = 종물", "5510004 = 해당없음"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "956"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "45", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "judge"
+property = "bq:inspJudge"
+group = "6034"
+group_name = "판정"
+values = ["6034001 = 합격", "6034002 = 불합격", "6034003 = 보류"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "973"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "86", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_proc_insp"
+column = "insp_judge"
+property = "bq:inspJudge"
+group = "6034"
+group_name = "판정"
+values = ["6034001 = 합격", "6034002 = 불합격", "6034003 = 보류"]
+source = "plant/erp/backend/erp/modules/qc/models.py"
+lines = "196"
+checked = "79e51fd7603e971999299619f787ff75a3c777b789ca4678e315ff7f7e42063b"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "15", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "pms"
+table = "mf_insp"
+column = "judge_cd"
+property = "bq:inspJudge"
+group = "5002"
+group_name = "검사 판정"
+values = ["5002001 = 합격", "5002002 = 불합격", "5002003 = 보류"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "515"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+also = [{ source = "plant/pms/backend/pms/modules/mf/seed/s500_codes.py", lines = "29", checked = "122a663682c84316cdeecc6b8b9e11954842787cc0f04fb52e9acba4cd3b6f96" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "status"
+property = "bq:inspStatus"
+group = "5509"
+group_name = "검사기록상태"
+values = ["5509001 = 작성", "5509002 = 확정", "5509003 = 정정중", "5509004 = 취소"]
+meaning = ["작성: 검사 기록을 쓰는 중이고 아직 확정하지 않았습니다. 판정이 이음·ERP·PMS에 반영되지 않습니다.", "확정: 확정했습니다. 비파괴검사는 확정할 때 이음별 판정이 검사 요구에 반영됩니다.", "정정중: 확정한 기록을 고치는 중입니다.", "취소: 취소한 기록입니다."]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "974"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "44", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }, { source = "plant/mes/backend/mes/modules/qi/insp_services.py", lines = "651", checked = "b944f7971fb6b1e21f0c29779b003dd5fc8bc6af0b9fb32e6dd851e5c4fbade3" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "insp_party"
+property = "bq:inspParty"
+group = "6032"
+group_name = "검사주체"
+values = ["6032001 = 자체", "6032002 = 발주처", "6032003 = 공인검사원"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "963"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "84", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_proc_insp"
+column = "insp_party"
+property = "bq:inspParty"
+group = "6032"
+group_name = "검사주체"
+values = ["6032001 = 자체", "6032002 = 발주처", "6032003 = 공인검사원"]
+source = "plant/erp/backend/erp/modules/qc/models.py"
+lines = "197"
+checked = "79e51fd7603e971999299619f787ff75a3c777b789ca4678e315ff7f7e42063b"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "13", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_insp"
+column = "witness_kind"
+property = "bq:witnessKind"
+group = "6033"
+group_name = "입회구분"
+values = ["6033001 = H", "6033002 = W", "6033003 = SW", "6033004 = R"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "964"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "85", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_proc_insp"
+column = "witness_kind"
+property = "bq:witnessKind"
+group = "6033"
+group_name = "입회구분"
+values = ["6033001 = H", "6033002 = W", "6033003 = SW", "6033004 = R"]
+source = "plant/erp/backend/erp/modules/qc/models.py"
+lines = "198"
+checked = "79e51fd7603e971999299619f787ff75a3c777b789ca4678e315ff7f7e42063b"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "14", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_proc_insp"
+column = "insp_kind"
+property = "bq:erpInspKind"
+group = "6031"
+group_name = "검사종류"
+values = ["6031001 = 수입검사", "6031002 = 공정검사", "6031003 = 최종검사"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1301"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "12", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_proc_insp"
+column = "item_judge"
+property = "bq:erpItemJudge"
+group = "6034"
+group_name = "판정"
+values = ["6034001 = 합격", "6034002 = 불합격", "6034003 = 보류"]
+source = "plant/erp/backend/erp/modules/qc/models.py"
+lines = "195"
+checked = "79e51fd7603e971999299619f787ff75a3c777b789ca4678e315ff7f7e42063b"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "15", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_nde_joint"
+column = "stage"
+property = "bq:ndeStage"
+group = "4508"
+group_name = "검사시점"
+values = ["4508001 = 용접뒤", "4508002 = PWHT뒤"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1026"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "46", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]
+
+[[code_column]]
+system = "mes"
+table = "qi_nde_joint"
+column = "judge"
+property = "bq:ndeJudge"
+group = "5514"
+group_name = "판독결과"
+values = ["5514001 = 미판독", "5514002 = 합격", "5514003 = 불합격", "5514004 = 보류", "5514005 = 면제"]
+meaning = ["미판독: 촬영했지만 아직 판독하지 않았습니다."]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1031"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "49", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }, { source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "49", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }]
+
+[[code_column]]
+system = "mes"
+table = "nc_ncr"
+column = "status"
+property = "bq:ncrStatus"
+group = "6036"
+group_name = "부적합상태"
+values = ["6036001 = 발행", "6036002 = 처리중", "6036003 = 재검사대기", "6036004 = 종결"]
+meaning = ["종결: 처리를 끝내 닫은 부적합입니다. 그 밖의 값은 아직 열린(미결) 부적합입니다."]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1095"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "88", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }, { source = "plant/mes/backend/mes/modules/nc/ncr_services.py", lines = "6-17", checked = "d40bbc5d997c9b66363b19ef221eae22fd80ace94fa64dc360a56196812d8662" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_ncr"
+column = "status"
+property = "bq:ncrStatus"
+group = "6036"
+group_name = "부적합상태"
+values = ["6036001 = 발행", "6036002 = 처리중", "6036003 = 재검사대기", "6036004 = 종결"]
+source = "plant/erp/backend/erp/modules/qc/models.py"
+lines = "249"
+checked = "79e51fd7603e971999299619f787ff75a3c777b789ca4678e315ff7f7e42063b"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "17", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "pms"
+table = "mf_ncr"
+column = "status_cd"
+property = "bq:ncrStatus"
+group = "5004"
+group_name = "부적합 상태"
+values = ["5004001 = 발행", "5004002 = 처리중", "5004003 = 재검사대기", "5004004 = 종결"]
+meaning = ["종결: 닫힌 부적합입니다. 발행·처리중·재검사대기는 미결입니다."]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "547"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+also = [{ source = "plant/pms/backend/pms/modules/mf/seed/s500_codes.py", lines = "33", checked = "122a663682c84316cdeecc6b8b9e11954842787cc0f04fb52e9acba4cd3b6f96" }, { source = "plant/pms/backend/pms/modules/mf/seed/s500_codes.py", lines = "33", checked = "122a663682c84316cdeecc6b8b9e11954842787cc0f04fb52e9acba4cd3b6f96" }]
+
+[[code_column]]
+system = "mes"
+table = "nc_ncr"
+column = "detail_step"
+property = "bq:ncrDetailStep"
+group = "5515"
+group_name = "부적합세부진행"
+values = ["5515001 = 초안", "5515002 = 결정대기", "5515003 = 동의대기", "5515004 = 승인대기", "5515005 = 재작업지시대기", "5515006 = 보수대기", "5515007 = 보수중", "5515008 = 폐기처리대기", "5515009 = 재검사대기", "5515010 = 종결대기", "5515011 = 종결"]
+meaning = ["초안: 발행 전 초안입니다. 부적합번호와 상태(6036)가 아직 없습니다.", "종결: 닫힌 부적합입니다."]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1096"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "50", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }, { source = "plant/mes/backend/mes/modules/nc/ncr_services.py", lines = "6-17", checked = "d40bbc5d997c9b66363b19ef221eae22fd80ace94fa64dc360a56196812d8662" }]
+
+[[code_column]]
+system = "mes"
+table = "nc_ncr"
+column = "disp_kind"
+property = "bq:ncrDispKind"
+group = "6035"
+group_name = "부적합처리유형"
+values = ["6035001 = 재작업", "6035002 = 보수", "6035003 = 특채", "6035004 = 폐기"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1110"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/sy/seed/s100_codes.py", lines = "87", checked = "f94c6e4457033dbb67785a75cac99a9d5345f6f830bf4fe667af933e49e445a0" }]
+
+[[code_column]]
+system = "erp"
+table = "qc_ncr"
+column = "disp_kind"
+property = "bq:ncrDispKind"
+group = "6035"
+group_name = "부적합처리유형"
+values = ["6035001 = 재작업", "6035002 = 보수", "6035003 = 특채", "6035004 = 폐기"]
+source = "plant/erp/backend/erp/modules/qc/models.py"
+lines = "245"
+checked = "79e51fd7603e971999299619f787ff75a3c777b789ca4678e315ff7f7e42063b"
+also = [{ source = "plant/erp/backend/erp/modules/qc/seed/s641_qc_codes.py", lines = "16", checked = "e9b5e1a68b88182cf7d065771131cdd8933d9d67fec6636820370f511bfe6138" }]
+
+[[code_column]]
+system = "pms"
+table = "mf_ncr"
+column = "disp_kind_cd"
+property = "bq:ncrDispKind"
+group = "5003"
+group_name = "부적합 처리유형"
+values = ["5003001 = 재작업", "5003002 = 보수", "5003003 = 특채", "5003004 = 폐기"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "546"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+also = [{ source = "plant/pms/backend/pms/modules/mf/seed/s500_codes.py", lines = "31", checked = "122a663682c84316cdeecc6b8b9e11954842787cc0f04fb52e9acba4cd3b6f96" }]
+
+[[code_column]]
+system = "mes"
+table = "nc_ncr"
+column = "found_via"
+property = "bq:ncrFoundVia"
+group = "5517"
+group_name = "발견경로"
+values = ["5517001 = 검사", "5517002 = 공정중", "5517003 = 자재대조", "5517004 = 공인검사원지적", "5517005 = 발주처지적", "5517006 = 기타"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1104"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+also = [{ source = "plant/mes/backend/mes/modules/qi/seed/s700_base.py", lines = "53", checked = "a0b3eb429af601038f597d990a216d3ebb85bfc166787996b2b8fac066d32223" }]
+
+[[code_column]]
+system = "mes"
+table = "wd_repair"
+column = "status"
+property = "bq:repairStatus"
+group = "4510"
+group_name = "보수상태"
+values = ["4510001 = 대기", "4510002 = 보수중", "4510003 = 용접완료", "4510004 = 합격", "4510005 = 불합격", "4510006 = 취소"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1122"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+also = [{ source = "plant/mes/backend/mes/modules/wd/seed/s600_base.py", lines = "48", checked = "52510c0caa6fbb38e6dd080c90fbaaac2e1dd24e58a8ed9ccfcc9d71b5adffef" }]

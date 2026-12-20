@@ -1,0 +1,5859 @@
+# 업무 질의 온톨로지의 테이블 대응(R2RML 꼴). core.ttl의 클래스·속성이 어느 시스템·테이블·컬럼에 있는지 적습니다.
+#
+# [[class_map]]   클래스 하나가 대응하는 테이블. key = 행을 가르는 컬럼, ident = 사람과 다른 시스템이 부르는 업무 번호,
+#                 where = 이 클래스에 드는 행의 조건, header·header_on = 머리 테이블과 잇는 컬럼(명세 행이 개체일 때).
+#                 한 클래스가 여러 시스템에 대응하면 여러 줄이고, 같은 개체는 [[identity]]의 길로 잇습니다.
+# [[data_map]]    데이터 속성 하나가 대응하는 컬럼. code = true면 코드 컬럼이고 값은 codes.toml에 있습니다.
+# [[object_map]]  객체 속성의 조인 길. path의 각 칸은 "시스템.테이블(컬럼) -> 시스템.테이블(컬럼)"이고 차례로 t0, t1, t2 … 별칭이 붙습니다.
+#                 where는 그 별칭으로 쓴 조건입니다. kind는 길의 출처(선언된 외래 키 / 외래 키 선언 없음 / 시스템 사이 업무 번호)입니다.
+#                 MES는 외래 키를 하나도 선언하지 않았고 ERP·PMS도 일부만 선언했습니다. 선언되지 않은 길은 설계서·모델 코드에서 찾아 적었습니다.
+# [[identity]]    시스템이 다른 두 테이블의 같은 개체를 잇는 길(업무 번호).
+# 모든 항목의 근거: source(저장소 뿌리 기준 경로), lines, checked(줄 끝을 \n으로 맞춘 파일 SHA-256). also는 덧붙인 근거입니다.
+
+[meta]
+prefix = "https://plant.example/bizq#"
+ontology = "plant/tools/bizq/ontology/core.ttl"
+db_manifest = "plant/tools/bizq/MANIFEST.toml"
+
+
+[[class_map]]
+class = "bq:Project"
+table = "erp.pj_project"
+key = ["pjt_seq", "rev"]
+ident = "pjt_no"
+where = "is_current = 1"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1161"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[class_map]]
+class = "bq:Project"
+table = "pms.pj_project"
+key = ["pjt_seq"]
+ident = "erp_pjt_no"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "779"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[class_map]]
+class = "bq:Unit"
+table = "erp.pj_unit"
+key = ["unit_seq"]
+ident = "unit_no"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1255"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[class_map]]
+class = "bq:Unit"
+table = "pms.mf_unit"
+key = ["unit_seq"]
+ident = "erp_unit_no"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "412"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[class_map]]
+class = "bq:WbsTask"
+table = "pms.wb_task"
+key = ["task_seq"]
+ident = "task_key"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "999"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[class_map]]
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+key = ["task_seq"]
+ident = "task_key"
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "697"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[class_map]]
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+key = ["wbs_seq"]
+ident = "wbs_key"
+where = "is_deleted = 0"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1275"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[class_map]]
+class = "bq:Department"
+table = "erp.da_dept"
+key = ["dept_seq"]
+ident = "dept_cd"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "73-88"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[class_map]]
+class = "bq:Department"
+table = "mes.md_dept"
+key = ["dept_seq"]
+ident = "dept_cd"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1277"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:Department"
+table = "pms.sy_dept"
+key = ["dept_seq"]
+ident = "dept_cd"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "84-96"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[class_map]]
+class = "bq:Employee"
+table = "erp.hr_emp"
+key = ["emp_seq"]
+ident = "emp_no"
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "16-44"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[class_map]]
+class = "bq:Employee"
+table = "mes.md_worker"
+key = ["worker_seq"]
+ident = "emp_no"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1279"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:Employee"
+table = "pms.sy_user"
+key = ["user_seq"]
+ident = "emp_no"
+where = "emp_no IS NOT NULL"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "116-152"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[class_map]]
+class = "bq:BusinessPartner"
+table = "erp.da_cust"
+key = ["cust_seq"]
+ident = "cust_cd"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "94-123"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[class_map]]
+class = "bq:BusinessPartner"
+table = "mes.md_cust"
+key = ["cust_seq"]
+ident = "cust_cd"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1298"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:Item"
+table = "erp.da_item"
+key = ["item_seq"]
+ident = "item_no"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "200-245"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[class_map]]
+class = "bq:Item"
+table = "mes.md_item"
+key = ["item_seq"]
+ident = "item_no"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1300"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:Lot"
+table = "erp.lg_lot"
+key = ["lot_seq"]
+ident = "lot_no"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1446"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:Heat"
+table = "erp.lg_lot"
+key = ["lot_seq"]
+ident = "heat_no"
+where = "heat_no IS NOT NULL"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1446"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:Heat"
+table = "mes.mt_issue"
+key = ["issue_seq"]
+ident = "heat_no"
+where = "heat_no IS NOT NULL"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "873"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:Heat"
+table = "mes.mt_idtag"
+key = ["tag_seq"]
+ident = "heat_no"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "926"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:Heat"
+table = "mes.mt_piece"
+key = ["piece_seq"]
+ident = "heat_no"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "983"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:MillCertificate"
+table = "erp.lg_lot"
+key = ["lot_seq"]
+ident = "mill_cert_no"
+where = "mill_cert_no IS NOT NULL"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1446"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:MillCertificate"
+table = "mes.mt_issue"
+key = ["issue_seq"]
+ident = "mill_cert_no"
+where = "mill_cert_no IS NOT NULL"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "873"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:MillCertificate"
+table = "mes.mt_idtag"
+key = ["tag_seq"]
+ident = "mill_cert_no"
+where = "mill_cert_no IS NOT NULL"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "926"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+key = ["po_seq", "serl"]
+header = "erp.pu_po"
+header_on = ["po_seq = po_seq"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "655"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[class_map]]
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv_row"
+key = ["delv_seq", "serl"]
+header = "erp.pu_delv"
+header_on = ["delv_seq = delv_seq"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "703"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[class_map]]
+class = "bq:GoodsReceipt"
+table = "erp.pu_in_row"
+key = ["in_seq", "serl"]
+header = "erp.pu_in"
+header_on = ["in_seq = in_seq"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "738"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[class_map]]
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+key = ["issue_seq"]
+ident = "erp_out_no"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "873"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:MaterialIssue"
+table = "erp.pj_mat_out_row"
+key = ["out_seq", "serl"]
+header = "erp.pj_mat_out"
+header_on = ["out_seq = out_seq"]
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1516"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[class_map]]
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+key = ["tag_seq"]
+ident = "tag_no"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "926"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:Piece"
+table = "mes.mt_piece"
+key = ["piece_seq"]
+ident = "piece_no"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "983"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:ProductionPlan"
+table = "mes.wo_plan"
+key = ["plan_seq"]
+ident = "erp_plan_no"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "450"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[class_map]]
+class = "bq:ProductionPlan"
+table = "erp.pd_plan"
+key = ["plan_seq"]
+ident = "plan_no"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1051"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+key = ["wo_seq"]
+ident = "erp_wo_no"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "478"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[class_map]]
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+key = ["wo_seq"]
+ident = "wo_no"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1075"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:Process"
+table = "mes.md_proc"
+key = ["proc_seq"]
+ident = "proc_cd"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1325"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:Process"
+table = "erp.pd_proc"
+key = ["proc_seq"]
+ident = "proc_cd"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "849"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:WorkResult"
+table = "mes.pp_result"
+key = ["result_seq"]
+ident = "result_no"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "709"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[class_map]]
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+key = ["result_seq"]
+ident = "result_no"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1110"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+key = ["joint_seq"]
+ident = "joint_no"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1000"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[class_map]]
+class = "bq:WeldRecord"
+table = "mes.wd_weld"
+key = ["weld_seq"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1061"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[class_map]]
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+key = ["pass_seq"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1080"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[class_map]]
+class = "bq:Welder"
+table = "mes.wd_welder"
+key = ["welder_seq"]
+ident = "stamp_no"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "845"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[class_map]]
+class = "bq:WPS"
+table = "mes.wd_wps_rev"
+key = ["wps_rev_seq"]
+header = "mes.wd_wps"
+header_on = ["wps_seq = wps_seq"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "790"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[class_map]]
+class = "bq:InspectionItem"
+table = "mes.md_insp_item"
+key = ["insp_item_seq"]
+ident = "insp_item_cd"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1364"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:InspectionItem"
+table = "erp.qc_insp_item"
+key = ["insp_item_seq"]
+ident = "insp_item_cd"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "967"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+key = ["nde_seq"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1038"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[class_map]]
+class = "bq:Inspection"
+table = "mes.qi_insp"
+key = ["insp_seq"]
+ident = "insp_no"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "946"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[class_map]]
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+key = ["proc_insp_seq"]
+ident = "mes_insp_no"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1291"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:Inspection"
+table = "pms.mf_insp"
+key = ["insp_seq"]
+ident = "insp_no"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "502"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[class_map]]
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+key = ["insp_seq", "joint_seq", "repair_rev"]
+ident = "joint_no"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1018"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[class_map]]
+class = "bq:Judgement"
+table = "mes.sy_code"
+key = ["code_cd"]
+ident = "code_name"
+where = "major_cd IN ('6034','5514','4509')"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1108"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:Judgement"
+table = "erp.sy_minor_code"
+key = ["minor_cd"]
+ident = "minor_name"
+where = "major_cd = '6034'"
+source = "plant/erp/backend/erp/modules/sy/models.py"
+lines = "359-373"
+checked = "8ff7e4da6a5222d36fd30b063b624754e7d8f3ed8fe1044f89181541307241c9"
+
+[[class_map]]
+class = "bq:Judgement"
+table = "pms.sy_code"
+key = ["code_cd"]
+ident = "code_name"
+where = "major_cd = '5002'"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "44-54"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[class_map]]
+class = "bq:DefectType"
+table = "mes.md_defect_type"
+key = ["defect_type_seq"]
+ident = "defect_type_cd"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1381"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[class_map]]
+class = "bq:DefectType"
+table = "erp.qc_defect_type"
+key = ["defect_type_seq"]
+ident = "defect_type_cd"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "999"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+key = ["ncr_seq"]
+ident = "ncr_no"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1088"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[class_map]]
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+key = ["ncr_seq"]
+ident = "ncr_no"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1323"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[class_map]]
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+key = ["ncr_seq"]
+ident = "ncr_no"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "527"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[class_map]]
+class = "bq:Repair"
+table = "mes.wd_repair"
+key = ["repair_seq"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1111"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:projectNo"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "pjt_no"
+type = "VARCHAR(30)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1169"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:projectNo"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "erp_pjt_no"
+type = "VARCHAR(30)"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "785"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:projectName"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "pjt_name"
+type = "VARCHAR(100)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1170"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:projectName"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "pjt_name"
+type = "VARCHAR(100)"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "788"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:projectRev"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "rev"
+type = "CHAR(2)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1166"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:isCurrentRev"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "is_current"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1167"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:projectErpStatus"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1190"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:projectPmsStatus"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "805"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:projectMgmtStatus"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "mgmt_status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "804"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:contractFrom"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "contract_from"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1177"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:contractFrom"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "contract_from"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "799"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:contractTo"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "contract_to"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1177"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:contractTo"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "contract_to"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "799"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:planFrom"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "plan_from"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1176"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:planFrom"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "erp_plan_from"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "798"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:planTo"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "plan_to"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1176"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:planTo"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "erp_plan_to"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "798"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:projectAmount"
+class = "bq:Project"
+table = "erp.pj_project"
+column = "pjt_amt"
+type = "NUMERIC(19, 4)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1184"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:forecastFinish"
+class = "bq:Project"
+table = "pms.pj_project"
+column = "fc_finish"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "809"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:unitNo"
+class = "bq:Unit"
+table = "erp.pj_unit"
+column = "unit_no"
+type = "VARCHAR(40)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1263"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:unitNo"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "erp_unit_no"
+type = "VARCHAR(40)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "420"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:unitName"
+class = "bq:Unit"
+table = "erp.pj_unit"
+column = "unit_name"
+type = "VARCHAR(100)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1264"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:unitName"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "unit_name"
+type = "VARCHAR(100)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "422"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:unitOrder"
+class = "bq:Unit"
+table = "erp.pj_unit"
+column = "unit_order"
+type = "INTEGER"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1261"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:unitOrder"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "unit_order"
+type = "SMALLINT"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "421"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:delivPlanDate"
+class = "bq:Unit"
+table = "erp.pj_unit"
+column = "deliv_plan_date"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1266"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:delivPlanDate"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "deliv_plan_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "425"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:origDelivDate"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "orig_deliv_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "424"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:baseDueDate"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "base_due_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "429"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:isDelivered"
+class = "bq:Unit"
+table = "erp.pj_unit"
+column = "is_delivered"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1267"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:delivDate"
+class = "bq:Unit"
+table = "erp.pj_unit"
+column = "deliv_date"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1268"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:delivDate"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "deliv_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "427"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:dueJudge"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "due_judge_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "433"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:shipFloatDays"
+class = "bq:Unit"
+table = "pms.mf_unit"
+column = "judge_float_days"
+type = "INTEGER"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "432"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:taskKey"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "task_key"
+type = "VARCHAR(36)"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1004"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskKey"
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+column = "task_key"
+type = "VARCHAR(36)"
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "705"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[data_map]]
+property = "bq:taskKey"
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+column = "wbs_key"
+type = "VARCHAR(36)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1281"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:wbsNo"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "wbs_no"
+type = "VARCHAR(30)"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1010"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:wbsNo"
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+column = "wbs_order"
+type = "VARCHAR(30)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1283"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:taskName"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "task_name"
+type = "VARCHAR(200)"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1011"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskName"
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+column = "wbs_name"
+type = "VARCHAR(200)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1284"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:taskType"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "task_type_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1012"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskProcKind"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "proc_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1015"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:isLeafTask"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "is_leaf"
+type = "BOOLEAN"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1019"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:isLeafTask"
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+column = "is_leaf"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1294"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:taskPlanFrom"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "plan_from"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1020"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskPlanFrom"
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+column = "plan_from"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1289"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:taskPlanTo"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "plan_to"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1020"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskPlanTo"
+class = "bq:WbsTask"
+table = "erp.pj_wbs"
+column = "plan_to"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1289"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:taskActFrom"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "act_from"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1027"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskActTo"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "act_to"
+type = "DATE"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1027"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:doneRate"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "done_rate"
+type = "NUMERIC(5, 1)"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1028"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:isCritical"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "is_critical"
+type = "BOOLEAN"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1026"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskStatus"
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+column = "status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "707"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[data_map]]
+property = "bq:taskStatus"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1029"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:taskWorkStatus"
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+column = "work_status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "708"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[data_map]]
+property = "bq:taskWorkStatus"
+class = "bq:WbsTask"
+table = "pms.wb_task"
+column = "prog_status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1030"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[data_map]]
+property = "bq:delayType"
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+column = "delay_type_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "709"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[data_map]]
+property = "bq:delayDays"
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+column = "delay_days"
+type = "INTEGER"
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "710"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[data_map]]
+property = "bq:judgedOn"
+class = "bq:WbsTask"
+table = "pms.wk_task_state"
+column = "judged_on"
+type = "DATE"
+source = "docs/설계/20-PMS/03-실적과지연.md"
+lines = "722"
+checked = "2408368efc8614e4abdd10bb7e2a70facedef2d179d06a9471f5d77bb3852bff"
+
+[[data_map]]
+property = "bq:deptCode"
+class = "bq:Department"
+table = "erp.da_dept"
+column = "dept_cd"
+type = "VARCHAR(10)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "78"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:deptCode"
+class = "bq:Department"
+table = "mes.md_dept"
+column = "dept_cd"
+type = "VARCHAR(10)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1287"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:deptCode"
+class = "bq:Department"
+table = "pms.sy_dept"
+column = "dept_cd"
+type = "VARCHAR(20)"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "87"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:deptName"
+class = "bq:Department"
+table = "erp.da_dept"
+column = "dept_name"
+type = "VARCHAR(50)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "79"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:deptName"
+class = "bq:Department"
+table = "mes.md_dept"
+column = "dept_name"
+type = "VARCHAR(50)"
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "38"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:deptName"
+class = "bq:Department"
+table = "pms.sy_dept"
+column = "dept_name"
+type = "VARCHAR(50)"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "88"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:empNo"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "emp_no"
+type = "VARCHAR(20)"
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "24"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:empNo"
+class = "bq:Employee"
+table = "mes.md_worker"
+column = "emp_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1284"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:empNo"
+class = "bq:Employee"
+table = "pms.sy_user"
+column = "emp_no"
+type = "VARCHAR(20)"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "126"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:empName"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "emp_name"
+type = "VARCHAR(50)"
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "25"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:empName"
+class = "bq:Employee"
+table = "mes.md_worker"
+column = "worker_name"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1285"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:empName"
+class = "bq:Employee"
+table = "pms.sy_user"
+column = "user_name"
+type = "VARCHAR(50)"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "127"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:empGrade"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "grade"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "34"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:empGrade"
+class = "bq:Employee"
+table = "pms.sy_user"
+column = "grade_cd"
+type = "CHAR(7)"
+code = true
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "130"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:empDuty"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "duty"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "35"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:empDuty"
+class = "bq:Employee"
+table = "pms.sy_user"
+column = "duty_cd"
+type = "CHAR(7)"
+code = true
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "131"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:empJob"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "job"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "36"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:empJob"
+class = "bq:Employee"
+table = "mes.md_worker"
+column = "job"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1288"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:empKind"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "emp_kind"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "27"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:empKind"
+class = "bq:Employee"
+table = "mes.md_worker"
+column = "emp_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1290"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:workStatus"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "work_status"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "29"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:workStatus"
+class = "bq:Employee"
+table = "mes.md_worker"
+column = "work_status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1292"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:joinDate"
+class = "bq:Employee"
+table = "erp.hr_emp"
+column = "join_date"
+type = "DATE"
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "30"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[data_map]]
+property = "bq:custCode"
+class = "bq:BusinessPartner"
+table = "erp.da_cust"
+column = "cust_cd"
+type = "VARCHAR(20)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "99"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:custCode"
+class = "bq:BusinessPartner"
+table = "mes.md_cust"
+column = "cust_cd"
+type = "VARCHAR(20)"
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "69"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:custName"
+class = "bq:BusinessPartner"
+table = "erp.da_cust"
+column = "cust_name"
+type = "VARCHAR(100)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "100"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:custName"
+class = "bq:BusinessPartner"
+table = "mes.md_cust"
+column = "cust_name"
+type = "VARCHAR(100)"
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "70"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:custClass"
+class = "bq:BusinessPartner"
+table = "erp.da_cust"
+column = "cust_class"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "111"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:custClass"
+class = "bq:BusinessPartner"
+table = "mes.md_cust"
+column = "cust_class"
+type = "CHAR(7)"
+code = true
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "72"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:bizRegNo"
+class = "bq:BusinessPartner"
+table = "erp.da_cust"
+column = "biz_reg_no"
+type = "VARCHAR(10)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "103"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:bizRegNo"
+class = "bq:BusinessPartner"
+table = "mes.md_cust"
+column = "biz_reg_no"
+type = "VARCHAR(10)"
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "71"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:itemNo"
+class = "bq:Item"
+table = "erp.da_item"
+column = "item_no"
+type = "VARCHAR(50)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "210"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:itemNo"
+class = "bq:Item"
+table = "mes.md_item"
+column = "item_no"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1305"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:itemName"
+class = "bq:Item"
+table = "erp.da_item"
+column = "item_name"
+type = "VARCHAR(200)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "211"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:itemName"
+class = "bq:Item"
+table = "mes.md_item"
+column = "item_name"
+type = "VARCHAR(200)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1306"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:itemSpec"
+class = "bq:Item"
+table = "erp.da_item"
+column = "spec"
+type = "VARCHAR(200)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "212"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:itemSpec"
+class = "bq:Item"
+table = "mes.md_item"
+column = "spec"
+type = "VARCHAR(200)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1307"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:material"
+class = "bq:Item"
+table = "erp.da_item"
+column = "material"
+type = "VARCHAR(100)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "234"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:material"
+class = "bq:Item"
+table = "mes.md_item"
+column = "material"
+type = "VARCHAR(100)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1313"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:procType"
+class = "bq:Item"
+table = "erp.da_item"
+column = "proc_type"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "225"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:procType"
+class = "bq:Item"
+table = "mes.md_item"
+column = "proc_type"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1311"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:pjtItemKind"
+class = "bq:Item"
+table = "erp.da_item"
+column = "pjt_item_kind"
+type = "CHAR(7)"
+code = true
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "238"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:pjtItemKind"
+class = "bq:Item"
+table = "mes.md_item"
+column = "pjt_item_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1318"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:drawingNo"
+class = "bq:Item"
+table = "erp.da_item"
+column = "drawing_no"
+type = "VARCHAR(50)"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "235"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:drawingNo"
+class = "bq:Item"
+table = "mes.md_item"
+column = "drawing_no"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1314"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:isLotItem"
+class = "bq:Item"
+table = "erp.da_item"
+column = "is_lot"
+type = "BOOLEAN"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "227"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[data_map]]
+property = "bq:isLotItem"
+class = "bq:Item"
+table = "mes.md_item"
+column = "is_lot"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1312"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:lotNo"
+class = "bq:Lot"
+table = "erp.lg_lot"
+column = "lot_no"
+type = "VARCHAR(40)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1452"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:makerName"
+class = "bq:Lot"
+table = "erp.lg_lot"
+column = "maker_name"
+type = "VARCHAR(100)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1456"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:firstInDate"
+class = "bq:Lot"
+table = "erp.lg_lot"
+column = "first_in_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1458"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:isHold"
+class = "bq:Lot"
+table = "erp.lg_lot"
+column = "is_hold"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1468"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:mesVerifyResult"
+class = "bq:Lot"
+table = "erp.lg_lot"
+column = "mes_verify_result"
+type = "VARCHAR(10)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1465"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:heatNo"
+class = "bq:Heat"
+table = "erp.lg_lot"
+column = "heat_no"
+type = "VARCHAR(40)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1453"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:heatNo"
+class = "bq:Heat"
+table = "mes.mt_issue"
+column = "heat_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "891"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:heatNo"
+class = "bq:Heat"
+table = "mes.mt_idtag"
+column = "heat_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "936"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:heatNo"
+class = "bq:Heat"
+table = "mes.mt_piece"
+column = "heat_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "995"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:millCertNo"
+class = "bq:MillCertificate"
+table = "erp.lg_lot"
+column = "mill_cert_no"
+type = "VARCHAR(40)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1454"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:millCertNo"
+class = "bq:MillCertificate"
+table = "mes.mt_issue"
+column = "mill_cert_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "892"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:millCertNo"
+class = "bq:MillCertificate"
+table = "mes.mt_idtag"
+column = "mill_cert_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "937"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:poNo"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po"
+column = "po_no"
+type = "VARCHAR(30)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "641"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poDate"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po"
+column = "po_date"
+type = "DATE"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "643"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poLineNo"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "serl"
+type = "INTEGER"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "659"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poQty"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "po_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "664"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poDueDate"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "due_date"
+type = "DATE"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "662"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poOrigDueDate"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "orig_due_date"
+type = "DATE"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "663"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poDelvQty"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "delv_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "669"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poInQty"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "in_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "669"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poDelvProgress"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "delv_progress"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "670"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poInProgress"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "in_progress"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "670"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poPrice"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "price"
+type = "NUMERIC(19, 4)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "665"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poAmount"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "amt"
+type = "NUMERIC(19, 4)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "665"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:poIsStopped"
+class = "bq:PurchaseOrderLine"
+table = "erp.pu_po_row"
+column = "is_stopped"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "672"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvNo"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv"
+column = "delv_no"
+type = "VARCHAR(30)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "695"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvDate"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv"
+column = "delv_date"
+type = "DATE"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "697"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvQty"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv_row"
+column = "delv_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "711"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvPassQty"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv_row"
+column = "pass_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "719"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvFailQty"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv_row"
+column = "fail_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "719"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvInspKind"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv_row"
+column = "insp_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "717"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:delvInProgress"
+class = "bq:SupplierDelivery"
+table = "erp.pu_delv_row"
+column = "in_progress"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "721"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:inNo"
+class = "bq:GoodsReceipt"
+table = "erp.pu_in"
+column = "in_no"
+type = "VARCHAR(30)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "730"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:inDate"
+class = "bq:GoodsReceipt"
+table = "erp.pu_in"
+column = "in_date"
+type = "DATE"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "732"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:inKind"
+class = "bq:GoodsReceipt"
+table = "erp.pu_in"
+column = "in_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "735"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:inQty"
+class = "bq:GoodsReceipt"
+table = "erp.pu_in_row"
+column = "in_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "745"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:inAmount"
+class = "bq:GoodsReceipt"
+table = "erp.pu_in_row"
+column = "in_amt"
+type = "NUMERIC(19, 4)"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "746"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:settleStatus"
+class = "bq:GoodsReceipt"
+table = "erp.pu_in_row"
+column = "settle_status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "750"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[data_map]]
+property = "bq:outNo"
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+column = "erp_out_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "881"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:outNo"
+class = "bq:MaterialIssue"
+table = "erp.pj_mat_out"
+column = "out_no"
+type = "VARCHAR(20)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1509"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:outLineNo"
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+column = "erp_out_serl"
+type = "INTEGER"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "882"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:outLineNo"
+class = "bq:MaterialIssue"
+table = "erp.pj_mat_out_row"
+column = "serl"
+type = "INTEGER"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1520"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:outDate"
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+column = "out_date"
+type = "DATE"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "885"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:outDate"
+class = "bq:MaterialIssue"
+table = "erp.pj_mat_out"
+column = "out_date"
+type = "DATE"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1510"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:outQty"
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+column = "qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "893"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:outQty"
+class = "bq:MaterialIssue"
+table = "erp.pj_mat_out_row"
+column = "qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1525"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[data_map]]
+property = "bq:outLotNo"
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+column = "lot_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "890"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:recvStatus"
+class = "bq:MaterialIssue"
+table = "mes.mt_issue"
+column = "recv_status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "901"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:tagNo"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "tag_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "931"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:tagLotNo"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "lot_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "935"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:certHeatNo"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "cert_heat_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "951"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:verifyResult"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "verify_result"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "952"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:tagStatus"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "942"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:tagQty"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "938"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:tagRemainQty"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "remain_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "941"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:verifiedAt"
+class = "bq:IdTag"
+table = "mes.mt_idtag"
+column = "verified_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "953"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:pieceNo"
+class = "bq:Piece"
+table = "mes.mt_piece"
+column = "piece_no"
+type = "VARCHAR(24)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "988"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:pieceLengthMm"
+class = "bq:Piece"
+table = "mes.mt_piece"
+column = "length_mm"
+type = "INTEGER"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "998"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:pieceStatus"
+class = "bq:Piece"
+table = "mes.mt_piece"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "1001"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:isRemnant"
+class = "bq:Piece"
+table = "mes.mt_piece"
+column = "is_remnant"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "1000"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:planNo"
+class = "bq:ProductionPlan"
+table = "mes.wo_plan"
+column = "erp_plan_no"
+type = "VARCHAR(24)"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "458"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:planNo"
+class = "bq:ProductionPlan"
+table = "erp.pd_plan"
+column = "plan_no"
+type = "VARCHAR(24)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1056"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:planQty"
+class = "bq:ProductionPlan"
+table = "mes.wo_plan"
+column = "plan_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "461"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:planQty"
+class = "bq:ProductionPlan"
+table = "erp.pd_plan"
+column = "plan_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1063"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:planStart"
+class = "bq:ProductionPlan"
+table = "erp.pd_plan"
+column = "plan_start"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1064"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:planEnd"
+class = "bq:ProductionPlan"
+table = "erp.pd_plan"
+column = "plan_end"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1065"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:planDueDate"
+class = "bq:ProductionPlan"
+table = "erp.pd_plan"
+column = "due_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1066"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:planUnitDueDate"
+class = "bq:ProductionPlan"
+table = "mes.wo_plan"
+column = "unit_due_date"
+type = "DATE"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "467"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:planDrawingNo"
+class = "bq:ProductionPlan"
+table = "mes.wo_plan"
+column = "drawing_no"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "471"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woNo"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "erp_wo_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "486"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woNo"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "wo_no"
+type = "VARCHAR(20)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1080"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woDate"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "wo_date"
+type = "DATE"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "499"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woDate"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "wo_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1081"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woQty"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "wo_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "497"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woQty"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "wo_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1092"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woDueDate"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "due_date"
+type = "DATE"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "501"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woDueDate"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "due_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1094"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woWorkKind"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "work_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "496"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woWorkKind"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "work_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1090"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woStatusMes"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "505"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woStatusErp"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1095"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woStatusErp"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "erp_status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "502"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woStepNo"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "step_no"
+type = "INTEGER"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "488"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woStepNo"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "step_no"
+type = "INTEGER"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1083"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woIsLastProc"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "is_last_proc"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "490"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woIsLastProc"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "is_last_proc"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1086"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woIsStopped"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "is_stopped"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "503"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woIsStopped"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "is_stopped"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1096"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:woPlanStart"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "plan_start"
+type = "DATE"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "517"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woPlanEnd"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "plan_end"
+type = "DATE"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "517"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woStartedAt"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "started_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "522"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woDoneAt"
+class = "bq:WorkOrder"
+table = "mes.wo_workorder"
+column = "done_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "524"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[data_map]]
+property = "bq:woGoodQtySum"
+class = "bq:WorkOrder"
+table = "erp.pd_workorder"
+column = "good_qty_sum"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1097"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:procCode"
+class = "bq:Process"
+table = "mes.md_proc"
+column = "proc_cd"
+type = "VARCHAR(10)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1330"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:procCode"
+class = "bq:Process"
+table = "erp.pd_proc"
+column = "proc_cd"
+type = "VARCHAR(10)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "854"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:procName"
+class = "bq:Process"
+table = "mes.md_proc"
+column = "proc_name"
+type = "VARCHAR(100)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1331"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:procName"
+class = "bq:Process"
+table = "erp.pd_proc"
+column = "proc_name"
+type = "VARCHAR(100)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "855"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:isProcInsp"
+class = "bq:Process"
+table = "mes.md_proc"
+column = "is_proc_insp"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1333"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:isProcInsp"
+class = "bq:Process"
+table = "erp.pd_proc"
+column = "is_proc_insp"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "857"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:resultNo"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "result_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "714"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:resultNo"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "result_no"
+type = "VARCHAR(20)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1115"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:workDate"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "work_date"
+type = "DATE"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "723"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:workDate"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "work_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1117"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:prodQty"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "prod_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "737"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:prodQty"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "prod_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1123"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:goodQty"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "good_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "738"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:goodQty"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "good_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1124"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:badQty"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "bad_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "739"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:badQty"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "bad_qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1125"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:workMin"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "work_min"
+type = "INTEGER"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "733"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:workMin"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "work_min"
+type = "INTEGER"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1129"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:laborHr"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "labor_hr"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "735"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:laborHr"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "labor_hr"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1131"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:workerCnt"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "worker_cnt"
+type = "INTEGER"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "734"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:workerCnt"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "worker_cnt"
+type = "INTEGER"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1130"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:resultStatus"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "726"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:isProcDone"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "is_proc_done"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "741"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:isProcDone"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "is_proc_done"
+type = "BOOLEAN"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1135"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:resultLotNo"
+class = "bq:WorkResult"
+table = "mes.pp_result"
+column = "lot_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "743"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[data_map]]
+property = "bq:resultLotNo"
+class = "bq:WorkResult"
+table = "erp.pd_work_result"
+column = "lot_no"
+type = "VARCHAR(40)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1133"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:jointNo"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "joint_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1005"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:jointStatus"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1025"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:repairRev"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1026"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:isVoid"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "is_void"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1030"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:jointLocation"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "location"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1012"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldPosition"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "weld_position"
+type = "VARCHAR(5)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1013"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:thicknessMm"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "thk_mm"
+type = "NUMERIC(9, 2)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1014"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:outerDiaMm"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "od_mm"
+type = "NUMERIC(9, 2)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1014"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:jointDrawingNo"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "drawing_no"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1011"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:fitupAt"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "fitup_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1028"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldedAt"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "welded_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1028"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:pwhtRequired"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "pwht_req"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1022"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:pwhtDoneAt"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "pwht_done_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1024"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:baseAHeat"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "base_a_heat"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1018"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:baseBHeat"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "base_b_heat"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1018"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:baseAKind"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "base_a_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1015"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:baseANo"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "base_a_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1017"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:baseBNo"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "base_b_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1017"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:lastInspNo"
+class = "bq:WeldJoint"
+table = "mes.wd_joint"
+column = "last_insp_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1029"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldRepairRev"
+class = "bq:WeldRecord"
+table = "mes.wd_weld"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1067"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldStatus"
+class = "bq:WeldRecord"
+table = "mes.wd_weld"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1070"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldStartedAt"
+class = "bq:WeldRecord"
+table = "mes.wd_weld"
+column = "started_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1071"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldDoneAt"
+class = "bq:WeldRecord"
+table = "mes.wd_weld"
+column = "done_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1072"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:vtJudge"
+class = "bq:WeldRecord"
+table = "mes.wd_weld"
+column = "vt_judge"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1073"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:passNo"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "pass_no"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1086"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:layerKind"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "layer_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1087"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:weldProcess"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "process"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1089"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:preheatC"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "preheat_c"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1095"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:interpassC"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "interpass_c"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1095"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:passStartAt"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "start_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1098"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:passEndAt"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "end_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1098"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:passStatus"
+class = "bq:WeldPass"
+table = "mes.wd_weld_pass"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1099"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:stampNo"
+class = "bq:Welder"
+table = "mes.wd_welder"
+column = "stamp_no"
+type = "VARCHAR(10)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "851"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:welderStatus"
+class = "bq:Welder"
+table = "mes.wd_welder"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "852"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:welderRegisteredAt"
+class = "bq:Welder"
+table = "mes.wd_welder"
+column = "registered_at"
+type = "DATE"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "853"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:wpsNo"
+class = "bq:WPS"
+table = "mes.wd_wps"
+column = "wps_no"
+type = "VARCHAR(30)"
+source = "plant/mes/backend/mes/modules/wd/models.py"
+lines = "89"
+checked = "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859"
+
+[[data_map]]
+property = "bq:wpsTitle"
+class = "bq:WPS"
+table = "mes.wd_wps"
+column = "title"
+type = "VARCHAR(200)"
+source = "plant/mes/backend/mes/modules/wd/models.py"
+lines = "90"
+checked = "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859"
+
+[[data_map]]
+property = "bq:wpsRevNo"
+class = "bq:WPS"
+table = "mes.wd_wps_rev"
+column = "rev_no"
+type = "VARCHAR(5)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "796"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:wpsRevStatus"
+class = "bq:WPS"
+table = "mes.wd_wps_rev"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "797"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:wpsEffectiveDate"
+class = "bq:WPS"
+table = "mes.wd_wps_rev"
+column = "effective_date"
+type = "DATE"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "798"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:wpsProcesses"
+class = "bq:WPS"
+table = "mes.wd_wps_rev"
+column = "processes"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "800"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:inspItemCode"
+class = "bq:InspectionItem"
+table = "mes.md_insp_item"
+column = "insp_item_cd"
+type = "VARCHAR(10)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1369"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:inspItemCode"
+class = "bq:InspectionItem"
+table = "erp.qc_insp_item"
+column = "insp_item_cd"
+type = "VARCHAR(10)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "972"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspItemName"
+class = "bq:InspectionItem"
+table = "mes.md_insp_item"
+column = "insp_item_name"
+type = "VARCHAR(100)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1370"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:inspItemName"
+class = "bq:InspectionItem"
+table = "erp.qc_insp_item"
+column = "insp_item_name"
+type = "VARCHAR(100)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "973"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspMethod"
+class = "bq:InspectionItem"
+table = "mes.md_insp_item"
+column = "method"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1372"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:reqRepairRev"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1044"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:extentPct"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "extent_pct"
+type = "NUMERIC(5, 1)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1046"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:reqStage"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "stage"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1047"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:reqStatus"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "req_status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1048"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:reqJudgedAt"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "judged_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1051"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:reqInspNo"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "insp_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1050"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:isExtra"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "is_extra"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1052"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:reqSrcNote"
+class = "bq:InspectionRequirement"
+table = "mes.wd_joint_nde"
+column = "src_note"
+type = "VARCHAR(100)"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1053"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:inspNo"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "insp_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "951"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspNo"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "mes_insp_no"
+type = "VARCHAR(20)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1296"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspNo"
+class = "bq:Inspection"
+table = "pms.mf_insp"
+column = "insp_no"
+type = "VARCHAR(30)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "510"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:inspDate"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "insp_date"
+type = "DATE"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "953"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspDate"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "insp_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1297"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspDate"
+class = "bq:Inspection"
+table = "pms.mf_insp"
+column = "insp_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "517"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:inspForm"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "insp_form"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "954"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspMode"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "mode"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "955"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspStage"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "stage"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "956"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspJudge"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "judge"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "973"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspJudge"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "insp_judge"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1305"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspJudge"
+class = "bq:Inspection"
+table = "pms.mf_insp"
+column = "judge_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "515"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:inspStatus"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "974"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspConfirmedAt"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "confirmed_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "975"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspReportNo"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "report_no"
+type = "VARCHAR(40)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "971"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspReportNo"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "report_no"
+type = "VARCHAR(40)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1310"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspReportNo"
+class = "bq:Inspection"
+table = "pms.mf_insp"
+column = "report_no"
+type = "VARCHAR(40)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "519"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:inspRepairRev"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "972"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspRepairRev"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "repair_rev"
+type = "VARCHAR(5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1311"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:inspRepairRev"
+class = "bq:Inspection"
+table = "pms.mf_insp"
+column = "repair_rev"
+type = "VARCHAR(5)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "520"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:inspParty"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "insp_party"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "963"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:inspParty"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "insp_party"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1306"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:witnessKind"
+class = "bq:Inspection"
+table = "mes.qi_insp"
+column = "witness_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "964"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:witnessKind"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "witness_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1307"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:erpInspKind"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "insp_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1301"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:erpItemJudge"
+class = "bq:Inspection"
+table = "erp.qc_proc_insp"
+column = "item_judge"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1304"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ndeJointNo"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "joint_no"
+type = "VARCHAR(30)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1024"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ndeRepairRev"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1025"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ndeStage"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "stage"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1026"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ndeJudge"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "judge"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1031"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:mediaNo"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "media_no"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1027"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:shotAt"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "shot_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1029"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:readAt"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "read_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1037"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:indLocation"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "ind_location"
+type = "VARCHAR(100)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1033"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:indSizeMm"
+class = "bq:NdeJointResult"
+table = "mes.qi_nde_joint"
+column = "ind_size_mm"
+type = "NUMERIC(9, 2)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1034"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:judgementName"
+class = "bq:Judgement"
+table = "mes.sy_code"
+column = "code_name"
+type = "VARCHAR(50)"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1114"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[data_map]]
+property = "bq:judgementName"
+class = "bq:Judgement"
+table = "erp.sy_minor_code"
+column = "minor_name"
+type = "VARCHAR(50)"
+source = "plant/erp/backend/erp/modules/sy/models.py"
+lines = "364"
+checked = "8ff7e4da6a5222d36fd30b063b624754e7d8f3ed8fe1044f89181541307241c9"
+
+[[data_map]]
+property = "bq:judgementName"
+class = "bq:Judgement"
+table = "pms.sy_code"
+column = "code_name"
+type = "VARCHAR(50)"
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "49"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[data_map]]
+property = "bq:defectTypeCode"
+class = "bq:DefectType"
+table = "mes.md_defect_type"
+column = "defect_type_cd"
+type = "VARCHAR(10)"
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "241"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:defectTypeCode"
+class = "bq:DefectType"
+table = "erp.qc_defect_type"
+column = "defect_type_cd"
+type = "VARCHAR(10)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1004"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:defectTypeName"
+class = "bq:DefectType"
+table = "mes.md_defect_type"
+column = "defect_type_name"
+type = "VARCHAR(100)"
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "242"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[data_map]]
+property = "bq:defectTypeName"
+class = "bq:DefectType"
+table = "erp.qc_defect_type"
+column = "defect_type_name"
+type = "VARCHAR(100)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1005"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrNo"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "ncr_no"
+type = "VARCHAR(20)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1093"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrNo"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "ncr_no"
+type = "VARCHAR(20)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1328"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrNo"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "ncr_no"
+type = "VARCHAR(30)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "535"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrIssueDate"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "issue_date"
+type = "DATE"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1097"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrIssueDate"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "issue_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1329"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrIssueDate"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "issue_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "550"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrStatus"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1095"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrStatus"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1341"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrStatus"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "status_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "547"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrDetailStep"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "detail_step"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1096"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrDispKind"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "disp_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1110"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrDispKind"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "disp_kind"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1337"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrDispKind"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "disp_kind_cd"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "546"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrFoundVia"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "found_via"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1104"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrContent"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "content"
+type = "VARCHAR(1000)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1106"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrContent"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "content"
+type = "VARCHAR(1000)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1335"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrContent"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "content"
+type = "VARCHAR(1000)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "551"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrTargetText"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "target_text"
+type = "VARCHAR(200)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1105"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrTargetText"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "target_desc"
+type = "VARCHAR(200)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1333"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrTargetText"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "target_desc"
+type = "VARCHAR(200)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "552"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrQty"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1115"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrQty"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1340"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrQty"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "qty"
+type = "NUMERIC(19, 5)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "556"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrRepairRev"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1113"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrRepairRev"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "repair_rev"
+type = "VARCHAR(5)"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1339"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrRepairRev"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "repair_rev"
+type = "VARCHAR(5)"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "555"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrClosedDate"
+class = "bq:NonConformance"
+table = "mes.nc_ncr"
+column = "closed_date"
+type = "DATE"
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1119"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[data_map]]
+property = "bq:ncrClosedDate"
+class = "bq:NonConformance"
+table = "erp.qc_ncr"
+column = "closed_date"
+type = "DATE"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1342"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[data_map]]
+property = "bq:ncrClosedDate"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "closed_date"
+type = "DATE"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "558"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:ncrIsOpen"
+class = "bq:NonConformance"
+table = "pms.mf_ncr"
+column = "is_open"
+type = "BOOLEAN"
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "549"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[data_map]]
+property = "bq:repairRepairRev"
+class = "bq:Repair"
+table = "mes.wd_repair"
+column = "repair_rev"
+type = "INTEGER"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1117"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:repairStatus"
+class = "bq:Repair"
+table = "mes.wd_repair"
+column = "status"
+type = "CHAR(7)"
+code = true
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1122"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:repairOpenedAt"
+class = "bq:Repair"
+table = "mes.wd_repair"
+column = "opened_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1123"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:repairClosedAt"
+class = "bq:Repair"
+table = "mes.wd_repair"
+column = "closed_at"
+type = "DATETIME"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1136"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[data_map]]
+property = "bq:repairOverLimit"
+class = "bq:Repair"
+table = "mes.wd_repair"
+column = "over_limit"
+type = "BOOLEAN"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1124"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:projectCustomer"
+domain = "bq:Project"
+range = "bq:BusinessPartner"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_project(cust_seq) -> erp.da_cust(cust_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "307"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:projectPM"
+domain = "bq:Project"
+range = "bq:Employee"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_project(pm_emp_seq) -> erp.hr_emp(emp_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "317"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:projectPM"
+domain = "bq:Project"
+range = "bq:Employee"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.pj_project(pm_user_seq) -> pms.sy_user(user_seq)"]
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "796"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[object_map]]
+property = "bq:projectRespDept"
+domain = "bq:Project"
+range = "bq:Department"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_project(resp_dept_seq) -> erp.da_dept(dept_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "316"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:projectRespDept"
+domain = "bq:Project"
+range = "bq:Department"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.pj_project(resp_dept_seq) -> pms.sy_dept(dept_seq)"]
+source = "plant/pms/backend/pms/modules/pj/models.py"
+lines = "91"
+checked = "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20"
+
+[[object_map]]
+property = "bq:unitOfProject"
+domain = "bq:Unit"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_unit(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1260"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[object_map]]
+property = "bq:unitOfProject"
+domain = "bq:Unit"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.mf_unit(pjt_seq) -> pms.pj_project(pjt_seq)"]
+source = "plant/pms/backend/pms/modules/mf/models.py"
+lines = "41"
+checked = "b0bd9d16795c43338c0c94a4b06eea4720cc89f8520574a8f6acdfe20a48f719"
+
+[[object_map]]
+property = "bq:taskOfProject"
+domain = "bq:WbsTask"
+range = "bq:Project"
+kind = "선언된 외래 키"
+path = ["pms.wb_task(pjt_seq) -> pms.pj_project(pjt_seq)"]
+source = "plant/pms/backend/pms/modules/pj/models.py"
+lines = "281"
+checked = "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20"
+
+[[object_map]]
+property = "bq:taskOfProject"
+domain = "bq:WbsTask"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_wbs(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1280"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[object_map]]
+property = "bq:parentTask"
+domain = "bq:WbsTask"
+range = "bq:WbsTask"
+kind = "선언된 외래 키"
+path = ["pms.wb_task(parent_seq) -> pms.wb_task(task_seq)"]
+source = "plant/pms/backend/pms/modules/pj/models.py"
+lines = "282"
+checked = "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20"
+
+[[object_map]]
+property = "bq:parentTask"
+domain = "bq:WbsTask"
+range = "bq:WbsTask"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_wbs(pjt_seq, parent_key) -> erp.pj_wbs(pjt_seq, wbs_key)"]
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1280"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[object_map]]
+property = "bq:taskUnit"
+domain = "bq:WbsTask"
+range = "bq:Unit"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.wb_task(unit_seq) -> pms.mf_unit(unit_seq)"]
+source = "plant/pms/backend/pms/modules/pj/models.py"
+lines = "292"
+checked = "50089f62910a520e8a71189fdc0ed8ea62aafc8c937a00450be25141c983fd20"
+
+[[object_map]]
+property = "bq:taskUnit"
+domain = "bq:WbsTask"
+range = "bq:Unit"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_wbs(unit_seq) -> erp.pj_unit(unit_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "459"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:taskState"
+domain = "bq:WbsTask"
+range = "bq:WbsTask"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.wb_task(task_seq) -> pms.wk_task_state(task_seq)"]
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "1003"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[object_map]]
+property = "bq:parentDept"
+domain = "bq:Department"
+range = "bq:Department"
+kind = "선언된 외래 키"
+path = ["erp.da_dept(up_dept_seq) -> erp.da_dept(dept_seq)"]
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "81"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[object_map]]
+property = "bq:parentDept"
+domain = "bq:Department"
+range = "bq:Department"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.md_dept(up_dept_cd) -> mes.md_dept(dept_cd)"]
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "39"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[object_map]]
+property = "bq:parentDept"
+domain = "bq:Department"
+range = "bq:Department"
+kind = "선언된 외래 키"
+path = ["pms.sy_dept(up_dept_seq) -> pms.sy_dept(dept_seq)"]
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "89"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[object_map]]
+property = "bq:empDept"
+domain = "bq:Employee"
+range = "bq:Department"
+kind = "선언된 외래 키"
+path = ["erp.hr_emp(dept_seq) -> erp.da_dept(dept_seq)"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "32"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[object_map]]
+property = "bq:empDept"
+domain = "bq:Employee"
+range = "bq:Department"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.md_worker(dept_cd) -> mes.md_dept(dept_cd)"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1287"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[object_map]]
+property = "bq:empDept"
+domain = "bq:Employee"
+range = "bq:Department"
+kind = "선언된 외래 키"
+path = ["pms.sy_user(dept_seq) -> pms.sy_dept(dept_seq)"]
+source = "plant/pms/backend/pms/modules/sy/models.py"
+lines = "129"
+checked = "f794819c46eafa54b8d253b473aa9e08da0113c903d708faa83059096a952bd7"
+
+[[object_map]]
+property = "bq:empPartner"
+domain = "bq:Employee"
+range = "bq:BusinessPartner"
+kind = "선언된 외래 키"
+path = ["erp.hr_emp(cust_seq) -> erp.da_cust(cust_seq)"]
+source = "plant/erp/backend/erp/modules/hr/models.py"
+lines = "42"
+checked = "63faa9e10b3cc019aebb3755dcae002acf351547af5fa166aa7627dbf39cc9e1"
+
+[[object_map]]
+property = "bq:empPartner"
+domain = "bq:Employee"
+range = "bq:BusinessPartner"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.md_worker(cust_seq) -> mes.md_cust(cust_seq)"]
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "57"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[object_map]]
+property = "bq:itemProject"
+domain = "bq:Item"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.da_item(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "plant/erp/backend/erp/modules/da/models.py"
+lines = "237"
+checked = "49e6f58598a2f65456a29940a210a2941be034af6d412a01baf8a61ac07fbe1f"
+
+[[object_map]]
+property = "bq:itemProject"
+domain = "bq:Item"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.md_item(erp_pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1317"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[object_map]]
+property = "bq:unitItem"
+domain = "bq:Unit"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_unit(item_seq) -> erp.da_item(item_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "430"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:lotItem"
+domain = "bq:Lot"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.lg_lot(item_seq) -> erp.da_item(item_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1451"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:lotSupplier"
+domain = "bq:Lot"
+range = "bq:BusinessPartner"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.lg_lot(cust_seq) -> erp.da_cust(cust_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1457"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:lotHeat"
+domain = "bq:Lot"
+range = "bq:Heat"
+kind = "같은 행"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1446"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:lotMillCert"
+domain = "bq:Lot"
+range = "bq:MillCertificate"
+kind = "같은 행"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1446"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:poVendor"
+domain = "bq:PurchaseOrderLine"
+range = "bq:BusinessPartner"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_po(cust_seq) -> erp.da_cust(cust_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "646"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:poItem"
+domain = "bq:PurchaseOrderLine"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_po_row(item_seq) -> erp.da_item(item_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "661"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:poProject"
+domain = "bq:PurchaseOrderLine"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_po_row(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "660"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:poUnit"
+domain = "bq:PurchaseOrderLine"
+range = "bq:Unit"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_po_row(unit_seq) -> erp.pj_unit(unit_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "660"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:poBuyer"
+domain = "bq:PurchaseOrderLine"
+range = "bq:Employee"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_po(emp_seq) -> erp.hr_emp(emp_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "644"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:deliveryOfPoLine"
+domain = "bq:SupplierDelivery"
+range = "bq:PurchaseOrderLine"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_delv_row(from_seq, from_serl) -> erp.pu_po_row(po_seq, serl)"]
+where = "t0.from_kind = 'PUPO'"
+source = "plant/erp/backend/erp/modules/pu/po_services.py"
+lines = "81-83"
+checked = "c55566c081a107ec8bcb81e0d34bb80b47b6cf7db6cad8f49e486edc1598e076"
+
+[[object_map]]
+property = "bq:deliveryLot"
+domain = "bq:SupplierDelivery"
+range = "bq:Lot"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_delv_row(lot_seq) -> erp.lg_lot(lot_seq)"]
+source = "plant/erp/backend/erp/modules/pu/models.py"
+lines = "294"
+checked = "130fe23ef0f3288fee4d19f0adc3c421edc19be8b7b4e1aaf810999170acc0db"
+
+[[object_map]]
+property = "bq:deliveryVendor"
+domain = "bq:SupplierDelivery"
+range = "bq:BusinessPartner"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_delv(cust_seq) -> erp.da_cust(cust_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "699"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:receiptOfDelivery"
+domain = "bq:GoodsReceipt"
+range = "bq:SupplierDelivery"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_in_row(delv_seq, delv_serl) -> erp.pu_delv_row(delv_seq, serl)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "753"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:receiptLot"
+domain = "bq:GoodsReceipt"
+range = "bq:Lot"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_in_row(lot_seq) -> erp.lg_lot(lot_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "749"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:receiptItem"
+domain = "bq:GoodsReceipt"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_in_row(item_seq) -> erp.da_item(item_seq)"]
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "744"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:receiptProject"
+domain = "bq:GoodsReceipt"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pu_in_row(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/03-구매외주.md"
+lines = "743"
+checked = "c1852b9c5a68a969a6a17f8a039d069bd8486ddcd2fbd4e36c2a8059d60912e4"
+
+[[object_map]]
+property = "bq:issueItem"
+domain = "bq:MaterialIssue"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_issue(item_seq) -> mes.md_item(item_seq)"]
+source = "plant/mes/backend/mes/modules/mt/models.py"
+lines = "36"
+checked = "5d5e0d224e38ee353d69237a1b00e596018a1abe70bc952af6f42f60a2390d27"
+
+[[object_map]]
+property = "bq:issueItem"
+domain = "bq:MaterialIssue"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_mat_out_row(item_seq) -> erp.da_item(item_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "759"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:issueLot"
+domain = "bq:MaterialIssue"
+range = "bq:Lot"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_mat_out_row(lot_seq) -> erp.lg_lot(lot_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "765"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:issueLot"
+domain = "bq:MaterialIssue"
+range = "bq:Lot"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.mt_issue(item_seq) -> mes.md_item(item_seq)", "mes.md_item(item_no) -> erp.da_item(item_no)", "erp.da_item(item_seq) -> erp.lg_lot(item_seq)"]
+where = "t3.lot_no = t0.lot_no"
+source = "docs/설계/01-연동-계약.md"
+lines = "152"
+checked = "59e74bd85d9c5449ac45ed7d2d6f695f818ea9fdab4dff2940e79447c4c56e5d"
+
+[[object_map]]
+property = "bq:issueWorkOrder"
+domain = "bq:MaterialIssue"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_issue(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "plant/mes/backend/mes/modules/mt/models.py"
+lines = "32"
+checked = "5d5e0d224e38ee353d69237a1b00e596018a1abe70bc952af6f42f60a2390d27"
+
+[[object_map]]
+property = "bq:issueWorkOrder"
+domain = "bq:MaterialIssue"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_mat_out_row(wo_seq) -> erp.pd_workorder(wo_seq)"]
+source = "plant/erp/backend/erp/modules/pj/models.py"
+lines = "766"
+checked = "d3c7ddc6934bcfdad9fb5b202becbab89c482d926869350388f68924618a2d10"
+
+[[object_map]]
+property = "bq:issueProject"
+domain = "bq:MaterialIssue"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_mat_out_row(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1521"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[object_map]]
+property = "bq:issueProject"
+domain = "bq:MaterialIssue"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.mt_issue(pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:issueUnit"
+domain = "bq:MaterialIssue"
+range = "bq:Unit"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pj_mat_out_row(unit_seq) -> erp.pj_unit(unit_seq)"]
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1521"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[object_map]]
+property = "bq:issueUnit"
+domain = "bq:MaterialIssue"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.mt_issue(unit_no) -> erp.pj_unit(unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:tagOfIssue"
+domain = "bq:IdTag"
+range = "bq:MaterialIssue"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_idtag(issue_seq) -> mes.mt_issue(issue_seq)"]
+source = "plant/mes/backend/mes/modules/mt/models.py"
+lines = "87"
+checked = "5d5e0d224e38ee353d69237a1b00e596018a1abe70bc952af6f42f60a2390d27"
+
+[[object_map]]
+property = "bq:tagItem"
+domain = "bq:IdTag"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_idtag(item_seq) -> mes.md_item(item_seq)"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "934"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[object_map]]
+property = "bq:tagWorkOrder"
+domain = "bq:IdTag"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_idtag(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "943"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[object_map]]
+property = "bq:pieceFromTag"
+domain = "bq:Piece"
+range = "bq:IdTag"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_piece(tag_seq) -> mes.mt_idtag(tag_seq)"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "990"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[object_map]]
+property = "bq:parentPiece"
+domain = "bq:Piece"
+range = "bq:Piece"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_piece(parent_piece_seq) -> mes.mt_piece(piece_seq)"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "992"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[object_map]]
+property = "bq:pieceItem"
+domain = "bq:Piece"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.mt_piece(item_seq) -> mes.md_item(item_seq)"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "993"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[object_map]]
+property = "bq:planItem"
+domain = "bq:ProductionPlan"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wo_plan(item_seq) -> mes.md_item(item_seq)"]
+source = "plant/mes/backend/mes/modules/wo/models.py"
+lines = "31"
+checked = "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e"
+
+[[object_map]]
+property = "bq:planItem"
+domain = "bq:ProductionPlan"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_plan(item_seq) -> erp.da_item(item_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1061"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:planProject"
+domain = "bq:ProductionPlan"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_plan(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1072"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:planProject"
+domain = "bq:ProductionPlan"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wo_plan(pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:planUnit"
+domain = "bq:ProductionPlan"
+range = "bq:Unit"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_plan(unit_seq) -> erp.pj_unit(unit_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1072"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:planUnit"
+domain = "bq:ProductionPlan"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wo_plan(unit_no) -> erp.pj_unit(unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:woPlan"
+domain = "bq:WorkOrder"
+range = "bq:ProductionPlan"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wo_workorder(plan_seq) -> mes.wo_plan(plan_seq)"]
+source = "plant/mes/backend/mes/modules/wo/models.py"
+lines = "66"
+checked = "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e"
+
+[[object_map]]
+property = "bq:woPlan"
+domain = "bq:WorkOrder"
+range = "bq:ProductionPlan"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(plan_seq) -> erp.pd_plan(plan_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1082"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:woProcess"
+domain = "bq:WorkOrder"
+range = "bq:Process"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wo_workorder(proc_seq) -> mes.md_proc(proc_seq)"]
+source = "plant/mes/backend/mes/modules/wo/models.py"
+lines = "70"
+checked = "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e"
+
+[[object_map]]
+property = "bq:woProcess"
+domain = "bq:WorkOrder"
+range = "bq:Process"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(proc_seq) -> erp.pd_proc(proc_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1084"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:woItem"
+domain = "bq:WorkOrder"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wo_workorder(item_seq) -> mes.md_item(item_seq)"]
+source = "plant/mes/backend/mes/modules/wo/models.py"
+lines = "72"
+checked = "d20be29a6609ab3e8992f01e19322bbcd4043a4d229f151aa10630091231de6e"
+
+[[object_map]]
+property = "bq:woItem"
+domain = "bq:WorkOrder"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(item_seq) -> erp.da_item(item_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1091"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:woProject"
+domain = "bq:WorkOrder"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1102"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:woProject"
+domain = "bq:WorkOrder"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wo_workorder(pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:woUnit"
+domain = "bq:WorkOrder"
+range = "bq:Unit"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(unit_seq) -> erp.pj_unit(unit_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1102"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:woUnit"
+domain = "bq:WorkOrder"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wo_workorder(unit_no) -> erp.pj_unit(unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:woTask"
+domain = "bq:WorkOrder"
+range = "bq:WbsTask"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wo_workorder(wbs_key) -> pms.wb_task(task_key)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "315"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:woTask"
+domain = "bq:WorkOrder"
+range = "bq:WbsTask"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(pjt_seq, wbs_key) -> erp.pj_wbs(pjt_seq, wbs_key)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1102"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:reworkOf"
+domain = "bq:WorkOrder"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wo_workorder(orig_wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "507"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[object_map]]
+property = "bq:reworkOf"
+domain = "bq:WorkOrder"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_workorder(orig_wo_seq) -> erp.pd_workorder(wo_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1099"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:woNcr"
+domain = "bq:WorkOrder"
+range = "bq:NonConformance"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wo_workorder(ncr_seq) -> mes.nc_ncr(ncr_seq)"]
+source = "docs/설계/30-MES/02-작업지시.md"
+lines = "509"
+checked = "caeb11204a5c7a7461bb30375961a8bf991f545cfff3b144e1ef35b65b90d70c"
+
+[[object_map]]
+property = "bq:resultOfWo"
+domain = "bq:WorkResult"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.pp_result(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "plant/mes/backend/mes/modules/pp/models.py"
+lines = "32"
+checked = "b159259cf6a01b9fe4ab7970683be94847dc8c40f2de512c8c3081978b631b46"
+
+[[object_map]]
+property = "bq:resultOfWo"
+domain = "bq:WorkResult"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_work_result(wo_seq) -> erp.pd_workorder(wo_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1119"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:resultRepWorker"
+domain = "bq:WorkResult"
+range = "bq:Employee"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.pp_result(rep_worker_seq) -> mes.md_worker(worker_seq)"]
+source = "docs/설계/30-MES/03-POP실적과자재.md"
+lines = "736"
+checked = "b7341ee839268384ce3b147ef89330552644c6fc226fca1b25a84b6308ba29dd"
+
+[[object_map]]
+property = "bq:resultDefectType"
+domain = "bq:WorkResult"
+range = "bq:DefectType"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.pp_result(defect_type_seq) -> mes.md_defect_type(defect_type_seq)"]
+source = "plant/mes/backend/mes/modules/pp/models.py"
+lines = "56"
+checked = "b159259cf6a01b9fe4ab7970683be94847dc8c40f2de512c8c3081978b631b46"
+
+[[object_map]]
+property = "bq:resultDefectType"
+domain = "bq:WorkResult"
+range = "bq:DefectType"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.pd_work_result(defect_type_seq) -> erp.qc_defect_type(defect_type_seq)"]
+source = "plant/erp/backend/erp/modules/pd/models.py"
+lines = "307"
+checked = "a1891f9e3b8a3e16542b50d99778cd1c4fba00d30a67a33c52ad96574ff0e6ed"
+
+[[object_map]]
+property = "bq:jointWorkOrder"
+domain = "bq:WeldJoint"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1009"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointItem"
+domain = "bq:WeldJoint"
+range = "bq:Item"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(item_seq) -> mes.md_item(item_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1008"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointWps"
+domain = "bq:WeldJoint"
+range = "bq:WPS"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(wps_rev_seq) -> mes.wd_wps_rev(wps_rev_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1020"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointProject"
+domain = "bq:WeldJoint"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wd_joint(pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:jointUnit"
+domain = "bq:WeldJoint"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wd_joint(unit_no) -> erp.pj_unit(unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:jointUnit"
+domain = "bq:WeldJoint"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.wd_joint(unit_no) -> pms.mf_unit(erp_unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:jointBasePiece"
+domain = "bq:WeldJoint"
+range = "bq:Piece"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(base_a_seq) -> mes.mt_piece(piece_seq)"]
+where = "t0.base_a_kind = '3515001'"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1016"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointBasePiece"
+domain = "bq:WeldJoint"
+range = "bq:Piece"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(base_b_seq) -> mes.mt_piece(piece_seq)"]
+where = "t0.base_b_kind = '3515001'"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1016"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointBaseTag"
+domain = "bq:WeldJoint"
+range = "bq:IdTag"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(base_a_seq) -> mes.mt_idtag(tag_seq)"]
+where = "t0.base_a_kind = '3515002'"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1016"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointBaseTag"
+domain = "bq:WeldJoint"
+range = "bq:IdTag"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(base_b_seq) -> mes.mt_idtag(tag_seq)"]
+where = "t0.base_b_kind = '3515002'"
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1016"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:jointOpenRepair"
+domain = "bq:WeldJoint"
+range = "bq:Repair"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint(repair_seq) -> mes.wd_repair(repair_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1027"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:weldOfJoint"
+domain = "bq:WeldRecord"
+range = "bq:WeldJoint"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_weld(joint_seq) -> mes.wd_joint(joint_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1066"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:weldWorkOrder"
+domain = "bq:WeldRecord"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_weld(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1068"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:passOfWeld"
+domain = "bq:WeldPass"
+range = "bq:WeldRecord"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_weld_pass(weld_seq) -> mes.wd_weld(weld_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1085"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:passWelder"
+domain = "bq:WeldPass"
+range = "bq:Welder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_weld_pass(welder_seq) -> mes.wd_welder(welder_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1088"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:passWps"
+domain = "bq:WeldPass"
+range = "bq:WPS"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_weld_pass(wps_rev_seq) -> mes.wd_wps_rev(wps_rev_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1090"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:passResult"
+domain = "bq:WeldPass"
+range = "bq:WorkResult"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_weld_pass(result_seq) -> mes.pp_result(result_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1097"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:welderPerson"
+domain = "bq:Welder"
+range = "bq:Employee"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_welder(worker_seq) -> mes.md_worker(worker_seq)"]
+source = "plant/mes/backend/mes/modules/wd/models.py"
+lines = "201"
+checked = "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859"
+
+[[object_map]]
+property = "bq:reqOfJoint"
+domain = "bq:InspectionRequirement"
+range = "bq:WeldJoint"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint_nde(joint_seq) -> mes.wd_joint(joint_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1043"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:reqInspItem"
+domain = "bq:InspectionRequirement"
+range = "bq:InspectionItem"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint_nde(insp_item_seq) -> mes.md_insp_item(insp_item_seq)"]
+source = "plant/mes/backend/mes/modules/wd/models.py"
+lines = "509"
+checked = "d664f3f08e52ffed81627e1e065f4c478af3f3ffb1bee8f2d66ce1e5bfe2b859"
+
+[[object_map]]
+property = "bq:reqInspection"
+domain = "bq:InspectionRequirement"
+range = "bq:Inspection"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint_nde(insp_seq) -> mes.qi_insp(insp_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1049"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:reqJudgement"
+domain = "bq:InspectionRequirement"
+range = "bq:Judgement"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_joint_nde(req_status) -> mes.sy_code(code_cd)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1048"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:inspWorkOrder"
+domain = "bq:Inspection"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "957"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:inspWorkOrder"
+domain = "bq:Inspection"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_proc_insp(wo_seq) -> erp.pd_workorder(wo_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1298"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:inspPlan"
+domain = "bq:Inspection"
+range = "bq:ProductionPlan"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(plan_seq) -> mes.wo_plan(plan_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "958"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:inspProcess"
+domain = "bq:Inspection"
+range = "bq:Process"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(proc_seq) -> mes.md_proc(proc_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "959"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:inspProcess"
+domain = "bq:Inspection"
+range = "bq:Process"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_proc_insp(proc_seq) -> erp.pd_proc(proc_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1300"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:inspInspector"
+domain = "bq:Inspection"
+range = "bq:Employee"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(inspector_seq) -> mes.md_worker(worker_seq)"]
+where = "t0.insp_party = '6032001'"
+source = "plant/mes/backend/mes/modules/qi/outbound.py"
+lines = "72-75"
+checked = "44a1f57136272ab01a4d4b9c6de0f8456037cc8164acadd2e6f26e12bf7ec390"
+
+[[object_map]]
+property = "bq:inspFirstNcr"
+domain = "bq:Inspection"
+range = "bq:NonConformance"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(ncr_seq) -> mes.nc_ncr(ncr_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "978"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:inspJudgement"
+domain = "bq:Inspection"
+range = "bq:Judgement"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(judge) -> mes.sy_code(code_cd)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "973"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:inspJudgement"
+domain = "bq:Inspection"
+range = "bq:Judgement"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_proc_insp(insp_judge) -> erp.sy_minor_code(minor_cd)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1305"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:inspJudgement"
+domain = "bq:Inspection"
+range = "bq:Judgement"
+kind = "선언된 외래 키"
+path = ["pms.mf_insp(judge_cd) -> pms.sy_code(code_cd)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "515"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[object_map]]
+property = "bq:inspInspItem"
+domain = "bq:Inspection"
+range = "bq:InspectionItem"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_proc_insp(insp_item_seq) -> erp.qc_insp_item(insp_item_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1302"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:inspProject"
+domain = "bq:Inspection"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.qi_insp(pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:inspProject"
+domain = "bq:Inspection"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.mf_insp(pjt_seq) -> pms.pj_project(pjt_seq)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "509"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[object_map]]
+property = "bq:inspUnit"
+domain = "bq:Inspection"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.qi_insp(unit_no) -> erp.pj_unit(unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:inspUnit"
+domain = "bq:Inspection"
+range = "bq:Unit"
+kind = "선언된 외래 키"
+path = ["pms.mf_insp(unit_seq) -> pms.mf_unit(unit_seq)"]
+source = "plant/pms/backend/pms/modules/mf/models.py"
+lines = "138"
+checked = "b0bd9d16795c43338c0c94a4b06eea4720cc89f8520574a8f6acdfe20a48f719"
+
+[[object_map]]
+property = "bq:ndeOfInspection"
+domain = "bq:NdeJointResult"
+range = "bq:Inspection"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_nde_joint(insp_seq) -> mes.qi_insp(insp_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1022"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ndeJoint"
+domain = "bq:NdeJointResult"
+range = "bq:WeldJoint"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_nde_joint(joint_seq) -> mes.wd_joint(joint_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1023"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ndeDefectType"
+domain = "bq:NdeJointResult"
+range = "bq:DefectType"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_nde_joint(defect_type_seq) -> mes.md_defect_type(defect_type_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1032"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ndeJudgement"
+domain = "bq:NdeJointResult"
+range = "bq:Judgement"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_nde_joint(judge) -> mes.sy_code(code_cd)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1031"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ndeInspItem"
+domain = "bq:Inspection"
+range = "bq:InspectionItem"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.qi_insp(insp_seq) -> mes.qi_nde(insp_seq)", "mes.qi_nde(insp_item_seq) -> mes.md_insp_item(insp_item_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "950"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:defectInspItem"
+domain = "bq:DefectType"
+range = "bq:InspectionItem"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.md_defect_type(insp_item_seq) -> mes.md_insp_item(insp_item_seq)"]
+source = "plant/mes/backend/mes/modules/md/models.py"
+lines = "243"
+checked = "386237d8dd91956be5e40a14042c38dfcfb250ee019ca3dd20b7cad61e0abcef"
+
+[[object_map]]
+property = "bq:defectInspItem"
+domain = "bq:DefectType"
+range = "bq:InspectionItem"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_defect_type(insp_item_seq) -> erp.qc_insp_item(insp_item_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1006"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:ncrFoundInspection"
+domain = "bq:NonConformance"
+range = "bq:Inspection"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.nc_ncr(found_insp_seq) -> mes.qi_insp(insp_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1103"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ncrFoundInspection"
+domain = "bq:NonConformance"
+range = "bq:Inspection"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_ncr(found_insp_no) -> erp.qc_proc_insp(mes_insp_no)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1332"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:ncrFoundInspection"
+domain = "bq:NonConformance"
+range = "bq:Inspection"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.mf_ncr(pjt_seq, found_insp_no) -> pms.mf_insp(pjt_seq, insp_no)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "534"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[object_map]]
+property = "bq:ncrDefectType"
+domain = "bq:NonConformance"
+range = "bq:DefectType"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.nc_ncr(defect_type_seq) -> mes.md_defect_type(defect_type_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1107"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ncrDefectType"
+domain = "bq:NonConformance"
+range = "bq:DefectType"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_ncr(defect_type_seq) -> erp.qc_defect_type(defect_type_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1336"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:ncrWorkOrder"
+domain = "bq:NonConformance"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.nc_ncr(wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1100"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ncrWorkOrder"
+domain = "bq:NonConformance"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_ncr(wo_seq) -> erp.pd_workorder(wo_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1330"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:ncrReworkWo"
+domain = "bq:NonConformance"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.nc_ncr(rework_wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1116"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ncrReworkWo"
+domain = "bq:NonConformance"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_ncr(rework_wo_seq) -> erp.pd_workorder(wo_seq)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1344"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:ncrTargetJoint"
+domain = "bq:NonConformance"
+range = "bq:WeldJoint"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.nc_ncr(ncr_seq) -> mes.nc_ncr_target(ncr_seq)", "mes.nc_ncr_target(joint_seq) -> mes.wd_joint(joint_seq)"]
+source = "docs/설계/30-MES/05-검사와부적합.md"
+lines = "1092"
+checked = "a283cef45c9760d5e70c305055b8136ea6161d46c8044ed328bf864614853689"
+
+[[object_map]]
+property = "bq:ncrProject"
+domain = "bq:NonConformance"
+range = "bq:Project"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.nc_ncr(pjt_no) -> erp.pj_project(pjt_no)"]
+where = "t1.is_current = 1"
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:ncrProject"
+domain = "bq:NonConformance"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["erp.qc_ncr(pjt_seq) -> erp.pj_project(pjt_seq)"]
+where = "t1.is_current = 1"
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1346"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[object_map]]
+property = "bq:ncrProject"
+domain = "bq:NonConformance"
+range = "bq:Project"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["pms.mf_ncr(pjt_seq) -> pms.pj_project(pjt_seq)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "534"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[object_map]]
+property = "bq:ncrUnit"
+domain = "bq:NonConformance"
+range = "bq:Unit"
+kind = "업무 번호로 잇는 길(시스템 사이)"
+path = ["mes.nc_ncr(unit_no) -> erp.pj_unit(unit_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "325"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[object_map]]
+property = "bq:ncrUnit"
+domain = "bq:NonConformance"
+range = "bq:Unit"
+kind = "선언된 외래 키"
+path = ["pms.mf_ncr(unit_seq) -> pms.mf_unit(unit_seq)"]
+source = "plant/pms/backend/pms/modules/mf/models.py"
+lines = "169"
+checked = "b0bd9d16795c43338c0c94a4b06eea4720cc89f8520574a8f6acdfe20a48f719"
+
+[[object_map]]
+property = "bq:repairOfJoint"
+domain = "bq:Repair"
+range = "bq:WeldJoint"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_repair(joint_seq) -> mes.wd_joint(joint_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1116"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:repairNcr"
+domain = "bq:Repair"
+range = "bq:NonConformance"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_repair(ncr_seq) -> mes.nc_ncr(ncr_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1118"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:repairReworkWo"
+domain = "bq:Repair"
+range = "bq:WorkOrder"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_repair(rework_wo_seq) -> mes.wo_workorder(wo_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1120"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[object_map]]
+property = "bq:repairWeld"
+domain = "bq:Repair"
+range = "bq:WeldRecord"
+kind = "외래 키 선언 없음(설계서·코드에서 찾은 길)"
+path = ["mes.wd_repair(weld_seq) -> mes.wd_weld(weld_seq)"]
+source = "docs/설계/30-MES/04-용접관리.md"
+lines = "1134"
+checked = "bda303511800066a8c94fb710a2787d5f6e6a0582532c0b38b659792dfeafd9e"
+
+[[identity]]
+class = "bq:Project"
+path = ["erp.pj_project(pjt_no) -> pms.pj_project(erp_pjt_no)"]
+where = "t0.is_current = 1"
+source = "docs/설계/20-PMS/02-프로젝트와일정.md"
+lines = "785"
+checked = "a6896db46efa67c82a31472cca69bd4f4272cd1894d22509d05076b8defc8b3e"
+
+[[identity]]
+class = "bq:Unit"
+path = ["erp.pj_unit(unit_no) -> pms.mf_unit(erp_unit_no)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "420"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[identity]]
+class = "bq:WbsTask"
+path = ["pms.wb_task(task_key) -> erp.pj_wbs(wbs_key)"]
+source = "docs/설계/10-ERP/02-프로젝트.md"
+lines = "1281"
+checked = "09d02842724e993655d02bacf9ef2e4076d87d7759e435b2d3842470f0afcfc1"
+
+[[identity]]
+class = "bq:Department"
+path = ["erp.da_dept(dept_cd) -> mes.md_dept(dept_cd)"]
+source = "docs/설계/01-연동-계약.md"
+lines = "77"
+checked = "59e74bd85d9c5449ac45ed7d2d6f695f818ea9fdab4dff2940e79447c4c56e5d"
+
+[[identity]]
+class = "bq:Department"
+path = ["erp.da_dept(dept_cd) -> pms.sy_dept(dept_cd)"]
+source = "docs/설계/01-연동-계약.md"
+lines = "77"
+checked = "59e74bd85d9c5449ac45ed7d2d6f695f818ea9fdab4dff2940e79447c4c56e5d"
+
+[[identity]]
+class = "bq:Employee"
+path = ["erp.hr_emp(emp_no) -> mes.md_worker(emp_no)"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1284"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[identity]]
+class = "bq:Employee"
+path = ["erp.hr_emp(emp_no) -> pms.sy_user(emp_no)"]
+source = "docs/설계/01-연동-계약.md"
+lines = "77"
+checked = "59e74bd85d9c5449ac45ed7d2d6f695f818ea9fdab4dff2940e79447c4c56e5d"
+
+[[identity]]
+class = "bq:BusinessPartner"
+path = ["erp.da_cust(cust_cd) -> mes.md_cust(cust_cd)"]
+source = "docs/설계/01-연동-계약.md"
+lines = "78"
+checked = "59e74bd85d9c5449ac45ed7d2d6f695f818ea9fdab4dff2940e79447c4c56e5d"
+
+[[identity]]
+class = "bq:Item"
+path = ["erp.da_item(item_no) -> mes.md_item(item_no)"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1305"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[identity]]
+class = "bq:MaterialIssue"
+path = ["mes.mt_issue(erp_out_no) -> erp.pj_mat_out(out_no)", "erp.pj_mat_out(out_seq) -> erp.pj_mat_out_row(out_seq)"]
+where = "t2.serl = t0.erp_out_serl"
+source = "docs/설계/01-연동-계약.md"
+lines = "152"
+checked = "59e74bd85d9c5449ac45ed7d2d6f695f818ea9fdab4dff2940e79447c4c56e5d"
+
+[[identity]]
+class = "bq:ProductionPlan"
+path = ["mes.wo_plan(erp_plan_no) -> erp.pd_plan(plan_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "314"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[identity]]
+class = "bq:WorkOrder"
+path = ["mes.wo_workorder(erp_wo_no) -> erp.pd_workorder(wo_no)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "314"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[identity]]
+class = "bq:Process"
+path = ["mes.md_proc(proc_cd) -> erp.pd_proc(proc_cd)"]
+source = "docs/설계/30-MES/00-개요.md"
+lines = "314"
+checked = "97a9aeb76adaf51ec201b896a0b54f9a7da6d91c10c6c9b74fabaa0a602f8a86"
+
+[[identity]]
+class = "bq:WorkResult"
+path = ["mes.pp_result(result_no) -> erp.pd_work_result(result_no)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1115"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[identity]]
+class = "bq:InspectionItem"
+path = ["mes.md_insp_item(insp_item_cd) -> erp.qc_insp_item(insp_item_cd)"]
+source = "docs/설계/30-MES/01-기본관리.md"
+lines = "1369"
+checked = "cc0d641954f468a4fd7e478c73ee72293ca7a4d2c904c63e9cddcc4e388aa8b6"
+
+[[identity]]
+class = "bq:Inspection"
+path = ["mes.qi_insp(insp_no) -> erp.qc_proc_insp(mes_insp_no)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1296"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[identity]]
+class = "bq:Inspection"
+path = ["mes.qi_insp(insp_no) -> pms.mf_insp(insp_no)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "510"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
+
+[[identity]]
+class = "bq:DefectType"
+path = ["mes.md_defect_type(defect_type_cd) -> erp.qc_defect_type(defect_type_cd)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1004"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[identity]]
+class = "bq:NonConformance"
+path = ["mes.nc_ncr(ncr_no) -> erp.qc_ncr(ncr_no)"]
+source = "docs/설계/10-ERP/04-생산품질물류.md"
+lines = "1328"
+checked = "6f028876be750e339c810d8da1452666518499c96cc5ab1139a95bab31eb07e9"
+
+[[identity]]
+class = "bq:NonConformance"
+path = ["mes.nc_ncr(ncr_no) -> pms.mf_ncr(ncr_no)"]
+source = "docs/설계/20-PMS/05-제조확장.md"
+lines = "521"
+checked = "2ffc7069a12484b29247208366d6bde4a85b8a683d1e54072a82f684eef7bd0e"
