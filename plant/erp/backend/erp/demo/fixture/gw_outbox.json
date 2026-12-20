@@ -2567,15 +2567,15 @@
   "seq_no": 3
  },
  {
-  "created_at": "2026-12-15 14:20:08.000000",
-  "if_key": "GW20261215-000003",
+  "created_at": "2026-12-17 14:20:08.000000",
+  "if_key": "GW20261217-000003",
   "if_no": "IF-GW-03",
   "method": "POST",
   "path": "/if/v1/gw/approval-events",
   "payload": {
    "actor_emp_no": "220018",
    "actor_name": "황지민",
-   "appr_doc_id": "GW20261215-000003",
+   "appr_doc_id": "GW20261217-000003",
    "appr_doc_no": null,
    "appr_round": 1,
    "comment": "상신합니다. 재가 바랍니다.",
@@ -2584,7 +2584,7 @@
    "draft_dept_cd": "D120",
    "drafter_emp_no": "220018",
    "erp_doc_no": "20261215-0012",
-   "event_at": "2026-12-15T14:20:08+09:00",
+   "event_at": "2026-12-17T14:20:08+09:00",
    "event_kind": "상신",
    "event_serl": 1,
    "line_kind": "기안",

@@ -23,7 +23,7 @@ from gw.modules.og.seed.s310_people import DEMO_PASSWORD
 from tests.ap.helpers import BAE, JO, KIM, LEE, LIM
 from tests.conftest import ADMIN_PASSWORD, _raw, do_login
 
-A, B1, B2, C, D = ("GW20260209-000001", "GW20261016-000005", "GW20261018-000007", "GW20261215-000003", "GW20261214-000002")
+A, B1, B2, C, D = ("GW20260209-000001", "GW20261016-000005", "GW20261018-000007", "GW20261217-000003", "GW20261216-000002")
 API = "/api/v1/gw/ap"
 DEMO_DAY = "2026-12-18"
 
@@ -81,7 +81,7 @@ def test_empty_setting_keeps_real_date(real_day_app):  # 비면 실제 날짜(�
     assert clock.today() != date(2026, 12, 18)
 
 
-def test_doc_c_waits_for_delegate_jo(demo_day_app):  # 문서 C: 임수빈 부재(12-15~01-19) 중이라 조현우의 결재할 문서, 줄 끝 대결
+def test_doc_c_waits_for_delegate_jo(demo_day_app):  # 문서 C: 임수빈 부재(12-15~12-19) 중이라 조현우의 결재할 문서, 줄 끝 대결
     jo = _login(demo_day_app, JO)
     counts = jo.get(f"{API}/boxes/counts").json()["counts"]
     assert counts["결재할문서"] == 1

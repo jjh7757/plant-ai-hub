@@ -7,7 +7,7 @@ from gw.core import nt_put, nt_close, nt_extractor, nt_remind_check
 
 # 03: 결재 차례가 오면(업무 트랜잭션 안에서)
 nt_put("AP-REQUEST", [(user_seq, "결재자")], {"ref_table": "ap_doc", "ref_seq": doc_seq, "sec_grade": "대외비"},
-       {"drafter_name": "황지민", "doc_title": "…", "doc_id": "GW20261215-000003"},
+       {"drafter_name": "황지민", "doc_title": "…", "doc_id": "GW20261217-000003"},
        dedup_key=f"{doc_id}:{line_seq}", merge_key=f"DOC:{doc_id}")
 nt_close("AP-REQUEST", f"{doc_id}:{line_seq}", user_seq)   # 승인·반려하면 그 사람의 결재요청을 닫는다(리마인더도 멈춘다)
 

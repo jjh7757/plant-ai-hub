@@ -106,7 +106,7 @@ def test_doc_c_delegation(db, ex):  # 7.13 문서 C: 임수빈 부재 → 조현
     with clock.freeze(T(2026, 12, 8, 10, 0)), db() as s:
         a = absence(s, LIM, date(2026, 12, 15), date(2026, 12, 19), JO)
         aseq = a.absence_seq
-    with clock.freeze(T(2026, 12, 15, 14, 20)):
+    with clock.freeze(T(2026, 12, 17, 14, 20)):
         with db() as s:
             r = erp_draft(ex, s, 1, HWANG, "ERP_SLIP", amount="4620000", title="회계전표_일반전표_20261215-0012", grade="사내")
             did = submit(s, r["doc_seq"], HWANG)["doc_id"]
@@ -128,18 +128,18 @@ def test_doc_c_delegation(db, ex):  # 7.13 문서 C: 임수빈 부재 → 조현
 
 
 def test_doc_d_hold_then_reprocess(db, ex):  # 7.13 문서 D: 정민아 승인 → 배성훈 보류(배지 결재보류) → 보류한 칸의 재처리
-    with clock.freeze(T(2026, 12, 14, 13, 30)):
+    with clock.freeze(T(2026, 12, 16, 13, 30)):
         with db() as s:
             seq = gen_draft(s, KIM, title="2호기 Catch-Up CU-001 실행에 따른 용접 야간 2교대 운영")["doc_seq"]
             did = submit(s, seq, KIM)["doc_id"]
             assert doc_of(s, did).doc_no is None
-    with clock.freeze(T(2026, 12, 14, 17, 5)), db() as s:
+    with clock.freeze(T(2026, 12, 16, 17, 5)), db() as s:
         act(s, did, "승인", JUNG)
-    with clock.freeze(T(2026, 12, 15, 16, 40)):
+    with clock.freeze(T(2026, 12, 17, 16, 40)):
         with db() as s:
             assert act(s, did, "보류", BAE, "야간 안전관리 계획을 붙여 주십시오")["badge"] == "결재보류"
         with db() as s:
-            assert doc_of(s, did).hold_since == T(2026, 12, 15, 16, 40)
+            assert doc_of(s, did).hold_since == T(2026, 12, 17, 16, 40)
             assert events(ex)[-1] == "보류" if ex.emitted else True
     with clock.freeze(T(2026, 12, 18, 9, 0)), db() as s:
         out = act(s, did, "승인", BAE)  # 보류 칸의 재처리: 마지막 칸이라 완료

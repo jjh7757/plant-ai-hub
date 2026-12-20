@@ -288,10 +288,10 @@ def test_slip_c_is_waiting_for_approval(demo_db):
         assert [(int(r.dr_amt), int(r.cr_amt)) for r in rows] == [(4_200_000, 0), (420_000, 0), (0, 4_620_000)]
         assert {r.cust_seq for r in rows} == {util.cust_by(s, "C00008").cust_seq} and all(r.pjt_seq is None for r in rows)  # 프로젝트 직접 전표가 아니다
         (link,) = _links(s, "20261215-0012")
-        assert (code_name(link.link_status), link.gw_draft_no, link.appr_doc_id, link.appr_round) == ("결재중", "EX20261215-0001", "GW20261215-000003", 1)
-        assert link.drafter_emp_no == "220018" and link.requested_at == datetime(2026, 12, 15, 14, 12, 28)
-        assert [(e.event_kind, e.event_at) for e in _events(s, link)] == [("상신", datetime(2026, 12, 15, 14, 20, 8))]  # 그 뒤 통지는 없다
-        assert s.scalar(select(func.count()).select_from(IfOutbox).where(IfOutbox.if_key == "GW20261215-000003")) == 0
+        assert (code_name(link.link_status), link.gw_draft_no, link.appr_doc_id, link.appr_round) == ("결재중", "EX20261217-0001", "GW20261217-000003", 1)
+        assert link.drafter_emp_no == "220018" and link.requested_at == datetime(2026, 12, 17, 14, 12, 28)  # 전표는 12-15 입력, [결재상신]은 목 12-17
+        assert [(e.event_kind, e.event_at) for e in _events(s, link)] == [("상신", datetime(2026, 12, 17, 14, 20, 8))]  # 그 뒤 통지는 없다
+        assert s.scalar(select(func.count()).select_from(IfOutbox).where(IfOutbox.if_key == "GW20261217-000003")) == 0
 
 
 def test_january_slips_and_numbering(demo_db):

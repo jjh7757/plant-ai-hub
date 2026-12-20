@@ -30,7 +30,7 @@ from tests.ifhelp import signed_get
 
 from .conftest import D_DAY
 
-A, B1, B2, C, D = ("GW20260209-000001", "GW20261016-000005", "GW20261018-000007", "GW20261215-000003", "GW20261214-000002")
+A, B1, B2, C, D = ("GW20260209-000001", "GW20261016-000005", "GW20261018-000007", "GW20261217-000003", "GW20261216-000002")
 T = datetime
 
 
@@ -70,7 +70,7 @@ def test_five_docs_table(demo_db):  # 03 7.13 문서 다섯(+ ERP 완료 문서 
 def test_numbering_continues_from_the_sample_numbers(demo_db):  # 개요 10.3·01 7.17: 일련 000005·000007은 채번 줄기의 직전 값에서 이어졌고, 다음 번호가 이어진다
     with demo_db() as s:
         stems = {r.stem: r.last_serial for r in s.scalars(select(SyExtKeySeq))}
-        assert stems["GW20261016-"] == 5 and stems["GW20261018-"] == 7 and stems["GW20261214-"] == 2 and stems["GW20261215-"] == 3
+        assert stems["GW20261016-"] == 5 and stems["GW20261018-"] == 7 and stems["GW20261216-"] == 2 and stems["GW20261217-"] == 3
         assert stems["GW20260209-"] == 1 and stems["PBG-2026-"] == 4
         # ERP 완료 문서 21건이 채운 번호: 문서번호 줄기 끝은 그 줄기에서 나온 가장 큰 일련이다(다음 번호가 이어진다)
         assert stems["PPR-2026-"] == 32 and stems["SLP-2026-"] == 440  # 12월 문서는 11월 번호에 이어진다(시나리오를 한 달 앞당겨 해가 바뀌지 않는다)
@@ -91,13 +91,13 @@ def test_line_cells(demo_db):  # 03 7.13 결재선 칸: A 다섯, B-1 배성훈 
                              (2, NOH, "반려", T(2026, 10, 17, 10, 20, 30)), (3, BAE, "종료", None)]
         assert cells(B2) == [(0, LEE, "상신", T(2026, 10, 18, 9, 20, 11)), (1, KIM, "협조", T(2026, 10, 18, 11, 5, 40)),
                              (2, NOH, "승인", T(2026, 10, 18, 15, 40, 2)), (3, BAE, "전결", T(2026, 10, 19, 10, 2, 15))]  # 대표 칸 없음
-        assert cells(D) == [(0, KIM, "상신", T(2026, 12, 14, 13, 30)), (1, JUNG, "승인", T(2026, 12, 14, 17, 5)),
-                            (2, BAE, "보류", T(2026, 12, 15, 16, 40))]
-        assert D and doc(s, D).hold_since == T(2026, 12, 15, 16, 40)
+        assert cells(D) == [(0, KIM, "상신", T(2026, 12, 16, 13, 30)), (1, JUNG, "승인", T(2026, 12, 16, 17, 5)),
+                            (2, BAE, "보류", T(2026, 12, 17, 16, 40))]
+        assert D and doc(s, D).hold_since == T(2026, 12, 17, 16, 40)
         c = doc(s, C)
         lines = list(s.scalars(select(ApLine).where(ApLine.doc_seq == c.doc_seq).order_by(ApLine.line_no)))
         assert [(l.line_no, l.emp_no, nm(l.status, s)) for l in lines] == [(0, HWANG, "상신"), (1, LIM, "결재대기")]
-        assert lines[0].acted_at == T(2026, 12, 15, 14, 20, 8)
+        assert lines[0].acted_at == T(2026, 12, 17, 14, 20, 8)
         # 의견·보류 의견(개요 10.3절 글자 그대로)
         comments = {(r.doc_seq, r.line_no): r.comment for r in s.scalars(select(ApActionLog)) if r.comment}
         assert comments[(doc(s, B1).doc_seq, 2)] == "견적 비교표가 첨부되지 않음"
@@ -153,7 +153,7 @@ def test_dashboard_counts_and_rows(demo_db):  # 01 7.17 대시보드: 김도윤 
         assert (r["doc_id"], r["via_delegate"], r["orig_label"], r["approver_label"], r["status_badge"], r["doc_no"]) == (
             C, True, "임수빈", "임수빈 (대결 조현우)", "결재대기", "미부여")
         assert r["title"] == "회계전표_일반전표_20261215-0012" and r["form_name"] == "회계전표(연동)"
-        assert r["drafter_label"] == "황지민 사원 / 재무팀" and r["at"] == T(2026, 12, 15, 14, 20, 8)
+        assert r["drafter_label"] == "황지민 사원 / 재무팀" and r["at"] == T(2026, 12, 17, 14, 20, 8)
         b = ap_box_list(uid(s, BAE), "결재할문서", 5, session=s)[0]
         assert (b["doc_id"], b["status_badge"]) == (D, "결재보류")
 
@@ -188,8 +188,8 @@ def test_drafts_and_open_log(demo_db):  # 04 7.13 연동 작성 넷: 번호·받
              T(2026, 10, 16, 9, 40, 12), B1),
             ("EX20261018-0001", "ApprovalReqPMS", "PUApproReq202610160002", 2, LEE, T(2026, 10, 18, 9, 12, 4), T(2026, 10, 18, 9, 42, 4),
              T(2026, 10, 18, 9, 20, 11), B2),
-            ("EX20261215-0001", "Slip", "20261215-0012", 1, HWANG, T(2026, 12, 15, 14, 12, 30), T(2026, 12, 15, 14, 42, 30),
-             T(2026, 12, 15, 14, 20, 8), C)]
+            ("EX20261217-0001", "Slip", "20261215-0012", 1, HWANG, T(2026, 12, 17, 14, 12, 30), T(2026, 12, 17, 14, 42, 30),
+             T(2026, 12, 17, 14, 20, 8), C)]
     with demo_db() as s:
         rows = [d for d in s.scalars(select(ExDraft).order_by(ExDraft.draft_seq))
                 if s.get(ApDoc, d.doc_seq).doc_id in (A, B1, B2, C)]  # ERP 완료 문서 21건의 작성 건은 `test_erp_done_docs.py`
@@ -198,7 +198,7 @@ def test_drafts_and_open_log(demo_db):  # 04 7.13 연동 작성 넷: 번호·받
         assert got == want
         assert all(nm(d.status, s) == "상신됨" and d.token_hash is None for d in rows)  # 토큰은 쓰인 뒤 지워졌다
         assert [d.token_used_at for d in rows] == [T(2026, 2, 9, 9, 52, 31), T(2026, 10, 16, 9, 31, 20), T(2026, 10, 18, 9, 13, 1),
-                                                   T(2026, 12, 15, 14, 12, 44)]
+                                                   T(2026, 12, 17, 14, 12, 44)]
         opens = [(o.opened_at, nm(o.result, s), o.emp_no) for o in s.scalars(select(ExOpenLog).where(
             ExOpenLog.req_draft_no == "EX20261018-0001").order_by(ExOpenLog.open_seq))]
         assert opens == [(T(2026, 10, 18, 9, 12, 6), "로그인필요", None), (T(2026, 10, 18, 9, 13, 1), "성공", LEE)]
@@ -235,7 +235,7 @@ def test_events_links_and_replies(demo_db):  # 04 7.13: B-2 순번 상신 1·협
         assert (nm(lb.link_state, s), lb.reply_cnt, lb.last_reply_kind, lb.doc_no) == ("반려", 0, None, None)
         # C 진행
         lc, evc = events(C)
-        assert [(x[0], x[1], x[4], x[5]) for x in evc] == [(1, "상신", "성공", T(2026, 12, 15, 14, 20, 8))]
+        assert [(x[0], x[1], x[4], x[5]) for x in evc] == [(1, "상신", "성공", T(2026, 12, 17, 14, 20, 8))]
         assert (nm(lc.link_state, s), lc.reply_cnt) == ("진행", 0)
         assert s.scalar(select(func.count()).select_from(ExReply)) == 23  # A·B-2 + ERP 완료 문서 21건(회신은 문서마다 하나)
         r = s.scalars(select(ExReply).join(ExLink, ExLink.link_seq == ExReply.link_seq).where(ExLink.doc_id == B2)).one()
@@ -298,7 +298,7 @@ def test_if_gw_05_status_for_both_rounds(demo_login, demo_app):  # 04 7.13 IF-GW
 # ---------------------------------------------------------------- 알림·메일·대기열 (01 7.17절)
 
 
-def test_cards_and_mails(demo_db):  # 01 7.17 알림함 카드: 이하늘·김도윤 `반려`(2026-10-17 10:20), 조현우 `결재요청`(2026-12-15 14:20), 김도윤 `보류`(2026-12-15 16:40)
+def test_cards_and_mails(demo_db):  # 01 7.17 알림함 카드: 이하늘·김도윤 `반려`(2026-10-17 10:20), 조현우 `결재요청`(2026-12-17 14:20), 김도윤 `보류`(2026-12-17 16:40)
     with demo_db() as s:
         def cards(emp, title):
             return [(i.created_at, i.card_json) for i in s.scalars(select(NtItem).where(NtItem.recipient_user_seq == uid(s, emp)).order_by(NtItem.item_seq))
@@ -310,10 +310,10 @@ def test_cards_and_mails(demo_db):  # 01 7.17 알림함 카드: 이하늘·김�
             # 견본(01 7.17절): 반려자 `노은정 차장 (구매팀)`, 반려일 `2026-10-17 10:20`
             assert "견적 비교표가 첨부되지 않음" in card and "노은정 차장 (구매팀)" in card and "2026-10-17 10:20" in card
         jo, = cards(JO, "(전자결재) 결재요청")
-        assert jo[0] == T(2026, 12, 15, 14, 20, 8) and "임수빈 부장 (부재 2026-12-15 ~ 12-19)" in jo[1]
-        assert "황지민 사원 (재무팀)" in jo[1] and "2026-12-15 14:20" in jo[1]  # 기안자·기안일 견본
+        assert jo[0] == T(2026, 12, 17, 14, 20, 8) and "임수빈 부장 (부재 2026-12-15 ~ 12-19)" in jo[1]
+        assert "황지민 사원 (재무팀)" in jo[1] and "2026-12-17 14:20" in jo[1]  # 기안자·기안일 견본
         hold, = cards(KIM, "(전자결재) 보류")
-        assert hold[0] == T(2026, 12, 15, 16, 40) and "야간 안전관리 계획을 붙여 주십시오" in hold[1] and "배성훈 상무 (사업관리본부)" in hold[1]             and "2026-12-15 16:40" in hold[1]
+        assert hold[0] == T(2026, 12, 17, 16, 40) and "야간 안전관리 계획을 붙여 주십시오" in hold[1] and "배성훈 상무 (사업관리본부)" in hold[1]             and "2026-12-17 16:40" in hold[1]
 
 
 def test_nothing_left_to_send(demo_db):  # 시연 첫 실행에 옛 이벤트가 ERP로 가지 않고 옛 메일이 나가지 않는다
@@ -383,10 +383,41 @@ def test_absence_set_on_01_08_and_started(demo_db):  # 02 7.13 부재: 임수빈
         assert a.created_at == T(2026, 12, 8, 10, 0)
 
 
+def test_business_day_story_around_d(demo_db):  # 01 7.17·03 7.13: D(금 12-18)에 C는 결재대기 1영업일이라 리마인더 전, D의 보류도 1영업일이라 오래된 보류 전
+    """C 상신·D 보류가 목 12-17이라 D 08:00 `NT.REMIND`는 C를 다시 알리지 않는다(배성훈의 D 결재요청은 보류 칸이라 닫히기만 한다).
+    토·일에는 예약 작업이 돌지 않고, 첫 리마인더는 월 12-21("1회째 · 결재대기 2영업일"), D의 `AP-HOLD-AGED`는 3영업일째인 화 12-22다."""
+    import json
+
+    from gw.modules.ap.daily import hold_aged_rows
+    from gw.modules.nt.models import NtRule
+    from gw.modules.nt.services import run_remind
+
+    def at8(d: date):
+        return clock.freeze(T(d.year, d.month, d.day, 8, 0))
+
+    with demo_db() as s:
+        req = s.scalars(select(NtRule.rule_seq).where(NtRule.rule_cd == "AP-REQUEST")).one()
+        c_items = list(s.scalars(select(NtItem).where(NtItem.rule_seq == req, NtItem.dedup_key.like(f"DOC:{C}:%"),
+                                                      NtItem.remind_round == 0)))
+        assert {(i.recipient_user_seq, i.next_remind_on) for i in c_items} == {(uid(s, LIM), date(2026, 12, 21)),
+                                                                                (uid(s, JO), date(2026, 12, 21))}
+        with at8(date(2026, 12, 18)):
+            assert run_remind(s, date(2026, 12, 18)) == {"checked": 1, "reminded": 0, "closed": 1, "limited": 0, "errors": []}
+            assert hold_aged_rows(s, date(2026, 12, 18)) == []
+        with at8(date(2026, 12, 21)):
+            assert run_remind(s, date(2026, 12, 21))["reminded"] == 2
+            assert hold_aged_rows(s, date(2026, 12, 21)) == []
+        again = s.scalars(select(NtItem).where(NtItem.rule_seq == req, NtItem.dedup_key.like(f"DOC:{C}:%"),
+                                               NtItem.remind_round == 1, NtItem.recipient_user_seq == uid(s, JO))).one()
+        assert {"label": "다시 알림", "value": "1회째 · 결재대기 2영업일"} in json.loads(again.card_json)["lines"]
+        rows = hold_aged_rows(s, date(2026, 12, 22))
+        assert [(r[3], r[2]["hold_days"]) for r in rows] == [(f"DOC:{D}:HOLD1", 3)]
+
+
 def test_clock_is_released_and_other_data_untouched(demo_db):  # 시각 고정이 풀려 있다. 시연 seed가 사람·조직을 늘리지 않았다
     from plant_common import clock as c
 
-    assert c.now().year >= 2026 and c.now() != T(2026, 12, 15, 14, 20, 8)
+    assert c.now().year >= 2026 and c.now() != T(2026, 12, 17, 14, 20, 8)
     assert getattr(c, "_frozen", None) is None
     with demo_db() as s:
         from gw.modules.og.models import OgEmp
