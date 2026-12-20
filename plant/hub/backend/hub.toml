@@ -188,3 +188,27 @@ jobs = true
 # 예약 작업의 마지막 정상 실행이 (주기 x 이 배수 + 여유)보다 오래되면 경보. 꺼 둔 작업(사용 안 함)은 보지 않는다
 job_late_factor = 3
 job_grace_min = 5
+# 외부 업체 계정이 승인된 작업 없이 원격 접속하면 상 경보(AI 23 3절). 계정 목록이 비어 있으면 이 판정은 돌지 않는다
+remote_accounts = []
+remote_gateway = "remote"
+remote_lookback_min = 60
+# 지정한 서버의 설정 파일이 승인된 작업 없이 바뀌면 상 경보(AI 24 1절). 같은 시각을 덮는 승인된 작업이 있거나, 변경 직전 change_action_grace_min분 안에
+# 허브가 승인해 실행한 조치(설정 되돌리기·서비스 다시 시작, 서비스 이름 = 서버 이름)가 있으면 승인된 변경이다. 서버 목록이 비어 있으면 이 판정은 돌지 않는다
+change_hosts = []
+change_lookback_min = 60
+change_action_grace_min = 10
+# SQL Server에 있는데(24시간 안에 점검이 보인 DB) 백업 대상이 아닌 DB가 있으면 중 경보(AI 24 2절). 일부러 백업하지 않는 DB는 무시 목록에 적는다
+backup_scope = true
+backup_ignore_dbs = []
+
+[op.notify]
+# 아무도 읽지 않은 긴급경보 알림을 renotify_min분 뒤에 다시 알린다(원래 알림당 renotify_max번까지, 0이면 끔)
+renotify = true
+renotify_min = 30
+renotify_max = 2
+
+# 경보 폭주의 원인 표시(AI 25 1절). 공용 기반(예: DB 서버)의 상 경보와 그에 기대는 자산의 상 경보가 한 알림 묶음에 오면,
+# 메일 제목·본문과 화면 알림이 공용 기반을 앞에 두고 나머지를 "영향으로 보이는 경보"로 적는다. 경보를 지우거나 늦추지 않는다.
+# 이름은 경보의 asset 칸 그대로다. 예: depends = { mssql = ["erp", "pms", "mes", "gw", "hub"] }. 비워 두면 꺼짐
+[op.storm]
+depends = {}

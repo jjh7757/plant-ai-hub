@@ -61,6 +61,7 @@ services:
       - gear-dkim:/v/dkim
       - gear-mx-tls:/v/mx
       - gear-partner-tls:/v/partner
+      - gear-pubcerts:/v/pubcerts             # 인증서 공개 사본(열쇠 없음): 수집기가 만료를 본다
       - gear-dns:/v/dns
       - gear-in:/v/in
       - remote-master:/v/remote/master        # 원본 모음·TOTP 씨앗. 어느 장비에도 붙이지 않는다
@@ -424,6 +425,7 @@ volumes:
   gear-dkim:
   gear-mx-tls:
   gear-partner-tls:
+  gear-pubcerts:
   remote-master:
   remote-db-secret:
   remote-desktop-secret:

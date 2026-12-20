@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 from plant_common.db import Database
 from plant_common.errors import install_error_handlers
+from plant_common.health import db_health_response
 from plant_common.integration import build_if_router
 from plant_common.screen.base import autodiscover
 from plant_common.web import SessionAuth
@@ -77,6 +78,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.op.watch import startup_check as watch_startup_check
 
     watch_startup_check(settings)  # hub.toml [op.watch] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
+    from .modules.op.renotify import startup_check as renotify_startup_check
+
+    renotify_startup_check(settings)  # hub.toml [op.notify] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
+    from .modules.op.storm import startup_check as storm_startup_check
+
+    storm_startup_check(settings)  # hub.toml [op.storm] 검사: 모르는 키·틀린 이름·자기 자신에게 기대기·두 공용 기반에 든 자산이면 여기서 멈춘다
     discover()
     from .modules.ag.admin_api import build_admin_router
     from .modules.ag.api import build_agent_router
@@ -98,6 +105,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.get("/api/v1/health", tags=["sy"])
     def health():
         return {"status": "ok"}
+
+    @app.get("/api/v1/health/db", tags=["sy"])
+    def health_db():
+        """DB까지 보는 생존 확인(AI 25 2.3절). 로그인이 필요 없고 기록을 남기지 않으며 오류 글을 싣지 않는다. 기존 `/health`는 바꾸지 않는다."""
+        return db_health_response(cfg.database)
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_admin_router(cfg.database, sa))

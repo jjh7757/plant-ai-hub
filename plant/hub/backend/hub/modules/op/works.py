@@ -216,11 +216,22 @@ def alert_time(a: OpAlert) -> datetime:
     return a.occurred_at or a.received_at
 
 
-def covers(w: OpWork, a: OpAlert) -> bool:
-    """작업 하나가 경보 하나에 맞는가(3절 세 조건)."""
-    t, name = alert_time(a), asset_name(a.asset)
+def covers_at(w: OpWork, name: str | None, t: datetime) -> bool:
+    """작업 하나가 (서버 이름, 시각)에 맞는가(3절 세 조건). 경보 없이 기록 한 줄에도 쓴다(`watch`의 원격 접속 판정)."""
     return (name is not None and w.approved_at is not None and w.approved_at < t and (w.canceled_at is None or t < w.canceled_at)
             and w.starts_at <= t <= w.ends_at and name in hosts_of(w))
+
+
+def covers(w: OpWork, a: OpAlert) -> bool:
+    """작업 하나가 경보 하나에 맞는가(3절 세 조건)."""
+    return covers_at(w, asset_name(a.asset), alert_time(a))
+
+
+def covered_at(s: Session, name: str, t: datetime) -> bool:
+    """(서버 이름, 시각)을 덮는 승인된 작업이 하나라도 있는가. 이름은 소문자로 견준다."""
+    W = OpWork
+    cands = s.scalars(select(W).where(W.approved_at.is_not(None), W.approved_at < t, W.starts_at <= t, W.ends_at >= t))
+    return any(covers_at(w, name.lower(), t) for w in cands)
 
 
 @dataclass

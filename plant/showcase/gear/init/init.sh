@@ -63,3 +63,9 @@ if [ -d /v/remote/master ]; then
 	cp /gear/Caddyfile /v/remote/tls/Caddyfile && chmod 0644 /v/remote/tls/Caddyfile
 	chown 70:70 /v/pg/rw /v/pg/ro && chmod 0755 /v/pg/rw /v/pg/ro  # PostgreSQL(70)의 소켓 폴더
 fi
+
+# 수집기가 만료를 보는 인증서의 공개 사본(AI 24 3.3절). 열쇠(.key)는 두지 않는다: 수집기에는 이 볼륨만 읽기 전용으로 붙는다. 켤 때마다 다시 복사한다. remote.crt를 만드는 gen_secrets.py 뒤에 둔다(처음 켤 때도 셋 다 들어가게)
+for c in /v/mx/mx.crt /v/partner/partner.crt /v/remote/tls/remote.crt; do
+	if [ -s "$c" ]; then cp "$c" /v/pubcerts/; fi
+done
+chmod 0755 /v/pubcerts && chmod 0644 /v/pubcerts/*.crt

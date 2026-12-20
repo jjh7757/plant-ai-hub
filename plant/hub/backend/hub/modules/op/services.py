@@ -29,6 +29,7 @@ from ..bf.services import SEND_FAIL, SEND_LOG, SEND_NONE, SEND_OK, SEND_PARTIAL,
 from ..sy.models import SyEmp, SyNotice
 from ..sy.services import IT_OPS
 from ..tl.route import is_suspect
+from . import storm
 from .models import OpAlert, OpAlertNotice
 
 WAIT = "대기"
@@ -63,21 +64,45 @@ def _who(s: Session, ref: str | None) -> str | None:
     return f"{emp.emp_name}({ref})" if emp is not None and emp.emp_name else _plain(ref, 50)
 
 
+def _alert_lines(s: Session, i: int, a: OpAlert, note: str | None = None) -> list[str]:
+    lines = [f"{i}. {headline(a)}"]
+    facts = [f"발생 {a.occurred_at:%m-%d %H:%M}" if a.occurred_at else None]
+    if a.grade < SECRET_GRADE:
+        facts += [f"대상 {_plain(a.asset, 100)}" if a.asset and not is_suspect(a.asset) else None,
+                  f"계정 {w}" if (w := _who(s, a.user_ref)) else None]
+    lines.append("   " + " · ".join(x for x in facts if x))
+    if note:
+        lines.append(f"   앞서 알린 {note} 경보의 영향으로 보입니다.")
+    return lines
+
+
 def compose(s: Session, alerts: list[OpAlert]) -> tuple[str, str]:
-    """(메일 제목, 본문). 새것이 앞이다."""
+    """(메일 제목, 본문). 새것이 앞이다. `[op.storm]`이 켜져 있고 공용 기반 경보와 그에 기대는 경보가 함께 있으면
+    공용 기반을 앞에 두고 나머지를 "영향으로 보이는 경보"로 따로 적는다(AI 25 1절)."""
+    st = storm.classify(s, alerts)
     more = f" 외 {len(alerts) - 1}건" if len(alerts) > 1 else ""
     lines = [f"심각도 상 경보 {len(alerts)}건을 받았습니다.", ""]
-    for i, a in enumerate(alerts[:MAX_LINES], start=1):
-        lines.append(f"{i}. {headline(a)}")
-        facts = [f"발생 {a.occurred_at:%m-%d %H:%M}" if a.occurred_at else None]
-        if a.grade < SECRET_GRADE:
-            facts += [f"대상 {_plain(a.asset, 100)}" if a.asset and not is_suspect(a.asset) else None,
-                      f"계정 {w}" if (w := _who(s, a.user_ref)) else None]
-        lines.append("   " + " · ".join(x for x in facts if x))
+    notes = st.notes if st else {}
+    if st and st.grouped:
+        taken = {a.alert_seq for a in st.roots + st.affected}
+        groups = [("원인으로 보이는 공용 기반 경보", st.roots), (f"영향으로 보이는 경보 {len(st.affected)}건", st.affected),
+                  ("그 밖의 경보", [a for a in alerts if a.alert_seq not in taken])]
+    else:
+        groups = [(None, alerts)]
+    i = 0
+    for label, group in groups:
+        if label and group and i < MAX_LINES:
+            lines.append(f"[{label}]")
+        for a in group:
+            if i >= MAX_LINES:
+                break
+            i += 1
+            lines += _alert_lines(s, i, a, notes.get(a.alert_seq))
     if len(alerts) > MAX_LINES:
         lines.append(f"그 밖에 {len(alerts) - MAX_LINES}건")
     lines += ["", "자세한 내용은 허브의 '운영 자료'(H09) 화면에서 봅니다. 허브 주소는 즐겨찾기로 여십시오(이 메일에는 링크를 넣지 않습니다)."]
-    return f"[AI 허브 긴급] {headline(alerts[0])}{more}"[:200], "\n".join(lines) + "\n"
+    subject = st.title(headline(st.roots[0]), len(alerts)) if st and st.grouped else f"{headline(alerts[0])}{more}"
+    return f"[AI 허브 긴급] {subject}"[:200], "\n".join(lines) + "\n"
 
 
 def _mails_last_hour(s: Session, now) -> int:
@@ -132,8 +157,11 @@ def notify_high(s: Session) -> dict:
             s.add(n)
             notices.append(n)
         more = f" 외 {len(new) - 1}건" if len(new) > 1 else ""
-        s.add(SyNotice(to_group_cd=IT_OPS, kind="긴급경보", title=f"{headline(new[0])}{more}"[:200],
-                       body=json.dumps({"alert_seqs": [a.alert_seq for a in new[:50]], "count": len(new)}, ensure_ascii=False), created_at=now))
+        st = storm.classify(s, new)
+        title = st.title(headline(st.roots[0]), len(new)) if st and st.grouped else f"{headline(new[0])}{more}"
+        s.add(SyNotice(to_group_cd=IT_OPS, kind="긴급경보", title=title[:200], created_at=now,
+                       body=json.dumps({"alert_seqs": [a.alert_seq for a in new[:50]], "count": len(new), **(st.body_keys() if st else {})},
+                                       ensure_ascii=False)))
         s.flush()
     if _mails_last_hour(s, now) >= max(1, env_int("OP_ALERT_MAIL_PER_HOUR", PER_HOUR, session=s)):
         return {"new": len(new), "mailed": 0, "result": WAIT, "waiting": len(alerts)}

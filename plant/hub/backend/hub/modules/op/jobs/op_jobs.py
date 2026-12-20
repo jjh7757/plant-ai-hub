@@ -1,10 +1,10 @@
 """예약 작업.
 
-- `OP.ALERT.NOTIFY` 1분마다(AI 02 4.5절): 심각도 상 경보를 IT-OPS에게 바로 알린다.
+- `OP.ALERT.NOTIFY` 1분마다(AI 02 4.5절): 심각도 상 경보를 IT-OPS에게 바로 알린다. 이어서 아무도 읽지 않은 알림을 다시 알린다(AI 23 2절).
 - `OP.ALERT.INVESTIGATE` 1분마다(9절): 상 경보의 조사 건을 열어 조사 에이전트를 부르고, 기한이 지난 건을 닫는다.
 - `OP.CHECK.PURGE` 매일(4.6절): 보관 기간이 지난 점검 이력을 지운다.
 - `OP.RECORD.PURGE` 매시간(AI 06 2절): 48시간 지난 수집 기록을 지운다.
-- `OP.WATCH` 5분마다(AI 22): 수집기 침묵·허브 예약 작업 미실행·백업 실패를 허브가 스스로 판정해 경보를 만든다(상태가 바뀔 때만).
+- `OP.WATCH` 5분마다(AI 22): 수집기 침묵·허브 예약 작업 미실행·백업 실패·승인된 작업 없는 외부 업체 원격 접속을 허브가 스스로 판정해 경보를 만든다(상태가 바뀔 때만).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from plant_common.system import cfg
 
 from ...bf.services import SEND_FAIL, SEND_NONE
 from .. import investigate as inv
+from .. import renotify
 from .. import services as op
 from .. import watch
 from ..models import RECORD_KEEP_HOURS, OpCheckLog, OpRecord
@@ -28,10 +29,13 @@ from ..monitor import keep_days
 @job("OP.ALERT.NOTIFY")
 def notify(ctx: JobContext) -> JobResult:
     r = op.notify_high(ctx.session)
+    again = renotify.run(ctx.session)  # AI 23 2절: 아무도 읽지 않은 긴급 경보 알림을 다시 알린다
+    extra = (f", 다시 알림 {again['renotified']}건" if again["renotified"] else "") + (f", 다시 알림 메일 {again['mailed']}건" if again["mailed"] else "") + (
+        f", 다시 알림 메일 기다림 {again['waiting']}건" if again["waiting"] else "")
     if r["result"] is None:
-        return JobResult(processed=0, detail="알릴 상 경보 없음")
-    detail = f"새 경보 {r['new']}건, 메일에 실은 경보 {r['mailed']}건({r['result']})" + (f", 기다림 {r['waiting']}건" if r["waiting"] else "")
-    return JobResult(processed=r["mailed"], errors=int(r["result"] in (SEND_FAIL, SEND_NONE)), detail=detail)
+        return JobResult(processed=again["mailed"], detail="알릴 상 경보 없음" + extra)
+    detail = f"새 경보 {r['new']}건, 메일에 실은 경보 {r['mailed']}건({r['result']})" + (f", 기다림 {r['waiting']}건" if r["waiting"] else "") + extra
+    return JobResult(processed=r["mailed"] + again["mailed"], errors=int(r["result"] in (SEND_FAIL, SEND_NONE)), detail=detail)
 
 
 @job("OP.ALERT.INVESTIGATE")
@@ -62,5 +66,5 @@ def watch_hub(ctx: JobContext) -> JobResult:
     r = watch.run(ctx.session)
     if r["skipped"]:
         return JobResult(processed=0, detail="허브 감시 꺼짐([op.watch] enabled = false)")
-    return JobResult(processed=r["opened"] + r["recovered"],
-                     detail=f"점검 {r['checked']}건, 새 경보 {r['opened']}건, 복구 {r['recovered']}건")
+    return JobResult(processed=r["opened"] + r["recovered"] + r["remote"],
+                     detail=f"점검 {r['checked']}건, 새 경보 {r['opened']}건, 복구 {r['recovered']}건" + (f", 원격 접속 경보 {r['remote']}건" if r["remote"] else ""))

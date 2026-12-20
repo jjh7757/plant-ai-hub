@@ -334,7 +334,7 @@ services:
 
   pms:
     <<: *app
-    command: ["/app/plant/pms/backend/.venv/bin/pms", "serve", "--host", "0.0.0.0", "--port", "8200"]
+    command: ["python3", "/app/plant/showcase/lab/logrun.py", "pms", "--", "/app/plant/pms/backend/.venv/bin/pms", "serve", "--host", "0.0.0.0", "--port", "8200"]  # 화면 글을 로그 볼륨의 pms.log에도 적는다(수집기가 읽는다)
     environment: &pms-env
       <<: *env-common
       PMS_DATABASE_URL: mssql+pymssql://pms_app:${PMS_DB_PASSWORD}@127.0.0.1:1433/pms
@@ -347,7 +347,9 @@ services:
       PMS_SMTP_HOST: 127.0.0.1
       PMS_SMTP_PORT: "1025"
       PMS_SMTP_FROM: no-reply-pms@garampower.example
-    volumes: [pms-data:/app/plant/pms/backend/data]
+    volumes:
+      - pms-data:/app/plant/pms/backend/data
+      - applog:/var/log/plant-app
     mem_limit: 384m
   pms-worker:
     <<: *app
@@ -358,7 +360,7 @@ services:
 
   mes:
     <<: *app
-    command: ["/app/plant/mes/backend/.venv/bin/mes", "serve", "--host", "0.0.0.0", "--port", "8300"]
+    command: ["python3", "/app/plant/showcase/lab/logrun.py", "mes", "--", "/app/plant/mes/backend/.venv/bin/mes", "serve", "--host", "0.0.0.0", "--port", "8300"]  # 화면 글을 로그 볼륨의 mes.log에도 적는다(수집기가 읽는다)
     environment: &mes-env
       <<: *env-common
       MES_DATABASE_URL: mssql+pymssql://mes_app:${MES_DB_PASSWORD}@127.0.0.1:1433/mes
@@ -368,7 +370,9 @@ services:
       MES_DEMO_LOGIN: "170031"
       MES_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
       MES_SECURE_COOKIE: ${SHOWCASE_SECURE_COOKIE:-1}
-    volumes: [mes-data:/app/plant/mes/backend/data]
+    volumes:
+      - mes-data:/app/plant/mes/backend/data
+      - applog:/var/log/plant-app
     mem_limit: 512m
   mes-worker:
     <<: *app
@@ -379,7 +383,7 @@ services:
 
   gw:
     <<: *app
-    command: ["/app/plant/gw/backend/.venv/bin/gw", "serve", "--host", "0.0.0.0", "--port", "8400"]
+    command: ["python3", "/app/plant/showcase/lab/logrun.py", "gw", "--", "/app/plant/gw/backend/.venv/bin/gw", "serve", "--host", "0.0.0.0", "--port", "8400"]  # 화면 글을 로그 볼륨의 gw.log에도 적는다(수집기가 읽는다)
     environment: &gw-env
       <<: *env-common
       GW_DATABASE_URL: mssql+pymssql://gw_app:${GW_DB_PASSWORD}@127.0.0.1:1433/gw
@@ -392,7 +396,9 @@ services:
       GW_SMTP_HOST: 127.0.0.1
       GW_SMTP_PORT: "1025"
       GW_SMTP_FROM: no-reply-gw@garampower.example
-    volumes: [gw-data:/app/plant/gw/backend/data]
+    volumes:
+      - gw-data:/app/plant/gw/backend/data
+      - applog:/var/log/plant-app
     mem_limit: 384m
   gw-worker:
     <<: *app
@@ -604,10 +610,14 @@ services:
       PLANTCOLLECT_DISKS: 작업볼륨=/var/lib/plant/collector,app=/var/log/plant-app  # app: 업무 서버의 로그 볼륨(조사 체험 disklog)
       PLANTCOLLECT_FOLDERS: applog=app:/var/log/plant-app|app-*.log|7
       PLANTCOLLECT_EVERY_SEC: "10"  # 조사 체험에서 일으킨 문제를 빨리 알아채게 모든 점검을 자주 본다(기본은 점검마다 5분~1시간)
-      PLANTCOLLECT_REC_FILES: erp/erp-api=/var/log/plant-app/erp.log
+      PLANTCOLLECT_REC_FILES: erp/erp-api=/var/log/plant-app/erp.log,pms/pms-api=/var/log/plant-app/pms.log,mes/mes-api=/var/log/plant-app/mes.log,gw/gw-api=/var/log/plant-app/gw.log  # 넷 모두 화면 글을 로그 볼륨에 적는다(erp는 lab/erp_run.py, 나머지는 lab/logrun.py)
       PLANTCOLLECT_REC_CONFIGS: erp/erp.env=/run/erp-conf/erp.env${GEAR_ON:+,fw/nftables.conf=/run/gear-out/fw/conf/nftables.conf,dns/dnsmasq.conf=/run/gear-out/dns/conf/dnsmasq.conf}
       PLANTCOLLECT_DEMO_TODAY: ${SHOWCASE_TODAY:-2026-12-19}
-      PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health
+      PLANTCOLLECT_SERVICES: erp=http://127.0.0.1:8100/api/v1/health,pms=http://127.0.0.1:8200/api/v1/pms/health,mes=http://127.0.0.1:8300/api/v1/health,gw=http://127.0.0.1:8400/api/v1/health,hub=http://127.0.0.1:8500/api/v1/health,ops-morning=http://127.0.0.1:9510/health,helpdesk=http://127.0.0.1:9520/health,incident=http://127.0.0.1:9530/health,erp-db=http://127.0.0.1:8100/api/v1/health/db,pms-db=http://127.0.0.1:8200/api/v1/pms/health/db,mes-db=http://127.0.0.1:8300/api/v1/health/db,gw-db=http://127.0.0.1:8400/api/v1/health/db,hub-db=http://127.0.0.1:8500/api/v1/health/db  # 에이전트 셋은 늘 떠 있다(프로필·조건 없음). *-db는 DB까지 묻는 생존 확인이다(AI 25 2.3절). 웹은 살고 DB만 죽으면 erp는 정상, erp-db는 상이다
+      # 메일 왕복(AI 25 2.4절): 앱이 쓰는 SMTP(mailpit 1025)로 시험 메일을 보내 메일함 API(8025, 조회·삭제에 인증 없음, 같은 파드 안에서만 닿는다)에서 찾고 지운다. 중계는 없다
+      PLANTCOLLECT_MAIL_PROBE: smtp=127.0.0.1:1025,to=monitor-probe@garampower.example,api=http://127.0.0.1:8025
+      # 서버 CPU·메모리: 같은 파드 망의 node-exporter(아래). 지표 이름은 점검 ID host:showcase:* 에 쓰인다(AI 23 1.1절)
+      PLANTCOLLECT_HOSTS: showcase=http://node-exporter:9100/metrics
       # 조사 체험의 장비(gear/): 도커 소켓 없이 상자 볼륨을 읽는다. `docker`는 gear/shim/docker(수집기가 부르는 네 가지 꼴만 받는다)
       # 장비가 꺼진 서버(GEAR_ON 없음)에서는 아래 장비 설정이 빈 값이 되어 그 점검을 하지 않는다(없는 장비의 "기록 조회 실패"가 나지 않게)
       PATH: /app/plant/showcase/gear/shim:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -622,6 +632,9 @@ services:
       PLANTCOLLECT_DLP_CONTAINER: ${GEAR_ON:+dlp}
       PLANTCOLLECT_REMOTE_CONTAINER: ${GEAR_ON:+remote}
       PLANTCOLLECT_REMOTE_DB_CONTAINER: ${GEAR_ON:+remote}
+      # 인증서 만료(AI 24 3절): 장비의 인증서 공개 사본(gear-pubcerts, 열쇠 없음)을 읽는다. 장비가 꺼진 서버에서는 빈 값이라 그 점검을 하지 않는다.
+      # 바깥 HTTPS(Caddy)는 SHOWCASE_CERT_CADDY(사이트 이름, 예 SHOWCASE_DOMAIN과 같은 값)를 정했을 때만 tls://caddy:443(파드 망 이름)로 더한다
+      PLANTCOLLECT_CERTS: ${GEAR_ON:+remote=/run/gear-certs/remote.crt,mx=/run/gear-certs/mx.crt,partner=/run/gear-certs/partner.crt${SHOWCASE_CERT_CADDY:+,caddy=tls://caddy:443@${SHOWCASE_CERT_CADDY}}}
       PLANTCOLLECT_REC_CONTAINERS: ${GEAR_ON:+fw=fw,app=app,dns=dns,relay=relay,mx=mx,mx/rspamd=rspamd,mx/mailbox=mailbox,remote/guacamole=remote,desktop=desktop}
     volumes:
       - collector-data:/var/lib/plant/collector
@@ -639,7 +652,33 @@ services:
       - box-mailbox:/run/gear-out/mailbox:ro
       - box-remote:/run/gear-out/remote:ro
       - box-desktop:/run/gear-out/desktop:ro
+      - gear-pubcerts:/run/gear-certs:ro
     mem_limit: 128m
+
+  # 서버 CPU·메모리 지표(AI 23 1.1절). 이 서버(호스트)의 값이다. 수집기의 `host` 점검이 `PLANTCOLLECT_HOSTS`로 읽는다.
+  # 로그인이 없는 서비스라 바깥에 포트를 열지 않는다: 파드 망(internal)에만 붙고, 수집기(파드의 이름공간)가 node-exporter:9100으로 닿는다.
+  # 호스트의 /proc·/sys·/를 읽기 전용으로 붙이고(--path.*), CPU·메모리 두 지표만 내보낸다.
+  node-exporter:
+    image: prom/node-exporter:v1.13.1@sha256:7296504d4ada44b7d7ab4431e27e9f9900d8488f8d55842f4b12ae2704e16dfe
+    command:
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --web.disable-exporter-metrics
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+    networks: [pod]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+    mem_limit: 64m
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "3" } }
 
   # ---------------------------------------------------------------- 백업 서비스(backupd/backupd.py, plantbackup을 일정대로 돌린다. README "백업 서비스")
   # 매일 01:00 full·log·files·prune, 매시 05분 anchors. 조치 서버의 로그 백업 부탁도 여기서만 받는다(backup-ask 읽기 전용, backup-out에 답).

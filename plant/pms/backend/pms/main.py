@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 
 from plant_common.db import Database
 from plant_common.errors import install_error_handlers
+from plant_common.health import db_health_response
 from plant_common.integration import build_if_router
 from plant_common.screen import autodiscover
 from plant_common.web import SessionAuth
@@ -47,6 +48,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     @app.get("/api/v1/pms/health", tags=["sy"])
     def health():
         return {"status": "ok"}
+
+    @app.get("/api/v1/pms/health/db", tags=["sy"])
+    def health_db():
+        """DB까지 보는 생존 확인. 로그인·기록 없이 `SELECT 1`만 묻는다(AI 25 2.3절)."""
+        return db_health_response(cfg.database)
 
     app.include_router(build_auth_router(cfg.database, sa, settings.secret_key))
     app.include_router(build_sy_router(cfg.database, sa))

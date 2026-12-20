@@ -155,6 +155,9 @@ def record_startup(settings) -> None:
     op_watch = (settings.toml.get("op") or {}).get("watch")
     if op_watch:  # 허브 감시 설정(AI 22)
         detail["op_watch"] = {k: op_watch.get(k) for k in sorted(op_watch)}
+    op_notify = (settings.toml.get("op") or {}).get("notify")
+    if op_notify:  # 긴급경보 다시 알림 설정(AI 23)
+        detail["op_notify"] = {k: op_notify.get(k) for k in sorted(op_notify)}
     au.record("설정변경", actor_kind=au.HUB, actor_id="hub serve", target="hub.toml", result="시작", detail=detail)
 
 

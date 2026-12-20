@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -10,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from . import records, summary, tracker
-from .checks import disk, dlp, firewall, host, mail, mailauth, remote, services, sqlserver
+from .checks import cert, disk, dlp, firewall, host, mail, mailauth, mailprobe, remote, services, sqlserver
 from .config import Config
 from .model import CheckResult, iso, now_kst, shift_to
 from .sender import KeyMissing, RecordsReport, SendReport, send_pending, send_records, send_status
@@ -18,8 +19,8 @@ from .state import State
 
 log = logging.getLogger("plantcollect")
 
-# 이름 → 주기(초). 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분(AI 02 4.4절)
-INTERVALS = {"services": 300, "host": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900, "dlp": 900}
+# 이름 → 주기(초). 서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분(AI 02 4.4절), 인증서 6시간(AI 24 3절: 만료 당일을 놓치지 않게), 메일 왕복 보내기 15분(AI 25 2.4절, 찾기는 따로 30초마다)
+INTERVALS = {"services": 300, "host": 300, "disk": 3600, "sql": 3600, "mail": 900, "fw": 900, "mailauth": 900, "remote": 900, "dlp": 900, "cert": 21600, "mailprobe": 900}
 # 망 기록 점검 → 그 컨테이너 설정. 비어 있으면 건너뛴다
 NET = {"fw": "fw_container", "mailauth": "mailauth_container", "remote": "remote_container", "dlp": "dlp_container"}
 DLP_WINDOW = timedelta(hours=1)  # DLP는 읽은 곳부터가 아니라 늘 최근 1시간을 본다(AI 07 4절). 그래서 읽기 커서와 요약 합계가 없다
@@ -45,6 +46,8 @@ class Hooks:
     mailauth: Callable[..., Any] = mailauth.check_mailauth
     remote: Callable[..., Any] = remote.check_remote
     dlp: Callable[..., Any] = dlp.check_dlp
+    cert: Callable[..., list[CheckResult]] = cert.check_certs
+    mailprobe: Callable[..., list[CheckResult]] = mailprobe.check_mailprobe
     records: Callable[..., records.Batch] = records.collect
     client: Any = None  # IfClient. None이면 키 파일에서 만든다
 
@@ -63,7 +66,14 @@ class CycleReport:
 
 def every(cfg: Config, name: str) -> int:
     """점검 주기(초). `PLANTCOLLECT_EVERY_SEC`이 있으면 모든 점검이 그 주기다."""
+    if name == "mailprobe":  # 시험 메일을 보내는 간격. EVERY_SEC와 따로다(찾기만 _poll_sec 주기로 한다)
+        return cfg.mail_probe_every_sec
     return cfg.every_sec or INTERVALS[name]
+
+
+def _poll_sec(cfg: Config, name: str) -> int:
+    """점검을 부르는 주기. 메일 왕복은 보내는 간격보다 자주 불러 닿았는지 찾는다."""
+    return (cfg.every_sec or TICK_SEC) if name == "mailprobe" else every(cfg, name)
 
 
 def wide(cfg: Config, name: str) -> bool:
@@ -73,7 +83,7 @@ def wide(cfg: Config, name: str) -> bool:
 
 def _due(cfg: Config, state: State, name: str, now: datetime) -> bool:
     last = state.last_run.get(name)
-    return last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= every(cfg, name)
+    return last is None or (now - datetime.fromisoformat(last).replace(tzinfo=now.tzinfo)).total_seconds() >= _poll_sec(cfg, name)
 
 
 def enabled(cfg: Config, name: str) -> bool:
@@ -82,6 +92,10 @@ def enabled(cfg: Config, name: str) -> bool:
         return bool(cfg.mail_container)
     if name == "host":
         return bool(cfg.hosts)
+    if name == "cert":
+        return bool(cfg.certs)
+    if name == "mailprobe":
+        return cfg.mail_probe is not None
     if name == "sql":
         return bool(cfg.mssql_host)
     return name not in NET or bool(getattr(cfg, NET[name]))
@@ -138,6 +152,10 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                         acc[k] += getattr(stats, k)
             elif name == "host":
                 results = h.host(cfg, state.data["host_prev"])
+            elif name == "cert":
+                results = h.cert(cfg)
+            elif name == "mailprobe":
+                results = h.mailprobe(cfg, state.data.setdefault("mailprobe", {}))
             elif name == "dlp":
                 prev = {k for k, v in state.levels.items() if k.startswith(DLP_PREFIX) and v["level"] != "정상"}
                 results, counts = h.dlp(cfg, max(now - DLP_WINDOW, cfg.ignore_before) if cfg.ignore_before else now - DLP_WINDOW, now, prev=prev)
@@ -179,6 +197,13 @@ def run_cycle(cfg: Config, state: State, *, now: datetime | None = None, only: s
                 del state.latest[cid]
         if name == "host":  # 응답이 없을 때는 CPU·메모리 결과가 빠진다. 설정에서 지운 서버만 지운다
             for cid in [k for k, v in state.latest.items() if v.get("group") == name and v["asset"] not in dict(cfg.hosts)]:
+                del state.latest[cid]
+        if name == "host":  # 설정에서 뺀 서비스 점검은 지금 상태에서 지운다(서버가 응답하지 않은 주기에는 서비스 결과가 빠지므로 설정으로 가린다)
+            keep = {f"host:{n}:svc:{x}" for n, xs in cfg.host_services.items() for x in xs} | {f"host:{n}:svcs" for n in cfg.host_services}
+            for cid in [k for k, v in state.latest.items() if v.get("group") == name and re.match(r"host:.+:svcs?(:|$)", k) and k not in keep]:
+                del state.latest[cid]
+        if name == "cert":  # 설정에서 지운 인증서만 지운다(읽지 못한 주기에는 날수 결과가 빠진다)
+            for cid in [k for k, v in state.latest.items() if v.get("group") == name and v["asset"] not in {c.name for c in cfg.certs}]:
                 del state.latest[cid]
     due_summary = summary_now or (at.time() >= cfg.summary_at and state.data.get("last_summary") != at.date().isoformat())
     if due_summary:
@@ -249,7 +274,7 @@ def _send_records(cfg: Config, state: State, rep: CycleReport, h: Hooks, now: da
 def run_forever(cfg: Config, *, hooks: Hooks | None = None, sleep: Callable[[float], None] = time.sleep,
                 stop: Callable[[], bool] = lambda: False) -> None:
     log.info("수집기 시작: %s, 기록 %s, 요약 %s", f"모든 점검 {cfg.every_sec}초" if cfg.every_sec else
-             "서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분", "1분" if records.enabled(cfg) else "꺼짐", cfg.summary_at.strftime("%H:%M"))
+             "서비스·서버 5분, 디스크 1시간, SQL Server 1시간, 메일 중계·방화벽·메일 인증·원격 접속·DLP 15분, 인증서 6시간", "1분" if records.enabled(cfg) else "꺼짐", cfg.summary_at.strftime("%H:%M"))
     while not stop():
         state = State.load(cfg.state_path)
         rep = run_cycle(cfg, state, hooks=hooks)

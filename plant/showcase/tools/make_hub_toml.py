@@ -6,6 +6,13 @@
 - `[lg.routing]` 세 목적 모두 `"local"`: `helpdesk.reply`(02 7.1절: 시연은 헬프데스크도 사내 모델), `incident.compose`(경보 조사 요약),
   `briefing.compose`(아침 점검 의견, 2026-12-17: 저장소 기본 `auto`는 대외비 본문이 없으면 외부 `stub`으로 가서 "[시험 응답 …]"이 나갔다)
 - `[lg] provider = "stub"`은 그대로 둔다(위처럼 외부로 가는 목적이 없다)
+- `[op.watch] remote_accounts = ["ext01"]`(AI 23 3.3절): 외부 업체 계정의 승인되지 않은 원격 접속 감시를 시연 서버에서만 켠다.
+  저장소 `hub.toml`의 기본은 빈 목록(꺼짐)이다. 그 키는 허브가 받아야 하므로(모르는 키는 허브가 시작을 거절한다) 허브 코드와 같은 배포여야 한다.
+- `[op.watch] change_hosts = ["erp", "fw", "dns"]`(AI 24 1.3절): 수집기가 설정 파일을 보는 서버(`docker-compose.yml`의 `REC_CONFIGS`)의 승인 없는 설정 변경을 시연 서버에서만 감시한다.
+  `backup_ignore_dbs`는 비워 둔다: 시연 서버의 SQL Server DB는 erp·pms·mes·gw·hub뿐이고 모두 백업 대상이다(옛 실습용 `erp_hist`는 `sql/lab_db.sql`이 지운다).
+- `[op.storm] depends = { mssql = ["erp", "pms", "mes", "gw", "hub", "erp-db", "pms-db", "mes-db", "gw-db", "hub-db"] }`(AI 25 1.3절): 공용 기반(SQL Server)의 경보와
+  그에 기대는 서비스 경보(웹 다섯과 수집기의 DB까지 보는 생존 확인 다섯)가 한 묶음에 오면 알림이 공용 기반을 앞에 둔다. 저장소 `hub.toml`의 기본은 빈 표(꺼짐)다.
+  그 키는 허브가 받아야 하므로(모르는 키는 허브가 시작을 거절한다) 허브 코드와 같은 배포여야 한다.
 - `[lg.investigate] enabled = false`는 바꾸지 않고 확인만 한다(이 서버는 인터넷으로 나가지 않아 외부 모델을 부르지 않는다. 켜져 있으면 빌드 중단)
 저장소 `hub.toml`의 모양이 바뀌어 위 줄을 찾지 못하면 빌드를 멈춘다(조용히 다른 설정으로 뜨지 않게).
 
@@ -48,10 +55,49 @@ def build(text: str, model_cd: str, timeout_sec: int) -> str:
         raise SystemExit("hub.toml [lg.local] full_text_purposes에 incident.compose가 없습니다(사내 모델에 본문을 못 보냅니다).")
     if not re.search(r'(?m)^provider\s*=\s*"stub"\s*$', _section(out, "lg")):
         raise SystemExit('hub.toml [lg] provider가 "stub"이 아닙니다(사내 모델 파일은 외부 공급자를 부르지 않는다).')
+    out = _remote_accounts(out, REMOTE_ACCOUNTS)
+    out = _watch_list(out, "change_hosts", CHANGE_HOSTS)
+    out = _storm_depends(out, STORM_DEPENDS)
     inv = re.search(r"(?ms)^\[lg\.investigate\]\s*$(.*?)(?=^\[|\Z)", out)
     if not inv or not re.search(r"(?m)^enabled\s*=\s*false\s*$", inv.group(1)):
         raise SystemExit("hub.toml [lg.investigate]는 enabled = false여야 합니다(시연 서버는 외부 모델을 부르지 않는다).")
     return "# 시연 서버(plant/showcase)용. 이미지 빌드 때 plant/showcase/tools/make_hub_toml.py가 저장소 hub.toml에서 만든다.\n" + out
+
+
+STORM_DEPENDS = {"mssql": ("erp", "pms", "mes", "gw", "hub", "erp-db", "pms-db", "mes-db", "gw-db", "hub-db")}  # 경보의 asset 이름 그대로(수집기: sql:conn은 mssql, 서비스 점검은 이름 그대로)
+REMOTE_ACCOUNTS = ("ext01",)  # 시연 서버의 외부 업체 계정(조사 체험의 원격 접속 게이트웨이 계정 ext01)
+CHANGE_HOSTS = ("erp", "fw", "dns")  # 수집기가 설정 파일을 보는 서버(docker-compose.yml collector의 PLANTCOLLECT_REC_CONFIGS 앞 이름)
+
+
+def _remote_accounts(out: str, accounts: tuple[str, ...]) -> str:
+    """[op.watch]의 remote_accounts를 시연 서버 값으로 한다."""
+    return _watch_list(out, "remote_accounts", accounts)
+
+
+def _watch_list(out: str, key: str, values: tuple[str, ...]) -> str:
+    """[op.watch]의 목록 키를 시연 서버 값으로 한다. 저장소 hub.toml에 줄이 있으면 바꾸고(기본 빈 목록), 없으면 표 끝에 더한다."""
+    value = "[" + ", ".join(f'"{a}"' for a in values) + "]"
+    m = _find(out, "op.watch")
+    sect = m.group(1)
+    if re.search(rf"(?m)^{re.escape(key)}\s*=", sect):
+        return _set(out, "op.watch", ((key, value),))
+    body = sect.rstrip("\n")  # 표 끝의 빈 줄은 새 줄 뒤에 그대로 둔다
+    sect = body + f"\n{key} = {value}  # 시연 서버만(make_hub_toml.py)" + sect[len(body):]
+    return out[: m.start(1)] + sect + out[m.end(1):]
+
+
+def _storm_depends(out: str, depends: dict[str, tuple[str, ...]]) -> str:
+    """[op.storm]의 depends(공용 기반 → 그에 기대는 자산들)를 시연 서버 값으로 한다. 줄이 있으면 바꾸고, 없으면 표 끝에 더한다. 표가 없으면 새로 만든다."""
+    value = "{ " + ", ".join(f'{k} = [' + ", ".join(f'"{a}"' for a in v) + "]" for k, v in depends.items()) + " }"
+    if not re.search(r"(?m)^\[op\.storm\]\s*$", out):
+        return out.rstrip("\n") + f"\n\n[op.storm]\ndepends = {value}  # 시연 서버만(make_hub_toml.py)\n"
+    m = _find(out, "op.storm")
+    sect = m.group(1)
+    if re.search(r"(?m)^depends\s*=", sect):
+        return _set(out, "op.storm", (("depends", value),))
+    body = sect.rstrip("\n")
+    sect = body + f"\ndepends = {value}  # 시연 서버만(make_hub_toml.py)" + sect[len(body):]
+    return out[: m.start(1)] + sect + out[m.end(1):]
 
 
 BEDROCK_MODEL = "global.anthropic.claude-opus-4-6-v1"  # 이 계정에서 부를 수 있는 모델(허브 README "시연 전용: 글로벌 추론 프로필"). 꾸민 자료만 보낸다

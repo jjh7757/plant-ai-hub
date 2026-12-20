@@ -122,3 +122,103 @@ def test_한_번도_확인하지_못한_서버를_정상이라고_하지_않는�
 def test_설정하지_않으면_돌지_않는다(cfg, state):
     assert run_cycle(cfg, state, now=at(0), only={"host"}, send=False).ran == []
     assert Config.from_env({"PLANTCOLLECT_HOSTS": "dc01=http://10.0.0.1:9182/metrics"}).hosts == [("dc01", "http://10.0.0.1:9182/metrics")]
+
+
+# ---- Windows 서비스 상태(AI 25 3절) ----
+
+AD = ["NTDS", "DNS", "Kdc", "Netlogon", "W32Time"]
+
+
+def win_services(**states: float) -> str:
+    """windows_exporter 응답 견본: CPU·메모리 + 서비스마다 state 줄 여럿(실행 줄 값만 우리가 읽는다). 서비스 이름은 소문자로 나온다."""
+    lines = ""
+    for svc, running in states.items():
+        for st in ("running", "stopped", "start pending"):
+            v = running if st == "running" else (0 if running else 1) if st == "stopped" else 0
+            lines += f'windows_service_state{{name="{svc.lower()}",state="{st}"}} {v}\n'
+    lines += 'windows_service_state{name="spooler",state="running"} 0\n'
+    return WINDOWS + lines
+
+
+def svc_run(cfg: Config, body: str, services: dict | None = None):
+    cfg.hosts = [("dc01", "http://dc01.test:9182/metrics")]
+    cfg.host_services = {"dc01": AD} if services is None else services
+    res = check_hosts(cfg, {}, transport=httpx.MockTransport(lambda r: httpx.Response(200, text=body)), clock=lambda: 1000.0)
+    return {r.check_id: r for r in res}
+
+
+def test_서비스가_실행_중이면_정상(cfg):
+    res = svc_run(cfg, win_services(NTDS=1, DNS=1, Kdc=1, Netlogon=1, W32Time=1))
+    svc = {k: v for k, v in res.items() if ":svc:" in k}
+    assert sorted(svc) == sorted(f"host:dc01:svc:{s}" for s in AD)
+    assert {r.level for r in svc.values()} == {"정상"} and all(r.asset == "dc01" and r.source == "서버점검" for r in svc.values())
+    assert "host:dc01:mem" in res and "host:dc01:up" in res  # 기존 점검은 그대로
+
+
+def test_멈춘_서비스는_상이고_두_번_이어져야_한다(cfg):
+    res = svc_run(cfg, win_services(NTDS=1, DNS=0, Kdc=1, Netlogon=1, W32Time=1))
+    d = res["host:dc01:svc:DNS"]
+    assert d.level == "상" and d.failed and d.fail_threshold == 2 and "DNS" in d.title and d.ok_title
+    assert res["host:dc01:svc:NTDS"].level == "정상"  # 설정에 없는 서비스(spooler)는 보지 않는다
+    assert not [k for k in res if "spooler" in k.lower()]
+
+
+def test_지표에_없는_서비스는_중(cfg):
+    res = svc_run(cfg, win_services(NTDS=1, DNS=1, Kdc=1, Netlogon=1))  # W32Time 없음
+    w = res["host:dc01:svc:W32Time"]
+    assert w.level == "중" and not w.failed and "지표 없음" in w.title
+
+
+def test_서비스_이름은_대소문자를_가리지_않고_service_라벨도_읽는다(cfg):
+    body = WINDOWS + 'windows_service_state{service="NTDS",state="running"} 1\nwindows_service_state{service="NTDS",state="stopped"} 0\n'
+    res = svc_run(cfg, body, {"dc01": ["ntds"]})
+    assert res["host:dc01:svc:ntds"].level == "정상"
+
+
+def test_Linux_지표인데_서비스를_설정하면_중_한_건(cfg):
+    res = svc_run(cfg, linux(100), {"dc01": AD})
+    svcs = {k: r for k, r in res.items() if "svc" in k}
+    assert list(svcs) == ["host:dc01:svcs"] and svcs["host:dc01:svcs"].level == "중" and "설정 확인" in svcs["host:dc01:svcs"].title
+
+
+def test_서비스를_설정하지_않으면_서비스_점검이_없다(cfg):
+    res = svc_run(cfg, win_services(NTDS=0), {})
+    assert not [k for k in res if "svc" in k]
+
+
+def test_서버가_응답하지_않으면_서비스는_판정하지_않는다(cfg):
+    cfg.hosts, cfg.host_services = [("dc01", "http://dc01.test:9182/metrics")], {"dc01": AD}
+    res = check_hosts(cfg, {}, transport=httpx.MockTransport(lambda r: httpx.Response(503)), clock=lambda: 1.0)
+    assert [r.check_id for r in res] == ["host:dc01:up"]
+
+
+def test_멈춘_서비스는_두_번째에_알리고_되살아나면_복구(cfg, state):
+    cfg.hosts, cfg.host_services = [("dc01", "http://dc01.test:9182/metrics")], {"dc01": ["NTDS"]}
+    body = {"v": win_services(NTDS=0)}
+
+    def host(c, prev):
+        return check_hosts(c, prev, transport=httpx.MockTransport(lambda r: httpx.Response(200, text=body["v"])), clock=lambda: 1000.0)
+    hooks = Hooks(host=host)
+    assert run_cycle(cfg, state, now=at(0), only={"host"}, send=False, hooks=hooks).new_events == []
+    ev = run_cycle(cfg, state, now=at(5), only={"host"}, send=False, hooks=hooks, force=True).new_events
+    assert [(e["severity"], e["source_event_id"].split("|")[0]) for e in ev] == [("상", "host:dc01:svc:NTDS")]
+    body["v"] = win_services(NTDS=1)
+    ev = run_cycle(cfg, state, now=at(10), only={"host"}, send=False, hooks=hooks, force=True).new_events
+    assert [(e["severity"], e["source_event_id"].split("|")[0]) for e in ev] == [("정보", "host:dc01:svc:NTDS")]
+    # 설정에서 서비스를 빼면 지금 상태에서도 빠진다
+    cfg.host_services = {}
+    run_cycle(cfg, state, now=at(15), only={"host"}, send=False, hooks=Hooks(host=lambda c, prev: []), force=True)
+    assert not [k for k in status_report(cfg, state, at(15))["checks"] if ":svc" in k["check_id"]]
+
+
+def test_서비스_설정을_읽는다():
+    env = {"PLANTCOLLECT_HOSTS": "dc01=http://10.0.0.1:9182/metrics,web=http://10.0.0.2:9100/metrics", "PLANTCOLLECT_HOST_SERVICES": "dc01=NTDS|DNS|Kdc"}
+    assert Config.from_env(env).host_services == {"dc01": ["NTDS", "DNS", "Kdc"]}
+    assert Config.from_env({}).host_services == {}
+
+
+@pytest.mark.parametrize("text", ["dc01", "dc01=", "dc01=NTDS||DNS", "=NTDS", "dc01=NTDS|ntds", "dc01=ND TS", "dc01=NTDS,dc01=DNS", "dc01=NTDS|", "web=NTDS"])
+def test_서비스_설정_형식이_틀리면_멈춘다(text):
+    from plantcollect.config import ConfigError
+    with pytest.raises(ConfigError):
+        Config.from_env({"PLANTCOLLECT_HOSTS": "dc01=http://10.0.0.1:9182/metrics", "PLANTCOLLECT_HOST_SERVICES": text})  # web은 HOSTS에 없다

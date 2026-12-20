@@ -7,6 +7,9 @@ Linux는 node_exporter, Windows는 windows_exporter다. 어느 쪽인지는 지�
 - 응답: 2회 연속 응답이 없으면 상
 - CPU: 5분 평균 90% 이상이 3회 이어지면 중. 잠깐 바쁜 것은 정상이라 한 번으로는 알리지 않는다
 - 메모리: 사용 가능 메모리 10% 미만 중, 5% 미만 상
+- 서비스(Windows, AI 25 3절): 설정 `PLANTCOLLECT_HOST_SERVICES`에 든 서버는 같은 응답의 `windows_service_state`도 읽는다.
+  점검 ID `host:<서버>:svc:<서비스>`. 실행 중이면 정상, 멈췄으면 상(2회 연속), 지표에 그 서비스가 없으면 중.
+  Linux 지표인데 설정에 서비스가 있으면 중 한 건(`host:<서버>:svcs`, 설정 확인). 서비스 이름은 대소문자를 가리지 않는다
 
 CPU는 "켠 뒤로 논 시간"의 누적이라 한 번 읽어서는 알 수 없다. 지난번 값과의 차이로 계산하고, 지난번이 없거나 재부팅했거나
 너무 오래됐으면 이번에는 판정하지 않는다(정상이라고 하지 않는다).
@@ -38,6 +41,9 @@ MEM_FREE = ("node_memory_MemAvailable_bytes", "windows_memory_available_bytes")
 MEM_TOTAL = ("node_memory_MemTotal_bytes", "windows_memory_physical_total_bytes")
 
 
+SERVICE_STATE = "windows_service_state"
+
+
 class NotExporter(Exception):
     """200이지만 CPU·메모리 지표가 없다(다른 서비스의 주소거나 수집 항목이 꺼져 있다)."""
 
@@ -62,6 +68,55 @@ def parse(text: str) -> dict[str, Any]:
     if not cores or free is None or not total:
         raise NotExporter("CPU·메모리 지표가 없습니다(exporter 주소인지, cpu·memory 수집이 켜져 있는지 확인)")
     return {"idle": idle, "cores": cores, "mem_free": free, "mem_total": total}
+
+
+def is_windows(text: str) -> bool:
+    """windows_exporter의 응답인가(지표 이름이 `windows_`로 시작하는 줄이 있다)."""
+    return re.search(r"(?m)^windows_\w+", text) is not None
+
+
+def parse_services(text: str) -> dict[str, float]:
+    """`windows_service_state{name="ntds",state="running"} 1` → {소문자 서비스 이름: running 값}.
+
+    exporter 판에 따라 서비스 이름 라벨이 `name` 또는 `service`다. `state="running"` 줄만 쓴다."""
+    out: dict[str, float] = {}
+    for line in text.splitlines():
+        m = LINE.match(line)
+        if not m or m["name"] != SERVICE_STATE:
+            continue
+        labels = dict(LABEL.findall(m["labels"] or ""))
+        svc = labels.get("name") or labels.get("service")
+        if not svc or labels.get("state") != "running":
+            continue
+        try:
+            out[svc.lower()] = float(m["value"])
+        except ValueError:
+            continue
+    return out
+
+
+def service_results(name: str, wanted: list[str], text: str) -> list[CheckResult]:
+    """서버 `name`의 서비스 점검. `wanted`는 설정한 서비스 이름들(AI 25 3.2절)."""
+    def res(check_id: str, level: str, title: str, ok_title: str, detail: str, **kw) -> CheckResult:
+        return CheckResult(check_id=check_id, source=SRC_SERVER, category="서버", asset=name, level=level, title=title, ok_title=ok_title,
+                           detail=detail, **kw)
+
+    if not is_windows(text):
+        return [res(f"host:{name}:svcs", "중", f"서버 {name}은 Windows 지표가 아니라 서비스 상태를 볼 수 없습니다(설정 확인)",
+                    f"서버 {name} 서비스 점검 설정", "PLANTCOLLECT_HOST_SERVICES는 windows_exporter 서버에만 쓸 수 있습니다")]
+    states = parse_services(text)
+    out: list[CheckResult] = []
+    for svc in wanted:
+        cid = f"host:{name}:svc:{svc}"
+        if svc.lower() not in states:
+            out.append(res(cid, "중", f"서버 {name} 서비스 {svc} 지표 없음(서비스 이름이나 exporter의 service 수집 항목 확인)",
+                           f"서버 {name} 서비스 {svc}", "windows_service_state에 이 서비스가 없습니다"))
+        elif states[svc.lower()] >= 1:
+            out.append(res(cid, "정상", "", f"서버 {name} 서비스 {svc}", "실행 중"))
+        else:
+            out.append(res(cid, "상", f"서버 {name} 서비스 {svc} 멈춤(2회 연속)", f"서버 {name} 서비스 {svc}", "실행 중이 아닙니다",
+                           failed=True, fail_threshold=2))
+    return out
 
 
 def cpu_pct(prev: dict | None, cur: dict) -> float | None:
@@ -99,7 +154,8 @@ def check_hosts(cfg: Config, prev: dict[str, Any], *, transport: httpx.BaseTrans
 
             why = ""
             try:
-                cur = {**parse(_fetch(c, url)), "t": clock()}
+                text = _fetch(c, url)
+                cur = {**parse(text), "t": clock()}
             except httpx.HTTPStatusError as e:
                 why = f"HTTP {e.response.status_code}"
             except httpx.HTTPError as e:
@@ -123,4 +179,6 @@ def check_hosts(cfg: Config, prev: dict[str, Any], *, transport: httpx.BaseTrans
             add("mem", level, f"서버 {name} 사용 가능 메모리 {free}% ({'5% 미만' if level == '상' else '10% 미만'})", f"서버 {name} 메모리",
                 f"사용 가능 메모리 {cur['mem_free'] / GB:.1f}GB / 전체 {cur['mem_total'] / GB:.1f}GB",
                 metrics={"mem_pct": round(100 - free, 1), "free_gb": round(cur["mem_free"] / GB, 1), "total_gb": round(cur["mem_total"] / GB, 1)})
+            if cfg.host_services.get(name):
+                out += service_results(name, cfg.host_services[name], text)
     return out

@@ -12,11 +12,11 @@ plant/ops/
 
 ## 1. 운영 수집기 `plantcollect`
 
-점검 아홉 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
+점검 열한 가지를 돌려 **상태가 바뀔 때만** 허브 IF-AI-22(`POST /if/v1/hub/ops/alerts`)로 보낸다. 서명은 연동 서명 v2, 계정은 `ops-to-hub`이고 공용 `plant_common`의 `IfClient`를 그대로 쓴다.
 
 | 점검 | 주기 | 출처 | 내용과 판정 |
 |---|---|---|---|
-| 서비스 | 5분 | 서버점검 | 시스템 `/health`(ERP·MES·그룹웨어·허브는 `/api/v1/health`, PMS는 `/api/v1/pms/health`)와 메일 중계 SMTP(EHLO). **2회 연속** 응답이 없으면 상 |
+| 서비스 | 5분 | 서버점검 | 시스템 `/health`(ERP·MES·그룹웨어·허브는 `/api/v1/health`, PMS는 `/api/v1/pms/health`)와 메일 중계 SMTP(EHLO). **2회 연속** 응답이 없으면 상. 같은 목록에 DB까지 묻는 `…/health/db`(웹은 살아도 DB가 실패하면 503)를 다른 이름(`erp-db` 등)으로 넣을 수 있다(AI 25 2.3절) |
 | 서버 `host` | 5분 | 서버점검 | 서버마다 도는 exporter(`node_exporter`·`windows_exporter`)의 `/metrics`. 응답 없음 2회 연속 상, CPU 5분 평균 90% 이상이 3회 이어지면 중, 쓸 수 있는 메모리 10% 미만 중·5% 미만 상. `PLANTCOLLECT_HOSTS`를 정해야 돈다 |
 | 디스크 | 1시간 | 서버점검 | 여유율 10% 미만 상, 20% 미만 중 |
 | SQL Server | 1시간 | 서버점검 | 로그인 `monitor_op`. 연결 불가 상, DB 로그 사용률 80% 이상 중, 마지막 로그 백업 1시간 초과 중(복구 모델 FULL이고 전체 백업이 있는 DB만). 마지막 전체·로그 백업 시각과 파일 크기는 숫자로 요약에 싣는다 |
@@ -25,6 +25,8 @@ plant/ops/
 | 메일 인증 `mailauth` | 15분 | 메일보안 | 수신 검사 기록. 사칭 거절 하(10통 이상 중), 우리 메일의 SPF·DKIM 실패 중, DMARC까지 실패 상 |
 | 원격 접속 `remote` | 15분 | VPN | 게이트웨이 로그와 접속 이력. 실패 반복 중, 실패 뒤 성공 상, 업무 시간 밖 접속 하 |
 | 자료 반출 `dlp` | 15분(읽는 창은 최근 1시간) | DLP | 메일 검사기의 판정 기록. 보내는 사람마다 통제기술 차단 1통·차단과 보류 3통 이상·차단 뒤 우회 의심은 상, 차단과 보류 1~2통은 중. 허용된 것도 파일 20개·50MB 이상이면 상. 판정 기록을 못 읽음(2회 연속)·검사 오류 줄은 상 |
+| 메일 왕복 `mailprobe` | 보내기 15분(`PLANTCOLLECT_MAIL_PROBE_EVERY_SEC`), 찾기는 매 주기 | 메일중계 | `PLANTCOLLECT_MAIL_PROBE`(`smtp=주소:포트,to=받는주소,api=메일함 API 주소`, AI 25 2.4절). 제목에 고유 표식(`[plantcollect-probe] <임의 값>`)을 넣은 시험 메일을 보내 메일함(지금은 mailpit만: `/api/v1/search`로 찾고 `/api/v1/messages` DELETE로 지움)에서 찾는다. 보내는 주기에는 보내고 바로 돌아오고, 다음 주기들에서 한 번씩(5초 제한) 찾는다. 보낸 지 60초가 지나도 못 찾으면 못 닿음이다. 닿은 메일은 바로 지운다. 못 닿으면 `mail:probe` 상(2회 연속), 보내기 실패는 `mail:probe:send` 상(2회 연속). 받는 주소·내용은 경보에 싣지 않고 `metrics`에는 걸린 초만 싣는다. 보내기와 찾기를 나눠 수집기의 주기를 붙잡지 않는다. 수집기가 다시 시작되면 남은 표식을 이어서 찾고, 1시간 넘은 표식은 판정 없이 지운다 |
+| 인증서 `cert` | 6시간 | 서버점검 | `PLANTCOLLECT_CERTS`의 TLS 인증서 만료(AI 24 3절). 대상은 PEM 파일 경로 또는 `tls://주소:포트[@SNI]`(검증 없이 상대가 내민 인증서를 받는다). 점검 ID `cert:<이름>:days`: 남은 날수 30일 이하 중, 7일 이하·이미 지남 상. 읽지 못함 2회 연속 중(`cert:<이름>:read`). 숫자(남은 날수·만료 시각·발급자와 주체의 CN)만 싣고 인증서 본문은 싣지 않는다. 날짜만 보고 사슬·폐기·이름 일치는 보지 않는다. 설정이 틀리면 시작 때 멈춘다 |
 
 포트 탐색 경보의 숫자에는 탐색한 출발지 수 `scanner_count`와 첫 출발지가 노린 포트 `ports`(상위 10)가 있다. 경보 조사 에이전트가 침해와 점검 도구를 가르는 데 쓴다(AI 02 9절).
 
@@ -38,6 +40,16 @@ plant/ops/
 - 파일 이름과 받는 도메인은 바깥 사람이 정할 수 있는 글이라 **제목에는 넣지 않고** 내용에만 링크·메일 주소·`www.`를 떼고 짧게 넣는다.
 
 서버 점검은 `PLANTCOLLECT_HOSTS=docker01=http://127.0.0.1:9110/metrics,dc01=http://<주소>:9182/metrics`처럼 정한다. `plant/docker-compose.yml`의 `node-exporter`가 9110에 뜬다. **컨테이너가 아니라 Docker가 도는 Linux(이 PC에서는 WSL2 VM)의 값**이고, Windows 호스트의 값이 아니다. exporter에는 로그인이 없으므로 수집기에서만 닿게 막는다(AI 03 1.2절).
+
+**Windows 서비스 상태(AI 25 3절).** `PLANTCOLLECT_HOST_SERVICES=서버이름=서비스|서비스,…`로 정한 서버는 같은 응답의 `windows_service_state`도 읽는다. 서버 이름은 `PLANTCOLLECT_HOSTS`에 있어야 한다. 점검 ID `host:<서버>:svc:<서비스>`: 실행 중이면 정상, 멈췄으면 상(2회 연속), 지표에 그 서비스가 없으면 중(이름이나 exporter의 `service` 수집 항목 확인). Linux 서버(node_exporter)에 걸면 중 한 건(`host:<서버>:svcs`). 서비스 이름은 대소문자를 가리지 않는다. 기본은 빈 값이고 시연 서버에는 AD가 없어 넣지 않는다. 경보는 수집기 길(R1)로 허브 메일이 나가고, Prometheus 규칙 `AD서비스멈춤`은 화면 전용으로 그대로 둔다.
+
+AD 실습(`plant/adlab`, DC01 10.90.40.21)에 연결하는 예는 아래다. windows_exporter는 `service` 수집이 켜져 있고(`adlab/tools/provision.py`) 9182에서 듣는다. **수집기가 닿을 수 있는 대역을 확인한다.** DC01의 Windows 방화벽은 `10.90.60.0/24`(감시망)와 `10.90.40.20`에서 온 9182만 받고, 망 방화벽도 `10.90.60.0/24 → 10.90.40.21:9182`(F17)만 연다. 수집기를 그 밖(업무망·개발 PC)에서 돌리면 응답 없음 2회 연속 상이 난다. 로컬 KVM 실습에서는 호스트에 `127.0.0.1:9182`로 열려 있다.
+
+```powershell
+$env:PLANTCOLLECT_HOSTS = "dc01=http://10.90.40.21:9182/metrics"   # 개발 PC에서 호스트로 열린 것을 쓰면 http://127.0.0.1:9182/metrics
+$env:PLANTCOLLECT_HOST_SERVICES = "dc01=NTDS|DNS|Kdc|Netlogon|W32Time"
+uv run --env-file ops.local.env plantcollect once --only host --dry-run
+```
 
 - CPU 값 확인(2026-12-13): 같은 30초 동안 `/proc/stat`을 따로 읽어 비교했다. 쉴 때 5.2% 대 5.0%, 8코어에 부하를 줬을 때 72.9% 대 72.6%.
 - 첫 점검에는 CPU가 없다. 지난번과의 차이로 계산하기 때문이다. 재부팅했거나 15분 넘게 쉰 뒤에도 한 번 건너뛴다.
@@ -267,6 +279,7 @@ Register-ScheduledTask -TaskName "plantbackup-full" -Action $a -Trigger (New-Sch
 - 백업: 첨부 폴더·대기 볼륨의 디스크 점검 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. ~~허브가 mssql일 때 앵커 보고는 허브의 실제 앵커 수거와 이어서 확인한다(3절).~~ SQL Server 허브에서 수거·보고·`hub audit verify` 사본 대조까지 확인했다(`plant/docs/실연동-점검.md` 4.9절). 시연 날짜로 떠 있는 허브에 보고할 때는 `PLANTBACKUP_DEMO_TODAY`를 허브와 같은 날로 준다.
 - **운영 모드 기동 거부**(AI 03 7절 #3·#4): `*_ENV=prod`에서 `LogMailer`·개발 키로 뜨면 기동을 거부하는 것은 네 시스템 코드 수정이 필요해 이번에 하지 않았다.
 - 에이전트 `/health`: 아침 점검(9510)과 헬프데스크(9520)가 생겼다. `PLANTCOLLECT_SERVICES`에 `http://127.0.0.1:9510/health`와 `http://127.0.0.1:9520/health`를 더한다.
+- 시연 서버(`plant/showcase`)는 위 항목 가운데 서버 CPU·메모리(`PLANTCOLLECT_HOSTS`), 에이전트 `/health` 셋(`PLANTCOLLECT_SERVICES`), PMS·MES·그룹웨어 로그 파일(`PLANTCOLLECT_REC_FILES`)을 compose에서 켠다(AI 23 1절, `plant/showcase/README.md`). 기본값은 그대로다. 개발 PC에서는 exporter·에이전트가 늘 떠 있지 않아 켜면 거짓 경보가 난다.
 - 디스크: 데이터 볼륨·백업 대기 볼륨·백업 저장소의 실제 경로(`PLANTCOLLECT_DISKS`)는 배치가 정해지면 넣는다. 지금은 수집기의 작업 드라이브 하나다.
 - 메일 판정에서 "반송 주소 상위"는 `metrics.top_bounced`로 가고, 지연 건수는 큐 길이로만 판정한다.
 - 서비스 점검의 응답 확인은 HTTP 200뿐이다(내용 검사 없음).

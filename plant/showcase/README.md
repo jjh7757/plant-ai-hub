@@ -38,6 +38,15 @@ AWS EC2 **한 대**에 올려 자기 도메인으로 연다. 가상 회사 "(가
   배포 단위가 "한 커밋"이라 이미지가 하나여야 시드·서버·에이전트가 같은 코드로 돈다. 추론 서버는 C++ 빌드라 바뀌는 때가 달라(b13171 고정) 나눴다.
 - **메일 중계(Postfix)는 쓰지 않는다.** 시스템이 메일함(Mailpit)에 바로 보낸다. 중계 기록을 읽는 수집기 점검은 docker 소켓이 필요해 공개 서버에는 두지 않았다
   (`PLANTCOLLECT_MAIL_CONTAINER=""`). 그래서 아침 점검 브리핑의 "메일 중계" 줄은 이 서버에서 나오지 않는다.
+- **수집기의 꺼진 점검을 이 서버에서만 켠다**(AI 23 1절. 저장소 기본값 `plantcollect/config.py`는 그대로다).
+  - 서버 CPU·메모리: `node-exporter` 서비스(이미지 판 번호 고정, 바깥 포트 없음, 호스트 `/proc`·`/sys`·`/`를 읽기 전용으로 붙임, CPU·메모리 지표만)가 파드 망에 붙고, 수집기가 `PLANTCOLLECT_HOSTS=showcase=http://node-exporter:9100/metrics`로 읽는다. 점검 ID는 `host:showcase:*`다.
+  - 에이전트 생존: `PLANTCOLLECT_SERVICES`에 아침 점검(9510)·헬프데스크(9520)·경보 조사(9530)의 `/health`를 더했다. 셋 다 조건 없이 늘 뜨는 서비스라 넣었다(RT 판독 서버는 이 서버에 없어 넣지 않았다).
+  - 업무 서버 로그: PMS·MES·그룹웨어는 `lab/logrun.py`로 감싸 화면 글을 로그 볼륨의 `pms.log`·`mes.log`·`gw.log`에도 적고(5MB가 넘으면 새로 씀, 못 적어도 서버는 돔), 수집기 `PLANTCOLLECT_REC_FILES`가 ERP의 `erp.log`와 함께 읽는다. 시험은 `showcase/tests/test_logrun.py`다.
+  - 인증서 만료(AI 24 3절): `PLANTCOLLECT_CERTS`에 원격 접속 게이트웨이(`remote`, 365일 자체 서명)·메일 `mx`·`partner`(825일)의 인증서 파일 셋을 넣는다. `gear-init`이 켤 때마다 세 `.crt`만 볼륨 `gear-pubcerts`에 복사하고, 수집기가 그 볼륨을 `/run/gear-certs`에 읽기 전용으로 붙인다(열쇠가 든 볼륨은 붙이지 않는다). 장비가 꺼진 서버에서는 값이 비어 점검하지 않는다. 바깥 HTTPS(Caddy, Let's Encrypt 자동 갱신)는 `SHOWCASE_CERT_CADDY`를 사이트 이름으로 정했을 때만 `tls://caddy:443@이름`으로 더한다(기본은 꺼짐).
+  - DB까지 보는 생존 확인(AI 25 2.3절): `PLANTCOLLECT_SERVICES`에 `erp-db`·`pms-db`·`mes-db`·`gw-db`·`hub-db`를 더했다(각 시스템의 `/health/db`, PMS는 `/api/v1/pms/health/db`). 웹은 살고 DB만 죽으면 `erp`는 정상, `erp-db`는 상이다. 이 주소들은 시스템 쪽 코드와 같은 배포여야 한다(없는 주소는 404라 상 경보가 난다).
+  - 메일 왕복(AI 25 2.4절): `PLANTCOLLECT_MAIL_PROBE=smtp=127.0.0.1:1025,to=monitor-probe@garampower.example,api=http://127.0.0.1:8025`. 수집기가 앱이 쓰는 mailpit SMTP로 시험 메일을 보내 다음 주기들에서 메일함 API로 찾고 지운다(보낸 지 60초가 지나도 없으면 못 닿음). 같은 파드라 닿고, 메일함의 조회·삭제 API에는 인증이 없다(`MP_SEND_API_AUTH_FILE`은 보내기 API만 막는다. 바깥 `mail.<도메인>`의 DELETE는 Caddy가 막지만 파드 안 8025는 Caddy를 거치지 않는다). 중계는 없어 "앱이 쓰는 SMTP → 메일함"까지만 본다. 시험 메일은 15분(`PLANTCOLLECT_MAIL_PROBE_EVERY_SEC` 기본)마다 한 통이고, 수집기의 10초 주기(`PLANTCOLLECT_EVERY_SEC`)는 찾기에만 쓴다. 닿는 즉시 지워진다.
+  - 경보 폭주의 공용 기반(AI 25 1.3절): 시연 허브 설정 `[op.storm] depends = { mssql = [웹 다섯, *-db 다섯] }`를 `tools/make_hub_toml.py`가 더한다(`sql:conn` 경보의 asset이 `mssql`이다). 허브 코드와 같은 배포여야 한다.
+  - 허브 설정: 이미지 빌드 때 `tools/make_hub_toml.py`가 저장소 `hub.toml`에서 시연용 `hub.showcase.toml`을 만들면서 `[op.watch] remote_accounts = ["ext01"]`(외부 업체 계정의 승인 없는 원격 접속 감시, AI 23 3절)과 `change_hosts = ["erp", "fw", "dns"]`(수집기가 설정 파일을 보는 서버의 승인 없는 변경 감시, AI 24 1절)를 넣는다. 저장소 `hub.toml`의 기본은 둘 다 빈 목록이다. `backup_ignore_dbs`는 비워 둔다: 이 서버의 SQL Server DB는 erp·pms·mes·gw·hub뿐이고 모두 백업 대상이다.
 - **llama.cpp**는 공식 저장소 태그 `b13171` 소스 묶음을 받아 sha256을 대조한 뒤 CPU용으로 빌드한다(`GGML_CPU_ALL_VARIANTS`, `GGML_NATIVE=OFF`).
   보안 옵션은 시연 PC의 `.claude/launch.json` `local-llm`과 같다(루프백, `--api-key-file`, `--no-webui --no-slots --offline -np 1`, 생각 기능 끔).
   컨텍스트만 8192로 줄였다(16k면 KV 캐시가 2GB, 32층 × KV 머리 8 × 128 × fp16).
