@@ -1,6 +1,6 @@
 {
   "files": {
-    "docs/설계/50-AI/34-온톨로지-질의-통로.md": "88395d53f4e1cbb17141297890f3e5820cce4aaae09848f7bdfcded10075c615",
+    "docs/설계/50-AI/34-온톨로지-질의-통로.md": "7b747dc2728b58ab3f1fc4448c11e467395a91060adf7d630a91c967e54b0a6f",
     "plant/tools/bizq/questions/m2/questions.toml": "c88162b223b8e68ebb267f58d8d15654c5cabb6510fbe247e6a84bae7fcfac43",
     "plant/tools/bizq/questions/m2/gold.json": "bb3ac434b6f96e53f0aadbc210d27a5bd53bcf4f2bb52b7d82119403899143b0",
     "plant/tools/bizq/questions/m2/make_gold_m2.py": "5cbea9281634216593126a3958a26baf0592c2904faf9d13d5f2d62567e5bd80",
@@ -18,7 +18,14 @@
     "plant/tools/bizq/semantic/ask_c_main.py": "a95ad1114a2d74fafa8f73b420c526d5138841bc52574a8f456c5d4f90c57d05",
     "plant/tools/bizq/semantic/build_ask_c.py": "74b07350459e22e923a429fddabcd71f78dd77b09247ae24367eb1db768adbf9",
     "plant/tools/bizq/semantic/build_catalog.py": "c160d4d723ca2cd06c012dece188ffb62e74793c8a203163f9c00f1afb2de4cb",
-    "plant/tools/bizq/semantic/catalog.json": "e11a4fbc450b8e137ca1736baf0f8ea958387db106716c25999dd370bd5f5824"
+    "plant/tools/bizq/semantic/catalog.json": "e11a4fbc450b8e137ca1736baf0f8ea958387db106716c25999dd370bd5f5824",
+    "plant/tools/bizq/relay/prepare.py": "901444544c630801582ebf5e5d7473edb1fcd8945e722a38afa860fe3f0d1bbf",
+    "plant/tools/bizq/relay/ask_main.py": "4647d8b734bd054ce90e7f30a4f567519c08152b2cb676b44612cecc28bbdab7",
+    "plant/tools/bizq/relay/prompt.md": "c728f39cb0edc35783a8b23d742e42e4bb53731b45aaffd8d121b75040775b7a",
+    "plant/tools/bizq/relay2/prepare_m2.py": "cf32a7fc575ebe90548aca071d872cda7558b735b125619754765a9eb61308d1",
+    "plant/tools/bizq/relay2/prompt_c.md": "7fee2c6f6afaded8f4b0febd0a968d00c4051f997cc2b11ab225971e8c5f306a",
+    "plant/tools/bizq/relay2/order_m2.json": "0163f787a96eee72b9dec91d2ec68f7e2a5764556925eae79424f4ad5bb156db",
+    "plant/tools/bizq/relay2/collect_m2.py": "2c4a6fa6c9e34933e66f246862b405849b727fcbfac59977a0f9af08e3b386b7"
   },
   "db_stable_dump_sha256": {
     "erp": "fb00223789fa0d0cf948f4c961f3204e2a66ce5f14d5b997a1bea0269cd0d96c",

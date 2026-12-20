@@ -2,7 +2,7 @@
 
 FROZEN-m2.json 에 파일마다 SHA-256(줄 끝을 \\n 으로 맞춘 값)을 적는다. `--check` 는 지금 파일이 고정한 값과 같은지 본다.
 해시 방법과 DB 고정값 읽기는 1차의 freeze.py와 같다(그 함수를 불러 쓴다). 1차의 FROZEN.json은 건드리지 않는다.
-실행기(2단계)는 만든 뒤 FILES에 더하고 다시 고정한다.
+2단계 실행기(relay2/와, A·B 폴더를 만드는 1차 relay/ 파일)를 더해 다시 고정했다.
 """
 from __future__ import annotations
 
@@ -39,6 +39,13 @@ FILES = [
     "plant/tools/bizq/semantic/build_ask_c.py",
     "plant/tools/bizq/semantic/build_catalog.py",
     "plant/tools/bizq/semantic/catalog.json",
+    "plant/tools/bizq/relay/prepare.py",  # 2단계 실행기: A·B 폴더는 1차 함수로 만든다
+    "plant/tools/bizq/relay/ask_main.py",
+    "plant/tools/bizq/relay/prompt.md",  # A·B 프롬프트
+    "plant/tools/bizq/relay2/prepare_m2.py",
+    "plant/tools/bizq/relay2/prompt_c.md",  # C 프롬프트
+    "plant/tools/bizq/relay2/order_m2.json",
+    "plant/tools/bizq/relay2/collect_m2.py",
 ]
 
 
