@@ -12,7 +12,12 @@
     "plant/tools/bizq/ontology/mapping.toml": "e067197083d1bd07bdb9bbaee639f0110b5b22d9307a9ddb419920b7df92c456",
     "plant/tools/bizq/ontology/codes.toml": "da948f0ce05d4f0ce07c90d9ff5c0b566f79ce9a963db108e8203cf39e2a9939",
     "plant/tools/bizq/ontology/definitions.toml": "aa2a5aa490ebeff4d06e55d68564b9ae63b01e4c6c1872047ce378487ee75524",
-    "plant/tools/bizq/MANIFEST.toml": "104e83bd5cecb13743e8adeea36cd43c98c929ad125907ef804c62ad22d6afe4"
+    "plant/tools/bizq/MANIFEST.toml": "104e83bd5cecb13743e8adeea36cd43c98c929ad125907ef804c62ad22d6afe4",
+    "plant/tools/bizq/relay/prepare.py": "901444544c630801582ebf5e5d7473edb1fcd8945e722a38afa860fe3f0d1bbf",
+    "plant/tools/bizq/relay/ask_main.py": "4647d8b734bd054ce90e7f30a4f567519c08152b2cb676b44612cecc28bbdab7",
+    "plant/tools/bizq/relay/prompt.md": "c728f39cb0edc35783a8b23d742e42e4bb53731b45aaffd8d121b75040775b7a",
+    "plant/tools/bizq/relay/order.json": "e998f4946f95c09b45e0191e9d2428fe07fb18a93b85c8b74608263efb40069d",
+    "plant/tools/bizq/relay/collect.py": "a2e76b1bbc57927f8d8146a5da9dacb31141c6772f110b75e23cc869e147a3b1"
   },
   "db_stable_dump_sha256": {
     "erp": "fb00223789fa0d0cf948f4c961f3204e2a66ce5f14d5b997a1bea0269cd0d96c",

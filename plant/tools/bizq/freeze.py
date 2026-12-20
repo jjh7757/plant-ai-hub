@@ -30,6 +30,11 @@ FILES = [
     "plant/tools/bizq/ontology/codes.toml",
     "plant/tools/bizq/ontology/definitions.toml",
     "plant/tools/bizq/MANIFEST.toml",
+    "plant/tools/bizq/relay/prepare.py",  # 3단계 실행기
+    "plant/tools/bizq/relay/ask_main.py",  # ask.py 원본(읽기 전용 도구 부분은 sqltool.py)
+    "plant/tools/bizq/relay/prompt.md",
+    "plant/tools/bizq/relay/order.json",
+    "plant/tools/bizq/relay/collect.py",
 ]
 
 
