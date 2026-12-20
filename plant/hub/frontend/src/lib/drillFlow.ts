@@ -52,11 +52,14 @@ export const SLOW_MS = 60_000;
 export const refreshMs = (running: number | null, stored: Stored | null): number => (running != null || stored != null ? FAST_MS : SLOW_MS);
 export const refreshLabel = (ms: number): string => (ms >= SLOW_MS ? `${ms / 60_000}분` : `${ms / 1000}초`);
 
-/** 서버의 시각(UTC, 시간대 표시가 없는 글)에서 지금까지 몇 초인지. 읽지 못하면 0. */
-export function secondsSince(since: string | null | undefined, now: number): number {
-  if (!since) return 0;
-  const t = Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(since) ? since : since.replace(" ", "T") + "Z");
-  return Number.isNaN(t) ? 0 : Math.max(0, Math.floor((now - t) / 1000));
+/** 서버가 준 시각 글(시간대 표시가 없을 수 있다). 두 글을 같은 방식으로 읽어 빼기만 하면 시간대와 상관없다. */
+const serverMs = (s: string): number => Date.parse(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s.replace(" ", "T") + "Z");
+
+/** 시작 시각부터 서버의 지금(`as_of`)까지 몇 초인지. 브라우저 시계를 쓰지 않는다. 읽지 못하면 0. */
+export function secondsSince(since: string | null | undefined, asOf: string | null | undefined): number {
+  if (!since || !asOf) return 0;
+  const sec = Math.floor((serverMs(asOf) - serverMs(since)) / 1000);
+  return Number.isNaN(sec) ? 0 : Math.max(0, sec);
 }
 
 /** 옛 주소 `/investigations?start=이름`을 어디로 보낼지. 실제 장애면 모니터링 화면, 아니면 null(조사 화면에서 그대로 시작). */

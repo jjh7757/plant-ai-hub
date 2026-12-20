@@ -290,6 +290,20 @@ def test_점검이_없는_상자는_nodes에_없다():
     assert build_map([], None)["nodes"] == []
 
 
+def test_업무_시스템이_멈추면_그_DB_점검은_DB_상자가_아니라_그_시스템_상자에_간다():
+    m = build_map([mc("svc:erp", "상", title="ERP 응답 없음"), mc("svc:erp-db", "상", title="ERP DB 응답 없음"), mc("svc:pms"), mc("svc:pms-db")], 10)
+    by = {n["id"]: n for n in m["nodes"]}
+    assert by["erp"]["checks"] == ["svc:erp", "svc:erp-db"] and by["erp"]["level"] == "이상"
+    assert by["db"]["checks"] == ["svc:pms-db"] and by["db"]["level"] == "정상"
+    m = build_map([mc("svc:erp"), mc("svc:erp-db", "상", title="ERP DB 응답 없음")], 10)  # ERP가 정상이면 DB가 이상이다
+    by = {n["id"]: n for n in m["nodes"]}
+    assert by["db"]["level"] == "이상" and by["erp"]["level"] == "정상"
+    m = build_map([mc("svc:erp", stale=True), mc("svc:erp-db", "상", title="x")], 10)  # 오래된 ERP도 정상이 아니다
+    assert "db" not in {n["id"] for n in m["nodes"]}
+    m = build_map([mc("svc:erp-db", "상", title="x")], 10)  # ERP 점검이 없으면 그대로 DB
+    assert [n["id"] for n in m["nodes"]] == ["db"]
+
+
 def test_모니터링_응답에_map이_있다(send, itops):  # noqa: F811
     d = itops.get("/api/v1/op/monitor").json()
     assert d["map"]["nodes"] == [] and d["map"]["every_sec"] is None and d["map"]["rows"]  # 보고가 없으면 모든 상자가 점검 없음

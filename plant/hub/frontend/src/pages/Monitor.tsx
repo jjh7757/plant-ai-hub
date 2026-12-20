@@ -30,7 +30,6 @@ export default function Monitor() {
   const [drill, setDrill] = useState<DrillBoard | null>(null);
   const [stored, setStored] = useState<Stored | null>(readSaved);  // 이 브라우저가 시작한 조사(세션 저장소)
   const [mine, setMine] = useState<Seen | null>(null);
-  const [now, setNow] = useState(Date.now());
   const keep = useRef(stored);
   const change = useCallback((s: Stored | null) => { keep.current = s; saved(s); setStored(s); }, []);
   const running = drill?.on ? drill.running : null;
@@ -45,7 +44,6 @@ export default function Monitor() {
       const i = await get<InvestigationDetail>(`op/investigations/${s.seq}`);
       setMine({ status: i.status, alerts: i.alerts.length, case: i.drill?.case ?? null, opened_at: i.opened_at });
     } catch { change(null); setMine(null); }
-    setNow(Date.now());
   }, [hours, change]);
   useEffect(() => {
     void load(false);
@@ -54,10 +52,6 @@ export default function Monitor() {
     document.addEventListener("visibilitychange", tick);
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", tick); };
   }, [load, ms]);
-  useEffect(() => {  // 경보 기다림의 지난 초를 센다
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   const stage = stageOf({ running, seq: stored?.seq ?? null, mine, open: d ? d.open.length : null });
   useEffect(() => {  // 끝난 때를 처음 본 시각부터 10분 동안 띠를 남긴다
@@ -85,7 +79,7 @@ export default function Monitor() {
       </PageTitle>
       {drill?.on && (
         <>
-          <Flow stage={stage} seq={stored?.seq ?? null} running={running} mine={mine} now={now} />
+          <Flow stage={stage} seq={stored?.seq ?? null} running={running} mine={mine} asOf={d?.as_of ?? null} />
         </>
       )}
       {error && <div className="gf-down" role="alert">{error}{d && ` ${dt(d.as_of, true)}에 수집한 화면입니다.`}</div>}
@@ -95,7 +89,7 @@ export default function Monitor() {
 }
 
 /** 체험의 단계 띠(AI 02 9.9.1절 3). 감지는 운영 수집기가, 조사는 경보 조사 에이전트가 한다고 쓴다. */
-function Flow({ stage, seq, running, mine, now }: { stage: ReturnType<typeof stageOf>; seq: number | null; running: number | null; mine: Seen | null; now: number }) {
+function Flow({ stage, seq, running, mine, asOf }: { stage: ReturnType<typeof stageOf>; seq: number | null; running: number | null; mine: Seen | null; asOf: string | null }) {
   if (stage === "none") return null;
   const live = liveText(mine?.case);
   if (stage === "failed") {
@@ -105,7 +99,7 @@ function Flow({ stage, seq, running, mine, now }: { stage: ReturnType<typeof sta
         {seq != null && <Link className="btn" to={`/investigations/${seq}`}>조사 보기</Link>}</div>
     );
   }
-  const t = stageText(stage, live?.did, secondsSince(mine?.opened_at, now));
+  const t = stageText(stage, live?.did, secondsSince(mine?.opened_at, asOf));
   if (!t) return null;
   const to = stage === "other" ? running : seq;
   const link = stage === "working" || stage === "other" ? "조사 보기" : stage === "done" ? "조사 결과 보기" : null;

@@ -27,10 +27,15 @@ const rank = (c: MonitorCheck) => (c.stale && (RANK[c.level] ?? 0) < 2 ? 2 : RAN
 export const looseBad = (m: MonitorMap): MonitorCheck[] =>
   m.checks.filter((c) => m.loose.includes(c.check_id) && (c.level !== "정상" || c.stale)).sort((a, b) => rank(b) - rank(a) || a.check_id.localeCompare(b.check_id));
 
-/** 그림 밑 한 줄. 점검 주기가 응답에 있을 때만 몇 초마다인지 쓴다. 실시간이라고 쓰지 않는다. */
+/**
+ * 그림 밑 한 줄. 점검 주기가 응답에 있을 때만 몇 초마다인지 쓴다. 실시간이라고 쓰지 않는다.
+ * 수집기는 점검은 주기마다 하되, 상태 변화(새 사건)가 있으면 바로, 없으면 5분마다 지금 상태를 허브로 보낸다
+ * (`plantcollect/runner.py`의 `STATUS_SEC`). 시각은 허브가 마지막으로 받은 때(`collector.received_at`)다.
+ */
 export function footnote(everySec: number | null | undefined, receivedAt: string | null): string {
-  const last = receivedAt ? `마지막 수집 ${dt(receivedAt, true)}` : "아직 수집한 결과가 없습니다";
-  return everySec ? `운영 수집기가 ${everySec}초마다 점검합니다. ${last}` : `운영 수집기가 점검한 결과입니다. ${last}`;
+  const last = receivedAt ? `허브가 마지막으로 받은 때 ${dt(receivedAt, true)}` : "아직 받은 결과가 없습니다";
+  const head = everySec ? `운영 수집기가 ${everySec}초마다 점검하고,` : "운영 수집기가 점검하고,";
+  return `${head} 상태가 바뀌면 바로, 바뀌지 않으면 5분마다 허브로 보냅니다. ${last}`;
 }
 
 /** 구성 그림 부품이 쓰는 모양(경로 없이 상자만). */

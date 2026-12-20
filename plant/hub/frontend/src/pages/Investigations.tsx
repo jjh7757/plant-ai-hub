@@ -314,7 +314,7 @@ function Plan({ d, acts, board, error, reload, url }: { d: InvestigationDetail; 
   return (
     <>
       <section className="cs-section">
-        <Heading hint="고른 조치를 허브가 실행하고, 결과를 그 조치 아래에 적습니다. 참고와 위험은 조치 서버가 실제로 하는 일을 적은 고정 문장입니다.">1단계: 바로 실행</Heading>
+        <Heading hint="고른 조치를 허브가 실행하고, 결과를 그 조치 아래에 적습니다.">1단계: 바로 실행</Heading>
         {acts.length > 0 ? <Respond acts={acts} personal={personalHosts(d.path)} url={url} board={board} error={error} reload={reload} /> : <p className="cs-sub">바로 실행할 조치는 없습니다.</p>}
       </section>
       <section className="cs-section">

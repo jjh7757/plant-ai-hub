@@ -59,12 +59,14 @@ describe("갱신 간격", () => {
 
 describe("그 밖의 규칙", () => {
   it("지난 초", () => {
-    const now = Date.parse("2026-12-20T10:00:30Z");
-    expect(secondsSince("2026-12-20T10:00:00", now)).toBe(30);
-    expect(secondsSince("2026-12-20 10:00:00", now)).toBe(30);
-    expect(secondsSince("2026-12-20T10:00:00Z", now)).toBe(30);
-    expect(secondsSince(null, now)).toBe(0);
-    expect(secondsSince("엉터리", now)).toBe(0);
+    const asOf = "2026-12-20T10:00:30";  // 서버의 두 시각은 같은 시간대 없는 한국 시각이다
+    expect(secondsSince("2026-12-20T10:00:00", asOf)).toBe(30);
+    expect(secondsSince("2026-12-20 10:00:00", "2026-12-20 10:00:35")).toBe(35);
+    expect(secondsSince("2026-12-20T10:00:00+09:00", "2026-12-20T10:00:30+09:00")).toBe(30);
+    expect(secondsSince("2026-12-20T10:00:40", asOf)).toBe(0);  // 거꾸로면 0
+    expect(secondsSince(null, asOf)).toBe(0);
+    expect(secondsSince("2026-12-20T10:00:00", null)).toBe(0);
+    expect(secondsSince("엉터리", asOf)).toBe(0);
   });
   it("옛 주소는 실제 장애만 모니터링으로 보낸다", () => {
     const cases = [{ case: "erpconf", live: true }, { case: "old", live: false }];

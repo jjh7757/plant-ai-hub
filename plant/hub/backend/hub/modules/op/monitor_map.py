@@ -27,15 +27,18 @@ def _host(name: str) -> str | None:
     return WHERE.get(name)
 
 
-def place(c: dict) -> str | None:
-    """점검 하나가 놓일 상자. 자리가 없으면 None."""
+def place(c: dict, down: frozenset[str] = frozenset()) -> str | None:
+    """점검 하나가 놓일 상자. 자리가 없으면 None.
+    `down`은 정상이 아닌(오래됨 포함) 업무 시스템 이름이다. `svc:<x>-db`는 그 시스템의 웹을 거쳐 DB를 묻는다.
+    그래서 `<x>`가 멈춘 동안의 `svc:<x>-db` 실패는 DB가 아니라 `<x>` 상자의 일로 본다."""
     cid = c["check_id"]
     head, _, rest = cid.partition(":")
     if head == "svc":
         if rest in SYSTEMS:
             return rest
         if rest.endswith("-db"):
-            return "db"
+            sys = rest[:-3]
+            return sys if sys in down else "db"
         if rest in AIHUB:
             return "aihub"
         return "relay" if rest == "mail-relay" else None
@@ -79,8 +82,9 @@ def build_map(checks: list[dict], every_sec: int | None) -> dict:
     """`{rows, nodes[{id, level, note, checks[]}], loose[], checks[], every_sec}`. `checks`는 위 점검 모두의 내용이다."""
     by: dict[str, list[dict]] = {}
     loose: list[str] = []
+    down = frozenset(c["check_id"][4:] for c in checks if c["check_id"][4:] in SYSTEMS and c["check_id"].startswith("svc:") and (c["level"] != OK or c["stale"]))
     for c in checks:
-        nid = place(c)
+        nid = place(c, down)
         (by.setdefault(nid, []).append(c) if nid else loose.append(c["check_id"]))
     nodes = []
     for _, row in ROWS:
