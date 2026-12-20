@@ -4,7 +4,7 @@
 
 | 계정 | 방향 | 서명 키 암호화 |
 |---|---|---|
-| `hub-to-{erp,pms,mes,gw}` | 보냄(읽기 IF-AI-01~03) | `HUB_ENC_KEY` |
+| `hub-to-{erp,pms,mes,gw}` | 보냄(읽기 IF-AI-01~04) | `HUB_ENC_KEY` |
 | `hubx-to-{erp,pms,mes,gw}` | 보냄(실행 IF-AI-11·12) | **`HUB_EXEC_ENC_KEY`**(`ifm/keys.py`) |
 | `backup-to-hub`, `ops-to-hub` | 받음(IF-AI-21~24) | `HUB_ENC_KEY` |
 """

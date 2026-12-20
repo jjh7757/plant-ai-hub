@@ -61,7 +61,7 @@ def test_hub_accounts_seeded_and_peer_mapping(db):
     assert peer_of_if("IF-AI-01") == "허브"
     with db() as s:
         rows = {a.account_id: a.allowed_if for a in s.scalars(select(IfAccount))}
-    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-03" and rows[EXEC] == "IF-AI-11,IF-AI-12"
+    assert rows[READ] == "IF-AI-01,IF-AI-02,IF-AI-03,IF-AI-04" and rows[EXEC] == "IF-AI-11,IF-AI-12"
     # 기존 시스템 사이 계정에는 IF-AI가 없다
     assert not any("IF-AI" in (v or "") for k, v in rows.items() if not k.startswith("hub"))
 
@@ -183,6 +183,53 @@ def test_employees_page_and_changed_since(hub, db, make_user):
     with db() as s:
         log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-AI-03").order_by(IfLog.log_seq.desc())).first()
         assert "Echoi" not in (log.body or "")  # 응답 본문(개인정보)은 기록에 남지 않는다
+
+
+# ---------------- IF-AI-04 ----------------
+
+RETIRED_URL = "/if/v1/erp/ai/accounts/retired"
+
+
+def test_retired_accounts_status_values_and_order(hub, make_user, db):
+    make_user("a1")
+    make_user("a2")
+    make_user("a3")
+    _lock(db, "a2", 5)
+    with db() as s:
+        s.scalars(select(SyUser).where(SyUser.user_id == "a3")).one().login_status = code("1001", "영구중지")
+    r = hub(RETIRED_URL, body={"emp_nos": ["Ea3", "NOPE", "Ea1", "Ea2", "Ea3"]})
+    assert r.status_code == 200, r.text
+    items = r.json()["items"]
+    assert [i["emp_no"] for i in items] == ["Ea3", "NOPE", "Ea1", "Ea2"]  # 요청 순서, 중복 제거
+    by = {i["emp_no"]: i for i in items}
+    assert (by["Ea1"]["exists"], by["Ea1"]["status"]) == (True, "사용")
+    assert (by["Ea2"]["exists"], by["Ea2"]["status"]) == (True, "잠김")
+    assert (by["Ea3"]["exists"], by["Ea3"]["status"]) == (True, "중지")
+    assert by["NOPE"] == {"emp_no": "NOPE", "exists": False, "status": None, "last_login_at": None}
+    assert set(by["Ea1"]) == {"emp_no", "exists", "status", "last_login_at"}  # 이름·그룹 등은 없다
+    assert "emp_name" not in r.text and "groups" not in r.text
+
+
+def test_retired_accounts_last_login_and_log(hub, make_user, db):
+    make_user("b1")
+    t = clock.now().replace(microsecond=0)
+    with db() as s:
+        s.scalars(select(SyUser).where(SyUser.user_id == "b1")).one().last_login_at = t
+    d = hub(RETIRED_URL, body={"emp_nos": ["Eb1"]}).json()
+    assert d["items"][0]["last_login_at"] == t.isoformat()
+    with db() as s:
+        log = s.scalars(select(IfLog).where(IfLog.if_no == "IF-AI-04").order_by(IfLog.log_seq.desc())).first()
+        assert log is not None and log.http_status == 200 and log.account_id == READ
+
+
+def test_retired_accounts_limits_and_account(hub):
+    assert hub(RETIRED_URL, body={"emp_nos": [f"E{i}" for i in range(200)]}).status_code == 200
+    for bad in ({"emp_nos": [f"E{i}" for i in range(201)]}, {"emp_nos": []}, {"emp_nos": "Ea1"}, {"emp_nos": [None]},
+                {"emp_nos": [""]}, {}):
+        r = hub(RETIRED_URL, body=bad)
+        assert r.status_code == 422, (bad, r.text)
+    # 허용 목록에 IF-AI-04가 없는 계정(실행 계정)은 403
+    assert hub(RETIRED_URL, account=EXEC, body={"emp_nos": ["Ea1"]}).status_code == 403
 
 
 # ---------------- IF-AI-11 ----------------

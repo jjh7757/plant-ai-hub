@@ -341,6 +341,41 @@ def parse_action(payload: Any, emp_no: str) -> ActionRequest:
     return ActionRequest(reason=reason or "", **vals)
 
 
+# ---------------------------------------------------------------- IF-AI-04 퇴직자 계정 상태
+
+RETIRED_MAX = 200  # IF-AI-04 한 번에 받는 사번 수의 상한
+
+
+def parse_emp_nos(payload: Any) -> list[str]:
+    """IF-AI-04 본문 `{"emp_nos": [...]}`을 읽는다. 1~200개의 글(또는 정수) 사번, 중복은 처음 것만 남긴다(요청 순서 유지).
+    형식이 틀리거나 비었거나 200개를 넘으면(중복 제거 전 기준) 422 `invalid`."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("emp_nos"), list):
+        raise Invalid('본문은 {"emp_nos": ["사번", ...]} 꼴이어야 합니다.')
+    raw = payload["emp_nos"]
+    if not raw:
+        raise Invalid("emp_nos가 비어 있습니다.")
+    if len(raw) > RETIRED_MAX:
+        raise Invalid(f"emp_nos는 한 번에 {RETIRED_MAX}개까지입니다(받은 수 {len(raw)}).")
+    out: list[str] = []
+    for v in raw:
+        if isinstance(v, bool) or not isinstance(v, (str, int)) or not str(v).strip() or len(str(v)) > 30:
+            raise Invalid("emp_nos의 값은 비어 있지 않은 사번 글이어야 합니다.")
+        s = str(v).strip()
+        if s not in out:
+            out.append(s)
+    return out
+
+
+def retired_item(emp_no: str, *, exists: bool, raw_status: str | None = None, last_login_at: Any = None,
+                 mapping: Mapping[str, str] = STATUS_MAP_DEFAULT) -> dict:
+    """IF-AI-04 응답 한 줄. 상태는 IF-AI-02와 같은 `common_status`로 만든다. 이름·부서·그룹·비밀번호 날짜는 싣지 않는다.
+    계정이 없으면 `exists=false`, `status=None`."""
+    if not exists:
+        return {"emp_no": emp_no, "exists": False, "status": None, "last_login_at": None}
+    return {"emp_no": emp_no, "exists": True, "status": common_status(raw_status, mapping),
+            "last_login_at": iso(last_login_at)}
+
+
 __all__ = [
     "GRADE_PUBLIC", "GRADE_INTERNAL", "GRADE_SECRET", "GRADE_CONTROLLED", "ORIGIN_OWN", "ORIGIN_CLIENT", "ORIGIN_LICENSOR",
     "KIND_IDENT", "KIND_PARTNER", "KIND_FREE", "KIND_OPS", "FIELD_KINDS", "MAX_ITEMS", "PAGE_SIZE",
@@ -349,4 +384,5 @@ __all__ = [
     "Window", "parse_time", "parse_window", "iso", "kinds", "norm_grade", "norm_origin", "apply_grade_rules",
     "Section", "envelope", "record_response", "page_response", "parse_page",
     "common_status", "raw_statuses", "check_target", "ActionRequest", "parse_action", "mask_email",
+    "RETIRED_MAX","parse_emp_nos", "retired_item",
 ]

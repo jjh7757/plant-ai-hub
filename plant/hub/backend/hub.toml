@@ -201,6 +201,15 @@ change_action_grace_min = 10
 backup_scope = true
 backup_ignore_dbs = []
 
+# 퇴직자 계정 대조(AI 26): 예약 작업 OP.ACCOUNTS(매일 06:30)가 ERP에서 퇴직한 사람의 계정이 업무 시스템에 아직 살아 있는지 IF-AI-04로 묻고,
+# 사용·잠김이면 상 경보(복구는 정보)를 만든다. 퇴직 처리 뒤 retired_grace_hours(연동 통지·사원 동기화가 한 번씩 돌 시간)가 지났고 retired_lookback_days 안인 사람만 본다.
+# systems는 묻는 업무 시스템. 허브는 알리기만 하고 계정을 멈추지 않는다. 파일로만 바꾼다
+[op.accounts]
+enabled = true
+systems = ["erp", "pms", "mes", "gw"]
+retired_grace_hours = 30
+retired_lookback_days = 365
+
 [op.notify]
 # 아무도 읽지 않은 긴급경보 알림을 renotify_min분 뒤에 다시 알린다(원래 알림당 renotify_max번까지, 0이면 끔)
 renotify = true

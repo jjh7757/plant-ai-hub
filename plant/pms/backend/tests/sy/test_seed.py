@@ -250,7 +250,7 @@ def test_5_14_if_accounts_have_no_keys(db):
                                           "IF-PMS-09", "IF-PMS-10"]
     assert send.allowed_if.split(",") == ["IF-PMS-04", "IF-PMS-05"] and send.base_url == "http://127.0.0.1:8100"
     assert all(a.key_hash is None and a.key_enc is None and a.use_yn for a in accts.values())
-    assert (accts["hub-to-pms"].allowed_if, accts["hubx-to-pms"].allowed_if) == ("IF-AI-01,IF-AI-02", "IF-AI-11,IF-AI-12")
+    assert (accts["hub-to-pms"].allowed_if, accts["hubx-to-pms"].allowed_if) == ("IF-AI-01,IF-AI-02,IF-AI-04", "IF-AI-11,IF-AI-12")
     assert all(code_name(accts[k].peer_system_cd) == "허브" and code_name(accts[k].direction_cd) == "받음"
                for k in ("hub-to-pms", "hubx-to-pms"))
 

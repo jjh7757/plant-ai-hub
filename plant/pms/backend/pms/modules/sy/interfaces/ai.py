@@ -4,6 +4,7 @@
 |---|---|---|
 | IF-AI-01 운영 요약 | `GET /if/v1/pms/ai/ops-summary?since=&until=` | `hub-to-pms` |
 | IF-AI-02 계정 상태 | `GET /if/v1/pms/ai/accounts/{emp_no}?req_emp_no=` | `hub-to-pms` |
+| IF-AI-04 퇴직자 계정 상태 | `POST /if/v1/pms/ai/accounts/retired` (본문 `{"emp_nos": [...]}` 1~200개) | `hub-to-pms` |
 | IF-AI-11 잠금 해제 | `POST /if/v1/pms/ai/accounts/{emp_no}/unlock` | `hubx-to-pms` |
 | IF-AI-12 비밀번호 재설정 | `POST /if/v1/pms/ai/accounts/{emp_no}/password-reset` | `hubx-to-pms` |
 
@@ -348,6 +349,21 @@ def account_status(req: InboundRequest) -> InboundResult:
     # 기록의 연동 키에 요청자 사번을 남긴다(02 2.3절)
     return InboundResult(processed=1, if_key=f"{emp_no}:{req_emp_no}",
                          data=ai.record_response(SYSTEM, data, ACCOUNT_FIELDS))
+
+
+# ================================================================ IF-AI-04 퇴직자 계정 상태
+
+@if_endpoint("IF-AI-04", "/pms/ai/accounts/retired")
+def retired_accounts(req: InboundRequest) -> InboundResult:
+    """사번 목록(1~200)의 계정 상태. 이름·부서·그룹 등은 싣지 않는다. 퇴직 여부는 따지지 않는다(허브가 ERP 원본으로 정한다)."""
+    emp_nos = ai.parse_emp_nos(req.payload)
+    items = []
+    for no in emp_nos:
+        u = _user_of(req.session, no)
+        items.append(ai.retired_item(no, exists=u is not None,
+                                     raw_status=code_name(u.acct_status_cd) if u is not None else None,
+                                     last_login_at=u.last_login_at if u is not None else None, mapping=ai.STATUS_MAP_PMS))
+    return InboundResult(processed=len(items), if_key=f"{len(items)}명", data={"items": items})
 
 
 # ================================================================ IF-AI-11 잠금 해제, IF-AI-12 비밀번호 재설정

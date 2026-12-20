@@ -26,3 +26,5 @@ def run(s):
     s.add(SyJob(job_name="수집 기록 정리", task_name="OP.RECORD.PURGE", job_kind=code("1011", "간격", session=s), interval_min=60, use_yn=True))
     # 허브 감시(AI 22): 수집기 침묵·허브 예약 작업 미실행·백업 실패를 5분마다 본다. 임계값과 켜고 끄기는 hub.toml [op.watch]
     s.add(SyJob(job_name="허브 감시", task_name="OP.WATCH", job_kind=code("1011", "간격", session=s), interval_min=5, use_yn=True))
+    # 퇴직자 계정 대조(AI 26): 사원 동기화(05:30) 뒤, 아침 점검(07:30) 앞. 대상·유예는 hub.toml [op.accounts]
+    s.add(SyJob(job_name="퇴직자 계정 대조", task_name="OP.ACCOUNTS", job_kind=code("1011", "매일", session=s), run_time=time(6, 30), use_yn=True))

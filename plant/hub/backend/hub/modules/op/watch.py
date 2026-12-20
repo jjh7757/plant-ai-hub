@@ -172,6 +172,7 @@ class Finding:
     asset: str | None = None
     metrics: dict | None = None
     level: str = HIGH  # 이상일 때의 단계. 대부분 상이고 백업 대상 누락만 중이다
+    user_ref: str | None = None  # 경보의 사용자 칸(퇴직자 계정 대조는 사번. 이름은 싣지 않는다)
 
 
 def _hhmm(v: datetime | None) -> str:
@@ -416,7 +417,7 @@ def _add(s: Session, f: Finding, bad: bool, prev_title: str | None, now: datetim
     title = f.title if bad else (f.ok_title or f"{prev_title or f.title} (복구)")
     sid = f"{f.check_id}|{level}|{int(now.timestamp())}"[:100]
     s.add(OpAlert(source=code("1041", SOURCE, session=s), source_event_id=sid, severity=code("1040", f.level if bad else "정보", session=s),
-                  category=CATEGORY, title=title[:300], detail=(f.detail if bad else "이상이 풀렸습니다.")[:4000], asset=f.asset, occurred_at=now,
+                  category=CATEGORY, title=title[:300], detail=(f.detail if bad else "이상이 풀렸습니다.")[:4000], asset=f.asset, occurred_at=now, user_ref=f.user_ref,
                   metrics=json.dumps({**(f.metrics or {}), "level": level, "previous_level": OK if bad else prev_level}, ensure_ascii=False),
                   grade=2, sample=False, account_id=None, received_at=now))
 

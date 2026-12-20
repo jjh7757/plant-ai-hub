@@ -78,6 +78,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     from .modules.op.watch import startup_check as watch_startup_check
 
     watch_startup_check(settings)  # hub.toml [op.watch] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
+    from .modules.op.accounts import startup_check as accounts_startup_check
+
+    accounts_startup_check(settings)  # hub.toml [op.accounts] 검사: 모르는 키·틀린 값이면 여기서 멈춘다
     from .modules.op.renotify import startup_check as renotify_startup_check
 
     renotify_startup_check(settings)  # hub.toml [op.notify] 검사: 모르는 키·틀린 값이면 여기서 멈춘다

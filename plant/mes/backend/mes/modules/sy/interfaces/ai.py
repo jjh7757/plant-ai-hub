@@ -4,6 +4,7 @@
 |---|---|---|
 | IF-AI-01 운영 요약 | `GET /if/v1/mes/ai/ops-summary?since=&until=` | `hub-to-mes` |
 | IF-AI-02 계정 상태 | `GET /if/v1/mes/ai/accounts/{emp_no}?req_emp_no=` | `hub-to-mes` |
+| IF-AI-04 퇴직자 계정 상태 | `POST /if/v1/mes/ai/accounts/retired` (본문 `{"emp_nos": [...]}` 1~200개) | `hub-to-mes` |
 | IF-AI-11 잠금 해제 | `POST /if/v1/mes/ai/accounts/{emp_no}/unlock` | `hubx-to-mes` |
 | IF-AI-12 비밀번호 재설정 | `POST /if/v1/mes/ai/accounts/{emp_no}/password-reset` | `hubx-to-mes` |
 | IF-AI-28 RT 영상 가져오기 | `GET /if/v1/mes/ai/nde-media/{attach_seq}` | `hub-to-mes` |
@@ -377,6 +378,21 @@ def account_status(req: InboundRequest) -> InboundData:
                      "fail_count": int(pin.fail_count) if pin is not None else 0})
     # 기록의 연동 키에 요청자 사번을 남긴다(02 2.3절)
     return InboundData(ai.record_response(SYSTEM, data, ACCOUNT_FIELDS), if_key=f"{emp_no}:{req_emp_no}")
+
+
+# ================================================================ IF-AI-04 퇴직자 계정 상태
+
+@if_endpoint("IF-AI-04", "/mes/ai/accounts/retired")
+def retired_accounts(req: InboundRequest) -> InboundData:
+    """사번 목록(1~200)의 관리 화면 계정 상태. 이름·부서·그룹 등은 싣지 않는다. 퇴직 여부는 따지지 않는다(허브가 ERP 원본으로 정한다)."""
+    emp_nos = ai.parse_emp_nos(req.payload)
+    items = []
+    for no in emp_nos:
+        _w, u = _user_of(req.session, no)
+        items.append(ai.retired_item(no, exists=u is not None,
+                                     raw_status=code_name(u.user_status) if u is not None and u.user_status else None,
+                                     last_login_at=u.last_login_at if u is not None else None))
+    return InboundData({"items": items}, if_key=f"{len(items)}명")
 
 
 # ================================================================ IF-AI-11 잠금 해제, IF-AI-12 비밀번호 재설정

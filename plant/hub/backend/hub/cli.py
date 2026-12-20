@@ -6,7 +6,7 @@
   `--yes-i-know`가 없으면 멈춘다.
 - serve: http://127.0.0.1:8500. 시작 때 `hub.toml`의 해시와 값을 감사 기록 `설정변경`(행위자 허브)에 남긴다(01 4.3절).
   서버 프로세스는 `HUB_EXEC_ENC_KEY`를 갖지 않는다: 환경에 있으면 지우고 경고한다(01 5.3절).
-- worker: 예약 작업 실행기(`RT.PREREAD`·`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`·`OP.RECORD.PURGE`·`OP.WATCH`·`SG.GRAPH.PURGE`).
+- worker: 예약 작업 실행기(`RT.PREREAD`·`SY.EMP.SYNC`·`AU.ANCHOR`·`AU.VERIFY`·`AU.BODY.PURGE`·`AP.EXPIRE`·`AP.NOTIFY`·`OP.ALERT.NOTIFY`·`OP.ALERT.INVESTIGATE`·`OP.CHECK.PURGE`·`OP.RECORD.PURGE`·`OP.WATCH`·`OP.ACCOUNTS`·`SG.GRAPH.PURGE`).
 - executor [--interval 2] [--once]: 승인 실행기(01 5.3절). `HUB_EXEC_ENC_KEY`가 있어야 뜬다. `승인` 건을 집어 실행 계정
   `hubx-to-{sys}`로 IF-AI-11·12를 한 번 부른다(재시도 없음). 조사 화면의 조치(02 9.8절)도 `hubx-to-ops`로 IF-AI-32를 한 번 부른다.
 - ifkey: 다른 시스템과 같은 설치 길이다. `issue <받음 계정>`은 표준 출력에 키 원문 한 줄만, `input <보냄 계정>`은 환경 변수

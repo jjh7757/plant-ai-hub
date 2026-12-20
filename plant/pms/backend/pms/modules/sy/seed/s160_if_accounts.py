@@ -20,7 +20,7 @@ ACCOUNTS = [
      "IF-PMS-01,IF-PMS-02,IF-PMS-03,IF-PMS-04,IF-PMS-06,IF-PMS-07,IF-PMS-08,IF-PMS-09,IF-PMS-10", None),
     ("ERP", "보냄", "pms-to-erp", "IF-PMS-04,IF-PMS-05", "http://127.0.0.1:8100"),
     # AI 허브(AI 02 1절): 읽기(운영 요약·계정 상태)와 실행(승인된 잠금 해제·비밀번호 재설정)을 계정으로 나눈다.
-    ("허브", "받음", "hub-to-pms", "IF-AI-01,IF-AI-02", None),
+    ("허브", "받음", "hub-to-pms", "IF-AI-01,IF-AI-02,IF-AI-04", None),
     ("허브", "받음", "hubx-to-pms", "IF-AI-11,IF-AI-12", None),
 ]
 

@@ -5,6 +5,7 @@
 - `OP.CHECK.PURGE` 매일(4.6절): 보관 기간이 지난 점검 이력을 지운다.
 - `OP.RECORD.PURGE` 매시간(AI 06 2절): 48시간 지난 수집 기록을 지운다.
 - `OP.WATCH` 5분마다(AI 22): 수집기 침묵·허브 예약 작업 미실행·백업 실패·승인된 작업 없는 외부 업체 원격 접속을 허브가 스스로 판정해 경보를 만든다(상태가 바뀔 때만).
+- `OP.ACCOUNTS` 매일 06:30(AI 26): 퇴직한 사람의 계정이 업무 시스템 넷에 아직 살아 있는지 IF-AI-04로 묻고, 살아 있으면 경보로 알린다(상태가 바뀔 때만).
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from ...bf.services import SEND_FAIL, SEND_NONE
 from .. import investigate as inv
 from .. import renotify
 from .. import services as op
-from .. import watch
+from .. import accounts, watch
 from ..models import RECORD_KEEP_HOURS, OpCheckLog, OpRecord
 from ..monitor import keep_days
 
@@ -68,3 +69,12 @@ def watch_hub(ctx: JobContext) -> JobResult:
         return JobResult(processed=0, detail="허브 감시 꺼짐([op.watch] enabled = false)")
     return JobResult(processed=r["opened"] + r["recovered"] + r["remote"],
                      detail=f"점검 {r['checked']}건, 새 경보 {r['opened']}건, 복구 {r['recovered']}건" + (f", 원격 접속 경보 {r['remote']}건" if r["remote"] else ""))
+
+
+@job("OP.ACCOUNTS")
+def accounts_check(ctx: JobContext) -> JobResult:
+    r = accounts.run(ctx.session)
+    if r["skipped"]:
+        return JobResult(processed=0, detail="퇴직자 계정 대조 꺼짐([op.accounts] enabled = false)")
+    return JobResult(processed=r["opened"] + r["recovered"], errors=r["failed"], result="경고" if r["failed"] else None,
+                     detail=f"대조 {r['checked']}건, 새 경보 {r['opened']}건, 복구 {r['recovered']}건" + (f", 읽지 못한 시스템 {r['failed']}곳" if r["failed"] else ""))

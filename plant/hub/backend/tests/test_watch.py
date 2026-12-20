@@ -5,7 +5,7 @@ import json
 from datetime import timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from plant_common import clock
 from plant_common.codes import code, code_name
@@ -26,8 +26,19 @@ TARGETS = ("erp", "pms", "mes", "gw", "hub")
 
 
 @pytest.fixture(autouse=True)
-def _no_override():
+def _no_override(request):
+    """설정 덮어쓰기를 비우고, DB를 쓰는 시험은 시계를 시드 바로 뒤로 고정한다.
+
+    시험 DB는 세션 처음에 한 번 시드한 판을 시험마다 되살린다. 그래서 작업 행·백업 기록의 시각은 세션 시작에 묶여 있다.
+    실제 시계를 쓰면 전체 시험이 길어질 때(8분 넘게: 1분 주기 × 3 + 5분) 작업 지연·백업 초과 경보가 섞여 경보 수를 세는 시험이 깨진다.
+    시드 시각(작업 행의 가장 늦은 작성 시각) + 1분으로 고정하면 전체 시험이 얼마나 걸리든 같은 조건이다.
+    """
     watch.set_override(None)
+    if "db" in request.fixturenames:
+        with request.getfixturevalue("db")() as s:
+            seeded = s.scalar(select(func.max(SyJob.created_at)))
+        if seeded is not None:
+            clock.set_frozen(seeded + MIN)
     yield
     watch.set_override(None)
 
