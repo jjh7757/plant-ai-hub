@@ -29,7 +29,7 @@ DAY = date(2027, 1, 12)  # 화요일
 NOON = datetime(2027, 1, 12, 9, 0, 0)
 
 # 01 4.10절 김도윤이 받는 메일의 본문 (글자까지 같아야 한다). 시나리오를 한 달 앞당겨(2026-12-19) 2027-01-12 → 2026-12-12다.
-# 설계서(`docs/설계/20-PMS/01-기본관리.md`)의 견본은 아직 옛 날짜라 `test_4_10_sample_in_the_design_doc_is_the_same_text`는 옛 견본과 견준다.
+# 설계서(`docs/설계/20-PMS/01-기본관리.md`)의 견본도 같은 날짜로 옮겼다.
 SAMPLE_DAY, SAMPLE_AT = date(2026, 12, 12), datetime(2026, 12, 12, 9, 0, 0)
 SAMPLE = (
     "[PMS] 2026-12-12 오늘의 알림" + " " * 27 + "기준 2026-12-12 09:00\n"
@@ -151,10 +151,8 @@ def test_4_10_sample_in_the_design_doc_is_the_same_text():  # 설계서의 견�
     if not doc.exists():
         pytest.skip("설계서 파일이 없다")
     text = doc.read_text(encoding="utf-8")
-    m = re.search(r"김도윤이 받는 (2027-01-12|2026-12-12) 09:00 메일의 본문.*?```\n(.*?)\n```", text, re.S)
-    old = m and m.group(1) == "2027-01-12"  # 설계서를 아직 옮기지 않았으면 옛 날짜·옛 프로젝트 번호로 견준다
-    want = SAMPLE.replace("2026-12-12", "2027-01-12").replace("HRS-260202-001", "HRS-260302-001").replace("NCR-2026-0031", "NCR-2027-0031") if old else SAMPLE
-    assert m is not None and m.group(2) == want
+    m = re.search(r"김도윤이 받는 2026-12-12 09:00 메일의 본문.*?```\n(.*?)\n```", text, re.S)
+    assert m is not None and m.group(1) == SAMPLE
 
 
 # ---------------------------------------------------------------- 묶기
