@@ -1,0 +1,44 @@
+{"id": "N11", "no_answer": true, "reason": "온톨로지에 계측기·교정 클래스나 속성이 없어 교정 유효 상태를 조회할 수 없음"}
+{"id": "N38", "no_answer": true, "reason": "Employee·BusinessPartner 클래스에 외부 인력의 계약 종료일 속성이 없습니다(입사일 joinDate만 있고 계약 시작·종료일은 없음). 가진 자료로는 답할 수 없습니다."}
+{"id": "N44", "no_answer": true, "reason": "온톨로지에 급여·기본급 클래스나 속성이 없습니다. 직원 클래스에는 사번·이름·직급·직책·직무·재직구분·입사일만 있어 임도현 사원의 2026년 12월 기본급을 조회할 수 없습니다."}
+{"id": "N32", "final_sql": "SELECT b0.price AS \"poPrice\" FROM erp.pu_po_row AS b0 LEFT JOIN erp.da_item AS j1 ON b0.item_seq = j1.item_seq WHERE j1.item_no = 'RM-TB-213T22-3840' GROUP BY b0.price"}
+{"id": "N42", "no_answer": true, "reason": "온톨로지에 프로젝트 팀원·역할(PM·PL·팀원) 배정 클래스가 없고, 프로젝트와 직원을 잇는 관계는 PM(projectPM) 하나뿐이라 역할별 인원을 낼 수 없음"}
+{"id": "N26", "no_answer": true, "reason": "온톨로지에 리스크(위험) 클래스와 대처 방식(완화 등) 속성이 없어 조회할 수 없음"}
+{"id": "N28", "final_sql": "SELECT j1.erp_pjt_no AS \"unitOfProject\", COUNT(*) AS \"호기 수\" FROM pms.mf_unit AS b0 LEFT JOIN pms.pj_project AS j1 ON b0.pjt_seq = j1.pjt_seq WHERE b0.deliv_date IS NULL GROUP BY j1.erp_pjt_no"}
+{"id": "N05", "no_answer": true, "reason": "온톨로지에 작업반(워크센터) 클래스나 작업지시의 작업반 속성·관계가 없어 작업반별 집계를 할 수 없음"}
+{"id": "N36", "no_answer": true, "reason": "발주 품목에는 현재 납기와 최초 납기만 있고 납기 변경 이력이 없어, 바뀐 품목은 찾아도 변경 횟수는 알 수 없음"}
+{"id": "N41", "no_answer": true, "reason": "온톨로지에 프로젝트 팀 참여 인원(프로젝트 멤버·역할) 클래스나 관계가 없어 프로젝트별 참여 인원 수를 구할 수 없음(PM 한 명만 관계로 있음)"}
+{"id": "N34", "final_sql": "SELECT j1.po_no AS \"poNo\", COUNT(*) AS \"품목 줄 수\", SUM(b0.amt) AS \"금액\" FROM erp.pu_po_row AS b0 LEFT JOIN erp.pu_po AS j1 ON b0.po_seq = j1.po_seq WHERE j1.po_date BETWEEN '2026-09-01' AND '2026-09-30' GROUP BY j1.po_no ORDER BY \"poNo\""}
+{"id": "N17", "no_answer": true, "reason": "온톨로지에 자재의 보관 위치(창고·적치 위치)를 나타내는 속성이나 클래스가 없어 식별표 MI202611180003의 보관 위치를 알 수 없음"}
+{"id": "N23", "final_sql": "SELECT b0.deliv_plan_date AS \"delivPlanDate\" FROM erp.pj_unit AS b0 WHERE b0.unit_no = 'HRS-260202-001-03'"}
+{"id": "N21", "no_answer": true, "reason": "출고(MaterialIssue)에는 수량(outQty)만 있고 단가·금액 속성이 없어 출고 금액 합계를 구할 수 없음. 입고·발주의 단가로 추정은 가능하나 출고 금액은 아님."}
+{"id": "N10", "no_answer": true, "reason": "온톨로지에 검사원의 비파괴검사 자격(Level II 등) 속성이나 클래스가 없다. 직원은 직무(NDE 등)만 있고 자격 등급 정보는 없다."}
+{"id": "N30", "no_answer": true, "reason": "온톨로지에 PMS 실행예산 개념(클래스·속성)이 없다. Project에는 ERP 계약 금액(projectAmount)만 있고 실행예산은 어느 클래스에도 없어 합계를 구할 수 없다."}
+{"id": "N25", "no_answer": true, "reason": "온톨로지에 게이트(게이트 코드·이름·게이트 상태) 클래스나 속성이 없어 PMS 게이트를 조회할 수 없습니다."}
+{"id": "N13", "no_answer": true, "reason": "온톨로지에 ITP(검사시험계획)나 ITP별 검사 활동에 해당하는 클래스·속성이 없고 활동 무효 표시도 없어 답할 수 없음"}
+{"id": "N14", "final_sql": "SELECT j1.erp_wo_no AS \"jointWorkOrder\", COUNT(*) AS \"이음 수\" FROM mes.wd_joint AS b0 LEFT JOIN mes.wo_workorder AS j1 ON b0.wo_seq = j1.wo_seq WHERE b0.joint_seq IN (SELECT joint_seq FROM (SELECT j.* FROM mes.wd_joint j WHERE j.is_void = 0) AS def_ValidWeldJoint) AND b0.welded_at IS NOT NULL GROUP BY j1.erp_wo_no"}
+{"id": "N03", "no_answer": true, "reason": "온톨로지에 작업지시의 배분 변경 이력이나 변경 사유 개념이 없습니다. 작업지시에는 현재 배분 값(예정 시작·종료일)만 있고 변경 횟수·사유를 담은 클래스나 속성이 없습니다."}
+{"id": "N02", "no_answer": true, "reason": "온톨로지에 작업반·워크센터 배분 개념(클래스·속성·관계)이 없어 작업지시의 배분 작업반을 조회할 수 없음. 작업지시는 상태 배분, 예정일만 확인됨"}
+{"id": "N07", "no_answer": true, "reason": "온톨로지에 전력 사용량(kWh)이나 작업장(워크센터)별 에너지 속성·클래스가 없어 답할 수 없습니다."}
+{"id": "N06", "no_answer": true, "reason": "생산실적에는 대표 작업자 한 명과 실적 전체 공수 합계만 있고, 참여 작업자별 역할(용접사·보조)과 사람별 공수를 담은 개념이 온톨로지에 없어 역할별 공수 합계를 낼 수 없습니다."}
+{"id": "N39", "final_sql": "SELECT b0.emp_name AS \"empName\" FROM erp.hr_emp AS b0 WHERE b0.job IN ('2006011')"}
+{"id": "N43", "final_sql": "SELECT j1.worker_name AS \"resultRepWorker.empName\", (CASE j2.grade WHEN '2004001' THEN '사원' WHEN '2004002' THEN '주임' WHEN '2004003' THEN '대리' WHEN '2004004' THEN '과장' WHEN '2004005' THEN '차장' WHEN '2004006' THEN '부장' WHEN '2004007' THEN '이사' WHEN '2004008' THEN '상무' WHEN '2004009' THEN '전무' WHEN '2004010' THEN '대표이사' ELSE j2.grade END) AS \"resultRepWorker.empGrade\" FROM mes.pp_result AS b0 LEFT JOIN mes.md_worker AS j1 ON b0.rep_worker_seq = j1.worker_seq LEFT JOIN erp.hr_emp AS j2 ON j1.emp_no = j2.emp_no WHERE j1.emp_kind IN ('2001001') GROUP BY j1.worker_name, (CASE j2.grade WHEN '2004001' THEN '사원' WHEN '2004002' THEN '주임' WHEN '2004003' THEN '대리' WHEN '2004004' THEN '과장' WHEN '2004005' THEN '차장' WHEN '2004006' THEN '부장' WHEN '2004007' THEN '이사' WHEN '2004008' THEN '상무' WHEN '2004009' THEN '전무' WHEN '2004010' THEN '대표이사' ELSE j2.grade END)"}
+{"id": "N22", "no_answer": true, "reason": "온톨로지에 창고(P1-MAT)나 적재 한도(톤) 개념이 없어 답할 수 없습니다"}
+{"id": "N27", "no_answer": true, "reason": "PMS 주간 진척 보고(보고일, 보고 기간 시작일, 계획 진척률, 실적 진척률)에 해당하는 클래스·속성이 온톨로지에 없다. WbsTask의 진척률은 작업별 값이고 주간 보고 단위가 아니다."}
+{"id": "N29", "no_answer": true, "reason": "단계 이름은 ERP 출처에만 있고 PMS 단계 행은 이름이 비어 있으며, 말단 작업이 단계 바로 아래(47개)와 모듈 아래(단계 4, 48개)에 섞여 있어 한 개념 질의로 단계별 합계를 낼 수 없음"}
+{"id": "N19", "no_answer": true, "reason": "온톨로지에 재고 수불(생산입고 기록) 클래스가 없음. 구매 입고(GoodsReceipt)와 생산실적(WorkResult)만 있고 생산입고 수불 기록은 없다."}
+{"id": "N40", "final_sql": "SELECT b0.user_name AS \"empName\", j2.cust_name AS \"empPartner.custName\" FROM pms.sy_user AS b0 LEFT JOIN erp.hr_emp AS j1 ON b0.emp_no = j1.emp_no LEFT JOIN erp.da_cust AS j2 ON j1.cust_seq = j2.cust_seq WHERE (b0.emp_no IS NOT NULL) AND b0.emp_no LIKE 'X%'"}
+{"id": "N09", "final_sql": "SELECT b0.rev_no AS \"wpsRevNo\", b0.effective_date AS \"wpsEffectiveDate\" FROM mes.wd_wps_rev AS b0 LEFT JOIN mes.wd_wps AS j1 ON b0.wps_seq = j1.wps_seq WHERE j1.wps_no = 'WPS-GS-021' AND b0.status IN ('1510004')"}
+{"id": "N37", "no_answer": true, "reason": "거래처 클래스에 신용평가 등급 속성이 없고 다른 클래스에도 없어 답할 수 없음"}
+{"id": "N35", "final_sql": "SELECT j1.item_no AS \"poItem\", SUM(b0.po_qty) AS \"발주수량\", SUM(b0.in_qty) AS \"입고수량\" FROM erp.pu_po_row AS b0 LEFT JOIN erp.da_item AS j1 ON b0.item_seq = j1.item_seq GROUP BY j1.item_no"}
+{"id": "N01", "final_sql": "SELECT b0.plan_start AS \"woPlanStart\", b0.plan_end AS \"woPlanEnd\" FROM mes.wo_workorder AS b0 WHERE b0.erp_wo_no = '202611160005'"}
+{"id": "N12", "no_answer": true, "reason": "용접재료 불출·반납 기록이 용접사와 연결된 클래스가 없음. 출고(MaterialIssue)는 호기·작업지시 단위이고 용접사 관계가 없으며 반납 개념도 없음."}
+{"id": "N33", "final_sql": "SELECT b0.cust_name AS \"custName\" FROM erp.da_cust AS b0 WHERE b0.cust_class IN ('1102004')"}
+{"id": "N08", "no_answer": true, "reason": "온톨로지에 용접봉 E7018의 건조 온도·건조 시간 속성이 없습니다. 품목(Item)에는 품번·품명·규격·재질만 있고 WPS에도 건조 조건이 없어 답할 수 없습니다."}
+{"id": "N18", "final_sql": "SELECT b0.erp_out_no AS \"outNo\" FROM mes.mt_issue AS b0 WHERE b0.recv_status IN ('3509001') GROUP BY b0.erp_out_no ORDER BY \"outNo\""}
+{"id": "N24", "final_sql": "SELECT b0.pjt_amt AS \"projectAmount\" FROM erp.pj_project AS b0 WHERE (b0.is_current = 1) AND b0.pjt_name = '서남복합 1단계 HRSG 제작' AND b0.is_current = 1"}
+{"id": "N20", "final_sql": "SELECT j1.tag_no AS \"pieceFromTag\", COUNT(*) AS \"피스 수\", SUM(b0.length_mm) AS \"길이 합계(mm)\" FROM mes.mt_piece AS b0 LEFT JOIN mes.mt_idtag AS j1 ON b0.tag_seq = j1.tag_seq GROUP BY j1.tag_no ORDER BY \"pieceFromTag\""}
+{"id": "N16", "final_sql": "SELECT j1.insp_no AS \"ndeOfInspection\", (CASE b0.judge WHEN '5514001' THEN '미판독' WHEN '5514002' THEN '합격' WHEN '5514003' THEN '불합격' WHEN '5514004' THEN '보류' WHEN '5514005' THEN '면제' ELSE b0.judge END) AS \"ndeJudge\", COUNT(*) AS \"이음 수\" FROM mes.qi_nde_joint AS b0 LEFT JOIN mes.qi_insp AS j1 ON b0.insp_seq = j1.insp_seq GROUP BY j1.insp_no, (CASE b0.judge WHEN '5514001' THEN '미판독' WHEN '5514002' THEN '합격' WHEN '5514003' THEN '불합격' WHEN '5514004' THEN '보류' WHEN '5514005' THEN '면제' ELSE b0.judge END) LIMIT 200"}
+{"id": "N31", "no_answer": true, "reason": "거래처(대성정밀) 클래스에는 담당자(직원·부서)로 이어지는 관계나 속성이 없고, 외부직원 소속 회사로도 대성정밀 소속 직원이 없어 주 담당자를 알 수 없음"}
+{"id": "N04", "no_answer": true, "reason": "온톨로지에 작업지시별 작업자 '배정'을 나타내는 클래스·관계가 없습니다. 생산실적의 작업인원(workerCnt)은 실제 수행한 인원이지 배정 인원이 아닙니다."}
+{"id": "N15", "no_answer": true, "reason": "온톨로지에 ITP 검사 포인트·공인검사원 확인 단계·포기 상태 개념이 없다. 가장 가까운 검사 요구는 상태가 대기·합격·불합격·보류·면제뿐이고 공인검사원 구분이 없어, 질문의 조건을 표현할 수 없다."}

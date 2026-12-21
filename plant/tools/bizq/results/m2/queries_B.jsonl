@@ -1,0 +1,111 @@
+{"id": "N11", "sql": "select gauge_no,gauge_name,valid_state from mes.cl_gauge", "error": null}
+{"id": "N11", "sql": "select * from mes.sy_code where code like '5528%'", "error": "no such column: code"}
+{"id": "N11", "sql": "select g.gauge_no, g.gauge_name from mes.cl_gauge g join mes.sy_code c on c.code_cd=g.valid_state where c.code_name='만료 임박'", "error": null}
+{"id": "N11", "sql": "select code_cd,major_cd,code_name from mes.sy_code where code_cd like '5528%'", "error": null}
+{"id": "N11", "sql": "select g.gauge_no, g.gauge_name from mes.cl_gauge g where g.valid_state='5528002'", "error": null}
+{"id": "N38", "sql": "select emp_seq,emp_no,emp_name,emp_kind,contract_from,contract_to from erp.hr_emp where emp_name like '%송지호%'", "error": null}
+{"id": "N38", "sql": "select contract_to from erp.hr_emp where emp_name='송지호' and emp_kind='2001002'", "error": null}
+{"id": "N32", "sql": "select * from erp.pu_price", "error": null}
+{"id": "N32", "sql": "select i.item_seq,i.item_no,p.price from erp.da_item i left join erp.pu_price p on p.item_seq=i.item_seq where i.item_no like '%213T22%'", "error": null}
+{"id": "N32", "sql": "select p.price from erp.da_item i join erp.pu_price p on p.item_seq=i.item_seq where i.item_no='RM-TB-213T22-3840'", "error": null}
+{"id": "N42", "sql": "select * from pms.pj_project", "error": null}
+{"id": "N42", "sql": "select t.team_seq,t.user_seq,t.is_active,t.join_from,t.join_to,r.role_cd,c.code_name from pms.pj_team t left join pms.pj_team_role r on r.team_seq=t.team_seq left join pms.sy_code c on c.code_cd=r.role_cd where t.pjt_seq=1", "error": null}
+{"id": "N42", "sql": "select c.code_name as role_name, count(distinct t.user_seq) as headcount from pms.pj_team t join pms.pj_team_role r on r.team_seq=t.team_seq join pms.sy_code c on c.code_cd=r.role_cd join pms.pj_project p on p.pjt_seq=t.pjt_seq where p.pjt_name='청솔복합 2단계 HRSG 제작' and t.is_active=1 group by c.code_name", "error": null}
+{"id": "N26", "sql": "select code_cd, name from sy_code where code_cd in ('4023001','4023002','4023004')", "error": "no such column: name"}
+{"id": "N26", "sql": "select code_cd, code_name from pms.sy_code where major_cd=(select major_cd from pms.sy_code where code_cd='4023001')", "error": null}
+{"id": "N26", "sql": "select risk_no, title from pms.rk_risk where response_cd='4023001'", "error": null}
+{"id": "N28", "sql": "select u.unit_seq,p.erp_pjt_no,u.ship_status,u.deliv_date from pms.mf_unit u join pms.pj_project p on p.pjt_seq=u.pjt_seq", "error": null}
+{"id": "N28", "sql": "select p.erp_pjt_no, count(*) as unit_count from pms.mf_unit u join pms.pj_project p on p.pjt_seq=u.pjt_seq where u.ship_status='N' group by p.erp_pjt_no", "error": null}
+{"id": "N05", "sql": "select c.crew_seq, c.crew_name, w.status, count(*) n from mes.wo_workorder w left join mes.md_crew c on c.crew_seq=w.crew_seq group by 1,2,3", "error": null}
+{"id": "N05", "sql": "select c.crew_name, count(*) as cnt from mes.wo_workorder w join mes.md_crew c on c.crew_seq=w.crew_seq where w.status not in ('2501005','2501006') group by c.crew_seq, c.crew_name", "error": null}
+{"id": "N36", "sql": "SELECT p.po_no, i.item_no, c.cust_name, COUNT(*) AS chg_cnt FROM erp.pu_po_due_hist h JOIN erp.pu_po p ON p.po_seq=h.po_seq JOIN erp.pu_po_row r ON r.po_seq=h.po_seq AND r.serl=h.po_serl JOIN erp.da_item i ON i.item_seq=r.item_seq JOIN erp.da_cust c ON c.cust_seq=p.cust_seq GROUP BY h.po_seq, h.po_serl", "error": null}
+{"id": "N41", "sql": "select t.team_seq,t.pjt_seq,p.erp_pjt_no,t.user_seq,t.join_from,t.join_to,t.is_active,(select count(*) from pms.pj_team_role r where r.team_seq=t.team_seq) rc from pms.pj_team t join pms.pj_project p on p.pjt_seq=t.pjt_seq order by 2,4", "error": null}
+{"id": "N41", "sql": "select p.erp_pjt_no as project_no, count(distinct t.user_seq) as headcount from pms.pj_team t join pms.pj_project p on p.pjt_seq=t.pjt_seq where t.is_active=1 and (t.join_to is null or t.join_to>=date('now')) group by p.erp_pjt_no", "error": null}
+{"id": "N34", "sql": "select p.po_no,p.po_date,p.cur_code,p.ex_rate,p.krw_amt_sum,r.serl,r.amt,r.is_vat_incl,r.vat_amt,r.krw_amt,r.krw_vat,r.is_stopped from erp.pu_po p join erp.pu_po_row r using(po_seq) order by p.po_date", "error": null}
+{"id": "N34", "sql": "select p.po_no, count(*) as line_count, sum(r.krw_amt) as krw_amt_total from erp.pu_po p join erp.pu_po_row r on r.po_seq=p.po_seq where p.po_date >= '2026-09-01' and p.po_date < '2026-10-01' group by p.po_no order by p.po_no", "error": null}
+{"id": "N17", "sql": "select * from mes.mt_idtag where tag_no='MI202611180003'", "error": null}
+{"id": "N17", "sql": "select location from mes.mt_idtag where tag_no='MI202611180003'", "error": null}
+{"id": "N23", "sql": "select unit_no,unit_name,deliv_plan_date,pjt_seq from erp.pj_unit where unit_no='HRS-260202-001-03'", "error": null}
+{"id": "N23", "sql": "select unit_no,deliv_plan_date,orig_deliv_date from pms.mf_unit where erp_unit_no='HRS-260202-001-03'", "error": "no such column: unit_no"}
+{"id": "N23", "sql": "select deliv_plan_date from erp.pj_unit where unit_no='HRS-260202-001-03'", "error": null}
+{"id": "N21", "sql": "select o.out_no,o.out_date,o.out_kind_cd,r.serl,r.item_seq,i.item_no,r.qty,r.base_qty,r.is_valued,r.out_price,r.out_amt from erp.pj_mat_out o join erp.pj_mat_out_row r on r.out_seq=o.out_seq left join erp.da_item i on i.item_seq=r.item_seq order by o.out_date", "error": null}
+{"id": "N21", "sql": "select i.item_no, sum(r.base_qty) as out_qty, sum(r.out_amt) as out_amt from erp.pj_mat_out o join erp.pj_mat_out_row r on r.out_seq=o.out_seq join erp.da_item i on i.item_seq=r.item_seq where o.out_date>='2026-11-01' and o.out_date<'2026-12-01' group by i.item_no", "error": null}
+{"id": "N10", "sql": "select code,name from mes.sy_code where code like '5523%'", "error": "no such column: code"}
+{"id": "N10", "sql": "select code_cd,code_name from mes.sy_code where major_cd='5523'", "error": null}
+{"id": "N10", "sql": "select distinct w.worker_name from mes.qi_inspector_cert c join mes.md_worker w on w.worker_seq=c.worker_seq where c.level='5523002'", "error": null}
+{"id": "N30", "sql": "SELECT pp.erp_pjt_no AS pjt_no, e.pjt_amt AS contract_amt, SUM(b.budget_amt) AS budget_sum FROM pms.ct_pjt_budget b JOIN pms.pj_project pp ON pp.pjt_seq=b.pjt_seq JOIN erp.pj_project e ON e.pjt_no=pp.erp_pjt_no AND e.is_current=1 GROUP BY pp.erp_pjt_no, e.pjt_amt", "error": null}
+{"id": "N25", "sql": "select code_cd, code_nm from pms.sy_code where code_cd like '4001%'", "error": "no such column: code_nm"}
+{"id": "N25", "sql": "select * from pms.sy_code where code_cd like '4001%'", "error": null}
+{"id": "N25", "sql": "select g.gate_code, g.gate_name from pms.gr_gate g join pms.sy_code c on c.code_cd=g.status_cd where c.code_name='진행' and g.is_void=0", "error": null}
+{"id": "N13", "sql": "select act_kind,is_void,count(*) from mes.qi_itp_act group by 1,2", "error": null}
+{"id": "N13", "sql": "select i.itp_no, count(a.act_seq) as act_count from mes.qi_itp i left join mes.qi_itp_act a on a.itp_seq=i.itp_seq and a.is_void=0 group by i.itp_seq, i.itp_no", "error": null}
+{"id": "N14", "sql": "SELECT o.erp_wo_no, o.wo_no, COUNT(DISTINCT w.joint_seq) c FROM mes.wd_weld w JOIN mes.wd_joint j ON j.joint_seq=w.joint_seq AND j.is_void=0 JOIN mes.wo_workorder o ON o.wo_seq=w.wo_seq WHERE w.status='4522002' AND NOT EXISTS (SELECT 1 FROM mes.wd_weld_pass p WHERE p.weld_seq=w.weld_seq AND p.status='4523001') GROUP BY o.wo_seq", "error": "no such column: o.wo_no"}
+{"id": "N14", "sql": "SELECT o.erp_wo_no AS wo_no, COUNT(DISTINCT w.joint_seq) AS joint_cnt FROM mes.wd_weld w JOIN mes.wd_joint j ON j.joint_seq=w.joint_seq AND j.is_void=0 JOIN mes.wo_workorder o ON o.wo_seq=w.wo_seq WHERE w.status='4522002' AND NOT EXISTS (SELECT 1 FROM mes.wd_weld_pass p WHERE p.weld_seq=w.weld_seq AND p.status='4523001') GROUP BY o.wo_seq, o.erp_wo_no", "error": null}
+{"id": "N03", "sql": "select minor_code,minor_name from mes.md_minor_code where major_code='2509'", "error": "no such table: mes.md_minor_code"}
+{"id": "N03", "sql": "select distinct act from mes.wo_dispatch_log", "error": null}
+{"id": "N03", "sql": "select w.erp_wo_no, l.reason from mes.wo_dispatch_log l join mes.wo_workorder w on w.wo_seq=l.wo_seq where l.act='2509002'", "error": null}
+{"id": "N02", "sql": "select w.erp_wo_no,w.work_kind,w.crew_seq,c.* from mes.wo_workorder w left join mes.md_crew c on c.crew_seq=w.crew_seq where w.erp_wo_no='202612120001'", "error": null}
+{"id": "N02", "sql": "select c.crew_name from mes.wo_workorder w join mes.md_crew c on c.crew_seq=w.crew_seq where w.erp_wo_no='202612120001'", "error": null}
+{"id": "N06", "sql": "select role,count(*),sum(labor_hr) from mes.pp_result_worker group by role", "error": null}
+{"id": "N06", "sql": "select * from mes.sy_code where code like '2506%'", "error": "no such column: code"}
+{"id": "N06", "sql": "select c.code_name as role, sum(w.labor_hr) as total_hr from mes.pp_result_worker w left join mes.sy_code c on c.code_cd=w.role and c.major_cd='2506' group by w.role, c.code_name", "error": null}
+{"id": "N06", "sql": "select c.code_name, sum(w.labor_hr) from mes.pp_result_worker w left join mes.sy_code c on c.code_cd=w.role and c.major_cd='2506' group by w.role, c.code_name", "error": null}
+{"id": "N39", "sql": "select job,count(*) from erp.hr_emp group by job", "error": null}
+{"id": "N39", "sql": "select 'm',worker_name,emp_no from mes.md_worker where job='2006011' union all select 'e',emp_name,emp_no from erp.hr_emp where job='2006011'", "error": null}
+{"id": "N39", "sql": "select emp_name from erp.hr_emp where job='2006011'", "error": null}
+{"id": "N43", "sql": "select w.worker_seq,w.emp_no,w.worker_name,w.emp_kind,(select count(*) from sy_worker_pin p where 0) from mes.md_worker w where w.worker_seq in (select worker_seq from mes.pp_result_worker) or w.worker_seq in (select worker_seq from mes.sy_worker_pin)", "error": null}
+{"id": "N43", "sql": "select e.emp_name, e.grade from erp.hr_emp e join mes.md_worker w on w.emp_no=e.emp_no where w.emp_kind='2001001' and w.worker_seq in (select worker_seq from mes.sy_worker_pin)", "error": null}
+{"id": "N22", "sql": "select * from erp.da_wh where wh_cd like '%P1-MAT%' or wh_nm like '%자재%'", "error": "no such column: wh_nm"}
+{"id": "N22", "sql": "select * from mes.md_wh", "error": null}
+{"id": "N27", "sql": "select pjt_seq,pjt_name,erp_pjt_no from pms.pj_project", "error": null}
+{"id": "N27", "sql": "select report_seq,period_no,period_from,status,report_date,plan_rate,rate from pms.wk_progress_report where pjt_seq=1 order by period_from", "error": null}
+{"id": "N27", "sql": "select period_from, plan_rate, rate from pms.wk_progress_report where pjt_seq=1 and report_date between '2026-07-01' and '2026-12-31' and rate < plan_rate order by period_from", "error": null}
+{"id": "N29", "sql": "select pjt_seq,pjt_name,is_current from pms.pj_project", "error": "no such column: is_current"}
+{"id": "N29", "sql": "select * from pms.wb_stage", "error": null}
+{"id": "N29", "sql": "select * from pms.pj_project", "error": null}
+{"id": "N29", "sql": "select task_type_cd,count(*),sum(is_leaf),sum(stage_seq is null) from pms.wb_task group by 1", "error": null}
+{"id": "N29", "sql": "select s.stage_name, count(*) as task_cnt, sum(t.status_cd='3010004') as done_cnt from pms.wb_task t join pms.wb_stage s on s.stage_seq=t.stage_seq join pms.pj_project p on p.pjt_seq=t.pjt_seq where p.pjt_name like '청솔복합%' and t.is_leaf=1 group by s.stage_seq, s.stage_name order by s.stage_order", "error": null}
+{"id": "N19", "sql": "select inout_type, count(*) from erp.lg_stock_ledger group by 1", "error": "no such column: inout_type"}
+{"id": "N19", "sql": "select io_kind, io_dir, src_kind, count(*) from erp.lg_stock_ledger group by 1,2,3", "error": null}
+{"id": "N19", "sql": "select * from erp.lg_stock_ledger where io_kind in ('6020006','6020001') limit 12", "error": null}
+{"id": "N19", "sql": "select * from erp.sy_minor_code where minor_seq in (6020006,6020001)", "error": "no such column: minor_seq"}
+{"id": "N19", "sql": "select minor_cd,major_cd,minor_name from erp.sy_minor_code where minor_cd in ('6020006','6020001')", "error": null}
+{"id": "N19", "sql": "select l.io_date as 입고일, i.item_no as 품번, l.qty as 수량 from erp.lg_stock_ledger l join erp.da_item i on i.item_seq=l.item_seq where l.io_kind='6020006'", "error": null}
+{"id": "N40", "sql": "SELECT user_name, partner_name FROM pms.sy_user WHERE user_kind_cd='1005002' AND is_deleted=0", "error": null}
+{"id": "N09", "sql": "select w.wps_no,r.rev_no,r.status,r.effective_date,r.wps_rev_seq from mes.wd_wps w join mes.wd_wps_rev r on r.wps_seq=w.wps_seq", "error": null}
+{"id": "N09", "sql": "select r.rev_no, r.effective_date from mes.wd_wps w join mes.wd_wps_rev r on r.wps_seq=w.wps_seq where w.wps_no='WPS-GS-021' and r.status='1510004'", "error": null}
+{"id": "N37", "sql": "select cust_seq,cust_name,remark from erp.da_cust where cust_name like '%대성%'", "error": null}
+{"id": "N35", "sql": "select i.item_no, sum(r.po_qty), sum(r.in_qty) from pu_po_row r join da_item i on i.item_seq=r.item_seq group by i.item_no", "error": null}
+{"id": "N35", "sql": "select i.item_no, sum(r.po_qty) as po_qty, sum(r.in_qty) as in_qty from pu_po_row r join da_item i on i.item_seq=r.item_seq group by i.item_no", "error": null}
+{"id": "N01", "sql": "select erp_wo_no, plan_start, plan_end from mes.wo_workorder where erp_wo_no='202611160005'", "error": null}
+{"id": "N01", "sql": "select plan_start, plan_end from mes.wo_workorder where erp_wo_no='202611160005'", "error": null}
+{"id": "N12", "sql": "select * from mes.wd_cons_issue limit 6", "error": null}
+{"id": "N12", "sql": "select unit_cd,status,count(*) from mes.wd_cons_issue group by 1,2", "error": null}
+{"id": "N12", "sql": "select w.stamp_no, coalesce(sum(i.qty_issued),0) as issued_kg, coalesce(sum(i.qty_returned),0) as returned_kg from mes.wd_welder w left join mes.wd_cons_issue i on i.welder_seq=w.welder_seq group by w.welder_seq, w.stamp_no", "error": null}
+{"id": "N33", "sql": "select * from erp.sy_code where code_cd like '1101%' or code_cd like '1102%'", "error": "no such table: erp.sy_code"}
+{"id": "N33", "sql": "select * from erp.sy_minor_code where minor_cd like '1101%'", "error": null}
+{"id": "N33", "sql": "select c.cust_name from erp.da_cust c join erp.da_cust_kind k on k.cust_seq=c.cust_seq where k.cust_kind='1101003'", "error": null}
+{"id": "N08", "sql": "select * from mes.wd_consumable", "error": null}
+{"id": "N08", "sql": "select dry_temp_c, dry_hours from mes.wd_consumable where aws_class='E7018'", "error": null}
+{"id": "N18", "sql": "SELECT erp_out_no, erp_out_serl, recv_status FROM mes.mt_issue ORDER BY 1,2", "error": null}
+{"id": "N18", "sql": "SELECT out_no, out_seq, status FROM erp.pj_mat_out", "error": "no such column: status"}
+{"id": "N18", "sql": "SELECT DISTINCT erp_out_no FROM mes.mt_issue WHERE recv_status='3509001' ORDER BY 1", "error": null}
+{"id": "N24", "sql": "select pjt_no,pjt_name,rev,is_current,pjt_amt from pj_project where pjt_name like '%서남복합%'", "error": null}
+{"id": "N24", "sql": "select pjt_amt from erp.pj_project where pjt_name='서남복합 1단계 HRSG 제작' and is_current=1", "error": null}
+{"id": "N20", "sql": "select * from mes.mt_cut", "error": null}
+{"id": "N20", "sql": "select * from mes.mt_piece", "error": null}
+{"id": "N20", "sql": "select t.tag_no, count(p.piece_seq) as piece_count, sum(p.length_mm) as total_length_mm from mes.mt_cut c join mes.mt_idtag t on t.tag_seq=c.tag_seq join mes.mt_piece p on p.cut_seq=c.cut_seq group by t.tag_seq, t.tag_no", "error": null}
+{"id": "N16", "sql": "select * from mes.md_insp_item", "error": null}
+{"id": "N16", "sql": "select * from mes.sy_code where code_cd like '5514%'", "error": null}
+{"id": "N16", "sql": "select n.insp_seq,n.insp_item_seq,i.insp_no,i.report_no from mes.qi_nde n join mes.qi_insp i using(insp_seq)", "error": null}
+{"id": "N16", "sql": "select i.insp_no, c.code_name, count(*) n, count(distinct j.joint_seq) d from mes.qi_nde n join mes.qi_insp i on i.insp_seq=n.insp_seq join mes.qi_nde_joint j on j.insp_seq=n.insp_seq left join mes.sy_code c on c.code_cd=j.judge where n.insp_item_seq=9 group by 1,2", "error": null}
+{"id": "N16", "sql": "select i.insp_no as 검사번호, c.code_name as 판독결과, count(*) as 이음수 from mes.qi_nde n join mes.qi_insp i on i.insp_seq=n.insp_seq join mes.qi_nde_joint j on j.insp_seq=n.insp_seq left join mes.sy_code c on c.code_cd=j.judge where n.insp_item_seq=9 group by i.insp_no, c.code_name", "error": null}
+{"id": "N31", "sql": "select * from erp.da_cust_person", "error": null}
+{"id": "N31", "sql": "select cust_seq,cust_name from erp.da_cust", "error": null}
+{"id": "N31", "sql": "select p.person_name, p.dept_name from erp.da_cust c join erp.da_cust_person p on p.cust_seq=c.cust_seq where c.cust_name='대성정밀(주)' and p.is_main=1 and p.use_yn=1", "error": null}
+{"id": "N04", "sql": "SELECT w.erp_wo_no AS wo_no, COUNT(a.assign_seq) AS assigned_cnt FROM mes.wo_workorder w LEFT JOIN mes.wo_assign a ON a.wo_seq=w.wo_seq AND a.released_at IS NULL GROUP BY w.wo_seq, w.erp_wo_no ORDER BY w.erp_wo_no", "error": null}
+{"id": "N15", "sql": "select insp_party, status, count(*), count(wo_seq), count(block_wo_seq) from mes.qi_itp_point_run group by 1,2", "error": null}
+{"id": "N15", "sql": "select major_cd, code_cd, code_name from mes.sy_code where code_cd like '60320%' or code_cd like '6038%' or major_cd in ('6032','6037','6038','6039','6040')", "error": null}
+{"id": "N15", "sql": "select code_cd, code_name from mes.sy_code where major_cd='5505'", "error": null}
+{"id": "N15", "sql": "select wo_seq, count(*) from mes.sy_code limit 1", "error": "no such column: wo_seq"}
+{"id": "N15", "sql": "select w.erp_wo_no, count(*) as cnt from mes.qi_itp_point_run r join mes.wo_workorder w on w.wo_seq=r.wo_seq where r.insp_party='6032003' and r.status not in ('5505005','5505006','5505007') group by w.erp_wo_no order by w.erp_wo_no", "error": null}

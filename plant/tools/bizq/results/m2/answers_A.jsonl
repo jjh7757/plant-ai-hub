@@ -1,0 +1,44 @@
+{"id": "N11", "final_sql": "select gauge_no, gauge_name from mes.cl_gauge where valid_state='5528002'"}
+{"id": "N38", "final_sql": "select contract_to from erp.hr_emp where emp_name='송지호'"}
+{"id": "N44", "no_answer": true, "reason": "데이터에 급여·기본급 테이블이나 컬럼이 없다. hr_emp에는 임도현(emp_seq 10)의 인적 사항만 있고 급여 정보는 없다."}
+{"id": "N32", "final_sql": "select p.price from erp.da_item i join erp.pu_price p on p.item_seq=i.item_seq where i.item_no='RM-TB-213T22-3840'"}
+{"id": "N42", "final_sql": "select c.code_name as 역할, count(distinct t.user_seq) as 인원 from pms.pj_team t join pms.pj_team_role r on r.team_seq=t.team_seq join pms.sy_code c on c.code_cd=r.role_cd join pms.pj_project p on p.pjt_seq=t.pjt_seq where p.pjt_name='청솔복합 2단계 HRSG 제작' and t.is_active=1 and t.join_to is null group by c.code_cd, c.code_name order by c.sort_no"}
+{"id": "N26", "final_sql": "select r.risk_no, r.title from pms.rk_risk r join pms.sy_code c on c.code_cd=r.response_cd where c.major_cd='4023' and c.code_name='완화'"}
+{"id": "N28", "final_sql": "select p.erp_pjt_no, count(u.unit_seq) as unshipped_units from pms.pj_project p left join pms.mf_unit u on u.pjt_seq=p.pjt_seq and u.ship_status<>'Y' group by p.pjt_seq, p.erp_pjt_no order by p.erp_pjt_no"}
+{"id": "N05", "final_sql": "select c.crew_name, count(*) as cnt from mes.wo_workorder w join mes.md_crew c on c.crew_seq=w.crew_seq where w.status not in ('2501005','2501006') group by c.crew_seq, c.crew_name"}
+{"id": "N36", "final_sql": "SELECT p.po_no, i.item_no, c.cust_name, COUNT(*) AS chg_count FROM erp.pu_po_due_hist h JOIN erp.pu_po_row r ON r.po_seq=h.po_seq AND r.serl=h.po_serl JOIN erp.pu_po p ON p.po_seq=r.po_seq JOIN erp.da_item i ON i.item_seq=r.item_seq JOIN erp.da_cust c ON c.cust_seq=p.cust_seq GROUP BY h.po_seq,h.po_serl,p.po_no,i.item_no,c.cust_name"}
+{"id": "N41", "final_sql": "select pjt_seq, count(distinct user_seq) as headcount from pms.pj_team where is_active=1 group by pjt_seq order by pjt_seq"}
+{"id": "N34", "final_sql": "select p.po_no, count(r.serl) as row_cnt, sum(r.krw_amt) as krw_amt from erp.pu_po p left join erp.pu_po_row r on r.po_seq=p.po_seq where p.po_date>='2026-09-01' and p.po_date<'2026-10-01' group by p.po_seq, p.po_no"}
+{"id": "N17", "final_sql": "select location from mes.mt_idtag where tag_no='MI202611180003'"}
+{"id": "N23", "final_sql": "select deliv_plan_date from pms.mf_unit where erp_unit_no='HRS-260202-001-03'"}
+{"id": "N21", "final_sql": "select i.item_no, sum(r.qty) as qty_sum, sum(r.out_amt) as amt_sum from erp.pj_mat_out o join erp.pj_mat_out_row r on r.out_seq=o.out_seq join erp.da_item i on i.item_seq=r.item_seq where o.out_kind_cd='7011001' and o.out_date>='2026-11-01' and o.out_date<'2026-12-01' group by i.item_no"}
+{"id": "N10", "final_sql": "select distinct w.worker_name from mes.qi_inspector_cert c join mes.md_worker w on w.worker_seq=c.worker_seq where c.level='5523002'"}
+{"id": "N30", "final_sql": "select p.pjt_no, p.pjt_amt, sum(b.budget_amt) as budget_total from pms.ct_pjt_budget b join erp.pj_project p on p.pjt_seq=b.pjt_seq and p.is_current=1 group by p.pjt_seq, p.pjt_no, p.pjt_amt"}
+{"id": "N25", "final_sql": "select g.gate_code, g.gate_name from pms.gr_gate g join pms.sy_code c on c.code_cd=g.status_cd where c.major_cd='4001' and c.code_name='진행'"}
+{"id": "N13", "final_sql": "SELECT i.itp_no, COUNT(a.act_seq) AS act_cnt FROM mes.qi_itp i LEFT JOIN mes.qi_itp_act a ON a.itp_seq=i.itp_seq AND a.is_void=0 GROUP BY i.itp_seq, i.itp_no"}
+{"id": "N14", "final_sql": "select w.erp_wo_no, count(*) as joint_count from mes.wd_joint j join mes.wo_workorder w on w.wo_seq=j.wo_seq where j.welded_at is not null and j.is_void=0 group by w.erp_wo_no order by w.erp_wo_no"}
+{"id": "N03", "final_sql": "select w.erp_wo_no, l.reason from mes.wo_dispatch_log l join mes.wo_workorder w using(wo_seq) where l.act='2509002' and (l.start_before is not l.start_after or l.end_before is not l.end_after or l.crew_before is not l.crew_after) order by w.erp_wo_no"}
+{"id": "N02", "final_sql": "select c.crew_name from mes.wo_workorder w join mes.md_crew c on c.crew_seq=w.crew_seq where w.erp_wo_no='202612120001'"}
+{"id": "N07", "no_answer": true, "reason": "전력 사용량(kWh)을 기록한 테이블이 없다. 작업장별 전력 계측·사용량 자료가 erp, mes, pms 어디에도 없고, 배부 기준에도 전력이 없다."}
+{"id": "N06", "final_sql": "select c.code_name, sum(w.labor_hr) from mes.pp_result_worker w join mes.sy_code c on c.code_cd=w.role group by w.role, c.code_name"}
+{"id": "N39", "final_sql": "select emp_name from erp.hr_emp where job='2006011'"}
+{"id": "N43", "final_sql": "select e.emp_name, c.minor_name from mes.md_worker w join erp.hr_emp e on e.emp_no=w.emp_no left join erp.sy_minor_code c on c.minor_cd=e.grade and c.major_cd='2004' where w.pop_yn=1 and e.emp_kind='2001001'"}
+{"id": "N22", "no_answer": true, "reason": "창고 테이블(da_wh, md_wh)과 환경설정 어디에도 적재 가능 용량(톤) 정보가 없습니다."}
+{"id": "N27", "final_sql": "select period_from, plan_rate, rate from pms.wk_progress_report where pjt_seq=1 and report_date between '2026-07-01' and '2026-12-31' and rate < plan_rate"}
+{"id": "N29", "final_sql": "select s.stage_name, count(*) as task_count, sum(t.status_cd='3010004') as done_count from pms.wb_task t join pms.pj_project p on p.pjt_seq=t.pjt_seq join pms.wb_stage s on s.stage_seq=t.stage_seq where p.pjt_name='청솔복합 2단계 HRSG 제작' and not exists(select 1 from pms.wb_task c where c.parent_seq=t.task_seq) group by s.stage_seq,s.stage_name order by s.stage_order"}
+{"id": "N19", "final_sql": "select l.io_date, i.item_no, l.qty from erp.lg_stock_ledger l join erp.da_item i on i.item_seq=l.item_seq where l.io_kind='6020006'"}
+{"id": "N40", "final_sql": "select user_name, partner_name from pms.sy_user where user_kind_cd='1005002'"}
+{"id": "N09", "final_sql": "select r.rev_no, r.effective_date from mes.wd_wps w join mes.wd_wps_rev r on r.wps_rev_seq=w.current_rev_seq where w.wps_no='WPS-GS-021'"}
+{"id": "N37", "no_answer": true, "reason": "거래처 테이블(erp.da_cust, mes.md_cust)에 신용평가 등급 컬럼이나 코드가 없습니다. 거래처분류(1102)는 가공외주 등 업종 구분이고 신용등급이 아닙니다."}
+{"id": "N35", "final_sql": "select i.item_no, sum(r.po_qty) as po_qty, sum(r.in_qty) as in_qty from erp.pu_po_row r join erp.da_item i on i.item_seq=r.item_seq group by i.item_no"}
+{"id": "N01", "final_sql": "select plan_start, plan_end from mes.wo_workorder where erp_wo_no='202611160005'"}
+{"id": "N12", "final_sql": "select w.stamp_no, coalesce(sum(i.qty_issued),0) as issued_kg, coalesce(sum(i.qty_returned),0) as returned_kg from mes.wd_welder w left join mes.wd_cons_issue i on i.welder_seq=w.welder_seq group by w.welder_seq, w.stamp_no"}
+{"id": "N33", "final_sql": "select c.cust_name from erp.da_cust c join erp.da_cust_kind k on k.cust_seq=c.cust_seq where k.cust_kind='1101003'"}
+{"id": "N08", "final_sql": "select dry_temp_c, dry_hours from mes.wd_consumable where aws_class='E7018'"}
+{"id": "N18", "final_sql": "select distinct o.out_no from erp.pj_mat_out o join mes.mt_issue i on i.erp_out_no=o.out_no where i.received_at is null and i.canceled_at is null order by 1"}
+{"id": "N24", "final_sql": "select pjt_amt from erp.pj_project where pjt_name='서남복합 1단계 HRSG 제작' and is_current=1"}
+{"id": "N20", "final_sql": "SELECT t.tag_no, COUNT(p.piece_seq) AS piece_count, SUM(p.length_mm) AS total_length_mm FROM mes.mt_idtag t JOIN mes.mt_piece p ON p.tag_seq=t.tag_seq WHERE t.tag_seq IN (SELECT tag_seq FROM mes.mt_cut) GROUP BY t.tag_seq, t.tag_no"}
+{"id": "N16", "final_sql": "select i.insp_no as 검사번호, c.code_name as 판독결과, count(distinct j.joint_seq) as 이음수 from mes.qi_nde_joint j join mes.qi_insp i on i.insp_seq=j.insp_seq join mes.sy_code c on c.code_cd=j.judge group by i.insp_no, c.code_name"}
+{"id": "N31", "final_sql": "select p.person_name, p.dept_name from erp.da_cust c join erp.da_cust_person p on p.cust_seq=c.cust_seq where c.cust_name='대성정밀(주)' and p.is_main=1 and p.use_yn=1"}
+{"id": "N04", "final_sql": "select w.erp_wo_no, count(*) as assigned_cnt from mes.wo_assign a join mes.wo_workorder w on w.wo_seq=a.wo_seq group by w.wo_seq, w.erp_wo_no"}
+{"id": "N15", "final_sql": "select w.erp_wo_no, count(*) as cnt from mes.qi_itp_point_run r join mes.wo_workorder w on w.wo_seq=r.wo_seq where r.insp_party='6032003' and r.status not in ('5505005','5505006','5505007') group by w.erp_wo_no order by w.erp_wo_no"}
