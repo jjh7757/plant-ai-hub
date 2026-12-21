@@ -6,6 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
     "anthropic>=2.23.0",
     "rdflib>=7.1",
+    "sqlglot>=30.41.0",
 ]
 
 [dependency-groups]

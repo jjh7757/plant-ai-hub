@@ -1,0 +1,8 @@
+{
+ "k": 8,
+ "w_vec": 1.0,
+ "rrf_k": 60,
+ "candidates": 50,
+ "chosen_on": "m3",
+ "rule": "하이브리드 hit@k 최대, 같으면 k가 작은 것(그다음 w_vec 1, 0.5, 2 순)"
+}

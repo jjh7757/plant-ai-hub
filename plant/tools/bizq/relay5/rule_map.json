@@ -1,0 +1,923 @@
+{
+ "version": 1,
+ "rules": {
+  "R01": {
+   "kind": "def",
+   "owner": "CurrentProjectRev",
+   "evidence": [
+    "docs/설계/10-ERP/02-프로젝트.md:960",
+    "docs/설계/10-ERP/02-프로젝트.md:1167"
+   ],
+   "chunk_ids": [
+    "def:CurrentProjectRev"
+   ]
+  },
+  "R02": {
+   "kind": "def",
+   "owner": "ValidWeldJoint",
+   "evidence": [
+    "docs/설계/30-MES/04-용접관리.md:328",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:246-260"
+   ],
+   "chunk_ids": [
+    "def:ValidWeldJoint"
+   ]
+  },
+  "R03": {
+   "kind": "def",
+   "owner": "NotStartedWeldJoint",
+   "evidence": [
+    "docs/설계/30-MES/04-용접관리.md:317",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:1424-1426"
+   ],
+   "chunk_ids": [
+    "def:NotStartedWeldJoint"
+   ]
+  },
+  "R04": {
+   "kind": "def",
+   "owner": "AwaitingInspectionWeldJoint",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/weld_services.py:232-237",
+    "plant/mes/backend/mes/modules/wd/insp_services.py:126-134"
+   ],
+   "chunk_ids": [
+    "def:AwaitingInspectionWeldJoint"
+   ]
+  },
+  "R05": {
+   "kind": "def",
+   "owner": "PassedWeldJoint",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/insp_services.py:126-134"
+   ],
+   "chunk_ids": [
+    "def:PassedWeldJoint"
+   ]
+  },
+  "R06": {
+   "kind": "def",
+   "owner": "FailedWeldJoint",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/insp_services.py:126-134",
+    "docs/설계/30-MES/04-용접관리.md:327"
+   ],
+   "chunk_ids": [
+    "def:FailedWeldJoint"
+   ]
+  },
+  "R07": {
+   "kind": "def",
+   "owner": "OpenInspectionRequirement",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/weld_services.py:232-237",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:223-226",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:229"
+   ],
+   "chunk_ids": [
+    "def:OpenInspectionRequirement"
+   ]
+  },
+  "R08": {
+   "kind": "def",
+   "owner": "JointWithOpenInspection",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/weld_services.py:232-237",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:223-226"
+   ],
+   "chunk_ids": [
+    "def:JointWithOpenInspection"
+   ]
+  },
+  "R09": {
+   "kind": "def",
+   "owner": "WeldDoneJointRev",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/weld_services.py:1106-1114",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:210-213",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:246-260"
+   ],
+   "chunk_ids": [
+    "def:WeldDoneJointRev"
+   ]
+  },
+  "R10": {
+   "kind": "def",
+   "owner": "ConfirmedInspection",
+   "evidence": [
+    "plant/mes/backend/mes/modules/qi/insp_services.py:613-621"
+   ],
+   "chunk_ids": [
+    "def:ConfirmedInspection"
+   ]
+  },
+  "R11": {
+   "kind": "def",
+   "owner": "OpenNcrMes",
+   "evidence": [
+    "plant/mes/backend/mes/modules/nc/ncr_services.py:280-292"
+   ],
+   "chunk_ids": [
+    "def:OpenNcrMes"
+   ]
+  },
+  "R12": {
+   "kind": "def",
+   "owner": "OpenNcrPms",
+   "evidence": [
+    "plant/pms/backend/pms/modules/mf/ncr.py:41-48",
+    "plant/pms/backend/pms/modules/mf/quality_in.py:277"
+   ],
+   "chunk_ids": [
+    "def:OpenNcrPms"
+   ]
+  },
+  "R13": {
+   "kind": "def",
+   "owner": "OpenRepair",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wd/weld_services.py:76",
+    "plant/mes/backend/mes/modules/wd/weld_services.py:240-243"
+   ],
+   "chunk_ids": [
+    "def:OpenRepair"
+   ]
+  },
+  "R14": {
+   "kind": "def",
+   "owner": "UsableIdTag",
+   "evidence": [
+    "plant/mes/backend/mes/modules/mt/tag_services.py:158-168"
+   ],
+   "chunk_ids": [
+    "def:UsableIdTag"
+   ]
+  },
+  "R15": {
+   "kind": "def",
+   "owner": "WoDispatchedPastDue",
+   "evidence": [
+    "plant/mes/backend/mes/modules/wo/dispatch_services.py:218-219"
+   ],
+   "chunk_ids": [
+    "def:WoDispatchedPastDue"
+   ]
+  },
+  "R16": {
+   "kind": "def",
+   "owner": "LatePoLine",
+   "evidence": [
+    "plant/erp/backend/erp/modules/pu/po_services.py:86-94",
+    "plant/erp/backend/erp/modules/pu/po_services.py:73-75",
+    "plant/erp/backend/erp/modules/pu/po_services.py:81-83"
+   ],
+   "chunk_ids": [
+    "def:LatePoLine"
+   ]
+  },
+  "R17": {
+   "kind": "def",
+   "owner": "DelayedTaskPms",
+   "evidence": [
+    "plant/pms/backend/pms/modules/wk/judge.py:34-52",
+    "plant/pms/backend/pms/modules/wk/judge.py:55-64"
+   ],
+   "chunk_ids": [
+    "def:DelayedTaskPms"
+   ]
+  },
+  "R18": {
+   "kind": "def",
+   "owner": "SlowTaskPms",
+   "evidence": [
+    "plant/pms/backend/pms/modules/wk/judge.py:34-52"
+   ],
+   "chunk_ids": [
+    "def:SlowTaskPms"
+   ]
+  },
+  "R19": {
+   "kind": "def",
+   "owner": "DelayedProjectPms",
+   "evidence": [
+    "plant/pms/backend/pms/modules/wk/judge.py:203-216"
+   ],
+   "chunk_ids": [
+    "def:DelayedProjectPms"
+   ]
+  },
+  "R20": {
+   "kind": "def",
+   "owner": "AtRiskUnit",
+   "evidence": [
+    "plant/pms/backend/pms/modules/mf/due.py:38-48"
+   ],
+   "chunk_ids": [
+    "def:AtRiskUnit"
+   ]
+  },
+  "R21": {
+   "kind": "class",
+   "owner": "Project",
+   "evidence": [
+    "docs/설계/20-PMS/02-프로젝트와일정.md:785"
+   ],
+   "chunk_ids": [
+    "cls:Project:sum",
+    "cls:Project:props1",
+    "cls:Project:props2"
+   ]
+  },
+  "R22": {
+   "kind": "class",
+   "owner": "Unit",
+   "evidence": [
+    "docs/설계/20-PMS/05-제조확장.md:420"
+   ],
+   "chunk_ids": [
+    "cls:Unit:sum",
+    "cls:Unit:props1"
+   ]
+  },
+  "R23": {
+   "kind": "class",
+   "owner": "WbsTask",
+   "evidence": [
+    "docs/설계/10-ERP/02-프로젝트.md:1281"
+   ],
+   "chunk_ids": [
+    "cls:WbsTask:sum",
+    "cls:WbsTask:props1",
+    "cls:WbsTask:props2"
+   ]
+  },
+  "R24": {
+   "kind": "class",
+   "owner": "Department",
+   "evidence": [
+    "docs/설계/01-연동-계약.md:77"
+   ],
+   "chunk_ids": [
+    "cls:Department:sum",
+    "cls:Department:props1"
+   ]
+  },
+  "R25": {
+   "kind": "class",
+   "owner": "Employee",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1284"
+   ],
+   "chunk_ids": [
+    "cls:Employee:sum",
+    "cls:Employee:props1"
+   ]
+  },
+  "R26": {
+   "kind": "class",
+   "owner": "BusinessPartner",
+   "evidence": [
+    "docs/설계/01-연동-계약.md:78"
+   ],
+   "chunk_ids": [
+    "cls:BusinessPartner:sum",
+    "cls:BusinessPartner:props1"
+   ]
+  },
+  "R27": {
+   "kind": "class",
+   "owner": "Item",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1305"
+   ],
+   "chunk_ids": [
+    "cls:Item:sum",
+    "cls:Item:props1"
+   ]
+  },
+  "R28": {
+   "kind": "class",
+   "owner": "MaterialIssue",
+   "evidence": [
+    "docs/설계/01-연동-계약.md:152"
+   ],
+   "chunk_ids": [
+    "cls:MaterialIssue:sum",
+    "cls:MaterialIssue:props1"
+   ]
+  },
+  "R29": {
+   "kind": "class",
+   "owner": "ProductionPlan",
+   "evidence": [
+    "docs/설계/30-MES/00-개요.md:314"
+   ],
+   "chunk_ids": [
+    "cls:ProductionPlan:sum",
+    "cls:ProductionPlan:props1"
+   ]
+  },
+  "R30": {
+   "kind": "class",
+   "owner": "WorkResult",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1115"
+   ],
+   "chunk_ids": [
+    "cls:WorkResult:sum",
+    "cls:WorkResult:props1"
+   ]
+  },
+  "R31": {
+   "kind": "class",
+   "owner": "InspectionItem",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1369"
+   ],
+   "chunk_ids": [
+    "cls:InspectionItem:sum",
+    "cls:InspectionItem:props1"
+   ]
+  },
+  "R32": {
+   "kind": "class",
+   "owner": "Inspection",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1296"
+   ],
+   "chunk_ids": [
+    "cls:Inspection:sum",
+    "cls:Inspection:sum2",
+    "cls:Inspection:props1",
+    "cls:Inspection:props2"
+   ]
+  },
+  "R33": {
+   "kind": "class",
+   "owner": "Inspection",
+   "evidence": [
+    "docs/설계/20-PMS/05-제조확장.md:510"
+   ],
+   "chunk_ids": [
+    "cls:Inspection:sum",
+    "cls:Inspection:sum2",
+    "cls:Inspection:props1",
+    "cls:Inspection:props2"
+   ]
+  },
+  "R34": {
+   "kind": "class",
+   "owner": "DefectType",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1004"
+   ],
+   "chunk_ids": [
+    "cls:DefectType:sum",
+    "cls:DefectType:props1"
+   ]
+  },
+  "R35": {
+   "kind": "class",
+   "owner": "NonConformance",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1328"
+   ],
+   "chunk_ids": [
+    "cls:NonConformance:sum",
+    "cls:NonConformance:sum2",
+    "cls:NonConformance:props1",
+    "cls:NonConformance:props2"
+   ]
+  },
+  "R36": {
+   "kind": "class",
+   "owner": "NonConformance",
+   "evidence": [
+    "docs/설계/20-PMS/05-제조확장.md:521"
+   ],
+   "chunk_ids": [
+    "cls:NonConformance:sum",
+    "cls:NonConformance:sum2",
+    "cls:NonConformance:props1",
+    "cls:NonConformance:props2"
+   ]
+  },
+  "R37": {
+   "kind": "class",
+   "owner": "Project",
+   "evidence": [
+    "docs/설계/10-ERP/02-프로젝트.md:1161"
+   ],
+   "chunk_ids": [
+    "cls:Project:sum",
+    "cls:Project:props1",
+    "cls:Project:props2"
+   ]
+  },
+  "R38": {
+   "kind": "class",
+   "owner": "Project",
+   "evidence": [
+    "docs/설계/20-PMS/02-프로젝트와일정.md:779"
+   ],
+   "chunk_ids": [
+    "cls:Project:sum",
+    "cls:Project:props1",
+    "cls:Project:props2"
+   ]
+  },
+  "R39": {
+   "kind": "class",
+   "owner": "Unit",
+   "evidence": [
+    "docs/설계/10-ERP/02-프로젝트.md:1255"
+   ],
+   "chunk_ids": [
+    "cls:Unit:sum",
+    "cls:Unit:props1"
+   ]
+  },
+  "R40": {
+   "kind": "class",
+   "owner": "Unit",
+   "evidence": [
+    "docs/설계/20-PMS/05-제조확장.md:412"
+   ],
+   "chunk_ids": [
+    "cls:Unit:sum",
+    "cls:Unit:props1"
+   ]
+  },
+  "R41": {
+   "kind": "class",
+   "owner": "WbsTask",
+   "evidence": [
+    "docs/설계/20-PMS/02-프로젝트와일정.md:999"
+   ],
+   "chunk_ids": [
+    "cls:WbsTask:sum",
+    "cls:WbsTask:props1",
+    "cls:WbsTask:props2"
+   ]
+  },
+  "R42": {
+   "kind": "class",
+   "owner": "WbsTask",
+   "evidence": [
+    "docs/설계/20-PMS/03-실적과지연.md:697"
+   ],
+   "chunk_ids": [
+    "cls:WbsTask:sum",
+    "cls:WbsTask:props1",
+    "cls:WbsTask:props2"
+   ]
+  },
+  "R43": {
+   "kind": "class",
+   "owner": "WbsTask",
+   "evidence": [
+    "docs/설계/10-ERP/02-프로젝트.md:1275"
+   ],
+   "chunk_ids": [
+    "cls:WbsTask:sum",
+    "cls:WbsTask:props1",
+    "cls:WbsTask:props2"
+   ]
+  },
+  "R44": {
+   "kind": "class",
+   "owner": "Department",
+   "evidence": [
+    "plant/erp/backend/erp/modules/da/models.py:73-88"
+   ],
+   "chunk_ids": [
+    "cls:Department:sum",
+    "cls:Department:props1"
+   ]
+  },
+  "R45": {
+   "kind": "class",
+   "owner": "Department",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1277"
+   ],
+   "chunk_ids": [
+    "cls:Department:sum",
+    "cls:Department:props1"
+   ]
+  },
+  "R46": {
+   "kind": "class",
+   "owner": "Department",
+   "evidence": [
+    "plant/pms/backend/pms/modules/sy/models.py:84-96"
+   ],
+   "chunk_ids": [
+    "cls:Department:sum",
+    "cls:Department:props1"
+   ]
+  },
+  "R47": {
+   "kind": "class",
+   "owner": "Employee",
+   "evidence": [
+    "plant/erp/backend/erp/modules/hr/models.py:16-44"
+   ],
+   "chunk_ids": [
+    "cls:Employee:sum",
+    "cls:Employee:props1"
+   ]
+  },
+  "R48": {
+   "kind": "class",
+   "owner": "Employee",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1279"
+   ],
+   "chunk_ids": [
+    "cls:Employee:sum",
+    "cls:Employee:props1"
+   ]
+  },
+  "R49": {
+   "kind": "class",
+   "owner": "Employee",
+   "evidence": [
+    "plant/pms/backend/pms/modules/sy/models.py:116-152"
+   ],
+   "chunk_ids": [
+    "cls:Employee:sum",
+    "cls:Employee:props1"
+   ]
+  },
+  "R50": {
+   "kind": "class",
+   "owner": "BusinessPartner",
+   "evidence": [
+    "plant/erp/backend/erp/modules/da/models.py:94-123"
+   ],
+   "chunk_ids": [
+    "cls:BusinessPartner:sum",
+    "cls:BusinessPartner:props1"
+   ]
+  },
+  "R51": {
+   "kind": "class",
+   "owner": "BusinessPartner",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1298"
+   ],
+   "chunk_ids": [
+    "cls:BusinessPartner:sum",
+    "cls:BusinessPartner:props1"
+   ]
+  },
+  "R52": {
+   "kind": "class",
+   "owner": "Item",
+   "evidence": [
+    "plant/erp/backend/erp/modules/da/models.py:200-245"
+   ],
+   "chunk_ids": [
+    "cls:Item:sum",
+    "cls:Item:props1"
+   ]
+  },
+  "R53": {
+   "kind": "class",
+   "owner": "Item",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1300"
+   ],
+   "chunk_ids": [
+    "cls:Item:sum",
+    "cls:Item:props1"
+   ]
+  },
+  "R54": {
+   "kind": "class",
+   "owner": "Lot",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1446"
+   ],
+   "chunk_ids": [
+    "cls:Lot:sum",
+    "cls:Lot:props1"
+   ]
+  },
+  "R55": {
+   "kind": "class",
+   "owner": "Heat",
+   "evidence": [
+    "docs/설계/30-MES/03-POP실적과자재.md:873"
+   ],
+   "chunk_ids": [
+    "cls:Heat:sum",
+    "cls:Heat:props1"
+   ]
+  },
+  "R56": {
+   "kind": "class",
+   "owner": "Heat",
+   "evidence": [
+    "docs/설계/30-MES/03-POP실적과자재.md:926"
+   ],
+   "chunk_ids": [
+    "cls:Heat:sum",
+    "cls:Heat:props1"
+   ]
+  },
+  "R57": {
+   "kind": "class",
+   "owner": "Heat",
+   "evidence": [
+    "docs/설계/30-MES/03-POP실적과자재.md:983"
+   ],
+   "chunk_ids": [
+    "cls:Heat:sum",
+    "cls:Heat:props1"
+   ]
+  },
+  "R58": {
+   "kind": "class",
+   "owner": "ProductionPlan",
+   "evidence": [
+    "docs/설계/30-MES/02-작업지시.md:450"
+   ],
+   "chunk_ids": [
+    "cls:ProductionPlan:sum",
+    "cls:ProductionPlan:props1"
+   ]
+  },
+  "R59": {
+   "kind": "class",
+   "owner": "ProductionPlan",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1051"
+   ],
+   "chunk_ids": [
+    "cls:ProductionPlan:sum",
+    "cls:ProductionPlan:props1"
+   ]
+  },
+  "R60": {
+   "kind": "class",
+   "owner": "WorkOrder",
+   "evidence": [
+    "docs/설계/30-MES/02-작업지시.md:478"
+   ],
+   "chunk_ids": [
+    "cls:WorkOrder:sum",
+    "cls:WorkOrder:sum2",
+    "cls:WorkOrder:props1",
+    "cls:WorkOrder:props2"
+   ]
+  },
+  "R61": {
+   "kind": "class",
+   "owner": "WorkOrder",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1075"
+   ],
+   "chunk_ids": [
+    "cls:WorkOrder:sum",
+    "cls:WorkOrder:sum2",
+    "cls:WorkOrder:props1",
+    "cls:WorkOrder:props2"
+   ]
+  },
+  "R62": {
+   "kind": "class",
+   "owner": "Process",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1325"
+   ],
+   "chunk_ids": [
+    "cls:Process:sum",
+    "cls:Process:props1"
+   ]
+  },
+  "R63": {
+   "kind": "class",
+   "owner": "Process",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:849"
+   ],
+   "chunk_ids": [
+    "cls:Process:sum",
+    "cls:Process:props1"
+   ]
+  },
+  "R64": {
+   "kind": "class",
+   "owner": "WorkResult",
+   "evidence": [
+    "docs/설계/30-MES/03-POP실적과자재.md:709"
+   ],
+   "chunk_ids": [
+    "cls:WorkResult:sum",
+    "cls:WorkResult:props1"
+   ]
+  },
+  "R65": {
+   "kind": "class",
+   "owner": "WorkResult",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1110"
+   ],
+   "chunk_ids": [
+    "cls:WorkResult:sum",
+    "cls:WorkResult:props1"
+   ]
+  },
+  "R66": {
+   "kind": "class",
+   "owner": "WeldJoint",
+   "evidence": [
+    "docs/설계/30-MES/04-용접관리.md:1000"
+   ],
+   "chunk_ids": [
+    "cls:WeldJoint:sum",
+    "cls:WeldJoint:props1",
+    "cls:WeldJoint:props2"
+   ]
+  },
+  "R67": {
+   "kind": "class",
+   "owner": "Welder",
+   "evidence": [
+    "docs/설계/30-MES/04-용접관리.md:845"
+   ],
+   "chunk_ids": [
+    "cls:Welder:sum",
+    "cls:Welder:props1"
+   ]
+  },
+  "R68": {
+   "kind": "class",
+   "owner": "InspectionItem",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1364"
+   ],
+   "chunk_ids": [
+    "cls:InspectionItem:sum",
+    "cls:InspectionItem:props1"
+   ]
+  },
+  "R69": {
+   "kind": "class",
+   "owner": "InspectionItem",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:967"
+   ],
+   "chunk_ids": [
+    "cls:InspectionItem:sum",
+    "cls:InspectionItem:props1"
+   ]
+  },
+  "R70": {
+   "kind": "class",
+   "owner": "Inspection",
+   "evidence": [
+    "docs/설계/30-MES/05-검사와부적합.md:946"
+   ],
+   "chunk_ids": [
+    "cls:Inspection:sum",
+    "cls:Inspection:sum2",
+    "cls:Inspection:props1",
+    "cls:Inspection:props2"
+   ]
+  },
+  "R71": {
+   "kind": "class",
+   "owner": "Inspection",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1291"
+   ],
+   "chunk_ids": [
+    "cls:Inspection:sum",
+    "cls:Inspection:sum2",
+    "cls:Inspection:props1",
+    "cls:Inspection:props2"
+   ]
+  },
+  "R72": {
+   "kind": "class",
+   "owner": "Inspection",
+   "evidence": [
+    "docs/설계/20-PMS/05-제조확장.md:502"
+   ],
+   "chunk_ids": [
+    "cls:Inspection:sum",
+    "cls:Inspection:sum2",
+    "cls:Inspection:props1",
+    "cls:Inspection:props2"
+   ]
+  },
+  "R73": {
+   "kind": "class",
+   "owner": "NdeJointResult",
+   "evidence": [
+    "docs/설계/30-MES/05-검사와부적합.md:1018"
+   ],
+   "chunk_ids": [
+    "cls:NdeJointResult:sum",
+    "cls:NdeJointResult:props1"
+   ]
+  },
+  "R74": {
+   "kind": "class",
+   "owner": "Judgement",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1108"
+   ],
+   "chunk_ids": [
+    "cls:Judgement:sum",
+    "cls:Judgement:props1"
+   ]
+  },
+  "R75": {
+   "kind": "class",
+   "owner": "Judgement",
+   "evidence": [
+    "plant/erp/backend/erp/modules/sy/models.py:359-373"
+   ],
+   "chunk_ids": [
+    "cls:Judgement:sum",
+    "cls:Judgement:props1"
+   ]
+  },
+  "R76": {
+   "kind": "class",
+   "owner": "Judgement",
+   "evidence": [
+    "plant/pms/backend/pms/modules/sy/models.py:44-54"
+   ],
+   "chunk_ids": [
+    "cls:Judgement:sum",
+    "cls:Judgement:props1"
+   ]
+  },
+  "R77": {
+   "kind": "class",
+   "owner": "DefectType",
+   "evidence": [
+    "docs/설계/30-MES/01-기본관리.md:1381"
+   ],
+   "chunk_ids": [
+    "cls:DefectType:sum",
+    "cls:DefectType:props1"
+   ]
+  },
+  "R78": {
+   "kind": "class",
+   "owner": "DefectType",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:999"
+   ],
+   "chunk_ids": [
+    "cls:DefectType:sum",
+    "cls:DefectType:props1"
+   ]
+  },
+  "R79": {
+   "kind": "class",
+   "owner": "NonConformance",
+   "evidence": [
+    "docs/설계/30-MES/05-검사와부적합.md:1088"
+   ],
+   "chunk_ids": [
+    "cls:NonConformance:sum",
+    "cls:NonConformance:sum2",
+    "cls:NonConformance:props1",
+    "cls:NonConformance:props2"
+   ]
+  },
+  "R80": {
+   "kind": "class",
+   "owner": "NonConformance",
+   "evidence": [
+    "docs/설계/10-ERP/04-생산품질물류.md:1323"
+   ],
+   "chunk_ids": [
+    "cls:NonConformance:sum",
+    "cls:NonConformance:sum2",
+    "cls:NonConformance:props1",
+    "cls:NonConformance:props2"
+   ]
+  },
+  "R81": {
+   "kind": "class",
+   "owner": "NonConformance",
+   "evidence": [
+    "docs/설계/20-PMS/05-제조확장.md:527"
+   ],
+   "chunk_ids": [
+    "cls:NonConformance:sum",
+    "cls:NonConformance:sum2",
+    "cls:NonConformance:props1",
+    "cls:NonConformance:props2"
+   ]
+  }
+ }
+}

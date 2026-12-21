@@ -1,0 +1,288 @@
+[[answer]]
+id = "G01"
+sql = '''
+SELECT j.joint_no, w.erp_wo_no, j.welded_at
+FROM mes.wd_joint j JOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq
+WHERE j.is_void = 0 AND j.status = (SELECT code_cd FROM mes.sy_code WHERE major_cd='4504' AND code_name='검사대기')
+ORDER BY j.welded_at ASC
+LIMIT 1
+'''
+note = "[규칙] 판정을 기다리는 이음 = 이음 상태 '검사대기'(무효 아님). 작업지시 번호는 ERP 작업지시번호(erp_wo_no). 동률 없음."
+
+[[answer]]
+id = "G02"
+sql = '''
+SELECT c.code_name AS req_status, COUNT(*) AS cnt
+FROM mes.wd_joint_nde n
+JOIN mes.wd_joint j ON j.joint_seq = n.joint_seq
+JOIN mes.sy_code c ON c.code_cd = n.req_status
+WHERE j.unit_no = 'HRS-260202-001-02' AND j.is_void = 0
+  AND n.repair_rev = j.repair_rev
+  AND COALESCE(n.src_note,'') NOT LIKE '보수 취소(무효)%'
+GROUP BY c.code_name
+'''
+note = "[갈림] 이음 하나가 보수 차수가 바뀌면 검사 요구가 차수마다 따로 생긴다(R0 불합격 1건 + R1 대기 1건). '지금 걸려 있는'을 현재 차수만으로 읽으면 대기 41·합격 77, 지난 차수의 불합격 1건까지 세면 불합격 1건이 더 나온다. 규칙상 현재 차수 기준으로 답했다."
+
+[[answer]]
+id = "G03"
+sql = '''
+SELECT c.code_name AS status_name, COUNT(*) AS joint_cnt
+FROM mes.wd_joint j JOIN mes.sy_code c ON c.code_cd = j.status
+WHERE j.unit_no = 'HRS-260202-001-02' AND j.is_void = 0
+GROUP BY c.code_name
+'''
+note = "[규칙] 무효(is_void) 이음은 제외(해당 없음). 상태 이름은 이음 상태 코드의 이름."
+
+[[answer]]
+id = "G04"
+sql = '''
+SELECT erp_wo_no, COUNT(*) AS joint_cnt FROM (
+  SELECT w.erp_wo_no, j.joint_seq
+  FROM mes.wo_workorder w JOIN mes.wd_joint j ON j.wo_seq = w.wo_seq AND j.is_void = 0
+  WHERE w.work_kind <> (SELECT code_cd FROM mes.sy_code WHERE major_cd='6011' AND code_name='재작업')
+  UNION ALL
+  SELECT w.erp_wo_no, j.joint_seq
+  FROM mes.wo_workorder w
+  JOIN mes.wd_repair r ON r.rework_wo_seq = w.wo_seq AND r.status <> (SELECT code_cd FROM mes.sy_code WHERE major_cd='4510' AND code_name='취소')
+  JOIN mes.wd_joint j ON j.joint_seq = r.joint_seq AND j.is_void = 0
+  WHERE w.work_kind = (SELECT code_cd FROM mes.sy_code WHERE major_cd='6011' AND code_name='재작업')
+) GROUP BY erp_wo_no ORDER BY erp_wo_no
+'''
+note = "[규칙] 대상 이음 정의가 작업지시 종류마다 다르다: 일반 작업지시는 wo_seq가 그 작업지시인 무효 아닌 이음, 재작업 작업지시는 그 작업지시를 재작업 지시로 가진 취소 아닌 보수의 이음. 재작업 지시(202612120001)는 1개로 나온다."
+
+[[answer]]
+id = "G05"
+sql = '''
+SELECT COUNT(DISTINCT r.joint_seq) AS welded_joint_cnt
+FROM mes.wd_repair r
+JOIN mes.wd_weld wl ON wl.joint_seq = r.joint_seq AND wl.repair_rev = r.repair_rev
+JOIN mes.wo_workorder w ON w.wo_seq = r.rework_wo_seq
+WHERE w.erp_wo_no = '202612120001'
+  AND r.status <> (SELECT code_cd FROM mes.sy_code WHERE major_cd='4510' AND code_name='취소')
+  AND wl.status = (SELECT code_cd FROM mes.sy_code WHERE major_cd='4522' AND code_name='완료')
+'''
+note = "[규칙] 재작업 작업지시의 대상 이음은 그 작업지시를 맡은 보수의 이음이고, 용접을 마쳤다 = 그 보수 차수의 용접 기록이 '완료'. 보수 용접 기록이 아직 없어 0이 나온다."
+
+[[answer]]
+id = "G06"
+sql = '''
+SELECT w.erp_wo_no, c.crew_name, COUNT(*) AS open_repair_cnt
+FROM mes.wd_repair r
+JOIN mes.wo_workorder w ON w.wo_seq = r.rework_wo_seq
+LEFT JOIN mes.md_crew c ON c.crew_seq = w.crew_seq
+WHERE w.work_kind = (SELECT code_cd FROM mes.sy_code WHERE major_cd='6011' AND code_name='재작업')
+  AND r.status IN (SELECT code_cd FROM mes.sy_code WHERE major_cd='4510' AND code_name IN ('대기','보수중','용접완료'))
+GROUP BY w.erp_wo_no, c.crew_name
+'''
+note = "[규칙] 끝나지 않은 보수 = 보수 상태가 대기·보수중·용접완료(합격·불합격·취소 제외). 작업반은 작업지시에 배분된 작업반(crew_seq)."
+
+[[answer]]
+id = "G07"
+sql = '''
+SELECT w.erp_wo_no, l.acted_at, l.end_after AS plan_end, w.due_date
+FROM mes.wo_dispatch_log l JOIN mes.wo_workorder w ON w.wo_seq = l.wo_seq
+WHERE l.act IN (SELECT code_cd FROM mes.sy_code WHERE major_cd='2509' AND code_name IN ('배분','변경'))
+  AND l.end_after > w.due_date
+ORDER BY l.acted_at
+'''
+note = "[규칙] 배분 점검의 납기 경고 = 예정 종료가 납기일보다 늦음(같으면 경고 아님). 처음 배분=act '배분', 일정 변경=act '변경'(순서변경·배분취소 제외). 납기는 작업지시의 현재 납기일로 비교했다(기록 당시 납기가 따로 저장되어 있지 않음)."
+
+[[answer]]
+id = "G08"
+sql = '''
+SELECT p.po_no, i.item_no,
+  MAX(CAST(julianday((SELECT MAX(d.delv_date) FROM erp.pu_delv d JOIN erp.pu_delv_row dr ON dr.delv_seq = d.delv_seq
+      WHERE dr.from_kind='PUPO' AND dr.from_seq = r.po_seq AND dr.from_serl = r.serl)) - julianday(r.due_date) AS INTEGER), 0) AS delay_days
+FROM erp.pu_po_row r
+JOIN erp.pu_po p ON p.po_seq = r.po_seq
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+WHERE r.delv_qty >= r.po_qty AND r.is_stopped = 0
+GROUP BY p.po_no, i.item_no, r.po_seq, r.serl
+ORDER BY p.po_no, r.serl
+'''
+note = "[규칙] 지연일수 = (다 납품됐으면 마지막 납품일) − 납품예정일, 음수면 0. 납품이 모두 끝난 행 = 납품수량 >= 발주수량. 모두 0일로 나온다."
+
+[[answer]]
+id = "G09"
+sql = '''
+SELECT st.stage_name
+FROM pms.wb_task t
+JOIN pms.wk_task_state s ON s.task_seq = t.task_seq
+JOIN pms.wb_stage st ON st.stage_seq = t.stage_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+WHERE p.pjt_name = '청솔복합 2단계 HRSG 제작'
+  AND t.task_type_cd = (SELECT code_cd FROM pms.sy_code WHERE major_cd='2004' AND code_name='STAGE')
+  AND s.judged_on = '2026-12-18'
+  AND s.status_cd = (SELECT code_cd FROM pms.sy_code WHERE major_cd='3010' AND code_name='지연')
+ORDER BY st.stage_order
+'''
+note = "[규칙] 단계(STAGE) 행의 판정 상태가 '지연'인 것: 조달, 제작 두 단계. 프로젝트 전체 판정은 '정상'이라 단계 판정과 혼동 가능하나 질문은 단계를 묻는다. 판정일 12-18 판정 결과 줄 기준."
+
+[[answer]]
+id = "G10"
+sql = '''
+SELECT base_plan_rate - gap_threshold AS max_rate
+FROM pms.wk_project_delay
+WHERE pjt_seq = (SELECT pjt_seq FROM pms.pj_project WHERE pjt_name='청솔복합 2단계 HRSG 제작')
+  AND base_date = '2026-12-16'
+'''
+note = "[규칙] 지연 = (기준선 계획 진척률 − 실적 진척률) >= 지연 문턱(10%p). 그날 기준선 계획 진척률 54.5에서 10을 빼 44.5% 이하. 현재계획 진척률(54.2)이 아니라 기준선 쪽을 쓴다."
+
+[[answer]]
+id = "G11"
+sql = '''
+SELECT u.unit_no, u.deliv_plan_date
+FROM pms.pj_project pp
+JOIN erp.pj_project ep ON ep.pjt_no = pp.erp_pjt_no
+JOIN erp.pj_unit u ON u.pjt_seq = ep.pjt_seq
+WHERE pp.status_cd = (SELECT code_cd FROM pms.sy_code WHERE major_cd='2001' AND code_name='종료')
+  AND u.is_delivered = 0
+'''
+note = "[규칙] PMS 프로젝트 번호와 ERP 프로젝트 번호로 잇고(두 시스템의 pjt_seq는 서로 다르다), 호기는 ERP 호기(pj_unit)의 납품여부 0. 종료 프로젝트는 HRS-250502-001 한 건."
+
+[[answer]]
+id = "G12"
+sql = '''
+SELECT w.worker_name, mc.cust_name, mn.minor_name AS cust_class_name
+FROM mes.md_worker w
+JOIN mes.md_cust mc ON mc.cust_seq = w.cust_seq
+JOIN erp.da_cust ec ON ec.cust_cd = mc.cust_cd
+LEFT JOIN erp.sy_minor_code mn ON mn.minor_cd = ec.cust_class
+WHERE w.emp_kind = (SELECT code_cd FROM mes.sy_code WHERE major_cd='2001' AND code_name='외부사원')
+ORDER BY w.worker_seq
+'''
+note = "[규칙] 협력사 소속 = 외부사원(소속업체 있음). MES와 ERP의 cust_seq는 달라서 거래처 코드(cust_cd)로 잇는다. '분류'는 거래처 분류(cust_class)의 이름이고, 거래처 구분(매출처·구매처·외주처)과 다르다."
+
+[[answer]]
+id = "G13"
+sql = '''
+SELECT wl.stamp_no, m.worker_name, e.join_date
+FROM mes.wd_welder wl
+JOIN mes.md_worker m ON m.worker_seq = wl.worker_seq
+JOIN erp.hr_emp e ON e.emp_no = m.emp_no
+ORDER BY wl.welder_seq
+'''
+note = "[규칙] MES 작업자와 ERP 인사 기록은 사번(emp_no)으로 잇는다. 각인 번호는 용접사의 stamp_no."
+
+[[answer]]
+id = "G14"
+sql = '''
+SELECT ei.item_no, ei.item_name, ei.spec, SUM(i.qty) AS input_qty
+FROM mes.mt_input i
+JOIN mes.md_item mi ON mi.item_seq = i.item_seq
+JOIN erp.da_item ei ON ei.item_no = mi.item_no
+WHERE i.status = (SELECT code_cd FROM mes.sy_code WHERE major_cd='3516' AND code_name='투입')
+GROUP BY ei.item_no, ei.item_name, ei.spec
+'''
+note = "[규칙] MES 품목과 ERP 품목은 품번(item_no)으로 잇는다(item_seq는 시스템마다 다름). 취소 상태 투입 제외(해당 행은 없음)."
+
+[[answer]]
+id = "G15"
+sql = '''
+SELECT mw.erp_wo_no, c.crew_name
+FROM erp.qc_ncr n
+JOIN erp.pd_workorder ew ON ew.wo_seq = n.wo_seq
+JOIN mes.wo_workorder mw ON mw.erp_wo_no = ew.wo_no
+LEFT JOIN mes.md_crew c ON c.crew_seq = mw.crew_seq
+WHERE n.ncr_no = 'NCR-2026-0031'
+'''
+note = "[규칙] 부적합의 '결함 작업지시'는 결함이 난 원래 작업지시(qc_ncr.wo_seq)이고 보수를 맡은 재작업 작업지시와 다르다. ERP 작업지시번호로 MES 작업지시를 찾는다(seq는 시스템마다 다름). 결함 작업지시는 202611160003, 작업반은 용접 1작업장 A반(재작업 지시 202612120001도 같은 작업반)."
+
+[[answer]]
+id = "G16"
+sql = '''
+SELECT er.result_no, er.work_min, er.labor_hr
+FROM mes.pp_stop s
+JOIN mes.pp_result mr ON mr.result_seq = s.result_seq
+JOIN erp.pd_work_result er ON er.result_no = mr.result_no
+GROUP BY er.result_no, er.work_min, er.labor_hr
+'''
+note = "[규칙] 실적 번호(result_no)로 MES 실적과 ERP 작업실적을 잇는다. 작업정지가 기록된 실적은 1건(WR202612140002). 작업 시간은 정지 시간을 뺀 값이 ERP로 넘어간다."
+
+[[answer]]
+id = "H01"
+sql = '''
+SELECT j.unit_no, COUNT(DISTINCT j.joint_seq) AS joint_cnt
+FROM mes.wd_joint j
+JOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq AND n.repair_rev = j.repair_rev
+WHERE j.is_void = 0
+  AND COALESCE(n.src_note,'') NOT LIKE '보수 취소(무효)%'
+  AND n.req_status IN (SELECT code_cd FROM mes.sy_code WHERE major_cd='4509' AND code_name IN ('대기','보류'))
+GROUP BY j.unit_no
+ORDER BY j.unit_no
+'''
+note = "[규칙] 판정이 나지 않은 요구 = 요구 상태 대기·보류(현재 보수 차수의 요구). 용접 여부와 무관하게 센다."
+
+[[answer]]
+id = "H02"
+sql = '''
+SELECT base_date, gap
+FROM pms.wk_project_delay
+WHERE pjt_seq = (SELECT pjt_seq FROM pms.pj_project WHERE pjt_name='청솔복합 2단계 HRSG 제작')
+  AND gap >= 5
+ORDER BY base_date
+'''
+note = "[규칙] 차이(gap) = 기준선 계획 진척률 − 실적 진척률. 5%p 이상(같은 것 포함)인 판정일은 2026-07-28, 2026-08-22 두 날."
+
+[[answer]]
+id = "H03"
+sql = '''
+SELECT erp_unit_no, deliv_plan_date, ship_status
+FROM pms.mf_unit
+WHERE deliv_plan_date < '2026-12-19'
+ORDER BY deliv_plan_date
+'''
+note = "[규칙] 지났다 = 기준일이 납품 계획일보다 뒤(당일은 아님). 출하 여부는 출하 상태 Y/N 그대로. 값 표기(Y/N 대신 납품·미납품)는 질문이 정하지 않음."
+
+[[answer]]
+id = "H04"
+sql = '''
+SELECT wbs_no, task_name, CAST(julianday('2026-12-18') - julianday(plan_to) AS INTEGER) AS over_days
+FROM pms.wb_task t
+WHERE t.pjt_seq = (SELECT pjt_seq FROM pms.pj_project WHERE pjt_name='청솔복합 2단계 HRSG 제작')
+  AND t.is_leaf = 1 AND t.act_from IS NULL AND t.plan_to < '2026-12-18'
+ORDER BY t.sort_no, t.task_seq
+'''
+note = "[규칙] 말단 작업 중 실적 시작일이 없는 것. 넘긴 일수 = 기준일 − 계획 종료일(착수 지연 일수는 기준일 − 계획 시작일이라 다름). 결과 3.6(18일), 4.5.2(1일)."
+
+[[answer]]
+id = "H05"
+sql = '''
+SELECT j.joint_no, w.erp_wo_no
+FROM mes.wd_repair r
+JOIN mes.wd_joint j ON j.joint_seq = r.joint_seq
+JOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq
+WHERE r.status <> (SELECT code_cd FROM mes.sy_code WHERE major_cd='4510' AND code_name='취소')
+GROUP BY j.joint_no, w.erp_wo_no
+'''
+note = "[규칙] 이음의 wo_seq가 처음 용접한 원래 작업지시이고, 보수를 맡은 재작업 지시는 보수 쪽에 따로 있다. 열 순서(이음 번호, 작업지시 번호)는 질문 문장만으로는 반대로도 읽힐 수 있다."
+
+[[answer]]
+id = "H06"
+sql = '''
+SELECT j.joint_no, r.repair_rev, SUBSTR(r.opened_at, 1, 10) AS registered_date
+FROM mes.wd_repair r
+JOIN mes.wd_joint j ON j.joint_seq = r.joint_seq
+WHERE r.ncr_seq IS NOT NULL
+  AND r.status <> (SELECT code_cd FROM mes.sy_code WHERE major_cd='4510' AND code_name='취소')
+'''
+note = "[규칙] 보수 차수는 부적합 처리(joint_start_repair)에서 새로 매겨진다. 등록 날짜는 보수 건의 등록(개시) 시각의 날짜. 취소 제외."
+
+[[answer]]
+id = "H07"
+sql = '''
+SELECT i.item_name, SUM(r.po_qty) AS po_qty_sum
+FROM erp.pu_po_row r JOIN erp.da_item i ON i.item_seq = r.item_seq
+GROUP BY i.item_name
+ORDER BY i.item_name
+'''
+note = "[규칙] 중단된 발주 행은 없다. 품목 이름이 같은 행을 합산(단위는 품목마다 같음)."
+
+[[answer]]
+id = "H08"
+sql = '''
+SELECT c.code_name AS recv_status, COUNT(DISTINCT i.erp_out_no) AS out_cnt
+FROM mes.mt_issue i JOIN mes.sy_code c ON c.code_cd = i.recv_status
+GROUP BY c.code_name
+'''
+note = "[규칙] 출고 줄(erp_out_serl)이 아니라 ERP 출고 번호 단위로 센다. 출고취소 상태 건은 없다."

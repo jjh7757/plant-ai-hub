@@ -1,0 +1,848 @@
+{
+ "split": "m4",
+ "k": 8,
+ "w_vec": 1.0,
+ "n": 16,
+ "by_mode": {
+  "text": {
+   "n": 16,
+   "hit_at_k": 0.6875,
+   "hits": 11,
+   "mrr": 0.502653,
+   "per_question": [
+    {
+     "id": "G01",
+     "rule": "R04",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 31,
+     "top": [
+      "cls:InspectionRequirement:sum",
+      "cls:Repair:sum",
+      "cls:WeldJoint:sum",
+      "cls:WorkOrder:sum2",
+      "cls:Inspection:sum2",
+      "cls:WorkOrder:sum",
+      "cls:Inspection:sum",
+      "cls:NdeJointResult:sum"
+     ]
+    },
+    {
+     "id": "G02",
+     "rule": "R07",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 3,
+     "top": [
+      "cls:InspectionRequirement:sum",
+      "cls:Inspection:sum2",
+      "def:OpenInspectionRequirement",
+      "def:ConfirmedInspection",
+      "cls:NdeJointResult:sum",
+      "def:JointWithOpenInspection",
+      "def:PassedWeldJoint",
+      "def:AwaitingInspectionWeldJoint"
+     ]
+    },
+    {
+     "id": "G03",
+     "rule": "R06",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 13,
+     "top": [
+      "cls:WeldJoint:sum",
+      "cls:Unit:sum",
+      "def:OpenInspectionRequirement",
+      "cls:WeldJoint:props1",
+      "cls:Inspection:props1",
+      "cls:Unit:props1",
+      "cls:WbsTask:props1",
+      "def:PassedWeldJoint"
+     ]
+    },
+    {
+     "id": "G04",
+     "rule": "R02",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 9,
+     "top": [
+      "cls:WeldJoint:sum",
+      "cls:NonConformance:sum",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:sum",
+      "cls:WeldRecord:sum",
+      "def:WoDispatchedPastDue",
+      "cls:ProductionPlan:sum",
+      "cls:Repair:sum"
+     ]
+    },
+    {
+     "id": "G05",
+     "rule": "R09",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 11,
+     "top": [
+      "cls:Repair:sum",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:sum",
+      "cls:WeldJoint:sum",
+      "cls:WeldRecord:sum",
+      "cls:NonConformance:sum",
+      "def:ValidWeldJoint",
+      "cls:WorkOrder:props1"
+     ]
+    },
+    {
+     "id": "G06",
+     "rule": "R13",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 32,
+     "top": [
+      "def:WoDispatchedPastDue",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:sum",
+      "cls:Repair:sum",
+      "cls:WorkOrder:props1",
+      "def:JointWithOpenInspection",
+      "cls:NonConformance:sum",
+      "def:OpenInspectionRequirement"
+     ]
+    },
+    {
+     "id": "G07",
+     "rule": "R15",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:WoDispatchedPastDue",
+      "cls:WorkOrder:props2",
+      "cls:WorkOrder:props1",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:sum",
+      "cls:Unit:props1",
+      "cls:ProductionPlan:props1",
+      "cls:WeldRecord:sum"
+     ]
+    },
+    {
+     "id": "G08",
+     "rule": "R16",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:LatePoLine",
+      "cls:Item:sum",
+      "cls:Unit:sum",
+      "cls:SupplierDelivery:sum",
+      "cls:PurchaseOrderLine:sum",
+      "cls:PurchaseOrderLine:props1",
+      "cls:WbsTask:props2",
+      "cls:SupplierDelivery:props1"
+     ]
+    },
+    {
+     "id": "G09",
+     "rule": "R17",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 6,
+     "top": [
+      "cls:Judgement:props1",
+      "cls:WbsTask:sum",
+      "cls:Unit:sum",
+      "cls:Inspection:sum2",
+      "def:DelayedProjectPms",
+      "def:DelayedTaskPms",
+      "cls:Item:sum",
+      "cls:ProductionPlan:sum"
+     ]
+    },
+    {
+     "id": "G10",
+     "rule": "R19",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:DelayedProjectPms",
+      "def:SlowTaskPms",
+      "cls:Project:sum",
+      "cls:WbsTask:sum",
+      "cls:Unit:sum",
+      "def:DelayedTaskPms",
+      "cls:Project:props1",
+      "cls:Item:sum"
+     ]
+    },
+    {
+     "id": "G11",
+     "rule": "R22",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:Unit:sum",
+      "cls:NonConformance:sum2",
+      "def:CurrentProjectRev",
+      "cls:Project:props1",
+      "cls:ProductionPlan:sum",
+      "cls:Unit:props1",
+      "cls:Project:props2",
+      "cls:WbsTask:sum"
+     ]
+    },
+    {
+     "id": "G12",
+     "rule": "R51",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 2,
+     "top": [
+      "cls:Employee:sum",
+      "cls:BusinessPartner:sum",
+      "cls:BusinessPartner:props1",
+      "cls:Lot:sum",
+      "cls:PurchaseOrderLine:sum",
+      "cls:SupplierDelivery:sum",
+      "cls:Judgement:props1",
+      "cls:WorkResult:props1"
+     ]
+    },
+    {
+     "id": "G13",
+     "rule": "R25",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 5,
+     "top": [
+      "cls:WeldPass:sum",
+      "cls:Welder:props1",
+      "cls:WeldRecord:sum",
+      "cls:WeldJoint:sum",
+      "cls:Employee:props1",
+      "cls:Welder:sum",
+      "def:ConfirmedInspection",
+      "cls:Inspection:sum2"
+     ]
+    },
+    {
+     "id": "G14",
+     "rule": "R53",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 2,
+     "top": [
+      "def:WeldDoneJointRev",
+      "cls:Item:sum",
+      "cls:Item:props1",
+      "cls:IdTag:sum",
+      "cls:MaterialIssue:sum",
+      "cls:Lot:sum",
+      "cls:Unit:sum",
+      "cls:WorkOrder:props2"
+     ]
+    },
+    {
+     "id": "G15",
+     "rule": "R61",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:WorkOrder:sum2",
+      "cls:NonConformance:sum",
+      "cls:NonConformance:sum2",
+      "cls:Repair:sum",
+      "def:OpenNcrMes",
+      "cls:Inspection:sum",
+      "cls:Judgement:props1",
+      "cls:NonConformance:props1"
+     ]
+    },
+    {
+     "id": "G16",
+     "rule": "R65",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:WorkResult:props1",
+      "cls:WorkResult:sum",
+      "cls:MillCertificate:sum",
+      "def:DelayedTaskPms",
+      "cls:NonConformance:sum",
+      "cls:NonConformance:sum2",
+      "cls:WeldJoint:sum",
+      "cls:WorkOrder:sum2"
+     ]
+    }
+   ]
+  },
+  "vector": {
+   "n": 16,
+   "hit_at_k": 0.8125,
+   "hits": 13,
+   "mrr": 0.615292,
+   "per_question": [
+    {
+     "id": "G01",
+     "rule": "R04",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 3,
+     "top": [
+      "def:WeldDoneJointRev",
+      "def:ConfirmedInspection",
+      "def:AwaitingInspectionWeldJoint",
+      "cls:NdeJointResult:sum",
+      "cls:WeldRecord:sum",
+      "def:PassedWeldJoint",
+      "def:JointWithOpenInspection",
+      "cls:WeldJoint:sum"
+     ]
+    },
+    {
+     "id": "G02",
+     "rule": "R07",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 7,
+     "top": [
+      "def:ConfirmedInspection",
+      "cls:InspectionRequirement:sum",
+      "def:AwaitingInspectionWeldJoint",
+      "def:JointWithOpenInspection",
+      "def:PassedWeldJoint",
+      "cls:NdeJointResult:sum",
+      "def:OpenInspectionRequirement",
+      "cls:Inspection:sum2"
+     ]
+    },
+    {
+     "id": "G03",
+     "rule": "R06",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 23,
+     "top": [
+      "def:PassedWeldJoint",
+      "def:ConfirmedInspection",
+      "def:WeldDoneJointRev",
+      "cls:Heat:props1",
+      "def:AwaitingInspectionWeldJoint",
+      "cls:WeldRecord:sum",
+      "cls:WeldJoint:props1",
+      "cls:NdeJointResult:sum"
+     ]
+    },
+    {
+     "id": "G04",
+     "rule": "R02",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 8,
+     "top": [
+      "cls:WeldJoint:sum",
+      "def:WeldDoneJointRev",
+      "cls:WorkOrder:sum2",
+      "cls:Repair:sum",
+      "cls:WeldRecord:sum",
+      "def:NotStartedWeldJoint",
+      "cls:WorkOrder:sum",
+      "def:ValidWeldJoint"
+     ]
+    },
+    {
+     "id": "G05",
+     "rule": "R09",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 2,
+     "top": [
+      "cls:WeldJoint:sum",
+      "def:WeldDoneJointRev",
+      "def:JointWithOpenInspection",
+      "cls:WeldJoint:props1",
+      "cls:Repair:sum",
+      "def:AwaitingInspectionWeldJoint",
+      "cls:WeldRecord:sum",
+      "def:OpenRepair"
+     ]
+    },
+    {
+     "id": "G06",
+     "rule": "R13",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 10,
+     "top": [
+      "def:WoDispatchedPastDue",
+      "cls:WorkOrder:sum2",
+      "cls:Repair:sum",
+      "cls:WorkOrder:props1",
+      "def:WeldDoneJointRev",
+      "def:DelayedTaskPms",
+      "cls:WorkOrder:sum",
+      "cls:WorkResult:sum"
+     ]
+    },
+    {
+     "id": "G07",
+     "rule": "R15",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:WoDispatchedPastDue",
+      "cls:WorkOrder:props1",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:props2",
+      "def:ConfirmedInspection",
+      "def:DelayedTaskPms",
+      "cls:Unit:props1",
+      "cls:WorkOrder:sum"
+     ]
+    },
+    {
+     "id": "G08",
+     "rule": "R16",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:LatePoLine",
+      "cls:PurchaseOrderLine:props1",
+      "def:DelayedTaskPms",
+      "def:AtRiskUnit",
+      "cls:PurchaseOrderLine:sum",
+      "def:DelayedProjectPms",
+      "def:WoDispatchedPastDue",
+      "def:SlowTaskPms"
+     ]
+    },
+    {
+     "id": "G09",
+     "rule": "R17",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 2,
+     "top": [
+      "def:DelayedProjectPms",
+      "def:DelayedTaskPms",
+      "def:SlowTaskPms",
+      "cls:Project:props2",
+      "cls:Project:props1",
+      "def:WoDispatchedPastDue",
+      "cls:ProductionPlan:sum",
+      "def:WeldDoneJointRev"
+     ]
+    },
+    {
+     "id": "G10",
+     "rule": "R19",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:DelayedProjectPms",
+      "def:DelayedTaskPms",
+      "def:SlowTaskPms",
+      "def:WoDispatchedPastDue",
+      "def:WeldDoneJointRev",
+      "cls:ProductionPlan:sum",
+      "cls:Project:props2",
+      "cls:Project:props1"
+     ]
+    },
+    {
+     "id": "G11",
+     "rule": "R22",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:Unit:sum",
+      "cls:Unit:props1",
+      "cls:Project:props1",
+      "def:WoDispatchedPastDue",
+      "cls:Project:props2",
+      "def:AtRiskUnit",
+      "cls:ProductionPlan:props1",
+      "cls:Item:sum"
+     ]
+    },
+    {
+     "id": "G12",
+     "rule": "R51",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:BusinessPartner:sum",
+      "cls:BusinessPartner:props1",
+      "cls:Employee:sum",
+      "cls:WorkResult:sum",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:sum",
+      "cls:Item:sum",
+      "cls:InspectionItem:sum"
+     ]
+    },
+    {
+     "id": "G13",
+     "rule": "R25",
+     "kind": "class",
+     "hit": false,
+     "first_rank": 10,
+     "top": [
+      "cls:Inspection:props2",
+      "cls:Lot:props1",
+      "cls:Welder:props1",
+      "def:NotStartedWeldJoint",
+      "cls:Welder:sum",
+      "cls:WorkOrder:props1",
+      "cls:WeldRecord:props1",
+      "cls:InspectionItem:sum"
+     ]
+    },
+    {
+     "id": "G14",
+     "rule": "R53",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:Item:sum",
+      "cls:WorkResult:sum",
+      "cls:Lot:sum",
+      "cls:InspectionItem:sum",
+      "cls:Item:props1",
+      "cls:Lot:props1",
+      "cls:DefectType:sum",
+      "cls:MaterialIssue:sum"
+     ]
+    },
+    {
+     "id": "G15",
+     "rule": "R61",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:WorkOrder:sum2",
+      "def:OpenNcrMes",
+      "cls:NonConformance:sum2",
+      "cls:NonConformance:sum",
+      "cls:NonConformance:props2",
+      "cls:NonConformance:props1",
+      "cls:DefectType:sum",
+      "cls:WorkOrder:sum"
+     ]
+    },
+    {
+     "id": "G16",
+     "rule": "R65",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:WorkResult:sum",
+      "cls:WorkOrder:sum",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:props1",
+      "cls:WorkOrder:props2",
+      "cls:WorkResult:props1",
+      "cls:IdTag:sum",
+      "cls:Inspection:props2"
+     ]
+    }
+   ]
+  },
+  "hybrid": {
+   "n": 16,
+   "hit_at_k": 0.8125,
+   "hits": 13,
+   "mrr": 0.598725,
+   "per_question": [
+    {
+     "id": "G01",
+     "rule": "R04",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 11,
+     "top": [
+      "cls:InspectionRequirement:sum",
+      "cls:WeldJoint:sum",
+      "cls:NdeJointResult:sum",
+      "cls:Repair:sum",
+      "def:ConfirmedInspection",
+      "def:WeldDoneJointRev",
+      "cls:WeldRecord:sum",
+      "def:ValidWeldJoint"
+     ]
+    },
+    {
+     "id": "G02",
+     "rule": "R07",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 4,
+     "top": [
+      "cls:InspectionRequirement:sum",
+      "def:ConfirmedInspection",
+      "cls:Inspection:sum2",
+      "def:OpenInspectionRequirement",
+      "def:JointWithOpenInspection",
+      "def:AwaitingInspectionWeldJoint",
+      "cls:NdeJointResult:sum",
+      "def:PassedWeldJoint"
+     ]
+    },
+    {
+     "id": "G03",
+     "rule": "R06",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 12,
+     "top": [
+      "def:PassedWeldJoint",
+      "cls:WeldJoint:props1",
+      "cls:WeldJoint:sum",
+      "cls:Unit:sum",
+      "def:AwaitingInspectionWeldJoint",
+      "def:OpenInspectionRequirement",
+      "def:ConfirmedInspection",
+      "def:WeldDoneJointRev"
+     ]
+    },
+    {
+     "id": "G04",
+     "rule": "R02",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 7,
+     "top": [
+      "cls:WeldJoint:sum",
+      "cls:WorkOrder:sum2",
+      "cls:WeldRecord:sum",
+      "cls:WorkOrder:sum",
+      "cls:Repair:sum",
+      "def:WeldDoneJointRev",
+      "def:ValidWeldJoint",
+      "cls:IdTag:sum"
+     ]
+    },
+    {
+     "id": "G05",
+     "rule": "R09",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 4,
+     "top": [
+      "cls:WeldJoint:sum",
+      "cls:Repair:sum",
+      "cls:WeldRecord:sum",
+      "def:WeldDoneJointRev",
+      "def:ValidWeldJoint",
+      "cls:WorkOrder:sum2",
+      "cls:WeldJoint:props1",
+      "def:AwaitingInspectionWeldJoint"
+     ]
+    },
+    {
+     "id": "G06",
+     "rule": "R13",
+     "kind": "def",
+     "hit": false,
+     "first_rank": 16,
+     "top": [
+      "def:WoDispatchedPastDue",
+      "cls:WorkOrder:sum2",
+      "cls:Repair:sum",
+      "cls:WorkOrder:props1",
+      "cls:WorkOrder:sum",
+      "def:OpenInspectionRequirement",
+      "def:JointWithOpenInspection",
+      "cls:WorkResult:sum"
+     ]
+    },
+    {
+     "id": "G07",
+     "rule": "R15",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:WoDispatchedPastDue",
+      "cls:WorkOrder:props1",
+      "cls:WorkOrder:props2",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:sum",
+      "cls:Unit:props1",
+      "cls:ProductionPlan:props1",
+      "cls:WorkResult:sum"
+     ]
+    },
+    {
+     "id": "G08",
+     "rule": "R16",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:LatePoLine",
+      "cls:PurchaseOrderLine:props1",
+      "cls:PurchaseOrderLine:sum",
+      "cls:SupplierDelivery:sum",
+      "def:AtRiskUnit",
+      "cls:Unit:sum",
+      "def:DelayedProjectPms",
+      "cls:SupplierDelivery:props1"
+     ]
+    },
+    {
+     "id": "G09",
+     "rule": "R17",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 2,
+     "top": [
+      "def:DelayedProjectPms",
+      "def:DelayedTaskPms",
+      "cls:Unit:sum",
+      "cls:Project:props1",
+      "cls:ProductionPlan:sum",
+      "cls:WbsTask:sum",
+      "cls:Project:sum",
+      "cls:Item:sum"
+     ]
+    },
+    {
+     "id": "G10",
+     "rule": "R19",
+     "kind": "def",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "def:DelayedProjectPms",
+      "def:SlowTaskPms",
+      "def:DelayedTaskPms",
+      "cls:Project:sum",
+      "cls:Project:props1",
+      "cls:Unit:sum",
+      "cls:ProductionPlan:sum",
+      "cls:Item:sum"
+     ]
+    },
+    {
+     "id": "G11",
+     "rule": "R22",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:Unit:sum",
+      "cls:Project:props1",
+      "cls:Unit:props1",
+      "cls:Project:props2",
+      "cls:NonConformance:sum2",
+      "cls:ProductionPlan:sum",
+      "cls:ProductionPlan:props1",
+      "cls:Item:sum"
+     ]
+    },
+    {
+     "id": "G12",
+     "rule": "R51",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:BusinessPartner:sum",
+      "cls:Employee:sum",
+      "cls:BusinessPartner:props1",
+      "cls:Lot:sum",
+      "cls:WorkResult:sum",
+      "cls:PurchaseOrderLine:sum",
+      "cls:WorkOrder:sum",
+      "cls:WorkOrder:sum2"
+     ]
+    },
+    {
+     "id": "G13",
+     "rule": "R25",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 5,
+     "top": [
+      "cls:Welder:props1",
+      "cls:Welder:sum",
+      "def:NotStartedWeldJoint",
+      "cls:WeldPass:sum",
+      "cls:Employee:sum",
+      "cls:WeldRecord:sum",
+      "cls:WeldJoint:sum",
+      "cls:WeldRecord:props1"
+     ]
+    },
+    {
+     "id": "G14",
+     "rule": "R53",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:Item:sum",
+      "cls:Item:props1",
+      "cls:Lot:sum",
+      "cls:MaterialIssue:sum",
+      "cls:IdTag:sum",
+      "cls:WorkOrder:props2",
+      "cls:WorkResult:sum",
+      "cls:MaterialIssue:props1"
+     ]
+    },
+    {
+     "id": "G15",
+     "rule": "R61",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:WorkOrder:sum2",
+      "cls:NonConformance:sum",
+      "cls:NonConformance:sum2",
+      "def:OpenNcrMes",
+      "cls:NonConformance:props1",
+      "cls:WorkOrder:sum",
+      "cls:Repair:sum",
+      "def:OpenNcrPms"
+     ]
+    },
+    {
+     "id": "G16",
+     "rule": "R65",
+     "kind": "class",
+     "hit": true,
+     "first_rank": 1,
+     "top": [
+      "cls:WorkResult:sum",
+      "cls:WorkResult:props1",
+      "cls:WorkOrder:sum2",
+      "cls:WorkOrder:props1",
+      "cls:WeldJoint:sum",
+      "cls:WorkOrder:sum",
+      "cls:NonConformance:sum",
+      "cls:WorkOrder:props2"
+     ]
+    }
+   ]
+  }
+ }
+}

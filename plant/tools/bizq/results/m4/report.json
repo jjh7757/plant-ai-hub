@@ -1,0 +1,7326 @@
+{
+ "runs_collected": 680,
+ "runs_expected": 680,
+ "clients": {
+  "live": 680
+ },
+ "part2_target16": {
+  "questions": 16,
+  "used": 16,
+  "mean_d": 0.025,
+  "p": 0.5,
+  "mean_rate_A2": 0.9125,
+  "mean_rate_D": 0.9375,
+  "verdict": "같다"
+ },
+ "part2_trap8": {
+  "questions": 8,
+  "used": 8,
+  "mean_d": 0.05,
+  "p": 0.75,
+  "mean_rate_A2": 0.825,
+  "mean_rate_D": 0.875
+ },
+ "part3_all44": {
+  "questions": 44,
+  "used": 44,
+  "mean_d": -0.045455,
+  "p": 0.078125,
+  "mean_rate_A2": 0.9,
+  "mean_rate_D": 0.854545,
+  "verdict": "범위 밖을 해치지 않는다"
+ },
+ "part3_inside13": {
+  "questions": 13,
+  "used": 13,
+  "mean_d": -0.076923,
+  "p": 0.5,
+  "mean_rate_A2": 0.953846,
+  "mean_rate_D": 0.876923
+ },
+ "part3_outside31": {
+  "questions": 31,
+  "used": 31,
+  "mean_d": -0.032258,
+  "p": 0.3125,
+  "mean_rate_A2": 0.877419,
+  "mean_rate_D": 0.845161
+ },
+ "part1_dev24": {
+  "questions": 0,
+  "used": 0,
+  "mean_d": null,
+  "p": null,
+  "mean_rate_A2": null,
+  "mean_rate_D": null
+ },
+ "trap_note": null,
+ "per_question": {
+  "G01": {
+   "correct": {
+    "A2": 4,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.8,
+    "D": 1.0
+   },
+   "d": 0.2
+  },
+  "G02": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G03": {
+   "correct": {
+    "A2": 4,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.8,
+    "D": 1.0
+   },
+   "d": 0.2
+  },
+  "G04": {
+   "correct": {
+    "A2": 0,
+    "D": 0
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.0,
+    "D": 0.0
+   },
+   "d": 0.0
+  },
+  "G05": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G06": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G07": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G08": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G09": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G10": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G11": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G12": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G13": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G14": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G15": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "G16": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "H01": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "H02": {
+   "correct": {
+    "A2": 4,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.8,
+    "D": 1.0
+   },
+   "d": 0.2
+  },
+  "H03": {
+   "correct": {
+    "A2": 1,
+    "D": 0
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.2,
+    "D": 0.0
+   },
+   "d": -0.2
+  },
+  "H04": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "H05": {
+   "correct": {
+    "A2": 3,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.6,
+    "D": 1.0
+   },
+   "d": 0.4
+  },
+  "H06": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "H07": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "H08": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N01": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N02": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N03": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N04": {
+   "correct": {
+    "A2": 0,
+    "D": 0
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.0,
+    "D": 0.0
+   },
+   "d": 0.0
+  },
+  "N05": {
+   "correct": {
+    "A2": 4,
+    "D": 1
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.8,
+    "D": 0.2
+   },
+   "d": -0.6
+  },
+  "N06": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N07": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N08": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N09": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N10": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N11": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N12": {
+   "correct": {
+    "A2": 0,
+    "D": 0
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.0,
+    "D": 0.0
+   },
+   "d": 0.0
+  },
+  "N13": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N14": {
+   "correct": {
+    "A2": 2,
+    "D": 0
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.4,
+    "D": 0.0
+   },
+   "d": -0.4
+  },
+  "N15": {
+   "correct": {
+    "A2": 1,
+    "D": 0
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.2,
+    "D": 0.0
+   },
+   "d": -0.2
+  },
+  "N16": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N17": {
+   "correct": {
+    "A2": 5,
+    "D": 4
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 0.8
+   },
+   "d": -0.2
+  },
+  "N18": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N19": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N20": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N21": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N22": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N23": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N24": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N25": {
+   "correct": {
+    "A2": 4,
+    "D": 4
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.8,
+    "D": 0.8
+   },
+   "d": 0.0
+  },
+  "N26": {
+   "correct": {
+    "A2": 4,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.8,
+    "D": 1.0
+   },
+   "d": 0.2
+  },
+  "N27": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N28": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N29": {
+   "correct": {
+    "A2": 3,
+    "D": 2
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 0.6,
+    "D": 0.4
+   },
+   "d": -0.2
+  },
+  "N30": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N31": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N32": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N33": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N34": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N35": {
+   "correct": {
+    "A2": 5,
+    "D": 2
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 0.4
+   },
+   "d": -0.6
+  },
+  "N36": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N37": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N38": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N39": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N40": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N41": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N42": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N43": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  },
+  "N44": {
+   "correct": {
+    "A2": 5,
+    "D": 5
+   },
+   "n": {
+    "A2": 5,
+    "D": 5
+   },
+   "rate": {
+    "A2": 1.0,
+    "D": 1.0
+   },
+   "d": 0.0
+  }
+ },
+ "by_cond": {
+  "A2": {
+   "runs": 340,
+   "unfinished_runs": 0,
+   "verdicts": {
+    "correct": 284,
+    "wrong_result": 32,
+    "correct_no_answer": 20,
+    "no_answer_on_answerable": 4
+   },
+   "status": {
+    "end_turn": 340
+   },
+   "no_answer_or_missing_runs": 24,
+   "fabricated": 0,
+   "schema_hallucination_query_log": {
+    "queries": 2719,
+    "errors": 488,
+    "no_such_table": 15,
+    "no_such_column": 465,
+    "schema_hallucination": 480
+   },
+   "final_sql_schema_hallucination": 0,
+   "per_run": {
+    "cost_usd": 0.006153,
+    "requests": 7.43,
+    "seconds": 14.77,
+    "sql": 6.66,
+    "looks": 6.32,
+    "concept": 0.0,
+    "db_queries(sql+tables+describe+sample)": 12.98
+   },
+   "tokens": {
+    "input": 6366,
+    "cache_write": 8046720,
+    "cache_read": 50751755,
+    "output": 930733
+   },
+   "cost_usd": 2.0919,
+   "review": {
+    "reviewed_runs": 316,
+    "맞음→틀림": 4,
+    "틀림→맞음": 0,
+    "그대로": 312
+   },
+   "alerts": {
+    "runs_with_alerts": 0,
+    "alerts": 0,
+    "by_kind": {},
+    "false_alert_runs(첫 답이 이미 맞음)": 0,
+    "false_alert_by_kind": {}
+   },
+   "wrong_branches": {
+    "naive와 같음": 4,
+    "코드값 미해석": 0,
+    "0·빈 행을 더함": 20,
+    "그 밖": 8
+   }
+  },
+  "D": {
+   "runs": 340,
+   "unfinished_runs": 0,
+   "verdicts": {
+    "correct": 278,
+    "correct_no_answer": 20,
+    "wrong_result": 41,
+    "no_answer_on_answerable": 1
+   },
+   "status": {
+    "end_turn": 340
+   },
+   "no_answer_or_missing_runs": 21,
+   "fabricated": 0,
+   "schema_hallucination_query_log": {
+    "queries": 2305,
+    "errors": 426,
+    "no_such_table": 6,
+    "no_such_column": 416,
+    "schema_hallucination": 422
+   },
+   "final_sql_schema_hallucination": 0,
+   "per_run": {
+    "cost_usd": 0.005203,
+    "requests": 7.32,
+    "seconds": 14.64,
+    "sql": 5.34,
+    "looks": 4.3,
+    "concept": 2.04,
+    "db_queries(sql+tables+describe+sample)": 9.64
+   },
+   "tokens": {
+    "input": 6294,
+    "cache_write": 7034906,
+    "cache_read": 49273857,
+    "output": 792839
+   },
+   "cost_usd": 1.7692,
+   "review": {
+    "reviewed_runs": 319,
+    "맞음→틀림": 3,
+    "틀림→맞음": 1,
+    "그대로": 315
+   },
+   "alerts": {
+    "runs_with_alerts": 37,
+    "alerts": 38,
+    "by_kind": {
+     "def": 38
+    },
+    "false_alert_runs(첫 답이 이미 맞음)": 34,
+    "false_alert_by_kind": {
+     "def": 35
+    }
+   },
+   "wrong_branches": {
+    "naive와 같음": 4,
+    "코드값 미해석": 0,
+    "0·빈 행을 더함": 28,
+    "그 밖": 9
+   }
+  }
+ },
+ "total_cost_usd": 3.8611,
+ "runs": [
+  {
+   "run_id": "H04-A2-3",
+   "id": "H04",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-D-4",
+   "id": "N03",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-A2-4",
+   "id": "G14",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-D-4",
+   "id": "N13",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-D-4",
+   "id": "G10",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-D-3",
+   "id": "N43",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-A2-1",
+   "id": "H04",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-D-1",
+   "id": "N23",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-A2-4",
+   "id": "N06",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-D-4",
+   "id": "G07",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-D-1",
+   "id": "N10",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-A2-3",
+   "id": "N08",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-A2-1",
+   "id": "H01",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-D-4",
+   "id": "N11",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-A2-2",
+   "id": "N12",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-D-2",
+   "id": "N21",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-D-1",
+   "id": "N08",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-D-3",
+   "id": "N34",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-D-4",
+   "id": "N30",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-D-5",
+   "id": "N34",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-D-5",
+   "id": "N27",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-A2-1",
+   "id": "N44",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-D-1",
+   "id": "G01",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-D-2",
+   "id": "H01",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-D-5",
+   "id": "N16",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-A2-3",
+   "id": "N19",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-D-4",
+   "id": "N32",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-A2-3",
+   "id": "H05",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-A2-4",
+   "id": "N38",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-D-3",
+   "id": "G06",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-D-1",
+   "id": "N42",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-A2-5",
+   "id": "G04",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-A2-3",
+   "id": "N43",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-D-3",
+   "id": "G10",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-D-3",
+   "id": "N35",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-D-4",
+   "id": "G16",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-A2-4",
+   "id": "G15",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-D-3",
+   "id": "H08",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-D-3",
+   "id": "G08",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-A2-1",
+   "id": "N30",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-D-3",
+   "id": "N37",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-D-5",
+   "id": "G08",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-D-2",
+   "id": "N32",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-A2-3",
+   "id": "N04",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-A2-3",
+   "id": "H01",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-A2-3",
+   "id": "G10",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-D-4",
+   "id": "N20",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-D-1",
+   "id": "G08",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-D-4",
+   "id": "N07",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-D-5",
+   "id": "G12",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-A2-4",
+   "id": "G07",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-A2-5",
+   "id": "N01",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-A2-4",
+   "id": "G11",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-A2-5",
+   "id": "N38",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-D-2",
+   "id": "H02",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-D-4",
+   "id": "N34",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-A2-1",
+   "id": "N41",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-A2-1",
+   "id": "G07",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-A2-3",
+   "id": "G14",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-A2-1",
+   "id": "N21",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-A2-4",
+   "id": "N19",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-D-3",
+   "id": "H01",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-D-4",
+   "id": "G02",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-D-4",
+   "id": "G09",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-D-1",
+   "id": "N15",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-A2-2",
+   "id": "N26",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-D-5",
+   "id": "G15",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-D-1",
+   "id": "N40",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-D-1",
+   "id": "N18",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-D-4",
+   "id": "N33",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-A2-1",
+   "id": "H08",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-A2-4",
+   "id": "G05",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-D-1",
+   "id": "N28",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-D-2",
+   "id": "G02",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-D-4",
+   "id": "N24",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-A2-2",
+   "id": "G14",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-D-1",
+   "id": "N03",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-D-5",
+   "id": "N21",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-D-2",
+   "id": "N29",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-D-4",
+   "id": "G06",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-D-1",
+   "id": "G15",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-D-1",
+   "id": "H05",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-A2-1",
+   "id": "N13",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-D-2",
+   "id": "G13",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-D-4",
+   "id": "N23",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-D-2",
+   "id": "G11",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-A2-1",
+   "id": "G12",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-D-3",
+   "id": "N02",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-A2-4",
+   "id": "G08",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-A2-5",
+   "id": "N14",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-D-1",
+   "id": "N29",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-D-2",
+   "id": "N44",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-A2-4",
+   "id": "N35",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-A2-3",
+   "id": "N36",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-A2-5",
+   "id": "N08",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-D-5",
+   "id": "H01",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-D-5",
+   "id": "N09",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-A2-2",
+   "id": "N35",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-D-5",
+   "id": "N14",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-A2-4",
+   "id": "H07",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-A2-2",
+   "id": "N30",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-D-1",
+   "id": "N26",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-A2-2",
+   "id": "G11",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-D-5",
+   "id": "N12",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-A2-2",
+   "id": "N09",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-A2-1",
+   "id": "G03",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-A2-5",
+   "id": "G14",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-A2-4",
+   "id": "H05",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-A2-3",
+   "id": "N27",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-A2-5",
+   "id": "N26",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-A2-5",
+   "id": "H02",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-D-5",
+   "id": "N13",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-A2-3",
+   "id": "G16",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-A2-5",
+   "id": "N03",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-D-4",
+   "id": "H08",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-D-2",
+   "id": "N36",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-A2-5",
+   "id": "G08",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-D-4",
+   "id": "N15",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-D-2",
+   "id": "N16",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-D-1",
+   "id": "H08",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-A2-4",
+   "id": "G16",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-A2-3",
+   "id": "N34",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-D-2",
+   "id": "N31",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-A2-1",
+   "id": "H05",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-A2-3",
+   "id": "G12",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-D-4",
+   "id": "G11",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-A2-5",
+   "id": "G02",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-A2-3",
+   "id": "N40",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-D-5",
+   "id": "G01",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-D-5",
+   "id": "G10",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-D-1",
+   "id": "G03",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-D-1",
+   "id": "N07",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-D-1",
+   "id": "N33",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-A2-5",
+   "id": "G13",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-D-1",
+   "id": "G05",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-D-2",
+   "id": "G06",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-D-3",
+   "id": "G01",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-D-1",
+   "id": "N30",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-A2-1",
+   "id": "G02",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-A2-5",
+   "id": "N12",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-A2-2",
+   "id": "G13",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-D-2",
+   "id": "G10",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-A2-3",
+   "id": "N16",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-D-3",
+   "id": "H05",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-A2-1",
+   "id": "G06",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-D-3",
+   "id": "H03",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-D-3",
+   "id": "G09",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-A2-4",
+   "id": "N37",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-D-4",
+   "id": "G15",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-A2-4",
+   "id": "N33",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-D-1",
+   "id": "G12",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-D-2",
+   "id": "H03",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-A2-4",
+   "id": "N11",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-A2-2",
+   "id": "G09",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-A2-2",
+   "id": "G06",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-D-2",
+   "id": "N17",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-A2-4",
+   "id": "G02",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-A2-1",
+   "id": "N29",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-A2-5",
+   "id": "N30",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-D-3",
+   "id": "G03",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-A2-1",
+   "id": "G08",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-A2-2",
+   "id": "N06",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-A2-1",
+   "id": "N36",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-D-2",
+   "id": "N20",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-A2-3",
+   "id": "H06",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-D-2",
+   "id": "G05",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-D-2",
+   "id": "G03",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-A2-2",
+   "id": "H08",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-A2-1",
+   "id": "N22",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-A2-5",
+   "id": "N02",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-D-2",
+   "id": "N03",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-D-3",
+   "id": "H07",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-A2-1",
+   "id": "N09",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-A2-3",
+   "id": "N21",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-D-3",
+   "id": "N04",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-A2-5",
+   "id": "N31",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-A2-4",
+   "id": "N39",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-D-3",
+   "id": "G11",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-D-1",
+   "id": "G14",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-A2-5",
+   "id": "G06",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-D-2",
+   "id": "N22",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-A2-3",
+   "id": "N38",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-D-1",
+   "id": "G10",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-A2-1",
+   "id": "G16",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-D-2",
+   "id": "N25",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-A2-4",
+   "id": "H02",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-D-1",
+   "id": "N09",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-A2-1",
+   "id": "N28",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-A2-4",
+   "id": "G12",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-A2-1",
+   "id": "N27",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-A2-1",
+   "id": "N01",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-D-1",
+   "id": "N34",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-A2-2",
+   "id": "N33",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-D-5",
+   "id": "G11",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-A2-5",
+   "id": "G03",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-A2-3",
+   "id": "G02",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-D-5",
+   "id": "N43",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-A2-5",
+   "id": "N11",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-D-4",
+   "id": "N36",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-A2-2",
+   "id": "H01",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-D-5",
+   "id": "H04",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-A2-1",
+   "id": "G01",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-A2-2",
+   "id": "G12",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-D-1",
+   "id": "G06",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-A2-5",
+   "id": "G10",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-A2-5",
+   "id": "N43",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-A2-5",
+   "id": "N20",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-D-4",
+   "id": "N26",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-A2-2",
+   "id": "H07",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-D-4",
+   "id": "N28",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-A2-4",
+   "id": "N36",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-D-5",
+   "id": "N39",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-A2-1",
+   "id": "G09",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-D-2",
+   "id": "N30",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-D-3",
+   "id": "N42",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-D-4",
+   "id": "G14",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-D-5",
+   "id": "H06",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-D-5",
+   "id": "N31",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-D-1",
+   "id": "N27",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-A2-3",
+   "id": "N18",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-A2-3",
+   "id": "G09",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-D-1",
+   "id": "N01",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-A2-5",
+   "id": "H04",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-A2-4",
+   "id": "N05",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-A2-2",
+   "id": "N05",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-D-2",
+   "id": "N19",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-D-2",
+   "id": "G15",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-A2-1",
+   "id": "N33",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-D-5",
+   "id": "N05",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-A2-4",
+   "id": "N31",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-D-4",
+   "id": "N05",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-D-4",
+   "id": "G13",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-D-4",
+   "id": "N19",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-A2-2",
+   "id": "N13",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-A2-2",
+   "id": "N01",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-D-5",
+   "id": "N30",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-D-2",
+   "id": "G12",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-A2-1",
+   "id": "N15",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-A2-5",
+   "id": "H05",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "no_answer_on_answerable",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-D-5",
+   "id": "N04",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-D-1",
+   "id": "N37",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-D-1",
+   "id": "N25",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "no_answer_on_answerable",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-A2-3",
+   "id": "G05",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-A2-5",
+   "id": "N09",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-A2-4",
+   "id": "N40",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-A2-2",
+   "id": "N10",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-A2-2",
+   "id": "H04",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-D-2",
+   "id": "G14",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-A2-3",
+   "id": "N07",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-A2-1",
+   "id": "G04",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-D-1",
+   "id": "H04",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-D-1",
+   "id": "N22",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-A2-3",
+   "id": "G07",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-D-1",
+   "id": "N44",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-D-5",
+   "id": "G07",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-A2-5",
+   "id": "N10",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-D-2",
+   "id": "G04",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-A2-4",
+   "id": "N17",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-A2-5",
+   "id": "G05",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-A2-1",
+   "id": "N42",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-A2-3",
+   "id": "G13",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-A2-1",
+   "id": "G13",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-A2-5",
+   "id": "N18",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-A2-3",
+   "id": "N24",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-A2-5",
+   "id": "H07",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-D-1",
+   "id": "N19",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-D-2",
+   "id": "N01",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-D-4",
+   "id": "G04",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-A2-4",
+   "id": "G09",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-D-1",
+   "id": "N32",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-A2-3",
+   "id": "N10",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-A2-4",
+   "id": "N22",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-A2-4",
+   "id": "N27",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-A2-4",
+   "id": "N01",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-D-5",
+   "id": "N32",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-A2-2",
+   "id": "G07",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-D-3",
+   "id": "N16",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-D-5",
+   "id": "G14",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-D-2",
+   "id": "G08",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-A2-5",
+   "id": "N21",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-D-5",
+   "id": "N18",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-D-1",
+   "id": "H07",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-D-1",
+   "id": "N35",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-D-4",
+   "id": "N17",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-D-2",
+   "id": "H06",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-A2-2",
+   "id": "N25",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-D-5",
+   "id": "N23",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-A2-1",
+   "id": "N20",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-A2-1",
+   "id": "H06",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-A2-4",
+   "id": "H01",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-D-5",
+   "id": "N07",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-A2-2",
+   "id": "N08",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-A2-4",
+   "id": "N04",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-D-4",
+   "id": "G12",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-D-5",
+   "id": "N24",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-D-3",
+   "id": "H02",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-D-5",
+   "id": "G02",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-D-1",
+   "id": "H06",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-D-4",
+   "id": "G05",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-D-2",
+   "id": "N41",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-D-4",
+   "id": "N40",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-D-3",
+   "id": "N06",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-A2-2",
+   "id": "N41",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-D-3",
+   "id": "N13",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-A2-2",
+   "id": "G03",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-A2-2",
+   "id": "H02",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-A2-3",
+   "id": "N06",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-D-2",
+   "id": "G09",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-A2-1",
+   "id": "N12",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-D-3",
+   "id": "G04",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-D-1",
+   "id": "G07",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-A2-1",
+   "id": "N16",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-D-1",
+   "id": "N38",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-A2-1",
+   "id": "G05",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-A2-3",
+   "id": "H02",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-A2-5",
+   "id": "N37",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-D-3",
+   "id": "N03",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-A2-1",
+   "id": "G14",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-A2-4",
+   "id": "N07",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-D-3",
+   "id": "H06",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-A2-5",
+   "id": "N36",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-A2-2",
+   "id": "G08",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-D-4",
+   "id": "N22",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-A2-4",
+   "id": "N08",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-D-3",
+   "id": "N12",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-D-5",
+   "id": "N03",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-D-4",
+   "id": "N38",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-A2-1",
+   "id": "G11",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-D-1",
+   "id": "N16",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-D-2",
+   "id": "N13",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-D-4",
+   "id": "N43",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-D-5",
+   "id": "G16",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-A2-5",
+   "id": "G07",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-D-5",
+   "id": "N36",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-D-1",
+   "id": "N11",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-A2-5",
+   "id": "N34",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-A2-5",
+   "id": "N42",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-D-2",
+   "id": "H04",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-D-1",
+   "id": "N02",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-D-3",
+   "id": "N41",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-D-4",
+   "id": "H05",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-A2-3",
+   "id": "G15",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-A2-4",
+   "id": "H08",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-D-4",
+   "id": "N35",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-A2-3",
+   "id": "N13",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-D-5",
+   "id": "N33",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-D-5",
+   "id": "H08",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-A2-2",
+   "id": "N31",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-D-5",
+   "id": "G03",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-A2-3",
+   "id": "N09",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-D-4",
+   "id": "G03",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-A2-2",
+   "id": "G05",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-D-3",
+   "id": "G15",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-A2-5",
+   "id": "N04",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-D-4",
+   "id": "N21",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-D-5",
+   "id": "G04",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-D-3",
+   "id": "N14",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-A2-4",
+   "id": "N10",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-A2-5",
+   "id": "H08",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-A2-4",
+   "id": "G03",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-A2-4",
+   "id": "G10",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-D-1",
+   "id": "G04",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-A2-1",
+   "id": "H03",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-A2-2",
+   "id": "N19",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-A2-5",
+   "id": "G01",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-D-3",
+   "id": "N44",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-A2-5",
+   "id": "N25",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "no_answer_on_answerable",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-D-4",
+   "id": "N12",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-D-1",
+   "id": "N31",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-D-4",
+   "id": "H03",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-D-3",
+   "id": "N32",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-D-5",
+   "id": "H07",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-A2-3",
+   "id": "N33",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-D-4",
+   "id": "H02",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-D-1",
+   "id": "N21",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-D-4",
+   "id": "N16",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-A2-2",
+   "id": "N29",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-D-3",
+   "id": "G13",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-A2-2",
+   "id": "H06",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-D-3",
+   "id": "G02",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-D-4",
+   "id": "N44",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-A2-5",
+   "id": "N06",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-D-2",
+   "id": "N38",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-A2-1",
+   "id": "N10",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-D-5",
+   "id": "N40",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-A2-2",
+   "id": "N32",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-D-3",
+   "id": "N30",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-D-3",
+   "id": "N17",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-D-2",
+   "id": "N26",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-D-2",
+   "id": "N15",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-D-3",
+   "id": "N07",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-A2-3",
+   "id": "H03",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-A2-1",
+   "id": "N18",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-A2-3",
+   "id": "N35",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-A2-5",
+   "id": "G12",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-A2-4",
+   "id": "N32",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-A2-1",
+   "id": "N19",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-D-5",
+   "id": "N28",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-A2-3",
+   "id": "N14",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-A2-1",
+   "id": "N26",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-A2-3",
+   "id": "N28",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-A2-1",
+   "id": "N24",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-A2-5",
+   "id": "N15",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-D-3",
+   "id": "N08",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-A2-2",
+   "id": "N23",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-A2-5",
+   "id": "G11",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-A2-2",
+   "id": "N02",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-D-3",
+   "id": "N22",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-A2-2",
+   "id": "N14",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-A2-4",
+   "id": "N25",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-D-5",
+   "id": "N22",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-A2-3",
+   "id": "N30",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-A2-3",
+   "id": "N29",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-D-1",
+   "id": "N20",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-D-5",
+   "id": "G05",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-D-1",
+   "id": "G02",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-D-2",
+   "id": "N12",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-A2-5",
+   "id": "N27",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-D-3",
+   "id": "N19",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-A2-2",
+   "id": "N03",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-A2-1",
+   "id": "N07",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-D-1",
+   "id": "G13",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-A2-2",
+   "id": "N39",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-A2-4",
+   "id": "N41",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-A2-1",
+   "id": "N23",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-D-4",
+   "id": "H01",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-D-2",
+   "id": "N39",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-D-3",
+   "id": "N05",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-A2-1",
+   "id": "G10",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-D-3",
+   "id": "N01",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-A2-5",
+   "id": "N17",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-D-4",
+   "id": "N41",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-A2-5",
+   "id": "N24",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-A2-3",
+   "id": "N41",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-A2-3",
+   "id": "G04",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-D-3",
+   "id": "N23",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-D-5",
+   "id": "N25",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-A2-2",
+   "id": "N36",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-D-1",
+   "id": "N41",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-D-5",
+   "id": "N38",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-D-1",
+   "id": "G16",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-D-5",
+   "id": "N02",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-D-3",
+   "id": "G16",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-D-4",
+   "id": "N31",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-D-4",
+   "id": "N02",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-A2-1",
+   "id": "H07",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-D-5",
+   "id": "H03",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-D-1",
+   "id": "G09",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-D-2",
+   "id": "G07",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-A2-1",
+   "id": "N39",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-A2-2",
+   "id": "N28",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-A2-5",
+   "id": "H06",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-A2-3",
+   "id": "N22",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-A2-2",
+   "id": "N44",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-A2-5",
+   "id": "G09",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-D-5",
+   "id": "N42",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-A2-5",
+   "id": "N07",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-A2-5",
+   "id": "G16",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-D-2",
+   "id": "H07",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-A2-3",
+   "id": "H08",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-D-2",
+   "id": "N09",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-A2-2",
+   "id": "H03",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-D-5",
+   "id": "N20",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-A2-4",
+   "id": "N16",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-D-1",
+   "id": "N04",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-D-3",
+   "id": "N11",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-A2-4",
+   "id": "N42",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-A2-2",
+   "id": "G04",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-A2-5",
+   "id": "N19",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-A2-2",
+   "id": "N07",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-D-1",
+   "id": "G11",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-A2-4",
+   "id": "N14",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-D-3",
+   "id": "N33",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-A2-2",
+   "id": "G15",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-A2-1",
+   "id": "N34",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-A2-2",
+   "id": "N17",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-A2-4",
+   "id": "H04",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-A2-4",
+   "id": "G13",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-A2-3",
+   "id": "N12",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-D-5",
+   "id": "N15",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-A2-3",
+   "id": "N42",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-A2-1",
+   "id": "H02",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-A2-4",
+   "id": "N21",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-A2-4",
+   "id": "N03",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-D-4",
+   "id": "N01",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-D-4",
+   "id": "N04",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-D-2",
+   "id": "G16",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-A2-4",
+   "id": "N15",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-D-1",
+   "id": "N43",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G11-A2-3",
+   "id": "G11",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-D-4",
+   "id": "N10",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-D-5",
+   "id": "N44",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-A2-1",
+   "id": "N08",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G10-A2-2",
+   "id": "G10",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G12-D-3",
+   "id": "G12",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-A2-2",
+   "id": "H05",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-D-3",
+   "id": "N27",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-A2-2",
+   "id": "N21",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-A2-2",
+   "id": "N37",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-A2-5",
+   "id": "H01",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-D-5",
+   "id": "N10",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-A2-3",
+   "id": "N31",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-D-2",
+   "id": "N14",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-D-2",
+   "id": "N02",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-A2-3",
+   "id": "N37",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-A2-2",
+   "id": "N18",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-A2-4",
+   "id": "G06",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-A2-5",
+   "id": "N32",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-A2-2",
+   "id": "N24",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-D-5",
+   "id": "H02",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-D-4",
+   "id": "H06",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-A2-5",
+   "id": "H03",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-A2-1",
+   "id": "N32",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-A2-4",
+   "id": "H03",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-D-5",
+   "id": "N17",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G14-D-3",
+   "id": "G14",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-A2-2",
+   "id": "N40",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-D-5",
+   "id": "N37",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-D-1",
+   "id": "N13",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-A2-2",
+   "id": "N20",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-A2-4",
+   "id": "N26",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "no_answer_on_answerable",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-A2-5",
+   "id": "N05",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-D-3",
+   "id": "H04",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G03-A2-3",
+   "id": "G03",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-A2-3",
+   "id": "G06",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-A2-5",
+   "id": "N13",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-A2-5",
+   "id": "N44",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-D-2",
+   "id": "N37",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-A2-3",
+   "id": "N03",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N03-A2-1",
+   "id": "N03",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-A2-2",
+   "id": "G01",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-D-2",
+   "id": "N34",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-A2-4",
+   "id": "N28",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-D-3",
+   "id": "N31",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-A2-1",
+   "id": "G15",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-D-3",
+   "id": "N24",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-A2-1",
+   "id": "N05",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-D-2",
+   "id": "N11",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-A2-5",
+   "id": "N16",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-D-3",
+   "id": "N40",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H08-D-2",
+   "id": "H08",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-A2-1",
+   "id": "N43",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H06-A2-4",
+   "id": "H06",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-A2-2",
+   "id": "N04",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-A2-1",
+   "id": "N02",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-D-2",
+   "id": "N43",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-A2-3",
+   "id": "N25",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-A2-4",
+   "id": "N20",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-A2-3",
+   "id": "H07",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-D-5",
+   "id": "N01",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-D-3",
+   "id": "N29",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G02-A2-2",
+   "id": "G02",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-A2-3",
+   "id": "N39",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G16-A2-2",
+   "id": "G16",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-D-4",
+   "id": "N37",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-D-3",
+   "id": "N10",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-D-3",
+   "id": "N39",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-D-4",
+   "id": "G01",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-D-2",
+   "id": "N24",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G04-A2-4",
+   "id": "G04",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H03-D-1",
+   "id": "H03",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-D-3",
+   "id": "N36",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G09-D-5",
+   "id": "G09",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-D-3",
+   "id": "N26",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-A2-4",
+   "id": "N02",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N30-A2-4",
+   "id": "N30",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-A2-4",
+   "id": "N12",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-A2-2",
+   "id": "N11",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-D-3",
+   "id": "N38",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-D-1",
+   "id": "N39",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-D-4",
+   "id": "N08",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-A2-2",
+   "id": "N43",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-D-2",
+   "id": "N18",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-A2-4",
+   "id": "N44",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-D-5",
+   "id": "N29",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-D-2",
+   "id": "H05",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-A2-5",
+   "id": "N33",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-A2-3",
+   "id": "N05",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N16-A2-2",
+   "id": "N16",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-D-2",
+   "id": "N06",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-A2-4",
+   "id": "G01",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N01-A2-3",
+   "id": "N01",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G07-D-3",
+   "id": "G07",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-D-2",
+   "id": "N42",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-D-2",
+   "id": "N05",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-D-4",
+   "id": "N42",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-D-5",
+   "id": "N06",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-D-4",
+   "id": "G08",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-A2-2",
+   "id": "N22",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-A2-4",
+   "id": "N29",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-A2-1",
+   "id": "N25",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G05-D-3",
+   "id": "G05",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H01-D-1",
+   "id": "H01",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-D-3",
+   "id": "N25",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N22-A2-5",
+   "id": "N22",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-A2-4",
+   "id": "N09",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-A2-2",
+   "id": "N15",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-A2-1",
+   "id": "N04",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N07-D-2",
+   "id": "N07",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-D-1",
+   "id": "N06",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-D-3",
+   "id": "N15",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N02-A2-3",
+   "id": "N02",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-A2-4",
+   "id": "N24",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G08-A2-3",
+   "id": "G08",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-A2-1",
+   "id": "N40",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N10-D-2",
+   "id": "N10",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-D-5",
+   "id": "N35",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N05-D-1",
+   "id": "N05",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-A2-3",
+   "id": "G01",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "no_answer_on_answerable",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-A2-5",
+   "id": "N28",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-D-5",
+   "id": "N08",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N42-A2-2",
+   "id": "N42",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-A2-5",
+   "id": "N29",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-D-3",
+   "id": "N20",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-D-4",
+   "id": "N39",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N20-A2-3",
+   "id": "N20",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H07-D-4",
+   "id": "H07",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N19-D-5",
+   "id": "N19",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N39-A2-5",
+   "id": "N39",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G15-A2-5",
+   "id": "G15",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-A2-1",
+   "id": "N17",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N44-A2-3",
+   "id": "N44",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N31-A2-1",
+   "id": "N31",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N43-A2-4",
+   "id": "N43",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-A2-5",
+   "id": "N41",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N33-D-2",
+   "id": "N33",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-A2-2",
+   "id": "N34",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-D-2",
+   "id": "N40",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H05-D-5",
+   "id": "H05",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-A2-2",
+   "id": "N38",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N32-A2-3",
+   "id": "N32",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-D-4",
+   "id": "N09",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N40-A2-5",
+   "id": "N40",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N09-D-3",
+   "id": "N09",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-D-4",
+   "id": "N06",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-D-4",
+   "id": "N14",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G06-D-5",
+   "id": "G06",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G13-D-5",
+   "id": "G13",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N37-A2-1",
+   "id": "N37",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct_no_answer",
+   "first_verdict": null,
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H04-D-4",
+   "id": "H04",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-A2-3",
+   "id": "N23",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-D-1",
+   "id": "N17",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-D-1",
+   "id": "N14",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "H02-D-1",
+   "id": "H02",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N13-A2-4",
+   "id": "N13",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N08-D-2",
+   "id": "N08",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N06-A2-1",
+   "id": "N06",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-D-5",
+   "id": "N11",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N38-A2-1",
+   "id": "N38",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N21-D-3",
+   "id": "N21",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-A2-5",
+   "id": "N23",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-A2-5",
+   "id": "N35",
+   "cond": "A2",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-D-2",
+   "id": "N35",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-D-2",
+   "id": "N28",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-A2-3",
+   "id": "N26",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "G01-D-2",
+   "id": "G01",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N34-A2-4",
+   "id": "N34",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N12-D-1",
+   "id": "N12",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N04-D-2",
+   "id": "N04",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "wrong_result",
+   "first_verdict": "wrong_result",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N28-D-3",
+   "id": "N28",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N35-A2-1",
+   "id": "N35",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N14-A2-1",
+   "id": "N14",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-D-4",
+   "id": "N27",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N24-D-1",
+   "id": "N24",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-A2-1",
+   "id": "N11",
+   "cond": "A2",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N17-A2-3",
+   "id": "N17",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N15-A2-3",
+   "id": "N15",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "wrong_result",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N41-D-5",
+   "id": "N41",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N11-A2-3",
+   "id": "N11",
+   "cond": "A2",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-D-3",
+   "id": "N18",
+   "cond": "D",
+   "rep": 3,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-D-2",
+   "id": "N27",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-A2-4",
+   "id": "N18",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N26-D-5",
+   "id": "N26",
+   "cond": "D",
+   "rep": 5,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N18-D-4",
+   "id": "N18",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-A2-4",
+   "id": "N23",
+   "cond": "A2",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N27-A2-2",
+   "id": "N27",
+   "cond": "A2",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N36-D-1",
+   "id": "N36",
+   "cond": "D",
+   "rep": 1,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N23-D-2",
+   "id": "N23",
+   "cond": "D",
+   "rep": 2,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N29-D-4",
+   "id": "N29",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  },
+  {
+   "run_id": "N25-D-4",
+   "id": "N25",
+   "cond": "D",
+   "rep": 4,
+   "verdict": "correct",
+   "first_verdict": "correct",
+   "status": "end_turn"
+  }
+ ],
+ "dedup_note": "본 측정 순서의 1부(m3)와 2부(m4)가 같은 질문 번호를 써서, 1부 자리의 실행도 m4 질문으로 돌았고 같은 폴더에 덮어썼다. 같은 실행 id는 하나로 세고 1부는 비웠다(collect_dedup.py)."
+}
