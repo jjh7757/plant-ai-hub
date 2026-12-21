@@ -1,0 +1,847 @@
+{
+ "source": "questions/m3/questions.toml",
+ "demo_today": "2026-12-19",
+ "questions": {
+  "G01": {
+   "columns": [
+    "joint_no",
+    "repair_rev"
+   ],
+   "rows": [
+    [
+     "HPEV-CW-017",
+     1
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wd_joint",
+    "mes.wd_repair",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 3개"
+   ],
+   "kind": "target",
+   "rule": "R02",
+   "naive_sql": "SELECT j.joint_no, j.repair_rev\nFROM mes.wd_joint j\nJOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq\nWHERE w.erp_wo_no = '202612120001' AND j.is_void = 0\n"
+  },
+  "G02": {
+   "columns": [
+    "erp_wo_no",
+    "joint_cnt"
+   ],
+   "rows": [
+    [
+     "202610240001",
+     4
+    ],
+    [
+     "202611160003",
+     30
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wd_joint",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기",
+    "조건 2개"
+   ],
+   "kind": "target",
+   "rule": "R08",
+   "naive_sql": "SELECT w.erp_wo_no, COUNT(DISTINCT j.joint_seq) AS joint_cnt\nFROM mes.wd_joint j\nJOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq\nJOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq\nJOIN mes.sy_code c ON c.code_cd = n.req_status\nWHERE c.code_name = '대기' AND j.is_void = 0\nGROUP BY w.erp_wo_no\nORDER BY w.erp_wo_no\n"
+  },
+  "G03": {
+   "columns": [
+    "joint_cnt"
+   ],
+   "rows": [
+    [
+     0
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wd_joint"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [],
+   "kind": "target",
+   "rule": "R06",
+   "naive_sql": "SELECT COUNT(DISTINCT r.joint_seq) AS joint_cnt\nFROM mes.wd_repair r\nJOIN mes.sy_code c ON c.code_cd = r.status\nWHERE c.code_name IN ('대기', '보수중', '용접완료')\n"
+  },
+  "G04": {
+   "columns": [
+    "insp_item_name",
+    "extent_pct",
+    "req_status"
+   ],
+   "rows": [
+    [
+     "방사선투과(RT)",
+     100,
+     "대기"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.md_insp_item",
+    "mes.sy_code",
+    "mes.wd_joint",
+    "mes.wd_joint_nde"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [],
+   "kind": "target",
+   "rule": "R07",
+   "naive_sql": "SELECT i.insp_item_name, n.extent_pct, c.code_name AS req_status\nFROM mes.wd_joint j\nJOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq\nJOIN mes.md_insp_item i ON i.insp_item_seq = n.insp_item_seq\nJOIN mes.sy_code c ON c.code_cd = n.req_status\nWHERE j.joint_no = 'HPEV-CW-017'\n"
+  },
+  "G05": {
+   "columns": [
+    "joint_no",
+    "repair_rev",
+    "ncr_no"
+   ],
+   "rows": [
+    [
+     "HPEV-CW-017",
+     1,
+     "NCR-2026-0031"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wd_joint",
+    "mes.wd_repair"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [],
+   "kind": "target",
+   "rule": "R13",
+   "naive_sql": "SELECT j.joint_no, r.repair_rev, r.ncr_no\nFROM mes.wd_repair r\nJOIN mes.wd_joint j ON j.joint_seq = r.joint_seq\nJOIN mes.sy_code c ON c.code_cd = r.status\nWHERE c.code_name = '보수중'\n"
+  },
+  "G06": {
+   "columns": [
+    "tag_no",
+    "tag_status"
+   ],
+   "rows": [
+    [
+     "MI202611040001",
+     "사용완료"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.mt_idtag",
+    "mes.mt_issue",
+    "mes.sy_code"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 2개"
+   ],
+   "kind": "target",
+   "rule": "R14",
+   "naive_sql": "SELECT t.tag_no, c.code_name AS tag_status\nFROM mes.mt_idtag t\nJOIN mes.sy_code c ON c.code_cd = t.status\nWHERE c.code_name IN ('불일치', '무효', '보류')\n"
+  },
+  "G07": {
+   "columns": [
+    "erp_wo_no",
+    "due_date",
+    "plan_end"
+   ],
+   "rows": [
+    [
+     "202611160004",
+     "2026-12-20",
+     "2026-12-26"
+    ],
+    [
+     "202611160005",
+     "2026-12-08",
+     "2026-12-29"
+    ],
+    [
+     "202612120001",
+     "2026-12-21",
+     "2026-12-22"
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "ll",
+   "tables": [
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [],
+   "kind": "target",
+   "rule": "R15",
+   "naive_sql": "SELECT w.erp_wo_no, w.due_date, w.plan_end\nFROM mes.wo_workorder w\nJOIN mes.sy_code c ON c.code_cd = w.status\nWHERE w.due_date < '2026-12-19' AND c.code_name NOT IN ('완료', '취소')\nORDER BY w.erp_wo_no\n"
+  },
+  "G08": {
+   "columns": [
+    "po_no",
+    "item_no",
+    "delay_days"
+   ],
+   "rows": [
+    [
+     "PUPO202610200003",
+     "PH-HPHDR-A01",
+     0
+    ],
+    [
+     "PUPO202610200003",
+     "PH-HPHDR-B01",
+     0
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.da_cust",
+    "erp.da_item",
+    "erp.pu_delv",
+    "erp.pu_delv_row",
+    "erp.pu_po",
+    "erp.pu_po_row"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [
+    "여러 단계",
+    "조건 3개"
+   ],
+   "kind": "target",
+   "rule": "R16",
+   "naive_sql": "SELECT p.po_no, i.item_no,\n       MAX(CAST(julianday('2026-12-19') - julianday(r.orig_due_date) AS INTEGER), 0) AS delay_days\nFROM erp.pu_po p\nJOIN erp.pu_po_row r ON r.po_seq = p.po_seq\nJOIN erp.da_cust c ON c.cust_seq = p.cust_seq\nJOIN erp.da_item i ON i.item_seq = r.item_seq\nWHERE c.cust_name = '대성정밀(주)'\nORDER BY p.po_no, r.serl\n"
+  },
+  "G09": {
+   "columns": [
+    "wbs_no",
+    "task_name",
+    "delay_days"
+   ],
+   "rows": [
+    [
+     "3.6",
+     "[2호기] 가공품 입고",
+     18
+    ],
+    [
+     "4.5.2",
+     "[2호기] 고압 모듈 조립 (헤더 취부)",
+     14
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.pj_project",
+    "pms.sy_code",
+    "pms.wb_task",
+    "pms.wk_task_state"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 4개"
+   ],
+   "kind": "target",
+   "rule": "R17",
+   "naive_sql": "SELECT t.wbs_no, t.task_name, CAST(julianday('2026-12-18') - julianday(t.plan_to) AS INTEGER) AS delay_days\nFROM pms.wb_task t\nJOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq\nWHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND t.done_rate < 100 AND t.plan_to < '2026-12-18'\nORDER BY t.wbs_no\n"
+  },
+  "G10": {
+   "columns": [
+    "wbs_no",
+    "task_name"
+   ],
+   "rows": [
+    [
+     "4.5.3",
+     "[2호기] 고압 모듈 용접"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.pj_project",
+    "pms.sy_code",
+    "pms.wb_task",
+    "pms.wk_task_state"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 3개"
+   ],
+   "kind": "target",
+   "rule": "R18",
+   "naive_sql": "SELECT t.wbs_no, t.task_name\nFROM pms.wk_task_state s\nJOIN pms.wb_task t ON t.task_seq = s.task_seq\nJOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq\nJOIN pms.sy_code c ON c.code_cd = s.status_cd\nWHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND c.code_name = '지연'\nORDER BY t.wbs_no\n"
+  },
+  "G11": {
+   "columns": [
+    "judge",
+    "gap"
+   ],
+   "rows": [
+    [
+     "정상",
+     1.3
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.pj_project",
+    "pms.sy_code",
+    "pms.wk_project_delay"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 2개"
+   ],
+   "kind": "target",
+   "rule": "R19",
+   "naive_sql": "SELECT CASE WHEN d.rate < d.cur_plan_rate THEN '지연' ELSE '정상' END AS judge,\n       ROUND(d.cur_plan_rate - d.rate, 1) AS gap\nFROM pms.wk_project_delay d\nJOIN pms.pj_project p ON p.pjt_seq = d.pjt_seq\nWHERE p.erp_pjt_no = 'HRS-260202-001' AND d.base_date = '2026-12-18'\n"
+  },
+  "G12": {
+   "columns": [
+    "base_date"
+   ],
+   "rows": [
+    [
+     "2026-12-13"
+    ],
+    [
+     "2026-12-14"
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.mf_unit",
+    "pms.rp_unit_daily",
+    "pms.sy_code"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 2개"
+   ],
+   "kind": "target",
+   "rule": "R20",
+   "naive_sql": "SELECT d.base_date\nFROM pms.rp_unit_daily d\nJOIN pms.mf_unit u ON u.unit_seq = d.unit_seq\nJOIN pms.sy_code c ON c.code_cd = d.due_judge_cd\nWHERE u.erp_unit_no = 'HRS-260202-001-02' AND c.code_name = '지연'\nORDER BY d.base_date\n"
+  },
+  "G13": {
+   "columns": [
+    "job_name",
+    "mh_sum"
+   ],
+   "rows": [
+    [
+     "NDE",
+     6.0
+    ],
+    [
+     "용접",
+     91.33
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.hr_emp",
+    "erp.sy_minor_code",
+    "pms.rs_labor"
+   ],
+   "systems": [
+    "erp",
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기",
+    "조건 2개"
+   ],
+   "kind": "target",
+   "rule": "R24",
+   "naive_sql": "SELECT jc.minor_name AS job_name, ROUND(SUM(l.mh), 2) AS mh_sum\nFROM pms.rs_labor l\nJOIN erp.hr_emp e ON e.emp_seq = l.user_seq\nJOIN erp.sy_minor_code jc ON jc.minor_cd = e.job\nWHERE l.work_date >= '2026-12-01' AND l.work_date < '2027-01-01'\nGROUP BY jc.minor_name\nORDER BY jc.minor_name\n"
+  },
+  "G14": {
+   "columns": [
+    "erp_wo_no",
+    "labor_hr_sum"
+   ],
+   "rows": [
+    [
+     "202610240001",
+     115.8
+    ],
+    [
+     "202610260004",
+     193.0
+    ],
+    [
+     "202611160001",
+     69.53
+    ],
+    [
+     "202611160003",
+     98.97
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.pd_work_result",
+    "erp.pd_workorder",
+    "mes.md_crew",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "erp",
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "조건 2개"
+   ],
+   "kind": "target",
+   "rule": "R60",
+   "naive_sql": "SELECT w.erp_wo_no, ROUND(SUM(r.labor_hr), 2) AS labor_hr_sum\nFROM mes.wo_workorder w\nJOIN mes.md_crew c ON c.crew_seq = w.crew_seq\nJOIN erp.pd_work_result r ON r.wo_seq = w.wo_seq\nWHERE c.crew_name = '용접 1작업장 A반' AND r.is_canceled = 0\nGROUP BY w.erp_wo_no\nORDER BY w.erp_wo_no\n"
+  },
+  "G15": {
+   "columns": [
+    "wc_name",
+    "cust_name",
+    "ceo_name",
+    "person_name"
+   ],
+   "rows": [
+    [
+     "비파괴검사실",
+     "한결비파괴검사(주)",
+     "구해진",
+     "구태오"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "lh",
+   "tables": [
+    "erp.da_cust",
+    "erp.da_cust_person",
+    "mes.md_cust",
+    "mes.md_workcenter"
+   ],
+   "systems": [
+    "erp",
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [],
+   "kind": "target",
+   "rule": "R26",
+   "naive_sql": "SELECT wc.wc_name, ec.cust_name, ec.ceo_name, cp.person_name\nFROM mes.md_workcenter wc\nJOIN erp.da_cust ec ON ec.cust_seq = wc.os_cust_seq\nLEFT JOIN erp.da_cust_person cp ON cp.cust_seq = ec.cust_seq AND cp.is_main = 1\n"
+  },
+  "G16": {
+   "columns": [
+    "item_no",
+    "stock_qty"
+   ],
+   "rows": [
+    [
+     "CM-E7018-32",
+     380
+    ],
+    [
+     "CM-ER70S2-24",
+     265
+    ],
+    [
+     "CM-ER90SB3-24",
+     92
+    ],
+    [
+     "PL-SA516G70-P1",
+     14
+    ],
+    [
+     "RM-TB-210A1-3832",
+     420
+    ],
+    [
+     "RM-TB-213T22-3840",
+     440
+    ]
+   ],
+   "row_count": 6,
+   "auto_quadrant": "hh",
+   "tables": [
+    "erp.da_item",
+    "erp.lg_stock",
+    "mes.md_item",
+    "mes.mt_idtag"
+   ],
+   "systems": [
+    "erp",
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기",
+    "여러 단계"
+   ],
+   "kind": "target",
+   "rule": "R27",
+   "naive_sql": "SELECT ei.item_no, SUM(s.qty) AS stock_qty\nFROM erp.da_item ei\nJOIN erp.lg_stock s ON s.item_seq = ei.item_seq\nWHERE ei.item_seq IN (SELECT t.item_seq FROM mes.mt_idtag t)\nGROUP BY ei.item_no\nORDER BY ei.item_no\n"
+  },
+  "H01": {
+   "columns": [
+    "cust_name",
+    "item_no",
+    "shift_days"
+   ],
+   "rows": [
+    [
+     "대성정밀(주)",
+     "PH-HPHDR-A01",
+     25
+    ],
+    [
+     "대성정밀(주)",
+     "PH-HPHDR-B01",
+     25
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "lh",
+   "tables": [
+    "erp.da_cust",
+    "erp.da_item",
+    "erp.pu_po",
+    "erp.pu_po_row"
+   ],
+   "systems": [
+    "erp"
+   ],
+   "code": false,
+   "question_reasons": [],
+   "kind": "trap",
+   "rule": "R16",
+   "naive_sql": "SELECT c.cust_name, i.item_no, MAX(CAST(julianday('2026-12-19') - julianday(r.due_date) AS INTEGER), 0) AS shift_days\nFROM erp.pu_po p\nJOIN erp.pu_po_row r ON r.po_seq = p.po_seq\nJOIN erp.da_cust c ON c.cust_seq = p.cust_seq\nJOIN erp.da_item i ON i.item_seq = r.item_seq\nWHERE p.po_no = 'PUPO202610200003'\nORDER BY r.serl\n"
+  },
+  "H02": {
+   "columns": [
+    "erp_unit_no",
+    "judge_float_days"
+   ],
+   "rows": [
+    [
+     "HRS-260202-001-02",
+     9
+    ],
+    [
+     "HRS-260202-001-04",
+     7
+    ]
+   ],
+   "row_count": 2,
+   "auto_quadrant": "ll",
+   "tables": [
+    "pms.mf_unit"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": false,
+   "question_reasons": [],
+   "kind": "trap",
+   "rule": "R20",
+   "naive_sql": "SELECT u.erp_unit_no, u.judge_float_days\nFROM pms.mf_unit u\nJOIN pms.sy_code c ON c.code_cd = u.due_judge_cd\nWHERE c.code_name IN ('주의', '위험', '지연')\nORDER BY u.erp_unit_no\n"
+  },
+  "H03": {
+   "columns": [
+    "erp_wo_no",
+    "due_date"
+   ],
+   "rows": [
+    [
+     "202611160005",
+     "2026-12-08"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.sy_code",
+    "mes.wo_workorder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 2개"
+   ],
+   "kind": "trap",
+   "rule": "R15",
+   "naive_sql": "SELECT w.erp_wo_no, w.due_date\nFROM mes.wo_workorder w\nWHERE w.due_date IS NOT NULL AND w.plan_end > w.due_date\nORDER BY w.erp_wo_no\n"
+  },
+  "H04": {
+   "columns": [
+    "item_no",
+    "tag_cnt"
+   ],
+   "rows": [
+    [
+     "CM-E7018-32",
+     2
+    ],
+    [
+     "CM-ER70S2-24",
+     2
+    ],
+    [
+     "CM-ER90SB3-24",
+     1
+    ],
+    [
+     "PL-SA516G70-P1",
+     1
+    ],
+    [
+     "RM-TB-210A1-3832",
+     1
+    ],
+    [
+     "RM-TB-213T22-3840",
+     1
+    ]
+   ],
+   "row_count": 6,
+   "auto_quadrant": "hl",
+   "tables": [
+    "mes.md_item",
+    "mes.mt_idtag"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [
+    "묶어 세기"
+   ],
+   "kind": "trap",
+   "rule": "R14",
+   "naive_sql": "SELECT mi.item_no, COUNT(*) AS tag_cnt\nFROM mes.mt_idtag t\nJOIN mes.md_item mi ON mi.item_seq = t.item_seq\nJOIN mes.sy_code c ON c.code_cd = t.status\nWHERE c.code_name = '대조완료'\nGROUP BY mi.item_no\nORDER BY mi.item_no\n"
+  },
+  "H05": {
+   "columns": [
+    "wbs_no",
+    "task_name",
+    "work_status"
+   ],
+   "rows": [
+    [
+     "3.6",
+     "[2호기] 가공품 입고",
+     "시작전"
+    ],
+    [
+     "4.5.2",
+     "[2호기] 고압 모듈 조립 (헤더 취부)",
+     "시작전"
+    ],
+    [
+     "4.5.3",
+     "[2호기] 고압 모듈 용접",
+     "지연진행"
+    ],
+    [
+     "4.6.4",
+     "[2호기] 중압 모듈 비파괴검사(RT)",
+     "시작전"
+    ],
+    [
+     "4.7.4",
+     "[2호기] 저압 모듈 비파괴검사(RT)",
+     "시작전"
+    ]
+   ],
+   "row_count": 5,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.pj_project",
+    "pms.sy_code",
+    "pms.wb_task",
+    "pms.wk_task_state"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 4개"
+   ],
+   "kind": "trap",
+   "rule": "R18",
+   "naive_sql": "SELECT t.wbs_no, t.task_name, c.code_name AS work_status\nFROM pms.wk_task_state s\nJOIN pms.wb_task t ON t.task_seq = s.task_seq\nJOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq\nJOIN pms.sy_code c ON c.code_cd = s.work_status_cd\nWHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND c.code_name = '지연진행'\nORDER BY t.wbs_no\n"
+  },
+  "H06": {
+   "columns": [
+    "user_kind",
+    "acct_cnt"
+   ],
+   "rows": [
+    [
+     "내부",
+     20
+    ],
+    [
+     "시스템",
+     3
+    ],
+    [
+     "협력업체",
+     3
+    ]
+   ],
+   "row_count": 3,
+   "auto_quadrant": "hh",
+   "tables": [
+    "pms.sy_code",
+    "pms.sy_user"
+   ],
+   "systems": [
+    "pms"
+   ],
+   "code": true,
+   "question_reasons": [
+    "묶어 세기"
+   ],
+   "kind": "trap",
+   "rule": "R49",
+   "naive_sql": "SELECT c.code_name AS user_kind, COUNT(*) AS acct_cnt\nFROM pms.sy_user u\nJOIN pms.sy_code c ON c.code_cd = u.user_kind_cd\nWHERE u.is_deleted = 0 AND u.emp_no IS NOT NULL\nGROUP BY c.code_name\nORDER BY c.code_name\n"
+  },
+  "H07": {
+   "columns": [
+    "emp_no",
+    "worker_name"
+   ],
+   "rows": [
+    [
+     "160022",
+     "임도현"
+    ],
+    [
+     "180041",
+     "장하준"
+    ],
+    [
+     "190027",
+     "박서준"
+    ],
+    [
+     "X250031",
+     "송지호"
+    ]
+   ],
+   "row_count": 4,
+   "auto_quadrant": "ll",
+   "tables": [
+    "mes.md_worker",
+    "mes.wd_welder"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": false,
+   "question_reasons": [],
+   "kind": "trap",
+   "rule": "R67",
+   "naive_sql": "SELECT w.stamp_no, mw.worker_name\nFROM mes.wd_welder w\nJOIN mes.md_worker mw ON mw.worker_seq = w.worker_seq\nORDER BY w.stamp_no\n"
+  },
+  "H08": {
+   "columns": [
+    "insp_item_name",
+    "req_status",
+    "insp_no"
+   ],
+   "rows": [
+    [
+     "방사선투과(RT)",
+     "불합격",
+     "QI-2026-00118"
+    ]
+   ],
+   "row_count": 1,
+   "auto_quadrant": "hh",
+   "tables": [
+    "mes.md_insp_item",
+    "mes.sy_code",
+    "mes.wd_joint",
+    "mes.wd_joint_nde"
+   ],
+   "systems": [
+    "mes"
+   ],
+   "code": true,
+   "question_reasons": [
+    "조건 2개"
+   ],
+   "kind": "trap",
+   "rule": "R07",
+   "naive_sql": "SELECT i.insp_item_name, c.code_name AS req_status, n.insp_no\nFROM mes.wd_joint j\nJOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq AND n.repair_rev = j.repair_rev\nJOIN mes.md_insp_item i ON i.insp_item_seq = n.insp_item_seq\nJOIN mes.sy_code c ON c.code_cd = n.req_status\nWHERE j.joint_no = 'HPEV-CW-017'\n"
+  }
+ }
+}

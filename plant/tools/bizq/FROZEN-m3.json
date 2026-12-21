@@ -1,0 +1,33 @@
+{
+  "files": {
+    "docs/설계/50-AI/35-온톨로지-겨냥-질문-반복-측정.md": "2f3e9b56a7fc2fe17619b3af8c70c42f2dbaa9ec6eb54f82fe45a04c070623b4",
+    "plant/tools/bizq/questions/m3/questions.toml": "c30726fb80d0fd026bdec0b29cb56f29f647b1676005b15610ee4a7c4f8a18ea",
+    "plant/tools/bizq/questions/m3/gold.json": "71579960aaa09e0127ac60d89d4430798a2b569faf78fb658c94288d59727c65",
+    "plant/tools/bizq/questions/m3/make_gold_m3.py": "9d7296f6ec44860a1658a8f1aa9b37c34b8ba0c1cb67eb3a552402bc49f797a0",
+    "plant/tools/bizq/questions/m2/questions.toml": "c88162b223b8e68ebb267f58d8d15654c5cabb6510fbe247e6a84bae7fcfac43",
+    "plant/tools/bizq/questions/m2/gold.json": "bb3ac434b6f96e53f0aadbc210d27a5bd53bcf4f2bb52b7d82119403899143b0",
+    "plant/tools/bizq/questions/make_gold.py": "f19b57deb74802051f829b6fb3bd758c5a32c65f4216e5af7568293984a5917e",
+    "plant/tools/bizq/questions/score.py": "bc0d05be736cf9068cf6e6dbf98af3026931ee139aeb124ce6e1b6efbe82629f",
+    "plant/tools/bizq/sqltool.py": "96c64cfd1cab54614b8ac3d4e2f817c2434dc8b3adba74373e825296e92415c5",
+    "plant/tools/bizq/schema/schema.jsonl": "4878e4ca828c89431322dd80c9715965d24b5d429fd70fca6d5025a25835bb55",
+    "plant/tools/bizq/ontology/rendered.md": "62926126723a99c22eaf4209cf19cb989c79fb780598fc7cf1bc8c43fc2de24f",
+    "plant/tools/bizq/ontology/core.ttl": "733c1c617e9029dab967191644229564106ae5412c53c956026765ed88c71de9",
+    "plant/tools/bizq/ontology/mapping.toml": "e067197083d1bd07bdb9bbaee639f0110b5b22d9307a9ddb419920b7df92c456",
+    "plant/tools/bizq/ontology/codes.toml": "da948f0ce05d4f0ce07c90d9ff5c0b566f79ce9a963db108e8203cf39e2a9939",
+    "plant/tools/bizq/ontology/definitions.toml": "aa2a5aa490ebeff4d06e55d68564b9ae63b01e4c6c1872047ce378487ee75524",
+    "plant/tools/bizq/MANIFEST.toml": "104e83bd5cecb13743e8adeea36cd43c98c929ad125907ef804c62ad22d6afe4",
+    "plant/tools/bizq/relay/prompt.md": "c728f39cb0edc35783a8b23d742e42e4bb53731b45aaffd8d121b75040775b7a",
+    "plant/tools/bizq/relay/prepare.py": "901444544c630801582ebf5e5d7473edb1fcd8945e722a38afa860fe3f0d1bbf",
+    "plant/tools/bizq/relay/ask_main.py": "4647d8b734bd054ce90e7f30a4f567519c08152b2cb676b44612cecc28bbdab7",
+    "plant/tools/bizq/relay2/prepare_m2.py": "cf32a7fc575ebe90548aca071d872cda7558b735b125619754765a9eb61308d1",
+    "plant/tools/bizq/relay3/prompt_api.md": "505a140cc18fd33a969c5a1f8f17d9c363fb97b4c4747ed463e444a1244ccf38",
+    "plant/tools/bizq/relay3/run_m3.py": "e9b45c05e26870868d1b5a9f2ee3881ff12d58f47d5c2f8a37c18ac74117c2c5",
+    "plant/tools/bizq/relay3/collect_m3.py": "e1b0213dff1245679c568a0bbf79c1499d421e4eb78afad9323d87f797c4e05d",
+    "plant/tools/bizq/relay3/order_m3.json": "f562de1ee7a4174b3818f0828546cc7a49212b08c770f5dd59f8d21d49312cdb"
+  },
+  "db_stable_dump_sha256": {
+    "erp": "fb00223789fa0d0cf948f4c961f3204e2a66ce5f14d5b997a1bea0269cd0d96c",
+    "mes": "71b9baceead071cbed3562370dea3e262e6d6c499a989bbe0e595a8265376e94",
+    "pms": "6bce38def136855df060f86984476689e00cb4a60b778ad8f4a3fa5b4b835eff"
+  }
+}

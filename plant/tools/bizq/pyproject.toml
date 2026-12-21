@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "업무 질의 에이전트와 온톨로지 효과 측정 도구: 시드 DB 고정, 원본 스키마 자료, 읽기 전용 SQL 도구, 온톨로지 확인 (설계 AI 33)"
 requires-python = ">=3.13"
 dependencies = [
+    "anthropic>=2.23.0",
     "rdflib>=7.1",
 ]
 

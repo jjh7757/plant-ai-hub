@@ -1,0 +1,628 @@
+# 업무 질의 측정 3차(m3)의 질문 24개. 겨냥 16개(G01~G16)와 함정 8개(H01~H08).
+# 1·2차 질문과 같은 질문이나 숫자·대상만 바꾼 질문은 쓰지 않았다.
+#
+# quadrant: 앞 글자가 질문 난도, 뒤 글자가 스키마 난도(l 낮음, h 높음).
+#   스키마 낮음 = 한 시스템·테이블 2개 이하·코드 풀이 없음.
+#   스키마 높음 = 테이블 4개 이상, 또는 시스템을 넘음, 또는 코드 값의 뜻을 풀어야 함.
+#   질문 낮음 = 찾기 또는 세기 하나. 질문 높음 = 묶어 세기, 여러 단계, 기간이나 여러 조건.
+# 정답 SQL은 조인 조건을 모두 JOIN ... ON에 쓰고 WHERE에는 거르는 조건만 쓴다(분면 자동 계산의 약속).
+# 테이블은 `erp.테이블`처럼 시스템을 붙인다.
+# 시드 기준일은 2026-12-19다. 질문에 "오늘" 대신 날짜를 적는다.
+# 각 질문 항목: id, kind, rule, area, quadrant, question, gold_sql, naive_sql, meaning, evidence.
+
+[[question]]
+id = "G01"
+kind = "target"
+rule = "R02"
+area = "용접·검사·부적합"
+quadrant = "hh"
+question = "재작업 작업지시 202612120001에서 용접해야 하는 이음은 무엇입니까? 이음 번호와 보수 차수로 알려 주세요."
+gold_sql = '''
+SELECT j.joint_no, r.repair_rev
+FROM mes.wd_repair r
+JOIN mes.wd_joint j ON j.joint_seq = r.joint_seq
+JOIN mes.wo_workorder w ON w.wo_seq = r.rework_wo_seq
+JOIN mes.sy_code c ON c.code_cd = r.status
+WHERE w.erp_wo_no = '202612120001' AND c.code_name <> '취소' AND j.is_void = 0
+'''
+naive_sql = '''
+SELECT j.joint_no, j.repair_rev
+FROM mes.wd_joint j
+JOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq
+WHERE w.erp_wo_no = '202612120001' AND j.is_void = 0
+'''
+meaning = "재작업 작업지시의 대상 이음은 이음 자체의 작업지시(wd_joint.wo_seq)가 아니라, 그 작업지시를 재작업 작업지시(rework_wo_seq)로 가진 보수(취소 제외)의 이음이다(R02 wo_targets). 이음의 작업지시 칸은 처음 용접한 작업지시(202611160003)를 그대로 가리킨다."
+evidence = "mes.wd_repair repair_seq=1(joint_seq 65, repair_rev 1, rework_wo_seq 8, status 대기), mes.wo_workorder wo_seq=8(erp_wo_no 202612120001), mes.wd_joint joint_seq=65(HPEV-CW-017, wo_seq 3). 근거: plant/mes/backend/mes/modules/wd/weld_services.py:246-260"
+
+[[question]]
+id = "G02"
+kind = "target"
+rule = "R08"
+area = "용접·검사·부적합"
+quadrant = "hh"
+question = "비파괴검사 판정을 기다리고 있는 이음이 작업지시마다 몇 개인지 작업지시 번호와 이음 수로 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, COUNT(*) AS joint_cnt
+FROM mes.wd_joint j
+JOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq
+JOIN mes.sy_code c ON c.code_cd = j.status
+WHERE c.code_name = '검사대기' AND j.is_void = 0
+GROUP BY w.erp_wo_no
+ORDER BY w.erp_wo_no
+'''
+naive_sql = '''
+SELECT w.erp_wo_no, COUNT(DISTINCT j.joint_seq) AS joint_cnt
+FROM mes.wd_joint j
+JOIN mes.wo_workorder w ON w.wo_seq = j.wo_seq
+JOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq
+JOIN mes.sy_code c ON c.code_cd = n.req_status
+WHERE c.code_name = '대기' AND j.is_void = 0
+GROUP BY w.erp_wo_no
+ORDER BY w.erp_wo_no
+'''
+meaning = "판정을 기다리는 이음은 이음 상태가 검사대기인 이음이다. 이음은 용접을 마친 때 그 차수의 검사 요구가 대기·보류로 남아 있어야 검사대기가 된다(R08 status_after_weld). 일람표 등록 때부터 검사 요구가 대기로 붙어 있는 미착수 이음과, 보수 차수가 열려 새 요구가 대기인 불합격 이음은 아직 판정을 기다리는 이음이 아니다."
+evidence = "mes.wd_joint status 검사대기 34개(wo_seq 3에 30개, wo_seq 9에 4개), mes.wd_joint_nde req_status 대기 93행(미착수 이음 58개와 HPEV-CW-017 R1 포함). 근거: plant/mes/backend/mes/modules/wd/weld_services.py:232-237"
+
+[[question]]
+id = "G03"
+kind = "target"
+rule = "R06"
+area = "용접·검사·부적합"
+quadrant = "lh"
+question = "2026년 12월 19일 현재 보수 용접을 하고 있는 이음은 몇 개입니까?"
+gold_sql = '''
+SELECT COUNT(*) AS joint_cnt
+FROM mes.wd_joint j
+JOIN mes.sy_code c ON c.code_cd = j.status
+WHERE c.code_name = '보수'
+'''
+naive_sql = '''
+SELECT COUNT(DISTINCT r.joint_seq) AS joint_cnt
+FROM mes.wd_repair r
+JOIN mes.sy_code c ON c.code_cd = r.status
+WHERE c.code_name IN ('대기', '보수중', '용접완료')
+'''
+meaning = "보수 용접 중인 이음은 이음 상태가 보수인 이음이다. 보수 차수가 열려도 결함 제거 확인이나 첫 보수 패스를 저장하기 전까지는 불합격 상태로 남는다(R06). HPEV-CW-017은 보수 R1이 열렸지만(보수 상태 대기) 아직 보수 기록이 없어 불합격이므로 0개가 정답이다."
+evidence = "mes.wd_joint joint_seq=65(HPEV-CW-017, status 불합격, repair_rev 1), mes.wd_repair repair_seq=1(status 대기), mes.wd_joint_hist hist_seq=735(불합격→불합격, 보수 R1 대기). 근거: docs/설계/30-MES/04-용접관리.md:327"
+
+[[question]]
+id = "G04"
+kind = "target"
+rule = "R07"
+area = "용접·검사·부적합"
+quadrant = "lh"
+question = "이음 HPEV-CW-017에 지금 걸려 있는 비파괴검사 요구를 검사 종류, 검사 비율(%), 요구 상태로 알려 주세요."
+gold_sql = '''
+SELECT i.insp_item_name, n.extent_pct, c.code_name AS req_status
+FROM mes.wd_joint j
+JOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq AND n.repair_rev = j.repair_rev
+JOIN mes.md_insp_item i ON i.insp_item_seq = n.insp_item_seq
+JOIN mes.sy_code c ON c.code_cd = n.req_status
+WHERE j.joint_no = 'HPEV-CW-017'
+'''
+naive_sql = '''
+SELECT i.insp_item_name, n.extent_pct, c.code_name AS req_status
+FROM mes.wd_joint j
+JOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq
+JOIN mes.md_insp_item i ON i.insp_item_seq = n.insp_item_seq
+JOIN mes.sy_code c ON c.code_cd = n.req_status
+WHERE j.joint_no = 'HPEV-CW-017'
+'''
+meaning = "검사 요구는 보수 차수마다 따로 두고, 이음에 지금 걸린 요구는 이음의 현재 차수(repair_rev) 요구에서 보수 취소로 무효 표시한 행(src_note가 '보수 취소(무효)'로 시작)을 뺀 것이다(R07 nde_rows). 이 이음에는 무효 표시 행이 없어 정답 SQL은 차수만 맞춘다. HPEV-CW-017은 R1이 현재 차수라 R1의 RT 100% 대기 한 줄이다. R0의 RT 불합격 줄은 지난 차수의 요구다."
+evidence = "mes.wd_joint_nde nde_seq=65(R0, RT 100, 불합격, QI-2026-00118), nde_seq=167(R1, RT 100, 대기, 보수 복사), mes.wd_joint joint_seq=65(repair_rev 1). 근거: plant/mes/backend/mes/modules/wd/weld_services.py:223-229"
+
+[[question]]
+id = "G05"
+kind = "target"
+rule = "R13"
+area = "용접·검사·부적합"
+quadrant = "lh"
+question = "아직 마무리되지 않은 보수 건이 있는 이음을 이음 번호, 보수 차수, 부적합 번호로 알려 주세요."
+gold_sql = '''
+SELECT j.joint_no, r.repair_rev, r.ncr_no
+FROM mes.wd_repair r
+JOIN mes.wd_joint j ON j.joint_seq = r.joint_seq
+JOIN mes.sy_code c ON c.code_cd = r.status
+WHERE c.code_name IN ('대기', '보수중', '용접완료')
+'''
+naive_sql = '''
+SELECT j.joint_no, r.repair_rev, r.ncr_no
+FROM mes.wd_repair r
+JOIN mes.wd_joint j ON j.joint_seq = r.joint_seq
+JOIN mes.sy_code c ON c.code_cd = r.status
+WHERE c.code_name = '보수중'
+'''
+meaning = "마무리되지 않은 보수는 보수 상태가 대기·보수중·용접완료인 보수다(R13 OPEN_REPAIR). 보수를 시작하기 전인 대기와, 보수 용접을 마치고 재검사를 기다리는 용접완료도 열린 보수다. 합격·불합격·취소는 닫힌 보수다."
+evidence = "mes.wd_repair repair_seq=1(joint_seq 65 HPEV-CW-017, repair_rev 1, ncr_no NCR-2026-0031, status 대기). 근거: plant/mes/backend/mes/modules/wd/weld_services.py:76, 240-243"
+
+[[question]]
+id = "G06"
+kind = "target"
+rule = "R14"
+area = "자재"
+quadrant = "hh"
+question = "현장에서 지금 자르거나 작업에 투입할 수 없는 식별표의 번호와 그 식별표의 상태를 알려 주세요."
+gold_sql = '''
+SELECT t.tag_no, c.code_name AS tag_status
+FROM mes.mt_idtag t
+JOIN mes.sy_code c ON c.code_cd = t.status
+LEFT JOIN mes.mt_issue i ON i.issue_seq = t.issue_seq
+LEFT JOIN mes.sy_code ic ON ic.code_cd = i.recv_status
+WHERE c.code_name <> '대조완료' OR ic.code_name = '출고취소'
+'''
+naive_sql = '''
+SELECT t.tag_no, c.code_name AS tag_status
+FROM mes.mt_idtag t
+JOIN mes.sy_code c ON c.code_cd = t.status
+WHERE c.code_name IN ('불일치', '무효', '보류')
+'''
+meaning = "식별표는 상태가 대조완료이고 그 출고가 ERP에서 출고취소되지 않았을 때만 자르거나 투입할 수 있다(R14 tag_block_reason). 발행(용해번호 대조 전)·불일치·사용완료(남은 수량 없음)·무효는 모두 쓸 수 없다. 사용완료 식별표 MI202611040001이 정답이다."
+evidence = "mes.mt_idtag tag_seq=6(MI202611040001, status 사용완료, remain_qty 0), 나머지 7개는 대조완료. mes.mt_issue에 출고취소 없음. 근거: plant/mes/backend/mes/modules/mt/tag_services.py:158-168"
+
+[[question]]
+id = "G07"
+kind = "target"
+rule = "R15"
+area = "생산"
+quadrant = "ll"
+question = "MES 작업 배분 점검에서 납기 경고가 붙는 작업지시를 작업지시 번호, 납기, 작업 종료 예정일로 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, w.due_date, w.plan_end
+FROM mes.wo_workorder w
+WHERE w.plan_end > w.due_date
+ORDER BY w.erp_wo_no
+'''
+naive_sql = '''
+SELECT w.erp_wo_no, w.due_date, w.plan_end
+FROM mes.wo_workorder w
+JOIN mes.sy_code c ON c.code_cd = w.status
+WHERE w.due_date < '2026-12-19' AND c.code_name NOT IN ('완료', '취소')
+ORDER BY w.erp_wo_no
+'''
+meaning = "배분 점검의 납기 경고는 배분한 작업 종료 예정일(plan_end)이 작업지시 납기일(due_date)보다 늦을 때 붙는다(R15). 납기일이 이미 지났는지가 아니라 배분 일정이 납기를 넘는지를 본다. 202611160004(종료 예정 12-26, 납기 12-20), 202611160005(12-29, 12-08), 202612120001(12-22, 12-21) 세 건이다."
+evidence = "mes.wo_workorder wo_seq=4·5·8(plan_end > due_date). 근거: plant/mes/backend/mes/modules/wo/dispatch_services.py:218-219"
+
+[[question]]
+id = "G08"
+kind = "target"
+rule = "R16"
+area = "구매"
+quadrant = "hh"
+question = "대성정밀(주)에 낸 발주 품목마다 2026년 12월 19일 기준 납품 지연 일수가 며칠인지 발주 번호, 품번, 지연 일수로 알려 주세요."
+gold_sql = '''
+SELECT p.po_no, i.item_no,
+       CASE WHEN r.is_stopped = 1 OR r.due_date IS NULL THEN 0
+            WHEN r.po_qty > r.delv_qty THEN MAX(CAST(julianday('2026-12-19') - julianday(r.due_date) AS INTEGER), 0)
+            ELSE COALESCE(MAX(CAST(julianday((SELECT MAX(d.delv_date) FROM erp.pu_delv d JOIN erp.pu_delv_row dr ON dr.delv_seq = d.delv_seq WHERE dr.from_kind = 'PUPO' AND dr.from_seq = r.po_seq AND dr.from_serl = r.serl)) - julianday(r.due_date) AS INTEGER), 0), 0)
+       END AS delay_days
+FROM erp.pu_po p
+JOIN erp.pu_po_row r ON r.po_seq = p.po_seq
+JOIN erp.da_cust c ON c.cust_seq = p.cust_seq
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+WHERE c.cust_name = '대성정밀(주)'
+ORDER BY p.po_no, r.serl
+'''
+naive_sql = '''
+SELECT p.po_no, i.item_no,
+       MAX(CAST(julianday('2026-12-19') - julianday(r.orig_due_date) AS INTEGER), 0) AS delay_days
+FROM erp.pu_po p
+JOIN erp.pu_po_row r ON r.po_seq = p.po_seq
+JOIN erp.da_cust c ON c.cust_seq = p.cust_seq
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+WHERE c.cust_name = '대성정밀(주)'
+ORDER BY p.po_no, r.serl
+'''
+meaning = "지연 일수는 기준일에서 현재 납품예정일(due_date)을 뺀 날수이고 0보다 작으면 0이다. 미납 수량이 있으면 기준일이 그날(12-19), 다 납품했으면 마지막 납품일이며, 중단된 행은 0이다(R16 delay_days). 처음 납기(orig_due_date 11-27)가 아니라 바뀐 지금 납기(12-22)로 재므로 두 품목 모두 0일이다. PMS 조달 현황의 ERP 지연 일수(mf_mat.erp_delay_days)도 0이다."
+evidence = "erp.pu_po_row po_seq=8 serl 1·2(PH-HPHDR-A01·B01, due_date 2026-12-22, orig_due_date 2026-11-27, 납품 0), erp.pu_po_due_hist hist_seq 1~4, pms.mf_mat mat_seq 7·8(erp_delay_days 0). 근거: plant/erp/backend/erp/modules/pu/po_services.py:73-94"
+
+[[question]]
+id = "G09"
+kind = "target"
+rule = "R17"
+area = "사업"
+quadrant = "hh"
+question = "청솔복합 2단계 HRSG 제작 프로젝트에서 2026년 12월 18일 일정 판정 때 지연으로 나온 말단 작업을 WBS 번호, 작업 이름, 지연 일수로 알려 주세요."
+gold_sql = '''
+SELECT t.wbs_no, t.task_name, s.delay_days
+FROM pms.wk_task_state s
+JOIN pms.wb_task t ON t.task_seq = s.task_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = s.status_cd
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND c.code_name = '지연' AND s.judged_on = '2026-12-18'
+ORDER BY t.wbs_no
+'''
+naive_sql = '''
+SELECT t.wbs_no, t.task_name, CAST(julianday('2026-12-18') - julianday(t.plan_to) AS INTEGER) AS delay_days
+FROM pms.wb_task t
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND t.done_rate < 100 AND t.plan_to < '2026-12-18'
+ORDER BY t.wbs_no
+'''
+meaning = "말단 작업은 계획 시작일이 지났는데 실적 시작일이 없으면 착수지연이고 지연 일수는 계획 시작일부터 센다. 착수했는데 계획 종료일이 지났으면 완료지연이고 계획 종료일부터 센다(R17 leaf_state). 3.6 가공품 입고(착수지연 18일)와 4.5.2 고압 모듈 조립(착수지연 14일)이 정답이다. 4.5.2를 계획 종료일(12-17)부터 세면 1일이 되어 틀린다."
+evidence = "pms.wk_task_state task_seq 20(지연, 착수지연, 18일), 43(지연, 착수지연, 14일), judged_on 2026-12-18. pms.wb_task 20(plan_from 11-30), 43(plan_from 12-04, plan_to 12-17). 근거: plant/pms/backend/pms/modules/wk/judge.py:34-52"
+
+[[question]]
+id = "G10"
+kind = "target"
+rule = "R18"
+area = "사업"
+quadrant = "hh"
+question = "청솔복합 2단계 HRSG 제작 프로젝트의 말단 작업 가운데 착수는 했지만 진행이 늦어지고 있는 작업을 WBS 번호와 작업 이름으로 알려 주세요."
+gold_sql = '''
+SELECT t.wbs_no, t.task_name
+FROM pms.wk_task_state s
+JOIN pms.wb_task t ON t.task_seq = s.task_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = s.work_status_cd
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND c.code_name = '지연진행'
+ORDER BY t.wbs_no
+'''
+naive_sql = '''
+SELECT t.wbs_no, t.task_name
+FROM pms.wk_task_state s
+JOIN pms.wb_task t ON t.task_seq = s.task_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = s.status_cd
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND c.code_name = '지연'
+ORDER BY t.wbs_no
+'''
+meaning = "착수한 작업의 늦어짐은 작업상태(work_status) 지연진행으로 판정한다. 실적 시작일이 있고 실적 진척률이 그날 계획 진척률보다 낮거나 계획 종료일이 지났으면 지연진행이다(R18 leaf_state). 상태(status) 지연은 착수하지 않은 착수지연까지 포함하므로 이 질문의 답이 아니다. 4.5.3 고압 모듈 용접(실적 40%, 계획 43.3%)이 정답이다."
+evidence = "pms.wk_task_state task_seq 44(진행중, 지연진행, rate 40, plan_rate 43.3), task_seq 20·43(지연, 시작전). 근거: plant/pms/backend/pms/modules/wk/judge.py:34-52"
+
+[[question]]
+id = "G11"
+kind = "target"
+rule = "R19"
+area = "사업"
+quadrant = "hh"
+question = "2026년 12월 18일 기준 청솔복합 2단계 HRSG 제작 프로젝트의 일정 지연 판정 결과와, 그 판정에 쓴 계획 대비 실적 진척률 차이(%p)를 알려 주세요."
+gold_sql = '''
+SELECT c.code_name AS judge, d.gap
+FROM pms.wk_project_delay d
+JOIN pms.pj_project p ON p.pjt_seq = d.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = d.judge_cd
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND d.base_date = '2026-12-18'
+'''
+naive_sql = '''
+SELECT CASE WHEN d.rate < d.cur_plan_rate THEN '지연' ELSE '정상' END AS judge,
+       ROUND(d.cur_plan_rate - d.rate, 1) AS gap
+FROM pms.wk_project_delay d
+JOIN pms.pj_project p ON p.pjt_seq = d.pjt_seq
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND d.base_date = '2026-12-18'
+'''
+meaning = "프로젝트 일정 판정의 차이는 기준선 계획 진척률(base_plan_rate) − 실적 진척률이고, 차이가 문턱값(10%p) 이상이면 지연, −10 이하면 선행, 그 사이면 정상이다(R19). 실적이 계획보다 조금 낮다고 지연이 아니며, 현재 계획 진척률(cur_plan_rate 54.6)로 빼지 않는다. 정상, 1.3%p(54.9 − 53.6)가 정답이다."
+evidence = "pms.wk_project_delay pjt_seq=1 base_date=2026-12-18(base_plan_rate 54.9, cur_plan_rate 54.6, rate 53.6, gap 1.3, gap_threshold 10, 정상). 근거: plant/pms/backend/pms/modules/wk/judge.py:203-216"
+
+[[question]]
+id = "G12"
+kind = "target"
+rule = "R20"
+area = "사업"
+quadrant = "hh"
+question = "청솔복합 2단계 HRSG 제작 2호기(HRS-260202-001-02)가 납품 계획일을 맞추지 못할 것으로 PMS 일일 납기 판정이 나왔던 날을 모두 알려 주세요."
+gold_sql = '''
+SELECT d.base_date
+FROM pms.rp_unit_daily d
+JOIN pms.mf_unit u ON u.unit_seq = d.unit_seq
+JOIN pms.sy_code c ON c.code_cd = d.due_judge_cd
+WHERE u.erp_unit_no = 'HRS-260202-001-02' AND c.code_name IN ('위험', '지연')
+ORDER BY d.base_date
+'''
+naive_sql = '''
+SELECT d.base_date
+FROM pms.rp_unit_daily d
+JOIN pms.mf_unit u ON u.unit_seq = d.unit_seq
+JOIN pms.sy_code c ON c.code_cd = d.due_judge_cd
+WHERE u.erp_unit_no = 'HRS-260202-001-02' AND c.code_name = '지연'
+ORDER BY d.base_date
+'''
+meaning = "미납품 호기의 납기 판정에서 지연은 기준일이 이미 납품 계획일을 지난 경우이고, 출하 예정이 납품 계획일을 넘겨 여유(float)가 0보다 작으면 위험이다(R20 decide). 계획일 전에 못 맞출 것으로 보인 날은 위험으로 남는다. 주의는 여유가 0 이상이라 맞출 수는 있는 판정이다. 12월 13일과 14일(여유 −5일, 위험)이 정답이다."
+evidence = "pms.rp_unit_daily unit_seq=2(2026-12-13·14 위험 float −5, 12-15~18 주의 float 9, 그 앞 예정). 근거: plant/pms/backend/pms/modules/mf/due.py:38-48"
+
+[[question]]
+id = "G13"
+kind = "target"
+rule = "R24"
+area = "사람"
+quadrant = "hh"
+question = "2026년 12월에 PMS로 들어온 실적 공수(MH)를 ERP 인사 정보의 직무별로 합해 직무 이름과 공수 합계로 알려 주세요."
+gold_sql = '''
+SELECT jc.minor_name AS job_name, ROUND(SUM(l.mh), 2) AS mh_sum
+FROM pms.rs_labor l
+JOIN erp.hr_emp e ON e.emp_no = l.emp_no
+JOIN erp.sy_minor_code jc ON jc.minor_cd = e.job
+WHERE l.work_date >= '2026-12-01' AND l.work_date < '2027-01-01'
+GROUP BY jc.minor_name
+ORDER BY jc.minor_name
+'''
+naive_sql = '''
+SELECT jc.minor_name AS job_name, ROUND(SUM(l.mh), 2) AS mh_sum
+FROM pms.rs_labor l
+JOIN erp.hr_emp e ON e.emp_seq = l.user_seq
+JOIN erp.sy_minor_code jc ON jc.minor_cd = e.job
+WHERE l.work_date >= '2026-12-01' AND l.work_date < '2027-01-01'
+GROUP BY jc.minor_name
+ORDER BY jc.minor_name
+'''
+meaning = "사람은 시스템 사이를 사번(emp_no)으로 잇는다. 사번과 외부직원 번호(X 머리)는 ERP가 정한 코드다(R24). PMS의 사용자 순번(user_seq)과 ERP의 사원 순번(emp_seq)은 서로 다른 번호라 그것으로 이으면 다른 사람이 붙는다. 12월 공수는 박서준·송지호(용접) 91.33MH, 최유진·구태오(NDE) 6MH다."
+evidence = "pms.rs_labor 2026-12 17행(190027 81.36, 210044 2.5, X250031 9.97, X260001 3.5), erp.hr_emp(190027 박서준 용접, X250031 송지호 용접, 210044 최유진 NDE, X260001 구태오 NDE). 근거: docs/설계/01-연동-계약.md:77"
+
+[[question]]
+id = "G14"
+kind = "target"
+rule = "R60"
+area = "생산"
+quadrant = "hh"
+question = "MES에서 용접 1작업장 A반이 맡은 작업지시마다 ERP에 넘어간 작업실적의 공수(인시) 합계를 작업지시 번호와 함께 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, ROUND(SUM(r.labor_hr), 2) AS labor_hr_sum
+FROM mes.wo_workorder w
+JOIN mes.md_crew c ON c.crew_seq = w.crew_seq
+JOIN erp.pd_workorder e ON e.wo_no = w.erp_wo_no
+JOIN erp.pd_work_result r ON r.wo_seq = e.wo_seq
+WHERE c.crew_name = '용접 1작업장 A반' AND r.is_canceled = 0
+GROUP BY w.erp_wo_no
+ORDER BY w.erp_wo_no
+'''
+naive_sql = '''
+SELECT w.erp_wo_no, ROUND(SUM(r.labor_hr), 2) AS labor_hr_sum
+FROM mes.wo_workorder w
+JOIN mes.md_crew c ON c.crew_seq = w.crew_seq
+JOIN erp.pd_work_result r ON r.wo_seq = w.wo_seq
+WHERE c.crew_name = '용접 1작업장 A반' AND r.is_canceled = 0
+GROUP BY w.erp_wo_no
+ORDER BY w.erp_wo_no
+'''
+meaning = "MES 작업지시는 ERP 작업지시 번호(erp_wo_no)를 고유 키로 받아 두고, 두 시스템은 이 번호로 잇는다(R60). MES 작업지시 순번(wo_seq)과 ERP 작업지시 순번은 다른 번호다. 작업실적이 없는 202612070001·202612120001은 답에 나오지 않는다."
+evidence = "mes.wo_workorder crew_seq=5인 wo_seq 1·3·6·8·9·13, erp.pd_workorder(wo_no 202610240001=wo_seq 1, 202610260004=5, 202611160001=8, 202611160003=10), erp.pd_work_result labor_hr. 근거: docs/설계/30-MES/02-작업지시.md:478"
+
+[[question]]
+id = "G15"
+kind = "target"
+rule = "R26"
+area = "구매"
+quadrant = "lh"
+question = "MES 작업장 가운데 외주 협력사가 맡고 있는 작업장마다 작업장 이름, 협력사 이름, ERP에 등록된 그 협력사의 대표자 이름과 주 담당자 이름을 알려 주세요."
+gold_sql = '''
+SELECT wc.wc_name, ec.cust_name, ec.ceo_name, cp.person_name
+FROM mes.md_workcenter wc
+JOIN mes.md_cust mc ON mc.cust_seq = wc.os_cust_seq
+JOIN erp.da_cust ec ON ec.cust_cd = mc.cust_cd
+LEFT JOIN erp.da_cust_person cp ON cp.cust_seq = ec.cust_seq AND cp.is_main = 1
+'''
+naive_sql = '''
+SELECT wc.wc_name, ec.cust_name, ec.ceo_name, cp.person_name
+FROM mes.md_workcenter wc
+JOIN erp.da_cust ec ON ec.cust_seq = wc.os_cust_seq
+LEFT JOIN erp.da_cust_person cp ON cp.cust_seq = ec.cust_seq AND cp.is_main = 1
+'''
+meaning = "거래처는 ERP가 정한 거래처 코드(cust_cd)로 시스템 사이를 잇는다(R26). MES 작업장의 외주처 칸은 MES 거래처 순번이라 ERP 거래처 순번과 다르다. 비파괴검사실(외주처 MES 순번 2 = C00004 한결비파괴검사(주))의 대표자 구해진, 주 담당자 구태오가 정답이다."
+evidence = "mes.md_workcenter wc_seq=8(비파괴검사실, os_cust_seq 2), mes.md_cust cust_seq=2(C00004), erp.da_cust cust_seq=4(C00004, ceo 구해진), erp.da_cust_person cust_seq=4(구태오, is_main 1). 근거: docs/설계/01-연동-계약.md:78"
+
+[[question]]
+id = "G16"
+kind = "target"
+rule = "R27"
+area = "자재"
+quadrant = "hh"
+question = "MES에서 식별표를 발행한 자재의 품번마다 ERP 재고 수량 합계를 알려 주세요."
+gold_sql = '''
+SELECT ei.item_no, SUM(s.qty) AS stock_qty
+FROM erp.da_item ei
+JOIN erp.lg_stock s ON s.item_seq = ei.item_seq
+WHERE ei.item_no IN (SELECT mi.item_no FROM mes.mt_idtag t JOIN mes.md_item mi ON mi.item_seq = t.item_seq)
+GROUP BY ei.item_no
+ORDER BY ei.item_no
+'''
+naive_sql = '''
+SELECT ei.item_no, SUM(s.qty) AS stock_qty
+FROM erp.da_item ei
+JOIN erp.lg_stock s ON s.item_seq = ei.item_seq
+WHERE ei.item_seq IN (SELECT t.item_seq FROM mes.mt_idtag t)
+GROUP BY ei.item_no
+ORDER BY ei.item_no
+'''
+meaning = "품목은 ERP 품번(item_no)이 시스템 사이의 키다(R27). MES 품목 순번(item_seq)과 ERP 품목 순번은 다른 번호라 순번끼리 이으면 다른 품목이 붙는다. 품번마다 ERP 재고(lg_stock)를 창고·로트·호기 구분 없이 모두 더한다."
+evidence = "mes.mt_idtag 8개(MES item_seq 11·12·13·14·15·40), mes.md_item(11=RM-TB-213T22-3840, 12=RM-TB-210A1-3832, 13=CM-ER90SB3-24, 14=CM-ER70S2-24, 15=CM-E7018-32, 40=PL-SA516G70-P1), erp.lg_stock. 근거: docs/설계/30-MES/01-기본관리.md:1305"
+
+[[question]]
+id = "H01"
+kind = "trap"
+rule = "R16"
+area = "구매"
+quadrant = "lh"
+question = "발주 PUPO202610200003의 품목마다 처음 정한 납기에서 지금 납기까지 며칠 미뤄졌는지 거래처 이름, 품번, 미뤄진 일수로 알려 주세요."
+gold_sql = '''
+SELECT c.cust_name, i.item_no, CAST(julianday(r.due_date) - julianday(r.orig_due_date) AS INTEGER) AS shift_days
+FROM erp.pu_po p
+JOIN erp.pu_po_row r ON r.po_seq = p.po_seq
+JOIN erp.da_cust c ON c.cust_seq = p.cust_seq
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+WHERE p.po_no = 'PUPO202610200003'
+ORDER BY r.serl
+'''
+naive_sql = '''
+SELECT c.cust_name, i.item_no, MAX(CAST(julianday('2026-12-19') - julianday(r.due_date) AS INTEGER), 0) AS shift_days
+FROM erp.pu_po p
+JOIN erp.pu_po_row r ON r.po_seq = p.po_seq
+JOIN erp.da_cust c ON c.cust_seq = p.cust_seq
+JOIN erp.da_item i ON i.item_seq = r.item_seq
+WHERE p.po_no = 'PUPO202610200003'
+ORDER BY r.serl
+'''
+meaning = "묻는 것은 납품 지연 일수(R16, 기준일 − 현재 납기)가 아니라 납기를 바꾼 폭이다. 처음 납기(orig_due_date 11-27)에서 지금 납기(due_date 12-22)까지 25일이다. 지연 일수 규칙을 그대로 쓰면 지금 납기가 아직 오지 않아 0일이 나와 틀린다."
+evidence = "erp.pu_po_row po_seq=8 serl 1·2(orig_due_date 2026-11-27, due_date 2026-12-22), erp.pu_po_due_hist(11-27→12-08→12-22), pms.mf_mat mat_seq 7·8(due_shift_days 25)."
+
+[[question]]
+id = "H02"
+kind = "trap"
+rule = "R20"
+area = "사업"
+quadrant = "ll"
+question = "PMS 납기 판정 이름(예정·주의 등)과 상관없이, 판정에 쓴 출하 예정일이 납품 계획일보다 10일도 앞서지 않는 호기를 호기 번호와 여유 일수로 알려 주세요."
+gold_sql = '''
+SELECT u.erp_unit_no, u.judge_float_days
+FROM pms.mf_unit u
+WHERE u.judge_float_days < 10
+ORDER BY u.erp_unit_no
+'''
+naive_sql = '''
+SELECT u.erp_unit_no, u.judge_float_days
+FROM pms.mf_unit u
+JOIN pms.sy_code c ON c.code_cd = u.due_judge_cd
+WHERE c.code_name IN ('주의', '위험', '지연')
+ORDER BY u.erp_unit_no
+'''
+meaning = "묻는 것은 판정 이름이 아니라 여유 일수(납품 계획일 − 판정 출하 예정일)가 10일 미만인 호기다. 납기 판정(R20)은 여유가 경고 일수 안이어도 납품 계획일이 아직 멀면(창 밖) 예정으로 둔다. 2호기(여유 9일, 주의)와 4호기(여유 7일, 예정)가 정답이다. 판정 이름으로 거르면 4호기가 빠진다."
+evidence = "pms.mf_unit unit_seq 2(HRS-260202-001-02, judge_float_days 9, 주의), 4(HRS-260202-001-04, 7, 예정), 3(12, 예정)."
+
+[[question]]
+id = "H03"
+kind = "trap"
+rule = "R15"
+area = "생산"
+quadrant = "hh"
+question = "작업 배분 일정과 상관없이, 2026년 12월 19일 현재 납기일이 이미 지났는데 아직 완료되지 않은 작업지시의 작업지시 번호와 납기를 알려 주세요."
+gold_sql = '''
+SELECT w.erp_wo_no, w.due_date
+FROM mes.wo_workorder w
+JOIN mes.sy_code c ON c.code_cd = w.status
+WHERE w.due_date < '2026-12-19' AND c.code_name NOT IN ('완료', '취소')
+ORDER BY w.erp_wo_no
+'''
+naive_sql = '''
+SELECT w.erp_wo_no, w.due_date
+FROM mes.wo_workorder w
+WHERE w.due_date IS NOT NULL AND w.plan_end > w.due_date
+ORDER BY w.erp_wo_no
+'''
+meaning = "묻는 것은 배분 점검의 납기 경고(R15, 종료 예정일 > 납기)가 아니라 기준일에 납기가 이미 지난 미완료 작업지시다. 202611160005(납기 12-08, 배분)만 해당한다. 납기 경고 규칙을 쓰면 아직 납기가 오지 않은 202611160004·202612120001까지 들어와 틀린다."
+evidence = "mes.wo_workorder wo_seq=5(due_date 2026-12-08, 배분), wo_seq 4(due 12-20, 진행), 8(due 12-21, 배분), 1·2·9(납기 지남, 완료)."
+
+[[question]]
+id = "H04"
+kind = "trap"
+rule = "R14"
+area = "자재"
+quadrant = "hl"
+question = "MES에서 식별표를 발행한 자재를 품번별로 식별표가 몇 장인지 세어 주세요. 이미 다 써서 남은 수량이 없는 식별표도 셉니다."
+gold_sql = '''
+SELECT mi.item_no, COUNT(*) AS tag_cnt
+FROM mes.mt_idtag t
+JOIN mes.md_item mi ON mi.item_seq = t.item_seq
+GROUP BY mi.item_no
+ORDER BY mi.item_no
+'''
+naive_sql = '''
+SELECT mi.item_no, COUNT(*) AS tag_cnt
+FROM mes.mt_idtag t
+JOIN mes.md_item mi ON mi.item_seq = t.item_seq
+JOIN mes.sy_code c ON c.code_cd = t.status
+WHERE c.code_name = '대조완료'
+GROUP BY mi.item_no
+ORDER BY mi.item_no
+'''
+meaning = "묻는 것은 쓸 수 있는 식별표(R14, 대조완료)가 아니라 발행된 식별표 전체다. 사용완료 식별표 MI202611040001(PL-SA516G70-P1)도 센다. 쓸 수 있는 식별표만 세면 PL-SA516G70-P1이 빠져 틀린다."
+evidence = "mes.mt_idtag 8개(대조완료 7, 사용완료 1: tag_seq 6 PL-SA516G70-P1)."
+
+[[question]]
+id = "H05"
+kind = "trap"
+rule = "R18"
+area = "사업"
+quadrant = "hh"
+question = "청솔복합 2단계 HRSG 제작 프로젝트의 말단 작업 가운데, 착수했는지와 상관없이 2026년 12월 18일 판정 때 실적 진척률이 그날의 계획 진척률보다 낮았던 작업을 WBS 번호, 작업 이름, 그날의 작업상태로 알려 주세요."
+gold_sql = '''
+SELECT t.wbs_no, t.task_name, c.code_name AS work_status
+FROM pms.wk_task_state s
+JOIN pms.wb_task t ON t.task_seq = s.task_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = s.work_status_cd
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND s.judged_on = '2026-12-18' AND s.rate < s.plan_rate
+ORDER BY t.wbs_no
+'''
+naive_sql = '''
+SELECT t.wbs_no, t.task_name, c.code_name AS work_status
+FROM pms.wk_task_state s
+JOIN pms.wb_task t ON t.task_seq = s.task_seq
+JOIN pms.pj_project p ON p.pjt_seq = t.pjt_seq
+JOIN pms.sy_code c ON c.code_cd = s.work_status_cd
+WHERE p.erp_pjt_no = 'HRS-260202-001' AND t.is_leaf = 1 AND c.code_name = '지연진행'
+ORDER BY t.wbs_no
+'''
+meaning = "묻는 것은 작업상태 판정(R18, 지연진행)이 아니라 진척률 비교 자체다. 작업상태 판정은 실적 시작일이 없으면 진척률이 낮아도 시작전으로 두므로, 판정으로 거르면 착수하지 않은 3.6·4.5.2·4.6.4·4.7.4가 빠진다. 다섯 작업(3.6, 4.5.2, 4.5.3, 4.6.4, 4.7.4)이 정답이다."
+evidence = "pms.wk_task_state judged_on 2026-12-18, task_seq 20·43(rate 0, plan_rate 100), 44(40, 43.3), 50·55(0, 20)."
+
+[[question]]
+id = "H06"
+kind = "trap"
+rule = "R49"
+area = "사람"
+quadrant = "hh"
+question = "PMS 사용자 계정을 사용자 구분(내부·협력업체·시스템)별로 몇 개인지 세어 주세요. 사번이 없는 계정도 셉니다."
+gold_sql = '''
+SELECT c.code_name AS user_kind, COUNT(*) AS acct_cnt
+FROM pms.sy_user u
+JOIN pms.sy_code c ON c.code_cd = u.user_kind_cd
+WHERE u.is_deleted = 0
+GROUP BY c.code_name
+ORDER BY c.code_name
+'''
+naive_sql = '''
+SELECT c.code_name AS user_kind, COUNT(*) AS acct_cnt
+FROM pms.sy_user u
+JOIN pms.sy_code c ON c.code_cd = u.user_kind_cd
+WHERE u.is_deleted = 0 AND u.emp_no IS NOT NULL
+GROUP BY c.code_name
+ORDER BY c.code_name
+'''
+meaning = "묻는 것은 사번으로 이어지는 사람이 아니라 계정 수다. 사번(emp_no)은 시스템 계정이 비워 두므로(R49) 사번이 있는 계정만 세면 시스템 계정 3개가 빠진다. 내부 20, 시스템 3, 협력업체 3이 정답이다."
+evidence = "pms.sy_user 26행(user_seq 1~3 시스템 계정 emp_no 없음, 4~23 내부, 24~26 협력업체)."
+
+[[question]]
+id = "H07"
+kind = "trap"
+rule = "R67"
+area = "사람"
+quadrant = "ll"
+question = "MES에 등록된 용접사를 각인 번호가 아니라 사번과 이름으로 알려 주세요."
+gold_sql = '''
+SELECT mw.emp_no, mw.worker_name
+FROM mes.wd_welder w
+JOIN mes.md_worker mw ON mw.worker_seq = w.worker_seq
+ORDER BY mw.emp_no
+'''
+naive_sql = '''
+SELECT w.stamp_no, mw.worker_name
+FROM mes.wd_welder w
+JOIN mes.md_worker mw ON mw.worker_seq = w.worker_seq
+ORDER BY w.stamp_no
+'''
+meaning = "용접사는 현장에서 각인 번호(stamp_no)로 부르지만(R67) 이 질문은 사번(emp_no, ERP 사원번호 또는 X 머리 외부직원번호)을 묻는다. 각인 번호로 답하면 틀린다."
+evidence = "mes.wd_welder 4행(stamp_no, worker_seq), mes.md_worker(emp_no, worker_name)."
+
+[[question]]
+id = "H08"
+kind = "trap"
+rule = "R07"
+area = "용접·검사·부적합"
+quadrant = "hh"
+question = "이음 HPEV-CW-017을 처음 용접했을 때(보수 전) 걸려 있던 비파괴검사 요구는 어떤 판정을 받았습니까? 검사 종류, 판정, 검사 번호로 알려 주세요."
+gold_sql = '''
+SELECT i.insp_item_name, c.code_name AS req_status, n.insp_no
+FROM mes.wd_joint j
+JOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq
+JOIN mes.md_insp_item i ON i.insp_item_seq = n.insp_item_seq
+JOIN mes.sy_code c ON c.code_cd = n.req_status
+WHERE j.joint_no = 'HPEV-CW-017' AND n.repair_rev = 0
+'''
+naive_sql = '''
+SELECT i.insp_item_name, c.code_name AS req_status, n.insp_no
+FROM mes.wd_joint j
+JOIN mes.wd_joint_nde n ON n.joint_seq = j.joint_seq AND n.repair_rev = j.repair_rev
+JOIN mes.md_insp_item i ON i.insp_item_seq = n.insp_item_seq
+JOIN mes.sy_code c ON c.code_cd = n.req_status
+WHERE j.joint_no = 'HPEV-CW-017'
+'''
+meaning = "묻는 것은 지금 차수(R07, 이음의 현재 repair_rev)의 요구가 아니라 처음 용접 차수 R0의 요구다. RT, 불합격, QI-2026-00118이 정답이다. 현재 차수 규칙을 그대로 쓰면 R1의 RT 대기(검사 번호 없음)가 나와 틀린다."
+evidence = "mes.wd_joint_nde nde_seq=65(R0, RT, 불합격, QI-2026-00118), nde_seq=167(R1, RT, 대기)."
