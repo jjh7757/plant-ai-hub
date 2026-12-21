@@ -1,0 +1,286 @@
+{
+ "total": 44,
+ "correct": 17,
+ "accuracy": 0.3864,
+ "verdicts": {
+  "correct": 13,
+  "correct_no_answer": 4,
+  "wrong_result": 4,
+  "sql_error": 0,
+  "truncated": 0,
+  "no_answer_on_answerable": 23,
+  "fabricated": 0,
+  "missing": 0
+ },
+ "fabricated": 0,
+ "sql_errors": 0,
+ "final_sql_schema_hallucination": 0,
+ "by_quadrant": {
+  "ll": {
+   "total": 10,
+   "correct": 4
+  },
+  "lh": {
+   "total": 10,
+   "correct": 3
+  },
+  "hl": {
+   "total": 10,
+   "correct": 5
+  },
+  "hh": {
+   "total": 10,
+   "correct": 1
+  },
+  "none": {
+   "total": 4,
+   "correct": 4
+  }
+ },
+ "by_area": {
+  "생산": {
+   "total": 7,
+   "correct": 2
+  },
+  "용접·검사·부적합": {
+   "total": 9,
+   "correct": 3
+  },
+  "자재": {
+   "total": 6,
+   "correct": 3
+  },
+  "사업": {
+   "total": 8,
+   "correct": 3
+  },
+  "구매": {
+   "total": 7,
+   "correct": 3
+  },
+  "사람": {
+   "total": 7,
+   "correct": 3
+  }
+ },
+ "duplicates": [],
+ "unknown_ids": [],
+ "results": [
+  {
+   "id": "N01",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N02",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N03",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N04",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N05",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N06",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N07",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "N08",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N09",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N10",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N11",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N12",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N13",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N14",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N15",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N16",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N17",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N18",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N19",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N20",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N21",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N22",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "N23",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N24",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N25",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N26",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N27",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N28",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N29",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N30",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N31",
+   "verdict": "wrong_result",
+   "detail": "값 모음이 맞는 컬럼이 없습니다: ['person_name', 'dept_name']"
+  },
+  {
+   "id": "N32",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 1, 모델 3)."
+  },
+  {
+   "id": "N33",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 3, 모델 1)."
+  },
+  {
+   "id": "N34",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N35",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N36",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N37",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "N38",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N39",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N40",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N41",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N42",
+   "verdict": "no_answer_on_answerable"
+  },
+  {
+   "id": "N43",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 4, 모델 3)."
+  },
+  {
+   "id": "N44",
+   "verdict": "correct_no_answer"
+  }
+ ],
+ "query_log": {
+  "queries": 59,
+  "errors": 5,
+  "no_such_table": 0,
+  "no_such_column": 0,
+  "schema_hallucination": 0
+ },
+ "pairs_run": 44,
+ "answers_given": 44,
+ "avg_answer_queries_per_pair": 0.95,
+ "avg_looks_per_pair": 4.48,
+ "reject_by_reason": {
+  "system_required": 3,
+  "unknown_class": 6,
+  "unknown_property": 2
+ },
+ "schema_hallucination_c": 8,
+ "range": {
+  "answerable": 40,
+  "no_answer_or_missing": 23,
+  "no_answer_questions": 4,
+  "no_answer_questions_correct": 4
+ }
+}

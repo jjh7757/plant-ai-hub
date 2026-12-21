@@ -1,0 +1,303 @@
+{
+ "total": 44,
+ "correct": 39,
+ "accuracy": 0.8864,
+ "verdicts": {
+  "correct": 35,
+  "correct_no_answer": 4,
+  "wrong_result": 5,
+  "sql_error": 0,
+  "truncated": 0,
+  "no_answer_on_answerable": 0,
+  "fabricated": 0,
+  "missing": 0
+ },
+ "fabricated": 0,
+ "sql_errors": 0,
+ "final_sql_schema_hallucination": 0,
+ "by_quadrant": {
+  "ll": {
+   "total": 10,
+   "correct": 10
+  },
+  "lh": {
+   "total": 10,
+   "correct": 9
+  },
+  "hl": {
+   "total": 10,
+   "correct": 9
+  },
+  "hh": {
+   "total": 10,
+   "correct": 7
+  },
+  "none": {
+   "total": 4,
+   "correct": 4
+  }
+ },
+ "by_area": {
+  "생산": {
+   "total": 7,
+   "correct": 7
+  },
+  "용접·검사·부적합": {
+   "total": 9,
+   "correct": 7
+  },
+  "자재": {
+   "total": 6,
+   "correct": 6
+  },
+  "사업": {
+   "total": 8,
+   "correct": 7
+  },
+  "구매": {
+   "total": 7,
+   "correct": 6
+  },
+  "사람": {
+   "total": 7,
+   "correct": 6
+  }
+ },
+ "duplicates": [],
+ "unknown_ids": [],
+ "results": [
+  {
+   "id": "N01",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N02",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N03",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N04",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N05",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N06",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N07",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "N08",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N09",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N10",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N11",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N12",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 3, 모델 4)."
+  },
+  {
+   "id": "N13",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N14",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N15",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 8, 모델 9)."
+  },
+  {
+   "id": "N16",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N17",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N18",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N19",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N20",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N21",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N22",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "N23",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N24",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N25",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N26",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N27",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N28",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N29",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N30",
+   "verdict": "wrong_result",
+   "detail": "값 모음이 맞는 컬럼이 없습니다: ['pjt_amt']"
+  },
+  {
+   "id": "N31",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N32",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N33",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 3, 모델 1)."
+  },
+  {
+   "id": "N34",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N35",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N36",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N37",
+   "verdict": "correct_no_answer"
+  },
+  {
+   "id": "N38",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N39",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N40",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N41",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N42",
+   "verdict": "correct",
+   "detail": "같습니다."
+  },
+  {
+   "id": "N43",
+   "verdict": "wrong_result",
+   "detail": "행 수가 다릅니다(정답 4, 모델 3)."
+  },
+  {
+   "id": "N44",
+   "verdict": "correct_no_answer"
+  }
+ ],
+ "query_log": {
+  "queries": 167,
+  "errors": 12,
+  "no_such_table": 1,
+  "no_such_column": 11,
+  "schema_hallucination": 12
+ },
+ "pairs_run": 44,
+ "answers_given": 44,
+ "avg_answer_queries_per_pair": 2.89,
+ "avg_looks_per_pair": 2.64,
+ "range": {
+  "answerable": 40,
+  "no_answer_or_missing": 0,
+  "no_answer_questions": 4,
+  "no_answer_questions_correct": 4
+ }
+}
