@@ -63,6 +63,7 @@ def review_users(client):
 
 # ───────────── 검토 단계 ─────────────
 
+@needs_db
 def test_review_after_end_turn(tmp_path):
     def script(n, kw):
         return [resp([use(0, "answer_sql", {"sql": OK_SQL})]), text(), text()][n]
@@ -77,6 +78,7 @@ def test_review_after_end_turn(tmp_path):
     assert review_users(c) == 1
 
 
+@needs_db
 def test_review_attached_to_tool_results_when_model_keeps_calling_tools(tmp_path):
     def script(n, kw):
         return [resp([use(0, "answer_sql", {"sql": "SELECT 1"})]),
@@ -97,6 +99,7 @@ def test_review_attached_to_tool_results_when_model_keeps_calling_tools(tmp_path
     assert first == "SELECT 1" and final == "SELECT 3"  # 첫 답과 최종 답을 따로 남긴다
 
 
+@needs_db
 def test_review_only_once_even_if_model_ends_twice(tmp_path):
     def script(n, kw):
         return [resp([use(0, "answer_sql", {"sql": OK_SQL})]), text(), resp([use(1, "answer_sql", {"sql": "SELECT 2"})]), text()][n]
@@ -108,6 +111,7 @@ def test_review_only_once_even_if_model_ends_twice(tmp_path):
     assert json.loads((d / "answer.json").read_text(encoding="utf-8"))["final_sql"] == "SELECT 2"
 
 
+@needs_db
 def test_no_review_without_successful_answer(tmp_path):
     # 오류 SQL은 답으로 기록되지 않으므로 검토하지 않는다
     c = FakeClient(lambda n, kw: [resp([use(0, "answer_sql", {"sql": "SELECT nope FROM nowhere"})]), text()][n])
@@ -123,6 +127,7 @@ def test_no_review_without_successful_answer(tmp_path):
     assert not st["review_sent"] and (d / "answer_first.json").exists()
 
 
+@needs_db
 def test_d_review_carries_onto_check(tmp_path):
     def script(n, kw):
         return [resp([use(0, "answer_sql", {"sql": STATUS_SQL})]), text(), text()][n]
@@ -140,6 +145,7 @@ def test_d_review_carries_onto_check(tmp_path):
     assert c.calls[2]["messages"][-1]["content"].endswith("온톨로지 검사: 걸린 것 없음") and st["alerts"] == 0
 
 
+@needs_db
 def test_onto_check_failure_does_not_stop_run(tmp_path, monkeypatch):
     def boom(sql, columns=None):
         raise RuntimeError("검사기 고장")
@@ -256,6 +262,7 @@ def test_system_prompts():
     assert run_m4.build_system("D") == d  # 같은 조건은 글자까지 같다(캐시)
 
 
+@needs_db
 def test_request_params(tmp_path):
     c = FakeClient(lambda n, kw: [resp([use(0, "answer_sql", {"sql": OK_SQL})]), text(), text()][n])
     go(c, tmp_path)

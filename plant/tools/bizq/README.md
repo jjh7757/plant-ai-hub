@@ -54,12 +54,14 @@
 ```powershell
 cd plant/tools/bizq
 uv sync
-uv run pytest                      # 모델과 임베딩 서버를 부르지 않는다. 시드 DB가 없으면 DB가 필요한 시험은 건너뛴다
-uv run python build_db.py          # ERP·MES·PMS 시드로 SQLite 파일 셋을 만든다
+uv run python build_db.py          # ERP·MES·PMS 시드로 SQLite 파일 셋을 만든다. 시험보다 먼저 한다
+uv run pytest                      # 모델과 임베딩 서버를 부르지 않는다
 uv run python relay5/retrieve.py search "아직 끝나지 않은 보수는 몇 건인가" --mode text   # 글자 검색. 서버 없이 된다
 uv run python sqltool.py "SELECT COUNT(*) FROM mes.wd_weld"
 ```
 
+- 시드 DB 없이 시험을 돌리면 DB가 필요한 것은 건너뛰고, 측정 전에 고정한 파일이라 건너뛰기 표시를 더하지 않은 하나(`test_precompute_failure_runs_nothing`)만 실패한다.
+- 공개 저장소에서는 DB가 있어도 `test_check_ontology_has_no_errors` 하나가 실패한다. 온톨로지 항목마다 근거 문서의 해시를 적어 두었는데, 설계서 네 개의 문구를 다듬어 공개하면서 해시가 달라졌다. 온톨로지는 측정 때 쓴 그대로 두려고 고치지 않았다.
 - 뜻 검색과 하이브리드 검색에는 임베딩 서버가 있어야 한다. 띄우는 법은 [`plant/tools/kb/README.md`](../kb/README.md)의 "뜻 검색과 섞어 찾기"에 있다.
 - 실제 모델은 `--live`와 환경 변수(`BIZQ37_ALLOW_LIVE=1` 등)를 둘 다 줘야 부른다. 기본은 가짜 응답이라 요금이 나지 않는다.
-- 질문, 정답, 실행 순서, 온톨로지, 코드의 해시를 측정 전에 `FROZEN*.json`에 적었다. `uv run python freeze_m5e.py --check`가 지금 파일과 견준다. 측정 뒤 결과를 덧붙인 설계서는 "바뀜"으로 나온다.
+- 질문, 정답, 실행 순서, 온톨로지, 코드의 해시를 측정 전에 `FROZEN*.json`에 적었다. `uv run python freeze_m5e.py --check`가 지금 파일과 견준다. 측정 뒤 결과를 덧붙인 설계서와, DB를 만들 때마다 새로 써지는 `MANIFEST.toml`은 "바뀜"으로 나온다. 같은 자료인지는 `MANIFEST.toml`의 `stable_dump_sha256`으로 본다.
